@@ -16,6 +16,13 @@ pub enum RegistryError {
     #[status(404)]
     NotFound,
 
+    /// A 404 that names the kind of resource missing (`app`, `environment`, …). Lookups are
+    /// scoped to the caller's organization first, so it says nothing about other organizations:
+    /// another organization's app is "no such app" as much as one that does not exist.
+    #[error("Not Found")]
+    #[status(404)]
+    Missing(&'static str),
+
     #[error("{0}")]
     #[status(409)]
     Conflict(String),
@@ -47,13 +54,34 @@ impl RegistryError {
     }
 }
 
-/// Turns `None` into a 404 that does not say which part of the scope was missing.
+/// Turns `None` into a 404: [`or_not_found`](OrNotFound::or_not_found) without saying what is
+/// missing, [`or_missing`](OrNotFound::or_missing) naming the kind of resource (API bodies
+/// `{"error":"not_found","resource":…}`), for lookups already scoped to the caller.
 pub trait OrNotFound<T> {
     fn or_not_found(self) -> laravel::Result<T>;
+    fn or_missing(self, resource: &'static str) -> laravel::Result<T>;
 }
 
 impl<T> OrNotFound<T> for Option<T> {
     fn or_not_found(self) -> laravel::Result<T> {
         self.ok_or_else(RegistryError::not_found)
+    }
+
+    fn or_missing(self, resource: &'static str) -> laravel::Result<T> {
+        self.ok_or_else(|| RegistryError::Missing(resource).into())
+    }
+}
+
+/// The machine API's body for a 404: `{"message":"Not Found","error":"not_found"}`, with
+/// `resource` when the error names one.
+pub fn not_found_body(error: &RegistryError) -> Option<serde_json::Value> {
+    match error {
+        RegistryError::NotFound => Some(serde_json::json!({ "message": "Not Found", "error": "not_found" })),
+        RegistryError::Missing(resource) => Some(serde_json::json!({
+            "message": "Not Found",
+            "error": "not_found",
+            "resource": resource,
+        })),
+        _ => None,
     }
 }

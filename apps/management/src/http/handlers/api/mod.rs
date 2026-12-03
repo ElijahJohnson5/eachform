@@ -10,4 +10,5 @@ pub mod drafts;
 pub mod installation_disables;
 pub mod installation_rollbacks;
 pub mod installations;
+pub mod me;
 pub mod runtime;

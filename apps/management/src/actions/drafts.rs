@@ -33,7 +33,7 @@ pub async fn push(
     member.authorize(Ability::PushDrafts)?;
     let application = member.application(app).await?;
     if !Feature::is_valid_slug(feature_slug) {
-        return Err(RegistryError::not_found());
+        return Err(RegistryError::Missing("feature").into());
     }
 
     let bundle: SourceBundle = json::document(bytes, MAX_BUNDLE_BODY_BYTES)?;

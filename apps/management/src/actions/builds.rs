@@ -37,12 +37,14 @@ pub async fn queue(
 ) -> laravel::Result<BuildRun> {
     member.authorize(Ability::StartBuilds)?;
     let application = member.application(app).await?;
-    let feature = drafts::find_feature(&application, feature_slug).await?.or_not_found()?;
+    let feature = drafts::find_feature(&application, feature_slug)
+        .await?
+        .or_missing("feature")?;
     let draft = FeatureDraft::query()
         .filter(FeatureDraft::feature_id.eq(feature.id) & FeatureDraft::revision.eq(revision))
         .first()
         .await?
-        .or_not_found()?;
+        .or_missing("draft")?;
     let environment = Environment::query()
         .filter(Environment::application_id.eq(application.id) & Environment::name.eq(environment_name))
         .first()
@@ -113,8 +115,11 @@ pub async fn queue(
 /// A build of one of the member's applications; 404 for other organizations' builds.
 pub async fn find(member: &Member, id: Uuid) -> laravel::Result<BuildRun> {
     member.authorize(Ability::View)?;
-    let run = BuildRun::find(id).await?.or_not_found()?;
-    member.application_by_id(run.application_id).await?.or_not_found()?;
+    let run = BuildRun::find(id).await?.or_missing("build")?;
+    member
+        .application_by_id(run.application_id)
+        .await?
+        .or_missing("build")?;
     Ok(run)
 }
 

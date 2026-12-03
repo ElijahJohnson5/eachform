@@ -1,4 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::prelude::*;
 use laravel::{Application, inertia, model};
 
 use crate::config::registry::Registry;
@@ -6,6 +7,7 @@ use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
 use crate::services::signer;
+use crate::support::errors::{RegistryError, not_found_body};
 
 pub fn configure() -> ApplicationBuilder {
     crate::tls::install_crypto_provider();
@@ -33,6 +35,17 @@ pub fn configure() -> ApplicationBuilder {
                 .api(routes::api::routes)
                 .channels(routes::channels::routes)
                 .health("/up");
+        })
+        // API 404s say what is missing (`{"error":"not_found","resource":"app"}`); web pages keep
+        // the plain error page.
+        .with_errors(|errors, _| {
+            errors.render(|error: &RegistryError, request, status| {
+                if !request.path().starts_with("/api/") {
+                    return None;
+                }
+                let body = not_found_body(error)?;
+                Some((status, Json(body)).into_response())
+            });
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {

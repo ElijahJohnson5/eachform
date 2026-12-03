@@ -5,7 +5,7 @@ use serde_json::json;
 use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::http::handlers::api::{
     build_approvals, build_worker, builds, contract_activations, contracts, drafts, installation_disables,
-    installation_rollbacks, installations, runtime,
+    installation_rollbacks, installations, me, runtime,
 };
 use crate::support::blobs::MAX_BLOB_BYTES;
 
@@ -13,7 +13,10 @@ pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
 
     route.prefix("/v1").group(|route| {
+        route.get("/me", me::show);
+
         route.prefix("/apps/{app}").group(|route| {
+            route.get("/environments/{environment}/installations", installations::index);
             route.post("/environments/{environment}/contracts", contracts::store);
             route.post(
                 "/environments/{environment}/contracts/{digest}/activate",
