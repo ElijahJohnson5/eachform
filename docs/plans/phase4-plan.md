@@ -1,6 +1,6 @@
 # Phase 4 plan: contract compatibility, CI gate, lighter authoring and install ergonomics
 
-**Status:** in progress · **Date:** 2026-12-03 · **Spec:** §4.5, §5.1, §6, §10 (Contract
+**Status:** draft, not started (waiting for the user's go-ahead and the product-direction decision) · **Date:** 2026-12-03 · **Spec:** §4.5, §5.1, §6, §10 (Contract
 semantics, CI flow), §14 Phase 4, §15 · **Builds on:** `phase3-gate`
 
 **Exit gate (§14):** schema and semantic regressions are detected; an incompatible release fails
