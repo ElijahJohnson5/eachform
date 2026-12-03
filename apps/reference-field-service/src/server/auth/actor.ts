@@ -11,6 +11,8 @@ import { memberships, tenants, users, type Role } from '../db/schema.ts';
 export interface Actor {
   readonly userId: string;
   readonly tenantId: string;
+  /** The organization's external id (`tenant-a`), the tenant id integrations see. */
+  readonly tenantExternalId: string;
   readonly role: Role;
   readonly email: string;
   readonly name: string;
@@ -26,12 +28,14 @@ export async function loadActor(
     .select({
       userId: users.id,
       tenantId: memberships.tenantId,
+      tenantExternalId: tenants.externalId,
       role: memberships.role,
       email: users.email,
       name: users.name,
     })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
+    .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
     .where(and(eq(memberships.userId, userId), eq(memberships.tenantId, tenantId)))
     .limit(1);
   return rows[0] ?? null;

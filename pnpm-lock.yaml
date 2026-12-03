@@ -399,6 +399,15 @@ importers:
 
   apps/reference-field-service:
     dependencies:
+      '@adaptive/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@adaptive/react':
+        specifier: workspace:*
+        version: link:../../packages/react-sdk
+      '@adaptive/server':
+        specifier: workspace:*
+        version: link:../../packages/server-sdk
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)

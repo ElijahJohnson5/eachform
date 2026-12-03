@@ -23,6 +23,7 @@ describe('login and sessions', () => {
     expect(result?.actor).toEqual({
       userId: USERS.acmeSupervisor.id,
       tenantId: USERS.acmeSupervisor.tenantId,
+      tenantExternalId: 'tenant-a',
       role: 'supervisor',
       email: USERS.acmeSupervisor.email,
       name: USERS.acmeSupervisor.name,
