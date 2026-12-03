@@ -207,17 +207,28 @@ network. The base path is `/v1`. Browsers never reach it: the host's same-origin
 
 - Request bodies go through the validation stages above. The runtime reads at most the
   document's `maxBytes`.
-- `200`: the request was evaluated. Evaluation failures, including invalid input, an unknown hook
-  and unknown installation state for a tenant, are `unavailable` outcomes with status 200. An
-  empty install set is `allowed` (or `panels: []`), but only when the installation state is
-  known.
-- `400` (empty body): malformed or oversize body, or a request target with a query string (the
-  API has no query parameters, and the query is not signed).
+- `200`: the request was evaluated. Evaluation failures are `unavailable` outcomes with status
+  200: a context for another app or environment, an unknown hook or hook version, input that does
+  not match the hook's schema (`invalid_input`), sandbox failures, and an evaluation that could not
+  start within the hook budget (`timeout`). An empty install set is `allowed` (or `panels: []`),
+  but only when the installation state is known.
+- Every other status except `401` has the body `{"error": "<code>"}`, which never echoes request
+  content:
+  - `400` before the signature is checked: `query_not_allowed` (the API has no query parameters,
+    and the query is not signed), `content_encoding_not_supported`, `body_too_large`,
+    `invalid_content_length`, `body_unreadable`, `body_timeout`.
+  - `400` after the signature verified: `invalid_envelope` (or `body_too_large` at the limits
+    stage) for `evaluate-guard`; `invalid_slot_request`, `context_mismatch` (another app or
+    environment), `unknown_slot`, `slot_version_mismatch` and `invalid_slot_context` for
+    `resolve-slot`.
+  - `503`: `installation_state_unknown` (no configuration loaded, or the last reload failed; for
+    every tenant, never mapped to "nothing installed"), `replay_cache_full` (the nonce cache is
+    full of live nonces), `timeout` (handling exceeded the runtime's backstop).
+  - `404` `not_found` and `405` `method_not_allowed`, before authentication.
 - `401` (empty body): any authentication failure. Every cause gives the same response.
-- `503` (empty body): installation state unknown (no configuration loaded), or the nonce cache is
-  full.
-- The SDK treats every non-200 response, timeout or transport error as `unavailable`, so a
-  guarded operation fails closed. A slot that cannot be resolved renders no panels.
+- The SDK treats every non-200 response, a `200` without a valid response MAC ("Signed
+  responses" below), a timeout or a transport error as `unavailable`, so a guarded operation
+  fails closed. A slot that cannot be resolved renders no panels.
 
 ### Signed requests
 
