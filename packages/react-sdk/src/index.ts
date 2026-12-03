@@ -1,4 +1,80 @@
-import { PROTOCOL_VERSION, type ProtocolVersion } from '@adaptive/protocol';
+/**
+ * `@adaptive/react`: host **frontend** SDK. Renders feature panels for a slot through the host's
+ * own components (ADR-0007), talking only to the host's same-origin slot route.
+ *
+ * Browser-safe: no server-only imports, no runtime URLs or credentials. The components and hooks
+ * live in `'use client'` modules, so a Next.js App Router server component can render
+ * `<AdaptiveProvider>` and `<FeatureSlot>` directly; create the browser client in a client module.
+ */
 
-/** Protocol major version this package targets. Placeholder until the package is implemented. */
-export const SUPPORTED_PROTOCOL_VERSION: ProtocolVersion = PROTOCOL_VERSION;
+import type { ProtocolVersion } from '@adaptive/protocol';
+
+import { UI_PROTOCOL_VERSION } from './wire-draft.ts';
+
+export {
+  ADAPTIVE_REQUEST_HEADER,
+  DEFAULT_SLOT_ENDPOINT,
+  SlotRequestError,
+  createBrowserClient,
+} from './client.ts';
+export type {
+  AdaptiveBrowserClient,
+  BrowserClientOptions,
+  FetchSlotOptions,
+  SlotRequest,
+  SlotRequestErrorCode,
+} from './client.ts';
+export {
+  DefaultAlert,
+  DefaultBadge,
+  DefaultKeyValue,
+  DefaultPanelFallback,
+  DefaultStack,
+  DefaultText,
+  defaultComponents,
+} from './components.tsx';
+export type {
+  AlertProps,
+  BadgeProps,
+  HostComponents,
+  KeyValueItemProps,
+  KeyValueProps,
+  PanelFallbackProps,
+  StackProps,
+  TextProps,
+} from './components.tsx';
+export type { Scalar, Scope } from './expressions.ts';
+export { FeatureSlot } from './feature-slot.tsx';
+export type { FeatureSlotProps } from './feature-slot.tsx';
+export { AdaptiveProvider } from './provider.tsx';
+export type {
+  AdaptiveErrorEvent,
+  AdaptiveErrorKind,
+  AdaptiveProviderProps,
+  PanelErrorDisplay,
+} from './provider.tsx';
+export { defaultFormatValue } from './render.tsx';
+export type { ValueFormatter, ValueSlot } from './render.tsx';
+export { validatePanel, validateSlotResponse, validateTree } from './validate.ts';
+export type { ValidationCode, ValidationFailure, ValidationResult } from './validate.ts';
+export { LIMITS } from './wire-draft.ts';
+export type {
+  AlertTone,
+  BadgeTone,
+  Condition,
+  Expression,
+  JsonObject,
+  JsonValue,
+  SlotPanel,
+  SlotResponse,
+  StackGap,
+  TextTone,
+  UiNode,
+  UiTree,
+} from './wire-draft.ts';
+
+/**
+ * Protocol major version this package targets. Typed against `@adaptive/protocol` (type-only
+ * import, so its Ajv validators never enter the browser bundle).
+ */
+export const SUPPORTED_PROTOCOL_VERSION: ProtocolVersion = UI_PROTOCOL_VERSION;
