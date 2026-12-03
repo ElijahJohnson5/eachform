@@ -1,0 +1,14 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "checkbox",
+        "name": "done",
+        "label": "Done"
+      }
+    ]
+  }
+}

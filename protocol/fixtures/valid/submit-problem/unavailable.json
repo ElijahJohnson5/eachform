@@ -1,0 +1,9 @@
+{
+  "type": "https://errors.example.test/unavailable",
+  "title": "Unavailable",
+  "status": 503,
+  "detail": "This cannot be done right now. Try again later.",
+  "code": "unavailable",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "diagnosticId": "9f86d081884c7d659a2feaa0c55ad015"
+}

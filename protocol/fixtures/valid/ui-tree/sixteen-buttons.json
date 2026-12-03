@@ -1,0 +1,153 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "button",
+        "id": "b-0",
+        "label": "Action 0",
+        "action": "jobs.touch",
+        "input": {
+          "n": 0
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-1",
+        "label": "Action 1",
+        "action": "jobs.touch",
+        "input": {
+          "n": 1
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-2",
+        "label": "Action 2",
+        "action": "jobs.touch",
+        "input": {
+          "n": 2
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-3",
+        "label": "Action 3",
+        "action": "jobs.touch",
+        "input": {
+          "n": 3
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-4",
+        "label": "Action 4",
+        "action": "jobs.touch",
+        "input": {
+          "n": 4
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-5",
+        "label": "Action 5",
+        "action": "jobs.touch",
+        "input": {
+          "n": 5
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-6",
+        "label": "Action 6",
+        "action": "jobs.touch",
+        "input": {
+          "n": 6
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-7",
+        "label": "Action 7",
+        "action": "jobs.touch",
+        "input": {
+          "n": 7
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-8",
+        "label": "Action 8",
+        "action": "jobs.touch",
+        "input": {
+          "n": 8
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-9",
+        "label": "Action 9",
+        "action": "jobs.touch",
+        "input": {
+          "n": 9
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-10",
+        "label": "Action 10",
+        "action": "jobs.touch",
+        "input": {
+          "n": 10
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-11",
+        "label": "Action 11",
+        "action": "jobs.touch",
+        "input": {
+          "n": 11
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-12",
+        "label": "Action 12",
+        "action": "jobs.touch",
+        "input": {
+          "n": 12
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-13",
+        "label": "Action 13",
+        "action": "jobs.touch",
+        "input": {
+          "n": 13
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-14",
+        "label": "Action 14",
+        "action": "jobs.touch",
+        "input": {
+          "n": 14
+        }
+      },
+      {
+        "type": "button",
+        "id": "b-15",
+        "label": "Action 15",
+        "action": "jobs.touch",
+        "input": {
+          "n": 15
+        }
+      }
+    ]
+  }
+}

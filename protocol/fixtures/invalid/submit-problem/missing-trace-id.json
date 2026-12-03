@@ -1,0 +1,17 @@
+{
+  "type": "about:blank",
+  "title": "Invalid values",
+  "status": 422,
+  "detail": "Some values are not valid.",
+  "code": "invalid_values",
+  "errors": [
+    {
+      "field": "readingVolts",
+      "message": "Must be at most 1000."
+    },
+    {
+      "field": "notes",
+      "message": "Too long."
+    }
+  ]
+}

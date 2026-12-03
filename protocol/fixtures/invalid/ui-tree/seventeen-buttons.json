@@ -1,0 +1,128 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "button",
+        "id": "b-0",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-1",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-2",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-3",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-4",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-5",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-6",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-7",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-8",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-9",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-10",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-11",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-12",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-13",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-14",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-15",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      },
+      {
+        "type": "button",
+        "id": "b-16",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {}
+      }
+    ]
+  }
+}

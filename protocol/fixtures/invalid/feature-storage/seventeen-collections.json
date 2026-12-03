@@ -1,0 +1,634 @@
+{
+  "protocol": 1,
+  "collections": {
+    "c0": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c1": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c2": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c3": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c4": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c5": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c6": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c7": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c8": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c9": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c10": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c11": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c12": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c13": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c14": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c15": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    },
+    "c16": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    }
+  }
+}

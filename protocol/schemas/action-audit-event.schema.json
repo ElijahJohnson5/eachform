@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/action-audit-event.schema.json",
+  "title": "ActionAuditEvent",
+  "description": "One host action invocation as the server SDK reports it to the host's `onAudit` callback (spec 4.5). Records who did what, where and with which outcome, and a digest of the input, never raw input values. `trigger` is absent when host code called the action directly. Pre-parse limits: 8 KiB, depth 4.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "appId",
+    "environment",
+    "tenantId",
+    "actorId",
+    "action",
+    "actionVersion",
+    "inputDigest",
+    "idempotencyKey",
+    "outcome",
+    "traceId",
+    "at"
+  ],
+  "properties": {
+    "appId": {
+      "$ref": "common.schema.json#/$defs/opaqueId"
+    },
+    "environment": {
+      "$ref": "common.schema.json#/$defs/environmentName"
+    },
+    "tenantId": {
+      "$ref": "common.schema.json#/$defs/opaqueId"
+    },
+    "actorId": {
+      "$ref": "common.schema.json#/$defs/opaqueId"
+    },
+    "action": {
+      "$ref": "common.schema.json#/$defs/primitiveName"
+    },
+    "actionVersion": {
+      "$ref": "common.schema.json#/$defs/semver"
+    },
+    "trigger": {
+      "$ref": "#/$defs/trigger"
+    },
+    "inputDigest": {
+      "$ref": "common.schema.json#/$defs/digest",
+      "description": "sha256 of the action input's RFC 8785 canonical form."
+    },
+    "idempotencyKey": {
+      "$ref": "common.schema.json#/$defs/idempotencyKey"
+    },
+    "outcome": {
+      "description": "`succeeded`: run returned valid output; `replayed`: a stored result for the key was returned without running; `denied`: authorize refused; `invalid_input`: the input failed the action's input schema; `blocked`: a guard blocked it; `failed`: authorize or run threw, timed out or returned invalid output.",
+      "type": "string",
+      "enum": ["succeeded", "replayed", "denied", "invalid_input", "blocked", "failed"]
+    },
+    "traceId": {
+      "$ref": "common.schema.json#/$defs/traceId"
+    },
+    "at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "$defs": {
+    "trigger": {
+      "title": "ActionTrigger",
+      "description": "The feature panel control that invoked the action.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature", "slot", "panelId", "kind", "id"],
+      "properties": {
+        "feature": {
+          "$ref": "common.schema.json#/$defs/featureId"
+        },
+        "slot": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "panelId": {
+          "$ref": "common.schema.json#/$defs/panelId"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["form", "button"]
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/triggerId"
+        }
+      }
+    }
+  }
+}

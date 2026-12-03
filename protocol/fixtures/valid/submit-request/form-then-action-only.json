@@ -1,0 +1,13 @@
+{
+  "slot": "job.details.sidebar",
+  "slotContext": {
+    "jobId": "job_123"
+  },
+  "feature": "installation-compliance",
+  "panelId": "inspection-panel",
+  "formId": "escalate",
+  "values": {
+    "reason": "Wrong part"
+  },
+  "idempotencyKey": "0123456789abcdef0123456789abcdef"
+}

@@ -1,0 +1,110 @@
+{
+  "protocol": 1,
+  "collections": {
+    "everything": {
+      "version": 9007199254740991,
+      "record": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Every field type",
+        "description": "One property per field type,\nwith every keyword.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "A code",
+            "enum": ["a", "b"],
+            "minLength": 1,
+            "maxLength": 65536,
+            "pattern": "^[a-z]+$"
+          },
+          "fixed": {
+            "type": "string",
+            "const": "x"
+          },
+          "ratio": {
+            "type": "number",
+            "minimum": -1.5,
+            "maximum": 1.5,
+            "exclusiveMinimum": -2,
+            "exclusiveMaximum": 2,
+            "multipleOf": 0.25,
+            "enum": [0, 0.5, 1.0],
+            "const": 0.5
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "multipleOf": 1,
+            "enum": [1, 2, 3],
+            "const": 2,
+            "exclusiveMinimum": -1,
+            "exclusiveMaximum": 1e16
+          },
+          "done": {
+            "type": "boolean",
+            "const": true,
+            "title": "Done"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "minItems": 0,
+            "maxItems": 10000,
+            "uniqueItems": true
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": ["at"]
+            }
+          },
+          "address": {
+            "type": "object",
+            "additionalProperties": false,
+            "title": "Address",
+            "properties": {
+              "street": {
+                "type": "string"
+              },
+              "geo": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "lat": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "required": ["street"]
+          },
+          "empty": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        },
+        "required": ["code", "done"]
+      },
+      "indexes": ["code", "count", "done", "fixed"],
+      "maxRecordBytes": 65536,
+      "maxRecordsPerTenant": 1000000
+    }
+  }
+}

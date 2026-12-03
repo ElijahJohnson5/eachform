@@ -1,6 +1,15 @@
 {
   "$comment": "Expected outcome of every fixture under valid/ and invalid/; the directory name is the document name from protocol/documents.json. Valid fixtures must pass all stages and canonicalize (RFC 8785) to the recorded sha256 digest. Invalid fixtures must be rejected at the recorded stage (limits, parse, schema or semantic) by both crates/protocol and packages/protocol. Stages and reasons are authored by hand; digests are written by `node packages/protocol/scripts/fixture-digests.ts` and verified independently by Rust.",
   "valid": {
+    "valid/action-audit-event/button-replayed.json": {
+      "digest": "sha256:02ce979e0f45f54b3f37e7d9c466d921ce2ed726e49623070e87d8f23b0f847b"
+    },
+    "valid/action-audit-event/form-succeeded.json": {
+      "digest": "sha256:cb22b1b2b19699cd3a386ab2d8c6ac37d87877f9a4bc94f6f785b729e7e97124"
+    },
+    "valid/action-audit-event/host-call-denied.json": {
+      "digest": "sha256:2b1bb5e34e0aae9f9fd338b4a9696c617bc6d1ef17d608ec23c7dc9b439f6ad6"
+    },
     "valid/contract-bundle/empty-sections.json": {
       "digest": "sha256:76f7f1692226e1e0f6a8d3d1a063ac931d4935a9e11612a48ce9068e2f407b62"
     },
@@ -60,6 +69,30 @@
     },
     "valid/feature-manifest/ui-only.json": {
       "digest": "sha256:c5d1a76cd2810fff6476aa2066185b847e74fd263a4e5dcd4409e565100ea8bc"
+    },
+    "valid/feature-record/empty-body-version-1.json": {
+      "digest": "sha256:5015144c1b7c4b9d59bf3005fbdf041a9f2b13fa69ad694d6caba5a239593b7d"
+    },
+    "valid/feature-record/inspection.json": {
+      "digest": "sha256:4fd569b0de39af5fb94d360e9a948439160915026ccdcceb212999f1ebd2b386"
+    },
+    "valid/feature-record/max-safe-version-nested-body.json": {
+      "digest": "sha256:3748dfda9c859dec5326472414e1226b13bc96ea5ce0a2af714fcd44baecbf78"
+    },
+    "valid/feature-storage/every-field-type.json": {
+      "digest": "sha256:c60500d16fc086041cc84782ae580d6eac7dd43660cb7d97817ad9bf92875072"
+    },
+    "valid/feature-storage/inspections.json": {
+      "digest": "sha256:f8905f7ec703b8c267451c856b9721e8d92582d993953920ae70a9156ca7ff89"
+    },
+    "valid/feature-storage/no-collections.json": {
+      "digest": "sha256:d4759651f70cf279fa8d074d4e645b62d26a14320c34b40a2460ce98dca06f0d"
+    },
+    "valid/feature-storage/sixteen-collections.json": {
+      "digest": "sha256:251f7bd0881db9aface9d0aac9d17f1b7143f3fcf32b1ec3f4229e22eb91aa44"
+    },
+    "valid/feature-storage/sixty-four-properties.json": {
+      "digest": "sha256:ece0e53bda283b61deb77697a0745b771b43e532530a1bd9709d680020dd007e"
     },
     "valid/guard-envelope/jbc-commercial-0-no-evidence.json": {
       "digest": "sha256:a672e4329f564a9497c483c32d3580a4bff33ff0f55f13765ed649cc548dfd1c"
@@ -148,8 +181,26 @@
     "valid/local-installation-config/no-installations.json": {
       "digest": "sha256:23ea66616aaea86fa8b1801b30bca969f83b3f6109027cdb408d23c0c610e0c0"
     },
+    "valid/local-installation-config/pinned-digests.json": {
+      "digest": "sha256:14e145f1046157be8b85f907ee9cd9ad420e4b46649fdc49da22688f0eca9743"
+    },
     "valid/local-installation-config/two-tenants-two-features.json": {
       "digest": "sha256:63cd614f2a6f59e8a95487fe597229bde1b7238e9f3e5bfb56192fd19b54d91e"
+    },
+    "valid/panel-request/empty-slot-context.json": {
+      "digest": "sha256:c7c5d4f14d2af597324a6aa5f203603447286662c4914826c92fb5abcf861a93"
+    },
+    "valid/panel-request/inspection-panel.json": {
+      "digest": "sha256:a5e6948be24679abedb23f26fe2c1a586ae2b613762a1bf212afb7b818953786"
+    },
+    "valid/panel-resolution/button-no-collections-no-grants.json": {
+      "digest": "sha256:cff3d847cd40f30ca742de76c8cda62d5212b5a47c084773b01d592bd16538c5"
+    },
+    "valid/panel-resolution/inspection-panel.json": {
+      "digest": "sha256:7b5df2935df5f43d67956d4f2d70bb9ede4652be613aee29812151c79e08473d"
+    },
+    "valid/panel-resolution/no-panel.json": {
+      "digest": "sha256:d8bba4145c3b92235164b609babf9ef1b14d7b86bad29f19b6673086baa0daae"
     },
     "valid/runtime-health/known-generation-0.json": {
       "digest": "sha256:c99c2b76316d31f30ddba3c87c10f75ca45d60d07fcb633e0d5fe54548f8547a"
@@ -172,6 +223,9 @@
     "valid/slot-resolution/input-null-for-missing-slot-field.json": {
       "digest": "sha256:b1a4b3711546de018679407f9668c8f3ae16798d4ac8d813bd795d811b7f095e"
     },
+    "valid/slot-resolution/inspection-form.json": {
+      "digest": "sha256:95c334c4e98617183ffc2edc9327df6c9fedaa11c97f12cd95baab13b33602ae"
+    },
     "valid/slot-resolution/inspection-panel.json": {
       "digest": "sha256:42c93811a5dc369ca271b3dbc7e549df320269a30c454e71534b247c9a01528c"
     },
@@ -181,20 +235,86 @@
     "valid/slot-resolution/three-panels.json": {
       "digest": "sha256:6bd16a66c12ce34920e812955ed276ecccde649eec518db41eb4bf68120e9320"
     },
+    "valid/slot-response/inspection-form.json": {
+      "digest": "sha256:b85c56ca4d51d15b6d4dd4b9d0579a51ee99cf122ac8e005b1bc01aedcdd4d12"
+    },
     "valid/slot-response/inspection-panel.json": {
       "digest": "sha256:6d16977b5d58e3d15db44115300329edbeaaf1ca7f73ce9ecd72f4e27511ea9f"
     },
     "valid/slot-response/no-panels.json": {
       "digest": "sha256:100d7579ca83e45b53d1b04f0a291f5d64978df280d6d7f0d2a43d2c4fd9097b"
     },
+    "valid/slot-response/record-missing.json": {
+      "digest": "sha256:31f8dbe4c9f9c407da4b1324ed1a6ae4a6be485b6ec75509783d65e7bd39bf65"
+    },
     "valid/slot-response/two-panels.json": {
       "digest": "sha256:422541dccfa1bbbd702f7b18296c80221fb1ff2beb3280a20fc0285c7e5ec7b7"
+    },
+    "valid/submit-problem/action-blocked.json": {
+      "digest": "sha256:79f79f829b8ddad2b075f27d3d4c3354be4cfbe77af3326876f74f98dfd4bc2b"
+    },
+    "valid/submit-problem/action-denied-panel-gone.json": {
+      "digest": "sha256:947a5310cb288baf1a3d86a63c70b39ea2bb321cda47bd4a1953b5254e9bc3ac"
+    },
+    "valid/submit-problem/invalid-values.json": {
+      "digest": "sha256:43da062b7e6716212290f4584bf8179a882577ef9cc33e95f18ab1657bfa386a"
+    },
+    "valid/submit-problem/unavailable.json": {
+      "digest": "sha256:c8d471fb7ad3e9b9e1578bab13ca3c0442e4a46ca1e4d351032ec721ff224963"
+    },
+    "valid/submit-problem/version-conflict-deleted.json": {
+      "digest": "sha256:d3712609ad99d321fb4f36cc3a88ee0721414d9f995d1ea379e1aeddf340488f"
+    },
+    "valid/submit-problem/version-conflict.json": {
+      "digest": "sha256:b4083e1a62fee54067c297e29bf27274486458734ecec1830a05adaf0d4f7419"
+    },
+    "valid/submit-request/button.json": {
+      "digest": "sha256:f8630e4a5a7fc5b01ba78714282fb03062cd8ff7603a020e0209fab3ad25b080"
+    },
+    "valid/submit-request/form-32-values.json": {
+      "digest": "sha256:3d2ffd0f29f3089c5d74450140987387e24610d60583544eba914a0d820cd212"
+    },
+    "valid/submit-request/form-inspection.json": {
+      "digest": "sha256:4a749e3a53538dcd5275e8699fe0cf467d936adef52491b8ebd0b1af0ccf872f"
+    },
+    "valid/submit-request/form-new-record.json": {
+      "digest": "sha256:722df3ccf8e42bff2419f21679f497e65873d29bcd3ff0fd5bcbecd867624c6b"
+    },
+    "valid/submit-request/form-then-action-only.json": {
+      "digest": "sha256:b9be8a7145a9437abda039d9777926c0806765de16704c4cb6d43040a95002f6"
+    },
+    "valid/submit-response/panel-gone.json": {
+      "digest": "sha256:02c6c4ce42c5f2e2603d5f1cf944be57a4c6eeda916618d0a46907a112bf1246"
+    },
+    "valid/submit-response/refreshed-panel.json": {
+      "digest": "sha256:bf8acbe741f5c7a71d6145a52dfb7da083c9842d66897d1eba68d82b81d07a49"
     },
     "valid/ui-tree/all-node-types.json": {
       "digest": "sha256:5a5a6fb4e6ad8c7945359b614586022fd3cc6184d5ca51393581f1e32339dd73"
     },
+    "valid/ui-tree/button-at-root.json": {
+      "digest": "sha256:b03c9466deb04d884ca9071ff6a127898ebfc066806d83f030222f0078f487a7"
+    },
     "valid/ui-tree/depth-12-condition-depth-4.json": {
       "digest": "sha256:698c05133c1564306db38272f5c9e6f125f41bda6c71ee4bfd1967e098ba90e5"
+    },
+    "valid/ui-tree/every-field-option.json": {
+      "digest": "sha256:80aeff966bf755e02b8c28fff269be5d181c3e25a91b4c610f9f845be0800a35"
+    },
+    "valid/ui-tree/form-32-fields.json": {
+      "digest": "sha256:cefd5fa051cd8676143905b34ce452ecc9c1c6e0366f7efaa3c206908d6b2018"
+    },
+    "valid/ui-tree/form-save-only-literal-id.json": {
+      "digest": "sha256:c1c6c6db9eee1b838228497dd54db92a23975b86511a8181dfbc8564ef738aaa"
+    },
+    "valid/ui-tree/form-then-action-only.json": {
+      "digest": "sha256:e60632a410c7bbe0e0258d765ced98f30d2f26932940592122a36d313008d14b"
+    },
+    "valid/ui-tree/four-forms-four-record-sources.json": {
+      "digest": "sha256:f0e50b6a3b9a7407c1058778f94c8158d920180bf4aa86444be492f3f1c3760b"
+    },
+    "valid/ui-tree/inspection-form.json": {
+      "digest": "sha256:9c407afe3e0d194c6378d3011901c4b2d1b37f9d2a7daba6b0879d40aa0385f4"
     },
     "valid/ui-tree/installation-compliance.json": {
       "digest": "sha256:d6879e89403252715a1b5ce9d8dfa1b13f5a76cb82f862c5dcadfb5c34d8dc65"
@@ -202,11 +322,17 @@
     "valid/ui-tree/json-depth-31.json": {
       "digest": "sha256:f2fc28222fb47ce6eab0e1a5ecc2d05ca65425ba1dc02282ebc7d35a54c8e107"
     },
+    "valid/ui-tree/list-items.json": {
+      "digest": "sha256:245237d390d2dcf4cc3582fe810605572fe21a9cb4d11b065d89bdcd4f1ebe5a"
+    },
     "valid/ui-tree/minimal-text.json": {
       "digest": "sha256:dfde8c4dfedf0d8381fd3f82aee1dde30e332b1bb5ec55bc32354dba31087452"
     },
     "valid/ui-tree/nodes-200.json": {
       "digest": "sha256:62ddf50af41bfa083b494f11b9df69d4caec1e6cb4bfc9b7bb60019be4857037"
+    },
+    "valid/ui-tree/sixteen-buttons.json": {
+      "digest": "sha256:2f414ccfac91e0dd83c5f5b8c5d71e0d278c9ce9b9a24fa395cd38d9a5ef7495"
     }
   },
   "invalid": {
@@ -1253,6 +1379,986 @@
     "invalid/contract-bundle/slot-missing-context.json": {
       "stage": "schema",
       "reason": "slot context schema is required"
+    },
+    "invalid/feature-storage/protocol-2.json": {
+      "stage": "schema",
+      "reason": "protocol major 1 only"
+    },
+    "invalid/feature-storage/extra-top-level-field.json": {
+      "stage": "schema",
+      "reason": "document is closed"
+    },
+    "invalid/feature-storage/missing-collections.json": {
+      "stage": "schema",
+      "reason": "collections is required"
+    },
+    "invalid/feature-storage/collection-name-uppercase.json": {
+      "stage": "schema",
+      "reason": "collection names are lowerCamelCase"
+    },
+    "invalid/feature-storage/collection-name-33-chars.json": {
+      "stage": "schema",
+      "reason": "collection names have at most 32 characters"
+    },
+    "invalid/feature-storage/collection-name-kebab.json": {
+      "stage": "schema",
+      "reason": "collection names are lowerCamelCase"
+    },
+    "invalid/feature-storage/seventeen-collections.json": {
+      "stage": "schema",
+      "reason": "at most 16 collections"
+    },
+    "invalid/feature-storage/missing-indexes.json": {
+      "stage": "schema",
+      "reason": "indexes is required"
+    },
+    "invalid/feature-storage/missing-max-record-bytes.json": {
+      "stage": "schema",
+      "reason": "maxRecordBytes is required (no default)"
+    },
+    "invalid/feature-storage/max-record-bytes-65537.json": {
+      "stage": "schema",
+      "reason": "maxRecordBytes at most 64 KiB"
+    },
+    "invalid/feature-storage/max-record-bytes-1.json": {
+      "stage": "schema",
+      "reason": "maxRecordBytes at least 2 ({})"
+    },
+    "invalid/feature-storage/max-records-per-tenant-0.json": {
+      "stage": "schema",
+      "reason": "at least one record"
+    },
+    "invalid/feature-storage/max-records-per-tenant-over.json": {
+      "stage": "schema",
+      "reason": "at most 1,000,000 records"
+    },
+    "invalid/feature-storage/version-0.json": {
+      "stage": "schema",
+      "reason": "versions start at 1"
+    },
+    "invalid/feature-storage/version-fractional.json": {
+      "stage": "schema",
+      "reason": "version is an integer"
+    },
+    "invalid/feature-storage/version-string.json": {
+      "stage": "schema",
+      "reason": "version is an integer, not semver"
+    },
+    "invalid/feature-storage/five-indexes.json": {
+      "stage": "schema",
+      "reason": "at most 4 indexes"
+    },
+    "invalid/feature-storage/indexes-duplicate.json": {
+      "stage": "schema",
+      "reason": "indexes unique"
+    },
+    "invalid/feature-storage/collection-extra-field.json": {
+      "stage": "schema",
+      "reason": "collection is closed"
+    },
+    "invalid/feature-storage/record-additional-properties-true.json": {
+      "stage": "schema",
+      "reason": "record schemas are closed"
+    },
+    "invalid/feature-storage/record-missing-additional-properties.json": {
+      "stage": "schema",
+      "reason": "additionalProperties false is required"
+    },
+    "invalid/feature-storage/record-type-array.json": {
+      "stage": "schema",
+      "reason": "a record is an object"
+    },
+    "invalid/feature-storage/record-ref.json": {
+      "stage": "schema",
+      "reason": "no $ref in record schemas"
+    },
+    "invalid/feature-storage/record-defs.json": {
+      "stage": "schema",
+      "reason": "no $defs (closed keyword subset)"
+    },
+    "invalid/feature-storage/record-draft-07.json": {
+      "stage": "schema",
+      "reason": "$schema must be 2020-12"
+    },
+    "invalid/feature-storage/record-pattern-properties.json": {
+      "stage": "schema",
+      "reason": "closed keyword subset"
+    },
+    "invalid/feature-storage/field-ref.json": {
+      "stage": "schema",
+      "reason": "no $ref in field schemas"
+    },
+    "invalid/feature-storage/field-type-null.json": {
+      "stage": "schema",
+      "reason": "no null type"
+    },
+    "invalid/feature-storage/field-type-list.json": {
+      "stage": "schema",
+      "reason": "type is a single name"
+    },
+    "invalid/feature-storage/field-missing-type.json": {
+      "stage": "schema",
+      "reason": "type is required"
+    },
+    "invalid/feature-storage/field-string-with-minimum.json": {
+      "stage": "schema",
+      "reason": "keywords follow the type"
+    },
+    "invalid/feature-storage/field-boolean-with-enum.json": {
+      "stage": "schema",
+      "reason": "boolean has const only"
+    },
+    "invalid/feature-storage/field-integer-enum-fraction.json": {
+      "stage": "schema",
+      "reason": "integer enum values are integers"
+    },
+    "invalid/feature-storage/field-max-length-negative.json": {
+      "stage": "schema",
+      "reason": "length bounds are non-negative"
+    },
+    "invalid/feature-storage/field-multiple-of-0.json": {
+      "stage": "schema",
+      "reason": "multipleOf > 0"
+    },
+    "invalid/feature-storage/field-enum-empty.json": {
+      "stage": "schema",
+      "reason": "enum needs a value"
+    },
+    "invalid/feature-storage/field-name-kebab.json": {
+      "stage": "schema",
+      "reason": "field names are lowerCamelCase"
+    },
+    "invalid/feature-storage/field-name-proto.json": {
+      "stage": "schema",
+      "reason": "field names are lowerCamelCase"
+    },
+    "invalid/feature-storage/array-without-items.json": {
+      "stage": "schema",
+      "reason": "arrays are closed: items is required"
+    },
+    "invalid/feature-storage/array-items-list.json": {
+      "stage": "schema",
+      "reason": "items is one schema"
+    },
+    "invalid/feature-storage/nested-object-open.json": {
+      "stage": "schema",
+      "reason": "nested objects are closed"
+    },
+    "invalid/feature-storage/nested-object-schema-additional.json": {
+      "stage": "schema",
+      "reason": "nested objects are closed"
+    },
+    "invalid/feature-storage/nested-object-missing-properties.json": {
+      "stage": "schema",
+      "reason": "properties is required"
+    },
+    "invalid/feature-storage/sixty-five-properties.json": {
+      "stage": "schema",
+      "reason": "at most 64 properties"
+    },
+    "invalid/feature-storage/title-line-feed.json": {
+      "stage": "schema",
+      "reason": "title follows the message rules"
+    },
+    "invalid/feature-storage/required-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "required names a declared property"
+    },
+    "invalid/feature-storage/nested-required-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "nested required names a declared property"
+    },
+    "invalid/feature-storage/array-item-required-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "required inside array items is checked too"
+    },
+    "invalid/feature-storage/index-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "index names a property"
+    },
+    "invalid/feature-storage/index-on-number.json": {
+      "stage": "semantic",
+      "reason": "only string, integer and boolean fields are indexed"
+    },
+    "invalid/feature-storage/index-on-array.json": {
+      "stage": "semantic",
+      "reason": "only scalar fields are indexed"
+    },
+    "invalid/feature-storage/too-deep.json": {
+      "stage": "limits",
+      "reason": "JSON depth 37 > 32"
+    },
+    "invalid/feature-storage/too-large.json": {
+      "stage": "limits",
+      "reason": "over 64 KiB"
+    },
+    "invalid/ui-tree/form-missing-submit.json": {
+      "stage": "schema",
+      "reason": "submit is required"
+    },
+    "invalid/ui-tree/form-submit-empty.json": {
+      "stage": "schema",
+      "reason": "saveRecord or thenAction is required"
+    },
+    "invalid/ui-tree/form-id-uppercase.json": {
+      "stage": "schema",
+      "reason": "form ids are kebab-case"
+    },
+    "invalid/ui-tree/form-children-51.json": {
+      "stage": "schema",
+      "reason": "children max 50"
+    },
+    "invalid/ui-tree/form-action-url.json": {
+      "stage": "schema",
+      "reason": "forms post nowhere but the host route"
+    },
+    "invalid/ui-tree/form-submit-extra-field.json": {
+      "stage": "schema",
+      "reason": "submit is closed"
+    },
+    "invalid/ui-tree/save-record-extra-field.json": {
+      "stage": "schema",
+      "reason": "no tenant in a locator"
+    },
+    "invalid/ui-tree/save-record-id-binds-data.json": {
+      "stage": "schema",
+      "reason": "record ids bind slot.* only"
+    },
+    "invalid/ui-tree/record-source-id-binds-data.json": {
+      "stage": "schema",
+      "reason": "record ids bind slot.* only"
+    },
+    "invalid/ui-tree/record-source-id-with-space.json": {
+      "stage": "schema",
+      "reason": "record id pattern"
+    },
+    "invalid/ui-tree/record-source-id-65-chars.json": {
+      "stage": "schema",
+      "reason": "record ids have at most 64 characters"
+    },
+    "invalid/ui-tree/record-source-free-form-query.json": {
+      "stage": "schema",
+      "reason": "no free-form queries"
+    },
+    "invalid/ui-tree/record-source-collection-kebab.json": {
+      "stage": "schema",
+      "reason": "collection names are lowerCamelCase"
+    },
+    "invalid/ui-tree/data-source-resource-and-record.json": {
+      "stage": "schema",
+      "reason": "a source is a resource call or a record read"
+    },
+    "invalid/ui-tree/then-action-name-single-segment.json": {
+      "stage": "schema",
+      "reason": "action is a primitive name"
+    },
+    "invalid/ui-tree/then-action-missing-input.json": {
+      "stage": "schema",
+      "reason": "input is required"
+    },
+    "invalid/ui-tree/then-action-input-binds-data.json": {
+      "stage": "schema",
+      "reason": "thenAction binds slot.* and form.* only"
+    },
+    "invalid/ui-tree/then-action-input-binds-item.json": {
+      "stage": "schema",
+      "reason": "thenAction binds slot.* and form.* only"
+    },
+    "invalid/ui-tree/form-bind-in-text.json": {
+      "stage": "schema",
+      "reason": "form.* only in thenAction.input"
+    },
+    "invalid/ui-tree/form-bind-two-segments.json": {
+      "stage": "schema",
+      "reason": "form.<field> has one segment"
+    },
+    "invalid/ui-tree/form-bind-in-button-input.json": {
+      "stage": "schema",
+      "reason": "form.* only in thenAction.input"
+    },
+    "invalid/ui-tree/checkbox-value-string.json": {
+      "stage": "schema",
+      "reason": "checkbox value is a boolean or binding"
+    },
+    "invalid/ui-tree/checkbox-missing-label.json": {
+      "stage": "schema",
+      "reason": "fields need a label"
+    },
+    "invalid/ui-tree/checkbox-value-item-bind.json": {
+      "stage": "schema",
+      "reason": "field values bind data.* or slot.*"
+    },
+    "invalid/ui-tree/field-name-uppercase.json": {
+      "stage": "schema",
+      "reason": "field names are lowerCamelCase"
+    },
+    "invalid/ui-tree/field-name-33-chars.json": {
+      "stage": "schema",
+      "reason": "field names have at most 32 characters"
+    },
+    "invalid/ui-tree/text-input-max-length-501.json": {
+      "stage": "schema",
+      "reason": "maxLength at most 500"
+    },
+    "invalid/ui-tree/text-input-max-length-0.json": {
+      "stage": "schema",
+      "reason": "maxLength at least 1"
+    },
+    "invalid/ui-tree/text-input-with-min.json": {
+      "stage": "schema",
+      "reason": "min is for number inputs"
+    },
+    "invalid/ui-tree/text-input-value-number.json": {
+      "stage": "schema",
+      "reason": "text value is a string or binding"
+    },
+    "invalid/ui-tree/number-input-with-max-length.json": {
+      "stage": "schema",
+      "reason": "maxLength is for text inputs"
+    },
+    "invalid/ui-tree/number-input-value-string.json": {
+      "stage": "schema",
+      "reason": "number value is a number or binding"
+    },
+    "invalid/ui-tree/input-type-date.json": {
+      "stage": "schema",
+      "reason": "text or number only"
+    },
+    "invalid/ui-tree/input-missing-input-type.json": {
+      "stage": "schema",
+      "reason": "inputType is required"
+    },
+    "invalid/ui-tree/select-no-options.json": {
+      "stage": "schema",
+      "reason": "at least one option"
+    },
+    "invalid/ui-tree/select-33-options.json": {
+      "stage": "schema",
+      "reason": "at most 32 options"
+    },
+    "invalid/ui-tree/select-option-extra-field.json": {
+      "stage": "schema",
+      "reason": "options are closed"
+    },
+    "invalid/ui-tree/select-option-value-empty.json": {
+      "stage": "schema",
+      "reason": "option values are not empty"
+    },
+    "invalid/ui-tree/select-option-value-65.json": {
+      "stage": "schema",
+      "reason": "option values at most 64"
+    },
+    "invalid/ui-tree/select-option-value-bidi.json": {
+      "stage": "schema",
+      "reason": "option values follow the message rules"
+    },
+    "invalid/ui-tree/select-value-number.json": {
+      "stage": "schema",
+      "reason": "select value is a string or binding"
+    },
+    "invalid/ui-tree/list-missing-item.json": {
+      "stage": "schema",
+      "reason": "item is required"
+    },
+    "invalid/ui-tree/list-items-literal.json": {
+      "stage": "schema",
+      "reason": "items is a binding"
+    },
+    "invalid/ui-tree/list-items-item-bind.json": {
+      "stage": "schema",
+      "reason": "items binds data.* or slot.*"
+    },
+    "invalid/ui-tree/list-item-array.json": {
+      "stage": "schema",
+      "reason": "item is one node"
+    },
+    "invalid/ui-tree/button-missing-input.json": {
+      "stage": "schema",
+      "reason": "input is required (possibly empty)"
+    },
+    "invalid/ui-tree/button-missing-id.json": {
+      "stage": "schema",
+      "reason": "id is required"
+    },
+    "invalid/ui-tree/button-input-binds-item.json": {
+      "stage": "schema",
+      "reason": "button input binds data.* or slot.*"
+    },
+    "invalid/ui-tree/button-input-object-literal.json": {
+      "stage": "schema",
+      "reason": "input values are literals or bindings"
+    },
+    "invalid/ui-tree/button-action-url.json": {
+      "stage": "schema",
+      "reason": "action is a primitive name"
+    },
+    "invalid/ui-tree/button-on-click.json": {
+      "stage": "schema",
+      "reason": "no event handlers"
+    },
+    "invalid/ui-tree/button-confirm-line-feed.json": {
+      "stage": "schema",
+      "reason": "confirm follows the message rules"
+    },
+    "invalid/ui-tree/button-33-inputs.json": {
+      "stage": "schema",
+      "reason": "at most 32 input fields"
+    },
+    "invalid/ui-tree/item-bind-uppercase-root.json": {
+      "stage": "schema",
+      "reason": "binding roots are lower-case"
+    },
+    "invalid/ui-tree/five-record-sources.json": {
+      "stage": "semantic",
+      "reason": "at most 4 record sources"
+    },
+    "invalid/ui-tree/five-forms.json": {
+      "stage": "semantic",
+      "reason": "at most 4 forms"
+    },
+    "invalid/ui-tree/form-33-fields.json": {
+      "stage": "semantic",
+      "reason": "at most 32 fields per form"
+    },
+    "invalid/ui-tree/seventeen-buttons.json": {
+      "stage": "semantic",
+      "reason": "at most 16 buttons"
+    },
+    "invalid/ui-tree/duplicate-form-id.json": {
+      "stage": "semantic",
+      "reason": "form ids unique"
+    },
+    "invalid/ui-tree/form-and-button-same-id.json": {
+      "stage": "semantic",
+      "reason": "form and button ids share one namespace"
+    },
+    "invalid/ui-tree/duplicate-field-name.json": {
+      "stage": "semantic",
+      "reason": "field names unique per form"
+    },
+    "invalid/ui-tree/field-outside-form.json": {
+      "stage": "semantic",
+      "reason": "fields only inside forms"
+    },
+    "invalid/ui-tree/nested-form.json": {
+      "stage": "semantic",
+      "reason": "forms cannot nest"
+    },
+    "invalid/ui-tree/form-in-list-item.json": {
+      "stage": "semantic",
+      "reason": "no forms inside list items"
+    },
+    "invalid/ui-tree/field-in-list-item.json": {
+      "stage": "semantic",
+      "reason": "no fields inside list items"
+    },
+    "invalid/ui-tree/button-in-form.json": {
+      "stage": "semantic",
+      "reason": "no buttons inside forms"
+    },
+    "invalid/ui-tree/button-in-list-item.json": {
+      "stage": "semantic",
+      "reason": "no buttons inside list items"
+    },
+    "invalid/ui-tree/nested-list.json": {
+      "stage": "semantic",
+      "reason": "lists cannot nest"
+    },
+    "invalid/ui-tree/item-bind-outside-list.json": {
+      "stage": "semantic",
+      "reason": "item.* only inside list items"
+    },
+    "invalid/ui-tree/item-bind-in-condition-outside-list.json": {
+      "stage": "semantic",
+      "reason": "item.* only inside list items"
+    },
+    "invalid/ui-tree/save-record-not-a-source.json": {
+      "stage": "semantic",
+      "reason": "saveRecord equals a record source"
+    },
+    "invalid/ui-tree/save-record-other-id.json": {
+      "stage": "semantic",
+      "reason": "saveRecord equals a record source, id included"
+    },
+    "invalid/ui-tree/form-bind-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "form.<field> names a field of the form"
+    },
+    "invalid/ui-tree/form-bind-other-form-field.json": {
+      "stage": "semantic",
+      "reason": "form.<field> names a field of the same form"
+    },
+    "invalid/ui-tree/select-duplicate-option.json": {
+      "stage": "semantic",
+      "reason": "option values unique"
+    },
+    "invalid/ui-tree/select-value-not-option.json": {
+      "stage": "semantic",
+      "reason": "a literal select value is an option"
+    },
+    "invalid/ui-tree/number-min-above-max.json": {
+      "stage": "semantic",
+      "reason": "min <= max"
+    },
+    "invalid/ui-tree/button-input-undeclared-data-key.json": {
+      "stage": "semantic",
+      "reason": "data.<key> declared (button input)"
+    },
+    "invalid/ui-tree/list-items-undeclared-data-key.json": {
+      "stage": "semantic",
+      "reason": "data.<key> declared (list items)"
+    },
+    "invalid/ui-tree/field-value-undeclared-data-key.json": {
+      "stage": "semantic",
+      "reason": "data.<key> declared (field value)"
+    },
+    "invalid/feature-record/missing-body.json": {
+      "stage": "schema",
+      "reason": "body is required"
+    },
+    "invalid/feature-record/missing-updated-by.json": {
+      "stage": "schema",
+      "reason": "updatedBy is required"
+    },
+    "invalid/feature-record/extra-field-tenant-id.json": {
+      "stage": "schema",
+      "reason": "records carry no tenant"
+    },
+    "invalid/feature-record/id-65-chars.json": {
+      "stage": "schema",
+      "reason": "record ids have at most 64 characters"
+    },
+    "invalid/feature-record/id-with-dot.json": {
+      "stage": "schema",
+      "reason": "record id pattern"
+    },
+    "invalid/feature-record/version-0.json": {
+      "stage": "schema",
+      "reason": "versions start at 1"
+    },
+    "invalid/feature-record/version-beyond-safe-integer.json": {
+      "stage": "schema",
+      "reason": "version is a safe integer"
+    },
+    "invalid/feature-record/created-at-offset.json": {
+      "stage": "schema",
+      "reason": "timestamps are UTC with Z"
+    },
+    "invalid/feature-record/created-at-no-millis.json": {
+      "stage": "schema",
+      "reason": "timestamps have milliseconds"
+    },
+    "invalid/feature-record/created-at-month-13.json": {
+      "stage": "schema",
+      "reason": "timestamp pattern"
+    },
+    "invalid/feature-record/created-at-unix-ms.json": {
+      "stage": "schema",
+      "reason": "timestamps are strings"
+    },
+    "invalid/feature-record/body-array.json": {
+      "stage": "schema",
+      "reason": "body is an object"
+    },
+    "invalid/feature-record/updated-by-empty.json": {
+      "stage": "schema",
+      "reason": "updatedBy is an actor id"
+    },
+    "invalid/feature-record/updated-before-created.json": {
+      "stage": "semantic",
+      "reason": "updatedAt is not before createdAt"
+    },
+    "invalid/feature-record/body-over-64-kib.json": {
+      "stage": "semantic",
+      "reason": "body canonical form over 64 KiB"
+    },
+    "invalid/feature-record/too-large.json": {
+      "stage": "limits",
+      "reason": "over 72 KiB"
+    },
+    "invalid/feature-record/too-deep.json": {
+      "stage": "limits",
+      "reason": "JSON depth 33 > 32"
+    },
+    "invalid/slot-resolution/record-key-in-data.json": {
+      "stage": "semantic",
+      "reason": "data holds the tree's resource keys only"
+    },
+    "invalid/slot-resolution/tree-field-outside-form.json": {
+      "stage": "semantic",
+      "reason": "ui-tree semantic checks apply"
+    },
+    "invalid/slot-response/record-missing-version.json": {
+      "stage": "semantic",
+      "reason": "a record key holds a feature-record"
+    },
+    "invalid/slot-response/record-extra-field-tenant.json": {
+      "stage": "semantic",
+      "reason": "records are closed"
+    },
+    "invalid/slot-response/record-value-string.json": {
+      "stage": "schema",
+      "reason": "a record or null"
+    },
+    "invalid/slot-response/collections-leaked.json": {
+      "stage": "schema",
+      "reason": "schemas stay on the server"
+    },
+    "invalid/slot-response/record-updated-before-created.json": {
+      "stage": "semantic",
+      "reason": "feature-record checks apply"
+    },
+    "invalid/ui-tree/field-label-zero-width-space.json": {
+      "stage": "schema",
+      "reason": "labels follow the message rules"
+    },
+    "invalid/slot-resolution/records-member.json": {
+      "stage": "schema",
+      "reason": "the SDK reads records itself; no records member"
+    },
+    "invalid/panel-request/missing-panel-id.json": {
+      "stage": "schema",
+      "reason": "panelId is required"
+    },
+    "invalid/panel-request/missing-feature.json": {
+      "stage": "schema",
+      "reason": "feature is required"
+    },
+    "invalid/panel-request/panel-id-uppercase.json": {
+      "stage": "schema",
+      "reason": "panelId is kebab-case"
+    },
+    "invalid/panel-request/form-id-member.json": {
+      "stage": "schema",
+      "reason": "the runtime resolves panels, not triggers"
+    },
+    "invalid/panel-request/protocol-2.json": {
+      "stage": "schema",
+      "reason": "protocol major 1 only"
+    },
+    "invalid/panel-request/context-extra-field.json": {
+      "stage": "schema",
+      "reason": "hostContext is closed"
+    },
+    "invalid/panel-request/too-deep-slot-context.json": {
+      "stage": "limits",
+      "reason": "JSON depth 33 > 32"
+    },
+    "invalid/panel-resolution/missing-panel.json": {
+      "stage": "schema",
+      "reason": "panel is required (null when absent)"
+    },
+    "invalid/panel-resolution/missing-grants.json": {
+      "stage": "schema",
+      "reason": "grants are required"
+    },
+    "invalid/panel-resolution/missing-collections.json": {
+      "stage": "schema",
+      "reason": "collections are required"
+    },
+    "invalid/panel-resolution/grants-duplicate.json": {
+      "stage": "schema",
+      "reason": "grants unique"
+    },
+    "invalid/panel-resolution/grants-invalid-name.json": {
+      "stage": "schema",
+      "reason": "grants are permission names"
+    },
+    "invalid/panel-resolution/collection-definition-invalid.json": {
+      "stage": "schema",
+      "reason": "collections are feature-storage collections"
+    },
+    "invalid/panel-resolution/five-collections.json": {
+      "stage": "schema",
+      "reason": "at most 4 collections"
+    },
+    "invalid/panel-resolution/panel-extra-field-tenant.json": {
+      "stage": "schema",
+      "reason": "panel is closed"
+    },
+    "invalid/panel-resolution/panels-array.json": {
+      "stage": "schema",
+      "reason": "one panel"
+    },
+    "invalid/panel-resolution/collections-missing-record-collection.json": {
+      "stage": "semantic",
+      "reason": "collections equal the tree's record collections"
+    },
+    "invalid/panel-resolution/collections-extra.json": {
+      "stage": "semantic",
+      "reason": "collections equal the tree's record collections"
+    },
+    "invalid/panel-resolution/collection-incompatible-with-form.json": {
+      "stage": "semantic",
+      "reason": "the form must fit the collection (checkbox vs string)"
+    },
+    "invalid/panel-resolution/collection-required-field-missing.json": {
+      "stage": "semantic",
+      "reason": "required properties need a form field"
+    },
+    "invalid/panel-resolution/data-resource-mismatch.json": {
+      "stage": "semantic",
+      "reason": "resource differs from the tree's"
+    },
+    "invalid/panel-resolution/record-key-in-data.json": {
+      "stage": "semantic",
+      "reason": "data holds the tree's resource keys only"
+    },
+    "invalid/panel-resolution/tree-field-outside-form.json": {
+      "stage": "semantic",
+      "reason": "ui-tree semantic checks apply"
+    },
+    "invalid/panel-resolution/too-deep.json": {
+      "stage": "limits",
+      "reason": "JSON depth > 64"
+    },
+    "invalid/slot-response/records-member.json": {
+      "stage": "schema",
+      "reason": "records are data values, not a member"
+    },
+    "invalid/slot-response/forms-member.json": {
+      "stage": "schema",
+      "reason": "the version is the record's own"
+    },
+    "invalid/slot-response/record-body-only.json": {
+      "stage": "semantic",
+      "reason": "system fields stay outside the body"
+    },
+    "invalid/slot-response/record-key-missing.json": {
+      "stage": "semantic",
+      "reason": "data has every data key of the tree"
+    },
+    "invalid/slot-response/resource-output-null.json": {
+      "stage": "semantic",
+      "reason": "only records may be null"
+    },
+    "invalid/submit-request/form-and-button.json": {
+      "stage": "schema",
+      "reason": "exactly one of formId and buttonId"
+    },
+    "invalid/submit-request/neither-form-nor-button.json": {
+      "stage": "schema",
+      "reason": "a trigger id is required"
+    },
+    "invalid/submit-request/button-with-values.json": {
+      "stage": "schema",
+      "reason": "buttons send no values"
+    },
+    "invalid/submit-request/button-trigger-pointer.json": {
+      "stage": "schema",
+      "reason": "buttons are named by id, not by pointer or action"
+    },
+    "invalid/submit-request/tree-included.json": {
+      "stage": "schema",
+      "reason": "the browser never sends a tree"
+    },
+    "invalid/submit-request/action-included.json": {
+      "stage": "schema",
+      "reason": "the action comes from the tree"
+    },
+    "invalid/submit-request/tenant-included.json": {
+      "stage": "schema",
+      "reason": "identity comes from the session"
+    },
+    "invalid/submit-request/missing-idempotency-key.json": {
+      "stage": "schema",
+      "reason": "idempotencyKey is required"
+    },
+    "invalid/submit-request/idempotency-key-uppercase.json": {
+      "stage": "schema",
+      "reason": "32 lower-case hex"
+    },
+    "invalid/submit-request/idempotency-key-uuid.json": {
+      "stage": "schema",
+      "reason": "32 lower-case hex"
+    },
+    "invalid/submit-request/missing-values.json": {
+      "stage": "schema",
+      "reason": "values is required for forms"
+    },
+    "invalid/submit-request/value-name-uppercase.json": {
+      "stage": "schema",
+      "reason": "field names are lowerCamelCase"
+    },
+    "invalid/submit-request/value-object.json": {
+      "stage": "schema",
+      "reason": "values are scalars"
+    },
+    "invalid/submit-request/value-null.json": {
+      "stage": "schema",
+      "reason": "empty fields are left out, not null"
+    },
+    "invalid/submit-request/value-array.json": {
+      "stage": "schema",
+      "reason": "values are scalars"
+    },
+    "invalid/submit-request/value-string-501.json": {
+      "stage": "schema",
+      "reason": "strings at most 500 code points"
+    },
+    "invalid/submit-request/thirty-three-values.json": {
+      "stage": "schema",
+      "reason": "at most 32 values"
+    },
+    "invalid/submit-request/expected-version-0.json": {
+      "stage": "schema",
+      "reason": "versions start at 1"
+    },
+    "invalid/submit-request/expected-version-string.json": {
+      "stage": "schema",
+      "reason": "version is an integer"
+    },
+    "invalid/submit-request/form-id-uppercase.json": {
+      "stage": "schema",
+      "reason": "trigger ids are kebab-case"
+    },
+    "invalid/submit-request/slot-context-array.json": {
+      "stage": "schema",
+      "reason": "slotContext is an object"
+    },
+    "invalid/submit-request/too-deep-slot-context.json": {
+      "stage": "limits",
+      "reason": "JSON depth 17 > 16"
+    },
+    "invalid/submit-request/too-large.json": {
+      "stage": "limits",
+      "reason": "over 16 KiB"
+    },
+    "invalid/submit-response/missing-panel.json": {
+      "stage": "schema",
+      "reason": "panel is required (null when gone)"
+    },
+    "invalid/submit-response/panels-array.json": {
+      "stage": "schema",
+      "reason": "one panel, not a slot response"
+    },
+    "invalid/submit-response/record-version-leaked-as-member.json": {
+      "stage": "schema",
+      "reason": "response is closed"
+    },
+    "invalid/submit-response/panel-without-diagnostic-id.json": {
+      "stage": "schema",
+      "reason": "slot-response panel shape"
+    },
+    "invalid/submit-response/panel-record-key-missing.json": {
+      "stage": "semantic",
+      "reason": "slot-response panel checks apply"
+    },
+    "invalid/submit-problem/missing-trace-id.json": {
+      "stage": "schema",
+      "reason": "traceId is required"
+    },
+    "invalid/submit-problem/missing-code.json": {
+      "stage": "schema",
+      "reason": "code is required"
+    },
+    "invalid/submit-problem/status-200.json": {
+      "stage": "schema",
+      "reason": "problems are 4xx or 5xx"
+    },
+    "invalid/submit-problem/code-uppercase.json": {
+      "stage": "schema",
+      "reason": "code pattern"
+    },
+    "invalid/submit-problem/detail-line-feed.json": {
+      "stage": "schema",
+      "reason": "detail follows the message rules"
+    },
+    "invalid/submit-problem/type-with-space.json": {
+      "stage": "schema",
+      "reason": "type is a URI reference"
+    },
+    "invalid/submit-problem/stack-leaked.json": {
+      "stage": "schema",
+      "reason": "no stack traces"
+    },
+    "invalid/submit-problem/errors-pointer.json": {
+      "stage": "schema",
+      "reason": "errors name a field"
+    },
+    "invalid/submit-problem/errors-empty.json": {
+      "stage": "schema",
+      "reason": "errors has at least one entry"
+    },
+    "invalid/submit-problem/current-top-level-record.json": {
+      "stage": "schema",
+      "reason": "the stored record is `current`, not `record`"
+    },
+    "invalid/submit-problem/current-extra-field.json": {
+      "stage": "schema",
+      "reason": "current is closed"
+    },
+    "invalid/submit-problem/current-version-0.json": {
+      "stage": "schema",
+      "reason": "versions start at 1"
+    },
+    "invalid/submit-problem/reason-message-bidi.json": {
+      "stage": "schema",
+      "reason": "message rules"
+    },
+    "invalid/submit-problem/conflict-without-current.json": {
+      "stage": "semantic",
+      "reason": "version_conflict carries current"
+    },
+    "invalid/submit-problem/current-without-conflict.json": {
+      "stage": "semantic",
+      "reason": "current only with version_conflict"
+    },
+    "invalid/submit-problem/conflict-status-422.json": {
+      "stage": "semantic",
+      "reason": "version_conflict is 409"
+    },
+    "invalid/submit-problem/errors-with-other-code.json": {
+      "stage": "semantic",
+      "reason": "errors only with invalid_values"
+    },
+    "invalid/submit-problem/reasons-with-other-code.json": {
+      "stage": "semantic",
+      "reason": "reasons only with action_blocked"
+    },
+    "invalid/submit-problem/panel-fails-panel-checks.json": {
+      "stage": "semantic",
+      "reason": "slot-response panel checks apply"
+    },
+    "invalid/action-audit-event/raw-input.json": {
+      "stage": "schema",
+      "reason": "never raw input"
+    },
+    "invalid/action-audit-event/outcome-unknown.json": {
+      "stage": "schema",
+      "reason": "outcome enum"
+    },
+    "invalid/action-audit-event/missing-input-digest.json": {
+      "stage": "schema",
+      "reason": "inputDigest is required"
+    },
+    "invalid/action-audit-event/digest-sha1.json": {
+      "stage": "schema",
+      "reason": "sha256 digest"
+    },
+    "invalid/action-audit-event/trigger-kind-link.json": {
+      "stage": "schema",
+      "reason": "form or button"
+    },
+    "invalid/action-audit-event/at-unix-ms.json": {
+      "stage": "schema",
+      "reason": "timestamp string"
+    },
+    "invalid/action-audit-event/too-deep.json": {
+      "stage": "limits",
+      "reason": "JSON depth 5 > 4"
+    },
+    "invalid/local-installation-config/contract-digest-sha512.json": {
+      "stage": "schema",
+      "reason": "pins are sha256 digests"
+    },
+    "invalid/local-installation-config/manifest-digest-uppercase.json": {
+      "stage": "schema",
+      "reason": "digests are lower-case hex"
+    },
+    "invalid/local-installation-config/manifest-digest-null.json": {
+      "stage": "schema",
+      "reason": "leave the pin out rather than null"
     }
   }
 }

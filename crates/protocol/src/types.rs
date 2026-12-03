@@ -436,20 +436,108 @@ pub struct FileRef {
 // UI tree
 // ---------------------------------------------------------------------------
 
-/// Declarative UI tree for one feature panel (Phase 1 minimal subset).
+/// Declarative UI tree for one feature panel.
+///
+/// On the wire, `data` maps each data key to a resource call or a record read. This typed view
+/// splits that map in two, like [`ResolvedPanel`] and [`SlotPanel`] do: [`UiTree::data`] holds
+/// the resource calls and [`UiTree::records`] the record reads. Their keys must be disjoint;
+/// serializing merges them back into one `data` map.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(from = "WireUiTree", into = "WireUiTree")]
 pub struct UiTree {
     /// Protocol major version (1).
     pub protocol: u32,
-    /// Resource calls by data key.
+    /// Resource calls by data key (the wire `data` entries with `resource`).
     pub data: BTreeMap<String, DataRequestTemplate>,
+    /// Record reads by data key (the wire `data` entries with `record`).
+    pub records: BTreeMap<String, RecordLocator>,
     /// Root node.
     pub root: UiNode,
 }
 
 impl WireDocument for UiTree {
     const DOCUMENT: Document = Document::UiTree;
+}
+
+/// A [`UiTree`] exactly as on the wire: one `data` map of both kinds of source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WireUiTree {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Data sources by data key.
+    pub data: BTreeMap<String, DataSource>,
+    /// Root node.
+    pub root: UiNode,
+}
+
+impl From<WireUiTree> for UiTree {
+    fn from(wire: WireUiTree) -> Self {
+        let mut data = BTreeMap::new();
+        let mut records = BTreeMap::new();
+        for (key, source) in wire.data {
+            match source {
+                DataSource::Resource(template) => {
+                    data.insert(key, template);
+                }
+                DataSource::Record(RecordSource { record }) => {
+                    records.insert(key, record);
+                }
+            }
+        }
+        Self {
+            protocol: wire.protocol,
+            data,
+            records,
+            root: wire.root,
+        }
+    }
+}
+
+impl From<UiTree> for WireUiTree {
+    fn from(tree: UiTree) -> Self {
+        let resources = tree
+            .data
+            .into_iter()
+            .map(|(key, template)| (key, DataSource::Resource(template)));
+        let records = tree
+            .records
+            .into_iter()
+            .map(|(key, record)| (key, DataSource::Record(RecordSource { record })));
+        Self {
+            protocol: tree.protocol,
+            data: resources.chain(records).collect(),
+            root: tree.root,
+        }
+    }
+}
+
+/// One data source of a UI tree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DataSource {
+    /// `{"resource": …, "input": …}`.
+    Resource(DataRequestTemplate),
+    /// `{"record": {"collection": …, "id": …}}`.
+    Record(RecordSource),
+}
+
+/// Reads one record of the feature's own storage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecordSource {
+    /// Which record.
+    pub record: RecordLocator,
+}
+
+/// One record of a declared collection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecordLocator {
+    /// Collection name.
+    pub collection: String,
+    /// A literal record id or a `slot.*` binding (the schema allows nothing else here).
+    pub id: Expression,
 }
 
 /// One resource call declared by a UI tree.
@@ -574,6 +662,124 @@ pub enum UiNode {
         #[serde(default, rename = "else", skip_serializing_if = "Option::is_none")]
         otherwise: Option<Box<UiNode>>,
     },
+    /// Form whose fields are among its descendants.
+    Form {
+        /// Form id, unique among the tree's forms and buttons.
+        id: String,
+        /// What submitting does.
+        submit: FormSubmit,
+        /// Child nodes.
+        children: Vec<UiNode>,
+        /// Label of the submit control.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        submit_label: Option<String>,
+    },
+    /// Boolean form field.
+    Checkbox {
+        /// Field name.
+        name: String,
+        /// Field label.
+        label: String,
+        /// Initial value: `true`/`false` or a binding.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Expression>,
+    },
+    /// Text or number form field.
+    Input {
+        /// Field name.
+        name: String,
+        /// Field label.
+        label: String,
+        /// Text or number.
+        input_type: InputType,
+        /// Most code points (text only; 500 when absent).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_length: Option<u32>,
+        /// Smallest value (number only).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min: Option<Number>,
+        /// Largest value (number only).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<Number>,
+        /// Initial value: a literal of the input's type or a binding.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Expression>,
+    },
+    /// Choice of one option.
+    Select {
+        /// Field name.
+        name: String,
+        /// Field label.
+        label: String,
+        /// Options, values unique.
+        options: Vec<SelectOption>,
+        /// Initial value: an option value or a binding.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Expression>,
+    },
+    /// Repeats `item` for each element of an array.
+    List {
+        /// Binding to the array.
+        items: Binding,
+        /// Rendered per element; `item.*` reads the element.
+        item: Box<UiNode>,
+    },
+    /// Host action trigger.
+    Button {
+        /// Button id, unique among the tree's forms and buttons.
+        id: String,
+        /// Button label.
+        label: String,
+        /// Host action name.
+        action: String,
+        /// Action input: literals or `data.*`/`slot.*` bindings.
+        input: BTreeMap<String, Expression>,
+        /// Confirmation question.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        confirm: Option<String>,
+    },
+}
+
+/// What submitting a form does: write the record, then call the action.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FormSubmit {
+    /// Record to write; equal to one of the tree's record sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_record: Option<RecordLocator>,
+    /// Host action to call afterwards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then_action: Option<ThenAction>,
+}
+
+/// Host action called when a form is submitted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ThenAction {
+    /// Host action name.
+    pub name: String,
+    /// Action input: literals, `slot.*` bindings or `form.<field>` values.
+    pub input: BTreeMap<String, Expression>,
+}
+
+/// Kind of an `input` node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InputType {
+    /// Single-line text.
+    Text,
+    /// Number.
+    Number,
+}
+
+/// One option of a `select` node.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SelectOption {
+    /// Submitted value.
+    pub value: String,
+    /// Shown label.
+    pub label: String,
 }
 
 /// One row of a `keyValue` node.
@@ -688,8 +894,66 @@ pub struct ResolvedPanel {
     pub panel_id: String,
     /// UI tree.
     pub tree: UiTree,
-    /// Resource calls by data key (exactly the tree's data keys).
+    /// Resource calls by data key (exactly the tree's resource sources).
     pub data: BTreeMap<String, DataRequest>,
+}
+
+/// Authoritative resolution of one panel request (host SDK → runtime).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PanelRequest {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Slot name.
+    pub slot: String,
+    /// Slot contract version.
+    pub slot_version: String,
+    /// Trusted context from the host's verified session.
+    pub context: HostContext,
+    /// Slot context hint; validate it against the slot's context schema.
+    pub slot_context: Map<String, Value>,
+    /// Feature ID.
+    pub feature: String,
+    /// Panel ID within the feature.
+    pub panel_id: String,
+}
+
+impl WireDocument for PanelRequest {
+    const DOCUMENT: Document = Document::PanelRequest;
+}
+
+/// One panel with what a submit or button press needs (runtime → host SDK).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PanelResolution {
+    /// Pinned installation generation.
+    pub generation: u64,
+    /// W3C trace-id.
+    pub trace_id: String,
+    /// The panel, or `None` (serialized as `null`) when the feature serves no such panel here.
+    pub panel: Option<AuthoritativePanel>,
+}
+
+impl WireDocument for PanelResolution {
+    const DOCUMENT: Document = Document::PanelResolution;
+}
+
+/// A resolved panel plus its collections and the installation's grants.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuthoritativePanel {
+    /// Feature ID.
+    pub feature: String,
+    /// Panel ID within the feature.
+    pub panel_id: String,
+    /// UI tree.
+    pub tree: UiTree,
+    /// Resource calls by data key (exactly the tree's resource sources).
+    pub data: BTreeMap<String, DataRequest>,
+    /// Definitions of the collections the tree's record sources name.
+    pub collections: BTreeMap<String, CollectionDefinition>,
+    /// The installation's granted permissions.
+    pub grants: Vec<String>,
 }
 
 /// Resource call with concrete input.
@@ -726,8 +990,273 @@ pub struct SlotPanel {
     pub diagnostic_id: String,
     /// UI tree.
     pub tree: UiTree,
-    /// Resource output by data key (exactly the tree's data keys).
-    pub data: BTreeMap<String, Map<String, Value>>,
+    /// Every data key of the tree: resource output, or a record (`feature-record` shape; `None`,
+    /// serialized as `null`, when it does not exist).
+    pub data: BTreeMap<String, Option<Map<String, Value>>>,
+}
+
+/// One stored record with its system fields.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FeatureRecord {
+    /// Record id.
+    pub id: String,
+    /// Optimistic version, from 1.
+    pub version: u64,
+    /// Creation time (RFC 3339, milliseconds, UTC).
+    pub created_at: String,
+    /// Last write time.
+    pub updated_at: String,
+    /// Actor id of the last write.
+    pub updated_by: String,
+    /// Record fields.
+    pub body: Map<String, Value>,
+}
+
+impl WireDocument for FeatureRecord {
+    const DOCUMENT: Document = Document::FeatureRecord;
+}
+
+// ---------------------------------------------------------------------------
+// Submit route and actions
+// ---------------------------------------------------------------------------
+
+/// Body of the same-origin submit route (browser → host SDK).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SubmitRequest {
+    /// A form submit.
+    Form(FormSubmission),
+    /// A button press.
+    Button(ButtonPress),
+}
+
+impl WireDocument for SubmitRequest {
+    const DOCUMENT: Document = Document::SubmitRequest;
+}
+
+/// A form submit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FormSubmission {
+    /// Slot name.
+    pub slot: String,
+    /// Slot context the panel was rendered with (a hint).
+    pub slot_context: Map<String, Value>,
+    /// Feature ID.
+    pub feature: String,
+    /// Panel ID within the feature.
+    pub panel_id: String,
+    /// Form id.
+    pub form_id: String,
+    /// Submitted values by field name: strings, numbers and booleans.
+    pub values: BTreeMap<String, Value>,
+    /// Version of the record the form showed; `Some(None)` (`null`) creates it. Absent when the
+    /// form has no `saveRecord`.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "nullable")]
+    pub expected_version: Option<Option<u64>>,
+    /// Per-attempt idempotency key.
+    pub idempotency_key: String,
+}
+
+/// A button press.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ButtonPress {
+    /// Slot name.
+    pub slot: String,
+    /// Slot context the panel was rendered with (a hint).
+    pub slot_context: Map<String, Value>,
+    /// Feature ID.
+    pub feature: String,
+    /// Panel ID within the feature.
+    pub panel_id: String,
+    /// Button id.
+    pub button_id: String,
+    /// Per-attempt idempotency key.
+    pub idempotency_key: String,
+}
+
+/// Distinguishes an absent member (`None`) from an explicit `null` (`Some(None)`).
+mod nullable {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<T: Serialize, S: Serializer>(
+        value: &Option<Option<T>>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        match value {
+            Some(inner) => inner.serialize(serializer),
+            None => serializer.serialize_none(),
+        }
+    }
+
+    pub(super) fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Option<T>>, D::Error> {
+        Option::<T>::deserialize(deserializer).map(Some)
+    }
+}
+
+/// `200` body of the submit route.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SubmitResponse {
+    /// The refreshed panel, or `None` (`null`) when it no longer renders.
+    pub panel: Option<SlotPanel>,
+}
+
+impl WireDocument for SubmitResponse {
+    const DOCUMENT: Document = Document::SubmitResponse;
+}
+
+/// Non-`200` body of the submit route (RFC 9457 problem details).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SubmitProblem {
+    /// Problem type URI, usually `about:blank`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Short summary.
+    pub title: String,
+    /// HTTP status.
+    pub status: u16,
+    /// Explanation for the user.
+    pub detail: String,
+    /// Stable code.
+    pub code: String,
+    /// W3C trace-id.
+    pub trace_id: String,
+    /// Correlation ID for support.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostic_id: Option<String>,
+    /// The refreshed panel; `Some(None)` is an explicit `null`.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "nullable")]
+    pub panel: Option<Option<SlotPanel>>,
+    /// With `version_conflict`: the stored record; `Some(None)` when it was deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "nullable")]
+    pub current: Option<Option<CurrentRecord>>,
+    /// With `invalid_values`: per-field errors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub errors: Option<Vec<FieldError>>,
+    /// With `action_blocked`: the guard denials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasons: Option<Vec<BlockReason>>,
+}
+
+impl WireDocument for SubmitProblem {
+    const DOCUMENT: Document = Document::SubmitProblem;
+}
+
+/// A record as stored now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CurrentRecord {
+    /// Stored version.
+    pub version: u64,
+    /// Stored body.
+    pub value: Map<String, Value>,
+}
+
+/// Why one submitted field was refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FieldError {
+    /// Field name.
+    pub field: String,
+    /// Plain-text message.
+    pub message: String,
+}
+
+/// One guard denial in a submit problem.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BlockReason {
+    /// Feature whose guard denied.
+    pub feature: String,
+    /// Reason code.
+    pub code: String,
+    /// Plain-text message.
+    pub message: String,
+}
+
+/// One host action invocation, as reported to the host's `onAudit` callback.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ActionAuditEvent {
+    /// Application ID.
+    pub app_id: String,
+    /// Environment name.
+    pub environment: String,
+    /// External tenant ID.
+    pub tenant_id: String,
+    /// Acting user ID.
+    pub actor_id: String,
+    /// Action name.
+    pub action: String,
+    /// Action contract version.
+    pub action_version: String,
+    /// The panel control that invoked it; absent when host code called the action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<ActionTrigger>,
+    /// Digest of the canonical input.
+    pub input_digest: String,
+    /// Idempotency key.
+    pub idempotency_key: String,
+    /// Outcome.
+    pub outcome: ActionOutcome,
+    /// W3C trace-id.
+    pub trace_id: String,
+    /// When the call finished (RFC 3339, milliseconds, UTC).
+    pub at: String,
+}
+
+impl WireDocument for ActionAuditEvent {
+    const DOCUMENT: Document = Document::ActionAuditEvent;
+}
+
+/// The panel control that invoked an action.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ActionTrigger {
+    /// Feature ID.
+    pub feature: String,
+    /// Slot name.
+    pub slot: String,
+    /// Panel ID.
+    pub panel_id: String,
+    /// Form or button.
+    pub kind: TriggerKind,
+    /// Form or button id.
+    pub id: String,
+}
+
+/// Kind of panel control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TriggerKind {
+    /// A form submit.
+    Form,
+    /// A button press.
+    Button,
+}
+
+/// Outcome of an action invocation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionOutcome {
+    /// `run` returned valid output.
+    Succeeded,
+    /// A stored result for the idempotency key was returned without running.
+    Replayed,
+    /// `authorize` refused.
+    Denied,
+    /// The input failed the action's input schema.
+    InvalidInput,
+    /// A guard blocked it.
+    Blocked,
+    /// `authorize` or `run` threw, timed out or returned invalid output.
+    Failed,
 }
 
 // ---------------------------------------------------------------------------
@@ -748,6 +1277,9 @@ pub struct LocalInstallationConfig {
     pub generation: u64,
     /// Contract bundle path, relative to the config file's directory.
     pub contract: String,
+    /// Optional pin of the contract's canonical digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract_digest: Option<String>,
     /// Feature bundle directories by feature ID.
     pub features: BTreeMap<String, LocalFeatureSource>,
     /// Installations.
@@ -764,6 +1296,9 @@ impl WireDocument for LocalInstallationConfig {
 pub struct LocalFeatureSource {
     /// Bundle directory, relative to the config file's directory.
     pub bundle: String,
+    /// Optional pin of the bundle's `manifest.json` canonical digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_digest: Option<String>,
 }
 
 /// One feature installed for one tenant.
@@ -819,4 +1354,240 @@ impl WireDocument for RuntimeHealth {
 pub enum HealthStatus {
     /// The process is serving requests.
     Ok,
+}
+
+// ---------------------------------------------------------------------------
+// Feature storage
+// ---------------------------------------------------------------------------
+
+/// Collections a feature stores records in (`feature-storage`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FeatureStorage {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Collections by name.
+    pub collections: BTreeMap<String, CollectionDefinition>,
+}
+
+impl WireDocument for FeatureStorage {
+    const DOCUMENT: Document = Document::FeatureStorage;
+}
+
+/// One feature storage collection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionDefinition {
+    /// Collection schema version, starting at 1.
+    pub version: u64,
+    /// Semantic description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Schema of a record body.
+    pub record: RecordSchema,
+    /// Indexed top-level scalar fields.
+    pub indexes: Vec<String>,
+    /// Largest canonical (RFC 8785) size of a record body in bytes.
+    pub max_record_bytes: u32,
+    /// Most records one tenant may create.
+    pub max_records_per_tenant: u32,
+}
+
+/// The `object` type name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ObjectType {
+    /// `"object"`.
+    Object,
+}
+
+/// JSON Schema of a record body: a closed object.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecordSchema {
+    /// Dialect; the 2020-12 URI when present.
+    #[serde(default, rename = "$schema", skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
+    /// Annotation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Annotation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Always `object`.
+    #[serde(rename = "type")]
+    pub kind: ObjectType,
+    /// Always `false`.
+    pub additional_properties: bool,
+    /// Field schemas by name.
+    pub properties: BTreeMap<String, FieldSchema>,
+    /// Required fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<Vec<String>>,
+}
+
+impl RecordSchema {
+    /// Required field names (empty when `required` is absent).
+    #[must_use]
+    pub fn required_fields(&self) -> &[String] {
+        self.required.as_deref().unwrap_or(&[])
+    }
+}
+
+/// Schema of one record field, by type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum FieldSchema {
+    /// A string.
+    String {
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        /// Allowed values.
+        #[serde(default, rename = "enum", skip_serializing_if = "Option::is_none")]
+        allowed: Option<Vec<String>>,
+        /// The only allowed value.
+        #[serde(default, rename = "const", skip_serializing_if = "Option::is_none")]
+        constant: Option<String>,
+        /// Fewest code points.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_length: Option<u32>,
+        /// Most code points.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_length: Option<u32>,
+        /// ECMAScript regular expression.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pattern: Option<String>,
+    },
+    /// A number.
+    Number {
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        /// Allowed values.
+        #[serde(default, rename = "enum", skip_serializing_if = "Option::is_none")]
+        allowed: Option<Vec<Number>>,
+        /// The only allowed value.
+        #[serde(default, rename = "const", skip_serializing_if = "Option::is_none")]
+        constant: Option<Number>,
+        /// Inclusive lower bound.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        minimum: Option<Number>,
+        /// Inclusive upper bound.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        maximum: Option<Number>,
+        /// Exclusive lower bound.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exclusive_minimum: Option<Number>,
+        /// Exclusive upper bound.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exclusive_maximum: Option<Number>,
+        /// Values are multiples of this.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        multiple_of: Option<Number>,
+    },
+    /// An integer.
+    Integer {
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        /// Allowed values.
+        #[serde(default, rename = "enum", skip_serializing_if = "Option::is_none")]
+        allowed: Option<Vec<Number>>,
+        /// The only allowed value.
+        #[serde(default, rename = "const", skip_serializing_if = "Option::is_none")]
+        constant: Option<Number>,
+        /// Inclusive lower bound.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        minimum: Option<Number>,
+        /// Inclusive upper bound.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        maximum: Option<Number>,
+        /// Exclusive lower bound.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exclusive_minimum: Option<Number>,
+        /// Exclusive upper bound.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exclusive_maximum: Option<Number>,
+        /// Values are multiples of this.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        multiple_of: Option<Number>,
+    },
+    /// A boolean.
+    Boolean {
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        /// The only allowed value.
+        #[serde(default, rename = "const", skip_serializing_if = "Option::is_none")]
+        constant: Option<bool>,
+    },
+    /// An array of one item schema.
+    Array {
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        /// Schema of every item.
+        items: Box<FieldSchema>,
+        /// Fewest items.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_items: Option<u32>,
+        /// Most items.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_items: Option<u32>,
+        /// Items are distinct.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unique_items: Option<bool>,
+    },
+    /// A nested closed object.
+    Object {
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// Annotation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        /// Always `false`.
+        additional_properties: bool,
+        /// Field schemas by name.
+        properties: BTreeMap<String, FieldSchema>,
+        /// Required fields.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required: Option<Vec<String>>,
+    },
+}
+
+impl FieldSchema {
+    /// The JSON Schema type name: `string`, `number`, `integer`, `boolean`, `array` or `object`.
+    #[must_use]
+    pub const fn type_name(&self) -> &'static str {
+        match self {
+            Self::String { .. } => "string",
+            Self::Number { .. } => "number",
+            Self::Integer { .. } => "integer",
+            Self::Boolean { .. } => "boolean",
+            Self::Array { .. } => "array",
+            Self::Object { .. } => "object",
+        }
+    }
 }

@@ -1,0 +1,14 @@
+{
+  "id": "job_123",
+  "version": 3,
+  "createdAt": "2026-12-01T08:00:00Z",
+  "updatedAt": "2026-12-03T09:15:42.123Z",
+  "updatedBy": "user_tech_1",
+  "body": {
+    "photosTaken": true,
+    "wiringChecked": false,
+    "result": "pass",
+    "notes": "Panel labelled.",
+    "readingVolts": 229.5
+  }
+}

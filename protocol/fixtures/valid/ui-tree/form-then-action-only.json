@@ -1,0 +1,56 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "form",
+        "id": "escalate",
+        "submit": {
+          "thenAction": {
+            "name": "jobs.escalate",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              },
+              "reason": {
+                "bind": "form.reason"
+              },
+              "level": 2,
+              "note": null,
+              "notify": {
+                "bind": "form.notify"
+              }
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "input",
+            "inputType": "text",
+            "name": "reason",
+            "label": "Reason"
+          },
+          {
+            "type": "checkbox",
+            "name": "notify",
+            "label": "Notify the customer"
+          },
+          {
+            "type": "list",
+            "items": {
+              "bind": "slot.hints"
+            },
+            "item": {
+              "type": "text",
+              "value": {
+                "bind": "item.text"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

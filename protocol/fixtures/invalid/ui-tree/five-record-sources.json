@@ -1,0 +1,49 @@
+{
+  "protocol": 1,
+  "data": {
+    "r0": {
+      "record": {
+        "collection": "c0",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "r1": {
+      "record": {
+        "collection": "c1",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "r2": {
+      "record": {
+        "collection": "c2",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "r3": {
+      "record": {
+        "collection": "c3",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "r4": {
+      "record": {
+        "collection": "c4",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "children": []
+  }
+}

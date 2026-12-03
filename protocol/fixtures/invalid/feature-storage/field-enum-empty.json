@@ -1,0 +1,46 @@
+{
+  "protocol": 1,
+  "collections": {
+    "inspections": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "photosTaken": {
+            "type": "boolean",
+            "title": "Photos taken"
+          },
+          "wiringChecked": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "n/a"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "s": {
+            "type": "string",
+            "enum": []
+          }
+        },
+        "required": ["jobId", "photosTaken", "wiringChecked"]
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    }
+  }
+}

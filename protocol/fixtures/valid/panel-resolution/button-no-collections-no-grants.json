@@ -1,0 +1,22 @@
+{
+  "generation": 7,
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "panel": {
+    "feature": "installation-compliance",
+    "panelId": "inspection-panel",
+    "tree": {
+      "protocol": 1,
+      "data": {},
+      "root": {
+        "type": "button",
+        "id": "ping",
+        "label": "Ping",
+        "action": "jobs.ping",
+        "input": {}
+      }
+    },
+    "data": {},
+    "collections": {},
+    "grants": []
+  }
+}

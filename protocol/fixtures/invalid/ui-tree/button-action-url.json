@@ -1,0 +1,16 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "button",
+        "id": "go",
+        "label": "Go",
+        "action": "https://evil.test/hook",
+        "input": {}
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "protocol": 1,
+  "appId": "app_fieldservice",
+  "environment": "development",
+  "generation": 1,
+  "contract": "contracts/fieldservice.contract.json",
+  "features": {
+    "installation-compliance": {
+      "bundle": "features/installation-compliance",
+      "manifestDigest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    }
+  },
+  "installations": [
+    {
+      "tenantId": "tenant-a",
+      "feature": "installation-compliance",
+      "grants": ["jobs.read"]
+    }
+  ],
+  "contractDigest": "sha512:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+}

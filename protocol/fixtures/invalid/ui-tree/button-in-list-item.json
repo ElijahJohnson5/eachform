@@ -1,0 +1,22 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "list",
+        "items": {
+          "bind": "slot.jobs"
+        },
+        "item": {
+          "type": "button",
+          "id": "go",
+          "label": "Go",
+          "action": "jobs.go",
+          "input": {}
+        }
+      }
+    ]
+  }
+}

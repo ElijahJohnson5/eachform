@@ -1,0 +1,147 @@
+{
+  "protocol": 1,
+  "data": {
+    "job": {
+      "resource": "jobs.get",
+      "input": {
+        "jobId": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "inspection": {
+      "record": {
+        "collection": "inspections",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "text",
+        "value": "Installation inspection",
+        "tone": "strong"
+      },
+      {
+        "type": "when",
+        "test": {
+          "truthy": {
+            "bind": "data.inspection.version"
+          }
+        },
+        "then": {
+          "type": "keyValue",
+          "items": [
+            {
+              "label": "Last saved",
+              "value": {
+                "bind": "data.inspection.updatedAt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "form",
+        "id": "inspection",
+        "submitLabel": "Save inspection",
+        "submit": {
+          "saveRecord": {
+            "collection": "inspections",
+            "id": {
+              "bind": "slot.jobId"
+            }
+          },
+          "thenAction": {
+            "name": "jobs.recordInspection",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              },
+              "photosTaken": {
+                "bind": "form.photosTaken"
+              },
+              "wiringChecked": {
+                "bind": "form.wiringChecked"
+              },
+              "source": "feature"
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "checkbox",
+            "name": "photosTaken",
+            "label": "Photos taken",
+            "value": {
+              "bind": "data.inspection.body.photosTaken"
+            }
+          },
+          {
+            "type": "checkbox",
+            "name": "wiringChecked",
+            "label": "Wiring checked",
+            "value": {
+              "bind": "data.inspection.body.wiringChecked"
+            }
+          },
+          {
+            "type": "select",
+            "name": "result",
+            "label": "Result",
+            "options": [
+              {
+                "value": "",
+                "label": "None"
+              }
+            ],
+            "value": {
+              "bind": "data.inspection.body.result"
+            }
+          },
+          {
+            "type": "input",
+            "inputType": "text",
+            "name": "notes",
+            "label": "Notes",
+            "maxLength": 500,
+            "value": {
+              "bind": "data.inspection.body.notes"
+            }
+          },
+          {
+            "type": "input",
+            "inputType": "number",
+            "name": "readingVolts",
+            "label": "Reading (V)",
+            "min": 0,
+            "max": 1000,
+            "value": {
+              "bind": "data.inspection.body.readingVolts"
+            }
+          }
+        ]
+      },
+      {
+        "type": "button",
+        "id": "request-approval",
+        "label": "Request supervisor approval",
+        "action": "jobs.requestApproval",
+        "input": {
+          "jobId": {
+            "bind": "slot.jobId"
+          },
+          "valueCents": {
+            "bind": "data.job.valueCents"
+          },
+          "urgent": false
+        },
+        "confirm": "Send an approval request to the supervisor?"
+      }
+    ]
+  }
+}

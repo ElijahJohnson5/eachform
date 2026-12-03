@@ -1,0 +1,31 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "form",
+        "id": "same",
+        "submit": {
+          "thenAction": {
+            "name": "jobs.x",
+            "input": {}
+          }
+        },
+        "children": []
+      },
+      {
+        "type": "form",
+        "id": "same",
+        "submit": {
+          "thenAction": {
+            "name": "jobs.y",
+            "input": {}
+          }
+        },
+        "children": []
+      }
+    ]
+  }
+}

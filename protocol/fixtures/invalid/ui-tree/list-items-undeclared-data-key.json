@@ -1,0 +1,19 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "list",
+        "items": {
+          "bind": "data.photos.items"
+        },
+        "item": {
+          "type": "text",
+          "value": 1
+        }
+      }
+    ]
+  }
+}

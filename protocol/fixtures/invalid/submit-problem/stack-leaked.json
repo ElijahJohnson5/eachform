@@ -1,0 +1,19 @@
+{
+  "type": "about:blank",
+  "title": "Invalid values",
+  "status": 422,
+  "detail": "Some values are not valid.",
+  "code": "invalid_values",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "errors": [
+    {
+      "field": "readingVolts",
+      "message": "Must be at most 1000."
+    },
+    {
+      "field": "notes",
+      "message": "Too long."
+    }
+  ],
+  "stack": "Error: at x.ts:1"
+}
