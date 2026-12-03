@@ -50,7 +50,7 @@
 //! [`verify_feature_bundle`] runs rules 4, 5, 8 and 9 on one bundle directory, and
 //! [`contract_schemas`] compiles a contract's schemas as the runtime does.
 
-pub mod semver;
+use adaptive_protocol::semver;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;

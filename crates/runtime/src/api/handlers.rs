@@ -25,7 +25,9 @@ use super::host;
 use super::replay::{self, NonceCheck};
 use super::server::ConnectionHandle;
 use super::{ApiOptions, Runtime};
-use crate::installations::{Installation, Installations, semver};
+use adaptive_protocol::semver;
+
+use crate::installations::{Installation, Installations};
 use crate::sandbox::{CancelToken, GuardOutcome, Limits, UnavailableKind, evaluate_hook};
 
 /// Health route.
