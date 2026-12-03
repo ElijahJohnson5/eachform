@@ -84,16 +84,37 @@ export type { AdaptiveLogger, LogFields } from './logger.ts';
 export type { JsonObject, JsonValue } from './json-data.ts';
 // Phase 2 draft contracts (docs/plans/phase2-shared-contracts.md); canonical types replace them.
 export type {
-  CollectionDeclaration,
   DraftSlotPanel,
   DraftSlotResponse,
   DraftUiNode,
   DraftUiTree,
   FormState,
-  StorageAdapter,
   SubmitRequest,
   SubmitResponse,
 } from './phase2-draft.ts';
+
+// Feature storage (ADR-0011): the adapter contract and the record types. Adapters live in
+// `@adaptive/server/storage/{postgres,redis,sqlite,memory}`, the conformance suite in
+// `@adaptive/server/testing`.
+export type {
+  CommitOp,
+  CommitResult,
+  ScanOptions,
+  ScanPage,
+  StorageAdapter,
+  StoredEntry,
+} from './storage/adapter.ts';
+export type { CollectionDeclaration, FeatureStorageDeclaration } from './storage/declaration.ts';
+export { StorageConflictError, StorageError } from './storage/errors.ts';
+export type { StorageErrorCode } from './storage/errors.ts';
+export type {
+  CollectionStore,
+  FeatureStorageTarget,
+  FeatureStore,
+  PageOptions,
+  WriteOptions,
+} from './storage/feature-store.ts';
+export type { FeatureRecord, RecordPage } from './storage/record.ts';
 // Protocol documents the host sees (slot route responses, health probes), re-exported for
 // convenience; `@adaptive/protocol` is the source of truth.
 export type { RuntimeHealth, SlotPanel, SlotResponse, UiNode, UiTree } from '@adaptive/protocol';

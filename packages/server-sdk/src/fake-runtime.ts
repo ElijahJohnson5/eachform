@@ -67,6 +67,10 @@ export interface RecordedRequest {
   readonly body: Buffer;
 }
 
+// The storage adapter conformance suite (ADR-0011) shares this test-only entry point.
+export { describeStorageAdapter } from './storage/conformance.ts';
+export type { ConformanceTestApi, StorageAdapterHarness } from './storage/conformance.ts';
+
 /** One verified `evaluate-guard` call: the envelope the SDK sent. */
 export interface GuardCall {
   readonly hook: string;

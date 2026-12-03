@@ -1,0 +1,27 @@
+# Redis for the server SDK's Redis storage adapter tests (`mise run storage:test`). Layered on
+# compose.yml so it joins the same project (COMPOSE_PROJECT_NAME):
+#   docker compose -f infra/compose.yml -f infra/compose.redis.yml up -d --wait redis
+# Persistence is on (AOF, fsync every write, plus RDB snapshots): without it Redis loses feature
+# data on restart, which is why the adapter's docs make persistence a requirement.
+services:
+  redis:
+    image: redis:8.6.3-alpine
+    command:
+      - redis-server
+      - --appendonly
+      - 'yes'
+      - --appendfsync
+      - always
+      - --save
+      - '60 1'
+      - --protected-mode
+      - 'no'
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-63790}:6379'
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30

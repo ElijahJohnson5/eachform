@@ -72,21 +72,8 @@ export const IDEMPOTENCY_KEY: RegExp = /^[0-9a-f]{32}$/;
 
 // --- Storage adapter (§2) -----------------------------------------------------------------------
 
-/**
- * The storage adapter contract (draft §2, ADR-0011): an opaque, versioned key-value store that
- * knows nothing about tenants or schemas. Keys are built only by the SDK.
- */
-export interface StorageAdapter {
-  get(key: string): Promise<{ value: Uint8Array; version: number } | null>;
-  /** Atomic: every op applies or none. `expectedVersion: null` = must not exist. */
-  commit(
-    ops: Array<{ key: string; value: Uint8Array | null; expectedVersion: number | null }>,
-  ): Promise<{ ok: true; versions: number[] } | { ok: false; conflictIndex: number }>;
-  scan(
-    prefix: string,
-    opts: { after?: string; limit: number },
-  ): Promise<{ items: Array<{ key: string; value: Uint8Array; version: number }>; next?: string }>;
-}
+/** The storage adapter contract (ADR-0011) is P2-S's real interface. */
+export type { StorageAdapter } from './storage/adapter.ts';
 
 // --- Feature storage declaration (§1) -----------------------------------------------------------
 

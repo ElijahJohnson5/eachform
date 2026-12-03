@@ -236,18 +236,18 @@ describe('packaging', () => {
       await readFile(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'),
     );
     expect(pkg.exports['./testing']?.['@adaptive/source']).toBe('./src/fake-runtime.ts');
-    // Walk the main entry point's relative imports.
+    // Walk the main entry point's relative imports (`./` and `../`, resolved per file).
     const seen = new Set<string>();
-    const visit = async (file: string): Promise<void> => {
-      if (seen.has(file)) return;
-      seen.add(file);
-      const source = await readFile(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
-      const imports = [...source.matchAll(/from '(\.\/[^']+)'/g)].map((match) => match[1] ?? '');
-      await Promise.all(imports.map(visit));
+    const visit = async (url: URL): Promise<void> => {
+      if (seen.has(url.href)) return;
+      seen.add(url.href);
+      const source = await readFile(fileURLToPath(url), 'utf8');
+      const imports = [...source.matchAll(/from '(\.\.?\/[^']+)'/g)].map((match) => match[1] ?? '');
+      await Promise.all(imports.map((file) => visit(new URL(file, url))));
     };
-    await visit('./index.ts');
+    await visit(new URL('./index.ts', import.meta.url));
     expect(seen.size).toBeGreaterThan(5);
-    for (const file of seen) expect(file).not.toMatch(/fake-runtime|testing|test-/);
+    for (const file of seen) expect(file).not.toMatch(/fake-runtime|testing|test-|conformance/);
     const sdk = await import('./index.ts');
     expect(Object.keys(sdk)).not.toContain('startFakeRuntime');
   });

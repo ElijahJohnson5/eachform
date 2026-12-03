@@ -20,7 +20,6 @@ import { evaluateGuard, warmUpGuardValidators } from './guard.ts';
 import type { GuardCallOptions, GuardDependencies } from './guard.ts';
 import { consoleLogger, safeLogger } from './logger.ts';
 import type { AdaptiveLogger } from './logger.ts';
-import type { StorageAdapter } from './phase2-draft.ts';
 import type {
   ActionCallArgs,
   ActionOptions,
@@ -48,6 +47,8 @@ import {
   warmUpSlotValidators,
 } from './slot-handler.ts';
 import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.ts';
+import type { StorageAdapter } from './storage/adapter.ts';
+import { StorageService } from './storage/feature-store.ts';
 import { handleSubmitRequest } from './submit-handler.ts';
 import type { SchemaDirection } from './zod.ts';
 
@@ -151,6 +152,8 @@ export type RuntimeHealthReport =
       readonly latencyMs: number;
     };
 
+/** Reads a server's storage service; assigned in the class's static block (declared first: TDZ). */
+let storageOf: (server: AdaptiveServer<never>) => StorageService | undefined;
 const DEFAULT_HEALTH_TIMEOUT_MS = 1000;
 /** Host error codes for guard errors (`hook(name, { errorCodes })`). */
 const ERROR_CODE = /^[a-z][a-z0-9_.]{0,63}$/;
@@ -188,6 +191,12 @@ export class AdaptiveServer<THost = undefined> {
   readonly #rejectedOrigins = new Set<string>();
   /** The construction-time connection warm-up while it runs. */
   #warmUp: Promise<void> | undefined;
+  /** Feature storage service (tenant-scoped store over the adapter), when one is configured. */
+  readonly #storageService: StorageService | undefined;
+
+  static {
+    storageOf = (server) => server.#storageService;
+  }
 
   constructor(options: AdaptiveServerOptions<THost>) {
     this.appId = options.appId;
@@ -255,6 +264,12 @@ export class AdaptiveServer<THost = undefined> {
     for (const [name, component] of Object.entries(options.components ?? {})) {
       this.#registerComponent(name, component);
     }
+    this.#storageService = createStorage(
+      options.storage,
+      this.appId,
+      this.environment,
+      this.#logger,
+    );
     if (this.#runtime?.warmUp) this.#startWarmUp(this.#runtime);
   }
 
@@ -800,6 +815,34 @@ export class AdaptiveServer<THost = undefined> {
       props.warnings,
     );
   }
+}
+
+function createStorage(
+  adapter: StorageAdapter | undefined,
+  appId: string,
+  environment: string,
+  logger: Required<AdaptiveLogger>,
+): StorageService | undefined {
+  if (adapter === undefined) return undefined;
+  const methods = adapter as Partial<Record<keyof StorageAdapter, unknown>> | null;
+  if (
+    typeof methods?.get !== 'function' ||
+    typeof methods.commit !== 'function' ||
+    typeof methods.scan !== 'function'
+  ) {
+    throw new AdaptiveConfigError('storage must be a storage adapter (get, commit, scan)');
+  }
+  return new StorageService({ adapter, scope: { appId, environment }, logger });
+}
+
+/**
+ * SDK-internal: the storage service of `server`, or `undefined` without `storage`. The submit
+ * and slot routes call `featureStorage(server)?.featureStore(context, feature)`. Not exported
+ * from `@adaptive/server`.
+ */
+export function featureStorage<THost>(server: AdaptiveServer<THost>): StorageService | undefined {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the accessor ignores THost
+  return storageOf(server as unknown as AdaptiveServer<never>);
 }
 
 /**
