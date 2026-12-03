@@ -173,6 +173,7 @@ export interface Phase2Fixture {
   readonly server: AdaptiveServer;
   /** Mutable per test: what `resolveContext` returns. */
   session: TrustedContext | null;
+  readonly authorizeJob: Mock<(args: JobArgs) => unknown>;
   readonly resolveJob: Mock<(args: JobArgs) => unknown>;
   readonly authorizeRecord: Mock<(args: RecordArgs) => unknown>;
   readonly runRecord: Mock<(args: RecordRunArgs) => unknown>;
@@ -194,6 +195,7 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
   const storage = memoryStorage();
   const capture = captureLogger();
   const audits: ActionAuditEvent[] = [];
+  const authorizeJob = vi.fn<(args: JobArgs) => unknown>(() => true);
   const resolveJob = vi.fn<(args: JobArgs) => unknown>(({ input }) => ({
     id: input.jobId,
     status: 'in_progress',
@@ -229,7 +231,8 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
     input: z.strictObject({ jobId: z.string().max(64) }),
     output: z.strictObject({ id: z.string(), status: z.string() }),
     permissions: ['jobs.read'],
-    authorize: () => true,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test double
+    authorize: (args) => authorizeJob(args) as boolean,
     resolve: (args) => resolveJob(args),
   });
   server.action('jobs.recordInspection', {
@@ -272,6 +275,7 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
     set session(value) {
       state.session = value;
     },
+    authorizeJob,
     resolveJob,
     authorizeRecord,
     runRecord,

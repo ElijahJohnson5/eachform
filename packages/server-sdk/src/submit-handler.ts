@@ -7,7 +7,9 @@
  * (signed, response MAC checked) for the authoritative tree; nothing the browser says about the
  * tree is used, only the names it picks → the panel by (feature, panelId) in that resolution →
  * every host-side panel check (`panels.ts`: allowlisted resources and actions, declared
- * collections, form/schema fit) → the form or button by id.
+ * collections, form/schema fit) → the form or button by id → (after the cheap value checks) the
+ * panel must **render for this user now**: every resource's per-actor `authorize` passes and the
+ * stored record is valid, so a form never writes the record of something its user may not see.
  *
  * A form: values only for the form's own fields, typed like the fields, then the collection
  * schema and size → `thenAction` input mapped from literals, `slot.*` and `form.*` → host
@@ -193,16 +195,6 @@ function mapInput(
   );
 }
 
-function usesData(template: Readonly<Record<string, unknown>>): boolean {
-  return Object.values(template).some((expression) => {
-    const bind =
-      typeof expression === 'object' && expression !== null && 'bind' in expression
-        ? expression.bind
-        : undefined;
-    return typeof bind === 'string' && bind.startsWith('data.');
-  });
-}
-
 // --- Flow ---------------------------------------------------------------------------------------
 
 interface Submission {
@@ -237,6 +229,17 @@ async function refresh(submission: Submission): Promise<DraftSlotPanel | undefin
     return undefined;
   }
   return served;
+}
+
+/**
+ * The panel as it renders for this user right now, or a 404: a submit is accepted only for a
+ * panel the user can see, so every resource's per-actor `authorize` gates the write too (a form
+ * never writes the record of a job its user may not read) and the stored record is valid.
+ */
+async function rendersNow(submission: Submission): Promise<DraftSlotPanel> {
+  const panel = await refresh(submission);
+  if (!panel) throw new RouteError('not_found', 'the panel does not render for this user');
+  return panel;
 }
 
 /** The action's problem details plus the refreshed panel (the UI's consistent view). */
@@ -312,6 +315,7 @@ async function submitForm(
   } else if (body.expectedVersion !== undefined) {
     throw new RouteError('bad_request', 'expectedVersion without saveRecord');
   }
+  await rendersNow(submission);
 
   // Authorize the action before anything is written: a refusal leaves no record behind.
   let prepared: PreparedAction | undefined;
@@ -374,12 +378,7 @@ async function pressButton(
     throw new RouteError('bad_request', 'values or expectedVersion sent for a button');
   }
   // `data.*` inputs come from the SDK's own resolution of the panel, never from the browser.
-  let data: unknown = {};
-  if (usesData(button.input)) {
-    const current = await refresh(submission);
-    if (!current) throw new RouteError('unavailable', 'the panel does not render', 'warn');
-    data = current.data;
-  }
+  const { data } = await rendersNow(submission);
   const input = mapInput(button.input, { slot: body.slotContext, data });
   const prepared = await prepare(submission, button.action, input);
   if (prepared instanceof Response) return prepared;

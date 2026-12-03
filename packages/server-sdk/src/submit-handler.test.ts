@@ -181,6 +181,22 @@ describe('identity and the authoritative tree', () => {
     expect(recordKeys()).toEqual([]);
   });
 
+  it('writes nothing when the panel does not render for this user (a resource refuses)', async () => {
+    f.authorizeJob.mockReturnValue(false);
+    const form = await submit(formBody());
+    expect(form.status).toBe(404);
+    const button = await submit(buttonBody());
+    expect(button.status).toBe(404);
+    expect(recordKeys()).toEqual([]);
+    expect(f.authorizeRecord).not.toHaveBeenCalled();
+    expect(f.runReview).not.toHaveBeenCalled();
+    // The resource saw the trusted actor and the job the form would write.
+    expect(f.authorizeJob.mock.calls[0]?.[0]).toMatchObject({
+      tenantId: TENANT_A.tenantId,
+      input: { jobId: 'job_1' },
+    });
+  });
+
   it('writes under the record id the tree derives from the slot context', async () => {
     const answer = await submit(formBody({ slotContext: { jobId: 'job_7' } }));
     expect(answer.status).toBe(200);

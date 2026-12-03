@@ -388,16 +388,20 @@ member, such as a tree, collection, action, record id or tenant, is a 400. Then:
 2. **Form:** values only for the form's own fields, typed like the field (checkbox boolean, select
    one of its options, number within `min`/`max`, text within `maxLength`), then the collection
    schema and `maxRecordBytes`: `422 invalid_values` otherwise.
-3. The `thenAction` (form) or `action` (button) input is mapped from literals, `slot.*`, `form.*`
+3. The panel must **render for this user now**, exactly as on the slot route: every resource's
+   per-actor `authorize` passes and the stored record is valid (404 otherwise). So the resources
+   gate the write too: a form never writes the record of a job its user may not read, even though
+   the record id comes from the slot context.
+4. The `thenAction` (form) or `action` (button) input is mapped from literals, `slot.*`, `form.*`
    (forms) or `data.*` (buttons, from the SDK's own resolution of the panel, never the browser).
    The host's `authorize` runs **before any write**: a refusal (`403 action_denied`) writes nothing.
-4. **Form with `saveRecord`:** the record is written with compare-and-set on `expectedVersion`
+5. **Form with `saveRecord`:** the record is written with compare-and-set on `expectedVersion`
    (`null` creates it) under (app, env, trusted tenant, panel feature, collection, id from the
    tree). A conflict is `409 version_conflict` with `current: { version, value } | null` and the
    refreshed `panel`; the action does not run.
-5. The action runs through the full action path (idempotent by `idempotencyKey`, audited with the
+6. The action runs through the full action path (idempotent by `idempotencyKey`, audited with the
    feature, slot and panel).
-6. `200 { panel }`: the panel as the slot route serves it now (`null` if it no longer renders).
+7. `200 { panel }`: the panel as the slot route serves it now (`null` if it no longer renders).
 
 **Ordering and failure.** Feature storage and your tables cannot commit atomically, so the record
 is written first and the action second, and the action is authorized before the write. If the
