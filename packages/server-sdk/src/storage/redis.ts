@@ -16,11 +16,24 @@
  * restart loses every record. Set `maxmemory-policy noeviction` so Redis never evicts records
  * under memory pressure. Replication is asynchronous: a failover can lose recent writes.
  *
- * Layout: three Redis keys per prefix, all in one hash slot (the default prefix `{adaptive}` is a
- * cluster hash tag): `<prefix>:v` (hash: key → value), `<prefix>:n` (hash: key → version) and
- * `<prefix>:k` (sorted set of keys, all score 0, for ordered prefix scans with `ZRANGE BYLEX`).
- * Writes and reads run as Lua scripts, which Redis executes atomically: a batch's version checks
- * and writes cannot interleave with another client's.
+ * Layout: three Redis keys per shard: `…:v` (hash: key → value), `…:n` (hash: key → version as
+ * a decimal integer) and `…:k` (sorted set of keys, all score 0, for ordered prefix scans with
+ * `ZRANGE BYLEX`). Writes and reads run as Lua scripts, which Redis executes atomically: a batch's
+ * version checks and writes cannot interleave with another client's. A Lua script may only touch
+ * keys of one hash slot on Redis Cluster, so an atomic commit needs all its keys in one shard.
+ *
+ * **Sharding (WP-P2R finding 9).** By default every entry lives in one shard, `<prefix>:v|n|k`
+ * (the default prefix `{adaptive}` is a cluster hash tag): any batch of keys commits atomically,
+ * but all tenants share three Redis keys and one cluster slot, so one CPU serves them all and a
+ * noisy tenant slows every other. With `shardByTenant: true` each tenant gets its own shard,
+ * `<prefix>:{<tenant tag>}:v|n|k`, spread over the cluster's slots. That keeps every commit the
+ * SDK makes atomic, because the SDK only ever commits keys of one tenant together (a record, its
+ * index entries and the tenant's count; an action result and its count) and only scans within
+ * one tenant. The shard of a key is the hash of its first five `/` segments
+ * (`adaptive/v1/<app>/<env>/<tenant>`); keys of any other shape share one default shard. A commit
+ * across shards, or a scan whose prefix does not name one tenant but could match several, is a
+ * programming error (`TypeError`/`RangeError`), never a silent partial write. Switching an
+ * existing deployment between the modes needs a data migration (the Redis keys differ).
  */
 
 import { createHash } from 'node:crypto';
@@ -57,10 +70,16 @@ export interface RedisStoreOptions {
   /** A connected client. The adapter never closes it. */
   readonly client: RedisClientLike;
   /**
-   * Prefix of the adapter's three Redis keys. Default `{adaptive}`; keep a `{…}` hash tag in it
-   * on Redis Cluster so the three keys share a slot.
+   * Prefix of the adapter's Redis keys. Default `{adaptive}`; without `shardByTenant`, keep a
+   * `{…}` hash tag in it on Redis Cluster so the three keys share a slot. With `shardByTenant`
+   * it must not contain `{` or `}` (each shard brings its own hash tag); default `adaptive`.
    */
   readonly prefix?: string;
+  /**
+   * One shard (three Redis keys in their own cluster slot) per tenant instead of one for all.
+   * Default `false`. See the module docs for what it requires.
+   */
+  readonly shardByTenant?: boolean;
 }
 
 const GET_SCRIPT = `
@@ -68,7 +87,9 @@ return { redis.call('HGET', KEYS[1], ARGV[1]), redis.call('HGET', KEYS[2], ARGV[
 `;
 
 // ARGV: count, then per op: key, expected version ('' = must not exist), kind ('p' or 'd'), value.
-// Every check runs before any write, so a failed check leaves everything unchanged.
+// Every check runs before any write, so a failed check leaves everything unchanged. Versions are
+// compared as numbers and written with '%.0f' (exact below 2^53), never with tostring, which
+// switches to exponent notation (1e+14) and would make every later check of that key fail.
 const COMMIT_SCRIPT = `
 local n = tonumber(ARGV[1])
 for i = 0, n - 1 do
@@ -77,7 +98,7 @@ for i = 0, n - 1 do
   local current = redis.call('HGET', KEYS[2], key)
   if expected == '' then
     if current then return { 0, i } end
-  elseif (not current) or current ~= expected then
+  elseif (not current) or tonumber(current) ~= tonumber(expected) then
     return { 0, i }
   end
 end
@@ -94,7 +115,7 @@ for i = 0, n - 1 do
     local version = 1
     if expected ~= '' then version = tonumber(expected) + 1 end
     redis.call('HSET', KEYS[1], key, ARGV[5 + i * 4])
-    redis.call('HSET', KEYS[2], key, tostring(version))
+    redis.call('HSET', KEYS[2], key, string.format('%.0f', version))
     redis.call('ZADD', KEYS[3], 0, key)
     result[#result + 1] = version
   end
@@ -141,6 +162,36 @@ function text(value: unknown): string {
   throw new TypeError('unexpected Redis reply');
 }
 
+/** The SDK's key layout: `adaptive/v1/<app>/<env>/<tenant>` then `/` or the end. */
+const TENANT_KEY = /^(adaptive\/v1\/[^/]+\/[^/]+\/[^/]+)(?:\/|$)/;
+
+/** A short, brace-free hash tag for one tenant's shard. */
+function shardTag(tenantPrefix: string): string {
+  return createHash('sha256').update(tenantPrefix).digest('hex').slice(0, 20);
+}
+
+/** The shard tag of a key: its tenant's, or `_` for keys outside the SDK's tenant layout. */
+function keyShard(key: string): string {
+  const match = TENANT_KEY.exec(key);
+  return match?.[1] === undefined ? '_' : shardTag(match[1]);
+}
+
+/**
+ * The one shard every key with `prefix` lives in.
+ *
+ * @throws {RangeError} when keys with `prefix` may live in several shards
+ */
+function prefixShard(prefix: string): string {
+  const match = TENANT_KEY.exec(prefix);
+  // The prefix names one tenant and continues past it: every key with it is that tenant's.
+  if (match?.[1] !== undefined && prefix.length > match[1].length) return shardTag(match[1]);
+  // A prefix that SDK-layout keys of several tenants may share cannot be served by one shard.
+  if ('adaptive/v1/'.startsWith(prefix) || prefix.startsWith('adaptive/v1/')) {
+    throw new RangeError('with shardByTenant, a scan must stay within one tenant');
+  }
+  return '_';
+}
+
 function version(value: unknown): number {
   const parsed = Number(text(value));
   if (!Number.isSafeInteger(parsed) || parsed < 1) throw new TypeError('unexpected Redis reply');
@@ -153,14 +204,27 @@ export function redisStore(options: RedisStoreOptions): StorageAdapter {
   if (typeof client?.sendCommand !== 'function') {
     throw new TypeError('client must be a connected node-redis client');
   }
-  const prefix = options.prefix ?? '{adaptive}';
+  const sharded = options.shardByTenant ?? false;
+  if (typeof sharded !== 'boolean') throw new TypeError('shardByTenant must be a boolean');
+  const prefix = options.prefix ?? (sharded ? 'adaptive' : '{adaptive}');
   if (typeof prefix !== 'string' || prefix.length === 0 || prefix.length > 128) {
     throw new TypeError('prefix must be a string of 1 to 128 characters');
   }
-  const keys = [`${prefix}:v`, `${prefix}:n`, `${prefix}:k`];
+  if (sharded && /[{}]/.test(prefix)) {
+    throw new TypeError('with shardByTenant, prefix must not contain a {hash tag}');
+  }
+  /** The three Redis keys of a shard. */
+  const shardKeys = (tag: string): readonly string[] => {
+    const base = sharded ? `${prefix}:{${tag}}` : prefix;
+    return [`${base}:v`, `${base}:n`, `${base}:k`];
+  };
   const typeMapping = { [BLOB_STRING]: Buffer };
 
-  const run = async (which: Script, args: readonly (string | Buffer)[]): Promise<unknown> => {
+  const run = async (
+    which: Script,
+    keys: readonly string[],
+    args: readonly (string | Buffer)[],
+  ): Promise<unknown> => {
     const tail = [String(keys.length), ...keys, ...args];
     try {
       return await client.sendCommand(['EVALSHA', which.sha, ...tail], { typeMapping });
@@ -174,7 +238,7 @@ export function redisStore(options: RedisStoreOptions): StorageAdapter {
   return {
     async get(key: string): Promise<StoredEntry | null> {
       assertKey(key);
-      const reply = await run(SCRIPTS.get, [key]);
+      const reply = await run(SCRIPTS.get, shardKeys(sharded ? keyShard(key) : ''), [key]);
       if (!Array.isArray(reply)) throw new TypeError('unexpected Redis reply');
       const [value, current] = reply as unknown[];
       if (value === null || value === undefined) return null;
@@ -183,6 +247,14 @@ export function redisStore(options: RedisStoreOptions): StorageAdapter {
 
     async commit(ops: readonly CommitOp[]): Promise<CommitResult> {
       assertCommitOps(ops);
+      let tag = '';
+      if (sharded) {
+        const tags = new Set(ops.map((op) => keyShard(op.key)));
+        if (tags.size > 1) {
+          throw new TypeError('with shardByTenant, one commit may only hold keys of one tenant');
+        }
+        tag = [...tags][0] ?? '_';
+      }
       const args: (string | Buffer)[] = [String(ops.length)];
       for (const op of ops) {
         args.push(
@@ -194,7 +266,7 @@ export function redisStore(options: RedisStoreOptions): StorageAdapter {
             : Buffer.from(op.value.buffer, op.value.byteOffset, op.value.byteLength),
         );
       }
-      const reply = await run(SCRIPTS.commit, args);
+      const reply = await run(SCRIPTS.commit, shardKeys(tag), args);
       const numbers: unknown[] = Array.isArray(reply) ? reply : [];
       if (numbers.length === 0 || !numbers.every((item) => typeof item === 'number')) {
         throw new TypeError('unexpected Redis reply');
@@ -206,13 +278,14 @@ export function redisStore(options: RedisStoreOptions): StorageAdapter {
 
     async scan(scanPrefix: string, scanOptions: ScanOptions): Promise<ScanPage> {
       assertScan(scanPrefix, scanOptions);
+      const keys = shardKeys(sharded ? prefixShard(scanPrefix) : '');
       const upper = prefixUpperBound(scanPrefix);
       const { after } = scanOptions;
       let min: string;
       if (after !== undefined && compareKeys(after, scanPrefix) >= 0) min = `(${after}`;
       else min = scanPrefix === '' ? '-' : `[${scanPrefix}`;
       const max = upper === undefined ? '+' : `(${upper}`;
-      const reply = await run(SCRIPTS.scan, [min, max, String(scanOptions.limit + 1)]);
+      const reply = await run(SCRIPTS.scan, keys, [min, max, String(scanOptions.limit + 1)]);
       if (!Array.isArray(reply) || reply.length % 3 !== 0) {
         throw new TypeError('unexpected Redis reply');
       }

@@ -90,6 +90,46 @@ describe('sqliteStore', () => {
     db.close();
   });
 
+  // WP-P2R finding 9: SQLite's own busy timeout spins inside the synchronous call.
+  it('waits for another connection’s write lock without blocking the event loop', async () => {
+    const store = sqliteStore({ path });
+    await store.commit([{ key: 'k', value: new Uint8Array([1]), expectedVersion: null }]);
+    const other = new DatabaseSync(path);
+    other.exec('BEGIN IMMEDIATE'); // holds the write lock
+    // Released by a timer of this very process: a blocking wait could never see it.
+    setTimeout(() => other.exec('COMMIT'), 200);
+    let maxLag = 0;
+    let last = performance.now();
+    const ticker = setInterval(() => {
+      const now = performance.now();
+      maxLag = Math.max(maxLag, now - last);
+      last = now;
+    }, 5);
+    const started = performance.now();
+    const result = await store.commit([
+      { key: 'k', value: new Uint8Array([2]), expectedVersion: 1 },
+    ]);
+    clearInterval(ticker);
+    expect(result).toEqual({ ok: true, versions: [2] });
+    expect(performance.now() - started).toBeGreaterThanOrEqual(150);
+    // Each attempt blocks at most LOCK_SPIN_MS (10 ms); allow scheduling noise.
+    expect(maxLag).toBeLessThan(100);
+    other.close();
+    store.close();
+  });
+
+  it('gives up after busyTimeoutMs with the busy error', async () => {
+    const store = sqliteStore({ path, busyTimeoutMs: 50 });
+    const other = new DatabaseSync(path);
+    other.exec('BEGIN IMMEDIATE');
+    await expect(
+      store.commit([{ key: 'k', value: new Uint8Array([1]), expectedVersion: null }]),
+    ).rejects.toThrow(/locked|busy/i);
+    other.exec('ROLLBACK');
+    other.close();
+    store.close();
+  });
+
   it('validates the table name', () => {
     expect(() => sqliteStorageSql('x"; DROP TABLE y; --')).toThrow(TypeError);
     expect(() => sqliteStore({ path, table: 'Bad' })).toThrow(TypeError);

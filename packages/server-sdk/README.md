@@ -606,7 +606,13 @@ built-in `node:sqlite`.
   exchange, ADR-0010), as above.
 - **Redis:** `redisStore({ client, prefix: '{adaptive}' })` with a connected node-redis client.
   Three Redis keys per prefix (`<prefix>:v`, `:n`, `:k`) in one cluster hash slot; writes and
-  scans are Lua scripts, which Redis runs atomically. Redis keeps data in memory: configure
+  scans are Lua scripts, which Redis runs atomically (versions compared and written as integers).
+  One slot means one Redis CPU for every tenant and no cluster scale-out, so on a cluster use
+  `redisStore({ client, prefix: 'adaptive', shardByTenant: true })`: one shard (three keys in
+  their own hash slot, `<prefix>:{<tenant tag>}:…`) per tenant. Every commit stays atomic, since
+  the SDK only commits keys of one tenant together and only scans within one tenant; a commit
+  across tenants or a scan that could span several is refused (WP-P2R finding 9). The two layouts
+  use different Redis keys: pick one before storing data. Redis keeps data in memory: configure
   `appendonly yes` (with `appendfsync always`, or `everysec` and accept losing up to a second of
   writes) and/or RDB snapshots, and `maxmemory-policy noeviction`. Replication is asynchronous, so
   a failover can lose the latest writes. The adapter only calls node-redis's
@@ -614,7 +620,10 @@ built-in `node:sqlite`.
   pass the conformance suite).
 - **SQLite:** `sqliteStore({ path: '/var/lib/app/adaptive.db' })` (or `{ database }` with your
   own `DatabaseSync`). One file on one machine: several processes on that host are fine, replicas
-  on several hosts or a network file system are not. Back it up with `VACUUM INTO` or
+  on several hosts or a network file system are not. `node:sqlite` is synchronous, so the adapter
+  never lets SQLite wait for another process's lock for more than 10 ms inside a call; it waits
+  between attempts with timers instead, up to `busyTimeoutMs` (default 5000), and the event loop
+  keeps serving other requests meanwhile. Back it up with `VACUUM INTO` or
   `node:sqlite`'s `backup()`, not by copying the open file.
 
 **Isolation recommendations.** The SDK scopes every key to app, environment and tenant itself,
@@ -625,7 +634,7 @@ but keep feature data apart from your business data too:
   `GRANT SELECT, INSERT, UPDATE, DELETE ON adaptive.feature_storage TO adaptive_storage;` and a
   separate pool for it. Create the table with a migration role, not the app role.
 - Redis: a dedicated key prefix, ideally a dedicated database or ACL user restricted to that
-  prefix (`~{adaptive}:*`) and to `EVAL`, `EVALSHA`.
+  prefix (`~{adaptive}:*`, or `~adaptive:*` with `shardByTenant`) and to `EVAL`, `EVALSHA`.
 - SQLite: a file of its own, readable only by the app's user.
 
 **What the SDK enforces above the adapter** (an adapter is a dumb versioned key-value store and

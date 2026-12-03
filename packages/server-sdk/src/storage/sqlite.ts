@@ -4,9 +4,18 @@
  *
  * **Single node.** A SQLite file lives on one machine: every process that serves the app must
  * open the same local file, so this adapter suits one-server deployments, development and
- * tests, not replicas on several hosts. Several processes on the same host are fine (WAL,
- * `BEGIN IMMEDIATE` and a busy timeout serialize their writes). Network file systems are not:
- * SQLite's locking is unreliable on them.
+ * tests, not replicas on several hosts. Several processes on the same host are fine (WAL and
+ * `BEGIN IMMEDIATE` serialize their writes). Network file systems are not: SQLite's locking is
+ * unreliable on them.
+ *
+ * **Never blocks the event loop on a lock (WP-P2R finding 9).** `node:sqlite` is synchronous, so
+ * SQLite's own busy timeout would spin inside the call and stall every request of the process
+ * while another process holds the write lock (up to the whole timeout, 5 s by default). The
+ * adapter gives SQLite only a short busy timeout ({@link LOCK_SPIN_MS}, the most one attempt may
+ * block) and waits for the lock between attempts with timers, up to `busyTimeoutMs` in total. A
+ * worker thread was not used: `node:sqlite` connections cannot move between threads (the
+ * `database` option hands over the caller's connection), and every call would pay a message
+ * round trip and a copy of its values.
  *
  * Durability: the database runs in WAL mode with `synchronous = FULL`, so a committed batch
  * survives a process crash and a power loss. Back the file up like any other database file
@@ -50,7 +59,10 @@ export type SqliteStoreOptions = (
 ) & {
   /** Table name (`^[a-z_][a-z0-9_]{0,62}$`). Default `adaptive_storage`. */
   readonly table?: string;
-  /** How long a write waits for another process's lock, in ms. Default 5000. */
+  /**
+   * How long a call waits in total for another connection's lock, in ms, without blocking the
+   * event loop (attempts {@link LOCK_SPIN_MS} apart at most). Default 5000.
+   */
   readonly busyTimeoutMs?: number;
 };
 
@@ -61,6 +73,20 @@ export interface SqliteStore extends StorageAdapter {
 }
 
 const IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/;
+
+/** The longest one attempt may block the event loop waiting for a lock inside SQLite, in ms. */
+export const LOCK_SPIN_MS = 10;
+
+/** `SQLITE_BUSY` or `SQLITE_LOCKED`, including their extended codes. */
+function isBusy(error: unknown): boolean {
+  if (!isRecord(error)) return false;
+  const code = error['errcode'];
+  return typeof code === 'number' && ((code & 0xff) === 5 || (code & 0xff) === 6);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 interface Row {
   key: string;
@@ -100,7 +126,7 @@ export function sqliteStore(options: SqliteStoreOptions): SqliteStore {
   if (!Number.isInteger(busyTimeout) || busyTimeout < 0) {
     throw new TypeError('busyTimeoutMs must be a non-negative integer');
   }
-  db.exec(`PRAGMA busy_timeout = ${busyTimeout}`);
+  db.exec(`PRAGMA busy_timeout = ${Math.min(busyTimeout, LOCK_SPIN_MS)}`);
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = FULL');
   db.exec(ddl);
@@ -157,9 +183,23 @@ export function sqliteStore(options: SqliteStoreOptions): SqliteStore {
     }
   };
 
+  /** Runs `work`, retrying with timers (never a blocking wait) while the database is busy. */
+  const retrying = async <T>(work: () => T): Promise<T> => {
+    const deadline = Date.now() + busyTimeout;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return work();
+      } catch (error) {
+        if (!isBusy(error) || Date.now() >= deadline) throw error;
+      }
+      // oxlint-disable-next-line no-await-in-loop -- waits between attempts on purpose
+      await sleep(1 + Math.random() * Math.min(2 ** attempt, 50));
+    }
+  };
+
   return {
     get(key: string): Promise<StoredEntry | null> {
-      return Promise.resolve().then(() => {
+      return retrying(() => {
         assertKey(key);
         const row = selectOne.get(key);
         if (row === undefined) return null;
@@ -169,14 +209,14 @@ export function sqliteStore(options: SqliteStoreOptions): SqliteStore {
     },
 
     commit(ops: readonly CommitOp[]): Promise<CommitResult> {
-      return Promise.resolve().then(() => {
+      return Promise.resolve().then(async () => {
         assertCommitOps(ops);
-        return commitSync(ops);
+        return retrying(() => commitSync(ops));
       });
     },
 
     scan(prefix: string, scanOptions: ScanOptions): Promise<ScanPage> {
-      return Promise.resolve().then((): ScanPage => {
+      return retrying((): ScanPage => {
         assertScan(prefix, scanOptions);
         const upper = prefixUpperBound(prefix);
         const take = scanOptions.limit + 1;
