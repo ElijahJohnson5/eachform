@@ -41,6 +41,8 @@ export const IDEMPOTENCY_TTL_MS: number = 24 * 60 * 60 * 1000;
 export const DEFAULT_MAX_ENTRIES_PER_TENANT = 100_000;
 /** Entries one sweep page looks at. */
 export const SWEEP_PAGE = 64;
+/** Pages a claim at the quota sweeps at most before it refuses. */
+const QUOTA_SWEEP_PAGES = 16;
 /** A claim sweeps its tenant at most this often per process. */
 const SWEEP_INTERVAL_MS = 60_000;
 /** Tenants whose sweep position and time a process remembers. */
@@ -306,14 +308,16 @@ export function storageIdempotencyPort(
         const counter = await adapter.get(countKey(scope.tenantId));
         const count = parseCount(counter);
         if (count >= quota) {
-          // Make room once from expired entries, then refuse.
+          // Make room once from expired entries (a bounded number of pages), then refuse.
           if (!swept) {
             swept = true;
-            let result: SweepResult;
-            do {
-              result = await sweep(scope.tenantId, now);
-            } while (result.deleted === 0 && !result.wrapped);
-            if (result.deleted > 0) continue;
+            let deleted = 0;
+            for (let page = 0; page < QUOTA_SWEEP_PAGES && deleted === 0; page += 1) {
+              const result = await sweep(scope.tenantId, now);
+              deleted += result.deleted;
+              if (result.wrapped) break;
+            }
+            if (deleted > 0) continue;
           }
           throw new QuotaExceededError(
             `tenant holds ${quota} action results (maxActionResultsPerTenant)`,
