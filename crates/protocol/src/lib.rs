@@ -1,9 +1,99 @@
 //! Canonical wire types and verification for the adaptive protocol.
 //!
-//! Placeholder until WP-C generates types from `/protocol/schemas`.
+//! The JSON Schemas in `/protocol/schemas` (draft 2020-12) are the source of truth. Every inbound
+//! document goes through the same four stages as in `@adaptive/protocol`:
+//!
+//! 1. **limits**: raw byte size and nesting depth ([`check_limits`]), before parsing;
+//! 2. **parse**: strict UTF-8 I-JSON parsing (`serde_json`);
+//! 3. **schema**: JSON Schema validation ([`validate_schema`]);
+//! 4. **semantic**: cross-references JSON Schema cannot express ([`check_semantics`]).
+//!
+//! [`decode`] runs all four and then deserializes into a typed struct. Canonical JSON (RFC 8785)
+//! and `sha256:` digests come from [`canonical_json`] and [`digest_json`].
+
+mod canonical;
+mod documents;
+mod error;
+mod limits;
+mod semantic;
+mod types;
+mod validate;
+
+pub use canonical::{
+    CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,
+};
+pub use documents::{Document, SCHEMA_BASE_URI, embedded_schema_files};
+pub use error::{ProtocolError, Stage};
+pub use limits::{Limits, check_limits};
+pub use semantic::check_semantics;
+pub use types::*;
+pub use validate::validate_schema;
+
+use serde_json::{Number, Value};
 
 /// Protocol major version spoken by this crate.
 pub const PROTOCOL_VERSION: u32 = 1;
+
+/// Largest integer that is exactly representable as an IEEE 754 double (2^53 - 1).
+pub const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+
+/// Runs limits → parse → schema → semantic on raw bytes and returns the parsed value.
+///
+/// # Errors
+///
+/// A [`ProtocolError`] whose [`Stage`] says which check rejected the input.
+pub fn parse_document(doc: Document, bytes: &[u8]) -> Result<Value, ProtocolError> {
+    check_limits(bytes, doc.limits())?;
+    let value: Value = serde_json::from_slice(bytes)
+        .map_err(|err| ProtocolError::new(Stage::Parse, err.to_string()))?;
+    validate_value(doc, &value)?;
+    Ok(value)
+}
+
+/// Runs schema and semantic validation on an already-parsed value.
+///
+/// # Errors
+///
+/// [`Stage::Schema`] or [`Stage::Semantic`].
+pub fn validate_value(doc: Document, value: &Value) -> Result<(), ProtocolError> {
+    validate_schema(doc, value)?;
+    check_semantics(doc, value)
+}
+
+/// Validates raw bytes as `T`'s document and deserializes them.
+///
+/// # Errors
+///
+/// See [`parse_document`]; [`Stage::Decode`] only if the Rust type and the schema disagree.
+pub fn decode<T: WireDocument>(bytes: &[u8]) -> Result<T, ProtocolError> {
+    let mut value = parse_document(T::DOCUMENT, bytes)?;
+    normalize_integers(&mut value);
+    serde_json::from_value(value).map_err(|err| ProtocolError::new(Stage::Decode, err.to_string()))
+}
+
+/// Rewrites integral floats (e.g. `500000.0`) as integers, in place.
+///
+/// JSON Schema and RFC 8785 treat `1.0` and `1` as the same number, but serde refuses to
+/// deserialize a float into an integer field. Only values within ±(2^53 - 1) are rewritten, so
+/// the numeric value never changes.
+pub fn normalize_integers(value: &mut Value) {
+    match value {
+        Value::Number(number) => {
+            if let Some(float) = number.as_f64().filter(|_| number.is_f64()) {
+                #[allow(clippy::cast_precision_loss)]
+                let limit = MAX_SAFE_INTEGER as f64;
+                if float.fract() == 0.0 && float.abs() <= limit {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let integer = float as i64;
+                    *number = Number::from(integer);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(normalize_integers),
+        Value::Object(members) => members.values_mut().for_each(normalize_integers),
+        Value::Null | Value::Bool(_) | Value::String(_) => {}
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -12,5 +102,27 @@ mod tests {
     #[test]
     fn protocol_major_version_is_one() {
         assert_eq!(PROTOCOL_VERSION, 1);
+    }
+
+    #[test]
+    fn decodes_a_guard_result() {
+        let result: GuardResult = decode(br#"{"allowed":false,"reasonCode":"x.y"}"#).unwrap();
+        assert!(!result.allowed);
+        assert_eq!(result.reason_code.as_deref(), Some("x.y"));
+    }
+
+    #[test]
+    fn reports_the_rejecting_stage() {
+        let stage = |bytes: &[u8]| decode::<GuardResult>(bytes).unwrap_err().stage();
+        assert_eq!(stage(&[b' '; 16 * 1024 + 1]), Stage::Limits);
+        assert_eq!(stage(b"{\"allowed\":}"), Stage::Parse);
+        assert_eq!(stage(br#"{"allowed":true,"extra":1}"#), Stage::Schema);
+    }
+
+    #[test]
+    fn integral_floats_decode_into_integer_fields() {
+        let mut value = serde_json::json!({"a": [500000.0, 1.5, -0.0]});
+        normalize_integers(&mut value);
+        assert_eq!(value, serde_json::json!({"a": [500000, 1.5, 0]}));
     }
 }

@@ -1,0 +1,54 @@
+{
+  "$comment": "Expected guard results for the installation-compliance reference guard on the guard-envelope fixtures (tentative rule, docs/plans/phase0-shared-contracts.md). Compare `allowed` and `reasonCode` only; `message` is free text. Shared by crates/protocol, packages/protocol, the sandbox spike and later host tests.",
+  "feature": "installation-compliance",
+  "hook": "job.beforeComplete",
+  "hookVersion": "1.0.0",
+  "rule": "A commercial job with valueCents > 500000 (strictly over $5,000.00) is allowed only with >= 3 verifiedPhotoRefs, checklistComplete true and supervisorApproval.approved true; otherwise denied with the first failing reason in this order: compliance.photos_missing, compliance.checklist_incomplete, compliance.supervisor_approval_missing. Standard jobs and jobs <= 500000 cents are allowed. Reading the spec's 'photos, checklist or approved supervisor' as all three is an open question.",
+  "cases": {
+    "valid/guard-envelope/jbc-commercial-0-no-evidence.json": {
+      "allowed": true
+    },
+    "valid/guard-envelope/jbc-commercial-500000-float-notation.json": {
+      "allowed": true
+    },
+    "valid/guard-envelope/jbc-commercial-500000-no-evidence.json": {
+      "allowed": true
+    },
+    "valid/guard-envelope/jbc-commercial-500001-approval-false.json": {
+      "allowed": false,
+      "reasonCode": "compliance.supervisor_approval_missing"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-approval-null.json": {
+      "allowed": false,
+      "reasonCode": "compliance.supervisor_approval_missing"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-checklist-incomplete.json": {
+      "allowed": false,
+      "reasonCode": "compliance.checklist_incomplete"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-full-evidence.json": {
+      "allowed": true
+    },
+    "valid/guard-envelope/jbc-commercial-500001-no-evidence.json": {
+      "allowed": false,
+      "reasonCode": "compliance.photos_missing"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-photos-only.json": {
+      "allowed": false,
+      "reasonCode": "compliance.checklist_incomplete"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-two-photos.json": {
+      "allowed": false,
+      "reasonCode": "compliance.photos_missing"
+    },
+    "valid/guard-envelope/jbc-commercial-max-value-full-evidence.json": {
+      "allowed": true
+    },
+    "valid/guard-envelope/jbc-standard-500001-no-evidence.json": {
+      "allowed": true
+    },
+    "valid/guard-envelope/jbc-standard-high-value-no-evidence.json": {
+      "allowed": true
+    }
+  }
+}

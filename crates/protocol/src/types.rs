@@ -1,0 +1,428 @@
+//! Hand-written serde types for the protocol documents.
+//!
+//! The JSON Schemas in `protocol/schemas` are the source of truth and are always applied first
+//! (see [`crate::decode`]); these types are the ergonomic view after validation. Names and string
+//! patterns stay `String` because the schema already enforced them. Conformance tests decode every
+//! valid fixture into these types and require the re-serialized canonical form to be
+//! byte-identical, so a missing or misnamed field fails CI.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::documents::Document;
+
+/// A document type with a JSON Schema in the registry.
+pub trait WireDocument: Serialize + serde::de::DeserializeOwned {
+    /// Registry entry used to validate this type.
+    const DOCUMENT: Document;
+}
+
+// ---------------------------------------------------------------------------
+// Guards
+// ---------------------------------------------------------------------------
+
+/// Guard invocation envelope (host → runtime → guest).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuardEnvelope {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Hook name, e.g. `job.beforeComplete`.
+    pub hook: String,
+    /// Hook contract version, e.g. `1.0.0`.
+    pub hook_version: String,
+    /// Trusted context from the host's verified session.
+    pub context: HostContext,
+    /// Hook-specific input; validate it against the hook's input schema.
+    pub input: Map<String, Value>,
+}
+
+impl WireDocument for GuardEnvelope {
+    const DOCUMENT: Document = Document::GuardEnvelope;
+}
+
+/// Trusted evaluation context built by the host server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HostContext {
+    /// Application ID.
+    pub app_id: String,
+    /// Environment name.
+    pub environment: String,
+    /// External tenant ID.
+    pub tenant_id: String,
+    /// Acting user.
+    pub actor: Actor,
+    /// W3C trace-id.
+    pub trace_id: String,
+}
+
+/// Acting user as resolved by the host.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Actor {
+    /// User ID.
+    pub id: String,
+    /// Host roles.
+    pub roles: Vec<String>,
+}
+
+/// Pure guard output (guest → runtime).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GuardResult {
+    /// Whether this guard allows the operation.
+    pub allowed: bool,
+    /// Machine-readable reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason_code: Option<String>,
+    /// Human-readable message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+impl WireDocument for GuardResult {
+    const DOCUMENT: Document = Document::GuardResult;
+}
+
+/// Aggregated result of all enabled guards for one hook invocation (runtime → host SDK).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "outcome",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum EvaluationOutcome {
+    /// Every enabled guard allowed (or none is installed and the install state is known).
+    Allowed {
+        /// Always empty.
+        reasons: Vec<DenialReason>,
+        /// Pinned installation generation.
+        generation: u64,
+        /// W3C trace-id.
+        trace_id: String,
+    },
+    /// At least one guard denied.
+    Denied {
+        /// Denials in stable feature-id order.
+        reasons: Vec<DenialReason>,
+        /// Pinned installation generation.
+        generation: u64,
+        /// W3C trace-id.
+        trace_id: String,
+    },
+    /// A guard could not produce a valid result; blocks like a denial.
+    Unavailable {
+        /// What failed.
+        unavailable: Unavailability,
+        /// Denials collected before the failure.
+        reasons: Vec<DenialReason>,
+        /// Pinned installation generation.
+        generation: u64,
+        /// W3C trace-id.
+        trace_id: String,
+    },
+}
+
+impl WireDocument for EvaluationOutcome {
+    const DOCUMENT: Document = Document::EvaluationOutcome;
+}
+
+/// One guard's denial.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DenialReason {
+    /// Feature whose guard denied.
+    pub feature: String,
+    /// Machine-readable reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason_code: Option<String>,
+    /// Human-readable message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// Why no valid guard result exists.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Unavailability {
+    /// Failure kind.
+    pub kind: UnavailableKind,
+    /// Feature concerned, when the failure is feature-specific.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<String>,
+}
+
+/// Failure kind of an unavailable outcome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnavailableKind {
+    /// Deadline exceeded.
+    Timeout,
+    /// Guest trapped.
+    Trap,
+    /// Output did not validate as a guard result.
+    InvalidOutput,
+    /// Memory, fuel or output limit exceeded.
+    LimitExceeded,
+    /// Envelope exceeded the input limit.
+    InputTooLarge,
+    /// Required guard state (artifact, signature, installation) could not be verified.
+    NotVerified,
+}
+
+// ---------------------------------------------------------------------------
+// Reference hook input: job.beforeComplete 1.0.0
+// ---------------------------------------------------------------------------
+
+/// Input snapshot for the reference app's `job.beforeComplete` 1.0.0 hook.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JobBeforeCompleteInput {
+    /// Job being completed.
+    pub job: CompletionJob,
+    /// Host-verified evidence.
+    pub evidence: CompletionEvidence,
+}
+
+impl WireDocument for JobBeforeCompleteInput {
+    const DOCUMENT: Document = Document::JobBeforeCompleteInputV1;
+}
+
+/// Job being completed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CompletionJob {
+    /// Job ID.
+    pub id: String,
+    /// Job kind.
+    pub kind: JobKind,
+    /// Value in integer cents.
+    pub value_cents: u64,
+    /// Host status, e.g. `in_progress`.
+    pub status: String,
+}
+
+/// Job kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobKind {
+    /// Commercial job.
+    Commercial,
+    /// Standard job.
+    Standard,
+}
+
+/// Host-verified completion evidence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CompletionEvidence {
+    /// Verified photo references.
+    pub verified_photo_refs: Vec<PhotoRef>,
+    /// Whether the checklist is complete.
+    pub checklist_complete: bool,
+    /// Supervisor approval record; serialized as `null` when absent.
+    pub supervisor_approval: Option<SupervisorApproval>,
+}
+
+/// Verified photo reference.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PhotoRef {
+    /// Photo record ID.
+    pub id: String,
+}
+
+/// Host-verified supervisor approval record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SupervisorApproval {
+    /// Whether the supervisor approved.
+    pub approved: bool,
+    /// Approving user ID.
+    pub approver_id: String,
+}
+
+// ---------------------------------------------------------------------------
+// Contract bundle
+// ---------------------------------------------------------------------------
+
+/// Host contract bundle for one application environment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ContractBundle {
+    /// Protocol major version (1).
+    pub protocol_version: u32,
+    /// Application ID.
+    pub app_id: String,
+    /// Environment name.
+    pub environment: String,
+    /// JSON Schemas by key.
+    pub schemas: BTreeMap<String, Map<String, Value>>,
+    /// Permission catalog.
+    pub permissions: BTreeMap<String, PermissionDefinition>,
+    /// Slots by name.
+    pub slots: BTreeMap<String, SlotDefinition>,
+    /// Read-only resources by name.
+    pub resources: BTreeMap<String, OperationDefinition>,
+    /// Host actions by name.
+    pub actions: BTreeMap<String, OperationDefinition>,
+    /// Hooks by name.
+    pub hooks: BTreeMap<String, HookDefinition>,
+    /// Component catalog by name.
+    pub components: BTreeMap<String, ComponentDefinition>,
+}
+
+impl WireDocument for ContractBundle {
+    const DOCUMENT: Document = Document::ContractBundle;
+}
+
+/// Grantable permission scope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PermissionDefinition {
+    /// What the permission allows.
+    pub description: String,
+}
+
+/// Named place in the host UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlotDefinition {
+    /// Declared semver.
+    pub version: String,
+    /// Semantic description.
+    pub description: String,
+    /// Schema key of the slot context.
+    pub context: String,
+    /// Permissions needed to render into the slot.
+    pub permissions: Vec<String>,
+}
+
+/// Resource or action.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OperationDefinition {
+    /// Declared semver.
+    pub version: String,
+    /// Semantic description.
+    pub description: String,
+    /// Input schema key.
+    pub input: String,
+    /// Output schema key.
+    pub output: String,
+    /// Permissions needed to call it.
+    pub permissions: Vec<String>,
+}
+
+/// Hook (v1: pure guard only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HookDefinition {
+    /// Declared semver.
+    pub version: String,
+    /// Semantic description.
+    pub description: String,
+    /// Hook mode.
+    pub mode: HookMode,
+    /// Input schema key.
+    pub input: String,
+    /// Failure policy.
+    pub failure_policy: FailurePolicy,
+    /// Host-side deadline in milliseconds (1-100).
+    pub deadline_ms: u32,
+}
+
+/// Hook mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HookMode {
+    /// Pure synchronous guard returning a [`GuardResult`].
+    Guard,
+}
+
+/// What happens when a guard cannot produce a valid result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FailurePolicy {
+    /// Fail closed.
+    Deny,
+}
+
+/// UI component in the host catalog.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComponentDefinition {
+    /// Declared semver.
+    pub version: String,
+    /// Semantic description.
+    pub description: String,
+    /// Props schema key.
+    pub props: String,
+}
+
+// ---------------------------------------------------------------------------
+// Feature manifest
+// ---------------------------------------------------------------------------
+
+/// Canonical feature bundle manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FeatureManifest {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Feature ID.
+    pub id: String,
+    /// Feature semver.
+    pub version: String,
+    /// Semantic description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Required host primitives.
+    pub requires: FeatureRequirements,
+    /// Requested permissions.
+    pub permissions: Vec<String>,
+    /// UI tree per slot.
+    pub ui: BTreeMap<String, FileRef>,
+    /// Guard module per hook.
+    pub logic: BTreeMap<String, FileRef>,
+    /// Storage collection schemas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<FileRef>,
+    /// Acceptance fixtures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests: Option<FileRef>,
+}
+
+impl WireDocument for FeatureManifest {
+    const DOCUMENT: Document = Document::FeatureManifest;
+}
+
+/// Semver ranges per required primitive.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FeatureRequirements {
+    /// Slots.
+    pub slots: BTreeMap<String, String>,
+    /// Resources.
+    pub resources: BTreeMap<String, String>,
+    /// Actions.
+    pub actions: BTreeMap<String, String>,
+    /// Hooks.
+    pub hooks: BTreeMap<String, String>,
+    /// Components.
+    pub components: BTreeMap<String, String>,
+}
+
+/// Digest-pinned file in a feature bundle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FileRef {
+    /// Bundle-relative path.
+    pub path: String,
+    /// `sha256:` digest of the file.
+    pub digest: String,
+}

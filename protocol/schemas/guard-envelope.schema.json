@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/guard-envelope.schema.json",
+  "title": "GuardEnvelope",
+  "description": "Guard invocation envelope (host -> runtime -> guest). The host builds it before evaluation from its verified session and authoritative records; it is the guest's only input. `input` is validated separately against the hook's input schema from the host contract (e.g. reference/job.beforeComplete@1.0.0.input). Pre-parse limits: 64 KiB, depth 32 (protocol/documents.json).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "hook", "hookVersion", "context", "input"],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "hook": { "$ref": "common.schema.json#/$defs/primitiveName" },
+    "hookVersion": { "$ref": "common.schema.json#/$defs/semver" },
+    "context": { "$ref": "common.schema.json#/$defs/hostContext" },
+    "input": {
+      "description": "Hook-specific input snapshot. Its shape is defined by the hook's input schema in the host contract.",
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}

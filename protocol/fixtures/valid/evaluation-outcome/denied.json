@@ -1,0 +1,12 @@
+{
+  "outcome": "denied",
+  "reasons": [
+    {
+      "feature": "installation-compliance",
+      "reasonCode": "compliance.photos_missing",
+      "message": "3 verified photos required"
+    }
+  ],
+  "generation": 7,
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}

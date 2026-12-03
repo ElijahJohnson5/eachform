@@ -3,7 +3,10 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist",
-    "tsBuildInfoFile": "dist/.tsbuildinfo"
+    "tsBuildInfoFile": "dist/.tsbuildinfo",
+    // TextDecoder (library) and node:fs (tests reading /protocol fixtures). Library code must stay
+    // runtime-neutral: only globals that Node and browsers both provide.
+    "types": ["node"]
   },
   "include": ["src"]
 }

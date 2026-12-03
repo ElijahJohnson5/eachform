@@ -1,0 +1,17 @@
+{
+  "protocol": 1,
+  "id": "a-guard",
+  "version": "0.1.0-rc.1",
+  "requires": {
+    "slots": {},
+    "resources": {},
+    "actions": {},
+    "hooks": {
+      "job.beforeComplete": "1.0.0"
+    },
+    "components": {}
+  },
+  "permissions": [],
+  "ui": {},
+  "logic": {}
+}

@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/evaluation-outcome.schema.json",
+  "title": "EvaluationOutcome",
+  "description": "Aggregated result of all enabled guards for one hook invocation (runtime -> host SDK). Deny wins; guards run in stable feature-id order; the installation generation is pinned for the whole request. `unavailable` blocks like `denied` (fail closed) and is never mapped to allowed. Tentative precedence: unavailable > denied > allowed; denials collected before the failure stay in `reasons`.",
+  "oneOf": [
+    { "$ref": "#/$defs/allowed" },
+    { "$ref": "#/$defs/denied" },
+    { "$ref": "#/$defs/unavailable" }
+  ],
+  "$defs": {
+    "reason": {
+      "title": "DenialReason",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature"],
+      "properties": {
+        "feature": { "$ref": "common.schema.json#/$defs/featureId" },
+        "reasonCode": { "$ref": "common.schema.json#/$defs/reasonCode" },
+        "message": { "$ref": "common.schema.json#/$defs/message" }
+      }
+    },
+    "unavailableKind": {
+      "title": "UnavailableKind",
+      "description": "Why no valid guard result exists. input_too_large and not_verified may apply to the whole invocation rather than to one feature.",
+      "type": "string",
+      "enum": [
+        "timeout",
+        "trap",
+        "invalid_output",
+        "limit_exceeded",
+        "input_too_large",
+        "not_verified"
+      ]
+    },
+    "allowed": {
+      "title": "AllowedOutcome",
+      "description": "Every enabled guard allowed, or the installation state is known and no guard is installed for this hook.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "reasons", "generation", "traceId"],
+      "properties": {
+        "outcome": { "type": "string", "const": "allowed" },
+        "reasons": { "type": "array", "maxItems": 0 },
+        "generation": { "$ref": "common.schema.json#/$defs/safeUint" },
+        "traceId": { "$ref": "common.schema.json#/$defs/traceId" }
+      }
+    },
+    "denied": {
+      "title": "DeniedOutcome",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "reasons", "generation", "traceId"],
+      "properties": {
+        "outcome": { "type": "string", "const": "denied" },
+        "reasons": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/reason" }
+        },
+        "generation": { "$ref": "common.schema.json#/$defs/safeUint" },
+        "traceId": { "$ref": "common.schema.json#/$defs/traceId" }
+      }
+    },
+    "unavailable": {
+      "title": "UnavailableOutcome",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "unavailable", "reasons", "generation", "traceId"],
+      "properties": {
+        "outcome": { "type": "string", "const": "unavailable" },
+        "unavailable": {
+          "title": "Unavailability",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "$ref": "#/$defs/unavailableKind" },
+            "feature": { "$ref": "common.schema.json#/$defs/featureId" }
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/reason" }
+        },
+        "generation": { "$ref": "common.schema.json#/$defs/safeUint" },
+        "traceId": { "$ref": "common.schema.json#/$defs/traceId" }
+      }
+    }
+  }
+}

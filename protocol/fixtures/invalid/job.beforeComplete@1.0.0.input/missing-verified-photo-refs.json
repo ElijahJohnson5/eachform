@@ -1,0 +1,15 @@
+{
+  "job": {
+    "id": "job_1",
+    "kind": "commercial",
+    "valueCents": 500001,
+    "status": "in_progress"
+  },
+  "evidence": {
+    "checklistComplete": true,
+    "supervisorApproval": {
+      "approved": true,
+      "approverId": "user_9"
+    }
+  }
+}

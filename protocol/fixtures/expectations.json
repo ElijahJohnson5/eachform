@@ -1,0 +1,597 @@
+{
+  "$comment": "Expected outcome of every fixture under valid/ and invalid/; the directory name is the document name from protocol/documents.json. Valid fixtures must pass all stages and canonicalize (RFC 8785) to the recorded sha256 digest. Invalid fixtures must be rejected at the recorded stage (limits, parse, schema or semantic) by both crates/protocol and packages/protocol. Stages and reasons are authored by hand; digests are written by `node packages/protocol/scripts/fixture-digests.ts` and verified independently by Rust.",
+  "valid": {
+    "valid/contract-bundle/empty-sections.json": {
+      "digest": "sha256:76f7f1692226e1e0f6a8d3d1a063ac931d4935a9e11612a48ce9068e2f407b62"
+    },
+    "valid/contract-bundle/reference-field-service.json": {
+      "digest": "sha256:48001b9682a922604e6b02e8667c4f07778e2ddd3f8d16a36253e3d779b949f0"
+    },
+    "valid/evaluation-outcome/allowed-generation-0.json": {
+      "digest": "sha256:f5aa45e0d219bffbe984e5ef76957db820749508b2d79ebc20e9dbce3d4be369"
+    },
+    "valid/evaluation-outcome/allowed-generation-max-safe.json": {
+      "digest": "sha256:f7eb538d2c8f087e0e67dc168f1fb541a8eec849d215ea6d1858808880294385"
+    },
+    "valid/evaluation-outcome/allowed.json": {
+      "digest": "sha256:013d95c08763ef3042805ae961f768d0c4d3452f0c5aa36fd54e4b35609fe2ef"
+    },
+    "valid/evaluation-outcome/denied-two-guards.json": {
+      "digest": "sha256:857db40ffa5f427ba33fc3de58a8f0acc2b2b87e5f5930f7e653f0f401838679"
+    },
+    "valid/evaluation-outcome/denied.json": {
+      "digest": "sha256:108a8e4285db8b7bd0f959e2529ac4951f2ed8048baa32ca823658e42a27765d"
+    },
+    "valid/evaluation-outcome/unavailable-after-denial.json": {
+      "digest": "sha256:020b61ee8230f9fa420aa3106bf7b940577f165dd55ae8c524c40252476e645c"
+    },
+    "valid/evaluation-outcome/unavailable-input-too-large-no-feature.json": {
+      "digest": "sha256:613920840e19406899df61345317ad3f21501ce1767ca47740a55cd9874d5631"
+    },
+    "valid/evaluation-outcome/unavailable-invalid-output.json": {
+      "digest": "sha256:d2ea4d78bf365e9edb60b28f4c73bd662a76e606c81ae10bec28bb8d84b8f591"
+    },
+    "valid/evaluation-outcome/unavailable-limit-exceeded.json": {
+      "digest": "sha256:6ab08153668f938f6aa3d2cc85f21e42fdcb3f71bd45ffc7ca1d9c3592af248d"
+    },
+    "valid/evaluation-outcome/unavailable-not-verified-no-feature.json": {
+      "digest": "sha256:4356bb127bb2f7487151dde9661ca2ca6c74296ea891374182e2f367bce0e9f5"
+    },
+    "valid/evaluation-outcome/unavailable-timeout.json": {
+      "digest": "sha256:f7974496411850773dfebd72e6a38cb00ddb447c0e3b4c364d59c2f1be7d263d"
+    },
+    "valid/evaluation-outcome/unavailable-trap.json": {
+      "digest": "sha256:18595dd7f7cfc045785e89ae344786017d0b46a3daf9949a0f9b7d53a6d37065"
+    },
+    "valid/feature-manifest/guard-only.json": {
+      "digest": "sha256:b057a6565f629d7290e0de043cacd3db81980893662d5875c668ac1893a782e7"
+    },
+    "valid/feature-manifest/installation-compliance.json": {
+      "digest": "sha256:bde52fb71d3b2a698aac9ef2279201f790ed956937c9b54b2f3d2bd4e71f9132"
+    },
+    "valid/feature-manifest/ui-only.json": {
+      "digest": "sha256:c5d1a76cd2810fff6476aa2066185b847e74fd263a4e5dcd4409e565100ea8bc"
+    },
+    "valid/guard-envelope/jbc-commercial-0-no-evidence.json": {
+      "digest": "sha256:a672e4329f564a9497c483c32d3580a4bff33ff0f55f13765ed649cc548dfd1c"
+    },
+    "valid/guard-envelope/jbc-commercial-500000-float-notation.json": {
+      "digest": "sha256:c5038ccbc117a49350f897bdc788553bfab37efe75469e7f19a5d6533c40cdaa"
+    },
+    "valid/guard-envelope/jbc-commercial-500000-no-evidence.json": {
+      "digest": "sha256:c5038ccbc117a49350f897bdc788553bfab37efe75469e7f19a5d6533c40cdaa"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-approval-false.json": {
+      "digest": "sha256:2c3bf8d37286b803beb5e60647b0410c5d32807cf73eb2535c74e5abde06879b"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-approval-null.json": {
+      "digest": "sha256:bc670d92047186f1a760f2270a156348e512717e4ed0199ac6d4906c7610bc7b"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-checklist-incomplete.json": {
+      "digest": "sha256:0ee3078df6677f10e3a64e1b486a7179096c5f526183c2a8d82d06d6eff43348"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-full-evidence.json": {
+      "digest": "sha256:d5b5da6263b9bbfc2c3c26b8e1150ce5f467da65be7a7ffe81c92160ef51c0a8"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-no-evidence.json": {
+      "digest": "sha256:c878db20c1147d69770bf4c07eccb275be8be652a8109fe1c2f4901ac7ad1bc6"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-photos-only.json": {
+      "digest": "sha256:602a84ee53a1441be1703f1a101bb7a95ea42db0730f5a7d97ecd73822e5175d"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-two-photos.json": {
+      "digest": "sha256:4672670df3558b0bd5359323cc537f87581a0c5a8af88ae1c360db732b59136e"
+    },
+    "valid/guard-envelope/jbc-commercial-max-value-full-evidence.json": {
+      "digest": "sha256:31e113284ea6401819105a2d6661b08b473b5dacf3544df50d99e23532d6049a"
+    },
+    "valid/guard-envelope/jbc-standard-500001-no-evidence.json": {
+      "digest": "sha256:38db79a8c86542429d7d2bd96de1110973452255edfebbc5283a47503bb9c546"
+    },
+    "valid/guard-envelope/jbc-standard-high-value-no-evidence.json": {
+      "digest": "sha256:234608d42e7eab851b3a044979be0342fc01cfd58f39f1b9af78bbd95248edc6"
+    },
+    "valid/guard-envelope/other-hook-open-input.json": {
+      "digest": "sha256:740c31e93beb2c5e70debd75737a94d29b2a383477d345602407b10c46292761"
+    },
+    "valid/guard-envelope/unicode-and-escapes.json": {
+      "digest": "sha256:6a11075d5ea0126fbd8c4ef5fc8996384c58be2ccff3666f1571cc303c8b6149"
+    },
+    "valid/guard-result/allowed.json": {
+      "digest": "sha256:af0da34c17b64921ff8e70fffbc89b6fa7a9445ef03cf8407b99d913231acb00"
+    },
+    "valid/guard-result/denied-with-reason.json": {
+      "digest": "sha256:437feec494d20a2847381a73dec4373e106e996ed4199b910422af1de0c99930"
+    },
+    "valid/guard-result/denied-without-reason.json": {
+      "digest": "sha256:3a60061947d350e063c1e5f3255de367587628dcd0a355766ec128b5b36c4d14"
+    },
+    "valid/guard-result/message-500-code-points.json": {
+      "digest": "sha256:f5f6f7fb41cd9ffd63db4766cf0b1ef34525f82434f8c71541d0d9c914b957d8"
+    },
+    "valid/guard-result/reason-code-64-chars.json": {
+      "digest": "sha256:7f820c830ea3ffab9cad49c22925bf7263fcdc657f6bd74acce632443552695c"
+    },
+    "valid/job.beforeComplete@1.0.0.input/approval-null.json": {
+      "digest": "sha256:521add551121cf9ac0e6d58aaf687f4cec5a5537e0e6bd76f2b0c4e13922014a"
+    },
+    "valid/job.beforeComplete@1.0.0.input/full-evidence.json": {
+      "digest": "sha256:5f0f133233b2718bed3e340c8c05eb4428e3cb8db5d58b194bc44b48b603afa6"
+    },
+    "valid/job.beforeComplete@1.0.0.input/hundred-photos.json": {
+      "digest": "sha256:572cba5abf4fdfcf07cfe673e44c817d54e63e38fd39fdc284e35c72d390f080"
+    },
+    "valid/job.beforeComplete@1.0.0.input/no-evidence.json": {
+      "digest": "sha256:0fc14cb41cc5a56a42be82f0725dd6be86e555dacbd1031e5076c5ea5dc1e521"
+    },
+    "valid/job.beforeComplete@1.0.0.input/value-max-safe-integer.json": {
+      "digest": "sha256:891e28f73afa23a1bc8825620c49a9b0dfe228d79083c915fef999723cc08920"
+    }
+  },
+  "invalid": {
+    "invalid/contract-bundle/component-name-kebab.json": {
+      "stage": "schema",
+      "reason": "component name pattern"
+    },
+    "invalid/contract-bundle/description-empty.json": {
+      "stage": "schema",
+      "reason": "description min 1 char"
+    },
+    "invalid/contract-bundle/embedded-schema-bad-type.json": {
+      "stage": "schema",
+      "reason": "fails the 2020-12 meta-schema"
+    },
+    "invalid/contract-bundle/embedded-schema-boolean.json": {
+      "stage": "schema",
+      "reason": "object schemas only"
+    },
+    "invalid/contract-bundle/embedded-schema-draft-07.json": {
+      "stage": "schema",
+      "reason": "dialect pinned to 2020-12"
+    },
+    "invalid/contract-bundle/hook-deadline-0.json": {
+      "stage": "schema",
+      "reason": "deadline at least 1 ms"
+    },
+    "invalid/contract-bundle/hook-deadline-101.json": {
+      "stage": "schema",
+      "reason": "deadline at most 100 ms"
+    },
+    "invalid/contract-bundle/hook-failure-policy-allow.json": {
+      "stage": "schema",
+      "reason": "fail closed only"
+    },
+    "invalid/contract-bundle/hook-mode-transform.json": {
+      "stage": "schema",
+      "reason": "v1 guards only"
+    },
+    "invalid/contract-bundle/missing-components-section.json": {
+      "stage": "schema",
+      "reason": "every section required"
+    },
+    "invalid/contract-bundle/operation-extra-field.json": {
+      "stage": "schema",
+      "reason": "no arbitrary endpoints"
+    },
+    "invalid/contract-bundle/primitive-name-uppercase.json": {
+      "stage": "schema",
+      "reason": "propertyNames pattern"
+    },
+    "invalid/contract-bundle/protocol-version-2.json": {
+      "stage": "schema",
+      "reason": "protocolVersion const 1"
+    },
+    "invalid/contract-bundle/slot-permissions-duplicate.json": {
+      "stage": "schema",
+      "reason": "uniqueItems"
+    },
+    "invalid/contract-bundle/too-deep-embedded-schema.json": {
+      "stage": "limits",
+      "reason": "depth > 64"
+    },
+    "invalid/contract-bundle/undeclared-permission.json": {
+      "stage": "semantic",
+      "reason": "permission not in catalog"
+    },
+    "invalid/contract-bundle/unknown-hook-input-schema.json": {
+      "stage": "semantic",
+      "reason": "schema key not in schemas"
+    },
+    "invalid/contract-bundle/unknown-schema-ref.json": {
+      "stage": "semantic",
+      "reason": "schema key not in schemas"
+    },
+    "invalid/contract-bundle/version-v-prefix.json": {
+      "stage": "schema",
+      "reason": "semver pattern"
+    },
+    "invalid/evaluation-outcome/allowed-missing-reasons.json": {
+      "stage": "schema",
+      "reason": "reasons required"
+    },
+    "invalid/evaluation-outcome/allowed-with-reasons.json": {
+      "stage": "schema",
+      "reason": "allowed has no reasons"
+    },
+    "invalid/evaluation-outcome/denied-with-unavailable.json": {
+      "stage": "schema",
+      "reason": "variant fields do not mix"
+    },
+    "invalid/evaluation-outcome/denied-without-reasons.json": {
+      "stage": "schema",
+      "reason": "denied needs a reason"
+    },
+    "invalid/evaluation-outcome/generation-beyond-safe-integer.json": {
+      "stage": "schema",
+      "reason": "maximum 2^53-1 (also lossy in JS)"
+    },
+    "invalid/evaluation-outcome/generation-fractional.json": {
+      "stage": "schema",
+      "reason": "integer"
+    },
+    "invalid/evaluation-outcome/generation-negative.json": {
+      "stage": "schema",
+      "reason": "minimum 0"
+    },
+    "invalid/evaluation-outcome/missing-trace-id.json": {
+      "stage": "schema",
+      "reason": "traceId required"
+    },
+    "invalid/evaluation-outcome/outcome-missing.json": {
+      "stage": "schema",
+      "reason": "outcome required"
+    },
+    "invalid/evaluation-outcome/outcome-unknown.json": {
+      "stage": "schema",
+      "reason": "outcome enum"
+    },
+    "invalid/evaluation-outcome/reason-extra-field.json": {
+      "stage": "schema",
+      "reason": "no additional properties"
+    },
+    "invalid/evaluation-outcome/reason-feature-trailing-hyphen.json": {
+      "stage": "schema",
+      "reason": "feature id pattern"
+    },
+    "invalid/evaluation-outcome/reason-feature-uppercase.json": {
+      "stage": "schema",
+      "reason": "feature id pattern"
+    },
+    "invalid/evaluation-outcome/too-deep.json": {
+      "stage": "limits",
+      "reason": "depth 9 > 8"
+    },
+    "invalid/evaluation-outcome/too-many-reasons.json": {
+      "stage": "schema",
+      "reason": "maxItems 32"
+    },
+    "invalid/evaluation-outcome/unavailable-missing-detail.json": {
+      "stage": "schema",
+      "reason": "unavailable detail required"
+    },
+    "invalid/evaluation-outcome/unavailable-missing-kind.json": {
+      "stage": "schema",
+      "reason": "kind required"
+    },
+    "invalid/evaluation-outcome/unavailable-unknown-kind.json": {
+      "stage": "schema",
+      "reason": "kind enum"
+    },
+    "invalid/feature-manifest/digest-sha512.json": {
+      "stage": "schema",
+      "reason": "sha256 only"
+    },
+    "invalid/feature-manifest/digest-short.json": {
+      "stage": "schema",
+      "reason": "64 hex chars"
+    },
+    "invalid/feature-manifest/digest-uppercase-hex.json": {
+      "stage": "schema",
+      "reason": "lower-case hex"
+    },
+    "invalid/feature-manifest/extra-field-scripts.json": {
+      "stage": "schema",
+      "reason": "no additional properties"
+    },
+    "invalid/feature-manifest/file-ref-as-string.json": {
+      "stage": "schema",
+      "reason": "file refs carry a digest"
+    },
+    "invalid/feature-manifest/id-65-chars.json": {
+      "stage": "schema",
+      "reason": "feature id max 64"
+    },
+    "invalid/feature-manifest/id-uppercase.json": {
+      "stage": "schema",
+      "reason": "feature id pattern"
+    },
+    "invalid/feature-manifest/logic-hook-not-required.json": {
+      "stage": "semantic",
+      "reason": "logic key must be in requires.hooks"
+    },
+    "invalid/feature-manifest/missing-requires-components.json": {
+      "stage": "schema",
+      "reason": "every map required"
+    },
+    "invalid/feature-manifest/no-ui-or-logic.json": {
+      "stage": "semantic",
+      "reason": "nothing to install"
+    },
+    "invalid/feature-manifest/path-absolute.json": {
+      "stage": "schema",
+      "reason": "bundle path pattern"
+    },
+    "invalid/feature-manifest/path-backslash.json": {
+      "stage": "schema",
+      "reason": "bundle path pattern"
+    },
+    "invalid/feature-manifest/path-hidden-file.json": {
+      "stage": "schema",
+      "reason": "bundle path pattern"
+    },
+    "invalid/feature-manifest/path-traversal.json": {
+      "stage": "schema",
+      "reason": "bundle path pattern"
+    },
+    "invalid/feature-manifest/permission-single-segment.json": {
+      "stage": "schema",
+      "reason": "permission name pattern"
+    },
+    "invalid/feature-manifest/permissions-duplicate.json": {
+      "stage": "schema",
+      "reason": "uniqueItems"
+    },
+    "invalid/feature-manifest/protocol-missing.json": {
+      "stage": "schema",
+      "reason": "protocol required"
+    },
+    "invalid/feature-manifest/range-open-ended.json": {
+      "stage": "schema",
+      "reason": "intervals need an upper bound"
+    },
+    "invalid/feature-manifest/range-or.json": {
+      "stage": "schema",
+      "reason": "no || ranges"
+    },
+    "invalid/feature-manifest/range-star.json": {
+      "stage": "schema",
+      "reason": "no wildcards"
+    },
+    "invalid/feature-manifest/range-wildcard.json": {
+      "stage": "schema",
+      "reason": "no wildcards"
+    },
+    "invalid/feature-manifest/too-deep.json": {
+      "stage": "limits",
+      "reason": "depth 17 > 16"
+    },
+    "invalid/feature-manifest/ui-slot-not-required.json": {
+      "stage": "semantic",
+      "reason": "ui key must be in requires.slots"
+    },
+    "invalid/guard-envelope/actor-extra-field.json": {
+      "stage": "schema",
+      "reason": "no smuggled privileges"
+    },
+    "invalid/guard-envelope/actor-roles-duplicate.json": {
+      "stage": "schema",
+      "reason": "uniqueItems"
+    },
+    "invalid/guard-envelope/context-extra-field.json": {
+      "stage": "schema",
+      "reason": "no additional properties"
+    },
+    "invalid/guard-envelope/environment-uppercase.json": {
+      "stage": "schema",
+      "reason": "environment pattern"
+    },
+    "invalid/guard-envelope/extra-top-level-field.json": {
+      "stage": "schema",
+      "reason": "no additional properties"
+    },
+    "invalid/guard-envelope/hook-name-nine-segments.json": {
+      "stage": "schema",
+      "reason": "at most eight segments"
+    },
+    "invalid/guard-envelope/hook-name-single-segment.json": {
+      "stage": "schema",
+      "reason": "at least two segments"
+    },
+    "invalid/guard-envelope/hook-name-trailing-dot.json": {
+      "stage": "schema",
+      "reason": "primitive name pattern"
+    },
+    "invalid/guard-envelope/hook-name-unicode-digit.json": {
+      "stage": "schema",
+      "reason": "ASCII only; Rust \\d would accept Arabic-Indic digits"
+    },
+    "invalid/guard-envelope/hook-name-uppercase-first-segment.json": {
+      "stage": "schema",
+      "reason": "primitive name pattern"
+    },
+    "invalid/guard-envelope/hook-version-build-metadata.json": {
+      "stage": "schema",
+      "reason": "build metadata not allowed"
+    },
+    "invalid/guard-envelope/hook-version-leading-zero.json": {
+      "stage": "schema",
+      "reason": "no leading zeros"
+    },
+    "invalid/guard-envelope/hook-version-ten-digit-part.json": {
+      "stage": "schema",
+      "reason": "numeric parts at most 9 digits"
+    },
+    "invalid/guard-envelope/hook-version-two-parts.json": {
+      "stage": "schema",
+      "reason": "semver needs three parts"
+    },
+    "invalid/guard-envelope/hook-version-v-prefix.json": {
+      "stage": "schema",
+      "reason": "semver pattern"
+    },
+    "invalid/guard-envelope/input-array.json": {
+      "stage": "schema",
+      "reason": "input is an object"
+    },
+    "invalid/guard-envelope/missing-context.json": {
+      "stage": "schema",
+      "reason": "context required"
+    },
+    "invalid/guard-envelope/missing-input.json": {
+      "stage": "schema",
+      "reason": "input required"
+    },
+    "invalid/guard-envelope/oversize-input.json": {
+      "stage": "limits",
+      "reason": "over 64 KiB"
+    },
+    "invalid/guard-envelope/protocol-2.json": {
+      "stage": "schema",
+      "reason": "protocol const 1"
+    },
+    "invalid/guard-envelope/protocol-as-string.json": {
+      "stage": "schema",
+      "reason": "protocol is a number"
+    },
+    "invalid/guard-envelope/tenant-id-129-chars.json": {
+      "stage": "schema",
+      "reason": "opaque id max 128 chars"
+    },
+    "invalid/guard-envelope/tenant-id-empty.json": {
+      "stage": "schema",
+      "reason": "opaque id min 1 char"
+    },
+    "invalid/guard-envelope/too-deep-input.json": {
+      "stage": "limits",
+      "reason": "depth 33 > 32"
+    },
+    "invalid/guard-envelope/trace-id-uppercase.json": {
+      "stage": "schema",
+      "reason": "lower-case hex"
+    },
+    "invalid/guard-result/allowed-as-number.json": {
+      "stage": "schema",
+      "reason": "allowed must be a boolean"
+    },
+    "invalid/guard-result/allowed-as-string.json": {
+      "stage": "schema",
+      "reason": "allowed must be a boolean"
+    },
+    "invalid/guard-result/array-root.json": {
+      "stage": "schema",
+      "reason": "root must be an object"
+    },
+    "invalid/guard-result/extra-field.json": {
+      "stage": "schema",
+      "reason": "no additional properties"
+    },
+    "invalid/guard-result/message-501-code-points.json": {
+      "stage": "schema",
+      "reason": "message at most 500 code points"
+    },
+    "invalid/guard-result/message-null.json": {
+      "stage": "schema",
+      "reason": "optional fields are omitted, not null"
+    },
+    "invalid/guard-result/missing-allowed.json": {
+      "stage": "schema",
+      "reason": "allowed is required"
+    },
+    "invalid/guard-result/oversize.json": {
+      "stage": "limits",
+      "reason": "over 16 KiB"
+    },
+    "invalid/guard-result/reason-code-65-chars.json": {
+      "stage": "schema",
+      "reason": "reasonCode at most 64 chars"
+    },
+    "invalid/guard-result/reason-code-empty.json": {
+      "stage": "schema",
+      "reason": "reasonCode at least 1 char"
+    },
+    "invalid/guard-result/reason-code-uppercase.json": {
+      "stage": "schema",
+      "reason": "reasonCode pattern is lower-case"
+    },
+    "invalid/guard-result/too-deep.json": {
+      "stage": "limits",
+      "reason": "depth 5 > 4"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/checklist-as-string.json": {
+      "stage": "schema",
+      "reason": "boolean required"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/job-extra-field.json": {
+      "stage": "schema",
+      "reason": "no additional properties"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/job-id-with-space.json": {
+      "stage": "schema",
+      "reason": "opaque id pattern"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/kind-unknown.json": {
+      "stage": "schema",
+      "reason": "enum"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/missing-checklist-complete.json": {
+      "stage": "schema",
+      "reason": "evidence piece missing"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/missing-evidence.json": {
+      "stage": "schema",
+      "reason": "evidence required"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/missing-supervisor-approval.json": {
+      "stage": "schema",
+      "reason": "must be present, possibly null"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/missing-verified-photo-refs.json": {
+      "stage": "schema",
+      "reason": "evidence piece missing (not empty)"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/photo-ref-as-string.json": {
+      "stage": "schema",
+      "reason": "photo refs are objects"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/photo-ref-extra-field.json": {
+      "stage": "schema",
+      "reason": "no additional properties"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/status-uppercase.json": {
+      "stage": "schema",
+      "reason": "status pattern"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/supervisor-approval-as-boolean.json": {
+      "stage": "schema",
+      "reason": "an unverifiable flag is not an approval record"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/supervisor-approval-missing-approver.json": {
+      "stage": "schema",
+      "reason": "approverId required"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/too-deep.json": {
+      "stage": "limits",
+      "reason": "depth 32 > 31"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/too-many-photos.json": {
+      "stage": "schema",
+      "reason": "maxItems 100"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/value-cents-beyond-safe-integer.json": {
+      "stage": "schema",
+      "reason": "maximum 2^53-1"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/value-cents-fractional.json": {
+      "stage": "schema",
+      "reason": "integer cents"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/value-cents-negative.json": {
+      "stage": "schema",
+      "reason": "minimum 0"
+    },
+    "invalid/job.beforeComplete@1.0.0.input/value-cents-string.json": {
+      "stage": "schema",
+      "reason": "number, not string"
+    }
+  }
+}

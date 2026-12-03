@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/reference/job.beforeComplete@1.0.0.input.schema.json",
+  "title": "JobBeforeCompleteInput",
+  "description": "Reference field-service app contract: input snapshot for hook job.beforeComplete 1.0.0 (spec 12). It belongs to the reference host contract and lives here as the shared Phase 0 fixture schema. Evidence fields are host-verified records read inside the completion transaction, never client-supplied flags.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["job", "evidence"],
+  "properties": {
+    "job": {
+      "title": "CompletionJob",
+      "description": "Job being completed. valueCents is the job value in integer cents (500000 is $5,000.00).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "valueCents", "status"],
+      "properties": {
+        "id": { "$ref": "../common.schema.json#/$defs/opaqueId" },
+        "kind": { "type": "string", "enum": ["commercial", "standard"] },
+        "valueCents": { "$ref": "../common.schema.json#/$defs/safeUint" },
+        "status": {
+          "description": "Host job status, e.g. in_progress. The host owns the set of values.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z][a-z_]*$"
+        }
+      }
+    },
+    "evidence": {
+      "title": "CompletionEvidence",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verifiedPhotoRefs", "checklistComplete", "supervisorApproval"],
+      "properties": {
+        "verifiedPhotoRefs": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "title": "PhotoRef",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": { "$ref": "../common.schema.json#/$defs/opaqueId" }
+            }
+          }
+        },
+        "checklistComplete": { "type": "boolean" },
+        "supervisorApproval": {
+          "description": "Host-verified supervisor approval record, or null when none exists.",
+          "anyOf": [
+            { "type": "null" },
+            {
+              "title": "SupervisorApproval",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["approved", "approverId"],
+              "properties": {
+                "approved": { "type": "boolean" },
+                "approverId": { "$ref": "../common.schema.json#/$defs/opaqueId" }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "outcome": "denied",
+  "reasons": [
+    {
+      "feature": "f0"
+    },
+    {
+      "feature": "f1"
+    },
+    {
+      "feature": "f2"
+    },
+    {
+      "feature": "f3"
+    },
+    {
+      "feature": "f4"
+    },
+    {
+      "feature": "f5"
+    },
+    {
+      "feature": "f6"
+    },
+    {
+      "feature": "f7"
+    },
+    {
+      "feature": "f8"
+    },
+    {
+      "feature": "f9"
+    },
+    {
+      "feature": "f10"
+    },
+    {
+      "feature": "f11"
+    },
+    {
+      "feature": "f12"
+    },
+    {
+      "feature": "f13"
+    },
+    {
+      "feature": "f14"
+    },
+    {
+      "feature": "f15"
+    },
+    {
+      "feature": "f16"
+    },
+    {
+      "feature": "f17"
+    },
+    {
+      "feature": "f18"
+    },
+    {
+      "feature": "f19"
+    },
+    {
+      "feature": "f20"
+    },
+    {
+      "feature": "f21"
+    },
+    {
+      "feature": "f22"
+    },
+    {
+      "feature": "f23"
+    },
+    {
+      "feature": "f24"
+    },
+    {
+      "feature": "f25"
+    },
+    {
+      "feature": "f26"
+    },
+    {
+      "feature": "f27"
+    },
+    {
+      "feature": "f28"
+    },
+    {
+      "feature": "f29"
+    },
+    {
+      "feature": "f30"
+    },
+    {
+      "feature": "f31"
+    },
+    {
+      "feature": "f32"
+    }
+  ],
+  "generation": 7,
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}

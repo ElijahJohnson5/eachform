@@ -1,0 +1,29 @@
+{
+  "job": {
+    "id": "job_1",
+    "kind": "commercial",
+    "valueCents": 500001,
+    "status": "in_progress"
+  },
+  "evidence": {
+    "verifiedPhotoRefs": [
+      {
+        "id": "ph_1",
+        "url": "https://x"
+      },
+      {
+        "id": "ph_1",
+        "url": "https://x"
+      },
+      {
+        "id": "ph_1",
+        "url": "https://x"
+      }
+    ],
+    "checklistComplete": true,
+    "supervisorApproval": {
+      "approved": true,
+      "approverId": "user_9"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "$comment": "Registry of validatable wire documents: schema file (relative to protocol/schemas) and pre-parse limits. Limits are enforced on the raw bytes before JSON parsing by both crates/protocol and packages/protocol: maxBytes counts UTF-8 bytes as received; maxDepth counts nested arrays/objects outside strings (a top-level object is depth 1). String lengths, item counts and property counts are enforced by the schemas.",
+  "documents": {
+    "contract-bundle": {
+      "schema": "contract-bundle.schema.json",
+      "maxBytes": 1048576,
+      "maxDepth": 64
+    },
+    "feature-manifest": {
+      "schema": "feature-manifest.schema.json",
+      "maxBytes": 65536,
+      "maxDepth": 16
+    },
+    "guard-envelope": {
+      "schema": "guard-envelope.schema.json",
+      "maxBytes": 65536,
+      "maxDepth": 32
+    },
+    "guard-result": {
+      "schema": "guard-result.schema.json",
+      "maxBytes": 16384,
+      "maxDepth": 4
+    },
+    "evaluation-outcome": {
+      "schema": "evaluation-outcome.schema.json",
+      "maxBytes": 65536,
+      "maxDepth": 8
+    },
+    "job.beforeComplete@1.0.0.input": {
+      "schema": "reference/job.beforeComplete@1.0.0.input.schema.json",
+      "maxBytes": 65536,
+      "maxDepth": 31
+    }
+  }
+}
