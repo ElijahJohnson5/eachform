@@ -1,0 +1,37 @@
+# Runtime sidecar (crates/runtime), as a compose override:
+#
+#   docker compose -f infra/compose.yml -f infra/compose.runtime.yml up -d --wait runtime
+#
+# Needs ADAPTIVE_RUNTIME_KEYS (id:hexsecret, secret >= 32 bytes) in the environment or the
+# repo-root .env. See infra/runtime/README.md.
+services:
+  runtime:
+    build:
+      context: ..
+      dockerfile: infra/runtime/Dockerfile
+    image: adaptive-runtime:dev
+    environment:
+      ADAPTIVE_RUNTIME_KEYS: ${ADAPTIVE_RUNTIME_KEYS:?set ADAPTIVE_RUNTIME_KEYS=id:hexsecret (see infra/runtime/README.md)}
+      ADAPTIVE_RUNTIME_LOG: ${ADAPTIVE_RUNTIME_LOG:-info}
+    volumes:
+      # Installation config, contract and feature bundles, read-only.
+      - ${ADAPTIVE_RUNTIME_CONFIG_DIR:-./runtime/example}:/etc/adaptive:ro
+    # Private API: other services on the compose network call http://runtime:7171. For a host
+    # backend running outside compose it is also published on loopback only, never on a public
+    # interface. Remove the mapping when the host backend runs in compose too.
+    ports:
+      - '127.0.0.1:${RUNTIME_PORT:-7171}:7171'
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/adaptive-runtime', 'healthcheck']
+      interval: 5s
+      timeout: 3s
+      start_period: 60s
+      retries: 3
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # The compile-budget probe is a child process; guard workers are threads.
+    pids_limit: 512
+    mem_limit: 1g
+    stop_grace_period: 15s
+    restart: unless-stopped

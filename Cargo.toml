@@ -26,8 +26,8 @@ hmac = "=0.13.0"
 # by hand only after re-running the Phase 0 smoke tests (spec §3: no untested beta upgrades).
 laravel-rust = { version = "=0.1.4", default-features = false }
 mimalloc = "0.1.52"
-tokio = "1.54.1"
-tracing = "0.1.44"
+tokio = "=1.54.1"
+tracing = "=0.1.44"
 
 # Guard sandbox (WP-B). Wasmtime with only what the host needs: no WASI crate, no component
 # model, no WAT parser, no on-disk cache. Extism is only used behind the runtime's
@@ -47,6 +47,25 @@ wat = "=1.264.0"
 # safe API, since `unsafe_code` is forbidden here.
 wasmparser = { version = "=0.263.0", default-features = false, features = ["std"] }
 rustix = { version = "=1.1.6", default-features = false, features = ["std", "process", "thread"] }
+
+# Runtime private API (P1-C): a plain hyper HTTP/1.1 server (no web framework, no HTTP/2, no
+# TLS: loopback or private network only), signed requests via adaptive-protocol's hmac (above),
+# structured logs.
+# Every crate here was already in Cargo.lock (no new code in the tree); tempfile is tests only.
+http-body-util = "=0.1.5"
+hyper = { version = "=1.13.0", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.21", default-features = false, features = [
+  "http1",
+  "server",
+  "server-graceful",
+  "tokio",
+] }
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
+  "fmt",
+  "json",
+  "std",
+] }
+tempfile = "=3.27.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -14,10 +14,25 @@ extism-comparison = ["dep:extism"]
 [dependencies]
 adaptive-protocol.workspace = true
 extism = { workspace = true, optional = true }
+hmac.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+jsonschema.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = [
+  "macros",
+  "net",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
 wasmparser.workspace = true
 wasmtime.workspace = true
 
@@ -26,6 +41,9 @@ wasmtime.workspace = true
 rustix.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
+# The tests' raw HTTP client reads and writes sockets directly.
+tokio = { workspace = true, features = ["io-util"] }
 wat.workspace = true
 
 [[test]]

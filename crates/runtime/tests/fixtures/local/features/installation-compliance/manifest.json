@@ -1,0 +1,26 @@
+{
+  "protocol": 1,
+  "id": "installation-compliance",
+  "version": "1.0.0",
+  "description": "Test bundle: the reference guard plus a read-only inspection panel. The test harness copies the compiled guard into hooks/ and rewrites every digest.",
+  "requires": {
+    "slots": { "job.details.sidebar": "^1.0.0" },
+    "resources": { "jobs.get": "^1.0.0" },
+    "actions": {},
+    "hooks": { "job.beforeComplete": "^1.0.0" },
+    "components": {}
+  },
+  "permissions": ["jobs.read"],
+  "ui": {
+    "job.details.sidebar": {
+      "path": "ui/inspection-panel.json",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "logic": {
+    "job.beforeComplete": {
+      "path": "hooks/before-complete.wasm",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  }
+}

@@ -1,9 +1,14 @@
 //! Customer-adjacent sidecar: sandboxed guard evaluation, feature storage, snapshot sync.
 //!
-//! Phase 0 contains only the guard [`sandbox`] spike; see `docs/phase0/sandbox.md`.
+//! - [`sandbox`]: the guard sandbox (Phase 0; see `docs/phase0/sandbox.md`).
+//! - [`installations`]: local installation config, contract and feature bundles (Phase 1).
+//! - [`api`]: the private HTTP API the host SDK calls (Phase 1; running it: `infra/runtime/README.md`;
+//!   wire shapes: `docs/plans/phase1-shared-contracts.md`).
 
 use adaptive_protocol::PROTOCOL_VERSION;
 
+pub mod api;
+pub mod installations;
 pub mod sandbox;
 
 /// Returns the protocol major version this crate supports.
