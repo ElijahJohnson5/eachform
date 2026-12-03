@@ -7,8 +7,8 @@
 use std::path::PathBuf;
 
 use adaptive_protocol::{
-    Document, FeatureStorage, Issue, check_storage_compatibility, normalize_integers,
-    validate_value,
+    Document, FeatureStorage, Issue, UiTree, check_storage_compatibility, check_tree_storage,
+    normalize_integers, validate_value,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -47,6 +47,23 @@ fn collection_compatibility_cases() {
         let previous: FeatureStorage = typed(Document::FeatureStorage, name, &case["previous"]);
         let next: FeatureStorage = typed(Document::FeatureStorage, name, &case["next"]);
         let issues = as_json(&check_storage_compatibility(&previous, &next));
+        if issues != case["issues"] {
+            failures.push(format!("{name}: got {issues}"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn tree_storage_cases() {
+    let cases = cases("ui-tree-storage.json");
+    assert!(cases.len() > 10);
+    let mut failures = Vec::new();
+    for case in &cases {
+        let name = case["name"].as_str().unwrap();
+        let tree: UiTree = typed(Document::UiTree, name, &case["tree"]);
+        let storage: FeatureStorage = typed(Document::FeatureStorage, name, &case["storage"]);
+        let issues = as_json(&check_tree_storage(&tree, &storage));
         if issues != case["issues"] {
             failures.push(format!("{name}: got {issues}"));
         }

@@ -1,0 +1,17 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "button",
+        "id": "go",
+        "label": "Go",
+        "action": "jobs.go",
+        "input": {},
+        "confirm": "Sure?\nReally?"
+      }
+    ]
+  }
+}

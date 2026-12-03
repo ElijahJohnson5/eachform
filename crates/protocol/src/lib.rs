@@ -26,13 +26,18 @@ mod validate;
 pub use canonical::{
     CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,
 };
-pub use compat::{Issue, IssueCode, check_collection_compatibility, check_storage_compatibility};
+pub use compat::{
+    Issue, IssueCode, check_collection_compatibility, check_storage_compatibility,
+    check_tree_storage,
+};
 pub use documents::{Document, SCHEMA_BASE_URI, embedded_schema_files};
 pub use error::{ProtocolError, Stage};
 pub use json::parse_strict;
 pub use limits::{Limits, check_limits};
 pub use semantic::{
-    MAX_CONDITION_DEPTH, MAX_UI_TREE_BYTES, MAX_UI_TREE_DEPTH, MAX_UI_TREE_NODES, check_semantics,
+    MAX_BUTTONS, MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS, MAX_LIST_ITEMS,
+    MAX_RECORD_BODY_BYTES, MAX_RECORD_SOURCES, MAX_UI_TREE_BYTES, MAX_UI_TREE_DEPTH,
+    MAX_UI_TREE_NODES, check_semantics,
 };
 pub use types::*;
 pub use validate::validate_schema;

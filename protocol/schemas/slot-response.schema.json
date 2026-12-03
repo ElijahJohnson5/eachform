@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://adaptive.invalid/protocol/v1/slot-response.schema.json",
   "title": "SlotResponse",
-  "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` values are resource outputs, validated by the server SDK against each resource's output schema, not by this schema. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys. Pre-parse limits: 1 MiB, depth 64.",
+  "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object and every record key null or a valid `feature-record` (schema and semantic checks). Pre-parse limits: 1 MiB, depth 64.",
   "type": "object",
   "additionalProperties": false,
   "required": ["panels"],
@@ -10,7 +10,9 @@
     "panels": {
       "type": "array",
       "maxItems": 16,
-      "items": { "$ref": "#/$defs/panel" }
+      "items": {
+        "$ref": "#/$defs/panel"
+      }
     }
   },
   "$defs": {
@@ -20,16 +22,28 @@
       "additionalProperties": false,
       "required": ["feature", "panelId", "diagnosticId", "tree", "data"],
       "properties": {
-        "feature": { "$ref": "common.schema.json#/$defs/featureId" },
-        "panelId": { "$ref": "common.schema.json#/$defs/panelId" },
-        "diagnosticId": { "$ref": "common.schema.json#/$defs/diagnosticId" },
-        "tree": { "$ref": "ui-tree.schema.json" },
+        "feature": {
+          "$ref": "common.schema.json#/$defs/featureId"
+        },
+        "panelId": {
+          "$ref": "common.schema.json#/$defs/panelId"
+        },
+        "diagnosticId": {
+          "$ref": "common.schema.json#/$defs/diagnosticId"
+        },
+        "tree": {
+          "$ref": "ui-tree.schema.json"
+        },
         "data": {
-          "description": "Resolved resource output by data key.",
+          "description": "By data key: resource output, or a record (null when it does not exist).",
           "type": "object",
           "maxProperties": 8,
-          "propertyNames": { "$ref": "ui-tree.schema.json#/$defs/dataKey" },
-          "additionalProperties": { "$ref": "#/$defs/resourceOutput" }
+          "propertyNames": {
+            "$ref": "ui-tree.schema.json#/$defs/dataKey"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/dataValue"
+          }
         }
       }
     },
@@ -38,6 +52,18 @@
       "description": "One resource's output, already validated by the server SDK against the resource's output schema.",
       "type": "object",
       "additionalProperties": true
+    },
+    "dataValue": {
+      "title": "PanelDataValue",
+      "description": "Resource output (an object), or for a record source a `feature-record` or null; which one is checked against the tree at stage `semantic`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/resourceOutput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   }
 }

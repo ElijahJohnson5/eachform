@@ -34,11 +34,17 @@ pub enum Document {
     RuntimeHealth,
     /// Collections a feature stores records in (`feature-storage`).
     FeatureStorage,
+    /// One stored record (`feature-record`).
+    FeatureRecord,
+    /// Authoritative panel request, host SDK → runtime (`panel-request`).
+    PanelRequest,
+    /// One panel with its collections and grants, runtime → host SDK (`panel-resolution`).
+    PanelResolution,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 16] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -52,6 +58,9 @@ impl Document {
         Self::LocalInstallationConfig,
         Self::RuntimeHealth,
         Self::FeatureStorage,
+        Self::FeatureRecord,
+        Self::PanelRequest,
+        Self::PanelResolution,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -71,6 +80,9 @@ impl Document {
             Self::LocalInstallationConfig => "local-installation-config",
             Self::RuntimeHealth => "runtime-health",
             Self::FeatureStorage => "feature-storage",
+            Self::FeatureRecord => "feature-record",
+            Self::PanelRequest => "panel-request",
+            Self::PanelResolution => "panel-resolution",
         }
     }
 
@@ -99,6 +111,9 @@ impl Document {
             Self::LocalInstallationConfig => "local-installation-config.schema.json",
             Self::RuntimeHealth => "runtime-health.schema.json",
             Self::FeatureStorage => "feature-storage.schema.json",
+            Self::FeatureRecord => "feature-record.schema.json",
+            Self::PanelRequest => "panel-request.schema.json",
+            Self::PanelResolution => "panel-resolution.schema.json",
         }
     }
 
@@ -126,6 +141,9 @@ impl Document {
             Self::LocalInstallationConfig => (256 * KIB, 8),
             Self::RuntimeHealth => (4 * KIB, 4),
             Self::FeatureStorage => (64 * KIB, 32),
+            Self::FeatureRecord => (72 * KIB, 32),
+            Self::PanelRequest => (64 * KIB, 32),
+            Self::PanelResolution => (512 * KIB, 64),
         };
         Limits {
             max_bytes,
@@ -138,7 +156,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 14] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 17] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -196,6 +214,18 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 14] = [
     (
         "feature-storage.schema.json",
         include_str!("../../../protocol/schemas/feature-storage.schema.json"),
+    ),
+    (
+        "feature-record.schema.json",
+        include_str!("../../../protocol/schemas/feature-record.schema.json"),
+    ),
+    (
+        "panel-request.schema.json",
+        include_str!("../../../protocol/schemas/panel-request.schema.json"),
+    ),
+    (
+        "panel-resolution.schema.json",
+        include_str!("../../../protocol/schemas/panel-resolution.schema.json"),
     ),
 ];
 

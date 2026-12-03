@@ -1,0 +1,2907 @@
+{
+  "$comment": "UI tree against feature storage: check_tree_storage (Rust) and checkTreeStorage (TS) must return exactly `issues`, in order. `tree` is a valid ui-tree and `storage` a valid feature-storage document.",
+  "cases": [
+    {
+      "name": "the reference form fits its collection",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail", "n/a"]
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "a tree without record sources needs no storage",
+      "tree": {
+        "protocol": 1,
+        "data": {},
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "form",
+              "id": "escalate",
+              "submit": {
+                "thenAction": {
+                  "name": "jobs.escalate",
+                  "input": {}
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "anything",
+                  "label": "Anything"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {}
+      },
+      "issues": []
+    },
+    {
+      "name": "unknown collection",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "photos": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail", "n/a"]
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "unknown_collection",
+          "at": "data.inspection"
+        },
+        {
+          "code": "unknown_collection",
+          "at": "form.inspection"
+        }
+      ]
+    },
+    {
+      "name": "field without a property",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail", "n/a"]
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "unknown_field",
+          "at": "form.inspection.notes"
+        }
+      ]
+    },
+    {
+      "name": "checkbox for a string",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "string"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail", "n/a"]
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.inspection.wiringChecked"
+        }
+      ]
+    },
+    {
+      "name": "text input for a number",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail", "n/a"]
+                },
+                "notes": {
+                  "type": "number"
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.inspection.notes"
+        }
+      ]
+    },
+    {
+      "name": "number input for an integer",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail", "n/a"]
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "integer"
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "number input for a string",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail", "n/a"]
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "string"
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.inspection.readingVolts"
+        }
+      ]
+    },
+    {
+      "name": "number input for an array",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail", "n/a"]
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.inspection.readingVolts"
+        }
+      ]
+    },
+    {
+      "name": "select for a string without enum",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string"
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "select option outside the enum",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail"]
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "option_not_allowed",
+          "at": "form.inspection.result"
+        }
+      ]
+    },
+    {
+      "name": "select options and const",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "const": "pass"
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "option_not_allowed",
+          "at": "form.inspection.result"
+        }
+      ]
+    },
+    {
+      "name": "select for a boolean",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "boolean"
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.inspection.result"
+        }
+      ]
+    },
+    {
+      "name": "required property without a field",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "inspection": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "data.inspection.version"
+                }
+              },
+              "then": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Last saved",
+                    "value": {
+                      "bind": "data.inspection.updatedAt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "inspection",
+              "submitLabel": "Save inspection",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                },
+                "thenAction": {
+                  "name": "jobs.recordInspection",
+                  "input": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    },
+                    "photosTaken": {
+                      "bind": "form.photosTaken"
+                    },
+                    "wiringChecked": {
+                      "bind": "form.wiringChecked"
+                    },
+                    "source": "feature"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "checkbox",
+                  "name": "photosTaken",
+                  "label": "Photos taken",
+                  "value": {
+                    "bind": "data.inspection.body.photosTaken"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "wiringChecked",
+                  "label": "Wiring checked",
+                  "value": {
+                    "bind": "data.inspection.body.wiringChecked"
+                  }
+                },
+                {
+                  "type": "select",
+                  "name": "result",
+                  "label": "Result",
+                  "options": [
+                    {
+                      "value": "pass",
+                      "label": "Pass"
+                    },
+                    {
+                      "value": "fail",
+                      "label": "Fail"
+                    },
+                    {
+                      "value": "n/a",
+                      "label": "Not applicable"
+                    }
+                  ],
+                  "value": {
+                    "bind": "data.inspection.body.result"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 500,
+                  "value": {
+                    "bind": "data.inspection.body.notes"
+                  }
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "readingVolts",
+                  "label": "Reading (V)",
+                  "min": 0,
+                  "max": 1000,
+                  "value": {
+                    "bind": "data.inspection.body.readingVolts"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail", "n/a"]
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "technician": {
+                  "type": "string"
+                },
+                "signature": {
+                  "type": "string"
+                }
+              },
+              "required": ["wiringChecked", "technician", "photosTaken", "signature"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "required_field_missing",
+          "at": "form.inspection.signature"
+        },
+        {
+          "code": "required_field_missing",
+          "at": "form.inspection.technician"
+        }
+      ]
+    },
+    {
+      "name": "issues in document order",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "a": {
+            "record": {
+              "collection": "inspections",
+              "id": {
+                "bind": "slot.jobId"
+              }
+            }
+          },
+          "b": {
+            "record": {
+              "collection": "missing",
+              "id": "fixed"
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "when",
+              "test": {
+                "truthy": {
+                  "bind": "slot.x"
+                }
+              },
+              "then": {
+                "type": "text",
+                "value": 1
+              },
+              "else": {
+                "type": "form",
+                "id": "second",
+                "submit": {
+                  "saveRecord": {
+                    "collection": "missing",
+                    "id": "fixed"
+                  }
+                },
+                "children": []
+              }
+            },
+            {
+              "type": "form",
+              "id": "third",
+              "submit": {
+                "saveRecord": {
+                  "collection": "inspections",
+                  "id": {
+                    "bind": "slot.jobId"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "when",
+                  "test": {
+                    "truthy": {
+                      "bind": "slot.y"
+                    }
+                  },
+                  "then": {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "checkbox",
+                        "name": "zeta",
+                        "label": "Z"
+                      }
+                    ]
+                  },
+                  "else": {
+                    "type": "input",
+                    "inputType": "text",
+                    "name": "photosTaken",
+                    "label": "P"
+                  }
+                },
+                {
+                  "type": "checkbox",
+                  "name": "alpha",
+                  "label": "A"
+                },
+                {
+                  "type": "list",
+                  "items": {
+                    "bind": "slot.rows"
+                  },
+                  "item": {
+                    "type": "text",
+                    "value": {
+                      "bind": "item.label"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail", "n/a"]
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "unknown_collection",
+          "at": "data.b"
+        },
+        {
+          "code": "unknown_collection",
+          "at": "form.second"
+        },
+        {
+          "code": "unknown_field",
+          "at": "form.third.zeta"
+        },
+        {
+          "code": "field_type_mismatch",
+          "at": "form.third.photosTaken"
+        },
+        {
+          "code": "unknown_field",
+          "at": "form.third.alpha"
+        },
+        {
+          "code": "required_field_missing",
+          "at": "form.third.wiringChecked"
+        }
+      ]
+    },
+    {
+      "name": "forms without saveRecord are not compared",
+      "tree": {
+        "protocol": 1,
+        "data": {},
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "form",
+              "id": "x",
+              "submit": {
+                "thenAction": {
+                  "name": "jobs.x",
+                  "input": {}
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "photosTaken",
+                  "label": "N"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "inspections": {
+            "version": 1,
+            "description": "Checklist answers for one job's installation inspection.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "photosTaken": {
+                  "type": "boolean",
+                  "title": "Photos taken"
+                },
+                "wiringChecked": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": ["pass", "fail", "n/a"]
+                },
+                "notes": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "readingVolts": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "required": ["photosTaken", "wiringChecked"]
+            },
+            "indexes": ["result"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000
+          }
+        }
+      },
+      "issues": []
+    }
+  ]
+}

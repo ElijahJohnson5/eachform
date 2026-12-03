@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/feature-record.schema.json",
+  "title": "FeatureRecord",
+  "description": "One stored record as the host server SDK returns it: system fields the SDK manages, and the `body` the collection's record schema describes (validated by the SDK against that schema, not by this one). A record source binds to this shape. After schema validation (stage `semantic`): `updatedAt` is not before `createdAt`, and the body's canonical form is at most 64 KiB. Pre-parse limits: 72 KiB, depth 32.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "createdAt", "updatedAt", "updatedBy", "body"],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/recordId"
+    },
+    "version": {
+      "description": "Optimistic version: 1 when created, incremented by every write.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "createdAt": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "updatedAt": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "updatedBy": {
+      "$ref": "common.schema.json#/$defs/opaqueId",
+      "description": "Actor id of the last write."
+    },
+    "body": {
+      "description": "Record fields, as the collection's record schema describes them.",
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}

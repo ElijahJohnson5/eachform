@@ -11,7 +11,9 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::canonical::canonical_json;
-use crate::types::{CollectionDefinition, FeatureStorage};
+use crate::types::{
+    CollectionDefinition, FeatureStorage, FieldSchema, InputType, SelectOption, UiNode, UiTree,
+};
 
 /// Why two documents are not compatible.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -36,6 +38,16 @@ pub enum IssueCode {
     IndexOnExistingField,
     /// `maxRecordBytes` decreased, so existing records may no longer fit.
     MaxRecordBytesDecreased,
+    /// A record source or `saveRecord` names a collection the storage does not declare.
+    UnknownCollection,
+    /// A form field has no property of that name in the saved collection's record schema.
+    UnknownField,
+    /// A form field cannot hold the property's type.
+    FieldTypeMismatch,
+    /// A select option is not one of the property's `enum` (or `const`) values.
+    OptionNotAllowed,
+    /// A required property of the saved collection has no form field.
+    RequiredFieldMissing,
 }
 
 impl IssueCode {
@@ -53,6 +65,11 @@ impl IssueCode {
             Self::IndexRemoved => "index_removed",
             Self::IndexOnExistingField => "index_on_existing_field",
             Self::MaxRecordBytesDecreased => "max_record_bytes_decreased",
+            Self::UnknownCollection => "unknown_collection",
+            Self::UnknownField => "unknown_field",
+            Self::FieldTypeMismatch => "field_type_mismatch",
+            Self::OptionNotAllowed => "option_not_allowed",
+            Self::RequiredFieldMissing => "required_field_missing",
         }
     }
 }
@@ -68,7 +85,8 @@ impl fmt::Display for IssueCode {
 pub struct Issue {
     /// What is wrong.
     pub code: IssueCode,
-    /// Where: `<collection>` or `<collection>.<field>`.
+    /// Where. Storage checks: `<collection>` or `<collection>.<field>`. Tree checks:
+    /// `data.<key>`, `form.<id>` or `form.<id>.<field>`.
     pub at: String,
 }
 
@@ -166,6 +184,173 @@ pub fn check_storage_compatibility(previous: &FeatureStorage, next: &FeatureStor
                 collection,
                 next_collection,
             )),
+        }
+    }
+    issues
+}
+
+/// A form field found in a tree: its name and node.
+struct FormField<'a> {
+    name: &'a str,
+    node: &'a UiNode,
+}
+
+/// The fields among `nodes` and their descendants, in document order.
+fn collect_fields<'a>(nodes: impl IntoIterator<Item = &'a UiNode>, out: &mut Vec<FormField<'a>>) {
+    for node in nodes {
+        match node {
+            UiNode::Checkbox { name, .. }
+            | UiNode::Input { name, .. }
+            | UiNode::Select { name, .. } => out.push(FormField { name, node }),
+            UiNode::Stack { children, .. } | UiNode::Form { children, .. } => {
+                collect_fields(children, out);
+            }
+            UiNode::When {
+                then, otherwise, ..
+            } => {
+                collect_fields(std::iter::once(&**then), out);
+                collect_fields(otherwise.as_deref(), out);
+            }
+            UiNode::List { item, .. } => collect_fields(std::iter::once(&**item), out),
+            UiNode::Text { .. }
+            | UiNode::Badge { .. }
+            | UiNode::Alert { .. }
+            | UiNode::KeyValue { .. }
+            | UiNode::Button { .. } => {}
+        }
+    }
+}
+
+/// The forms in a tree, in document order.
+fn collect_forms<'a>(node: &'a UiNode, out: &mut Vec<&'a UiNode>) {
+    match node {
+        UiNode::Form { .. } => out.push(node),
+        UiNode::Stack { children, .. } => children.iter().for_each(|c| collect_forms(c, out)),
+        UiNode::When {
+            then, otherwise, ..
+        } => {
+            collect_forms(then, out);
+            if let Some(otherwise) = otherwise {
+                collect_forms(otherwise, out);
+            }
+        }
+        UiNode::List { item, .. } => collect_forms(item, out),
+        _ => {}
+    }
+}
+
+/// Whether every option is allowed by the property's `enum` and `const`.
+fn options_allowed(
+    options: &[SelectOption],
+    allowed: Option<&Vec<String>>,
+    constant: Option<&String>,
+) -> bool {
+    options.iter().all(|option| {
+        allowed.is_none_or(|values| values.contains(&option.value))
+            && constant.is_none_or(|value| *value == option.value)
+    })
+}
+
+/// Whether `field` can hold values of `property`; records `option_not_allowed` for a select.
+fn field_fits(field: &UiNode, property: &FieldSchema, at: &str, issues: &mut Vec<Issue>) -> bool {
+    match (field, property) {
+        (UiNode::Checkbox { .. }, FieldSchema::Boolean { .. })
+        | (
+            UiNode::Input {
+                input_type: InputType::Text,
+                ..
+            },
+            FieldSchema::String { .. },
+        )
+        | (
+            UiNode::Input {
+                input_type: InputType::Number,
+                ..
+            },
+            FieldSchema::Number { .. } | FieldSchema::Integer { .. },
+        ) => true,
+        (
+            UiNode::Select { options, .. },
+            FieldSchema::String {
+                allowed, constant, ..
+            },
+        ) => {
+            if !options_allowed(options, allowed.as_ref(), constant.as_ref()) {
+                issues.push(Issue::new(IssueCode::OptionNotAllowed, at));
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Checks a UI tree against the storage of its feature (both documents valid):
+///
+/// - every record source names a declared collection (`unknown_collection` at `data.<key>`, in
+///   key order);
+/// - for every form with `saveRecord`, in document order: the collection is declared
+///   (`unknown_collection` at `form.<id>`); each field, in document order, names a property
+///   (`unknown_field`) whose type it can hold (`field_type_mismatch`): a checkbox a `boolean`, a
+///   text input a `string`, a number input a `number` or `integer`, a select a `string` whose
+///   `enum`/`const` allow every option (`option_not_allowed`); then every required property, in
+///   name order, has a field (`required_field_missing`). Fields are at `form.<id>.<field>`.
+///
+/// Forms without `saveRecord` are not compared: their values only feed `thenAction`.
+#[must_use]
+pub fn check_tree_storage(tree: &UiTree, storage: &FeatureStorage) -> Vec<Issue> {
+    let mut issues = Vec::new();
+    for (key, locator) in &tree.records {
+        if !storage.collections.contains_key(&locator.collection) {
+            issues.push(Issue::new(
+                IssueCode::UnknownCollection,
+                format!("data.{key}"),
+            ));
+        }
+    }
+    let mut forms = Vec::new();
+    collect_forms(&tree.root, &mut forms);
+    for form in forms {
+        let UiNode::Form {
+            id,
+            submit,
+            children,
+            ..
+        } = form
+        else {
+            continue;
+        };
+        let Some(target) = &submit.save_record else {
+            continue;
+        };
+        let Some(collection) = storage.collections.get(&target.collection) else {
+            issues.push(Issue::new(
+                IssueCode::UnknownCollection,
+                format!("form.{id}"),
+            ));
+            continue;
+        };
+        let mut fields = Vec::new();
+        collect_fields(children, &mut fields);
+        for field in &fields {
+            let at = format!("form.{id}.{}", field.name);
+            match collection.record.properties.get(field.name) {
+                None => issues.push(Issue::new(IssueCode::UnknownField, at)),
+                Some(property) => {
+                    if !field_fits(field.node, property, &at, &mut issues) {
+                        issues.push(Issue::new(IssueCode::FieldTypeMismatch, at));
+                    }
+                }
+            }
+        }
+        let names: BTreeSet<&str> = fields.iter().map(|field| field.name).collect();
+        let required: BTreeSet<&String> = collection.record.required_fields().iter().collect();
+        for property in required {
+            if !names.contains(property.as_str()) {
+                issues.push(Issue::new(
+                    IssueCode::RequiredFieldMissing,
+                    format!("form.{id}.{property}"),
+                ));
+            }
         }
     }
     issues

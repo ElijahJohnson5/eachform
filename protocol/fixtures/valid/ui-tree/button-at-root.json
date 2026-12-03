@@ -1,0 +1,11 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "button",
+    "id": "ping",
+    "label": "Ping",
+    "action": "jobs.ping",
+    "input": {}
+  }
+}

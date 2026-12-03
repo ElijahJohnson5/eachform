@@ -1,0 +1,17 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "list",
+        "items": [1, 2],
+        "item": {
+          "type": "text",
+          "value": 1
+        }
+      }
+    ]
+  }
+}

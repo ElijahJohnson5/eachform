@@ -3,14 +3,11 @@
   "collections": {
     "inspections": {
       "version": 1,
+      "description": "Checklist answers for one job's installation inspection.",
       "record": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "jobId": {
-            "type": "string",
-            "maxLength": 64
-          },
           "photosTaken": {
             "type": "boolean",
             "title": "Photos taken"
@@ -32,12 +29,11 @@
             "maximum": 1000
           }
         },
-        "required": ["jobId", "photosTaken", "wiringChecked"]
+        "required": ["photosTaken", "wiringChecked"]
       },
-      "indexes": ["jobId"],
+      "indexes": ["result"],
       "maxRecordBytes": 8192,
-      "maxRecordsPerTenant": 100000,
-      "description": "Checklist answers for one job's installation inspection."
+      "maxRecordsPerTenant": 100000
     }
   }
 }

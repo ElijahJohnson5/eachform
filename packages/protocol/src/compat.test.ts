@@ -6,13 +6,15 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 
-import { checkStorageCompatibility, validateValue } from './index.ts';
+import { checkStorageCompatibility, checkTreeStorage, validateValue } from './index.ts';
 import type { Issue } from './index.ts';
 
 interface Case {
   readonly name: string;
   readonly previous: unknown;
   readonly next: unknown;
+  readonly tree: unknown;
+  readonly storage: unknown;
   readonly issues: readonly Issue[];
 }
 
@@ -34,6 +36,21 @@ describe('collection compatibility', () => {
     validateValue('feature-storage', previous);
     validateValue('feature-storage', next);
     expect(checkStorageCompatibility(previous, next)).toEqual(c.issues);
+  });
+});
+
+describe('tree against storage', () => {
+  const all = cases('ui-tree-storage.json');
+
+  it('has cases', () => {
+    expect(all.length).toBeGreaterThan(10);
+  });
+
+  it.each(all.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    const { tree, storage } = c;
+    validateValue('ui-tree', tree);
+    validateValue('feature-storage', storage);
+    expect(checkTreeStorage(tree, storage)).toEqual(c.issues);
   });
 });
 

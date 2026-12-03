@@ -65,6 +65,21 @@
       "schema": "feature-storage.schema.json",
       "maxBytes": 65536,
       "maxDepth": 32
+    },
+    "feature-record": {
+      "schema": "feature-record.schema.json",
+      "maxBytes": 73728,
+      "maxDepth": 32
+    },
+    "panel-request": {
+      "schema": "panel-request.schema.json",
+      "maxBytes": 65536,
+      "maxDepth": 32
+    },
+    "panel-resolution": {
+      "schema": "panel-resolution.schema.json",
+      "maxBytes": 524288,
+      "maxDepth": 64
     }
   }
 }
