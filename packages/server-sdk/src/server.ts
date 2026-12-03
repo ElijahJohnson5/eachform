@@ -26,7 +26,11 @@ import { callRuntime, resolveRuntimeConfig } from './runtime-client.ts';
 import type { ResolvedRuntime, RuntimeCallFailureKind, RuntimeConfig } from './runtime-client.ts';
 import { SchemaError, compileSchema } from './schema.ts';
 import type { CompiledSchema, InferValue, SchemaSource } from './schema.ts';
-import { handleSlotRequest, warmUpSlotValidators } from './slot-handler.ts';
+import {
+  handleSlotRequest,
+  validateSlotRouteOptions,
+  warmUpSlotValidators,
+} from './slot-handler.ts';
 import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.ts';
 import type { SchemaDirection } from './zod.ts';
 
@@ -118,10 +122,29 @@ export class AdaptiveServer {
     this.environment = options.environment;
     this.#logger = safeLogger(options.logger ?? consoleLogger);
     this.#strictSchemas = options.strictSchemas ?? false;
-    this.#slotRoute = { ...options.slotRoute };
+    try {
+      validateSlotRouteOptions(options.slotRoute ?? {});
+    } catch (error) {
+      throw new AdaptiveConfigError(error instanceof Error ? error.message : 'invalid slotRoute');
+    }
+    const allowedOrigins = options.slotRoute?.allowedOrigins;
+    this.#slotRoute = {
+      ...options.slotRoute,
+      ...(allowedOrigins ? { allowedOrigins: [...allowedOrigins] } : {}),
+    };
     this.#resolveContext = options.resolveContext;
     if (options.resolveContext !== undefined && typeof options.resolveContext !== 'function') {
       throw new AdaptiveConfigError('resolveContext must be a function');
+    }
+    if (
+      options.resolveContext !== undefined &&
+      allowedOrigins === undefined &&
+      options.slotRoute?.trustHostHeader !== true
+    ) {
+      this.#logger.warn('adaptive.slot.origins_not_configured', {
+        detail:
+          'slotRoute.allowedOrigins is not set: the slot route refuses every browser request that carries an Origin',
+      });
     }
     try {
       this.#runtime = options.runtime ? resolveRuntimeConfig(options.runtime) : undefined;

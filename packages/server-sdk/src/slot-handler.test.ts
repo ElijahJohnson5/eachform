@@ -3,10 +3,12 @@ import type { Mock } from 'vitest';
 import { z } from 'zod';
 
 import type { TrustedContext } from './context.ts';
+import { AdaptiveConfigError } from './errors.ts';
 import type { ResourceCallArgs } from './registry.ts';
 import { createAdaptiveServer } from './server.ts';
 import type { AdaptiveServer, AdaptiveServerOptions } from './server.ts';
 import { CSRF_HEADER } from './slot-handler.ts';
+import type { SlotRouteOptions } from './slot-handler.ts';
 import {
   TENANT_A,
   TEST_KEY_ID,
@@ -89,6 +91,7 @@ function build(options: Partial<AdaptiveServerOptions> = {}): AdaptiveServer {
     permissions: { 'jobs.read': { description: 'Read jobs' } },
     logger: capture.logger,
     ...options,
+    slotRoute: options.slotRoute ?? { allowedOrigins: [ORIGIN] },
   });
   server.resource('jobs.get', {
     version: '1.0.0',
@@ -407,6 +410,7 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
       resolveContext: () => session,
       permissions: { 'jobs.read': { description: 'Read jobs' } },
       logger: capture.logger,
+      slotRoute: { allowedOrigins: [ORIGIN] },
     });
     adaptive.resource('jobs.get', {
       version: '1.0.0',
@@ -430,7 +434,7 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
   });
 
   it('drops a panel whose resource exceeds its deadline', async () => {
-    adaptive = build({ slotRoute: { resourceTimeoutMs: 30 } });
+    adaptive = build({ slotRoute: { allowedOrigins: [ORIGIN], resourceTimeoutMs: 30 } });
     let aborted = false;
     resolve.mockImplementation(
       ({ signal }) =>
@@ -549,6 +553,50 @@ describe('handleSlotRequest: CSRF and same-origin', () => {
     expect((await call(post(VALID_BODY, { origin: 'https://app.example.com' }))).status).toBe(200);
     expect((await call(post(VALID_BODY))).status).toBe(403);
   });
+
+  it('refuses every request with an Origin when no origin is configured (never trusts Host)', async () => {
+    const resolveContext = vi.fn<() => TrustedContext | null>(() => session);
+    adaptive = build({ resolveContext, slotRoute: {} });
+    const result = await call(post(VALID_BODY));
+    expect(result.status).toBe(403);
+    expect(resolveContext).not.toHaveBeenCalled();
+    expect(runtime.requests).toHaveLength(0);
+    expect(capture.events.at(-1)).toMatchObject({
+      level: 'error',
+      fields: { detail: expect.stringContaining('allowedOrigins is not configured') },
+    });
+    // Construction already warned.
+    expect(capture.events.map((event) => event.event)).toContain(
+      'adaptive.slot.origins_not_configured',
+    );
+    // Non-browser clients (no Origin) still work.
+    const request = new Request(ROUTE, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [CSRF_HEADER]: '1' },
+      body: JSON.stringify(VALID_BODY),
+    });
+    expect((await call(request)).status).toBe(200);
+  });
+
+  it('derives the expected origin from the request URL only with trustHostHeader', async () => {
+    adaptive = build({ slotRoute: { trustHostHeader: true } });
+    expect((await call(post(VALID_BODY))).status).toBe(200);
+    expect((await call(post(VALID_BODY, { origin: 'https://evil.test' }))).status).toBe(403);
+  });
+
+  it.each<[string, SlotRouteOptions]>([
+    ['an empty allowedOrigins', { allowedOrigins: [] }],
+    ['an origin with a path', { allowedOrigins: ['https://app.example.com/app'] }],
+    ['an origin with a trailing slash', { allowedOrigins: ['https://app.example.com/'] }],
+    ['an upper-case host', { allowedOrigins: ['https://App.example.com'] }],
+    ['a non-http scheme', { allowedOrigins: ['ftp://app.example.com'] }],
+    ['a bare host', { allowedOrigins: ['app.example.com'] }],
+    ['both settings', { allowedOrigins: [ORIGIN], trustHostHeader: true }],
+  ])('refuses %s at construction', (_name, slotRoute) => {
+    expect(() =>
+      createAdaptiveServer({ appId: 'app_1', environment: 'development', slotRoute }),
+    ).toThrow(AdaptiveConfigError);
+  });
 });
 
 describe('handleSlotRequest: body limits and parsing', () => {
@@ -604,7 +652,7 @@ describe('handleSlotRequest: body limits and parsing', () => {
   });
 
   it('enforces a streamed body limit when Content-Length is absent', async () => {
-    adaptive = build({ slotRoute: { maxBodyBytes: 64 } });
+    adaptive = build({ slotRoute: { allowedOrigins: [ORIGIN], maxBodyBytes: 64 } });
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         for (let i = 0; i < 10; i += 1)
@@ -656,6 +704,7 @@ describe('handleSlotRequest: trusted context and runtime failures', () => {
       environment: 'development',
       runtime: { url: runtime.url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },
       logger: capture.logger,
+      slotRoute: { allowedOrigins: [ORIGIN] },
     });
     adaptive.slot('job.details.sidebar', {
       version: '1.0.0',

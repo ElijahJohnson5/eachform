@@ -46,6 +46,8 @@ export const adaptive = createAdaptiveServer({
   },
   // Tenant and actor from YOUR verified session. Return null when there is none.
   resolveContext: async (request) => getVerifiedHostContext(request),
+  // The app's public origin(s), exactly as browsers send `Origin`.
+  slotRoute: { allowedOrigins: [process.env.APP_ORIGIN!] },
   permissions: { 'jobs.read': { description: 'Read jobs' } },
 });
 
@@ -115,8 +117,8 @@ dropped, as `JSON.stringify` does.
 The handler accepts only `POST` with `content-type: application/json`, a body ≤ 16 KiB
 (configurable), and the header `x-adaptive-request: 1`. A cross-origin page cannot send that
 header without a CORS preflight, which the route never answers. It also rejects requests whose
-`Sec-Fetch-Site` is anything but `same-origin`, or whose `Origin` is not the route's own origin (or
-one of `slotRoute.allowedOrigins`). Tenant and actor always come from `resolveContext`; the body
+`Sec-Fetch-Site` is anything but `same-origin`, or whose `Origin` is not one of
+`slotRoute.allowedOrigins`. Tenant and actor always come from `resolveContext`; the body
 only names the slot and a context hint validated against the slot schema. Browsers receive
 `{ panels }` or `{ error, diagnosticId? }`, never runtime URLs, credentials or raw errors.
 
@@ -158,8 +160,15 @@ The host must additionally:
 - Authenticate in `resolveContext` from its own session (cookie, token) and return `null` without
   one. Never read tenant or actor from the body, query string or headers the browser controls.
 - Use `SameSite=Lax` or `Strict` session cookies and never enable CORS on this route.
-- Set `slotRoute.allowedOrigins` when a proxy or platform changes `request.url` (TLS termination,
-  internal host names); otherwise legitimate requests get 403.
+- Configure the app's public origin: `slotRoute: { allowedOrigins: [process.env.APP_ORIGIN] }`
+  (e.g. `https://app.example.com`, or `http://localhost:3000` in development; scheme, host and
+  port exactly as the browser sends `Origin`, validated at construction). Without it, the route
+  refuses every request that carries an `Origin` (403, logged at `error`; construction logs
+  `adaptive.slot.origins_not_configured`). The SDK never derives the expected origin from
+  `request.url` by default: frameworks build that from the `Host` header, which a DNS-rebinding
+  page controls. `slotRoute.trustHostHeader: true` restores that behaviour for setups whose
+  session is cookie-bound to the real origin (local development); it cannot be combined with
+  `allowedOrigins`.
 - Enforce authorization in each resource's `authorize` (it must return exactly `true`) and scope
   `resolve` to `tenantId`.
 - Rate-limit the route like any other authenticated endpoint, and keep runtime credentials in

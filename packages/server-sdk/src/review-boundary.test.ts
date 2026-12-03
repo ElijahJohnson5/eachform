@@ -282,7 +282,7 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
   });
 
   it('WP-P1R finding 2: a panel the SDK cannot tie to an installation and grant never runs host resources', async () => {
-    const adaptive = build(runtime.url);
+    const adaptive = build(runtime.url, { allowedOrigins: [ORIGIN] });
     const response = await adaptive.handleSlotRequest(
       post({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_123' } }),
     );
@@ -294,7 +294,7 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
   it('even a forged resolution cannot change the tenant or actor handed to host resources', async () => {
     // The host allows the export in this slot, so the forged panel reaches it (feature grants
     // stay the runtime's to enforce); it still runs with the trusted session only.
-    const adaptive = build(runtime.url, {}, true);
+    const adaptive = build(runtime.url, { allowedOrigins: [ORIGIN] }, true);
     await adaptive.handleSlotRequest(
       post({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_123' } }),
     );
@@ -307,8 +307,7 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
     });
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P1R finding 9, open
-  it.skip('WP-P1R finding 9: without allowedOrigins, a DNS-rebound origin is not same-origin', async () => {
+  it('WP-P1R finding 9: without allowedOrigins, a DNS-rebound origin is not same-origin', async () => {
     // evil.test first resolves to the attacker, then to the app's IP. The browser considers the
     // request same-origin with evil.test and sends Host: evil.test, so frameworks build
     // request.url from it. The SDK's default expected origin is request.url's origin.

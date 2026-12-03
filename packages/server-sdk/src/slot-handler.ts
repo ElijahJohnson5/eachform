@@ -53,11 +53,20 @@ export const CSRF_HEADER_VALUE = '1';
 /** Options for {@link AdaptiveServer.handleSlotRequest}. */
 export interface SlotRouteOptions {
   /**
-   * Origins (scheme://host[:port]) the browser may call from. Default: the origin of
-   * `request.url`. Set it when a proxy or platform rewrites the request URL (TLS termination,
-   * internal host names), e.g. `['https://app.example.com']`.
+   * The app's public origins (`scheme://host[:port]`, exactly as browsers send `Origin`), e.g.
+   * `['https://app.example.com']` or `[process.env.APP_ORIGIN]`. A request whose `Origin` is not
+   * listed gets 403. Required for browser requests: without it (or {@link trustHostHeader}),
+   * every request that carries an `Origin` is refused, because the request's own URL is built
+   * from the `Host` header, which a DNS-rebinding page controls.
    */
   readonly allowedOrigins?: readonly string[];
+  /**
+   * Opt-in to the pre-H4a default: accept an `Origin` equal to the origin of `request.url`.
+   * Frameworks build that URL from the `Host` header, so a DNS-rebinding page (`evil.test`
+   * resolving to the app) passes. Only for setups whose sessions are cookie-bound to the real
+   * origin, e.g. local development. Cannot be combined with {@link allowedOrigins}.
+   */
+  readonly trustHostHeader?: boolean;
   /** Maximum request body size in bytes. Default 16 KiB. */
   readonly maxBodyBytes?: number;
   /** Deadline for the `resolve-slot` runtime call. Default 1000 ms. */
@@ -131,7 +140,43 @@ class RouteError extends Error {
   }
 }
 
-function checkSameOrigin(request: Request, allowed: readonly string[] | undefined): void {
+/**
+ * Validates the slot route's origin settings at construction.
+ *
+ * @throws {TypeError} naming the bad setting
+ */
+export function validateSlotRouteOptions(options: SlotRouteOptions): void {
+  const { allowedOrigins, trustHostHeader } = options;
+  if (trustHostHeader !== undefined && typeof trustHostHeader !== 'boolean') {
+    throw new TypeError('slotRoute.trustHostHeader must be a boolean');
+  }
+  if (allowedOrigins === undefined) return;
+  if (!Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
+    throw new TypeError('slotRoute.allowedOrigins must be a non-empty array of origins');
+  }
+  if (trustHostHeader) {
+    throw new TypeError('slotRoute.allowedOrigins and slotRoute.trustHostHeader are exclusive');
+  }
+  for (const origin of allowedOrigins) {
+    let parsed: URL | undefined;
+    try {
+      parsed = typeof origin === 'string' ? new URL(origin) : undefined;
+    } catch {
+      parsed = undefined;
+    }
+    const valid =
+      parsed !== undefined &&
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.origin === origin;
+    if (!valid) {
+      throw new TypeError(
+        `slotRoute.allowedOrigins: ${JSON.stringify(String(origin)).slice(0, 80)} is not an origin like https://app.example.com (scheme, host, optional port; no path or trailing slash)`,
+      );
+    }
+  }
+}
+
+function checkSameOrigin(request: Request, options: SlotRouteOptions): void {
   if (request.headers.get(CSRF_HEADER) !== CSRF_HEADER_VALUE) {
     throw new RouteError('forbidden', `missing ${CSRF_HEADER} header`);
   }
@@ -140,19 +185,25 @@ function checkSameOrigin(request: Request, allowed: readonly string[] | undefine
     throw new RouteError('forbidden', `sec-fetch-site is ${site.slice(0, 32)}`);
   }
   const origin = request.headers.get('origin');
-  if (origin !== null) {
-    let expected: readonly string[];
-    if (allowed && allowed.length > 0) {
-      expected = allowed;
-    } else {
-      try {
-        expected = [new URL(request.url).origin];
-      } catch {
-        expected = [];
-      }
+  if (origin === null) return;
+  let expected: readonly string[];
+  if (options.allowedOrigins !== undefined) {
+    expected = options.allowedOrigins;
+  } else if (options.trustHostHeader === true) {
+    try {
+      expected = [new URL(request.url).origin];
+    } catch {
+      expected = [];
     }
-    if (!expected.includes(origin)) throw new RouteError('forbidden', 'origin not allowed');
+  } else {
+    // Never derive the expected origin from the request (Host header) by default.
+    throw new RouteError(
+      'forbidden',
+      'slotRoute.allowedOrigins is not configured; refusing a browser request',
+      'error',
+    );
   }
+  if (!expected.includes(origin)) throw new RouteError('forbidden', 'origin not allowed');
 }
 
 function isJsonContentType(value: string | null): boolean {
@@ -362,7 +413,7 @@ async function handle(
   if (request.method !== 'POST') {
     return json(405, { error: 'method_not_allowed' }, { allow: 'POST' });
   }
-  checkSameOrigin(request, deps.options.allowedOrigins);
+  checkSameOrigin(request, deps.options);
   if (!isJsonContentType(request.headers.get('content-type'))) {
     throw new RouteError('unsupported_media_type', 'content-type is not application/json');
   }
