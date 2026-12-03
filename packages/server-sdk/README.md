@@ -126,6 +126,9 @@ export const POST = (request: Request) => adaptive.handleSlotRequest(request);
 ```ts
 // scripts/export-contract.ts
 const { digest } = await adaptive.writeContract('contracts/fieldservice.contract.json');
+// CI drift check (canonical JSON, so formatting doesn't matter):
+if (!(await adaptive.checkContract('contracts/fieldservice.contract.json')).upToDate)
+  process.exitCode = 1;
 ```
 
 ## Guards fail closed

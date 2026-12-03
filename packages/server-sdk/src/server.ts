@@ -2,8 +2,13 @@ import { DOCUMENTS, ProtocolError, parseDocument, validateValue } from '@adaptiv
 import type { RuntimeHealth } from '@adaptive/protocol';
 
 import type { ResolvedContext } from './context.ts';
-import { buildBundle, exportBundle, writeContractFile } from './contract.ts';
-import type { ContractSources, ExportedContract, WriteContractOptions } from './contract.ts';
+import { buildBundle, checkContractFile, exportBundle, writeContractFile } from './contract.ts';
+import type {
+  ContractCheck,
+  ContractSources,
+  ExportedContract,
+  WriteContractOptions,
+} from './contract.ts';
 import { AdaptiveConfigError, GuardDeniedError, GuardUnavailableError } from './errors.ts';
 import type { AllowedDecision, GuardDecision } from './errors.ts';
 import { evaluateGuard, warmUpGuardValidators } from './guard.ts';
@@ -340,6 +345,15 @@ export class AdaptiveServer<THost = undefined> {
     const contract = this.exportContract();
     await writeContractFile(contract, filePath, options);
     return contract;
+  }
+
+  /**
+   * Checks that a committed contract file (from {@link writeContract}) still matches what is
+   * registered, comparing canonical JSON so formatting doesn't matter. For a CI drift check:
+   * `if (!(await adaptive.checkContract(file)).upToDate) process.exitCode = 1`.
+   */
+  checkContract(filePath: string): Promise<ContractCheck> {
+    return checkContractFile(this.exportContract(), filePath);
   }
 
   /**

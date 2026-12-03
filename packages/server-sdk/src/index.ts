@@ -58,7 +58,7 @@ export type {
   TypedJsonSchema,
 } from './schema.ts';
 export type { SchemaWarning, SchemaWarningCode, ZodSchemaLike } from './zod.ts';
-export type { ExportedContract, WriteContractOptions } from './contract.ts';
+export type { ContractCheck, ExportedContract, WriteContractOptions } from './contract.ts';
 export type { RuntimeConfig } from './runtime-client.ts';
 export { RUNTIME_ENV, runtimeFromEnv } from './env.ts';
 // TLS helpers (ADR-0010) live in `@adaptive/server/tls`; the runtime config uses this type.
