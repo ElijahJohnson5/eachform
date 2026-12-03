@@ -6,7 +6,10 @@ packages:
 
 # Shared dependency versions. Reference with "catalog:" in package.json.
 catalog:
+  '@noble/hashes': 2.4.0
   '@types/node': 26.6.11
+  ajv: 8.20.0
+  json-schema-to-typescript: 16.0.0
   oxfmt: 0.81.0
   oxlint: 1.96.0
   oxlint-tsgolint: 7.0.2009
