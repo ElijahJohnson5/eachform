@@ -99,9 +99,9 @@ fn regalloc_bomb(n: usize) -> Vec<u8> {
     wat::parse_str(wat).unwrap()
 }
 
+/// Fixed by H1a: the shape pre-check rejects this module before compiling, and the budget probe
+/// bounds any shape it misses (`tests/compile_budget.rs`).
 #[test]
-#[ignore = "WP-B-R finding 1: SandboxEngine::load compiles untrusted wasm with no time/memory bound \
-            (110 KB module: 3-6 s / 0.8 GB; 460 KB: ~100 s / 13 GB)"]
 fn review_f1_verification_cost_is_bounded_for_small_modules() {
     let engine = SandboxEngine::new(EngineConfig::default()).unwrap();
     // Baseline: the 2.4 MB QuickJS reference guard.
