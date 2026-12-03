@@ -124,7 +124,7 @@ description = "All Rust checks"
 depends = ["rust:fmt", "rust:lint", "rust:test", "rust:deny"]
 
 # --- Management (Laravel Rust) ------------------------------------------------
-# Needs `mise run infra:up`. Not part of `check` until CI starts the compose services.
+# Needs `mise run infra:up`. Not part of `check`; CI runs it in the `management` job.
 [tasks."management:test"]
 description = "Laravel Rust smoke tests for apps/management against compose Postgres + S3"
 depends = ["ts:management"]
