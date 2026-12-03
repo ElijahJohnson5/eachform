@@ -83,6 +83,14 @@ export { RUNTIME_ENV, runtimeFromEnv } from './env.ts';
 export type { PostQuantumGroup, SecureTlsInput } from './tls.ts';
 export { CSRF_HEADER, CSRF_HEADER_VALUE } from './slot-handler.ts';
 export type { SlotRouteOptions } from './slot-handler.ts';
+export { INSTALLATION_INDEX_ENV, installationIndexFromEnv } from './installation-index.ts';
+export type {
+  BypassRefusal,
+  IndexRefreshOutcome,
+  IndexRefreshResult,
+  InstallationIndexOptions,
+  InstallationIndexStatus,
+} from './installation-index.ts';
 export { consoleLogger } from './logger.ts';
 export type { AdaptiveLogger, LogFields } from './logger.ts';
 export type { JsonObject, JsonValue } from './json-data.ts';
