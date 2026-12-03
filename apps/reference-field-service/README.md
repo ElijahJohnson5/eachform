@@ -243,6 +243,13 @@ rely on Next.js's built-in Origin/Host check.
 - **@adaptive packages:** Next.js 16 builds with Turbopack, which can't use the workspace's
   `@adaptive/source` export condition, so the app imports the packages' built `dist/` (`mise run
   sdk:build`; `ts:refapp` depends on `ts:typecheck`). Scripts and tests load the TS sources with
-  `--conditions=@adaptive/source`.
+  `--conditions=@adaptive/source`. Checked again in DX1 (Next.js 16.4.6): Turbopack has no
+  custom resolve conditions (`turbopack.resolveAlias` only knows `browser`), and
+  `transpilePackages` doesn't change which export is picked. Aliasing every entry point
+  (`@adaptive/server`, `/tls`, `@adaptive/react`, `@adaptive/protocol`, `/signing`) to its `src/`
+  file does bundle, but it copies each package's exports map into `next.config.ts` (a missed
+  subpath silently falls back to a stale `dist/`), `next build`'s type check still needs the
+  referenced projects' declarations from `tsc -b` (TS6305 otherwise), and the app would no
+  longer run what a vendor installs. So the app keeps consuming `dist/`.
 - **No sharp:** `next/image` optimization is off, and pnpm skips Next.js's optional `sharp`
   dependency (`ignoredOptionalDependencies`).
