@@ -1,0 +1,42 @@
+# Phase 2 plan: feature storage, actions and the full UI renderer
+
+**Status:** planned (starts after the SDK developer-experience package DX1 merges) · **Date:** 2026-12-02 ·
+**Spec:** §4.2, §4.5, §5.4, §5.5, §8, §11, §12, §14 Phase 2 · **Builds on:** `phase1-gate`
+
+**Exit gate (§14):** a manually built bundle with UI, data and a guard works end to end. The
+cross-tenant and hostile-runtime tests pass.
+
+For the reference demo, this means the `installation-compliance` feature stores its inspection
+checklist answers in **feature storage**. The technician fills in a native **form** in the job
+sidebar. Submitting it calls a host-authorized **action** that records a verified checklist
+completion in the host's own tables. The guard keeps deciding from host records only (spec §12:
+extension-owned drafts can never decide authority). Tenant B is unaffected throughout.
+
+## Decisions for this phase
+
+| Topic                   | Decision                                                                                                                                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature storage backend | **Postgres, a separate database and role** (`adaptive_runtime`, already provisioned locally, TLS 1.3 per ADR-0010). The vendor provisions one more database and role                                                                                                      |
+| Storage model           | Runtime-owned, tenant-scoped collections with a JSON Schema per collection; get/list/create/update with bounded pages and optimistic versions; explicit grants; no raw SQL; additive schema changes only; data persists across feature revisions and rollback (spec §5.4) |
+| Who calls storage       | Only the runtime's private API (`read-records`, `write-record`), behind signed requests and the response MAC. The browser reaches it only through the host's same-origin route and the host's own authorization                                                           |
+| Actions                 | Host-implemented, user-triggered and host-authorized, with CSRF protection, idempotency keys and audit logging (spec §4.5). Features can only trigger actions the slot allowlists. Guards still cannot call actions                                                       |
+| UI                      | Extend the Phase 1 subset with form, input, checkbox, select, list/table, button/action trigger and the approved attachment-reference control. Same rules: declarative, validated on both sides, no HTML/JS/URLs from data                                                |
+| Control plane           | Unchanged in Phase 2: installations stay in the local file. Management screens come in Phase 3 with the registry and signed snapshots                                                                                                                                     |
+| GitHub                  | Not yet; CI runs locally until the user decides                                                                                                                                                                                                                           |
+
+## Before the work packages
+
+- **DX1** (running) lands first; Phase 2 builds on its SDK API.
+- An **end-to-end guard latency benchmark** (SDK → signed HTTP → response MAC → sandbox) to set a
+  baseline before storage adds load.
+
+## Work packages (to be detailed in phase2-shared-contracts.md once DX1 merges)
+
+| WP   | Owns                                        | Delivers                                                                                                                                                                                                      |
+| ---- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P2-P | `protocol/**`, protocol packages            | Canonical documents for collections (manifest `storage`), record requests and responses, action invocations, extended ui-tree nodes; Phase 1 protocol follow-ups (config digest pinning, 421 and start floor) |
+| P2-S | `crates/runtime` storage module, migrations | Feature storage on `adaptive_runtime`: tenant-scoped keys at every query, schema validation, optimistic versions, bounded queries and indexes, grants, private API endpoints                                  |
+| P2-A | `packages/server-sdk`                       | Action primitive and slot-route extension for record reads/writes and action triggers, with authorization, idempotency and audit hooks                                                                        |
+| P2-U | `packages/react-sdk`                        | Form and data components, action triggers, loading/error states, accessibility and keyboard tests, conformance against shared fixtures                                                                        |
+| P2-E | reference app, feature bundle, e2e          | Inspection checklist form backed by feature storage, `jobs.recordInspection` host action, guard unchanged; exit-gate e2e                                                                                      |
+| P2-R | review only                                 | Independent cross-tenant and hostile-runtime review of storage and actions (proof-of-concept tests, as in Phases 0 and 1)                                                                                     |
