@@ -371,8 +371,9 @@ describe('WP-P2R finding 5: a concurrent attempt with another key counts as a tr
 });
 
 describe('WP-P2R finding 6: runtime-supplied collection declarations are trusted and persisted', () => {
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 6: fails on the reviewed revision
-  it.skip('WP-P2R finding 6: one forged resolution cannot lock a feature out of every later schema version', async () => {
+  // Fixed (H6): the schema registry is per tenant and records a version only when a record is
+  // written under it; slots may allowlist (feature, collection) pairs (`records.collections`).
+  it('WP-P2R finding 6: one forged resolution cannot lock a feature out of every later schema version', async () => {
     // A forged or compromised runtime answer (cf. WP-P1R finding 2) carries the feature's
     // collection at the largest version, additive so the registry accepts it.
     const poisoned: CollectionDefinition = {

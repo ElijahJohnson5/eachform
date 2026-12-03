@@ -494,10 +494,11 @@ describe('collection schema versions', () => {
 
   it('rejects incompatible versions at first use and checkFeature', async () => {
     const adapter = memoryStore();
+    // A write records version 1 in tenant A's registry.
     await setup(adapter)
       .service.featureStore(CONTEXT_A, feature())
       .collection('inspections')
-      .get('x');
+      .create('r1', { jobId: 'job_1' });
     const incompatible: [string, CollectionDefinition][] = [
       [
         'type change',
@@ -538,7 +539,10 @@ describe('collection schema versions', () => {
       const { service, logs } = setup(adapter);
       const target = feature({ inspections: collection });
       const store = service.featureStore(CONTEXT_A, target).collection('inspections');
-      const failures = await Promise.allSettled([store.get('x'), service.checkFeature(target)]);
+      const failures = await Promise.allSettled([
+        store.get('x'),
+        service.checkFeature(CONTEXT_A.tenantId, target),
+      ]);
       expect({
         label,
         rejected: failures.map(
@@ -550,7 +554,8 @@ describe('collection schema versions', () => {
     // Version 2 may add an index on its new property (no stored record has a value for it), and
     // a rollback to a known version is accepted; any change to a known version is not.
     const { service } = setup(adapter);
-    await service.checkFeature(feature({ inspections: INSPECTIONS_V2 }));
+    const tenant = CONTEXT_A.tenantId;
+    await service.checkFeature(tenant, feature({ inspections: INSPECTIONS_V2 }));
     const v3 = {
       ...INSPECTIONS_V2,
       version: 3,
@@ -560,15 +565,16 @@ describe('collection schema versions', () => {
       },
       indexes: [...INSPECTIONS_V2.indexes, 'inspector'],
     };
-    await service.checkFeature(feature({ inspections: v3 }));
-    await expect(service.checkFeature(feature())).resolves.toBeUndefined();
+    await service.checkFeature(tenant, feature({ inspections: v3 }));
+    await expect(service.checkFeature(tenant, feature())).resolves.toBeUndefined();
     await expect(
       service.checkFeature(
+        tenant,
         feature({ inspections: { ...INSPECTIONS_V2, version: 2, maxRecordsPerTenant: 5 } }),
       ),
     ).rejects.toSatisfy(code('incompatible_schema'));
     const registry = await adapter.get(
-      schemaRegistryKey(SCOPE, 'installation-compliance', 'inspections'),
+      schemaRegistryKey(SCOPE, tenant, 'installation-compliance', 'inspections'),
     );
     expect(JSON.parse(new TextDecoder().decode(registry?.value))).toMatchObject({
       latest: 3,
@@ -576,18 +582,27 @@ describe('collection schema versions', () => {
     });
   });
 
-  it('keeps tenants and environments apart in the registry but shares it across tenants', async () => {
+  it('keeps tenants and environments apart in the registry', async () => {
     const adapter = memoryStore();
     const { service } = setup(adapter);
-    await service.featureStore(CONTEXT_A, feature()).collection('inspections').get('x');
-    // Tenant B on the same app environment meets the same registry: an incompatible schema fails.
+    await service.featureStore(CONTEXT_A, feature()).collection('inspections').create('r1', {
+      jobId: 'job_1',
+    });
     const bad = { ...INSPECTIONS_V2, version: 1 };
+    await expect(
+      service
+        .featureStore(CONTEXT_A, feature({ inspections: bad }))
+        .collection('inspections')
+        .get('x'),
+    ).rejects.toSatisfy(code('incompatible_schema'));
+    // Tenant B's records were never written under tenant A's versions: its own registry decides
+    // (WP-P2R finding 6: one tenant's history never locks out another).
     await expect(
       service
         .featureStore(CONTEXT_B, feature({ inspections: bad }))
         .collection('inspections')
         .get('x'),
-    ).rejects.toSatisfy(code('incompatible_schema'));
+    ).resolves.toBeNull();
     // Another environment has its own registry.
     const other = new StorageService({
       adapter,
@@ -604,7 +619,12 @@ describe('collection schema versions', () => {
 
   it('checks the registry once per collection version and process', async () => {
     const inner: MemoryStore = memoryStore();
-    const registryKey = schemaRegistryKey(SCOPE, 'installation-compliance', 'inspections');
+    const registryKey = schemaRegistryKey(
+      SCOPE,
+      CONTEXT_A.tenantId,
+      'installation-compliance',
+      'inspections',
+    );
     let registryReads = 0;
     const counting: StorageAdapter = {
       get: (key) => {
@@ -622,9 +642,51 @@ describe('collection schema versions', () => {
     );
     // A structurally equal declaration (a new object, as from a new resolution) is no new version.
     await service
-      .featureStore(CONTEXT_B, structuredClone(feature()))
+      .featureStore(CONTEXT_A, structuredClone(feature()))
       .collection('inspections')
       .get('x');
     expect(registryReads).toBe(1);
+  });
+
+  it('records a version only when a record is written under it, never on a read', async () => {
+    const adapter = memoryStore();
+    const { service, logs } = setup(adapter);
+    const key = schemaRegistryKey(
+      SCOPE,
+      CONTEXT_A.tenantId,
+      'installation-compliance',
+      'inspections',
+    );
+    // A forged declaration at the largest version, additive, only rendered: nothing recorded.
+    const forged: CollectionDefinition = {
+      ...INSPECTIONS_V1,
+      version: Number.MAX_SAFE_INTEGER,
+      record: {
+        ...INSPECTIONS_V1.record,
+        properties: { ...V1_PROPERTIES, x: { type: 'boolean' } },
+      },
+    };
+    await service
+      .featureStore(CONTEXT_A, feature({ inspections: forged }))
+      .collection('inspections')
+      .get('r');
+    expect(await adapter.get(key)).toBeNull();
+    // The genuine version 2 still reads and writes.
+    const v2 = service.featureStore(CONTEXT_A, feature({ inspections: INSPECTIONS_V2 }));
+    await v2.collection('inspections').create('r1', { jobId: 'job_1', wiring: true });
+    expect(await adapter.get(key)).not.toBeNull();
+    expect(logs.filter((log) => log.event === 'adaptive.storage.schema_registered')).toHaveLength(
+      1,
+    );
+    // Validation alone (the submit route before it writes) records nothing either.
+    await service
+      .featureStore(CONTEXT_B, feature({ inspections: forged }))
+      .collection('inspections')
+      .validate({ jobId: 'j' });
+    expect(
+      await adapter.get(
+        schemaRegistryKey(SCOPE, CONTEXT_B.tenantId, 'installation-compliance', 'inspections'),
+      ),
+    ).toBeNull();
   });
 });

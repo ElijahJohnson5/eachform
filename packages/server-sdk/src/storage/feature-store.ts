@@ -16,8 +16,13 @@
  * - Pages hold at most 50 records; queries are equality on a declared index only.
  * - A collection may only change as the protocol's `checkCollectionCompatibility` allows (new
  *   optional properties, new indexes on them, a larger `maxRecordBytes`), checked against the
- *   app environment's schema registry the first time each version is used. An index on a new
- *   property needs no backfill: no stored record has a value for it.
+ *   tenant's schema registry the first time each version is used. An index on a new property
+ *   needs no backfill: no stored record has a value for it.
+ * - The registry is per tenant and records a version only when a record is **written** under it
+ *   (after the compatibility check passed); reads only check (WP-P2R finding 6). A collection
+ *   declaration comes from the runtime's answer, which the SDK cannot verify beyond its shape: a
+ *   forged answer (say, version 2^53 − 1) rendered once changes nothing, and one written under
+ *   binds only the tenant whose user submitted it, never the environment.
  * - Keys carry no feature revision, so data persists across revisions and rollbacks. Deletion is
  *   out of scope for Phase 2.
  *
@@ -62,6 +67,8 @@ const MAX_BODY_DEPTH = 32;
 const MAX_REGISTERED_VERSIONS = 256;
 /** Compiled collection schemas kept per process. */
 const MAX_COMPILED = 1024;
+/** Registry checks that passed, remembered per process. */
+const MAX_CHECKED = 10_000;
 /** Most collections one feature declares (protocol `feature-storage`). */
 const MAX_COLLECTIONS = 16;
 
@@ -156,7 +163,7 @@ export interface StorageServiceOptions {
   readonly now?: () => Date;
 }
 
-/** What the schema registry stores per feature collection (app environment wide). */
+/** What the schema registry stores per tenant and feature collection. */
 interface RegistryEntry {
   /** The highest version registered, and its definition (what later versions must extend). */
   readonly latest: number;
@@ -241,7 +248,7 @@ export class StorageService {
    * declaration compiles once, even when every request brings a fresh copy of it.
    */
   readonly #byDigest = new Map<string, ResolvedCollection>();
-  /** Registry checks that passed (or are running) in this process. */
+  /** Registry checks (`read`) and registrations (`write`) that passed or run, in this process. */
   readonly #registered = new Map<string, Promise<void>>();
 
   constructor(options: StorageServiceOptions) {
@@ -301,12 +308,15 @@ export class StorageService {
   }
 
   /**
-   * Compiles every collection of `feature` and checks it against the schema registry, so an
-   * incompatible schema fails at load time instead of at the first read or write.
+   * Compiles every collection of `feature` and registers it in `tenantId`'s schema registry (as
+   * a write would), so an incompatible schema fails at load time instead of at the first write.
    *
-   * @throws {StorageError} `invalid_declaration` or `incompatible_schema`
+   * @throws {StorageError} `invalid_declaration`, `invalid_context` or `incompatible_schema`
    */
-  async checkFeature(feature: FeatureStorageTarget): Promise<void> {
+  async checkFeature(tenantId: string, feature: FeatureStorageTarget): Promise<void> {
+    if (typeof tenantId !== 'string' || !PATTERNS.tenantId.test(tenantId)) {
+      throw new StorageError('invalid_context', 'invalid tenantId');
+    }
     const featureId: unknown = feature?.id;
     if (
       typeof featureId !== 'string' ||
@@ -317,7 +327,12 @@ export class StorageService {
     }
     checkStorageShape(featureId, feature.storage);
     for (const [name, declaration] of Object.entries(feature.storage.collections)) {
-      await this.#ready(feature.id, this.#resolve(feature.id, name, declaration));
+      await this.#ready(
+        tenantId,
+        feature.id,
+        this.#resolve(feature.id, name, declaration),
+        'write',
+      );
     }
   }
 
@@ -345,22 +360,51 @@ export class StorageService {
     return resolved;
   }
 
-  /** Checks (once per process and version) that `collection` fits the schema registry. */
-  #ready(feature: string, collection: ResolvedCollection): Promise<void> {
+  /**
+   * Checks (once per process, tenant and version) that `collection` fits the tenant's schema
+   * registry; `write` also records the version (a record is about to be written under it).
+   */
+  #ready(
+    tenantId: string,
+    feature: string,
+    collection: ResolvedCollection,
+    mode: 'read' | 'write',
+  ): Promise<void> {
     const digest = digestJson(collection.definition);
-    const key = `${feature}\n${collection.name}\n${collection.definition.version}\n${digest}`;
+    const id = `${tenantId}\n${feature}\n${collection.name}\n${collection.definition.version}\n${digest}`;
+    // A registration also answers later reads.
+    const registered = this.#registered.get(`write\n${id}`);
+    if (registered) return registered;
+    const key = `${mode}\n${id}`;
     let check = this.#registered.get(key);
     if (!check) {
-      check = this.#register(feature, collection, digest);
+      check = this.#register(tenantId, feature, collection, digest, mode === 'write');
       // A failure (incompatible schema, backend error) is re-checked on the next call.
       check.catch(() => this.#registered.delete(key));
+      // Bounded: the oldest check goes first (and is simply made again when needed).
+      if (this.#registered.size >= MAX_CHECKED) {
+        const oldest = this.#registered.keys().next();
+        if (!oldest.done) this.#registered.delete(oldest.value);
+      }
       this.#registered.set(key, check);
     }
     return check;
   }
 
-  async #register(feature: string, collection: ResolvedCollection, digest: string): Promise<void> {
-    const key = schemaRegistryKey(this.#scope, feature, collection.name);
+  async #register(
+    tenantId: string,
+    feature: string,
+    collection: ResolvedCollection,
+    digest: string,
+    record: boolean,
+  ): Promise<void> {
+    let key: string;
+    try {
+      key = schemaRegistryKey(this.#scope, tenantId, feature, collection.name);
+    } catch (error) {
+      if (error instanceof KeyError) throw new StorageError('invalid_context', error.message);
+      throw error;
+    }
     const { definition } = collection;
     const label = `feature ${feature} collection ${collection.name} version ${definition.version}`;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
@@ -398,10 +442,13 @@ export class StorageService {
         }
         next = {
           latest: Math.max(entry.latest, definition.version),
-          definition,
+          // The definition later versions must extend: the highest registered one.
+          definition: definition.version > entry.latest ? definition : entry.definition,
           digests: { ...entry.digests, [definition.version]: digest },
         };
       }
+      // A read only checks: nothing is recorded until a record is written under this version.
+      if (!record) return;
       const result = await this.#adapter.commit([
         { key, value: encodeJson(next), expectedVersion: stored?.version ?? null },
       ]);
@@ -446,9 +493,9 @@ export class StorageService {
       if (error instanceof KeyError) throw new StorageError('invalid_context', error.message);
       throw error;
     }
-    const open = async (): Promise<ResolvedCollection> => {
+    const open = async (mode: 'read' | 'write'): Promise<ResolvedCollection> => {
       const collection = this.#resolve(feature, name, declaration);
-      await this.#ready(feature, collection);
+      await this.#ready(tenantId, feature, collection, mode);
       return collection;
     };
     const ops = new CollectionOps(this.#adapter, keys, actorId, this.#now, this.#logger, feature);
@@ -456,19 +503,19 @@ export class StorageService {
       name,
       get: async (id) => {
         assertRecordId(id);
-        await open();
+        await open('read');
         return ops.get(id);
       },
       list: async (options = {}) => {
         const limit = pageLimit(options.limit);
         const after = options.cursor === undefined ? undefined : decodeCursor(options.cursor);
-        await open();
+        await open('read');
         return ops.list(limit, after);
       },
       findBy: async (field, value, options = {}) => {
         const limit = pageLimit(options.limit);
         const after = options.cursor === undefined ? undefined : decodeCursor(options.cursor);
-        const { definition } = await open();
+        const { definition } = await open('read');
         if (!definition.indexes.includes(field)) {
           throw new StorageError('invalid_query', `${field} is not an index of collection ${name}`);
         }
@@ -482,17 +529,17 @@ export class StorageService {
       },
       create: async (id, data) => {
         assertRecordId(id);
-        const collection = await open();
+        const collection = await open('write');
         return ops.create(collection, id, validateBody(collection, data));
       },
       update: async (id, data, options) => {
         assertRecordId(id);
         const expected = expectedVersion(options?.expectedVersion, false);
-        const collection = await open();
+        const collection = await open('write');
         return ops.update(collection, id, validateBody(collection, data), expected);
       },
       validate: async (data) => {
-        validateBody(await open(), data);
+        validateBody(await open('read'), data);
       },
       save: async (id, data, options) => {
         assertRecordId(id);
@@ -504,7 +551,7 @@ export class StorageService {
         ) {
           throw new StorageError('invalid_query', 'attempt must be 64 lower-case hex');
         }
-        const collection = await open();
+        const collection = await open('write');
         const body = validateBody(collection, data);
         return expected === null
           ? ops.create(collection, id, body, attempt)

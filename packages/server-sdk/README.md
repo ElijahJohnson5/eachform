@@ -640,8 +640,12 @@ cannot widen access unless it ignores the keys it is given):
 - A collection changes only as the protocol's `checkCollectionCompatibility` allows: a higher
   version may add optional properties, indexes on those new properties (no stored record has a
   value for them, so nothing needs backfilling) and raise `maxRecordBytes`; any other change, or
-  a changed definition under a known version, is `incompatible_schema`. The app environment's
-  schema registry keeps every version seen, so a rollback to a known version is accepted. Data
+  a changed definition under a known version, is `incompatible_schema`. Each tenant's schema
+  registry (`…/<tenant>/_sys/schema/<feature>/<collection>`) keeps every version a record of
+  that tenant was **written** under, so a rollback to a known version is accepted. A read only
+  checks against it; a version is recorded only by a write, after the check passed. A collection
+  declaration comes from the runtime's answer, so one forged answer can at most bind the tenant
+  whose user wrote under it, never every tenant (WP-P2R finding 6). Data
   persists across feature revisions and rollbacks. Records are never deleted in Phase 2.
 
 **Custom adapters.** Implement `get`, `commit` (atomic compare-and-set batch) and `scan` (ordered

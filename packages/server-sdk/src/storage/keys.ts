@@ -213,11 +213,19 @@ export function collectionKeys(
   };
 }
 
-/** The app environment's schema registry entry for one feature collection (not per tenant). */
-export function schemaRegistryKey(scope: KeyScope, feature: string, collection: string): string {
-  return join([
-    scopePrefix(scope).slice(0, -1),
-    '_schema',
+/**
+ * One tenant's schema registry entry for one feature collection:
+ * `<tenant>/_sys/schema/<feature>/<collection>`. Per tenant (WP-P2R finding 6): the versions a
+ * tenant's records were written under bind only that tenant, so one forged or mistaken runtime
+ * answer can never lock every tenant out of a feature's later versions.
+ */
+export function schemaRegistryKey(
+  scope: KeyScope,
+  tenantId: string,
+  feature: string,
+  collection: string,
+): string {
+  return systemKey(scope, tenantId, 'schema', [
     segment('feature', feature),
     segment('collection', collection),
   ]);

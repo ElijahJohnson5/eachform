@@ -93,8 +93,8 @@ describe('collectionKeys', () => {
     expect(keys.meta).toBe(
       'adaptive/v1/app_fieldservice/production/tenant-a/installation-compliance/inspections/m',
     );
-    expect(schemaRegistryKey(scope, 'installation-compliance', 'inspections')).toBe(
-      'adaptive/v1/app_fieldservice/production/_schema/installation-compliance/inspections',
+    expect(schemaRegistryKey(scope, 'tenant-a', 'installation-compliance', 'inspections')).toBe(
+      'adaptive/v1/app_fieldservice/production/tenant-a/_sys/schema/installation-compliance/inspections',
     );
   });
 

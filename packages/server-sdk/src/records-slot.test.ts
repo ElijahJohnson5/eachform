@@ -185,7 +185,8 @@ describe('record data sources', () => {
   });
 
   it('drops the panel for an incompatible collection version', async () => {
-    await slotPanels();
+    // A record written under version 1 records it in the tenant's registry (a render alone does not).
+    await f.seed({ photos: true, wiring: true });
     const changed = { ...INSPECTIONS, maxRecordsPerTenant: 5 }; // same version, other definition
     f.runtime.panels = () => [
       { ...INSTALLED, storage: { protocol: 1, collections: { inspections: changed } } },
