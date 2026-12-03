@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
 
 use adaptive_protocol::signature::{
     EnvelopeSigner, FileSigner, KeyCertificate, Purpose, SignatureAlg, SignedEnvelope, Signer,
@@ -29,7 +30,7 @@ use adaptive_protocol::{
     InstallationSnapshot, ManifestRef, SnapshotInstallation, canonical_json, decode, digest_bytes,
     digest_json, installation_index_for,
 };
-use adaptive_runtime::api::{self, Runtime};
+use adaptive_runtime::api::{self, ApiOptions, Runtime};
 use adaptive_runtime::clock::ManualClock;
 use adaptive_runtime::managed::{ManagedConfig, Syncer};
 use adaptive_runtime::sandbox::{EngineConfig, SandboxEngine};
@@ -648,14 +649,18 @@ impl Managed {
         let mut engine = EngineConfig::default();
         // The compile probe's wall clock is a load backstop; CI machines running every test at
         // once can be slow (the CPU-time bound still applies).
-        engine.compile.wall_time = std::time::Duration::from_secs(300);
+        engine.compile.wall_time = Duration::from_secs(300);
         let engine = SandboxEngine::new(engine).unwrap();
-        let runtime = Runtime::start_managed(
-            support::keys(),
-            engine,
-            support::test_options(),
-            Arc::new(clock.clone()),
-        );
+        // The start floor (WP-P1R finding 6) compares wall-clock timestamps, and WSL2 steps the
+        // wall clock backwards by up to ~0.5 s when it resyncs: a request signed just after start
+        // could predate it and get a 401. These tests are not about the floor (runtime_api and
+        // review_boundary_replay are), so it is set out of reach (docs/testing.md).
+        let options = ApiOptions {
+            accept_timestamps_from: Some(SystemTime::now() - Duration::from_secs(120)),
+            ..support::test_options()
+        };
+        let runtime =
+            Runtime::start_managed(support::keys(), engine, options, Arc::new(clock.clone()));
         if let Some(policy) = policy {
             runtime.set_kill_switch_file(policy);
         }
