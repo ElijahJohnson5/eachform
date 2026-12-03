@@ -21,6 +21,10 @@ thiserror.workspace = true
 wasmparser.workspace = true
 wasmtime.workspace = true
 
+# Resource limits and parent-death signal for the compile-probe child process.
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
 [dev-dependencies]
 wat.workspace = true
 

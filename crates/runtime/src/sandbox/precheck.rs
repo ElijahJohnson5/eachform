@@ -4,8 +4,9 @@
 //! and function bodies. It rejects shapes the guest toolchain never produces and that make
 //! Cranelift's cost superlinear (many locals, deep control nesting, huge function bodies), and
 //! module-wide counts that only inflate compile time and memory. It does not validate the module
-//! (Wasmtime does that later) and it is not the durable bound on compile cost. Its job is to turn
-//! the common pathological shapes into a cheap, typed rejection before compiling.
+//! (Wasmtime does that later) and it is not the durable bound: the budget probe
+//! ([`super::CompileBudget`]) is. Its job is to turn the common pathological shapes into a cheap,
+//! typed rejection without spawning anything.
 //!
 //! Defaults are measured against `extism-js` 1.7.0 QuickJS guests (`target/guests/*.wasm`,
 //! ~2.4 MB); see `docs/phase0/sandbox.md` ("Compilation budget (H1a)").
