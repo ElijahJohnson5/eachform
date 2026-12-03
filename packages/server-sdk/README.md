@@ -139,6 +139,16 @@ must be a JSON object that matches the output schema. If any call of a panel fai
 panel is dropped and logged under its `diagnosticId`: the browser never gets partial data. A
 runtime failure or invalid resolution is a `503 { error: 'unavailable', diagnosticId }`.
 
+**Bounded fan-out.** One slot request runs at most `slotRoute.maxConcurrentResourceCalls` host
+resource calls at once (default 8, up to 64; the rest wait in order) and at most
+`slotRoute.maxResourceCallsPerRequest` in total (default 32, up to 128; the protocol allows 16
+panels x 8 data keys). Panels are admitted whole, in resolution order: a panel whose calls no
+longer fit the budget is dropped (`resource_budget_exceeded`), a later smaller one may still fit.
+Each call's `resourceTimeoutMs` (default 2 s) starts when it gets a slot, so the worst case for one
+request is about `ceil(total / concurrent) x resourceTimeoutMs` (8 s by default). Once one call of
+a panel fails, its queued calls are skipped. A resolver that ignores its `signal` keeps running
+after its deadline, outside the cap: honour the signal.
+
 **Slot resource allowlist.** The runtime decides which installed features render in a slot and
 enforces their grants, but the host never runs a resource just because the runtime asked:
 `slot(name, { resources: [...] })` lists the registered resources that panels in that slot may

@@ -6,7 +6,7 @@
  * size → strict JSON parse → trusted context from `resolveContext` (never the body) → known slot
  * → slot context schema → signed `resolve-slot` call → response MAC and validation → per panel:
  * only resources the slot allows (host-side allowlist) and that are registered, `authorize` then
- * `resolve` in-process, output schema check. A panel
+ * `resolve` in-process (bounded: concurrent calls and calls per request), output schema check. A panel
  * with any failing resource is dropped and its diagnosticId logged; the page never breaks.
  *
  * The browser only ever sees `{ panels }` or `{ error, diagnosticId? }`. Runtime URLs,
@@ -40,7 +40,7 @@ import type { TrustedContext } from './context.ts';
 import { NotJsonError, isJsonObject, toJsonData } from './json-data.ts';
 import type { JsonObject, JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
-import type { AdaptiveLogger } from './logger.ts';
+import type { AdaptiveLogger, LogFields } from './logger.ts';
 import type { RegisteredResource, RegisteredSlot } from './registry.ts';
 import { callRuntime } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
@@ -71,8 +71,22 @@ export interface SlotRouteOptions {
   readonly maxBodyBytes?: number;
   /** Deadline for the `resolve-slot` runtime call. Default 1000 ms. */
   readonly runtimeTimeoutMs?: number;
-  /** Deadline for each resource's `authorize` + `resolve`. Default 2000 ms. */
+  /**
+   * Deadline for each resource's `authorize` + `resolve`, from the moment the call starts (after
+   * waiting for a concurrency slot). Default 2000 ms.
+   */
   readonly resourceTimeoutMs?: number;
+  /**
+   * Host resource calls (`authorize` + `resolve`) one slot request runs at once. Default 8,
+   * 1–64. The rest wait in order.
+   */
+  readonly maxConcurrentResourceCalls?: number;
+  /**
+   * Host resource calls one slot request may make in total. Default 32, 1–128 (the protocol
+   * allows 16 panels x 8 data keys). Panels are admitted whole, in resolution order; a panel
+   * whose calls do not fit is dropped (`resource_budget_exceeded`).
+   */
+  readonly maxResourceCallsPerRequest?: number;
 }
 
 export interface SlotHandlerDependencies {
@@ -92,6 +106,11 @@ export interface SlotHandlerDependencies {
 
 const DEFAULT_RUNTIME_TIMEOUT_MS = 1000;
 const DEFAULT_RESOURCE_TIMEOUT_MS = 2000;
+const DEFAULT_MAX_CONCURRENT_RESOURCE_CALLS = 8;
+const DEFAULT_MAX_RESOURCE_CALLS = 32;
+/** Upper bounds for the two settings (16 panels x 8 data keys is the protocol's maximum). */
+const MAX_CONCURRENT_RESOURCE_CALLS = 64;
+const MAX_RESOURCE_CALLS = 128;
 
 type ErrorCode =
   | 'method_not_allowed'
@@ -140,8 +159,14 @@ class RouteError extends Error {
   }
 }
 
+function checkBound(name: string, value: number | undefined, max: number): void {
+  if (value !== undefined && !(Number.isInteger(value) && value >= 1 && value <= max)) {
+    throw new TypeError(`slotRoute.${name} must be an integer from 1 to ${max}`);
+  }
+}
+
 /**
- * Validates the slot route's origin settings at construction.
+ * Validates the slot route's origin and fan-out settings at construction.
  *
  * @throws {TypeError} naming the bad setting
  */
@@ -150,6 +175,12 @@ export function validateSlotRouteOptions(options: SlotRouteOptions): void {
   if (trustHostHeader !== undefined && typeof trustHostHeader !== 'boolean') {
     throw new TypeError('slotRoute.trustHostHeader must be a boolean');
   }
+  checkBound(
+    'maxConcurrentResourceCalls',
+    options.maxConcurrentResourceCalls,
+    MAX_CONCURRENT_RESOURCE_CALLS,
+  );
+  checkBound('maxResourceCallsPerRequest', options.maxResourceCallsPerRequest, MAX_RESOURCE_CALLS);
   if (allowedOrigins === undefined) return;
   if (!Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
     throw new TypeError('slotRoute.allowedOrigins must be a non-empty array of origins');
@@ -256,7 +287,8 @@ type DropReason =
   | 'authorize_failed'
   | 'resolve_failed'
   | 'resource_timeout'
-  | 'invalid_resource_output';
+  | 'invalid_resource_output'
+  | 'resource_budget_exceeded';
 
 class PanelDrop extends Error {
   readonly reason: DropReason;
@@ -342,10 +374,75 @@ async function callResource(
   return output;
 }
 
-async function resolvePanel(
+/** Runs at most `max` tasks at once; the rest wait in order. A finished task hands its slot on. */
+class Limiter {
+  readonly #max: number;
+  #active = 0;
+  readonly #waiting: (() => void)[] = [];
+
+  constructor(max: number) {
+    this.#max = max;
+  }
+
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    if (this.#active < this.#max) {
+      this.#active += 1;
+    } else {
+      await new Promise<void>((resolve) => this.#waiting.push(resolve));
+    }
+    try {
+      return await work();
+    } finally {
+      const next = this.#waiting.shift();
+      if (next) next();
+      else this.#active -= 1;
+    }
+  }
+}
+
+/** Host resource calls one slot request may still make. */
+interface CallBudget {
+  remaining: number;
+}
+
+/** A panel whose calls passed every check and fit the budget, ready to run. */
+interface PanelPlan {
+  readonly panel: ResolvedPanel;
+  readonly fields: LogFields;
+  readonly diagnosticId: string;
+  readonly entries: readonly (readonly [string, DataRequest])[];
+}
+
+function logDrop(scope: PanelScope, fields: LogFields, error: unknown): undefined {
+  if (error instanceof PanelDrop) {
+    scope.deps.logger.warn('adaptive.slot.panel_dropped', {
+      ...fields,
+      reason: error.reason,
+      resource: error.resource,
+      detail: error.detail,
+    });
+  } else {
+    scope.deps.logger.error('adaptive.slot.panel_dropped', {
+      ...fields,
+      reason: 'internal_error',
+      detail: describeError(error),
+    });
+  }
+  return undefined;
+}
+
+/**
+ * Checks every call of a panel before any runs, so a resource the slot does not allow never
+ * triggers host code, and reserves the panel's calls from the request budget (panels in
+ * resolution order; a panel that does not fit is dropped whole). Synchronous, so the budget is
+ * spent in a deterministic order. (The slot-resolution semantic check already guarantees that
+ * the data keys equal the tree's and name the same resources.)
+ */
+function planPanel(
   scope: PanelScope,
   panel: ResolvedPanel,
-): Promise<SlotPanel | undefined> {
+  budget: CallBudget,
+): PanelPlan | undefined {
   const diagnosticId = newDiagnosticId();
   const fields = {
     traceId: scope.traceId,
@@ -355,10 +452,6 @@ async function resolvePanel(
     panelId: panel.panelId,
   };
   try {
-    // Check every call before running any, so an unknown resource never triggers host code.
-    // (The slot-resolution semantic check already guarantees that the data keys equal the
-    // tree's and name the same resources.) Any failing call drops the whole panel: the browser
-    // never receives partial data.
     const entries: (readonly [string, DataRequest])[] = [];
     for (const [key, call] of Object.entries(panel.data)) {
       // Parsed JSON never holds `undefined`; the generated index signature only allows it.
@@ -372,11 +465,48 @@ async function resolvePanel(
       }
       entries.push([key, call]);
     }
+    if (entries.length > budget.remaining) {
+      throw new PanelDrop(
+        'resource_budget_exceeded',
+        undefined,
+        `${entries.length} calls, ${budget.remaining} left in this request`,
+      );
+    }
+    budget.remaining -= entries.length;
+    return { panel, fields, diagnosticId, entries };
+  } catch (error) {
+    return logDrop(scope, fields, error);
+  }
+}
+
+/**
+ * Runs a planned panel's calls through the request's limiter. Any failing call drops the whole
+ * panel (the browser never receives partial data), and its calls that have not started yet are
+ * skipped.
+ */
+async function runPanel(
+  scope: PanelScope,
+  limiter: Limiter,
+  plan: PanelPlan,
+): Promise<SlotPanel | undefined> {
+  const { panel, fields, diagnosticId } = plan;
+  let dropped = false;
+  try {
     const values = await Promise.all(
-      entries.map(
-        async ([key, call]) =>
-          [key, await callResource(scope, panel.feature, call.resource, call.input)] as const,
-      ),
+      plan.entries.map(async ([key, call]) => {
+        const value = await limiter.run(async () => {
+          // Promise.all already rejected with the first failure; this is never logged.
+          if (dropped) throw new PanelDrop('resolve_failed', call.resource, 'panel dropped');
+          try {
+            return await callResource(scope, panel.feature, call.resource, call.input);
+          } catch (error) {
+            // Set before the limiter hands this slot to the next queued call.
+            dropped = true;
+            throw error;
+          }
+        });
+        return [key, value] as const;
+      }),
     );
     scope.deps.logger.info('adaptive.slot.panel_served', fields);
     return {
@@ -387,21 +517,7 @@ async function resolvePanel(
       data: Object.fromEntries(values),
     };
   } catch (error) {
-    if (error instanceof PanelDrop) {
-      scope.deps.logger.warn('adaptive.slot.panel_dropped', {
-        ...fields,
-        reason: error.reason,
-        resource: error.resource,
-        detail: error.detail,
-      });
-    } else {
-      scope.deps.logger.error('adaptive.slot.panel_dropped', {
-        ...fields,
-        reason: 'internal_error',
-        detail: describeError(error),
-      });
-    }
-    return undefined;
+    return logDrop(scope, fields, error);
   }
 }
 
@@ -504,7 +620,18 @@ async function handle(
     traceId,
     resourceTimeoutMs: deps.options.resourceTimeoutMs ?? DEFAULT_RESOURCE_TIMEOUT_MS,
   };
-  const panels = await Promise.all(resolution.panels.map((panel) => resolvePanel(scope, panel)));
+  // Bounded fan-out: at most `maxResourceCallsPerRequest` host resource calls per browser
+  // request (whole panels, in resolution order), at most `maxConcurrentResourceCalls` at once.
+  const budget: CallBudget = {
+    remaining: deps.options.maxResourceCallsPerRequest ?? DEFAULT_MAX_RESOURCE_CALLS,
+  };
+  const plans = resolution.panels.map((panel) => planPanel(scope, panel, budget));
+  const limiter = new Limiter(
+    deps.options.maxConcurrentResourceCalls ?? DEFAULT_MAX_CONCURRENT_RESOURCE_CALLS,
+  );
+  const panels = await Promise.all(
+    plans.map(async (plan) => (plan ? runPanel(scope, limiter, plan) : undefined)),
+  );
   const response: SlotResponse = {
     panels: panels.filter((panel): panel is SlotPanel => panel !== undefined),
   };

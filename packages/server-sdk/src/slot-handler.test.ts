@@ -482,6 +482,95 @@ const allowlistSlot = (resources: unknown, permissions: string[]) => ({
   resources: resources as readonly string[],
 });
 
+/** A panel reading `keys` data keys, each one `jobs.get` call. */
+function wide(feature: string, keys: number) {
+  const data = Object.fromEntries(
+    Array.from({ length: keys }, (_, i) => [`k${i}`, { resource: 'jobs.get', input: {} }]),
+  );
+  const calls = Object.fromEntries(
+    Array.from({ length: keys }, (_, i) => [
+      `k${i}`,
+      { resource: 'jobs.get', input: { jobId: `job_${i}` } },
+    ]),
+  );
+  return panel(feature, {
+    tree: { protocol: 1, data, root: { type: 'text', value: 'x' } },
+    data: calls,
+  });
+}
+
+/** Makes `resolve` slow and records the most calls in flight at once. */
+function track(delayMs = 20): { peak: () => number } {
+  let active = 0;
+  let peak = 0;
+  resolve.mockImplementation(async ({ input }) => {
+    active += 1;
+    peak = Math.max(peak, active);
+    await new Promise((done) => setTimeout(done, delayMs));
+    active -= 1;
+    return { id: input.jobId, valueCents: 1, status: 'x' };
+  });
+  return { peak: () => peak };
+}
+
+describe('handleSlotRequest: bounded resource fan-out', () => {
+  it('runs at most 8 resource calls at once by default', async () => {
+    const { peak } = track();
+    runtime.handler = resolution([wide('f-a', 8), wide('f-b', 8)]);
+    const result = await call(post(VALID_BODY));
+    expect(result.body.panels).toHaveLength(2);
+    expect(resolve).toHaveBeenCalledTimes(16);
+    expect(peak()).toBe(8);
+  });
+
+  it('honours maxConcurrentResourceCalls', async () => {
+    adaptive = build({ slotRoute: { allowedOrigins: [ORIGIN], maxConcurrentResourceCalls: 2 } });
+    const { peak } = track();
+    runtime.handler = resolution([wide('f-a', 3), wide('f-b', 3)]);
+    expect((await call(post(VALID_BODY))).body.panels).toHaveLength(2);
+    expect(peak()).toBe(2);
+  });
+
+  it('caps the calls per request at 32 by default, admitting whole panels in order', async () => {
+    track(1);
+    runtime.handler = resolution(Array.from({ length: 5 }, (_, i) => wide(`f-${i}`, 8)));
+    const result = await call(post(VALID_BODY));
+    expect(result.body.panels?.map((p) => p.feature)).toEqual(['f-0', 'f-1', 'f-2', 'f-3']);
+    expect(resolve).toHaveBeenCalledTimes(32);
+    const dropped = capture.events.find((event) => event.event === 'adaptive.slot.panel_dropped');
+    expect(dropped?.fields).toMatchObject({ feature: 'f-4', reason: 'resource_budget_exceeded' });
+  });
+
+  it('honours maxResourceCallsPerRequest and still serves a later panel that fits', async () => {
+    adaptive = build({ slotRoute: { allowedOrigins: [ORIGIN], maxResourceCallsPerRequest: 3 } });
+    track(1);
+    runtime.handler = resolution([wide('f-a', 2), wide('f-b', 2), wide('f-c', 1)]);
+    const result = await call(post(VALID_BODY));
+    expect(result.body.panels?.map((p) => p.feature)).toEqual(['f-a', 'f-c']);
+    expect(resolve).toHaveBeenCalledTimes(3);
+  });
+
+  it('skips the queued calls of a panel that is already dropped', async () => {
+    adaptive = build({ slotRoute: { allowedOrigins: [ORIGIN], maxConcurrentResourceCalls: 1 } });
+    authorize.mockReturnValue(false);
+    runtime.handler = resolution([wide('f-a', 4)]);
+    expect((await call(post(VALID_BODY))).body).toEqual({ panels: [] });
+    expect(authorize).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, SlotRouteOptions]>([
+    ['0 concurrent calls', { maxConcurrentResourceCalls: 0 }],
+    ['65 concurrent calls', { maxConcurrentResourceCalls: 65 }],
+    ['1.5 concurrent calls', { maxConcurrentResourceCalls: 1.5 }],
+    ['0 calls per request', { maxResourceCallsPerRequest: 0 }],
+    ['129 calls per request', { maxResourceCallsPerRequest: 129 }],
+  ])('refuses %s at construction', (_name, slotRoute) => {
+    expect(() =>
+      createAdaptiveServer({ appId: 'app_1', environment: 'development', slotRoute }),
+    ).toThrow(AdaptiveConfigError);
+  });
+});
+
 describe('slot resource allowlist registration', () => {
   const BOTH = ['jobs.read', 'customers.export'];
   it.each<[string, unknown, string[], RegExp]>([
