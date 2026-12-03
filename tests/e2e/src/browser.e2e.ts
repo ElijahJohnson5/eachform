@@ -5,15 +5,7 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  addVerifiedPhotos,
-  e2e,
-  JOBS,
-  jobStatus,
-  TENANTS,
-  USERS,
-  useFreshData,
-} from './harness.ts';
+import { e2e, JOBS, jobStatus, USERS, useFreshData } from './harness.ts';
 
 useFreshData();
 
@@ -76,24 +68,22 @@ describe('tenant A in the browser', () => {
     await page.context().close();
   });
 
-  it('completes through the page once the evidence is recorded there', async () => {
-    await addVerifiedPhotos(
-      JOBS.acmeCommercialHigh.id,
-      TENANTS.acme.id,
-      1,
-      USERS.acmeSupervisor.id,
-    );
-
+  it('completes through the page once all the evidence is recorded there', async () => {
     const tech = await signIn(USERS.acmeTech1.email);
     await openJob(tech.page, JOBS.acmeCommercialHigh.id);
-    // Technicians can record the checklist but get no approve button.
+    // Technicians can record the checklist but can't approve or verify photos.
     expect(await tech.page.getByRole('button', { name: 'Approve job' }).count()).toBe(0);
+    expect(await tech.page.getByRole('button', { name: 'Verify photo' }).count()).toBe(0);
     await tech.page.getByRole('button', { name: 'Mark checklist complete' }).click();
     await tech.page.getByText(/^Complete by /).waitFor();
     await tech.page.context().close();
 
     const supervisor = await signIn(USERS.acmeSupervisor.email);
     await openJob(supervisor.page, JOBS.acmeCommercialHigh.id);
+    // The third photo (2 of 3 are verified in the seed data).
+    const photo = supervisor.page.getByRole('listitem').filter({ hasText: 'Inverter label' });
+    await photo.getByRole('button', { name: 'Verify photo' }).click();
+    await photo.getByText('Verified by').waitFor();
     await supervisor.page.getByRole('button', { name: 'Approve job' }).click();
     await supervisor.page.getByText(/^Approved by /).waitFor();
     // The panel reflects the new records after a reload.

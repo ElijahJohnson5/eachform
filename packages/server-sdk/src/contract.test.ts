@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
@@ -175,6 +175,35 @@ describe('contract export', () => {
       const canonical = join(dir, 'canonical.json');
       await adaptive.writeContract(canonical, { format: 'canonical' });
       expect(await readFile(canonical, 'utf8')).toBe(contract.canonicalJson);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('checks a committed contract file for drift, ignoring formatting', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dx1-contract-'));
+    try {
+      const adaptive = server();
+      registrations['resource']?.(adaptive);
+      const file = join(dir, 'app.contract.json');
+      expect(await adaptive.checkContract(file)).toMatchObject({
+        upToDate: false,
+        problem: 'missing',
+      });
+      const { digest } = await adaptive.writeContract(file);
+      expect(await adaptive.checkContract(file)).toEqual({ upToDate: true, digest });
+      // Reformatted (another indentation, other member order): still up to date.
+      const reordered = JSON.stringify(JSON.parse(await readFile(file, 'utf8')), null, 4);
+      await writeFile(file, reordered);
+      expect((await adaptive.checkContract(file)).upToDate).toBe(true);
+      // A registration change is drift.
+      registrations['hook']?.(adaptive);
+      expect(await adaptive.checkContract(file)).toMatchObject({
+        upToDate: false,
+        problem: 'different',
+      });
+      await writeFile(file, '{ not json');
+      expect((await adaptive.checkContract(file)).problem).toBe('unreadable');
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

@@ -1,17 +1,21 @@
 'use server';
 
+import { GuardDeniedError, GuardUnavailableError } from '@adaptive/server';
 import { revalidatePath } from 'next/cache';
 
 import { requireActor } from '../../../../src/server/auth/current-actor.ts';
 import { completeJob } from '../../../../src/server/jobs/complete-job.ts';
 import {
-  CompletionBlockedError,
-  CompletionUnavailableError,
   JobForbiddenError,
   JobNotFoundError,
   JobStateError,
+  PhotoNotFoundError,
 } from '../../../../src/server/jobs/errors.ts';
-import { approveJob, markChecklistComplete } from '../../../../src/server/jobs/evidence.ts';
+import {
+  approveJob,
+  markChecklistComplete,
+  verifyPhoto,
+} from '../../../../src/server/jobs/evidence.ts';
 
 export interface CompleteJobState {
   readonly error?: string;
@@ -30,16 +34,14 @@ export async function completeJobAction(
   } catch (error) {
     if (error instanceof JobNotFoundError) return { error: 'This job no longer exists.' };
     if (error instanceof JobStateError) return { error: 'This job is already completed.' };
-    if (error instanceof CompletionBlockedError) {
+    if (error instanceof GuardDeniedError) {
       return {
         error: 'This job can’t be completed yet.',
-        reasons: error.reasons.map((reason) => reason.message),
+        reasons: error.blockReasons.map((reason) => reason.message),
       };
     }
-    if (error instanceof CompletionUnavailableError) {
-      return {
-        error: `Completion rules are unavailable right now, so the job was not completed. Try again later (reference ${error.traceId}).`,
-      };
+    if (error instanceof GuardUnavailableError) {
+      return { error: `${error.detail} (reference ${error.traceId})` };
     }
     throw error;
   }
@@ -62,6 +64,28 @@ export async function markChecklistCompleteAction(
     await markChecklistComplete(actor, jobId);
   } catch (error) {
     if (error instanceof JobNotFoundError) return { error: 'This job no longer exists.' };
+    if (error instanceof JobStateError) return { error: 'This job is already completed.' };
+    throw error;
+  }
+  revalidatePath(`/jobs/${jobId}`);
+  return {};
+}
+
+/** "Verify photo" on the job page (supervisors and admins; the service enforces it). */
+export async function verifyPhotoAction(
+  jobId: string,
+  photoId: string,
+  _previous: EvidenceActionState,
+): Promise<EvidenceActionState> {
+  const actor = await requireActor();
+  try {
+    await verifyPhoto(actor, jobId, photoId);
+  } catch (error) {
+    if (error instanceof JobNotFoundError) return { error: 'This job no longer exists.' };
+    if (error instanceof PhotoNotFoundError) return { error: 'This photo no longer exists.' };
+    if (error instanceof JobForbiddenError) {
+      return { error: 'Only supervisors and admins can verify photos.' };
+    }
     if (error instanceof JobStateError) return { error: 'This job is already completed.' };
     throw error;
   }

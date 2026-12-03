@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import {
@@ -148,6 +148,41 @@ export interface WriteContractOptions {
    * Either way the digest is computed over the canonical form.
    */
   readonly format?: 'pretty' | 'canonical';
+}
+
+/** Result of {@link checkContractFile}. */
+export interface ContractCheck {
+  /** The committed file holds exactly this contract (compared as canonical JSON). */
+  readonly upToDate: boolean;
+  /** Digest of the current contract (what the file should contain). */
+  readonly digest: string;
+  /** Why the file is not up to date: `missing`, `unreadable` (not JSON) or `different`. */
+  readonly problem?: 'missing' | 'unreadable' | 'different';
+}
+
+/**
+ * Compares a committed contract file with `contract` as canonical JSON (RFC 8785), so
+ * formatting, member order and a reformatting tool don't matter. For a CI drift check.
+ */
+export async function checkContractFile(
+  contract: ExportedContract,
+  filePath: string,
+): Promise<ContractCheck> {
+  let text: string;
+  try {
+    text = await readFile(filePath, 'utf8');
+  } catch {
+    return { upToDate: false, digest: contract.digest, problem: 'missing' };
+  }
+  let committed: string;
+  try {
+    committed = canonicalize(JSON.parse(text));
+  } catch {
+    return { upToDate: false, digest: contract.digest, problem: 'unreadable' };
+  }
+  return committed === contract.canonicalJson
+    ? { upToDate: true, digest: contract.digest }
+    : { upToDate: false, digest: contract.digest, problem: 'different' };
 }
 
 /**

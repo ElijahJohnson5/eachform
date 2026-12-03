@@ -26,7 +26,7 @@ import type { JsonObject } from './json-data.ts';
 import { describeError } from './logger.ts';
 import type { AdaptiveLogger } from './logger.ts';
 import type { RegisteredHook } from './registry.ts';
-import { callRuntime } from './runtime-client.ts';
+import { awaitWarmUp, callRuntime } from './runtime-client.ts';
 import type { ResolvedRuntime, RuntimeCallFailureKind } from './runtime-client.ts';
 
 /** Per-call options of {@link AdaptiveServer.evaluateGuard}. */
@@ -50,6 +50,11 @@ export interface GuardDependencies {
   readonly runtime: ResolvedRuntime | undefined;
   readonly hooks: ReadonlyMap<string, RegisteredHook>;
   readonly logger: Required<AdaptiveLogger>;
+  /**
+   * The connection warm-up started at construction while it is still running, else `undefined`.
+   * Settles within `WARM_UP_TIMEOUT_MS` and never rejects.
+   */
+  readonly pendingWarmUp?: () => Promise<unknown> | undefined;
 }
 
 const RUNTIME_FAILURE_KINDS: Readonly<Record<RuntimeCallFailureKind, SdkUnavailableKind>> = {
@@ -214,6 +219,9 @@ export async function evaluateGuard(
   input: unknown,
   options: GuardCallOptions,
 ): Promise<GuardDecision> {
+  // A fresh process's first call must not spend its budget loading the HTTP client and
+  // connecting (integration report F1): let the construction-time warm-up finish first.
+  await awaitWarmUp(deps.pendingWarmUp?.(), options?.signal);
   const started = Date.now();
   const traceId = isTraceId(options?.traceId) ? options.traceId : newTraceId();
   let decision: GuardDecision;

@@ -13,6 +13,11 @@ aspiration of §4.4, plus 378 lines of glue tests. Most of the excess is avoidab
 listed in §5. One finding is a correctness problem, not only DX: the first guarded call in a
 fresh process exceeded the 100 ms budget and failed closed (§4, F1).
 
+**Update (DX1, 2026-12-03).** The SDK work package that followed this report fixed F1–F3, F5,
+F7–F12 and F14 in the SDKs and removed the app's workarounds: the glue is now **203 code lines**
+(was 349 on `main`), the cold first call no longer fails closed, and the compliance flow can be
+finished in the browser. Before/after numbers and what is left are in [§8](#8-after-dx1).
+
 **Who integrated.** An AI coding agent with the whole repository and its docs in context, not a
 fresh external developer. Wall-clock times below are that agent's and say little about what a
 human needs (§4.4 asks for an external developer without coaching; that test is still open).
@@ -189,7 +194,7 @@ evidence snapshot and the host's access rule have to be written by the host.
   feature storage for the checklist (Phase 2); here the checklist and approval are plain host
   records written by host buttons and endpoints.
 - Photo verification has no write path in the app; the e2e tests insert verified photos as host
-  rows.
+  rows. (Closed in DX1, §8.)
 - One guard, one hook, one tenant with an installation. Deny-wins across two guards is covered
   by the runtime's own tests, not end to end.
 - Local `mise run e2e` uses the debug runtime binary by default; CI uses the container. The CI job
@@ -225,3 +230,115 @@ Options, to decide before Phase 3:
 Whatever is chosen, the hung-runtime case matters as much as the down case: the 100 ms deadline
 bounds it (the e2e test fails closed in under 2 s end to end), but every guarded request waits
 that long during an outage.
+
+## 8. After DX1
+
+**Work package:** DX1 · **Branch:** `wp/dx1-sdk-experience` · **Date:** 2026-12-03. The SDKs took
+over what the first integration had to write by hand; the reference app was then simplified to
+use them, in separate `refactor(refapp)` commits. One host feature (photo verification) was
+added in its own commit and is counted as host logic.
+
+### Method
+
+Same scope and definitions as §5: files under `apps/reference-field-service/`, measured against
+`ref-app-baseline`; "code" excludes blank and comment lines; glue and host logic are told apart by
+the commit that wrote them (they never share a commit). Because DX1 rewrote and deleted glue, the
+counts are of **lines that exist in the tree**, attributed with `git blame` to their commit, not of
+lines ever added. On `main` (the P1-E result plus the later origin/allowlist and MAC hardening)
+this method gives 349 glue code lines against §5's 346 and exactly §5's 335 host lines, so the two
+are comparable. Commit classes: glue = `3baccc1 6eca7ab a410d77 728b476 172c1df 63f5ec3 f93af9a
+2b8a032 a575c75 9b2727c 72f60cb`; host = `f9fac47 2f51fde 020d060`; excluded: the Postgres TLS
+commit `56a3f5a` (2 lines) and README-only commits.
+
+### Before and after
+
+| Category                                                                | `main` (before) files / lines (code) | After DX1 files / lines (code) |
+| ----------------------------------------------------------------------- | ------------------------------------ | ------------------------------ |
+| **(a) Adaptive glue, handwritten production code**                      | 15 / 453 (**349**)                   | 12 / 271 (**203**)             |
+| (a) host component adapters (`adaptive-components.tsx`, not in §4.4)    | 1 / 69 (65)                          | 1 / 77 (70)                    |
+| (a) config: `adaptive.local.json`, `package.json`, `tsconfig`, `vitest` | 4 / 29 (27)                          | 4 / 29 (27)                    |
+| (a) generated: exported contract (unchanged digest)                     | 1 / 213                              | 1 / 213                        |
+| (a) tests and test doubles                                              | 5 / 420 (368)                        | 4 / 275 (243)                  |
+| **(b) host business logic**                                             | 13 / 410 (**335**)                   | 16 / 605 (**493**)             |
+| (b) host tests                                                          | 2 / 185 (164)                        | 3 / 416 (369)                  |
+
+Glue code lines: **349 → 203 (−42 %)**; glue test lines 368 → 243 (−34 %). The host-logic
+growth (+158 code, +205 test) is the new photo verification (migration, service, REST route,
+server action, page control), not glue. Deleted glue files: `instrumentation.ts`,
+`src/server/adaptive/protocol-schema.ts`, `src/ui/job-sidebar-slot.tsx`,
+`src/test/fake-runtime.ts`; `src/scripts/complete-jobs.ts` is back to its baseline text.
+
+Where the 203 glue code lines go, against §5's breakdown:
+
+| Part                                                                                  | §5 (P1-E) | After DX1 | What changed                                                                     |
+| ------------------------------------------------------------------------------------- | --------- | --------- | -------------------------------------------------------------------------------- |
+| Server setup: imports, `createAdaptiveServer`, env, `resolveContext`, trusted context | ~45       | 40        | `runtimeFromEnv()`; `host` replaces the WeakMap; no import-time warning          |
+| Resource `jobs.get`: schemas, types, authorize/resolve                                | ~75       | 54        | types inferred from the schemas; one read via `authorized(details)`              |
+| Hook registration + protocol schema inliner                                           | ~45       | 10        | `protocolSchema('job.beforeComplete@1.0.0.input')`; inliner deleted              |
+| Guard call in `completeJob` + snapshot builder                                        | ~40       | 29        | `assertAllowed` throws the SDK's errors; no decision mapping                     |
+| Error classes and their mapping in server action, form, REST, batch                   | ~70       | 37        | SDK errors with the app's codes (`errorCodes`), `detail`, `blockReasons`, status |
+| Slot: registration, route, client wrapper, page                                       | ~25       | 18        | `<AdaptiveSlot>` in the server component; wrapper deleted; `Panel` card          |
+| Contract export script                                                                | ~26       | 15        | `adaptive.checkContract()` replaces the canonical comparison                     |
+| Warm-up (instrumentation, batch, test setup)                                          | ~8        | 0         | the SDK warms its connection                                                     |
+
+Against the §4.4 aspiration (< 100 lines for slot + resource + guard): 203 is 2× instead of
+3.5×, and slightly above §5's 150–180 estimate. What remains is mostly the host's own content:
+the job view and its schema (33), the evidence snapshot (≈20), the access rule and the
+resolve mapping, the app's error messages, and the contract script. Reaching < 100 would need a
+contracts CLI (no export script), and either Zod-like terser schemas or accepting that output
+schemas are part of the vendor's product surface, not glue.
+
+### Friction items
+
+| ID  | Status       | How (SDK) / why not                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1  | **Fixed**    | `createAdaptiveServer` starts one unsigned `GET /v1/health` in its constructor's tick (loads the HTTP client, opens a keep-alive connection; never blocks or throws; its answer decides nothing). A guard or slot request arriving while it runs waits for it first, at most 1 s, once per process, abortable, and only then starts its own deadline: one-time setup is outside the budget, the 100 ms for evaluation is unchanged. Proven by a test that makes the first guard call of three fresh Node processes against the signing fake (allowed, so within budget and MAC-verified), tests for the bound and the abort path, and the e2e batch test, whose first job now runs in a fresh process without warm-up code |
+| F2  | **Fixed**    | `resolveContext` may return `host` (typed, inferred: `createAdaptiveServer<THost>`); resolvers get it; the SDK copies only `tenantId`/`actor` out (frozen) and never sends, logs or exports `host`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| F3  | **Fixed**    | The SDK bundles references to the protocol's own schema `$id`s into `$defs` at registration (deterministic; validated against every schema-stage fixture of three protocol documents); `protocolSchema(name)` returns a typed protocol schema. No protocol change; the app's contract digest is unchanged                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| F4  | Not fixed    | Re-checked with Next.js 16.4.6: Turbopack has no custom resolve conditions (`resolveAlias` knows only `browser`), `transpilePackages` doesn't pick exports. Per-entry `resolveAlias` to `src/` bundles, but duplicates every exports map in `next.config.ts`, still needs `tsc -b` declarations for the type check (TS6305), and stops the app from running what vendors install. The app keeps `dist/` (README, tooling notes)                                                                                                                                                                                                                                                                                            |
+| F5  | **Fixed**    | `@adaptive/server/testing`: signing fake runtime (signature, key, skew, nonce replay, response MAC, protocol-validated documents), per-call `decide` with `decisions.*`, recorded `calls`/`slotCalls`, `panels`, impostor mode, `reset()`. Separate entry point; a test walks the main entry's imports to prove nothing test-only is reachable                                                                                                                                                                                                                                                                                                                                                                             |
+| F6  | Not in scope | Guard builds are still not reproducible (Phase 3 build worker)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| F7  | **Fixed**    | A rejected `Origin` logs `adaptive.slot.origin_rejected` with received and expected origin and the fix (`allowedOrigins`/`APP_ORIGIN`), once per distinct origin (max 32, unprintable input not echoed); the browser still gets a bare 403. README text corrected (it's `APP_ORIGIN` now, not `request.url`). Host-header matching was **not** added (see below)                                                                                                                                                                                                                                                                                                                                                           |
+| F8  | **Fixed**    | `<AdaptiveSlot name context endpoint components … />` and `AdaptiveProvider endpoint=…` create their own client; a server component renders them with serializable props and host components from a `'use client'` module. Bundle guard test green                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| F9  | **Fixed**    | `Panel` host component wraps each panel and each fallback (default: no element)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| F10 | **Fixed**    | `jsonSchema({...})` infers the value type from the schema literal (type/properties/required/items/enum/const/anyOf/oneOf; anything else `unknown`); the schema is returned unchanged, so validation is unaffected                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| F11 | **Fixed**    | `GuardDeniedError`/`GuardUnavailableError`: stable `code` (or the hook's `errorCodes`), `status` 422/503, `detail`, `blockReasons`, `traceId`, `toProblemDetails()`/`toResponse()` (RFC 9457, no internals)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| F12 | **Fixed**    | `authorize` may return `authorized(value)`, an unforgeable grant whose value reaches `resolve` as `authorized`; `authorize` stays mandatory and only exactly `true` or a grant allows (the record itself or a `{ value }` look-alike does not); `resolve` returning null drops the panel (`not_found`). Rationale in the server SDK README                                                                                                                                                                                                                                                                                                                                                                                 |
+| F13 | Not in scope | Feature-side (report all missing evidence at once)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| F14 | **Fixed**    | `runtimeFromEnv()` never logs; without a runtime the SDK warns once at the first guard/slot call. `next build` now prints nothing (was 6×)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+
+Also new: `adaptive.checkContract(file)` (canonical drift check), and the photo verification
+write path, which closes the §6 limitation "Photo verification has no write path": the browser
+e2e test now verifies the third photo through the job page before approving and completing.
+
+### Security properties kept, and conveniences not taken
+
+- **Fail closed** is unchanged: the warm-up never produces a decision, and a guard that waited
+  for it still evaluates under its own deadline. Rejected: excluding _every_ connection setup
+  from the deadline (a hung runtime would then hold each request for longer than the budget);
+  only the one-time, bounded wait is outside it.
+- **Response MAC** unchanged; the fake runtime MACs like the runtime, so host tests can't pass
+  against answers the SDK would refuse; impostor mode makes the negative case one line.
+- **Tenant and actor only from the host session**: `host` travels next to the trusted context
+  but is never serialized; the SDK now copies `tenantId`/`actor` out of what `resolveContext`
+  returns instead of passing the host's object around.
+- **Host-side resource allowlist and authorization**: unchanged; the grant keeps `authorize`
+  mandatory. Rejected: "`resolve` may return null" as the only mechanism (it invites
+  `authorize: () => true`).
+- **CSRF/origin checks**: unchanged. Rejected: matching `Origin` against the `Host` header
+  (§4's suggestion for F7), which a DNS-rebinding page controls; and treating `localhost` and
+  `127.0.0.1` as one origin. The fix is diagnostics only.
+- **Problem details** carry codes, reasons and the trace id, never the runtime URL or the
+  unavailable kind. The origin log line is bounded and sanitized against log flooding.
+- **Schema references**: only protocol schemas bundled with the SDK are inlined; nothing is
+  fetched, and any other remote `$ref` is still a registration error.
+- **TLS settings**: untouched.
+
+### Gates (DX1, own stack: Postgres 54370, S3 8370)
+
+All green, run one after another on the final code: `mise run check` (49 s; 1517 TS tests,
+`next build` prints no Adaptive warning), `mise run refapp:test` (93 tests),
+`mise run management:test` (28), `mise run tls:check` (11), `mise run e2e` with the runtime
+binary (25 tests, 12 s) and once more with `E2E_RUNTIME=compose` (25 tests), the mode in which
+F1 was found: the batch command's first job, in a fresh process with no warm-up code, gets its
+decision in time.

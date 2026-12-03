@@ -1,7 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { canonicalize } from '@adaptive/protocol';
 import { describe, expect, it } from 'vitest';
 
 import { fakeRuntime } from '../test/adaptive-env.ts';
@@ -34,9 +33,10 @@ async function fixtures(kind: 'valid' | 'invalid'): Promise<[string, unknown][]>
 
 describe('Adaptive contract', () => {
   it('matches the committed contract file (run `mise run refapp:contract` after changes)', async () => {
-    const file = new URL('../../adaptive/contracts/fieldservice.contract.json', import.meta.url);
-    const committed = canonicalize(JSON.parse(await readFile(file, 'utf8')));
-    expect(committed).toBe(adaptive.exportContract().canonicalJson);
+    const file = fileURLToPath(
+      new URL('../../adaptive/contracts/fieldservice.contract.json', import.meta.url),
+    );
+    expect(await adaptive.checkContract(file)).toMatchObject({ upToDate: true });
   });
 
   it('declares one slot, one resource and one guard hook, with no schema warnings', () => {
@@ -78,10 +78,13 @@ describe('Adaptive contract', () => {
   });
 
   it('sends the external tenant id and the membership role as the trusted context', async () => {
-    const context = trustedContextFor(await actorFor(USERS.birchSupervisor));
+    const actor = await actorFor(USERS.birchSupervisor);
+    const context = trustedContextFor(actor);
     expect(context).toEqual({
       tenantId: 'tenant-b',
       actor: { id: USERS.birchSupervisor.id, roles: ['supervisor'] },
+      // The app's own actor for its resolvers; the SDK never sends it to the runtime.
+      host: actor,
     });
   });
 });

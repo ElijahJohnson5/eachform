@@ -62,7 +62,7 @@ describe('exit gate 1: tenant A, commercial job over $5,000 with missing evidenc
     ]);
     expect(result.code).toBe(1);
     expect(result.stdout).toContain(
-      `${HIGH.id}\tfailed\tcompletion_blocked\tjob ${HIGH.id} can't be completed yet: 3 verified photos required, 2 provided`,
+      `${HIGH.id}\tfailed\tcompletion_blocked\t3 verified photos required, 2 provided`,
     );
     expect(result.stdout).toContain(`${JOBS.acmeCommercialLow.id}\tcompleted`);
     expect(await jobStatus(HIGH.id)).toBe('in_progress');

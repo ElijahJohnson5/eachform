@@ -1,9 +1,14 @@
 import { DOCUMENTS, ProtocolError, parseDocument, validateValue } from '@adaptive/protocol';
 import type { RuntimeHealth } from '@adaptive/protocol';
 
-import type { TrustedContext } from './context.ts';
-import { buildBundle, exportBundle, writeContractFile } from './contract.ts';
-import type { ContractSources, ExportedContract, WriteContractOptions } from './contract.ts';
+import type { ResolvedContext } from './context.ts';
+import { buildBundle, checkContractFile, exportBundle, writeContractFile } from './contract.ts';
+import type {
+  ContractCheck,
+  ContractSources,
+  ExportedContract,
+  WriteContractOptions,
+} from './contract.ts';
 import { AdaptiveConfigError, GuardDeniedError, GuardUnavailableError } from './errors.ts';
 import type { AllowedDecision, GuardDecision } from './errors.ts';
 import { evaluateGuard, warmUpGuardValidators } from './guard.ts';
@@ -18,11 +23,12 @@ import type {
   RegisteredResource,
   RegisteredSlot,
   RegistrationWarning,
+  ResolveArgs,
   ResourceCallArgs,
   ResourceOptions,
   SlotOptions,
 } from './registry.ts';
-import { callRuntime, resolveRuntimeConfig } from './runtime-client.ts';
+import { callRuntime, resolveRuntimeConfig, warmUpConnection } from './runtime-client.ts';
 import type { ResolvedRuntime, RuntimeCallFailureKind, RuntimeConfig } from './runtime-client.ts';
 import { SchemaError, compileSchema } from './schema.ts';
 import type { CompiledSchema, InferValue, SchemaSource } from './schema.ts';
@@ -35,7 +41,7 @@ import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.t
 import type { SchemaDirection } from './zod.ts';
 
 /** Options of {@link createAdaptiveServer}. */
-export interface AdaptiveServerOptions {
+export interface AdaptiveServerOptions<THost = undefined> {
   /** Application id (`opaqueId`). */
   readonly appId: string;
   /** Environment name, e.g. `development` or `production`. */
@@ -44,7 +50,7 @@ export interface AdaptiveServerOptions {
    * Runtime connection. Optional so that scripts which only export the contract need no
    * credentials; without it every guard is `unavailable` / `not_configured` (fail closed).
    */
-  readonly runtime?: RuntimeConfig;
+  readonly runtime?: RuntimeConfig | undefined;
   /**
    * Derives tenant and actor from the host's verified session for browser requests (the slot
    * route). Return `null`/`undefined` when there is no authenticated session. Never read tenant
@@ -52,7 +58,11 @@ export interface AdaptiveServerOptions {
    */
   readonly resolveContext?: (
     request: Request,
-  ) => Promise<TrustedContext | null | undefined> | TrustedContext | null | undefined;
+  ) =>
+    | Promise<ResolvedContext<THost> | null | undefined>
+    | ResolvedContext<THost>
+    | null
+    | undefined;
   /** Permission catalog: scopes features can be granted, with plain-text descriptions. */
   readonly permissions?: Readonly<Record<string, { readonly description: string }>>;
   /** Host UI component catalog (spec §5.5). */
@@ -93,20 +103,22 @@ export type RuntimeHealthReport =
     };
 
 const DEFAULT_HEALTH_TIMEOUT_MS = 1000;
+/** Host error codes for guard errors (`hook(name, { errorCodes })`). */
+const ERROR_CODE = /^[a-z][a-z0-9_.]{0,63}$/;
 
 /**
  * The host's server-side Adaptive integration: contract registration and export, guard
  * evaluation and the same-origin slot route. Create it with {@link createAdaptiveServer}, once
  * per process, in a server-only module.
  */
-export class AdaptiveServer {
+export class AdaptiveServer<THost = undefined> {
   readonly appId: string;
   readonly environment: string;
 
   // Private fields: invisible to JSON.stringify, util.inspect and enumeration, so the secret
   // cannot leak through logging the server object.
   readonly #runtime: ResolvedRuntime | undefined;
-  readonly #resolveContext: AdaptiveServerOptions['resolveContext'];
+  readonly #resolveContext: AdaptiveServerOptions<THost>['resolveContext'];
   readonly #logger: Required<AdaptiveLogger>;
   readonly #strictSchemas: boolean;
   readonly #slotRoute: SlotRouteOptions;
@@ -116,8 +128,13 @@ export class AdaptiveServer {
   readonly #slots = new Map<string, RegisteredSlot>();
   readonly #components = new Map<string, RegisteredComponent>();
   readonly #warnings: RegistrationWarning[] = [];
+  #warnedNoRuntime = false;
+  /** Rejected browser origins already explained in the log. */
+  readonly #rejectedOrigins = new Set<string>();
+  /** The construction-time connection warm-up while it runs. */
+  #warmUp: Promise<void> | undefined;
 
-  constructor(options: AdaptiveServerOptions) {
+  constructor(options: AdaptiveServerOptions<THost>) {
     this.appId = options.appId;
     this.environment = options.environment;
     this.#logger = safeLogger(options.logger ?? consoleLogger);
@@ -165,12 +182,37 @@ export class AdaptiveServer {
     for (const [name, component] of Object.entries(options.components ?? {})) {
       this.#registerComponent(name, component);
     }
+    if (this.#runtime?.warmUp) this.#startWarmUp(this.#runtime);
   }
 
-  /** Registers a read-only resource that features can request data from. */
-  resource<I extends SchemaSource, O extends SchemaSource>(
+  /**
+   * Loads the HTTP client and opens a keep-alive connection to the runtime in the background, so
+   * the first guard of a fresh process does not fail closed on one-time setup (F1). Guards and
+   * slot requests that arrive while it runs wait for it (bounded) before their deadline starts.
+   */
+  #startWarmUp(runtime: ResolvedRuntime): void {
+    // warmUpConnection starts its request synchronously: the HTTP client loads right here.
+    const probe = warmUpConnection(runtime);
+    const warmUp = (async () => {
+      const result = await probe;
+      const fields = { latencyMs: result.latencyMs, detail: result.detail };
+      if (result.connected) this.#logger.debug('adaptive.runtime.connected', fields);
+      else this.#logger.warn('adaptive.runtime.unreachable_at_startup', fields);
+    })()
+      .catch(() => undefined)
+      .finally(() => {
+        this.#warmUp = undefined;
+      });
+    this.#warmUp = warmUp;
+  }
+
+  /**
+   * Registers a read-only resource that features can request data from. `authorize` is required
+   * and runs first; it can hand what it loaded to `resolve` with `authorized(value)`.
+   */
+  resource<I extends SchemaSource, O extends SchemaSource, A = undefined>(
     name: string,
-    options: ResourceOptions<I, O>,
+    options: ResourceOptions<I, O, THost, A>,
   ): void {
     const label = `resource ${name}`;
     this.#assertNew(this.#resources, name, label);
@@ -186,14 +228,13 @@ export class AdaptiveServer {
       input: input.compiled,
       output: output.compiled,
       permissions: [...(options.permissions ?? [])],
-      // The SDK validates `input` against the input schema before calling either function, which
-      // is what the InferValue<I> parameter type promises.
+      // The SDK validates `input` against the input schema before calling either function (what
+      // the InferValue<I> parameter type promises), passes the `host` that `resolveContext`
+      // (typed THost) returned, and passes `authorized` only from a grant `authorize` returned.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
-      authorize: options.authorize as (
-        args: ResourceCallArgs<unknown>,
-      ) => boolean | Promise<boolean>,
+      authorize: options.authorize as (args: ResourceCallArgs<unknown, unknown>) => unknown,
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
-      resolve: options.resolve as (args: ResourceCallArgs<unknown>) => unknown,
+      resolve: options.resolve as (args: ResolveArgs<unknown, unknown, unknown>) => unknown,
     };
     this.#commit(
       label,
@@ -226,12 +267,22 @@ export class AdaptiveServer {
     ) {
       throw new AdaptiveConfigError(`${label}: deadlineMs must be an integer from 1 to 100`);
     }
+    const errorCodes = {
+      denied: options.errorCodes?.denied ?? 'guard_denied',
+      unavailable: options.errorCodes?.unavailable ?? 'guard_unavailable',
+    };
+    for (const code of Object.values(errorCodes)) {
+      if (typeof code !== 'string' || !ERROR_CODE.test(code)) {
+        throw new AdaptiveConfigError(`${label}: errorCodes must match ${ERROR_CODE.source}`);
+      }
+    }
     const record: RegisteredHook = {
       name,
       version: options.version,
       description: options.description,
       input: input.compiled,
       deadlineMs: options.deadlineMs,
+      errorCodes,
     };
     this.#commit(
       label,
@@ -297,6 +348,15 @@ export class AdaptiveServer {
   }
 
   /**
+   * Checks that a committed contract file (from {@link writeContract}) still matches what is
+   * registered, comparing canonical JSON so formatting doesn't matter. For a CI drift check:
+   * `if (!(await adaptive.checkContract(file)).upToDate) process.exitCode = 1`.
+   */
+  checkContract(filePath: string): Promise<ContractCheck> {
+    return checkContractFile(this.exportContract(), filePath);
+  }
+
+  /**
    * Evaluates the guards installed for `hook` against a host-built input snapshot. Call it inside
    * the authoritative mutation (after the host's own checks, before commit).
    *
@@ -305,7 +365,22 @@ export class AdaptiveServer {
    * `unavailable` decision, which must block the operation like a denial.
    */
   evaluateGuard(hook: string, input: unknown, options: GuardCallOptions): Promise<GuardDecision> {
+    this.#warnIfNoRuntime();
     return evaluateGuard(this.#guardDependencies(), hook, input, options);
+  }
+
+  /**
+   * Without a runtime every guard fails closed and slots render nothing. Said once per server,
+   * at the first call that needs the runtime, not at import (a `next build` imports the module
+   * in many worker processes and makes no such call).
+   */
+  #warnIfNoRuntime(): void {
+    if (this.#runtime || this.#warnedNoRuntime) return;
+    this.#warnedNoRuntime = true;
+    this.#logger.warn('adaptive.runtime.not_configured', {
+      detail:
+        'no runtime is configured (e.g. ADAPTIVE_RUNTIME_URL, ADAPTIVE_RUNTIME_KEY_ID and ADAPTIVE_RUNTIME_SECRET for runtimeFromEnv()); every guard fails closed and slots render nothing',
+    });
   }
 
   /**
@@ -321,8 +396,9 @@ export class AdaptiveServer {
   ): Promise<AllowedDecision> {
     const decision = await this.evaluateGuard(hook, input, options);
     if (decision.outcome === 'allowed' && decision.allowed) return decision;
-    if (decision.outcome === 'denied') throw new GuardDeniedError(hook, decision);
-    throw new GuardUnavailableError(hook, decision);
+    const codes = this.#hooks.get(hook)?.errorCodes;
+    if (decision.outcome === 'denied') throw new GuardDeniedError(hook, decision, codes?.denied);
+    throw new GuardUnavailableError(hook, decision, codes?.unavailable);
   }
 
   /**
@@ -331,6 +407,7 @@ export class AdaptiveServer {
    * Never throws: failures are JSON error responses without internal details.
    */
   handleSlotRequest(request: Request): Promise<Response> {
+    this.#warnIfNoRuntime();
     return handleSlotRequest(this.#slotDependencies(), request);
   }
 
@@ -396,6 +473,7 @@ export class AdaptiveServer {
       runtime: this.#runtime,
       hooks: this.#hooks,
       logger: this.#logger,
+      pendingWarmUp: () => this.#warmUp,
     };
   }
 
@@ -409,6 +487,8 @@ export class AdaptiveServer {
       resources: this.#resources,
       logger: this.#logger,
       options: this.#slotRoute,
+      pendingWarmUp: () => this.#warmUp,
+      rejectedOrigins: this.#rejectedOrigins,
     };
   }
 
@@ -539,6 +619,8 @@ export class AdaptiveServer {
  * Creates the server-side integration. Validates options and throws {@link AdaptiveConfigError}
  * at startup for invalid ids, runtime settings or permission catalogs.
  */
-export function createAdaptiveServer(options: AdaptiveServerOptions): AdaptiveServer {
+export function createAdaptiveServer<THost = undefined>(
+  options: AdaptiveServerOptions<THost>,
+): AdaptiveServer<THost> {
   return new AdaptiveServer(options);
 }

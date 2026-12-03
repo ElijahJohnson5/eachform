@@ -2,6 +2,8 @@ import 'server-only';
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 
+import { GuardBlockedError } from '@adaptive/server';
+
 import { loadActorByEmail } from '../auth/actor.ts';
 import { getDb } from '../db/client.ts';
 import { completeJob } from './complete-job.ts';
@@ -83,8 +85,9 @@ export async function runCompleteJobs(argv: readonly string[], out: Output): Pro
       out.log(`${jobId}\tcompleted`);
     } catch (error) {
       if (!isJobError(error)) throw error;
-      outcomes.push({ jobId, ok: false, error: error.code, message: error.message });
-      out.log(`${jobId}\tfailed\t${error.code}\t${error.message}`);
+      const message = error instanceof GuardBlockedError ? error.detail : error.message;
+      outcomes.push({ jobId, ok: false, error: error.code, message });
+      out.log(`${jobId}\tfailed\t${error.code}\t${message}`);
     }
   }
   const failed = outcomes.filter((o) => !o.ok).length;

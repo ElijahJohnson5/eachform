@@ -198,9 +198,17 @@ function Panel({ panel, slot, slotContext, config, display }: PanelProps): React
     });
   }, [result, panel, slot]);
 
+  const { Panel: Wrapper } = config.components;
   if (!result.ok) {
-    return display === 'hide' ? null : (
-      <Fallback components={config.components} diagnosticId={diagnosticIdOf(panel)} />
+    if (display === 'hide') return null;
+    const { feature, panelId } = identify(panel);
+    return (
+      <Wrapper
+        {...(feature === undefined ? {} : { feature })}
+        {...(panelId === undefined ? {} : { panelId })}
+      >
+        <Fallback components={config.components} diagnosticId={diagnosticIdOf(panel)} />
+      </Wrapper>
     );
   }
   const value = result.value;
@@ -209,7 +217,9 @@ function Panel({ panel, slot, slotContext, config, display }: PanelProps): React
       resetKey={value}
       fallback={
         display === 'hide' ? null : (
-          <Fallback components={config.components} diagnosticId={value.diagnosticId} />
+          <Wrapper feature={value.feature} panelId={value.panelId}>
+            <Fallback components={config.components} diagnosticId={value.diagnosticId} />
+          </Wrapper>
         )
       }
       onError={(error) => {
@@ -224,7 +234,9 @@ function Panel({ panel, slot, slotContext, config, display }: PanelProps): React
         });
       }}
     >
-      <PanelTree panel={value} slotContext={slotContext} options={config} />
+      <Wrapper feature={value.feature} panelId={value.panelId}>
+        <PanelTree panel={value} slotContext={slotContext} options={config} />
+      </Wrapper>
     </Boundary>
   );
 }

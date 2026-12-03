@@ -1,3 +1,5 @@
+import { GuardBlockedError } from '@adaptive/server';
+
 /** The job does not exist, belongs to another organization, or is not visible to the actor. */
 export class JobNotFoundError extends Error {
   readonly code = 'job_not_found';
@@ -22,73 +24,46 @@ export class JobStateError extends Error {
   }
 }
 
+const FORBIDDEN = {
+  approve: { code: 'approval_forbidden', what: 'approve' },
+  verifyPhoto: { code: 'photo_verification_forbidden', what: 'verify photos of' },
+} as const;
+
 /** The actor's role doesn't allow the operation (e.g. a technician approving a job). */
 export class JobForbiddenError extends Error {
-  readonly code = 'approval_forbidden';
+  readonly code: (typeof FORBIDDEN)[keyof typeof FORBIDDEN]['code'];
   readonly jobId: string;
-  constructor(jobId: string) {
-    super(`only supervisors and admins can approve job ${jobId}`);
+  constructor(jobId: string, operation: keyof typeof FORBIDDEN = 'approve') {
+    super(`only supervisors and admins can ${FORBIDDEN[operation].what} job ${jobId}`);
     this.name = 'JobForbiddenError';
+    this.code = FORBIDDEN[operation].code;
     this.jobId = jobId;
   }
 }
 
-/** Why an installed completion rule blocked a job (shown to the user). */
-export interface CompletionBlockReason {
-  /** Feature that blocked, e.g. `installation-compliance`. */
-  readonly feature: string;
-  /** Machine-readable code, e.g. `compliance.photos_missing`. */
-  readonly code: string;
-  readonly message: string;
-}
-
-/** A completion rule installed for the organization denied the completion. */
-export class CompletionBlockedError extends Error {
-  readonly code = 'completion_blocked';
+/** The photo doesn't exist or doesn't belong to this job (of the actor's organization). */
+export class PhotoNotFoundError extends Error {
+  readonly code = 'photo_not_found';
   readonly jobId: string;
-  readonly reasons: readonly CompletionBlockReason[];
-  readonly traceId: string;
-  constructor(jobId: string, reasons: readonly CompletionBlockReason[], traceId: string) {
-    super(
-      `job ${jobId} can't be completed yet: ${reasons.map((r) => r.message).join('; ') || 'blocked by a completion rule'}`,
-    );
-    this.name = 'CompletionBlockedError';
+  readonly photoId: string;
+  constructor(jobId: string, photoId: string) {
+    super(`photo ${photoId} of job ${jobId} not found`);
+    this.name = 'PhotoNotFoundError';
     this.jobId = jobId;
-    this.reasons = reasons;
-    this.traceId = traceId;
+    this.photoId = photoId;
   }
 }
 
 /**
- * The completion rules couldn't be checked (rules runtime unreachable, misconfigured or failing),
- * so the completion was refused rather than allowed unchecked. Retrying later may succeed.
+ * What a completion can fail with: the app's own errors, or an installed completion rule that
+ * blocked it (`GuardBlockedError`: `completion_blocked` 422 / `completion_unavailable` 503).
  */
-export class CompletionUnavailableError extends Error {
-  readonly code = 'completion_unavailable';
-  readonly jobId: string;
-  /** Why no decision exists, for logs and support (e.g. `runtime_unreachable`). */
-  readonly kind: string;
-  readonly traceId: string;
-  constructor(jobId: string, kind: string, traceId: string) {
-    super(`job ${jobId} can't be completed right now: completion rules are unavailable`);
-    this.name = 'CompletionUnavailableError';
-    this.jobId = jobId;
-    this.kind = kind;
-    this.traceId = traceId;
-  }
-}
-
-export type JobError =
-  | JobNotFoundError
-  | JobStateError
-  | CompletionBlockedError
-  | CompletionUnavailableError;
+export type JobError = JobNotFoundError | JobStateError | GuardBlockedError;
 
 export function isJobError(error: unknown): error is JobError {
   return (
     error instanceof JobNotFoundError ||
     error instanceof JobStateError ||
-    error instanceof CompletionBlockedError ||
-    error instanceof CompletionUnavailableError
+    error instanceof GuardBlockedError
   );
 }

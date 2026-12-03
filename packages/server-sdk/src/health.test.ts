@@ -17,11 +17,11 @@ let runtime: FakeRuntime;
 let adaptive: AdaptiveServer;
 
 beforeEach(async () => {
-  runtime = await startFakeRuntime(() => ({ body: HEALTHY }));
+  runtime = await startFakeRuntime(() => ({ body: HEALTHY }), { health: 'handler' });
   adaptive = createAdaptiveServer({
     appId: 'app_1',
     environment: 'development',
-    runtime: { url: runtime.url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },
+    runtime: { url: runtime.url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX, warmUp: false },
     logger: captureLogger().logger,
   });
 });
@@ -84,6 +84,6 @@ describe('runtimeHealth', () => {
       reachable: false,
       reason: 'unreachable',
     });
-    runtime = await startFakeRuntime(() => ({ body: HEALTHY }));
+    runtime = await startFakeRuntime(() => ({ body: HEALTHY }), { health: 'handler' });
   });
 });

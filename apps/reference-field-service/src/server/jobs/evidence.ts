@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 
 import type { Actor } from '../auth/actor.ts';
 import { getDb, type Database, type Transaction } from '../db/client.ts';
@@ -11,19 +11,26 @@ import {
   type Job,
   type JobApproval,
   type JobChecklist,
+  type JobPhoto,
 } from '../db/schema.ts';
-import { JobForbiddenError, JobNotFoundError, JobStateError } from './errors.ts';
+import {
+  JobForbiddenError,
+  JobNotFoundError,
+  JobStateError,
+  PhotoNotFoundError,
+} from './errors.ts';
 import { canAccessJob, canApproveJobs } from './permissions.ts';
 
 /**
  * Inspection evidence for a job: verified photos, a completed checklist and a supervisor
  * approval. These are the host's authoritative records. They are written only by
- * {@link markChecklistComplete} and {@link approveJob}, which authorize the actor and scope
- * everything to the actor's organization.
+ * {@link markChecklistComplete}, {@link approveJob} and {@link verifyPhoto}, which authorize the
+ * actor and scope everything to the actor's organization.
  *
- * The records are insert-only, and both writers lock the job row (`FOR UPDATE`) first, the same
- * lock `completeJob` holds while it reads the evidence. So evidence can't change between the
- * moment completion reads it and the moment completion commits.
+ * The records are insert-only (a photo verification is final once set), and all three writers
+ * lock the job row (`FOR UPDATE`) first, the same lock `completeJob` holds while it reads the
+ * evidence. So evidence can't change between the moment completion reads it and the moment
+ * completion commits.
  */
 export interface JobEvidence {
   /** Ids of the job's photos a supervisor verified, oldest first. */
@@ -105,6 +112,39 @@ export async function approveJob(actor: Actor, jobId: string): Promise<JobApprov
       .from(jobApprovals)
       .where(and(eq(jobApprovals.tenantId, job.tenantId), eq(jobApprovals.jobId, job.id)));
     if (record === undefined) throw new JobNotFoundError(jobId);
+    return record;
+  });
+}
+
+/**
+ * Marks one of the job's photos as verified by the actor. Only supervisors and admins of the
+ * job's organization may verify. The verification (`verified`, `verified_by`, `verified_at`) is
+ * final: idempotent, the first verification wins and is returned on later calls, and the
+ * database refuses to change it afterwards (migration 0003).
+ *
+ * Takes the same job row lock as completion and the other evidence writers, so a completion
+ * either saw the photo unverified and committed first, or sees it verified.
+ *
+ * @throws JobNotFoundError if the job isn't visible to the actor
+ * @throws JobForbiddenError (`photo_verification_forbidden`) if the actor is a technician
+ * @throws PhotoNotFoundError if the photo doesn't belong to this job
+ * @throws JobStateError if the job is already completed
+ */
+export async function verifyPhoto(actor: Actor, jobId: string, photoId: string): Promise<JobPhoto> {
+  return getDb().transaction(async (tx) => {
+    const job = await lockOpenJob(tx, actor, jobId);
+    if (!canApproveJobs(actor.role)) throw new JobForbiddenError(job.id, 'verifyPhoto');
+    const photo = and(
+      eq(jobPhotos.tenantId, job.tenantId),
+      eq(jobPhotos.jobId, job.id),
+      eq(jobPhotos.id, photoId),
+    );
+    await tx
+      .update(jobPhotos)
+      .set({ verified: true, verifiedBy: actor.userId, verifiedAt: sql`now()` })
+      .where(and(photo, eq(jobPhotos.verified, false)));
+    const [record] = await tx.select().from(jobPhotos).where(photo);
+    if (record === undefined) throw new PhotoNotFoundError(job.id, photoId);
     return record;
   });
 }

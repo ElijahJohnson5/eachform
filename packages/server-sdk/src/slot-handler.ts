@@ -30,6 +30,7 @@ import type {
   SlotResponse,
 } from '@adaptive/protocol';
 
+import { Authorized } from './authorized.ts';
 import {
   BROWSER_SLOT_REQUEST_LIMITS,
   parseBrowserSlotRequest,
@@ -42,7 +43,7 @@ import type { JsonObject, JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
 import type { AdaptiveLogger, LogFields } from './logger.ts';
 import type { RegisteredResource, RegisteredSlot } from './registry.ts';
-import { callRuntime } from './runtime-client.ts';
+import { awaitWarmUp, callRuntime } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
 
@@ -93,15 +94,16 @@ export interface SlotHandlerDependencies {
   readonly appId: string;
   readonly environment: string;
   readonly runtime: ResolvedRuntime | undefined;
-  readonly resolveContext:
-    | ((
-        request: Request,
-      ) => Promise<TrustedContext | null | undefined> | TrustedContext | null | undefined)
-    | undefined;
+  /** Returns a `ResolvedContext` (checked at runtime), or `null`/`undefined` without a session. */
+  readonly resolveContext: ((request: Request) => unknown) | undefined;
   readonly slots: ReadonlyMap<string, RegisteredSlot>;
   readonly resources: ReadonlyMap<string, RegisteredResource>;
   readonly logger: Required<AdaptiveLogger>;
   readonly options: SlotRouteOptions;
+  /** The construction-time connection warm-up while it runs (see `GuardDependencies`). */
+  readonly pendingWarmUp?: () => Promise<unknown> | undefined;
+  /** Origins already explained in an `adaptive.slot.origin_rejected` log line (per server). */
+  readonly rejectedOrigins?: Set<string>;
 }
 
 const DEFAULT_RUNTIME_TIMEOUT_MS = 1000;
@@ -207,7 +209,40 @@ export function validateSlotRouteOptions(options: SlotRouteOptions): void {
   }
 }
 
-function checkSameOrigin(request: Request, options: SlotRouteOptions): void {
+/** At most this many distinct rejected origins get the detailed diagnostic, per process. */
+const MAX_ORIGIN_DIAGNOSTICS = 32;
+
+/** A browser-supplied origin made safe for a log line (printable ASCII, bounded). */
+function loggableOrigin(origin: string): string {
+  return /^[\x21-\x7e]{1,128}$/.test(origin) ? origin : '(not printable or too long)';
+}
+
+/**
+ * Explains a rejected `Origin` to the operator, once per distinct origin (bounded, so a flood of
+ * foreign origins cannot flood the log): what was received, what is allowed, how to fix it. The
+ * browser still gets a bare 403.
+ */
+function diagnoseOrigin(
+  deps: SlotHandlerDependencies,
+  origin: string,
+  expected: readonly string[],
+) {
+  const received = loggableOrigin(origin);
+  const seen = deps.rejectedOrigins;
+  if (seen === undefined || seen.has(received) || seen.size >= MAX_ORIGIN_DIAGNOSTICS) return;
+  seen.add(received);
+  const configured = deps.options.allowedOrigins !== undefined;
+  deps.logger.warn('adaptive.slot.origin_rejected', {
+    receivedOrigin: received,
+    expectedOrigins: configured ? expected.join(' ') : '(slotRoute.allowedOrigins not set)',
+    hint: configured
+      ? 'The slot route only accepts these exact origins. If this is your app (e.g. opened at 127.0.0.1 instead of localhost, another port or scheme), add it to slotRoute.allowedOrigins, e.g. via APP_ORIGIN, or open the app at an allowed origin. Panels do not render until then.'
+      : 'Set slotRoute.allowedOrigins to the app public origin(s) exactly as browsers send Origin, e.g. [process.env.APP_ORIGIN]. Panels do not render until then.',
+  });
+}
+
+function checkSameOrigin(request: Request, deps: SlotHandlerDependencies): void {
+  const { options } = deps;
   if (request.headers.get(CSRF_HEADER) !== CSRF_HEADER_VALUE) {
     throw new RouteError('forbidden', `missing ${CSRF_HEADER} header`);
   }
@@ -228,13 +263,17 @@ function checkSameOrigin(request: Request, options: SlotRouteOptions): void {
     }
   } else {
     // Never derive the expected origin from the request (Host header) by default.
+    diagnoseOrigin(deps, origin, []);
     throw new RouteError(
       'forbidden',
       'slotRoute.allowedOrigins is not configured; refusing a browser request',
       'error',
     );
   }
-  if (!expected.includes(origin)) throw new RouteError('forbidden', 'origin not allowed');
+  if (!expected.includes(origin)) {
+    diagnoseOrigin(deps, origin, expected);
+    throw new RouteError('forbidden', 'origin not allowed');
+  }
 }
 
 function isJsonContentType(value: string | null): boolean {
@@ -254,6 +293,39 @@ async function readBody(request: Request, maxBytes: number): Promise<Uint8Array>
   const body = await readLimited(request.body, maxBytes);
   if (!body) throw new RouteError('payload_too_large', `body over ${maxBytes} bytes`);
   return body;
+}
+
+/**
+ * Separates what `resolveContext` returned into the trusted context (a fresh copy of `tenantId`
+ * and `actor`, the only parts that leave the process) and the host's own `host` object (handed to
+ * resolvers only).
+ */
+function splitResolvedContext(resolved: unknown): { trusted: TrustedContext; host: unknown } {
+  if (!isJsonObject(resolved) || !isJsonObject(resolved['actor'])) {
+    throw new RouteError(
+      'internal',
+      'resolveContext must return { tenantId, actor: { id, roles }, host? } or null',
+      'error',
+    );
+  }
+  const { actor } = resolved;
+  const roles = actor['roles'];
+  const tenantId = resolved['tenantId'];
+  const id = actor['id'];
+  if (
+    typeof tenantId !== 'string' ||
+    typeof id !== 'string' ||
+    !Array.isArray(roles) ||
+    !roles.every((role): role is string => typeof role === 'string')
+  ) {
+    throw new RouteError('internal', 'resolveContext returned a malformed context', 'error');
+  }
+  // Patterns, lengths and uniqueness are checked when the slot-request is validated.
+  const trusted: TrustedContext = Object.freeze({
+    tenantId,
+    actor: Object.freeze({ id, roles: Object.freeze([...roles]) }),
+  });
+  return { trusted, host: resolved['host'] };
 }
 
 /** Runs `work` with an AbortSignal that fires after `timeoutMs`; rejects on timeout. */
@@ -284,6 +356,7 @@ type DropReason =
   | 'resource_not_allowed_in_slot'
   | 'invalid_resource_input'
   | 'unauthorized'
+  | 'not_found'
   | 'authorize_failed'
   | 'resolve_failed'
   | 'resource_timeout'
@@ -309,6 +382,8 @@ interface PanelScope {
   /** The slot's host-side resource allowlist (`slot(name, { resources })`). */
   readonly allowedResources: ReadonlySet<string>;
   readonly context: TrustedContext;
+  /** The host's own object from `resolveContext`; only ever passed to resolvers. */
+  readonly host: unknown;
   readonly traceId: string;
   readonly resourceTimeoutMs: number;
 }
@@ -329,6 +404,7 @@ async function callResource(
       tenantId: scope.context.tenantId,
       actor: scope.context.actor,
       context: scope.context,
+      host: scope.host,
       input,
       feature,
       slot: scope.slot,
@@ -345,10 +421,12 @@ async function callResource(
         error instanceof Error ? error.name : typeof error,
       );
     }
-    if (allowed !== true) throw new PanelDrop('unauthorized', name);
+    // Exactly `true`, or a grant made by `authorized(value)`; nothing else allows.
+    if (allowed !== true && !Authorized.is(allowed)) throw new PanelDrop('unauthorized', name);
+    const granted = allowed === true ? undefined : allowed.value;
+    let resolved: unknown;
     try {
-      const resolved: unknown = await resource.resolve(args);
-      return resolved;
+      resolved = await resource.resolve({ ...args, authorized: granted });
     } catch (error) {
       throw new PanelDrop(
         'resolve_failed',
@@ -356,8 +434,11 @@ async function callResource(
         error instanceof Error ? error.name : typeof error,
       );
     }
+    return resolved;
   });
 
+  // `resolve` found nothing (e.g. the record disappeared after `authorize`): no panel.
+  if (value === null || value === undefined) throw new PanelDrop('not_found', name);
   let output: JsonValue;
   try {
     output = toJsonData(value);
@@ -529,7 +610,7 @@ async function handle(
   if (request.method !== 'POST') {
     return json(405, { error: 'method_not_allowed' }, { allow: 'POST' });
   }
-  checkSameOrigin(request, deps.options);
+  checkSameOrigin(request, deps);
   if (!isJsonContentType(request.headers.get('content-type'))) {
     throw new RouteError('unsupported_media_type', 'content-type is not application/json');
   }
@@ -549,15 +630,16 @@ async function handle(
   if (!deps.resolveContext) {
     throw new RouteError('internal', 'resolveContext is not configured', 'error');
   }
-  let trusted: TrustedContext | null | undefined;
+  let resolved: unknown;
   try {
-    trusted = await deps.resolveContext(request);
+    resolved = await deps.resolveContext(request);
   } catch (error) {
     throw new RouteError('internal', `resolveContext threw ${describeError(error)}`, 'error');
   }
-  if (trusted === null || trusted === undefined) {
+  if (resolved === null || resolved === undefined) {
     throw new RouteError('unauthenticated', 'resolveContext returned no context');
   }
+  const { trusted, host } = splitResolvedContext(resolved);
 
   const slot = deps.slots.get(body.slot);
   if (!slot) throw new RouteError('unknown_slot', `slot ${body.slot} is not registered`);
@@ -584,6 +666,8 @@ async function handle(
     throw new RouteError('internal', `slot-request invalid: ${describeError(error)}`, 'error');
   }
 
+  // One-time client setup is not part of the runtime call's deadline (F1).
+  await awaitWarmUp(deps.pendingWarmUp?.(), request.signal);
   const result = await callRuntime(deps.runtime, {
     method: 'POST',
     path: '/v1/resolve-slot',
@@ -617,6 +701,7 @@ async function handle(
     slot: slot.name,
     allowedResources: slot.resources,
     context: trusted,
+    host,
     traceId,
     resourceTimeoutMs: deps.options.resourceTimeoutMs ?? DEFAULT_RESOURCE_TIMEOUT_MS,
   };

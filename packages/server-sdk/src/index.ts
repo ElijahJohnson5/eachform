@@ -17,7 +17,8 @@ export const SUPPORTED_PROTOCOL_VERSION: ProtocolVersion = PROTOCOL_VERSION;
 
 export { AdaptiveServer, createAdaptiveServer } from './server.ts';
 export type { AdaptiveServerOptions, GuardHook, RuntimeHealthReport } from './server.ts';
-export type { TrustedContext } from './context.ts';
+export type { ResolvedContext, TrustedContext } from './context.ts';
+export { Authorized, authorized } from './authorized.ts';
 export type { GuardCallOptions } from './guard.ts';
 export {
   AdaptiveConfigError,
@@ -26,6 +27,9 @@ export {
   GuardUnavailableError,
 } from './errors.ts';
 export type {
+  BlockReason,
+  GuardErrorCodes,
+  GuardProblemDetails,
   AllowedDecision,
   AnyUnavailableKind,
   DeniedDecision,
@@ -39,15 +43,24 @@ export type {
   ComponentOptions,
   HookOptions,
   RegistrationWarning,
+  ResolveArgs,
   ResourceCallArgs,
   ResourceOptions,
   SlotOptions,
 } from './registry.ts';
 export { jsonSchema } from './schema.ts';
-export type { InferValue, JsonSchemaObject, SchemaSource, TypedJsonSchema } from './schema.ts';
+export { protocolSchema } from './protocol-refs.ts';
+export type {
+  FromJsonSchema,
+  InferValue,
+  JsonSchemaObject,
+  SchemaSource,
+  TypedJsonSchema,
+} from './schema.ts';
 export type { SchemaWarning, SchemaWarningCode, ZodSchemaLike } from './zod.ts';
-export type { ExportedContract, WriteContractOptions } from './contract.ts';
+export type { ContractCheck, ExportedContract, WriteContractOptions } from './contract.ts';
 export type { RuntimeConfig } from './runtime-client.ts';
+export { RUNTIME_ENV, runtimeFromEnv } from './env.ts';
 // TLS helpers (ADR-0010) live in `@adaptive/server/tls`; the runtime config uses this type.
 export type { PostQuantumGroup, SecureTlsInput } from './tls.ts';
 export { CSRF_HEADER, CSRF_HEADER_VALUE } from './slot-handler.ts';

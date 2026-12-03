@@ -4,7 +4,8 @@
  *
  * Browser-safe: no server-only imports, no runtime URLs or credentials. The components and hooks
  * live in `'use client'` modules, so a Next.js App Router server component can render
- * `<AdaptiveProvider>` and `<FeatureSlot>` directly; create the browser client in a client module.
+ * `<AdaptiveSlot>` (or `<AdaptiveProvider endpoint>` and `<FeatureSlot>`) directly with serializable
+ * props; host components come from a `'use client'` module.
  */
 
 import type { ProtocolVersion } from '@adaptive/protocol';
@@ -28,6 +29,7 @@ export {
   DefaultAlert,
   DefaultBadge,
   DefaultKeyValue,
+  DefaultPanel,
   DefaultPanelFallback,
   DefaultStack,
   DefaultText,
@@ -40,6 +42,7 @@ export type {
   KeyValueItemProps,
   KeyValueProps,
   PanelFallbackProps,
+  PanelProps,
   StackProps,
   TextProps,
 } from './components.tsx';
@@ -47,6 +50,8 @@ export type { Scalar, Scope } from './expressions.ts';
 export { FeatureSlot } from './feature-slot.tsx';
 export type { FeatureSlotProps } from './feature-slot.tsx';
 export { AdaptiveProvider } from './provider.tsx';
+export { AdaptiveSlot } from './adaptive-slot.tsx';
+export type { AdaptiveSlotProps } from './adaptive-slot.tsx';
 export type {
   AdaptiveErrorEvent,
   AdaptiveErrorKind,

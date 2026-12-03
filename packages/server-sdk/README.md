@@ -33,19 +33,22 @@ for readiness and dashboards only, never to decide whether an operation may proc
 
 ```ts
 // adaptive.ts — server-only
-import { createAdaptiveServer } from '@adaptive/server';
+import { authorized, createAdaptiveServer, runtimeFromEnv } from '@adaptive/server';
 import { z } from 'zod';
 
 export const adaptive = createAdaptiveServer({
   appId: 'app_fieldservice',
   environment: 'development',
-  runtime: {
-    url: process.env.ADAPTIVE_RUNTIME_URL!,
-    keyId: 'host-1',
-    secret: process.env.ADAPTIVE_RUNTIME_SECRET!,
+  // ADAPTIVE_RUNTIME_URL, ADAPTIVE_RUNTIME_KEY_ID, ADAPTIVE_RUNTIME_SECRET; undefined if none is
+  // set (a build, a contract export). Nothing is logged at import; without a runtime the SDK
+  // warns once, at the first guard or slot request, and those fail closed.
+  runtime: runtimeFromEnv(),
+  // Tenant and actor from YOUR verified session, plus (optionally) your own user object as
+  // `host` for your resolvers. Return null when there is no session.
+  resolveContext: async (request) => {
+    const user = await getSessionUser(request);
+    return user && { tenantId: user.orgId, actor: { id: user.id, roles: [user.role] }, host: user };
   },
-  // Tenant and actor from YOUR verified session. Return null when there is none.
-  resolveContext: async (request) => getVerifiedHostContext(request),
   // The app's public origin(s), exactly as browsers send `Origin`.
   slotRoute: { allowedOrigins: [process.env.APP_ORIGIN!] },
   permissions: { 'jobs.read': { description: 'Read jobs' } },
@@ -57,8 +60,12 @@ adaptive.resource('jobs.get', {
   input: z.object({ jobId: z.string() }),
   output: JobViewSchema,
   permissions: ['jobs.read'],
-  authorize: ({ actor, input }) => canReadJob(actor, input.jobId), // must return exactly true
-  resolve: ({ tenantId, input }) => getTenantJob(tenantId, input.jobId),
+  // Your access rule with your own user object; one read, handed on to resolve.
+  authorize: async ({ host, input }) => {
+    const job = await getJobForUser(host, input.jobId);
+    return job ? authorized(job) : false; // exactly `true` or `authorized(value)` allows
+  },
+  resolve: ({ authorized: job }) => toJobView(job),
 });
 
 export const beforeComplete = adaptive.hook('job.beforeComplete', {
@@ -88,6 +95,30 @@ await beforeComplete.assertAllowed(snapshot, { context: { tenantId, actor: { id,
 ```
 
 ```ts
+// mapping a blocked operation to your API (REST handler, server action, CLI)
+if (error instanceof GuardBlockedError) return error.toResponse(); // 422 or 503, problem+json
+// or pick what you need: error.code, error.status, error.detail, error.blockReasons, error.traceId
+```
+
+`assertAllowed` throws `GuardDeniedError` (status `422`: the request is fine, a rule says "not
+yet") or `GuardUnavailableError` (`503`: no valid decision, retry later), both `GuardBlockedError`:
+
+| Member                 | Denied                                                             | Unavailable                                         |
+| ---------------------- | ------------------------------------------------------------------ | --------------------------------------------------- |
+| `code`                 | `guard_denied` or the hook's `errorCodes.denied`                   | `guard_unavailable` or `errorCodes.unavailable`     |
+| `status`               | `422`                                                              | `503`                                               |
+| `detail`               | the guards' messages, joined with `; `                             | a generic "could not be checked" sentence           |
+| `blockReasons`         | `[{ feature, code, message }]`, defaults filled in                 | usually `[]`                                        |
+| `traceId`              | the evaluation's trace id                                          | same                                                |
+| `kind`                 |                                                                    | why (`timeout`, `runtime_unreachable`, …), for logs |
+| `toProblemDetails(o?)` | RFC 9457 `{ type, title, status, detail, code, reasons, traceId }` | same, `reasons: []`                                 |
+| `toResponse(o?)`       | the same as `application/problem+json`, `no-store`                 | same                                                |
+
+The problem details never contain the runtime URL, the unavailable `kind` or other internals.
+`hook(name, { errorCodes: { denied: 'completion_blocked', unavailable: 'completion_unavailable' } })`
+keeps your API's own codes; it is host configuration and not part of the contract.
+
+```ts
 // app/api/adaptive/slots/route.ts (Next.js)
 export const POST = (request: Request) => adaptive.handleSlotRequest(request);
 ```
@@ -95,6 +126,9 @@ export const POST = (request: Request) => adaptive.handleSlotRequest(request);
 ```ts
 // scripts/export-contract.ts
 const { digest } = await adaptive.writeContract('contracts/fieldservice.contract.json');
+// CI drift check (canonical JSON, so formatting doesn't matter):
+if (!(await adaptive.checkContract('contracts/fieldservice.contract.json')).upToDate)
+  process.exitCode = 1;
 ```
 
 ## Guards fail closed
@@ -105,6 +139,16 @@ request's traceId, before the deadline. Everything
 else is `unavailable` and must block like a denial (`assertAllowed` throws `GuardDeniedError` or
 `GuardUnavailableError`). The deadline covers validation and the runtime round trip and is capped
 at the hook's `deadlineMs` (≤ 100 ms).
+
+**No cold first call.** Node loads its HTTP client lazily, and a process's first connection (for
+example through a container's port mapping) can take longer than a whole hook budget. So
+`createAdaptiveServer` warms itself: it starts one unsigned `GET /v1/health` at construction
+(the client loads in that tick) and keeps the connection alive. It never blocks construction,
+never throws, and its answer decides nothing (`adaptive.runtime.connected` at `debug`, or
+`adaptive.runtime.unreachable_at_startup` at `warn`). A guard or slot request that arrives while
+the warm-up still runs waits for it first, at most 1 s and only once per process, and only then
+starts its own deadline: one-time client setup is excluded from the budget, evaluation is not.
+You need no warm-up code of your own; `runtime.warmUp: false` turns it off.
 
 Guard input is validated against the hook's input schema before anything is sent. Values that are
 not protocol JSON fail closed as `invalid_input`: **lone surrogates are rejected, never replaced**
@@ -149,6 +193,29 @@ request is about `ceil(total / concurrent) x resourceTimeoutMs` (8 s by default)
 a panel fails, its queued calls are skipped. A resolver that ignores its `signal` keeps running
 after its deadline, outside the cap: honour the signal.
 
+**Your own user object in resolvers.** `resolveContext` may return your session's user (or any
+object) as `host` next to `tenantId` and `actor`; `createAdaptiveServer` infers its type (or
+write `createAdaptiveServer<User>(…)`), and every `authorize` and `resolve` receives it as `host`.
+The SDK copies `tenantId` and `actor` out of what you return; those are the only parts that go
+to the runtime. `host` is never sent, logged or exported, and `context` in resolvers holds only
+the trusted part.
+
+**Authorization, with one read.** `authorize` is mandatory and runs before `resolve`. It allows a
+call only by returning exactly `true` or `authorized(value)`; `false`, `null`, a thrown error, the
+record itself, a look-alike `{ value }` object or any other truthy value drops the panel before
+`resolve` runs. `authorized(value)` hands what `authorize` loaded to `resolve` as `authorized`,
+so a resource that has to load its record to decide access reads it once. Why this design and
+not "`resolve` may return `null`" alone:
+
+- The access decision stays one explicit, required step. With a nullable `resolve`, the easy
+  way to save the second read is `authorize: () => true` plus a `resolve` that also filters,
+  which makes authorization optional in practice and puts it where a refactor can lose it.
+- The value only reaches `resolve` through a grant, so the natural code ("load with the
+  user's access rule, then decide") is also the shortest. A grant is a branded object that only
+  `authorized()` creates; returning the record by mistake (truthy) still means "not allowed".
+- `resolve` returning `null` or `undefined` also drops the panel (`not_found`), for a record
+  that disappeared between the two steps.
+
 **Slot resource allowlist.** The runtime decides which installed features render in a slot and
 enforces their grants, but the host never runs a resource just because the runtime asked:
 `slot(name, { resources: [...] })` lists the registered resources that panels in that slot may
@@ -180,15 +247,46 @@ The host must additionally:
   `request.url` by default: frameworks build that from the `Host` header, which a DNS-rebinding
   page controls. `slotRoute.trustHostHeader: true` restores that behaviour for setups whose
   session is cookie-bound to the real origin (local development); it cannot be combined with
-  `allowedOrigins`.
-- Enforce authorization in each resource's `authorize` (it must return exactly `true`) and scope
+  `allowedOrigins`. A rejected origin is a bare `403` for the browser (panels simply don't
+  render), so the SDK explains it to you instead: one `adaptive.slot.origin_rejected` warning per
+  distinct origin (at most 32 per process) with `receivedOrigin`, `expectedOrigins` and a hint.
+  The usual cause in development is opening the app at `http://127.0.0.1:3000` while
+  `APP_ORIGIN` is `http://localhost:3000`: those are different origins.
+- Enforce authorization in each resource's `authorize` (exactly `true` or `authorized(value)` allows) and scope
   `resolve` to `tenantId`.
 - Rate-limit the route like any other authenticated endpoint, and keep runtime credentials in
   server-only configuration.
 
 ## Schemas: JSON Schema 2020-12 or Zod 4
 
-Raw JSON Schema is used as is (self-contained: only local `#…` references). Zod 4 schemas are
+**Write each shape once.** Resolvers and guard calls are typed from the schema: Zod schemas give
+their output type, and `jsonSchema({ … })` infers the type of a raw schema literal (`type`,
+`properties` + `required`, `items`, `enum`, `const`, `anyOf`/`oneOf`; anything else, such as
+`$ref`, is `unknown` rather than a guess), so no separate TypeScript interface is needed:
+
+```ts
+const JobRef = jsonSchema({
+  type: 'object',
+  required: ['jobId'],
+  properties: { jobId: { type: 'string', maxLength: 128 } },
+});
+type JobRef = InferValue<typeof JobRef>; // { jobId: string }
+```
+
+`jsonSchema<T>(schema)` with an explicit type still works and is not checked against the schema.
+Validation always uses the schema itself, whatever the type says.
+
+Raw JSON Schema is used as is, with local `#…` references. References to the **protocol's own
+schemas** are allowed too: register a protocol schema directly with
+`protocolSchema('job.beforeComplete@1.0.0.input')` (typed with the protocol's generated type), or
+`$ref` a protocol definition by absolute URI (`https://adaptive.invalid/protocol/v1/common.schema.json#/$defs/opaqueId`).
+The contract must be self-contained (the runtime resolves no remote references), so the SDK
+copies each referenced protocol definition unchanged into the schema's `$defs` under its own
+name, points the reference at the copy and drops a protocol `$id`. The result depends only on the
+schema and the bundled protocol version, and accepts and rejects exactly what the protocol
+validator does (tested against the protocol fixtures). Any other remote reference, an unknown
+protocol definition or a name that collides with the schema's own `$defs` is a registration
+error. Zod 4 schemas are
 converted without importing `zod` (it is an optional peer dependency), via the converter each
 classic schema carries. Constructs JSON Schema cannot express produce warnings (logged as
 `adaptive.schema.warning`, listed by `schemaWarnings()` and in `exportContract().warnings`; set
@@ -200,6 +298,36 @@ classic schema carries. Constructs JSON Schema cannot express produce warnings (
 | `transform`           | `transform`, `preprocess`                      | Not applied; raw values are validated       |
 | `non_json_type`       | `date`, `bigint`, `map`, `set`, `undefined`, … | Field becomes `{ "not": {} }` (fail closed) |
 | `default_not_applied` | `default`, `prefault`, `catch`                 | Kept as an annotation, never applied        |
+
+## Testing your integration: `@adaptive/server/testing`
+
+A fake runtime for host tests, on an ephemeral loopback port. It authenticates exactly like the
+real runtime, using the protocol's reference implementation: the four signature headers once
+each, a known key id, a timestamp within 30 s, the HMAC over the received bytes and an unseen
+nonce, else `401` with an empty body. Every answer to a verified request carries the response
+MAC, and every envelope and answer is validated as a protocol document. So a host test passes
+only with requests the real runtime would accept, and the SDK accepts the fake's answers only
+because they are authentic.
+
+```ts
+import { decisions, startFakeRuntime } from '@adaptive/server/testing';
+
+const runtime = await startFakeRuntime(); // random key; runtime.config = { url, keyId, secret }
+const adaptive = createAdaptiveServer({ ...options, runtime: runtime.config });
+
+runtime.decide = () => decisions.denied('3 verified photos required', { reasonCode: 'photos' });
+runtime.decide = (call) =>
+  call.context.tenantId === 'tenant-a' ? decisions.denied('no') : decisions.allowed();
+runtime.decide = () => decisions.unavailable('trap'); // or decisions.status(503), { ...d, delayMs: 300 }
+runtime.panels = (call) => [/* resolved panels for slot calls */];
+expect(runtime.calls[0]).toMatchObject({ hook: 'job.beforeComplete', input: snapshot });
+runtime.impostor = true; // answers "allowed" without the key: the SDK must fail closed
+runtime.reset(); // between tests
+```
+
+`calls` holds the verified guard envelopes (hook, version, the trusted context the SDK built, the
+input), `slotCalls` the slot requests, `requests` every raw request. It is a separate entry point:
+nothing from it is reachable from `@adaptive/server` (checked by a test).
 
 ## Logging
 

@@ -31,76 +31,86 @@ assembles it with the bundle and starts the container.
 ```ts
 // src/server/adaptive.ts
 import 'server-only';
-import { createAdaptiveServer, jsonSchema, type TrustedContext } from '@adaptive/server';
+import {
+  authorized,
+  createAdaptiveServer,
+  jsonSchema,
+  protocolSchema,
+  runtimeFromEnv,
+  type InferValue,
+} from '@adaptive/server';
 
 export const adaptive = createAdaptiveServer({
   appId: 'app_fieldservice',
   environment: 'development',
-  // Omit `runtime` and every guard fails closed (`not_configured`); fine for contract export.
-  runtime: {
-    url: process.env.ADAPTIVE_RUNTIME_URL!, // e.g. http://127.0.0.1:7171, never sent to browsers
-    keyId: process.env.ADAPTIVE_RUNTIME_KEY_ID!,
-    secret: process.env.ADAPTIVE_RUNTIME_SECRET!, // hex, >= 32 bytes
-  },
+  // ADAPTIVE_RUNTIME_URL (e.g. http://127.0.0.1:7171, never sent to browsers), _KEY_ID, _SECRET.
+  // None set: undefined, and every guard fails closed (`not_configured`); fine for a build or a
+  // contract export. The SDK warms its connection itself; no warm-up code needed.
+  runtime: runtimeFromEnv(),
   // Tenant and actor from YOUR verified session; null when there is none. Never from the body.
+  // `host` is your own user object, handed to your resolvers and never sent anywhere.
   resolveContext: async (request) => {
     const auth = await authenticateRequest(request); // your existing auth
     return auth.ok
       ? {
           tenantId: auth.actor.tenantExternalId,
           actor: { id: auth.actor.userId, roles: [auth.actor.role] },
+          host: auth.actor,
         }
       : null;
   },
+  // Your app's public origin, exactly as the browser sends `Origin`.
+  slotRoute: { allowedOrigins: [process.env.APP_ORIGIN!] },
   permissions: { 'jobs.read': { description: 'Read a job of the current organization.' } },
+});
+
+// Write a shape once: the TypeScript type is inferred from the schema (or use Zod 4).
+const JobRef = jsonSchema({
+  type: 'object',
+  required: ['jobId'],
+  additionalProperties: false,
+  properties: { jobId: { type: 'string', maxLength: 128 } },
 });
 
 adaptive.resource('jobs.get', {
   version: '1.0.0',
   description: 'One job the signed-in user can see.',
-  input: jsonSchema<{ jobId: string }>({
-    type: 'object',
-    required: ['jobId'],
-    additionalProperties: false,
-    properties: { jobId: { type: 'string', maxLength: 128 } },
-  }),
-  output: JobViewSchema, // JSON Schema 2020-12 or Zod 4
+  input: JobRef,
+  output: JobViewSchema,
   permissions: ['jobs.read'],
-  // Must return exactly `true`. Use your own access rule; `context` is what resolveContext returned.
-  authorize: async ({ context, input }) => (await readJob(context, input.jobId)) !== null,
-  resolve: async ({ context, input }) => toJobView(await readJob(context, input.jobId)),
+  // Your own access rule with your own user object. Exactly `true` or `authorized(value)`
+  // allows; `authorized(job)` hands the job to `resolve`, so it is read once.
+  authorize: async ({ host, input }) => {
+    const job = await getJobForActor(host, input.jobId);
+    return job === null ? false : authorized(job);
+  },
+  resolve: ({ authorized: job }) => toJobView(job),
 });
 
 export const beforeComplete = adaptive.hook('job.beforeComplete', {
   version: '1.0.0',
   description: 'Runs inside completeJob, with the job row locked.',
-  input: CompletionSnapshotSchema, // business data only; the actor travels in the context
+  // A protocol schema as it is: the SDK bundles its `$ref`s into the contract.
+  input: protocolSchema('job.beforeComplete@1.0.0.input'),
   mode: 'guard',
   failurePolicy: 'deny',
   deadlineMs: 100,
+  // Your API's codes on the errors `assertAllowed` throws (not part of the contract).
+  errorCodes: { denied: 'completion_blocked', unavailable: 'completion_unavailable' },
 });
 
 adaptive.slot('job.details.sidebar', {
   version: '1.0.0',
   description: 'Sidebar of the job page. The context is a hint; the job is re-resolved.',
-  context: JobRefSchema,
+  context: JobRef,
   permissions: ['jobs.read'],
+  resources: ['jobs.get'], // host-side allowlist
 });
 ```
 
-Things the reference integration learned (details in the report):
-
-- Schemas must be self-contained: only local `#…` `$ref`s. A schema shared through the protocol
-  (`protocol/schemas/reference/…`) has to be inlined first (`src/server/adaptive/protocol-schema.ts`).
-- Resolvers get `{ tenantId, actor: { id, roles }, context }`. To apply your own rules you need
-  your own user object back: the reference app keeps a `WeakMap` from the context object
-  `resolveContext` returned to its `Actor`.
-- Export the contract for the runtime and commit it:
-  `const { digest } = await adaptive.writeContract('adaptive/contracts/app.contract.json')`
-  (the reference app's `mise run refapp:contract`; `refapp:contract-check` fails on drift).
-- Warm the HTTP client up once per process (`await adaptive.runtimeHealth()`, e.g. in Next.js's
-  `instrumentation.ts`): Node's first `fetch` alone can take longer than the 100 ms hook budget,
-  and the first guarded call would then fail closed.
+Export the contract for the runtime and commit it:
+`const { digest } = await adaptive.writeContract('adaptive/contracts/app.contract.json')` (the
+reference app's `mise run refapp:contract`; `refapp:contract-check` fails on drift).
 
 ## 3. Guard the authoritative operation
 
@@ -114,19 +124,28 @@ return db.transaction(async (tx) => {
   const job = await loadAndLockJob(tx, actor.tenantId, jobId); // SELECT … FOR UPDATE
   assertCanComplete(actor, job); // your rules run first; a guard can only add a denial
   const evidence = await readJobEvidence(tx, job); // host records, read under the lock
-  const decision = await beforeComplete.evaluate(
+  await beforeComplete.assertAllowed(
     { job: toCompletionJob(job), evidence: toSnapshot(evidence) },
     { context: trustedContextFor(actor) }, // same shape resolveContext returns
   );
-  if (decision.outcome === 'denied') throw new CompletionBlockedError(job.id, decision.reasons);
-  if (!decision.allowed) throw new CompletionUnavailableError(job.id, decision.unavailable.kind);
   return markComplete(tx, job, actor);
 });
 ```
 
-(`beforeComplete.assertAllowed(...)` throws `GuardDeniedError` / `GuardUnavailableError` instead.)
-Map the two errors in every entry point. The reference app uses 422 with `reasons` for a denial
-(409 already meant "already completed") and 503 when no decision exists.
+`assertAllowed` throws `GuardDeniedError` (`status` 422) or `GuardUnavailableError` (503), both
+`GuardBlockedError` with `code`, `detail`, `blockReasons` and `traceId`. Each entry point maps
+them in a line or two:
+
+```ts
+// REST handler
+if (error instanceof GuardBlockedError) return error.toResponse(); // RFC 9457 problem+json
+// server action
+if (error instanceof GuardDeniedError)
+  return { error: 'Not yet.', reasons: error.blockReasons.map((r) => r.message) };
+// CLI
+if (error instanceof GuardBlockedError)
+  console.log(`${jobId}\tfailed\t${error.code}\t${error.detail}`);
+```
 
 | Situation                                               | `evaluate` returns                               |
 | ------------------------------------------------------- | ------------------------------------------------ |
@@ -140,6 +159,16 @@ Map the two errors in every entry point. The reference app uses 422 with `reason
 While the runtime is unreachable, every tenant's guarded operation fails closed, including
 tenants without features: the app can't know they have none.
 
+**Testing.** `@adaptive/server/testing` starts a fake runtime that checks signatures and MACs
+its answers like the real one; pick each decision per call and read the envelopes it received:
+
+```ts
+import { decisions, startFakeRuntime } from '@adaptive/server/testing';
+const runtime = await startFakeRuntime(); // set ADAPTIVE_RUNTIME_URL/_KEY_ID/_SECRET from runtime.config
+runtime.decide = () => decisions.denied('3 verified photos required');
+expect(runtime.calls[0]?.input).toEqual(expectedSnapshot);
+```
+
 ## 4. Render a slot
 
 Mount the SDK's same-origin route:
@@ -152,32 +181,26 @@ export async function POST(request: Request): Promise<Response> {
 }
 ```
 
-Create the browser client once, in a client module, and render the slot where it belongs:
+Render the slot where it belongs, straight from a server component:
 
 ```tsx
-'use client';
-import { AdaptiveProvider, createBrowserClient, FeatureSlot } from '@adaptive/react';
+// app/jobs/[id]/page.tsx
+import { AdaptiveSlot } from '@adaptive/react';
 
-const adaptiveClient = createBrowserClient(); // POST /api/adaptive/slots, session cookie
+import { hostComponents } from '../../../src/ui/adaptive-components.tsx'; // a 'use client' module
 
-export function JobSidebarSlot({ jobId }: { jobId: string }) {
-  return (
-    <AdaptiveProvider client={adaptiveClient} components={hostComponents}>
-      <FeatureSlot name="job.details.sidebar" context={{ jobId }} />
-    </AdaptiveProvider>
-  );
-}
+<AdaptiveSlot name="job.details.sidebar" context={{ jobId: job.id }} components={hostComponents} />;
 ```
 
-In Next.js App Router this has to be a client component of your own: a server component can't
-pass the client object to `AdaptiveProvider`. `hostComponents` maps `Stack`, `Text`, `Badge`,
-`Alert` and `KeyValue` to your design system. With no feature installed the slot renders nothing;
-an invalid panel shows a fallback with a diagnostic id and the page keeps working.
+`hostComponents` maps `Stack`, `Text`, `Badge`, `Alert`, `KeyValue` and the per-panel `Panel`
+wrapper to your design system; it must come from a `'use client'` module. With no feature
+installed the slot renders nothing; an invalid panel shows a fallback with a diagnostic id and the
+page keeps working.
 
-The route checks the `x-adaptive-request: 1` header, `Sec-Fetch-Site` and that `Origin` equals the
-route's own origin (`request.url`). Behind a proxy, or when your framework's `request.url` differs
-from what the browser uses (Next.js dev: `localhost`), set `slotRoute.allowedOrigins`, or the route
-answers 403 and slots silently stay empty.
+The route checks the `x-adaptive-request: 1` header, `Sec-Fetch-Site` and that `Origin` is one of
+`slotRoute.allowedOrigins`. Open the app at exactly that origin (`localhost` and `127.0.0.1` are
+different origins); otherwise the route answers 403, the slot stays empty, and the server logs
+`adaptive.slot.origin_rejected` with the received and expected origin.
 
 ## 5. Contracts in CI (planned)
 
