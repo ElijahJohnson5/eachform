@@ -18,8 +18,10 @@ export default defineConfig({
             'packages/*/src/**/*.test.{ts,tsx}',
             'examples/features/*/hooks/**/*.test.ts',
             'tests/*/src/**/*.test.ts',
+            'apps/reference-field-service/src/**/*.test.ts',
           ],
-          exclude: [...configDefaults.exclude, 'packages/react-sdk/**'],
+          // Reference-app database tests need Postgres; they run in `mise run refapp:test`.
+          exclude: [...configDefaults.exclude, 'packages/react-sdk/**', '**/*.db.test.ts'],
         },
       },
       {
