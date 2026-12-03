@@ -1,0 +1,212 @@
+{
+  "protocol": 1,
+  "data": {
+    "job": {
+      "resource": "jobs.get",
+      "input": {
+        "jobId": {
+          "bind": "slot.jobId"
+        },
+        "includeHistory": false
+      }
+    },
+    "supervisors": {
+      "resource": "users.listSupervisors",
+      "input": {
+        "limit": 5,
+        "region": "north",
+        "team": null,
+        "site": {
+          "bind": "slot.site.id"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "gap": "md",
+    "children": [
+      {
+        "type": "text",
+        "value": "Plain",
+        "tone": "default"
+      },
+      {
+        "type": "text",
+        "value": "Muted",
+        "tone": "muted"
+      },
+      {
+        "type": "text",
+        "value": 42.5
+      },
+      {
+        "type": "text",
+        "value": true
+      },
+      {
+        "type": "text",
+        "value": null
+      },
+      {
+        "type": "text",
+        "value": "",
+        "tone": "strong"
+      },
+      {
+        "type": "badge",
+        "value": {
+          "bind": "data.job.status"
+        }
+      },
+      {
+        "type": "badge",
+        "value": "OK",
+        "tone": "success"
+      },
+      {
+        "type": "badge",
+        "value": "Check",
+        "tone": "warning"
+      },
+      {
+        "type": "badge",
+        "value": "Blocked",
+        "tone": "danger"
+      },
+      {
+        "type": "badge",
+        "value": "n/a",
+        "tone": "neutral"
+      },
+      {
+        "type": "alert",
+        "tone": "info",
+        "body": "Info <b>not markup</b> & text",
+        "title": "Note"
+      },
+      {
+        "type": "alert",
+        "tone": "success",
+        "body": "Done"
+      },
+      {
+        "type": "alert",
+        "tone": "danger",
+        "body": "Stop"
+      },
+      {
+        "type": "keyValue",
+        "items": [
+          {
+            "label": "Job",
+            "value": {
+              "bind": "slot.jobId"
+            }
+          },
+          {
+            "label": "Value",
+            "value": {
+              "bind": "data.job.valueCents"
+            }
+          },
+          {
+            "label": "Deep",
+            "value": {
+              "bind": "data.job.a.b.c.d.e"
+            }
+          },
+          {
+            "label": "Unicode é中😀",
+            "value": "café"
+          }
+        ]
+      },
+      {
+        "type": "keyValue",
+        "items": []
+      },
+      {
+        "type": "stack",
+        "gap": "sm",
+        "children": []
+      },
+      {
+        "type": "stack",
+        "gap": "lg",
+        "children": [
+          {
+            "type": "text",
+            "value": "Nested"
+          }
+        ]
+      },
+      {
+        "type": "when",
+        "test": {
+          "all": [
+            {
+              "eq": [
+                {
+                  "bind": "data.job.kind"
+                },
+                "commercial"
+              ]
+            },
+            {
+              "ne": [
+                {
+                  "bind": "data.job.status"
+                },
+                null
+              ]
+            },
+            {
+              "lt": [
+                {
+                  "bind": "data.job.photoCount"
+                },
+                3
+              ]
+            },
+            {
+              "truthy": {
+                "bind": "data.supervisors.first"
+              }
+            },
+            {
+              "not": {
+                "truthy": {
+                  "bind": "data.job.checklistComplete"
+                }
+              }
+            },
+            {
+              "any": [
+                {
+                  "eq": [1, 1.0]
+                },
+                {
+                  "gt": [
+                    {
+                      "bind": "slot.jobId"
+                    },
+                    -1500.0
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "then": {
+          "type": "text",
+          "value": "Then branch"
+        },
+        "else": {
+          "type": "badge",
+          "value": "Else branch"
+        }
+      }
+    ]
+  }
+}

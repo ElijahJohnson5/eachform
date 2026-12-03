@@ -20,17 +20,20 @@ pub enum Document {
     EvaluationOutcome,
     /// Reference app hook input `job.beforeComplete@1.0.0.input`.
     JobBeforeCompleteInputV1,
+    /// Declarative UI tree for one feature panel (`ui-tree`).
+    UiTree,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
         Self::GuardResult,
         Self::EvaluationOutcome,
         Self::JobBeforeCompleteInputV1,
+        Self::UiTree,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -43,6 +46,7 @@ impl Document {
             Self::GuardResult => "guard-result",
             Self::EvaluationOutcome => "evaluation-outcome",
             Self::JobBeforeCompleteInputV1 => "job.beforeComplete@1.0.0.input",
+            Self::UiTree => "ui-tree",
         }
     }
 
@@ -64,6 +68,7 @@ impl Document {
             Self::JobBeforeCompleteInputV1 => {
                 "reference/job.beforeComplete@1.0.0.input.schema.json"
             }
+            Self::UiTree => "ui-tree.schema.json",
         }
     }
 
@@ -84,6 +89,7 @@ impl Document {
             Self::GuardResult => (16 * KIB, 4),
             Self::EvaluationOutcome => (64 * KIB, 8),
             Self::JobBeforeCompleteInputV1 => (64 * KIB, 31),
+            Self::UiTree => (16 * KIB, 32),
         };
         Limits {
             max_bytes,
@@ -96,7 +102,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 7] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 8] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -126,6 +132,10 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 7] = [
         include_str!(
             "../../../protocol/schemas/reference/job.beforeComplete@1.0.0.input.schema.json"
         ),
+    ),
+    (
+        "ui-tree.schema.json",
+        include_str!("../../../protocol/schemas/ui-tree.schema.json"),
     ),
 ];
 

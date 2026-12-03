@@ -1,0 +1,9 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "text",
+    "value": "x",
+    "tone": "loud"
+  }
+}

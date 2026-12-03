@@ -1,0 +1,66 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "when",
+    "test": {
+      "any": [
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        },
+        {
+          "truthy": true
+        }
+      ]
+    },
+    "then": {
+      "type": "text",
+      "value": "x"
+    }
+  }
+}

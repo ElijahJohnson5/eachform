@@ -30,6 +30,11 @@
       "schema": "reference/job.beforeComplete@1.0.0.input.schema.json",
       "maxBytes": 65536,
       "maxDepth": 31
+    },
+    "ui-tree": {
+      "schema": "ui-tree.schema.json",
+      "maxBytes": 16384,
+      "maxDepth": 32
     }
   }
 }

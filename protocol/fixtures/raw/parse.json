@@ -52,7 +52,7 @@
       "document": "guard-result",
       "hex": "7b22616c6c6f776564223a66616c73652c226d657373616765223a225c75643833645c7564653030227d",
       "stage": null,
-      "canonical": "{\"allowed\":false,\"message\":\"\ud83d\ude00\"}"
+      "canonical": "{\"allowed\":false,\"message\":\"😀\"}"
     },
     {
       "name": "number-overflow",
@@ -217,7 +217,7 @@
       "document": "guard-envelope",
       "hex": "7b2270726f746f636f6c223a312c22686f6f6b223a2271756f74652e6265666f7265417070726f7665222c22686f6f6b56657273696f6e223a22312e302e30222c22636f6e74657874223a7b226170704964223a226170705f31222c22656e7669726f6e6d656e74223a22646576656c6f706d656e74222c2274656e616e744964223a2274656e616e742d61222c226163746f72223a7b226964223a22757365725f31222c22726f6c6573223a5b22746563686e696369616e225d7d2c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336227d2c22696e707574223a7b2261223a7b2261223a317d2c2241223a5b7b2261223a317d2c7b2261223a327d5d2c22c3a9223a312c2265cc81223a327d7d",
       "stage": null,
-      "canonical": "{\"context\":{\"actor\":{\"id\":\"user_1\",\"roles\":[\"technician\"]},\"appId\":\"app_1\",\"environment\":\"development\",\"tenantId\":\"tenant-a\",\"traceId\":\"4bf92f3577b34da6a3ce929d0e0e4736\"},\"hook\":\"quote.beforeApprove\",\"hookVersion\":\"1.0.0\",\"input\":{\"A\":[{\"a\":1},{\"a\":2}],\"a\":{\"a\":1},\"e\u0301\":2,\"\u00e9\":1},\"protocol\":1}",
+      "canonical": "{\"context\":{\"actor\":{\"id\":\"user_1\",\"roles\":[\"technician\"]},\"appId\":\"app_1\",\"environment\":\"development\",\"tenantId\":\"tenant-a\",\"traceId\":\"4bf92f3577b34da6a3ce929d0e0e4736\"},\"hook\":\"quote.beforeApprove\",\"hookVersion\":\"1.0.0\",\"input\":{\"A\":[{\"a\":1},{\"a\":2}],\"a\":{\"a\":1},\"é\":2,\"é\":1},\"protocol\":1}",
       "note": "exact comparison: case variants, NFC/NFD variants and names in sibling objects are distinct"
     },
     {
@@ -287,6 +287,13 @@
       "hex": "7b22616c6c6f776564223a747275652c226d657373616765223a225c225b5b5b5b5b5b5b5b227d",
       "stage": null,
       "canonical": "{\"allowed\":true,\"message\":\"\\\"[[[[[[[[\"}"
+    },
+    {
+      "name": "ui-tree-duplicate-node-type",
+      "document": "ui-tree",
+      "hex": "7b2270726f746f636f6c223a312c2264617461223a7b7d2c22726f6f74223a7b2274797065223a2274657874222c2274797065223a226261646765222c2276616c7565223a2278227d7d",
+      "stage": "parse",
+      "note": "a node with two `type` members could render differently per parser"
     }
   ]
 }

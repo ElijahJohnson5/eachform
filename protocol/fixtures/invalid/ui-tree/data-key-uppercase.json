@@ -1,0 +1,13 @@
+{
+  "protocol": 1,
+  "data": {
+    "Job": {
+      "resource": "jobs.get",
+      "input": {}
+    }
+  },
+  "root": {
+    "type": "text",
+    "value": "x"
+  }
+}

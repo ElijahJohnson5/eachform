@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Number, Value};
 
 use crate::documents::Document;
 
@@ -430,4 +430,210 @@ pub struct FileRef {
     pub path: String,
     /// `sha256:` digest of the file.
     pub digest: String,
+}
+
+// ---------------------------------------------------------------------------
+// UI tree
+// ---------------------------------------------------------------------------
+
+/// Declarative UI tree for one feature panel (Phase 1 minimal subset).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UiTree {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Resource calls by data key.
+    pub data: BTreeMap<String, DataRequestTemplate>,
+    /// Root node.
+    pub root: UiNode,
+}
+
+impl WireDocument for UiTree {
+    const DOCUMENT: Document = Document::UiTree;
+}
+
+/// One resource call declared by a UI tree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DataRequestTemplate {
+    /// Resource name, e.g. `jobs.get`.
+    pub resource: String,
+    /// Input fields: literals or `slot.*` bindings (the schema allows nothing else here).
+    pub input: BTreeMap<String, Expression>,
+}
+
+/// A literal or a binding.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Expression {
+    /// `{"bind": "data.job.status"}`.
+    Bind(Binding),
+    /// String, number, boolean or null.
+    Literal(Literal),
+}
+
+/// Lookup of a `data.*` or `slot.*` path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Binding {
+    /// Dot-separated path.
+    pub bind: String,
+}
+
+/// Literal value in a UI tree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Literal {
+    /// `null`.
+    Null,
+    /// `true` or `false`.
+    Bool(bool),
+    /// Any finite number.
+    Number(Number),
+    /// Text under the `message` character rules.
+    String(String),
+}
+
+/// Boolean test in a `when` node.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Condition {
+    /// Strict JSON equality.
+    Eq([Expression; 2]),
+    /// Strict JSON inequality.
+    Ne([Expression; 2]),
+    /// Left is a number greater than the bound.
+    Gt(Expression, Number),
+    /// Left is a number less than the bound.
+    Lt(Expression, Number),
+    /// Not null, false, 0 or the empty string.
+    Truthy(Expression),
+    /// Negation.
+    Not(Box<Condition>),
+    /// Every condition holds.
+    All(Vec<Condition>),
+    /// At least one condition holds.
+    Any(Vec<Condition>),
+}
+
+/// One UI node.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum UiNode {
+    /// Vertical stack.
+    Stack {
+        /// Child nodes.
+        children: Vec<UiNode>,
+        /// Spacing between children.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gap: Option<StackGap>,
+    },
+    /// Plain text.
+    Text {
+        /// Text value.
+        value: Expression,
+        /// Emphasis.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tone: Option<TextTone>,
+    },
+    /// Short status label.
+    Badge {
+        /// Label value.
+        value: Expression,
+        /// Colour role.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tone: Option<BadgeTone>,
+    },
+    /// Callout.
+    Alert {
+        /// Colour role.
+        tone: AlertTone,
+        /// Body text.
+        body: String,
+        /// Title text.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+    },
+    /// Labelled values.
+    KeyValue {
+        /// Rows.
+        items: Vec<KeyValueItem>,
+    },
+    /// Conditional.
+    When {
+        /// Test.
+        test: Condition,
+        /// Rendered when the test holds.
+        then: Box<UiNode>,
+        /// Rendered otherwise.
+        #[serde(default, rename = "else", skip_serializing_if = "Option::is_none")]
+        otherwise: Option<Box<UiNode>>,
+    },
+}
+
+/// One row of a `keyValue` node.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeyValueItem {
+    /// Row label.
+    pub label: String,
+    /// Row value.
+    pub value: Expression,
+}
+
+/// Spacing of a stack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StackGap {
+    /// Small.
+    Sm,
+    /// Medium.
+    Md,
+    /// Large.
+    Lg,
+}
+
+/// Emphasis of a text node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextTone {
+    /// Normal text.
+    Default,
+    /// De-emphasized.
+    Muted,
+    /// Emphasized.
+    Strong,
+}
+
+/// Colour role of a badge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BadgeTone {
+    /// Neutral.
+    Neutral,
+    /// Success.
+    Success,
+    /// Warning.
+    Warning,
+    /// Danger.
+    Danger,
+}
+
+/// Colour role of an alert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AlertTone {
+    /// Information.
+    Info,
+    /// Success.
+    Success,
+    /// Warning.
+    Warning,
+    /// Danger.
+    Danger,
 }

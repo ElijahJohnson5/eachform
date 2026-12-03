@@ -141,6 +141,24 @@
     },
     "valid/job.beforeComplete@1.0.0.input/value-max-safe-integer.json": {
       "digest": "sha256:891e28f73afa23a1bc8825620c49a9b0dfe228d79083c915fef999723cc08920"
+    },
+    "valid/ui-tree/all-node-types.json": {
+      "digest": "sha256:5a5a6fb4e6ad8c7945359b614586022fd3cc6184d5ca51393581f1e32339dd73"
+    },
+    "valid/ui-tree/depth-12-condition-depth-4.json": {
+      "digest": "sha256:698c05133c1564306db38272f5c9e6f125f41bda6c71ee4bfd1967e098ba90e5"
+    },
+    "valid/ui-tree/installation-compliance.json": {
+      "digest": "sha256:d6879e89403252715a1b5ce9d8dfa1b13f5a76cb82f862c5dcadfb5c34d8dc65"
+    },
+    "valid/ui-tree/json-depth-31.json": {
+      "digest": "sha256:f2fc28222fb47ce6eab0e1a5ecc2d05ca65425ba1dc02282ebc7d35a54c8e107"
+    },
+    "valid/ui-tree/minimal-text.json": {
+      "digest": "sha256:dfde8c4dfedf0d8381fd3f82aee1dde30e332b1bb5ec55bc32354dba31087452"
+    },
+    "valid/ui-tree/nodes-200.json": {
+      "digest": "sha256:62ddf50af41bfa083b494f11b9df69d4caec1e6cb4bfc9b7bb60019be4857037"
     }
   },
   "invalid": {
@@ -711,6 +729,206 @@
     "invalid/guard-result/message-variation-selector-256.json": {
       "stage": "schema",
       "reason": "last restricted plane-14 code point (U+E01EF) is forbidden"
+    },
+    "invalid/ui-tree/nodes-201.json": {
+      "stage": "semantic",
+      "reason": "more than 200 nodes"
+    },
+    "invalid/ui-tree/node-depth-13.json": {
+      "stage": "semantic",
+      "reason": "node depth 13 > 12"
+    },
+    "invalid/ui-tree/node-depth-13-via-when.json": {
+      "stage": "semantic",
+      "reason": "then/else of a when at depth 12 are depth 13"
+    },
+    "invalid/ui-tree/condition-depth-5.json": {
+      "stage": "semantic",
+      "reason": "condition nesting 5 > 4"
+    },
+    "invalid/ui-tree/binding-undeclared-data-key.json": {
+      "stage": "semantic",
+      "reason": "data.invoice is not declared in data"
+    },
+    "invalid/ui-tree/binding-undeclared-data-key-in-condition.json": {
+      "stage": "semantic",
+      "reason": "data.job is not declared (data is empty)"
+    },
+    "invalid/ui-tree/too-deep.json": {
+      "stage": "limits",
+      "reason": "JSON depth 34 > 32"
+    },
+    "invalid/ui-tree/too-large.json": {
+      "stage": "limits",
+      "reason": "over 16 KiB"
+    },
+    "invalid/ui-tree/node-unknown-type.json": {
+      "stage": "schema",
+      "reason": "no html node"
+    },
+    "invalid/ui-tree/node-event-handler.json": {
+      "stage": "schema",
+      "reason": "extra field on a node"
+    },
+    "invalid/ui-tree/node-missing-type.json": {
+      "stage": "schema",
+      "reason": "type is required"
+    },
+    "invalid/ui-tree/text-missing-value.json": {
+      "stage": "schema",
+      "reason": "text needs value"
+    },
+    "invalid/ui-tree/text-tone-unknown.json": {
+      "stage": "schema",
+      "reason": "text tone enum"
+    },
+    "invalid/ui-tree/badge-tone-info.json": {
+      "stage": "schema",
+      "reason": "badge tone enum has no info"
+    },
+    "invalid/ui-tree/alert-missing-tone.json": {
+      "stage": "schema",
+      "reason": "alert tone is required"
+    },
+    "invalid/ui-tree/alert-body-binding.json": {
+      "stage": "schema",
+      "reason": "alert body is a string, not an expression"
+    },
+    "invalid/ui-tree/stack-gap-xl.json": {
+      "stage": "schema",
+      "reason": "gap enum"
+    },
+    "invalid/ui-tree/stack-51-children.json": {
+      "stage": "schema",
+      "reason": "children max 50"
+    },
+    "invalid/ui-tree/key-value-item-extra-field.json": {
+      "stage": "schema",
+      "reason": "no URLs or extra fields"
+    },
+    "invalid/ui-tree/when-missing-then.json": {
+      "stage": "schema",
+      "reason": "then is required"
+    },
+    "invalid/ui-tree/text-value-object-literal.json": {
+      "stage": "schema",
+      "reason": "object literal is not an expression"
+    },
+    "invalid/ui-tree/text-value-array-literal.json": {
+      "stage": "schema",
+      "reason": "array literal is not an expression"
+    },
+    "invalid/ui-tree/bind-extra-field.json": {
+      "stage": "schema",
+      "reason": "binding has only bind"
+    },
+    "invalid/ui-tree/bind-unknown-root.json": {
+      "stage": "schema",
+      "reason": "binding root is data or slot"
+    },
+    "invalid/ui-tree/bind-root-only.json": {
+      "stage": "schema",
+      "reason": "binding needs at least one segment"
+    },
+    "invalid/ui-tree/bind-array-index.json": {
+      "stage": "schema",
+      "reason": "no array indices"
+    },
+    "invalid/ui-tree/bind-seven-segments.json": {
+      "stage": "schema",
+      "reason": "at most 6 segments after the root"
+    },
+    "invalid/ui-tree/bind-proto-segment.json": {
+      "stage": "schema",
+      "reason": "segments start with a letter"
+    },
+    "invalid/ui-tree/bind-trailing-dot.json": {
+      "stage": "schema",
+      "reason": "empty segment"
+    },
+    "invalid/ui-tree/string-literal-501-code-points.json": {
+      "stage": "schema",
+      "reason": "message max 500 code points"
+    },
+    "invalid/ui-tree/string-literal-bidi-override.json": {
+      "stage": "schema",
+      "reason": "message character rules"
+    },
+    "invalid/ui-tree/string-literal-line-feed.json": {
+      "stage": "schema",
+      "reason": "message character rules"
+    },
+    "invalid/ui-tree/label-zero-width-space.json": {
+      "stage": "schema",
+      "reason": "message character rules"
+    },
+    "invalid/ui-tree/eq-three-operands.json": {
+      "stage": "schema",
+      "reason": "eq takes two operands"
+    },
+    "invalid/ui-tree/eq-one-operand.json": {
+      "stage": "schema",
+      "reason": "eq takes two operands"
+    },
+    "invalid/ui-tree/gt-string-bound.json": {
+      "stage": "schema",
+      "reason": "gt bound is a number"
+    },
+    "invalid/ui-tree/lt-binding-bound.json": {
+      "stage": "schema",
+      "reason": "lt bound is a number literal"
+    },
+    "invalid/ui-tree/all-empty.json": {
+      "stage": "schema",
+      "reason": "all needs at least one condition"
+    },
+    "invalid/ui-tree/any-17-conditions.json": {
+      "stage": "schema",
+      "reason": "any max 16"
+    },
+    "invalid/ui-tree/condition-two-operators.json": {
+      "stage": "schema",
+      "reason": "one operator per condition"
+    },
+    "invalid/ui-tree/condition-unknown-operator.json": {
+      "stage": "schema",
+      "reason": "no regex operator"
+    },
+    "invalid/ui-tree/condition-bare-expression.json": {
+      "stage": "schema",
+      "reason": "a test is a condition object"
+    },
+    "invalid/ui-tree/data-input-binds-data.json": {
+      "stage": "schema",
+      "reason": "data input templates bind slot.* only"
+    },
+    "invalid/ui-tree/data-key-uppercase.json": {
+      "stage": "schema",
+      "reason": "data key is lowerCamelCase"
+    },
+    "invalid/ui-tree/data-resource-single-segment.json": {
+      "stage": "schema",
+      "reason": "resource is a primitive name"
+    },
+    "invalid/ui-tree/data-input-nested-object.json": {
+      "stage": "schema",
+      "reason": "input values are literals or slot bindings"
+    },
+    "invalid/ui-tree/data-nine-keys.json": {
+      "stage": "schema",
+      "reason": "data max 8 keys"
+    },
+    "invalid/ui-tree/missing-data.json": {
+      "stage": "schema",
+      "reason": "data is required"
+    },
+    "invalid/ui-tree/protocol-2.json": {
+      "stage": "schema",
+      "reason": "protocol major 1 only"
+    },
+    "invalid/ui-tree/extra-top-level-field.json": {
+      "stage": "schema",
+      "reason": "no extra top-level fields"
     }
   }
 }

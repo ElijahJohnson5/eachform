@@ -100,6 +100,34 @@ export type UnavailableKind =
   | 'not_verified'
   | 'invalid_input'
   | 'cancelled';
+/**
+ * A literal or a slot-context binding.
+ */
+export type InputValue = Literal | SlotBinding;
+/**
+ * String (under the `message` character rules), number, boolean or null.
+ */
+export type Literal = Message | number | boolean | null;
+/**
+ * One UI node, discriminated by `type`. At most 200 per tree and 12 deep (stage `semantic`).
+ */
+export type UiNode = StackNode | TextNode | BadgeNode | AlertNode | KeyValueNode | WhenNode;
+/**
+ * A literal or a binding. Nothing is evaluated as code.
+ */
+export type Expression = Literal | Binding;
+/**
+ * Boolean test. eq/ne compare JSON values strictly (same type and value, no coercion); gt/lt are false unless the left value is a number; truthy is false for null, false, 0 and the empty string and true otherwise. Nested at most 4 deep (stage `semantic`).
+ */
+export type Condition =
+  | EqCondition
+  | NeCondition
+  | GtCondition
+  | LtCondition
+  | TruthyCondition
+  | NotCondition
+  | AllCondition
+  | AnyCondition;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -111,6 +139,7 @@ export interface DocumentTypes {
   'guard-result': GuardResult;
   'evaluation-outcome': EvaluationOutcome;
   'job.beforeComplete@1.0.0.input': JobBeforeCompleteInput;
+  'ui-tree': UiTree;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -363,4 +392,145 @@ export interface PhotoRef {
 export interface SupervisorApproval {
   approved: boolean;
   approverId: OpaqueId;
+}
+/**
+ * Declarative UI tree for one feature panel (spec 5.5, Phase 1 minimal subset). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls the panel needs; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output) and `slot.*` (slot context); a missing value is null. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), and every `data.<key>` binding names a key declared in `data`. Pre-parse limits: 16 KiB, depth 32.
+ */
+export interface UiTree {
+  protocol: ProtocolMajor;
+  /**
+   * Resource calls by data key, possibly empty. A key is the first path segment after `data.` in bindings.
+   */
+  data: {
+    [k: string]: DataRequestTemplate | undefined;
+  };
+  root: UiNode;
+}
+/**
+ * One resource call. `input` maps input fields to literals or `{bind: "slot.*"}`; the runtime substitutes the bindings from the slot context (a missing value becomes null) and the host SDK validates the result against the resource's input schema.
+ */
+export interface DataRequestTemplate {
+  resource: PrimitiveName;
+  input: {
+    [k: string]: InputValue | undefined;
+  };
+}
+/**
+ * Lookup of a slot-context field.
+ */
+export interface SlotBinding {
+  bind: string;
+}
+/**
+ * Vertical stack of child nodes.
+ */
+export interface StackNode {
+  type: 'stack';
+  /**
+   * @maxItems 50
+   */
+  children: UiNode[];
+  gap?: 'sm' | 'md' | 'lg';
+}
+/**
+ * Plain text. Strings render as-is, numbers and booleans in their RFC 8785 text form; null, objects and arrays render nothing.
+ */
+export interface TextNode {
+  type: 'text';
+  value: Expression;
+  tone?: 'default' | 'muted' | 'strong';
+}
+/**
+ * Lookup of a resolved resource value (`data.<key>...`) or a slot-context field (`slot...`). Segments are object member names (no array indices); renderers look up own members only. A missing value is null.
+ */
+export interface Binding {
+  bind: string;
+}
+/**
+ * Short status label.
+ */
+export interface BadgeNode {
+  type: 'badge';
+  value: Expression;
+  tone?: 'neutral' | 'success' | 'warning' | 'danger';
+}
+/**
+ * Callout with a fixed body and optional title.
+ */
+export interface AlertNode {
+  type: 'alert';
+  tone: 'info' | 'success' | 'warning' | 'danger';
+  body: Message;
+  title?: Message;
+}
+/**
+ * List of labelled values.
+ */
+export interface KeyValueNode {
+  type: 'keyValue';
+  /**
+   * @maxItems 50
+   */
+  items: KeyValueItem[];
+}
+export interface KeyValueItem {
+  label: Message;
+  value: Expression;
+}
+/**
+ * Renders `then` if `test` holds, otherwise `else` (or nothing).
+ */
+export interface WhenNode {
+  type: 'when';
+  test: Condition;
+  then: UiNode;
+  else?: UiNode;
+}
+export interface EqCondition {
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  eq: [Expression, Expression];
+}
+export interface NeCondition {
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  ne: [Expression, Expression];
+}
+export interface GtCondition {
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  gt: [Expression, number];
+}
+export interface LtCondition {
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  lt: [Expression, number];
+}
+export interface TruthyCondition {
+  truthy: Expression;
+}
+export interface NotCondition {
+  not: Condition;
+}
+export interface AllCondition {
+  /**
+   * @minItems 1
+   * @maxItems 16
+   */
+  all: [Condition, ...Condition[]];
+}
+export interface AnyCondition {
+  /**
+   * @minItems 1
+   * @maxItems 16
+   */
+  any: [Condition, ...Condition[]];
 }

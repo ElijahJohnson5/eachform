@@ -1,0 +1,22 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "when",
+    "test": {
+      "not": {
+        "not": {
+          "not": {
+            "not": {
+              "truthy": true
+            }
+          }
+        }
+      }
+    },
+    "then": {
+      "type": "text",
+      "value": "x"
+    }
+  }
+}

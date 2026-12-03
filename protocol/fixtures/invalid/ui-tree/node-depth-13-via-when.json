@@ -1,0 +1,73 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "stack",
+                "children": [
+                  {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "stack",
+                        "children": [
+                          {
+                            "type": "stack",
+                            "children": [
+                              {
+                                "type": "stack",
+                                "children": [
+                                  {
+                                    "type": "stack",
+                                    "children": [
+                                      {
+                                        "type": "stack",
+                                        "children": [
+                                          {
+                                            "type": "stack",
+                                            "children": [
+                                              {
+                                                "type": "when",
+                                                "test": {
+                                                  "truthy": true
+                                                },
+                                                "then": {
+                                                  "type": "text",
+                                                  "value": "x"
+                                                },
+                                                "else": {
+                                                  "type": "text",
+                                                  "value": "y"
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

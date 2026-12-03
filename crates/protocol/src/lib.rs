@@ -28,7 +28,9 @@ pub use documents::{Document, SCHEMA_BASE_URI, embedded_schema_files};
 pub use error::{ProtocolError, Stage};
 pub use json::parse_strict;
 pub use limits::{Limits, check_limits};
-pub use semantic::check_semantics;
+pub use semantic::{
+    MAX_CONDITION_DEPTH, MAX_UI_TREE_BYTES, MAX_UI_TREE_DEPTH, MAX_UI_TREE_NODES, check_semantics,
+};
 pub use types::*;
 pub use validate::validate_schema;
 
@@ -120,6 +122,43 @@ mod tests {
         assert_eq!(stage(b"{\"allowed\":}"), Stage::Parse);
         assert_eq!(stage(br#"{"allowed":true,"allowed":true}"#), Stage::Parse);
         assert_eq!(stage(br#"{"allowed":true,"extra":1}"#), Stage::Schema);
+    }
+
+    #[test]
+    fn decodes_a_ui_tree() {
+        let tree: UiTree = decode(
+            br#"{"protocol":1,"data":{},"root":{"type":"when","test":{"gt":[{"bind":"slot.n"},5]},"then":{"type":"text","value":"big"}}}"#,
+        )
+        .unwrap();
+        let UiNode::When {
+            test,
+            then,
+            otherwise,
+        } = tree.root
+        else {
+            panic!("expected a when node");
+        };
+        assert!(matches!(test, Condition::Gt(Expression::Bind(_), _)));
+        assert!(matches!(
+            *then,
+            UiNode::Text {
+                value: Expression::Literal(Literal::String(_)),
+                tone: None
+            }
+        ));
+        assert!(otherwise.is_none());
+    }
+
+    #[test]
+    fn rejects_ui_trees_over_the_node_limits() {
+        // Twelve nested stacks put the text node at depth 13.
+        let stacks = r#"{"type":"stack","children":["#.repeat(12);
+        let closing = "]}".repeat(12);
+        let deep = format!(
+            r#"{{"protocol":1,"data":{{}},"root":{stacks}{{"type":"text","value":1}}{closing}}}"#
+        );
+        let err = decode::<UiTree>(deep.as_bytes()).unwrap_err();
+        assert_eq!(err.stage(), Stage::Semantic, "{err}");
     }
 
     #[test]

@@ -1,0 +1,14 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "keyValue",
+    "items": [
+      {
+        "label": "a",
+        "value": "b",
+        "href": "https://x.test"
+      }
+    ]
+  }
+}

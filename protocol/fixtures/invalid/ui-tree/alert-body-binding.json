@@ -1,0 +1,11 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "alert",
+    "tone": "info",
+    "body": {
+      "bind": "slot.x"
+    }
+  }
+}

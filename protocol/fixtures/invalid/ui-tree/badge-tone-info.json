@@ -1,0 +1,9 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "badge",
+    "value": "x",
+    "tone": "info"
+  }
+}

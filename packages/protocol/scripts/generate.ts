@@ -126,6 +126,29 @@ function schemasModule(documents: Record<string, DocumentEntry>, files: string[]
   ].join('\n');
 }
 
+/**
+ * Rewrites 2020-12 tuples (`prefixItems` + `items: false`) into the draft 2019-09 form
+ * (`items: [...]`) that json-schema-to-typescript understands, so `[e, number]` becomes a TS
+ * tuple instead of `never[]`. Only the type generator sees this; validators use the schema as is.
+ */
+function toGeneratorDialect(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(toGeneratorDialect);
+  if (typeof value !== 'object' || value === null) return value;
+  const entries = Object.entries(value).map(([key, member]) => [key, toGeneratorDialect(member)]);
+  const schema: Record<string, unknown> = Object.fromEntries(entries);
+  const prefixItems = schema['prefixItems'];
+  if (Array.isArray(prefixItems) && schema['items'] === false) {
+    delete schema['prefixItems'];
+    schema['items'] = prefixItems;
+    schema['maxItems'] = prefixItems.length;
+  }
+  return schema;
+}
+
+function readSchemaFile(path: string): string {
+  return JSON.stringify(toGeneratorDialect(readJson(path)));
+}
+
 /** Resolves a `$ref` target without touching the network. */
 function readLocalSchema(url: string): string {
   if (url.startsWith(META_SCHEMA_URI)) {
@@ -133,11 +156,11 @@ function readLocalSchema(url: string): string {
     return JSON.stringify({ tsType: 'JsonSchemaObject' });
   }
   if (url.startsWith(SCHEMA_BASE_URI)) {
-    return readFileSync(join(schemasDir, url.slice(SCHEMA_BASE_URI.length)), 'utf8');
+    return readSchemaFile(join(schemasDir, url.slice(SCHEMA_BASE_URI.length)));
   }
   const path = resolve(url);
   if (!relative(schemasDir, path).startsWith('..')) {
-    return readFileSync(path, 'utf8');
+    return readSchemaFile(path);
   }
   throw new Error(`refusing to resolve $ref outside protocol/schemas: ${url}`);
 }

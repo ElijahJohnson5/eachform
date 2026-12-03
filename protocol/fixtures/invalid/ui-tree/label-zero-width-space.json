@@ -1,0 +1,13 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "keyValue",
+    "items": [
+      {
+        "label": "a\u200bb",
+        "value": 1
+      }
+    ]
+  }
+}

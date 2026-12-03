@@ -29,7 +29,13 @@ export type { Stage } from './errors.ts';
 export { ProtocolError } from './errors.ts';
 export type { Limits } from './json.ts';
 export { checkLimits, parseJson } from './json.ts';
-export { checkSemantics } from './semantic.ts';
+export {
+  MAX_CONDITION_DEPTH,
+  MAX_UI_TREE_BYTES,
+  MAX_UI_TREE_DEPTH,
+  MAX_UI_TREE_NODES,
+  checkSemantics,
+} from './semantic.ts';
 export { validateSchema } from './validate.ts';
 
 /** Protocol major version spoken by this package. */
