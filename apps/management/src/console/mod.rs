@@ -1,6 +1,7 @@
 mod inspire;
 mod registry;
 mod seed_dev;
+mod worker_credentials;
 
 use laravel::schedule::{self, Schedule};
 use laravel::time::ToSpan;

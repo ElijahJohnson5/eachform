@@ -18,6 +18,10 @@ use crate::support::errors::{OrNotFound, RegistryError};
 use crate::support::names::Names;
 
 pub const DEFAULT_TOKEN_DAYS: i64 = 90;
+/// The platform build-worker credential leases every organization's builds and receives their
+/// source and contracts, so operators issue it for a short time (security review P3X-11).
+pub const DEFAULT_BUILD_WORKER_DAYS: i64 = 30;
+pub const MAX_BUILD_WORKER_DAYS: i64 = 90;
 pub const MAX_TOKEN_DAYS: i64 = 365;
 const MAX_TOKEN_LENGTH: usize = 128;
 
@@ -108,6 +112,82 @@ pub async fn issue_build_worker(trace: &Trace, name: &str) -> laravel::Result<Is
         trace,
     )
     .await
+}
+
+/// Mints a platform build-worker credential for an operator (console `build-worker:issue`),
+/// valid for `days` (default [`DEFAULT_BUILD_WORKER_DAYS`], at most [`MAX_BUILD_WORKER_DAYS`]).
+pub async fn issue_build_worker_for(
+    operator: &Actor,
+    trace: &Trace,
+    name: &str,
+    days: Option<i64>,
+) -> laravel::Result<Issued> {
+    let days = days.unwrap_or(DEFAULT_BUILD_WORKER_DAYS);
+    if !(1..=MAX_BUILD_WORKER_DAYS).contains(&days) {
+        return Err(RegistryError::invalid(format!(
+            "Build-worker credentials last 1 to {MAX_BUILD_WORKER_DAYS} days."
+        )));
+    }
+    let expires_at = laravel::now().plus(days.days()).timestamp();
+    mint(
+        CredentialKind::BuildWorker,
+        name,
+        Names::new([Scope::BuildLease.as_str()]),
+        Some(expires_at),
+        Scoped::default(),
+        None,
+        operator,
+        trace,
+    )
+    .await
+}
+
+/// Every platform build-worker credential, newest first.
+pub async fn build_workers() -> laravel::Result<Vec<Credential>> {
+    Credential::query()
+        .filter(Credential::kind.eq(CredentialKind::BuildWorker))
+        .order_by(Credential::created_at.desc())
+        .get()
+        .await
+}
+
+/// Revokes a platform build-worker credential by id or token prefix (operators only: worker
+/// credentials belong to no organization, so [`revoke`] cannot reach them).
+pub async fn revoke_build_worker(operator: &Actor, trace: &Trace, id_or_prefix: &str) -> laravel::Result<Credential> {
+    let matches: Vec<Credential> = build_workers()
+        .await?
+        .into_iter()
+        .filter(|c| c.id.to_string() == id_or_prefix || c.prefix == id_or_prefix)
+        .collect();
+    let mut credential = match <[Credential; 1]>::try_from(matches) {
+        Ok([credential]) => credential,
+        Err(matches) if matches.is_empty() => return Err(RegistryError::not_found()),
+        Err(_) => return Err(RegistryError::conflict("Several credentials match; give the id.")),
+    };
+    if credential.revoked_at.is_some() {
+        return Ok(credential);
+    }
+    laravel::db::transaction(async |_| {
+        update!(credential {
+            revoked_at: laravel::now().timestamp()
+        })
+        .await?;
+        audit::record(
+            operator,
+            trace,
+            audit::Change {
+                action: "credential.revoked",
+                subject_type: "credential",
+                subject_id: credential.id.to_string(),
+                current: Some(json!({ "kind": credential.kind, "prefix": credential.prefix })),
+                ..Default::default()
+            },
+        )
+        .await?;
+        Ok(())
+    })
+    .await?;
+    Ok(credential)
 }
 
 /// Revokes a credential of the member's organization: their own tokens, or any credential for

@@ -118,6 +118,14 @@ impl Actor {
         }
     }
 
+    /// A person running a console command, by the name they gave (`--operator`).
+    pub fn operator(name: &str) -> Self {
+        Self {
+            kind: "operator",
+            id: name.to_owned(),
+        }
+    }
+
     pub fn system() -> Self {
         Self {
             kind: "system",
