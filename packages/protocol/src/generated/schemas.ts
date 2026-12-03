@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report" | "installation-snapshot" | "installation-index" | "kill-switch-policy" | "runtime-ack" | "signed-envelope" | "key-certificate" | "trust-root" | "public-key" | "signing-key" | "runtime-sync-response";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report" | "installation-snapshot" | "installation-index" | "kill-switch-policy" | "runtime-ack" | "signed-envelope" | "key-certificate" | "trust-root" | "public-key" | "signing-key" | "runtime-sync-response" | "build-lease-request" | "build-lease" | "build-heartbeat-request" | "build-heartbeat-response" | "build-complete-request" | "contract-registration" | "draft-created" | "build-request" | "build-created" | "build-status" | "approve-request" | "installation-request" | "installation-change-request" | "installation-state";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -54,7 +54,21 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "trust-root",
   "public-key",
   "signing-key",
-  "runtime-sync-response"
+  "runtime-sync-response",
+  "build-lease-request",
+  "build-lease",
+  "build-heartbeat-request",
+  "build-heartbeat-response",
+  "build-complete-request",
+  "contract-registration",
+  "draft-created",
+  "build-request",
+  "build-created",
+  "build-status",
+  "approve-request",
+  "installation-request",
+  "installation-change-request",
+  "installation-state"
 ];
 
 /** Registry of validatable documents. */
@@ -250,6 +264,90 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "schemaId": "https://adaptive.invalid/protocol/v1/runtime-sync-response.schema.json",
     "maxBytes": 3276800,
     "maxDepth": 13
+  },
+  "build-lease-request": {
+    "schema": "build-lease-request.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/build-lease-request.schema.json",
+    "maxBytes": 1024,
+    "maxDepth": 2
+  },
+  "build-lease": {
+    "schema": "build-lease.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/build-lease.schema.json",
+    "maxBytes": 2752512,
+    "maxDepth": 66
+  },
+  "build-heartbeat-request": {
+    "schema": "build-heartbeat-request.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/build-heartbeat-request.schema.json",
+    "maxBytes": 1024,
+    "maxDepth": 2
+  },
+  "build-heartbeat-response": {
+    "schema": "build-heartbeat-response.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/build-heartbeat-response.schema.json",
+    "maxBytes": 1024,
+    "maxDepth": 2
+  },
+  "build-complete-request": {
+    "schema": "build-complete-request.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/build-complete-request.schema.json",
+    "maxBytes": 327680,
+    "maxDepth": 6
+  },
+  "contract-registration": {
+    "schema": "contract-registration.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/contract-registration.schema.json",
+    "maxBytes": 1024,
+    "maxDepth": 2
+  },
+  "draft-created": {
+    "schema": "draft-created.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/draft-created.schema.json",
+    "maxBytes": 1024,
+    "maxDepth": 2
+  },
+  "build-request": {
+    "schema": "build-request.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/build-request.schema.json",
+    "maxBytes": 1024,
+    "maxDepth": 2
+  },
+  "build-created": {
+    "schema": "build-created.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/build-created.schema.json",
+    "maxBytes": 1024,
+    "maxDepth": 2
+  },
+  "build-status": {
+    "schema": "build-status.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/build-status.schema.json",
+    "maxBytes": 1064960,
+    "maxDepth": 17
+  },
+  "approve-request": {
+    "schema": "approve-request.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/approve-request.schema.json",
+    "maxBytes": 1024,
+    "maxDepth": 2
+  },
+  "installation-request": {
+    "schema": "installation-request.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/installation-request.schema.json",
+    "maxBytes": 8192,
+    "maxDepth": 3
+  },
+  "installation-change-request": {
+    "schema": "installation-change-request.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/installation-change-request.schema.json",
+    "maxBytes": 4096,
+    "maxDepth": 2
+  },
+  "installation-state": {
+    "schema": "installation-state.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/installation-state.schema.json",
+    "maxBytes": 8192,
+    "maxDepth": 4
   }
 };
 
@@ -375,6 +473,22 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/approve-request.schema.json",
+    "title": "ApproveRequest",
+    "description": "Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `adaptive/artifact`); approval is bound to the digest and idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "artifactDigest"
+    ],
+    "properties": {
+      "artifactDigest": {
+        "$ref": "common.schema.json#/$defs/digest"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/artifact-descriptor.schema.json",
     "title": "ArtifactDescriptor",
     "description": "Describes one immutable built feature artifact (payload type `adaptive/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. File digests are the sha256 of each file's exact uploaded bytes, JSON files included. `manifest` is the built `feature-manifest`, always `manifest.json`, whose file references are relative to the artifact root. File paths are 1-4 segments ending in .json or .wasm. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files[\"manifest.json\"]` exists with `manifest`'s digest and size; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.",
@@ -487,6 +601,157 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "type": "string",
         "maxLength": 256,
         "pattern": "^([A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*/){0,3}[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*\\.(json|wasm)$"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/build-complete-request.schema.json",
+    "title": "BuildCompleteRequest",
+    "description": "Body of `POST /api/v1/build-worker/builds/{id}/complete`. The worker first uploads every artifact file and the `build-report` as blobs (`PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`, body = the bytes, lease token in `x-adaptive-lease-token`); `report` references the report blob by the digest and size of its exact bytes. The control plane checks that every descriptor file was uploaded under this build with that digest and size, and that the descriptor matches the leased run. A repeated identical completion is `204`, a contradicting one `409`. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `descriptor` is present exactly when `outcome` is `succeeded`, passes the `artifact-descriptor` checks, and its `build.report` equals `report`. Pre-parse limits: 320 KiB, depth 6.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "leaseToken",
+      "outcome",
+      "report"
+    ],
+    "properties": {
+      "leaseToken": {
+        "description": "Opaque lease token issued by the control plane for one attempt (a secret: never logged).",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{16,128}$"
+      },
+      "outcome": {
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "failed"
+        ]
+      },
+      "descriptor": {
+        "$ref": "artifact-descriptor.schema.json"
+      },
+      "report": {
+        "$ref": "common.schema.json#/$defs/blobRef"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/build-created.schema.json",
+    "title": "BuildCreated",
+    "description": "Answer to a build request (`201`; the same run for the same draft and contract). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "buildRunId",
+      "state"
+    ],
+    "properties": {
+      "buildRunId": {
+        "$ref": "common.schema.json#/$defs/uuid"
+      },
+      "state": {
+        "$ref": "build-status.schema.json#/$defs/buildState"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/build-heartbeat-request.schema.json",
+    "title": "BuildHeartbeatRequest",
+    "description": "Body of `POST /api/v1/build-worker/builds/{id}/heartbeat`. `409` when the lease is lost. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "leaseToken"
+    ],
+    "properties": {
+      "leaseToken": {
+        "description": "Opaque lease token issued by the control plane for one attempt (a secret: never logged).",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{16,128}$"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/build-heartbeat-response.schema.json",
+    "title": "BuildHeartbeatResponse",
+    "description": "`200` answer to a heartbeat: the extended lease end. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists. Pre-parse limits: 1 KiB, depth 2.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "leaseExpiresAt"
+    ],
+    "properties": {
+      "leaseExpiresAt": {
+        "$ref": "common.schema.json#/$defs/utcInstant"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/build-lease-request.schema.json",
+    "title": "BuildLeaseRequest",
+    "description": "Body of `POST /api/v1/build-worker/lease` (build worker -> control plane, credential scope `build:lease`). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "workerId"
+    ],
+    "properties": {
+      "workerId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/build-lease.schema.json",
+    "title": "BuildLease",
+    "description": "`200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-adaptive-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "buildRunId",
+      "leaseToken",
+      "leaseExpiresAt",
+      "attempt",
+      "app",
+      "feature",
+      "source",
+      "contract"
+    ],
+    "properties": {
+      "buildRunId": {
+        "$ref": "common.schema.json#/$defs/uuid"
+      },
+      "leaseToken": {
+        "description": "Opaque lease token issued by the control plane for one attempt (a secret: never logged).",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{16,128}$"
+      },
+      "leaseExpiresAt": {
+        "$ref": "common.schema.json#/$defs/utcInstant"
+      },
+      "attempt": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000
+      },
+      "app": {
+        "$ref": "common.schema.json#/$defs/appSlug"
+      },
+      "feature": {
+        "$ref": "common.schema.json#/$defs/featureId"
+      },
+      "source": {
+        "$ref": "source-bundle.schema.json"
+      },
+      "contract": {
+        "$ref": "contract-bundle.schema.json"
       }
     }
   },
@@ -634,6 +899,83 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           {
             "type": "null"
           }
+        ]
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/build-request.schema.json",
+    "title": "BuildRequest",
+    "description": "Body of `POST /api/v1/apps/{app}/features/{feature}/drafts/{revision}/builds`: the environment whose active contract to build against. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "environment"
+    ],
+    "properties": {
+      "environment": {
+        "$ref": "common.schema.json#/$defs/environmentName"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/build-status.schema.json",
+    "title": "BuildStatus",
+    "description": "Answer to `GET /api/v1/builds/{id}`. `state` is `queued`, `leased`, `running`, `succeeded`, `failed`, `cancelled` or `expired` (lease lost after the maximum attempts). `artifactDigest` and `report` (the `build-report` document) are present, or null, until the build has them. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): an `artifactDigest` only when `succeeded`; the report passes the `build-report` checks. Pre-parse limits: 1040 KiB, depth 17.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "state",
+      "attempts"
+    ],
+    "properties": {
+      "id": {
+        "$ref": "common.schema.json#/$defs/uuid"
+      },
+      "state": {
+        "$ref": "#/$defs/buildState"
+      },
+      "attempts": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000
+      },
+      "artifactDigest": {
+        "anyOf": [
+          {
+            "$ref": "common.schema.json#/$defs/digest"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "report": {
+        "anyOf": [
+          {
+            "$ref": "build-report.schema.json"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "$defs": {
+      "buildState": {
+        "title": "BuildState",
+        "type": "string",
+        "enum": [
+          "queued",
+          "leased",
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled",
+          "expired"
         ]
       }
     }
@@ -893,6 +1235,12 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "description": "UTC instant in RFC 3339 form with second precision and a `Z` offset, e.g. 2026-12-03T10:00:00Z (Phase 3 documents). The date must exist (no 2026-02-30): both languages check that at stage `semantic`.",
         "type": "string",
         "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
+      },
+      "utcInstant": {
+        "title": "UtcInstant",
+        "description": "UTC instant in RFC 3339 form with a `Z` offset and optional fractional seconds (1-9 digits), e.g. 2026-12-03T10:00:00.123456Z, for control-plane API bodies (lease ends, observation times). Signed documents use `utcSeconds`. The date must exist (checked at stage `semantic`).",
+        "type": "string",
+        "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,9})?Z$"
       },
       "appSlug": {
         "title": "AppSlug",
@@ -1250,6 +1598,48 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "$ref": "common.schema.json#/$defs/schemaKey"
           }
         }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/contract-registration.schema.json",
+    "title": "ContractRegistration",
+    "description": "Answer to `POST /api/v1/apps/{app}/environments/{env}/contracts` (body: a `contract-bundle`): the immutable contract snapshot's id and digest. Registering the same digest again is idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "digest"
+    ],
+    "properties": {
+      "id": {
+        "$ref": "common.schema.json#/$defs/uuid"
+      },
+      "digest": {
+        "$ref": "common.schema.json#/$defs/digest"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/draft-created.schema.json",
+    "title": "DraftCreated",
+    "description": "Answer to `POST /api/v1/apps/{app}/features/{feature}/drafts` (body: a `source-bundle`): the immutable draft revision and its source digest (`201`, or `200` for source identical to an existing revision). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "revision",
+      "sourceDigest"
+    ],
+    "properties": {
+      "revision": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "sourceDigest": {
+        "$ref": "common.schema.json#/$defs/digest"
       }
     }
   },
@@ -2028,6 +2418,24 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/installation-change-request.schema.json",
+    "title": "InstallationChangeRequest",
+    "description": "Body of `POST …/installations/{tenant}/{feature}/disable` and `/rollback` (publisher role). Rollback installs the previous approved artifact as a new generation. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 4 KiB, depth 2.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "reason"
+    ],
+    "properties": {
+      "reason": {
+        "type": "string",
+        "$ref": "common.schema.json#/$defs/message",
+        "minLength": 1
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/installation-index.schema.json",
     "title": "InstallationIndex",
     "description": "Which tenants have guards on which hooks in one snapshot generation (payload type `adaptive/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks and external tenant ids only, never feature logic. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.",
@@ -2088,6 +2496,40 @@ export const SCHEMAS: readonly SchemaDocument[] = [
               }
             }
           }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/installation-request.schema.json",
+    "title": "InstallationRequest",
+    "description": "Body of `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` (publisher role): the approved artifact and the permissions and collections granted to it. The control plane checks the artifact is approved and built for this app, its `requires` against the active contract, the grants and collections against what it requests, and the tenant mapping. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 8 KiB, depth 3.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "artifactDigest",
+      "grants",
+      "collections"
+    ],
+    "properties": {
+      "artifactDigest": {
+        "$ref": "common.schema.json#/$defs/digest"
+      },
+      "grants": {
+        "type": "array",
+        "maxItems": 64,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "common.schema.json#/$defs/permissionName"
+        }
+      },
+      "collections": {
+        "type": "array",
+        "maxItems": 16,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "common.schema.json#/$defs/collectionName"
         }
       }
     }
@@ -2185,6 +2627,117 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "items": {
               "$ref": "common.schema.json#/$defs/collectionName"
             }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/installation-state.schema.json",
+    "title": "InstallationState",
+    "description": "An installation's desired and observed state: the answer to an installation `PUT`, `disable` or `rollback`. `state` is the desired state; `observed` is what runtimes last acknowledged (all null until then). Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `observed.at` exists when present. Pre-parse limits: 8 KiB, depth 4.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "tenant",
+      "feature",
+      "artifact",
+      "version",
+      "grants",
+      "collections",
+      "state",
+      "previousArtifact",
+      "observed"
+    ],
+    "properties": {
+      "id": {
+        "$ref": "common.schema.json#/$defs/uuid"
+      },
+      "tenant": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "feature": {
+        "$ref": "common.schema.json#/$defs/featureId"
+      },
+      "artifact": {
+        "$ref": "common.schema.json#/$defs/digest"
+      },
+      "version": {
+        "$ref": "common.schema.json#/$defs/semver"
+      },
+      "grants": {
+        "type": "array",
+        "maxItems": 64,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "common.schema.json#/$defs/permissionName"
+        }
+      },
+      "collections": {
+        "type": "array",
+        "maxItems": 16,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "common.schema.json#/$defs/collectionName"
+        }
+      },
+      "state": {
+        "type": "string",
+        "enum": [
+          "enabled",
+          "disabled"
+        ]
+      },
+      "previousArtifact": {
+        "anyOf": [
+          {
+            "$ref": "common.schema.json#/$defs/digest"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "observed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "generation",
+          "artifact",
+          "at"
+        ],
+        "properties": {
+          "generation": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/generation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artifact": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/utcInstant"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       }

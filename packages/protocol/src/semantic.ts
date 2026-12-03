@@ -1,9 +1,14 @@
 import { canonicalBytes, canonicalize } from './canonical.ts';
 import {
   checkArtifactDescriptor,
+  checkBuildCompleteRequest,
+  checkBuildHeartbeatResponse,
+  checkBuildLease,
   checkBuildReport,
+  checkBuildStatus,
   checkInstallationIndex,
   checkInstallationSnapshot,
+  checkInstallationState,
   checkKeyCertificate,
   checkRuntimeAck,
   checkRuntimeHealth,
@@ -615,6 +620,11 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'trust-root') checkTrustRoot(value);
     else if (name === 'signing-key') checkSigningKey(value);
     else if (name === 'runtime-sync-response') checkRuntimeSyncResponse(value);
+    else if (name === 'build-lease') checkBuildLease(value, checkSemantics);
+    else if (name === 'build-heartbeat-response') checkBuildHeartbeatResponse(value);
+    else if (name === 'build-complete-request') checkBuildCompleteRequest(value, checkSemantics);
+    else if (name === 'build-status') checkBuildStatus(value, checkSemantics);
+    else if (name === 'installation-state') checkInstallationState(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

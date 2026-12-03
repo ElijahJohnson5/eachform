@@ -12,6 +12,7 @@
 //! [`decode`] runs all four and then deserializes into a typed struct. Canonical JSON (RFC 8785)
 //! and `sha256:` digests come from [`canonical_json`] and [`digest_json`].
 
+mod api;
 mod artifacts;
 mod canonical;
 mod checks;
@@ -30,6 +31,12 @@ mod types;
 pub mod utc;
 mod validate;
 
+pub use api::{
+    ApproveRequest, BuildCompleteRequest, BuildCreated, BuildHeartbeatRequest,
+    BuildHeartbeatResponse, BuildLease, BuildLeaseRequest, BuildRequest, BuildState, BuildStatus,
+    ContractRegistration, DesiredState, DraftCreated, InstallationChangeRequest,
+    InstallationRequest, InstallationState, ObservedInstallation,
+};
 pub use artifacts::{
     ArtifactDescriptor, BlobRef, BuildOutcome, BuildProvenance, BuildReport, BuildStage,
     Diagnostic, DigestRef, ManifestRef, Severity, SourceBundle, StageName, StageOutcome,

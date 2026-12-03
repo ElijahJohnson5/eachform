@@ -13,11 +13,38 @@
     "valid/action-audit-event/host-call-denied.json": {
       "digest": "sha256:2b1bb5e34e0aae9f9fd338b4a9696c617bc6d1ef17d608ec23c7dc9b439f6ad6"
     },
+    "valid/approve-request/digest.json": {
+      "digest": "sha256:c4dbd5626b2445e6efab274c119a6ee92c03e09d2dfe17727a38d947b0dc06cb"
+    },
     "valid/artifact-descriptor/installation-compliance.json": {
       "digest": "sha256:311b649c5b629ee6a7ee5fa68f347bde0154a6a2b50210de9064ed029c0e2d2c"
     },
     "valid/artifact-descriptor/minimal.json": {
       "digest": "sha256:366b297190d1f462e6b4c359de7a1e635c1e42e83261ba736564560c2e1a3021"
+    },
+    "valid/build-complete-request/failed.json": {
+      "digest": "sha256:30198c2c4bdb8e1090820e439517f06d448a625596adf9d393797b09e47d9352"
+    },
+    "valid/build-complete-request/succeeded.json": {
+      "digest": "sha256:e0c285e6719a3b6200bd68c2ec1db072cc6f1e6d75b1a3d2f0702cea01f5423c"
+    },
+    "valid/build-created/queued.json": {
+      "digest": "sha256:4aa6ef99f6f4663dbfe9ab34aaf6e2b10b90b5cc3f790450c2d14db7bcbbf4ca"
+    },
+    "valid/build-heartbeat-request/token.json": {
+      "digest": "sha256:a76cb794d1ff426300956dc912c54aa0fd01104d6b379d470c0f5d83dd229599"
+    },
+    "valid/build-heartbeat-response/extended.json": {
+      "digest": "sha256:6fdea5a7e9d8f4bf1c898253e45c4d7b84f0f52f573fec2809f3cca86de94d06"
+    },
+    "valid/build-lease/first-attempt.json": {
+      "digest": "sha256:8d44affd3cb860685b8069bfd8c60d5eb95c8939a1816042402abd0ce45cb89f"
+    },
+    "valid/build-lease/whole-seconds.json": {
+      "digest": "sha256:527d92b6fbd3d3f8c2136433b77adea263430d60fb271cbc98e6fd4dfae9f330"
+    },
+    "valid/build-lease-request/worker.json": {
+      "digest": "sha256:99461c56dcee1884b292aa8d8e3c19fe52141442b612e986597c0fffac26ade3"
     },
     "valid/build-report/failed.json": {
       "digest": "sha256:c775e28910ec39d7b36f8e4242f7eebf17de1dde0786a98997d21fd7d297703d"
@@ -25,11 +52,29 @@
     "valid/build-report/succeeded.json": {
       "digest": "sha256:863b230f4e29c311e3d936da93a3139080a08250e5424f87611a6f3ca5f79731"
     },
+    "valid/build-request/production.json": {
+      "digest": "sha256:4f7174e45388c552e8ffce8c1025d1fe350a0cf5603262f51db18536d611a313"
+    },
+    "valid/build-status/queued-nulls.json": {
+      "digest": "sha256:66910fcec3f37eba23635a10afa8e658d81717118ff8285f71e852d758bd930e"
+    },
+    "valid/build-status/running-absent.json": {
+      "digest": "sha256:38a2b86f9b6cd089d8ab5eeacb5bf574717de28d2e0d01ce32dd00f405c49eee"
+    },
+    "valid/build-status/succeeded.json": {
+      "digest": "sha256:474df547358e3919d1456e046f2beb72409bb921b1cb8217aebd9237010c8ba8"
+    },
     "valid/contract-bundle/empty-sections.json": {
       "digest": "sha256:76f7f1692226e1e0f6a8d3d1a063ac931d4935a9e11612a48ce9068e2f407b62"
     },
     "valid/contract-bundle/reference-field-service.json": {
       "digest": "sha256:48001b9682a922604e6b02e8667c4f07778e2ddd3f8d16a36253e3d779b949f0"
+    },
+    "valid/contract-registration/created.json": {
+      "digest": "sha256:e2e3b18fa11b02a5c5ebdb253df3bf95c4812726887e3a90208f032324c2ead3"
+    },
+    "valid/draft-created/revision-1.json": {
+      "digest": "sha256:c29380528692809e63d3f8287830665a4cd2d26d4c92fa62428b999d957b6c9d"
     },
     "valid/evaluation-outcome/allowed-generation-0.json": {
       "digest": "sha256:f5aa45e0d219bffbe984e5ef76957db820749508b2d79ebc20e9dbce3d4be369"
@@ -181,11 +226,17 @@
     "valid/guard-result/reason-code-64-chars.json": {
       "digest": "sha256:7f820c830ea3ffab9cad49c22925bf7263fcdc657f6bd74acce632443552695c"
     },
+    "valid/installation-change-request/reason.json": {
+      "digest": "sha256:964b11b6fb586a785be6880e16897e3331d98737257e2e36a5699d0a645a2e9c"
+    },
     "valid/installation-index/no-guards.json": {
       "digest": "sha256:f13844af6922790d0ac2f74aff13e5cc354c1e4c0ed05e853b6062ccff140615"
     },
     "valid/installation-index/two-tenants.json": {
       "digest": "sha256:ec2d2759f478c4bdd644551a00fc9edc4dc1a30d43016c524a82f5f430555c1e"
+    },
+    "valid/installation-request/grants.json": {
+      "digest": "sha256:50f2c8d8dc508cea4c7e9896f28e89455c9166e95271dbd13f06857e20c5e82f"
     },
     "valid/installation-snapshot/generation-max-safe.json": {
       "digest": "sha256:318c168ab0149d85900ae1ab6733de7682ea1c38fe58e74abfb29216a5a67029"
@@ -195,6 +246,12 @@
     },
     "valid/installation-snapshot/two-tenants.json": {
       "digest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
+    },
+    "valid/installation-state/never-observed.json": {
+      "digest": "sha256:363d677dc133f9f3205977ab757c2252261678b1eb49ef5e995a0192e947e965"
+    },
+    "valid/installation-state/observed.json": {
+      "digest": "sha256:1c8e297351b9db7567251a4bfe6bc9d235586d9aeaf8a5534a8c36ecdfd4fc67"
     },
     "valid/job.beforeComplete@1.0.0.input/approval-null.json": {
       "digest": "sha256:521add551121cf9ac0e6d58aaf687f4cec5a5537e0e6bd76f2b0c4e13922014a"
@@ -3037,6 +3094,142 @@
     "invalid/installation-snapshot/environment-id-not-uuid7.json": {
       "stage": "schema",
       "reason": "environment ids are UUIDv7"
+    },
+    "invalid/build-lease/attempt-zero.json": {
+      "stage": "schema",
+      "reason": "attempts start at 1"
+    },
+    "invalid/build-lease/build-run-id-ulid.json": {
+      "stage": "schema",
+      "reason": "UUIDv7"
+    },
+    "invalid/build-lease/lease-token-short.json": {
+      "stage": "schema",
+      "reason": "token pattern"
+    },
+    "invalid/build-lease/expires-with-offset.json": {
+      "stage": "schema",
+      "reason": "Z offset"
+    },
+    "invalid/build-lease/source-invalid-schema.json": {
+      "stage": "schema",
+      "reason": "embedded source bundle is closed"
+    },
+    "invalid/build-lease/feature-mismatch.json": {
+      "stage": "semantic",
+      "reason": "source is for the leased feature"
+    },
+    "invalid/build-lease/source-without-feature-json.json": {
+      "stage": "semantic",
+      "reason": "embedded source bundle checks"
+    },
+    "invalid/build-lease/expires-february-30.json": {
+      "stage": "semantic",
+      "reason": "date does not exist"
+    },
+    "invalid/build-lease-request/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/build-heartbeat-request/missing-token.json": {
+      "stage": "schema",
+      "reason": "token required"
+    },
+    "invalid/build-heartbeat-response/date-only.json": {
+      "stage": "schema",
+      "reason": "instant pattern"
+    },
+    "invalid/build-heartbeat-response/april-31.json": {
+      "stage": "semantic",
+      "reason": "date does not exist"
+    },
+    "invalid/build-complete-request/report-inline.json": {
+      "stage": "schema",
+      "reason": "report is a blob reference"
+    },
+    "invalid/build-complete-request/outcome-unknown.json": {
+      "stage": "schema",
+      "reason": "outcome enum"
+    },
+    "invalid/build-complete-request/succeeded-without-descriptor.json": {
+      "stage": "semantic",
+      "reason": "descriptor with success"
+    },
+    "invalid/build-complete-request/failed-with-descriptor.json": {
+      "stage": "semantic",
+      "reason": "no descriptor with failure"
+    },
+    "invalid/build-complete-request/report-mismatch.json": {
+      "stage": "semantic",
+      "reason": "descriptor names the same report"
+    },
+    "invalid/build-complete-request/descriptor-semantic.json": {
+      "stage": "semantic",
+      "reason": "embedded descriptor checks"
+    },
+    "invalid/contract-registration/id-not-uuid.json": {
+      "stage": "schema",
+      "reason": "UUIDv7"
+    },
+    "invalid/draft-created/revision-zero.json": {
+      "stage": "schema",
+      "reason": "revisions start at 1"
+    },
+    "invalid/build-request/environment-uppercase.json": {
+      "stage": "schema",
+      "reason": "environment name pattern"
+    },
+    "invalid/build-created/state-unknown.json": {
+      "stage": "schema",
+      "reason": "state enum"
+    },
+    "invalid/build-status/attempts-negative.json": {
+      "stage": "schema",
+      "reason": "attempts >= 0"
+    },
+    "invalid/build-status/report-not-a-report.json": {
+      "stage": "schema",
+      "reason": "report is a build-report"
+    },
+    "invalid/build-status/artifact-while-running.json": {
+      "stage": "semantic",
+      "reason": "artifactDigest only when succeeded"
+    },
+    "invalid/build-status/report-semantic.json": {
+      "stage": "semantic",
+      "reason": "embedded report checks"
+    },
+    "invalid/approve-request/version-label.json": {
+      "stage": "schema",
+      "reason": "approval binds a digest"
+    },
+    "invalid/installation-request/grants-duplicate.json": {
+      "stage": "schema",
+      "reason": "unique grants"
+    },
+    "invalid/installation-request/collections-missing.json": {
+      "stage": "schema",
+      "reason": "collections required"
+    },
+    "invalid/installation-change-request/reason-empty.json": {
+      "stage": "schema",
+      "reason": "a reason is required"
+    },
+    "invalid/installation-change-request/reason-control-character.json": {
+      "stage": "schema",
+      "reason": "message rules"
+    },
+    "invalid/installation-state/state-unknown.json": {
+      "stage": "schema",
+      "reason": "enabled or disabled"
+    },
+    "invalid/installation-state/observed-missing-member.json": {
+      "stage": "schema",
+      "reason": "observed members are required (null when unknown)"
+    },
+    "invalid/installation-state/observed-at-february-30.json": {
+      "stage": "semantic",
+      "reason": "date does not exist"
     }
   }
 }

@@ -324,6 +324,16 @@ export type PublicKeyValue = string;
  * SLH-DSA-SHA2-128s private key (64 bytes: SK.seed || SK.prf || PK.seed || PK.root) in canonical unpadded base64url: 86 characters, the last with zero trailing bits.
  */
 export type PrivateKeyValue = string;
+/**
+ * UTC instant in RFC 3339 form with a `Z` offset and optional fractional seconds (1-9 digits), e.g. 2026-12-03T10:00:00.123456Z, for control-plane API bodies (lease ends, observation times). Signed documents use `utcSeconds`. The date must exist (checked at stage `semantic`).
+ */
+export type UtcInstant = string;
+export type BuildState =
+  'queued' | 'leased' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'expired';
+/**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message3 = string;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -361,6 +371,20 @@ export interface DocumentTypes {
   'public-key': PublicKey;
   'signing-key': SigningKey;
   'runtime-sync-response': RuntimeSyncResponse;
+  'build-lease-request': BuildLeaseRequest;
+  'build-lease': BuildLease;
+  'build-heartbeat-request': BuildHeartbeatRequest;
+  'build-heartbeat-response': BuildHeartbeatResponse;
+  'build-complete-request': BuildCompleteRequest;
+  'contract-registration': ContractRegistration;
+  'draft-created': DraftCreated;
+  'build-request': BuildRequest;
+  'build-created': BuildCreated;
+  'build-status': BuildStatus;
+  'approve-request': ApproveRequest;
+  'installation-request': InstallationRequest;
+  'installation-change-request': InstallationChangeRequest;
+  'installation-state': InstallationState;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -1708,5 +1732,142 @@ export interface RuntimeSyncResponse {
   };
   index: SignedEnvelope & {
     payloadType?: 'adaptive/installation-index';
+  };
+}
+/**
+ * Body of `POST /api/v1/build-worker/lease` (build worker -> control plane, credential scope `build:lease`). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface BuildLeaseRequest {
+  workerId: OpaqueId;
+}
+/**
+ * `200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-adaptive-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.
+ */
+export interface BuildLease {
+  buildRunId: Uuid;
+  /**
+   * Opaque lease token issued by the control plane for one attempt (a secret: never logged).
+   */
+  leaseToken: string;
+  leaseExpiresAt: UtcInstant;
+  attempt: number;
+  app: AppSlug;
+  feature: FeatureId;
+  source: SourceBundle;
+  contract: ContractBundle;
+}
+/**
+ * Body of `POST /api/v1/build-worker/builds/{id}/heartbeat`. `409` when the lease is lost. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface BuildHeartbeatRequest {
+  /**
+   * Opaque lease token issued by the control plane for one attempt (a secret: never logged).
+   */
+  leaseToken: string;
+}
+/**
+ * `200` answer to a heartbeat: the extended lease end. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface BuildHeartbeatResponse {
+  leaseExpiresAt: UtcInstant;
+}
+/**
+ * Body of `POST /api/v1/build-worker/builds/{id}/complete`. The worker first uploads every artifact file and the `build-report` as blobs (`PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`, body = the bytes, lease token in `x-adaptive-lease-token`); `report` references the report blob by the digest and size of its exact bytes. The control plane checks that every descriptor file was uploaded under this build with that digest and size, and that the descriptor matches the leased run. A repeated identical completion is `204`, a contradicting one `409`. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `descriptor` is present exactly when `outcome` is `succeeded`, passes the `artifact-descriptor` checks, and its `build.report` equals `report`. Pre-parse limits: 320 KiB, depth 6.
+ */
+export interface BuildCompleteRequest {
+  /**
+   * Opaque lease token issued by the control plane for one attempt (a secret: never logged).
+   */
+  leaseToken: string;
+  outcome: 'succeeded' | 'failed';
+  descriptor?: ArtifactDescriptor;
+  report: BlobRef;
+}
+/**
+ * Answer to `POST /api/v1/apps/{app}/environments/{env}/contracts` (body: a `contract-bundle`): the immutable contract snapshot's id and digest. Registering the same digest again is idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface ContractRegistration {
+  id: Uuid;
+  digest: Digest;
+}
+/**
+ * Answer to `POST /api/v1/apps/{app}/features/{feature}/drafts` (body: a `source-bundle`): the immutable draft revision and its source digest (`201`, or `200` for source identical to an existing revision). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface DraftCreated {
+  revision: number;
+  sourceDigest: Digest;
+}
+/**
+ * Body of `POST /api/v1/apps/{app}/features/{feature}/drafts/{revision}/builds`: the environment whose active contract to build against. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface BuildRequest {
+  environment: EnvironmentName;
+}
+/**
+ * Answer to a build request (`201`; the same run for the same draft and contract). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface BuildCreated {
+  buildRunId: Uuid;
+  state: BuildState;
+}
+/**
+ * Answer to `GET /api/v1/builds/{id}`. `state` is `queued`, `leased`, `running`, `succeeded`, `failed`, `cancelled` or `expired` (lease lost after the maximum attempts). `artifactDigest` and `report` (the `build-report` document) are present, or null, until the build has them. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): an `artifactDigest` only when `succeeded`; the report passes the `build-report` checks. Pre-parse limits: 1040 KiB, depth 17.
+ */
+export interface BuildStatus {
+  id: Uuid;
+  state: BuildState;
+  attempts: number;
+  artifactDigest?: Digest | null;
+  report?: BuildReport | null;
+}
+/**
+ * Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `adaptive/artifact`); approval is bound to the digest and idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface ApproveRequest {
+  artifactDigest: Digest;
+}
+/**
+ * Body of `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` (publisher role): the approved artifact and the permissions and collections granted to it. The control plane checks the artifact is approved and built for this app, its `requires` against the active contract, the grants and collections against what it requests, and the tenant mapping. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 8 KiB, depth 3.
+ */
+export interface InstallationRequest {
+  artifactDigest: Digest;
+  /**
+   * @maxItems 64
+   */
+  grants: PermissionName[];
+  /**
+   * @maxItems 16
+   */
+  collections: CollectionName[];
+}
+/**
+ * Body of `POST …/installations/{tenant}/{feature}/disable` and `/rollback` (publisher role). Rollback installs the previous approved artifact as a new generation. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 4 KiB, depth 2.
+ */
+export interface InstallationChangeRequest {
+  reason: Message3;
+}
+/**
+ * An installation's desired and observed state: the answer to an installation `PUT`, `disable` or `rollback`. `state` is the desired state; `observed` is what runtimes last acknowledged (all null until then). Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `observed.at` exists when present. Pre-parse limits: 8 KiB, depth 4.
+ */
+export interface InstallationState {
+  id: Uuid;
+  tenant: OpaqueId;
+  feature: FeatureId;
+  artifact: Digest;
+  version: Semver;
+  /**
+   * @maxItems 64
+   */
+  grants: PermissionName[];
+  /**
+   * @maxItems 16
+   */
+  collections: CollectionName[];
+  state: 'enabled' | 'disabled';
+  previousArtifact: Digest | null;
+  observed: {
+    generation: Generation | null;
+    artifact: Digest | null;
+    at: UtcInstant | null;
   };
 }

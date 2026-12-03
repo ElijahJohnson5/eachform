@@ -42,6 +42,20 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/public-key.schema.json`                               | One public key file                                                                |
 | `schemas/signing-key.schema.json`                              | One private key file (dev and tests)                                               |
 | `schemas/runtime-sync-response.schema.json`                    | `GET /api/v1/runtime/snapshots/latest` body                                        |
+| `schemas/build-lease-request.schema.json`                      | `POST /api/v1/build-worker/lease` body                                             |
+| `schemas/build-lease.schema.json`                              | `200` answer to a lease request                                                    |
+| `schemas/build-heartbeat-request.schema.json`                  | Heartbeat body                                                                     |
+| `schemas/build-heartbeat-response.schema.json`                 | `200` answer to a heartbeat                                                        |
+| `schemas/build-complete-request.schema.json`                   | Build completion body                                                              |
+| `schemas/contract-registration.schema.json`                    | Answer to a contract registration                                                  |
+| `schemas/draft-created.schema.json`                            | Answer to a draft push                                                             |
+| `schemas/build-request.schema.json`                            | Body that starts a build                                                           |
+| `schemas/build-created.schema.json`                            | Answer to a build request                                                          |
+| `schemas/build-status.schema.json`                             | `GET /api/v1/builds/{id}` answer                                                   |
+| `schemas/approve-request.schema.json`                          | Body that approves a build's artifact                                              |
+| `schemas/installation-request.schema.json`                     | Body that sets an installation's desired state                                     |
+| `schemas/installation-change-request.schema.json`              | Disable or rollback body                                                           |
+| `schemas/installation-state.schema.json`                       | An installation's desired and observed state                                       |
 | `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name                            |
 | `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one                  |
 | `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture                    |
@@ -100,6 +114,20 @@ stage name.
 | `public-key`                     | 1 KiB     | 2         |                                                                                                                                                                         |
 | `signing-key`                    | 1 KiB     | 2         | `privateKey` ends with `publicKey`                                                                                                                                      |
 | `runtime-sync-response`          | 3200 KiB  | 13        | Both envelopes' checks; the index names the snapshot's object digest, generation, app and environment                                                                   |
+| `build-lease-request`            | 1 KiB     | 2         |                                                                                                                                                                         |
+| `build-lease`                    | 2688 KiB  | 66        | `leaseExpiresAt` exists; `source.feature` = `feature`; embedded source and contract checks                                                                              |
+| `build-heartbeat-request`        | 1 KiB     | 2         |                                                                                                                                                                         |
+| `build-heartbeat-response`       | 1 KiB     | 2         | `leaseExpiresAt` exists                                                                                                                                                 |
+| `build-complete-request`         | 320 KiB   | 6         | `descriptor` exactly when `succeeded`; descriptor checks; `descriptor.build.report` = `report`                                                                          |
+| `contract-registration`          | 1 KiB     | 2         |                                                                                                                                                                         |
+| `draft-created`                  | 1 KiB     | 2         |                                                                                                                                                                         |
+| `build-request`                  | 1 KiB     | 2         |                                                                                                                                                                         |
+| `build-created`                  | 1 KiB     | 2         |                                                                                                                                                                         |
+| `build-status`                   | 1040 KiB  | 17        | `artifactDigest` only when `succeeded`; report checks                                                                                                                   |
+| `approve-request`                | 1 KiB     | 2         |                                                                                                                                                                         |
+| `installation-request`           | 8 KiB     | 3         |                                                                                                                                                                         |
+| `installation-change-request`    | 4 KiB     | 2         |                                                                                                                                                                         |
+| `installation-state`             | 8 KiB     | 4         | `observed.at` exists                                                                                                                                                    |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -661,6 +689,45 @@ A `public-key` file is what a root or online key exports.
 
 `now` is Unix seconds (`utc::now_unix_seconds()` / `nowUnixSeconds()`). The Rust module is the only
 code that names the `slh-dsa` crate; TS uses `node:crypto` (OpenSSL 3.5) and no npm dependency.
+
+## Control-plane API bodies
+
+The `/api/v1` request and response bodies (`docs/plans/phase3-shared-contracts.md` sections 6, 8
+and 9; `docs/phase3/management.md` for authentication, roles and status codes). They have no
+`protocol` member: the path is versioned. Control-plane ids are UUIDv7. Times in these bodies are
+`utcInstant`: RFC 3339 UTC with optional fractional seconds (`2026-12-03T10:05:00.123456Z`, as the
+control plane's clock writes them); signed documents keep `utcSeconds`.
+
+| Request                                                                      | Body → answer                                                                           |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `POST /api/v1/build-worker/lease`                                            | `build-lease-request` → `build-lease` or `204`                                          |
+| `POST /api/v1/build-worker/builds/{id}/heartbeat`                            | `build-heartbeat-request` → `build-heartbeat-response`; `409` if the lease is lost      |
+| `PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`                        | the blob's bytes, lease token in the `x-adaptive-lease-token` header → `204`            |
+| `POST /api/v1/build-worker/builds/{id}/complete`                             | `build-complete-request` → `204` (an identical repeat `204`, a contradicting one `409`) |
+| `POST /api/v1/apps/{app}/environments/{env}/contracts`                       | `contract-bundle` → `contract-registration`                                             |
+| `POST /api/v1/apps/{app}/features/{feature}/drafts`                          | `source-bundle` → `draft-created`                                                       |
+| `POST /api/v1/apps/{app}/features/{feature}/drafts/{revision}/builds`        | `build-request` → `build-created`                                                       |
+| `GET /api/v1/builds/{id}`                                                    | → `build-status`                                                                        |
+| `POST /api/v1/builds/{id}/approve`                                           | `approve-request` → `signed-envelope` (`adaptive/artifact`)                             |
+| `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` | `installation-request` → `installation-state`                                           |
+| `POST …/installations/{tenant}/{feature}/disable` and `/rollback`            | `installation-change-request` → `installation-state`                                    |
+| `GET /api/v1/runtime/snapshots/latest`                                       | → `runtime-sync-response` with `ETag: "<snapshot envelope digest>"`, `304`, or `404`    |
+| `GET /api/v1/runtime/artifacts/{digest}`                                     | → `signed-envelope` (`adaptive/artifact`), newest 10 generations only                   |
+| `GET /api/v1/runtime/blobs/{digest}`                                         | → the blob's bytes, newest 10 generations only                                          |
+| `POST /api/v1/runtime/ack`                                                   | `runtime-ack` → `204`                                                                   |
+
+**Builds.** The worker uploads every artifact file and the build report as blobs first, then
+completes with the descriptor (when the build succeeded) and a reference to the report blob
+(`{digest, size}` of its exact bytes); the descriptor's `build.report` must be the same reference.
+The lease token is a secret: the worker sends it in the body (heartbeat, completion) or the
+`x-adaptive-lease-token` header (blob uploads) and never logs it. `build-status` carries
+`artifactDigest` (only when `succeeded`) and the `build-report` document, each absent or `null`
+until the build has them.
+
+**Installations.** `installation-state` is the control plane's view of one installation: desired
+`state` (`enabled` or `disabled`), the artifact digest and version, grants and collections, the
+artifact a rollback returns to (`previousArtifact`, or `null`), and what runtimes last
+acknowledged (`observed`, each member `null` until then).
 
 ## Local installation config
 

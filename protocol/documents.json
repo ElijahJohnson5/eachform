@@ -160,6 +160,76 @@
       "schema": "runtime-sync-response.schema.json",
       "maxBytes": 3276800,
       "maxDepth": 13
+    },
+    "build-lease-request": {
+      "schema": "build-lease-request.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-lease": {
+      "schema": "build-lease.schema.json",
+      "maxBytes": 2752512,
+      "maxDepth": 66
+    },
+    "build-heartbeat-request": {
+      "schema": "build-heartbeat-request.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-heartbeat-response": {
+      "schema": "build-heartbeat-response.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-complete-request": {
+      "schema": "build-complete-request.schema.json",
+      "maxBytes": 327680,
+      "maxDepth": 6
+    },
+    "contract-registration": {
+      "schema": "contract-registration.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "draft-created": {
+      "schema": "draft-created.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-request": {
+      "schema": "build-request.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-created": {
+      "schema": "build-created.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-status": {
+      "schema": "build-status.schema.json",
+      "maxBytes": 1064960,
+      "maxDepth": 17
+    },
+    "approve-request": {
+      "schema": "approve-request.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "installation-request": {
+      "schema": "installation-request.schema.json",
+      "maxBytes": 8192,
+      "maxDepth": 3
+    },
+    "installation-change-request": {
+      "schema": "installation-change-request.schema.json",
+      "maxBytes": 4096,
+      "maxDepth": 2
+    },
+    "installation-state": {
+      "schema": "installation-state.schema.json",
+      "maxBytes": 8192,
+      "maxDepth": 4
     }
   }
 }

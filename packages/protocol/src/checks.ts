@@ -4,6 +4,8 @@
 
 import { canonicalize, digestJson } from './canonical.ts';
 import { base64Decode, base64urlDecode } from './encoding.ts';
+import { ProtocolError } from './errors.ts';
+import type { DocumentName } from './generated/schemas.ts';
 import { parseUtcSeconds } from './utc.ts';
 
 /** Largest decoded source file. */
@@ -301,4 +303,77 @@ export function checkRuntimeSyncResponse(response: unknown): void {
       throw new Error(`the index and the snapshot differ in \`${key}\``);
     }
   }
+}
+
+/** Parses a schema-valid `utcInstant` (optional fraction) member to whole seconds. */
+function instantOf(value: unknown, key: string): number {
+  const text = strOf(value, key);
+  const dot = text.indexOf('.');
+  const seconds = parseUtcSeconds(dot === -1 ? text : `${text.slice(0, dot)}Z`);
+  if (seconds === undefined) throw new Error(`${key} \`${text}\` is not a valid UTC time`);
+  return seconds;
+}
+
+/** The semantic checks of another document (passed in by `checkSemantics`, avoiding an import cycle). */
+export type NestedCheck = (name: DocumentName, value: unknown) => void;
+
+/** Runs `document`'s semantic checks on an embedded member. */
+function embedded(value: unknown, key: string, document: DocumentName, nested: NestedCheck): void {
+  const found = member(value, key);
+  if (found === undefined || found === null) return;
+  try {
+    nested(document, found);
+  } catch (error) {
+    const message =
+      error instanceof ProtocolError ? error.message.replace(/^semantic: /u, '') : String(error);
+    throw new Error(`${key}: ${message}`, { cause: error });
+  }
+}
+
+/** Checks a schema-valid `build-lease`. */
+export function checkBuildLease(lease: unknown, nested: NestedCheck): void {
+  instantOf(lease, 'leaseExpiresAt');
+  if (strOf(member(lease, 'source'), 'feature') !== strOf(lease, 'feature')) {
+    throw new Error('source.feature is not the leased feature');
+  }
+  embedded(lease, 'source', 'source-bundle', nested);
+  embedded(lease, 'contract', 'contract-bundle', nested);
+}
+
+/** Checks a schema-valid `build-heartbeat-response`. */
+export function checkBuildHeartbeatResponse(response: unknown): void {
+  instantOf(response, 'leaseExpiresAt');
+}
+
+/** Checks a schema-valid `build-complete-request`. */
+export function checkBuildCompleteRequest(request: unknown, nested: NestedCheck): void {
+  const succeeded = strOf(request, 'outcome') === 'succeeded';
+  const descriptor = member(request, 'descriptor');
+  if (succeeded !== (descriptor !== undefined)) {
+    throw new Error('a descriptor is sent exactly with a succeeded outcome');
+  }
+  embedded(request, 'descriptor', 'artifact-descriptor', nested);
+  if (descriptor !== undefined) {
+    const report = member(member(descriptor, 'build'), 'report');
+    const sent = member(request, 'report');
+    if (report === undefined || sent === undefined || canonicalize(report) !== canonicalize(sent)) {
+      throw new Error("descriptor.build.report is not the completion's report");
+    }
+  }
+}
+
+/** Checks a schema-valid `build-status`. */
+export function checkBuildStatus(status: unknown, nested: NestedCheck): void {
+  const digest = member(status, 'artifactDigest');
+  if (digest !== undefined && digest !== null && strOf(status, 'state') !== 'succeeded') {
+    throw new Error('only a succeeded build has an artifactDigest');
+  }
+  embedded(status, 'report', 'build-report', nested);
+}
+
+/** Checks a schema-valid `installation-state`. */
+export function checkInstallationState(state: unknown): void {
+  const observed = member(state, 'observed');
+  const at = member(observed, 'at');
+  if (at !== undefined && at !== null) instantOf(observed, 'at');
 }

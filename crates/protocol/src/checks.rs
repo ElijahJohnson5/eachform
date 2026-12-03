@@ -7,7 +7,9 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value};
 
 use crate::canonical::digest_json;
+use crate::documents::Document;
 use crate::encoding::{base64_decode, base64url_decode};
+use crate::semantic::check_semantics;
 use crate::utc::{UnixSeconds, parse_utc_seconds};
 
 /// Largest decoded source file.
@@ -322,6 +324,81 @@ pub(crate) fn check_runtime_sync_response(response: &Value) -> Check {
         }
     }
     Ok(())
+}
+
+/// Parses a schema-valid `utcInstant` (optional fraction) member to whole seconds; the date
+/// must exist.
+fn instant_of(value: &Value, key: &str) -> Result<UnixSeconds, String> {
+    let text = str_of(value, key);
+    let seconds = text
+        .split_once('.')
+        .map_or(text.to_owned(), |(whole, _)| format!("{whole}Z"));
+    parse_utc_seconds(&seconds).ok_or_else(|| format!("{key} `{text}` is not a valid UTC time"))
+}
+
+/// Runs `document`'s semantic checks on an embedded member.
+fn embedded(value: &Value, key: &str, document: Document) -> Check {
+    match value.get(key) {
+        Some(member) if !member.is_null() => {
+            check_semantics(document, member).map_err(|err| format!("{key}: {}", err.message()))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Checks a schema-valid `build-lease`.
+pub(crate) fn check_build_lease(lease: &Value) -> Check {
+    instant_of(lease, "leaseExpiresAt")?;
+    let source = lease.get("source").unwrap_or(&Value::Null);
+    if str_of(source, "feature") != str_of(lease, "feature") {
+        return Err("source.feature is not the leased feature".to_owned());
+    }
+    embedded(lease, "source", Document::SourceBundle)?;
+    embedded(lease, "contract", Document::ContractBundle)
+}
+
+/// Checks a schema-valid `build-heartbeat-response`.
+pub(crate) fn check_build_heartbeat_response(response: &Value) -> Check {
+    instant_of(response, "leaseExpiresAt").map(|_| ())
+}
+
+/// Checks a schema-valid `build-complete-request`.
+pub(crate) fn check_build_complete_request(request: &Value) -> Check {
+    let succeeded = str_of(request, "outcome") == "succeeded";
+    let descriptor = request.get("descriptor");
+    if succeeded != descriptor.is_some() {
+        return Err("a descriptor is sent exactly with a succeeded outcome".to_owned());
+    }
+    embedded(request, "descriptor", Document::ArtifactDescriptor)?;
+    if let Some(descriptor) = descriptor {
+        let report = descriptor
+            .get("build")
+            .and_then(|build| build.get("report"));
+        if report != request.get("report") {
+            return Err("descriptor.build.report is not the completion's report".to_owned());
+        }
+    }
+    Ok(())
+}
+
+/// Checks a schema-valid `build-status`.
+pub(crate) fn check_build_status(status: &Value) -> Check {
+    let has_artifact = status
+        .get("artifactDigest")
+        .is_some_and(|digest| !digest.is_null());
+    if has_artifact && str_of(status, "state") != "succeeded" {
+        return Err("only a succeeded build has an artifactDigest".to_owned());
+    }
+    embedded(status, "report", Document::BuildReport)
+}
+
+/// Checks a schema-valid `installation-state`.
+pub(crate) fn check_installation_state(state: &Value) -> Check {
+    let observed = state.get("observed").unwrap_or(&Value::Null);
+    match observed.get("at") {
+        Some(at) if !at.is_null() => instant_of(observed, "at").map(|_| ()),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

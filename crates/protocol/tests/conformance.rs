@@ -11,9 +11,12 @@ use adaptive_protocol::signature::{
     KeyCertificate, PublicKeyFile, RuntimeSyncResponse, SignedEnvelope, SigningKeyFile, TrustRoot,
 };
 use adaptive_protocol::{
-    ActionAuditEvent, ArtifactDescriptor, BuildReport, ContractBundle, Digest, Document,
-    EvaluationOutcome, FeatureManifest, FeatureRecord, FeatureStorage, GuardEnvelope, GuardResult,
-    InstallationIndex, InstallationSnapshot, JobBeforeCompleteInput, JobKind, KillSwitchPolicy,
+    ActionAuditEvent, ApproveRequest, ArtifactDescriptor, BuildCompleteRequest, BuildCreated,
+    BuildHeartbeatRequest, BuildHeartbeatResponse, BuildLease, BuildLeaseRequest, BuildReport,
+    BuildRequest, BuildStatus, ContractBundle, ContractRegistration, Digest, Document,
+    DraftCreated, EvaluationOutcome, FeatureManifest, FeatureRecord, FeatureStorage, GuardEnvelope,
+    GuardResult, InstallationChangeRequest, InstallationIndex, InstallationRequest,
+    InstallationSnapshot, InstallationState, JobBeforeCompleteInput, JobKind, KillSwitchPolicy,
     LocalInstallationConfig, RuntimeAck, RuntimeHealthReport, SlotRequest, SlotResolution,
     SlotResponse, SourceBundle, SubmitAuditEvent, SubmitProblem, SubmitRequest, SubmitResponse,
     UiTree, WireDocument, canonical_json, decode, digest_json, parse_document, validate_value,
@@ -96,6 +99,20 @@ fn typed_round_trip(doc: Document, bytes: &[u8]) -> Digest {
         Document::PublicKey => typed_digest::<PublicKeyFile>(bytes),
         Document::SigningKey => typed_digest::<SigningKeyFile>(bytes),
         Document::RuntimeSyncResponse => typed_digest::<RuntimeSyncResponse>(bytes),
+        Document::BuildLeaseRequest => typed_digest::<BuildLeaseRequest>(bytes),
+        Document::BuildLease => typed_digest::<BuildLease>(bytes),
+        Document::BuildHeartbeatRequest => typed_digest::<BuildHeartbeatRequest>(bytes),
+        Document::BuildHeartbeatResponse => typed_digest::<BuildHeartbeatResponse>(bytes),
+        Document::BuildCompleteRequest => typed_digest::<BuildCompleteRequest>(bytes),
+        Document::ContractRegistration => typed_digest::<ContractRegistration>(bytes),
+        Document::DraftCreated => typed_digest::<DraftCreated>(bytes),
+        Document::BuildRequest => typed_digest::<BuildRequest>(bytes),
+        Document::BuildCreated => typed_digest::<BuildCreated>(bytes),
+        Document::BuildStatus => typed_digest::<BuildStatus>(bytes),
+        Document::ApproveRequest => typed_digest::<ApproveRequest>(bytes),
+        Document::InstallationRequest => typed_digest::<InstallationRequest>(bytes),
+        Document::InstallationChangeRequest => typed_digest::<InstallationChangeRequest>(bytes),
+        Document::InstallationState => typed_digest::<InstallationState>(bytes),
     }
 }
 

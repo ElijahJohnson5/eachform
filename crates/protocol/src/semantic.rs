@@ -65,6 +65,11 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::TrustRoot => checks::check_trust_root(value),
         Document::SigningKey => checks::check_signing_key(value),
         Document::RuntimeSyncResponse => checks::check_runtime_sync_response(value),
+        Document::BuildLease => checks::check_build_lease(value),
+        Document::BuildHeartbeatResponse => checks::check_build_heartbeat_response(value),
+        Document::BuildCompleteRequest => checks::check_build_complete_request(value),
+        Document::BuildStatus => checks::check_build_status(value),
+        Document::InstallationState => checks::check_installation_state(value),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome
@@ -74,7 +79,16 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         | Document::ActionAuditEvent
         | Document::SubmitAuditEvent
         | Document::KillSwitchPolicy
-        | Document::PublicKey => Ok(()),
+        | Document::PublicKey
+        | Document::BuildLeaseRequest
+        | Document::BuildHeartbeatRequest
+        | Document::ContractRegistration
+        | Document::DraftCreated
+        | Document::BuildRequest
+        | Document::BuildCreated
+        | Document::ApproveRequest
+        | Document::InstallationRequest
+        | Document::InstallationChangeRequest => Ok(()),
     };
     result.map_err(|message| ProtocolError::new(Stage::Semantic, message))
 }

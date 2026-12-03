@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/installation-state.schema.json",
+  "title": "InstallationState",
+  "description": "An installation's desired and observed state: the answer to an installation `PUT`, `disable` or `rollback`. `state` is the desired state; `observed` is what runtimes last acknowledged (all null until then). Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `observed.at` exists when present. Pre-parse limits: 8 KiB, depth 4.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "tenant",
+    "feature",
+    "artifact",
+    "version",
+    "grants",
+    "collections",
+    "state",
+    "previousArtifact",
+    "observed"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "tenant": {
+      "$ref": "common.schema.json#/$defs/opaqueId"
+    },
+    "feature": {
+      "$ref": "common.schema.json#/$defs/featureId"
+    },
+    "artifact": {
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "version": {
+      "$ref": "common.schema.json#/$defs/semver"
+    },
+    "grants": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "common.schema.json#/$defs/permissionName"
+      }
+    },
+    "collections": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "common.schema.json#/$defs/collectionName"
+      }
+    },
+    "state": {
+      "type": "string",
+      "enum": ["enabled", "disabled"]
+    },
+    "previousArtifact": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "observed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generation", "artifact", "at"],
+      "properties": {
+        "generation": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/generation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "artifact": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/utcInstant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

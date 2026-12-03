@@ -72,11 +72,39 @@ pub enum Document {
     SigningKey,
     /// `GET /api/v1/runtime/snapshots/latest` body (`runtime-sync-response`).
     RuntimeSyncResponse,
+    /// `POST /api/v1/build-worker/lease` body (`build-lease-request`).
+    BuildLeaseRequest,
+    /// `200` answer to a lease request (`build-lease`).
+    BuildLease,
+    /// `POST /api/v1/build-worker/builds/{id}/heartbeat` body (`build-heartbeat-request`).
+    BuildHeartbeatRequest,
+    /// `200` answer to a heartbeat (`build-heartbeat-response`).
+    BuildHeartbeatResponse,
+    /// `POST /api/v1/build-worker/builds/{id}/complete` body (`build-complete-request`).
+    BuildCompleteRequest,
+    /// Answer to a contract registration (`contract-registration`).
+    ContractRegistration,
+    /// Answer to a draft push (`draft-created`).
+    DraftCreated,
+    /// Body that starts a build (`build-request`).
+    BuildRequest,
+    /// Answer to a build request (`build-created`).
+    BuildCreated,
+    /// `GET /api/v1/builds/{id}` answer (`build-status`).
+    BuildStatus,
+    /// Body that approves a build's artifact (`approve-request`).
+    ApproveRequest,
+    /// Body that sets an installation's desired state (`installation-request`).
+    InstallationRequest,
+    /// Body of a disable or rollback (`installation-change-request`).
+    InstallationChangeRequest,
+    /// An installation's desired state (`installation-state`).
+    InstallationState,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 46] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -109,6 +137,20 @@ impl Document {
         Self::PublicKey,
         Self::SigningKey,
         Self::RuntimeSyncResponse,
+        Self::BuildLeaseRequest,
+        Self::BuildLease,
+        Self::BuildHeartbeatRequest,
+        Self::BuildHeartbeatResponse,
+        Self::BuildCompleteRequest,
+        Self::ContractRegistration,
+        Self::DraftCreated,
+        Self::BuildRequest,
+        Self::BuildCreated,
+        Self::BuildStatus,
+        Self::ApproveRequest,
+        Self::InstallationRequest,
+        Self::InstallationChangeRequest,
+        Self::InstallationState,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -147,6 +189,20 @@ impl Document {
             Self::PublicKey => "public-key",
             Self::SigningKey => "signing-key",
             Self::RuntimeSyncResponse => "runtime-sync-response",
+            Self::BuildLeaseRequest => "build-lease-request",
+            Self::BuildLease => "build-lease",
+            Self::BuildHeartbeatRequest => "build-heartbeat-request",
+            Self::BuildHeartbeatResponse => "build-heartbeat-response",
+            Self::BuildCompleteRequest => "build-complete-request",
+            Self::ContractRegistration => "contract-registration",
+            Self::DraftCreated => "draft-created",
+            Self::BuildRequest => "build-request",
+            Self::BuildCreated => "build-created",
+            Self::BuildStatus => "build-status",
+            Self::ApproveRequest => "approve-request",
+            Self::InstallationRequest => "installation-request",
+            Self::InstallationChangeRequest => "installation-change-request",
+            Self::InstallationState => "installation-state",
         }
     }
 
@@ -194,6 +250,20 @@ impl Document {
             Self::PublicKey => "public-key.schema.json",
             Self::SigningKey => "signing-key.schema.json",
             Self::RuntimeSyncResponse => "runtime-sync-response.schema.json",
+            Self::BuildLeaseRequest => "build-lease-request.schema.json",
+            Self::BuildLease => "build-lease.schema.json",
+            Self::BuildHeartbeatRequest => "build-heartbeat-request.schema.json",
+            Self::BuildHeartbeatResponse => "build-heartbeat-response.schema.json",
+            Self::BuildCompleteRequest => "build-complete-request.schema.json",
+            Self::ContractRegistration => "contract-registration.schema.json",
+            Self::DraftCreated => "draft-created.schema.json",
+            Self::BuildRequest => "build-request.schema.json",
+            Self::BuildCreated => "build-created.schema.json",
+            Self::BuildStatus => "build-status.schema.json",
+            Self::ApproveRequest => "approve-request.schema.json",
+            Self::InstallationRequest => "installation-request.schema.json",
+            Self::InstallationChangeRequest => "installation-change-request.schema.json",
+            Self::InstallationState => "installation-state.schema.json",
         }
     }
 
@@ -240,6 +310,20 @@ impl Document {
             Self::PublicKey => (KIB, 2),
             Self::SigningKey => (KIB, 2),
             Self::RuntimeSyncResponse => (3200 * KIB, 13),
+            Self::BuildLeaseRequest => (KIB, 2),
+            Self::BuildLease => (2688 * KIB, 66),
+            Self::BuildHeartbeatRequest => (KIB, 2),
+            Self::BuildHeartbeatResponse => (KIB, 2),
+            Self::BuildCompleteRequest => (320 * KIB, 6),
+            Self::ContractRegistration => (KIB, 2),
+            Self::DraftCreated => (KIB, 2),
+            Self::BuildRequest => (KIB, 2),
+            Self::BuildCreated => (KIB, 2),
+            Self::BuildStatus => (1040 * KIB, 17),
+            Self::ApproveRequest => (KIB, 2),
+            Self::InstallationRequest => (8 * KIB, 3),
+            Self::InstallationChangeRequest => (4 * KIB, 2),
+            Self::InstallationState => (8 * KIB, 4),
         };
         Limits {
             max_bytes,
@@ -252,7 +336,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 33] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 47] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -386,6 +470,62 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 33] = [
     (
         "runtime-sync-response.schema.json",
         include_str!("../../../protocol/schemas/runtime-sync-response.schema.json"),
+    ),
+    (
+        "build-lease-request.schema.json",
+        include_str!("../../../protocol/schemas/build-lease-request.schema.json"),
+    ),
+    (
+        "build-lease.schema.json",
+        include_str!("../../../protocol/schemas/build-lease.schema.json"),
+    ),
+    (
+        "build-heartbeat-request.schema.json",
+        include_str!("../../../protocol/schemas/build-heartbeat-request.schema.json"),
+    ),
+    (
+        "build-heartbeat-response.schema.json",
+        include_str!("../../../protocol/schemas/build-heartbeat-response.schema.json"),
+    ),
+    (
+        "build-complete-request.schema.json",
+        include_str!("../../../protocol/schemas/build-complete-request.schema.json"),
+    ),
+    (
+        "contract-registration.schema.json",
+        include_str!("../../../protocol/schemas/contract-registration.schema.json"),
+    ),
+    (
+        "draft-created.schema.json",
+        include_str!("../../../protocol/schemas/draft-created.schema.json"),
+    ),
+    (
+        "build-request.schema.json",
+        include_str!("../../../protocol/schemas/build-request.schema.json"),
+    ),
+    (
+        "build-created.schema.json",
+        include_str!("../../../protocol/schemas/build-created.schema.json"),
+    ),
+    (
+        "build-status.schema.json",
+        include_str!("../../../protocol/schemas/build-status.schema.json"),
+    ),
+    (
+        "approve-request.schema.json",
+        include_str!("../../../protocol/schemas/approve-request.schema.json"),
+    ),
+    (
+        "installation-request.schema.json",
+        include_str!("../../../protocol/schemas/installation-request.schema.json"),
+    ),
+    (
+        "installation-change-request.schema.json",
+        include_str!("../../../protocol/schemas/installation-change-request.schema.json"),
+    ),
+    (
+        "installation-state.schema.json",
+        include_str!("../../../protocol/schemas/installation-state.schema.json"),
     ),
 ];
 
