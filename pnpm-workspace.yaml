@@ -12,6 +12,20 @@ catalog:
   oxlint-tsgolint: 7.0.2009
   typescript: 7.0.2
   vitest: 5.1.2
+  # apps/management (Laravel Rust starter frontend: Inertia v3 + React + Tailwind v4 + Vite)
+  '@inertiajs/react': 3.8.0
+  '@inertiajs/vite': 3.8.0
+  '@tailwindcss/vite': 4.3.3
+  '@types/react': 19.3.0
+  '@types/react-dom': 19.3.0
+  '@vitejs/plugin-react': 6.1.1
+  concurrently: 10.0.6
+  laravel-vite-plugin: 3.2.1
+  nodemon: 3.1.11
+  react: 19.3.0
+  react-dom: 19.3.0
+  tailwindcss: 4.3.3
+  vite: 8.3.8
 
 # Supply-chain posture (spec §9, §11): no dependency install scripts unless
 # explicitly allowed here, no git/tarball subdependencies, cooldown on fresh releases.
