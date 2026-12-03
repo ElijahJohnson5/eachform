@@ -847,17 +847,36 @@ fn concurrency_admission_bounds_parallel_executions() {
         let spin = Arc::clone(&spin);
         thread::spawn(move || {
             let hold = Limits {
-                timeout: Duration::from_millis(500),
+                timeout: Duration::from_secs(3),
                 fuel: None,
                 ..Limits::default()
             };
             evaluate_guard(&spin, &mode("x"), &hold)
         })
     };
-    thread::sleep(Duration::from_millis(100));
-    let outcome = evaluate_guard(&quick, &mode("x"), &Limits::default());
+    // Don't assume the holder owns the permit after a fixed sleep (flaky under load): retry a
+    // short-deadline evaluation until it reports being *queued*, bounded well inside the holder's
+    // 3 s budget. Before the holder is admitted the quick guard simply runs (or, on a saturated
+    // machine, times out while executing), neither of which says "queued".
+    let short = Limits {
+        timeout: Duration::from_millis(50),
+        ..Limits::default()
+    };
+    let waiting_since = Instant::now();
+    let outcome = loop {
+        let outcome = evaluate_guard(&quick, &mode("x"), &short);
+        if outcome.unavailable_kind() == Some(UnavailableKind::Timeout)
+            && detail(&outcome).contains("queued")
+        {
+            break outcome;
+        }
+        assert!(
+            waiting_since.elapsed() < Duration::from_secs(2),
+            "holder never took the only permit: {outcome:?}"
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
     assert_unavailable(&outcome, UnavailableKind::Timeout);
-    assert!(detail(&outcome).contains("queued"), "{outcome:?}");
     assert_unavailable(&holder.join().unwrap(), UnavailableKind::Timeout);
     // Permit released: the quick guard now runs.
     assert_eq!(
