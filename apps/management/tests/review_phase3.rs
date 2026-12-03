@@ -66,11 +66,11 @@ async fn an_inviting_owner_cannot_sign_in_as_the_invitee_elsewhere(app: Applicat
     Ok(())
 }
 
-/// P3X-3: `POST /login` has no rate limit (only `RedirectIfAuthenticated`; the web group
-/// installs no `Throttle`). Online password guessing against any account, owners included, is
-/// bounded only by request throughput.
+/// P3X-3: `POST /login` had no rate limit (only `RedirectIfAuthenticated`; the web group
+/// installs no `Throttle`). Online password guessing against any account, owners included, was
+/// bounded only by request throughput. Failed sign-ins are now limited per email and address,
+/// per email and per address (`tests/auth.rs`).
 #[laravel::test]
-#[ignore = "P3X-3: POST /login is not rate limited"]
 async fn repeated_failed_logins_are_throttled(app: Application) -> laravel::Result<()> {
     let fx = fixture().await;
     let mut statuses = Vec::new();
