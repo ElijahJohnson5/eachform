@@ -169,7 +169,35 @@ function featureDir(): string {
 }
 
 describe('login and logout', () => {
-  it('checks the token with one authenticated call and stores it with mode 0600', async () => {
+  it('checks the token with GET /me and says who it is', async () => {
+    on('GET /me', {
+      status: 200,
+      body: {
+        kind: 'user_token',
+        credential: { id: 'c', name: 'laptop', prefix: 'adp_u_TTTTTT', scopes: [] },
+        user: { id: 1, name: 'Ada', email: 'ada@acme.test' },
+        organization: { id: 'o', slug: 'acme', name: 'Acme' },
+        role: 'engineer',
+      },
+    });
+    const result = await cli(['login', '--api-url', apiUrl, '--token-stdin'], {
+      stdin: `${TOKEN}\n`,
+    });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`logged in to ${apiUrl} as ada@acme.test in acme (engineer)`);
+    expectNoToken(result);
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual(['GET /me']);
+  });
+
+  it.each(['runtime', 'build_worker'])('refuses a %s credential found by GET /me', async (kind) => {
+    on('GET /me', { status: 200, body: { kind, credential: {} } });
+    const result = await cli(['login', '--api-url', apiUrl, '--token', TOKEN]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/not a CLI token/);
+    expect(existsSync(configFile())).toBe(false);
+  });
+
+  it('falls back to the older probe without GET /me and stores the token with mode 0600', async () => {
     on(`GET /builds/00000000-0000-7000-8000-000000000000`, {
       status: 404,
       body: { message: 'Not Found' },
@@ -179,7 +207,8 @@ describe('login and logout', () => {
     });
     expect(result.code).toBe(0);
     expectNoToken(result);
-    const [probe] = requests;
+    const [me, probe] = requests;
+    expect(me?.path).toBe('/me');
     expect(probe?.headers.authorization).toBe(`Bearer ${TOKEN}`);
     expect(probe?.headers['x-trace-id']).toMatch(/^[0-9a-f]{32}$/);
     expect(statSync(configFile()).mode & 0o777).toBe(0o600);
@@ -204,7 +233,7 @@ describe('login and logout', () => {
     [401, /rejected the token/],
     [403, /not a CLI token/],
   ] as const)('saves nothing when the probe answers %i', async (status, message) => {
-    on(`GET /builds/00000000-0000-7000-8000-000000000000`, { status, body: { message: 'x' } });
+    on('GET /me', { status, body: { message: 'x' } });
     const result = await cli(['login', '--api-url', apiUrl, '--token', TOKEN]);
     expect(result.code).toBe(1);
     expect(result.stderr).toMatch(message);

@@ -151,13 +151,11 @@ is P3-R's.
 
 ## Requests to other packages
 
-- **P3-M (management):** `GET /api/v1/apps/{app}/environments/{env}/installations` returning
-  `{ "installations": [installation-state, …] }` (desired vs observed; `adaptive installations
-  list` is written against it and explains its absence today). A cheap identity route such as
-  `GET /api/v1/me` (user, organization, scopes, expiry) would replace the CLI's login probe
-  (`GET /api/v1/builds/<impossible id>` → `404`). API 404s all read `{"message":"Not Found"}`, so
-  a client cannot tell an unknown app from an unknown environment or a missing route; an `error`
-  code or a resource name in the body would let the CLI say which.
+- **P3-M (management):** done in H7. `GET /api/v1/apps/{app}/environments/{env}/installations`
+  serves `adaptive installations list`; `adaptive login` checks the token with `GET /api/v1/me`,
+  refuses runtime and build-worker credentials by their `kind`, prints who it is, and falls back to
+  the old probe (`GET /api/v1/builds/<impossible id>` → `404`) on a control plane without `/me`.
+  API 404s carry `{"error":"not_found","resource":…}`.
 - **P3-R (runtime):** serve `GET /v1/installation-index` as specified (signed request, MACed
   response, `404` when there is none) and report `mode`, `state`, `generation`, `notAfter` in
   health. The SDK treats an authenticated `503 installation_state_unknown` as a denial, not as an
