@@ -1,17 +1,6 @@
 {
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "rootDir": "src",
-    "outDir": "dist",
-    "tsBuildInfoFile": "dist/.tsbuildinfo",
-    // Browser library: DOM globals only (fetch, AbortController); no Node types in library code.
-    "lib": ["es2024", "dom", "dom.iterable"],
-    "jsx": "react-jsx"
-  },
-  "include": ["src"],
-  "references": [
-    {
-      "path": "../protocol"
-    }
-  ]
+  // Solution: the browser library (DOM globals only) and its tests, which also get Node types
+  // (node:fs for the shared protocol fixtures, esbuild for the bundle check).
+  "files": [],
+  "references": [{ "path": "./tsconfig.lib.json" }, { "path": "./tsconfig.test.json" }]
 }
