@@ -163,7 +163,7 @@ export default function Show({
       )}
 
       <Section title="Source">
-        <div className="grid gap-3 md:grid-cols-[14rem_1fr]">
+        <div className="grid gap-3 md:grid-cols-[18rem_1fr]">
           <nav aria-label="Files" className="grid content-start gap-0.5">
             {paths.map((path) => (
               <button
