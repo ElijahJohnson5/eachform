@@ -75,7 +75,7 @@ function appOrigin(): string {
 }
 
 export const adaptive = createAdaptiveServer({
-  appId: 'app_fieldservice',
+  appId: 'fieldservice',
   environment: 'development',
   // ADAPTIVE_RUNTIME_URL/KEY_ID/SECRET. Without them every guarded completion fails closed.
   runtime: runtimeFromEnv(),

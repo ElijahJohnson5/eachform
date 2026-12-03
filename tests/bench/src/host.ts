@@ -8,7 +8,7 @@ import { createAdaptiveServer, protocolSchema } from '@adaptive/server';
 import type { AdaptiveServer, GuardHook, TrustedContext } from '@adaptive/server';
 
 /** The reference app's application id and environment (its contract and runtime config). */
-export const APP_ID = 'app_fieldservice';
+export const APP_ID = 'fieldservice';
 export const ENVIRONMENT = 'development';
 /** Tenant installed with one copy of the reference guard. */
 export const TENANT_ONE_GUARD = 'bench-1-guard';
