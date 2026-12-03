@@ -1,8 +1,9 @@
 //! `/api/v1/runtime/*` (contracts §6), for runtime credentials of one environment.
 
+use adaptive_protocol::signature::RuntimeSyncResponse;
 use laravel::http::NoContent;
 use laravel::prelude::*;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::actions::runtime_sync;
 use crate::http::api;
@@ -23,7 +24,11 @@ pub async fn latest(request: Request) -> laravel::Result<Response> {
         return Ok(StatusCode::NOT_MODIFIED.into_response().with_header("etag", etag));
     }
 
-    Ok(Json(json!({ "snapshot": latest.snapshot, "index": latest.index }))
+    let body = RuntimeSyncResponse {
+        snapshot: latest.snapshot,
+        index: latest.index,
+    };
+    Ok(Json(body)
         .into_response()
         .with_headers([("etag", etag.as_str()), ("cache-control", "no-cache")]))
 }

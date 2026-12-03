@@ -2,14 +2,14 @@
 //! completion. The worker is untrusted: everything it reports is checked against the leased
 //! run, and only blobs it uploaded under that lease can become part of an artifact.
 
-use std::collections::BTreeMap;
-
-use adaptive_protocol::{Document, FeatureManifest, FeatureStorage};
+use adaptive_protocol::{
+    ArtifactDescriptor, BlobRef, BuildCompleteRequest, BuildLease, BuildOutcome, BuildReport, ContractBundle, Document,
+    FeatureManifest, FeatureStorage, SourceBundle,
+};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::{self, Uuid};
 use laravel::time::{Dates, Timestamp, ToSpan};
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::actions::access::{Actor, Trace};
@@ -29,84 +29,8 @@ pub const MAX_ARTIFACT_FILES: usize = 128;
 pub const ARTIFACT_EXTENSIONS: &[&str] = &[".json", ".wasm"];
 pub const MAX_COMPLETION_BYTES: usize = 256 * 1024;
 
-/// What `POST /build-worker/lease` returns.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Lease {
-    pub build_run_id: Uuid,
-    pub lease_token: String,
-    pub lease_expires_at: Timestamp,
-    pub attempt: i64,
-    pub app: String,
-    pub feature: String,
-    pub source: Value,
-    pub contract: Value,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Outcome {
-    Succeeded,
-    Failed,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BlobRef {
-    pub digest: String,
-    pub size: i64,
-}
-
-/// `POST /build-worker/builds/{id}/complete`.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Completion {
-    pub lease_token: String,
-    pub outcome: Outcome,
-    #[serde(default)]
-    pub descriptor: Option<Value>,
-    pub report: BlobRef,
-}
-
-/// The artifact descriptor (contracts §3), decoded closed.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Descriptor {
-    protocol: u32,
-    app: String,
-    feature: String,
-    version: String,
-    manifest: ManifestRef,
-    files: BTreeMap<String, BlobRef>,
-    source: DigestRef,
-    contract: DigestRef,
-    build: BuildInfo,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ManifestRef {
-    path: String,
-    digest: String,
-    size: i64,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DigestRef {
-    digest: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct BuildInfo {
-    build_run_id: String,
-    report: BlobRef,
-    toolchain: BTreeMap<String, String>,
-}
-
 /// Claims the oldest queued build, or `None` when there is nothing to do.
-pub async fn lease(credential_id: Uuid, worker_id: &str) -> laravel::Result<Option<Lease>> {
+pub async fn lease(credential_id: Uuid, worker_id: &str) -> laravel::Result<Option<BuildLease>> {
     if !is_worker_id(worker_id) {
         return Err(RegistryError::invalid("Invalid workerId."));
     }
@@ -153,15 +77,17 @@ pub async fn lease(credential_id: Uuid, worker_id: &str) -> laravel::Result<Opti
     };
     let (application, feature, draft, contract) = inputs(&run).await?;
 
-    Ok(Some(Lease {
-        build_run_id: run.id,
+    let source: SourceBundle = json::from_value(drafts::source(&draft).await?)?;
+    let contract: ContractBundle = json::from_value(contract.bundle)?;
+    Ok(Some(BuildLease {
+        build_run_id: run.id.to_string(),
         lease_token: token,
-        lease_expires_at: run.lease_expires_at.or_not_found()?,
-        attempt: run.attempts,
+        lease_expires_at: run.lease_expires_at.or_not_found()?.to_string(),
+        attempt: u32::try_from(run.attempts)?,
         app: application.slug,
         feature: feature.slug,
-        source: drafts::source(&draft).await?,
-        contract: contract.bundle,
+        source,
+        contract,
     }))
 }
 
@@ -225,7 +151,7 @@ pub async fn upload(id: Uuid, lease_token: &str, blob_digest: &str, bytes: &[u8]
 /// Completes a build. Succeeded builds become an (unapproved) artifact once the descriptor and
 /// every blob it names check out. Repeating a completion is a no-op; contradicting one is 409.
 pub async fn complete(id: Uuid, bytes: &[u8]) -> laravel::Result<()> {
-    let completion: Completion = json::decode(bytes, MAX_COMPLETION_BYTES)?;
+    let completion: BuildCompleteRequest = json::document(bytes, MAX_COMPLETION_BYTES)?;
     let run = BuildRun::find(id).await?.or_not_found()?;
     require_lease_token(&run, &completion.lease_token)?;
 
@@ -234,28 +160,24 @@ pub async fn complete(id: Uuid, bytes: &[u8]) -> laravel::Result<()> {
     }
     require_live_lease(&run, &completion.lease_token)?;
     require_uploaded(&run, &completion.report).await?;
-    let report = blobs::get_json(&completion.report.digest).await?;
-    if report["protocol"] != json!(1) || report["outcome"] != json!(completion.outcome) {
+    let report: BuildReport = adaptive_protocol::decode(&blobs::get(&completion.report.digest).await?)
+        .map_err(|error| RegistryError::invalid(format!("Report: {error}")))?;
+    if report.outcome != completion.outcome {
         return Err(RegistryError::invalid(
             "The report's outcome must match the completion's outcome.",
         ));
     }
 
-    match completion.outcome {
-        Outcome::Failed => {
-            if completion.descriptor.is_some() {
-                return Err(RegistryError::invalid("A failed build has no descriptor."));
-            }
-            finish(id, &completion, None).await
+    // The protocol's semantic stage already tied `descriptor` to the outcome.
+    match (&completion.outcome, &completion.descriptor) {
+        (BuildOutcome::Succeeded, Some(descriptor)) => {
+            let artifact = verify_descriptor(&run, descriptor, &completion.report).await?;
+            finish(id, &completion, Some(artifact)).await
         }
-        Outcome::Succeeded => {
-            let descriptor = completion
-                .descriptor
-                .clone()
-                .ok_or_else(|| RegistryError::invalid("A succeeded build needs a descriptor."))?;
-            let artifact = verify_descriptor(&run, &descriptor, &completion.report).await?;
-            finish(id, &completion, Some((descriptor, artifact))).await
-        }
+        (BuildOutcome::Failed, None) => finish(id, &completion, None).await,
+        _ => Err(RegistryError::invalid(
+            "A succeeded build has a descriptor and a failed one none.",
+        )),
     }
 }
 
@@ -336,10 +258,10 @@ async fn mark_running(run: &mut BuildRun) -> laravel::Result<()> {
     Ok(())
 }
 
-fn repeated_completion(run: &BuildRun, completion: &Completion) -> laravel::Result<()> {
+fn repeated_completion(run: &BuildRun, completion: &BuildCompleteRequest) -> laravel::Result<()> {
     let same_outcome = matches!(
         (run.status, completion.outcome),
-        (BuildStatus::Succeeded, Outcome::Succeeded) | (BuildStatus::Failed, Outcome::Failed)
+        (BuildStatus::Succeeded, BuildOutcome::Succeeded) | (BuildStatus::Failed, BuildOutcome::Failed)
     );
     let same_report = run.report_digest.as_deref() == Some(completion.report.digest.as_str());
     let same_artifact = match &completion.descriptor {
@@ -359,7 +281,7 @@ async fn require_uploaded(run: &BuildRun, blob: &BlobRef) -> laravel::Result<()>
         .filter(
             BuildRunBlob::build_run_id.eq(run.id)
                 & BuildRunBlob::digest.eq(blob.digest.as_str())
-                & BuildRunBlob::size.eq(blob.size),
+                & BuildRunBlob::size.eq(i64::try_from(blob.size)?),
         )
         .exists()
         .await?;
@@ -376,20 +298,21 @@ async fn require_uploaded(run: &BuildRun, blob: &BlobRef) -> laravel::Result<()>
 /// Everything the artifact will be, checked against the leased run.
 struct VerifiedArtifact {
     digest: String,
-    version: String,
+    descriptor: ArtifactDescriptor,
     manifest: Value,
     collections: Names,
-    files: BTreeMap<String, BlobRef>,
 }
 
-async fn verify_descriptor(run: &BuildRun, value: &Value, report: &BlobRef) -> laravel::Result<VerifiedArtifact> {
+/// The management checks on top of the protocol's `artifact-descriptor` stages: the descriptor
+/// belongs to the leased run, every file was uploaded under it, and the manifest is a valid
+/// feature manifest whose files are the descriptor's.
+async fn verify_descriptor(
+    run: &BuildRun,
+    descriptor: &ArtifactDescriptor,
+    report: &BlobRef,
+) -> laravel::Result<VerifiedArtifact> {
     let (application, feature, draft, contract) = inputs(run).await?;
-    let descriptor: Descriptor = json::from_value(value.clone())?;
     let invalid = |message: &str| Err(RegistryError::invalid(format!("Descriptor: {message}")));
-
-    if descriptor.protocol != 1 {
-        return invalid("unsupported protocol");
-    }
     if descriptor.app != application.slug || descriptor.feature != feature.slug {
         return invalid("app and feature must match the leased build");
     }
@@ -398,15 +321,6 @@ async fn verify_descriptor(run: &BuildRun, value: &Value, report: &BlobRef) -> l
     }
     if descriptor.build.build_run_id != run.id.to_string() || &descriptor.build.report != report {
         return invalid("build must name this run and its report");
-    }
-    if descriptor.build.toolchain.len() > 16
-        || descriptor
-            .build
-            .toolchain
-            .iter()
-            .any(|(k, v)| k.len() > 64 || v.len() > 128)
-    {
-        return invalid("toolchain is too large");
     }
     if descriptor.files.is_empty() || descriptor.files.len() > MAX_ARTIFACT_FILES {
         return invalid("files must list 1 to 128 files");
@@ -452,15 +366,18 @@ async fn verify_descriptor(run: &BuildRun, value: &Value, report: &BlobRef) -> l
     };
 
     Ok(VerifiedArtifact {
-        digest: digest::of_json(value)?,
-        version: descriptor.version,
+        digest: digest::of_json(descriptor)?,
+        descriptor: descriptor.clone(),
         manifest: manifest_value,
         collections,
-        files: descriptor.files,
     })
 }
 
-async fn finish(id: Uuid, completion: &Completion, artifact: Option<(Value, VerifiedArtifact)>) -> laravel::Result<()> {
+async fn finish(
+    id: Uuid,
+    completion: &BuildCompleteRequest,
+    artifact: Option<VerifiedArtifact>,
+) -> laravel::Result<()> {
     db::transaction(async |_| {
         let mut run = locked_run(id).await?;
         if run.status.is_terminal() {
@@ -486,7 +403,8 @@ async fn finish(id: Uuid, completion: &Completion, artifact: Option<(Value, Veri
                 )
                 .await
             }
-            Some((descriptor, verified)) => {
+            Some(verified) => {
+                let descriptor = &verified.descriptor;
                 if Artifact::query()
                     .filter(Artifact::digest.eq(verified.digest.as_str()))
                     .exists()
@@ -499,16 +417,16 @@ async fn finish(id: Uuid, completion: &Completion, artifact: Option<(Value, Veri
                     application_id: run.application_id,
                     feature_id: run.feature_id.or_not_found()?,
                     build_run_id: run.id,
-                    version: verified.version.as_str(),
-                    source_digest: descriptor["source"]["digest"].as_str().unwrap_or_default(),
-                    contract_digest: descriptor["contract"]["digest"].as_str().unwrap_or_default(),
-                    descriptor: descriptor.clone(),
+                    version: descriptor.version.as_str(),
+                    source_digest: descriptor.source.digest.as_str(),
+                    contract_digest: descriptor.contract.digest.as_str(),
+                    descriptor: serde_json::to_value(descriptor)?,
                     manifest: verified.manifest.clone(),
                     collections: verified.collections.clone(),
                 })
                 .await?;
                 let report_file = ("build/report.json".to_owned(), completion.report.clone());
-                for (path, blob) in verified
+                for (path, blob) in descriptor
                     .files
                     .iter()
                     .map(|(p, b)| (p.clone(), b.clone()))
@@ -518,7 +436,7 @@ async fn finish(id: Uuid, completion: &Completion, artifact: Option<(Value, Veri
                         artifact_id: created.id,
                         path,
                         digest: blob.digest,
-                        size: blob.size,
+                        size: i64::try_from(blob.size)?,
                     })
                     .await?;
                 }
