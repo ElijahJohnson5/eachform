@@ -1,23 +1,24 @@
-use std::sync::Arc;
+#![allow(clippy::expect_used)]
 
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use adaptive_protocol::encoding::base64url_encode;
+use adaptive_protocol::signature::{
+    EnvelopeSigner, FileSigner, KEY_SEED_BYTES, KeyCertificate, Purpose, SignatureAlg, Signer as _, TrustRoot, certify,
+};
+use adaptive_protocol::utc::{UnixSeconds, format_utc_seconds, now_unix_seconds};
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
-use serde_json::{Value, json};
 
-use crate::services::signer::{self, EnvelopeSigner, PayloadType};
-use crate::support::digest;
+use crate::services::signer::OnlineSigner;
 
 /// Create a fresh application for tests, reading `.env.testing` or `.env` with the overrides below.
 pub fn create() -> Application {
     configure().create()
 }
 
-/// The test application, signing with [`TestSigner`].
+/// The test application, signing with real SLH-DSA test keys ([`default_signer`]).
 pub fn configure() -> ApplicationBuilder {
     configure_unsigned().with_services(|app| {
-        app.instance_as(Arc::new(TestSigner) as Arc<dyn EnvelopeSigner>);
+        app.instance(default_signer());
     })
 }
 
@@ -44,32 +45,45 @@ pub fn configure_unsigned() -> ApplicationBuilder {
         .refresh_database()
 }
 
-/// A stand-in for the SLH-DSA signer in tests: the "signature" is a SHA-256 of the signing
-/// input, so envelopes have the real shape and change with their payload, but prove nothing.
-#[derive(Debug)]
-pub struct TestSigner;
+/// Fixed seeds of the test keys. They are public: never trust these keys outside tests.
+const TEST_ROOT_SEED: [u8; KEY_SEED_BYTES] = [0x52; KEY_SEED_BYTES];
+const TEST_ONLINE_SEED: [u8; KEY_SEED_BYTES] = [0x4f; KEY_SEED_BYTES];
+pub const TEST_ROOT_KEY_ID: &str = "test-root";
+pub const TEST_ONLINE_KEY_ID: &str = "test-online";
 
-impl EnvelopeSigner for TestSigner {
-    fn sign(&self, payload_type: PayloadType, payload: &Value) -> laravel::Result<Value> {
-        let input = signer::signing_input(payload_type, payload)?;
-        let value = URL_SAFE_NO_PAD.encode(digest::of_bytes(&input));
-        let signature = json!({ "keyId": "test-online", "alg": "test-sha256", "value": value });
-        let certificate = json!({
-            "protocol": 1,
-            "payloadType": "adaptive/key-certificate",
-            "payload": {
-                "protocol": 1,
-                "keyId": "test-online",
-                "alg": "test-sha256",
-                "publicKey": "",
-                "purposes": ["artifact", "snapshot", "index"],
-                "notBefore": "2026-01-01T00:00:00Z",
-                "notAfter": "2027-01-01T00:00:00Z",
-                "issuer": "test-root",
-            },
-            "signature": { "keyId": "test-root", "alg": "test-sha256", "value": "" },
-        });
+fn root() -> FileSigner {
+    FileSigner::from_seed(TEST_ROOT_KEY_ID, &TEST_ROOT_SEED).expect("the test root seed is valid")
+}
 
-        Ok(signer::envelope(payload_type, payload, &signature, &certificate))
+/// The trust root of the test keys: what tests verify every envelope the app signs against.
+pub fn trust_root() -> TrustRoot {
+    TrustRoot {
+        protocol: 1,
+        roots: vec![root().root_key()],
     }
+}
+
+/// A real SLH-DSA online signer whose certificate (all three purposes) is valid from
+/// `not_before` to `not_after` (Unix seconds), certified by the test root.
+pub fn signer(not_before: UnixSeconds, not_after: UnixSeconds) -> OnlineSigner {
+    let online = FileSigner::from_seed(TEST_ONLINE_KEY_ID, &TEST_ONLINE_SEED).expect("the test online seed is valid");
+    let certificate = KeyCertificate {
+        protocol: 1,
+        key_id: TEST_ONLINE_KEY_ID.to_owned(),
+        alg: SignatureAlg::SlhDsaSha2_128s,
+        public_key: base64url_encode(online.public_key()),
+        purposes: vec![Purpose::Artifact, Purpose::Snapshot, Purpose::Index],
+        not_before: format_utc_seconds(not_before).expect("a representable time"),
+        not_after: format_utc_seconds(not_after).expect("a representable time"),
+        issuer: TEST_ROOT_KEY_ID.to_owned(),
+    };
+    let envelope = certify(&certificate, &root()).expect("the test root certifies");
+    let signer = EnvelopeSigner::new(Box::new(online), envelope).expect("the certificate matches the key");
+    OnlineSigner::new(signer, trust_root(), not_before).expect("the test certificate verifies")
+}
+
+/// The default test signer: certified from a day ago for 90 days.
+pub fn default_signer() -> OnlineSigner {
+    let now = now_unix_seconds();
+    signer(now - 86_400, now + 90 * 86_400)
 }

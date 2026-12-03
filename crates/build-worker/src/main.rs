@@ -239,7 +239,9 @@ fn build(args: Vec<OsString>) -> Result<(), Failure> {
     for stage in &report.stages {
         say(&format!(
             "  {:<9} {:?} ({} ms)",
-            stage.name, stage.outcome, stage.duration_ms
+            format!("{:?}", stage.name).to_lowercase(),
+            stage.outcome,
+            stage.duration_ms
         ));
     }
     for test in &report.tests {

@@ -248,15 +248,20 @@ pub fn run(
 }
 
 fn result(name: &str, passed: bool, expected: Value, actual: Value) -> TestResult {
+    // The protocol allows 1-128 code points; escaping can lengthen a 120-character name.
+    let mut name: String = sanitize_message(name).chars().take(128).collect();
+    if name.is_empty() {
+        name.push_str("(unnamed)");
+    }
     TestResult {
-        name: sanitize_message(name),
+        name,
         outcome: if passed {
             TestOutcome::Passed
         } else {
             TestOutcome::Failed
         },
-        expected,
-        actual,
+        expected: Some(expected),
+        actual: Some(actual),
     }
 }
 

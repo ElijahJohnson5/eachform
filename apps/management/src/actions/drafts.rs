@@ -2,11 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
+use adaptive_protocol::SourceBundle;
+use adaptive_protocol::encoding::base64_decode;
 use laravel::db;
 use laravel::model::create;
-use serde::Deserialize;
 use serde_json::json;
 
 use crate::actions::access::{Member, Trace};
@@ -16,20 +15,11 @@ use crate::support::errors::{OrNotFound, RegistryError};
 use crate::support::{blobs, digest, json, paths};
 
 pub const MAX_FILES: usize = 64;
-pub const MAX_FILE_BYTES: usize = 256 * 1024;
-pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
-pub const MAX_PATH_DEPTH: usize = 4;
+pub const MAX_PATH_DEPTH: usize = adaptive_protocol::MAX_PATH_SEGMENTS;
 pub const SOURCE_EXTENSIONS: &[&str] = &[".json", ".ts", ".md"];
-/// Base64 inflates 1 MiB of files to ~1.34 MiB; the rest is JSON framing.
+/// The route's body cap. The `source-bundle` document's own limit (1.5 MiB: base64 of the
+/// protocol's 1 MiB of files plus framing) applies inside it.
 pub const MAX_BUNDLE_BODY_BYTES: usize = 2 * 1024 * 1024;
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SourceBundle {
-    protocol: u32,
-    feature: String,
-    files: BTreeMap<String, String>,
-}
 
 /// Pushes a source bundle as the feature's next revision. Identical source returns the
 /// existing revision (`created == false`). The feature is created on its first push.
@@ -46,11 +36,10 @@ pub async fn push(
         return Err(RegistryError::not_found());
     }
 
-    let value = json::parse(bytes, MAX_BUNDLE_BODY_BYTES)?;
-    let bundle: SourceBundle = json::from_value(value.clone())?;
+    let bundle: SourceBundle = json::document(bytes, MAX_BUNDLE_BODY_BYTES)?;
     let total = validate(&bundle, feature_slug)?;
 
-    let canonical = digest::canonical(&value)?;
+    let canonical = digest::canonical(&bundle)?;
     let source_digest = digest::of_bytes(&canonical);
 
     let feature = find_or_create_feature(&application, feature_slug).await?;
@@ -151,45 +140,24 @@ async fn find_or_create_feature(application: &HostApplication, slug: &str) -> la
     }
 }
 
-/// Checks the bundle against contracts §2 and returns its decoded size.
+/// The management rules on top of the protocol's `source-bundle` checks (paths, base64, UTF-8,
+/// per-file and total sizes, `feature.json`): the bundle names the feature in the path, has at
+/// most [`MAX_FILES`] files, and only source extensions. Returns the decoded size.
 fn validate(bundle: &SourceBundle, feature_slug: &str) -> laravel::Result<usize> {
-    if bundle.protocol != 1 {
-        return Err(RegistryError::invalid("Unsupported protocol version."));
-    }
     if bundle.feature != feature_slug {
         return Err(RegistryError::invalid(
             "The bundle's feature must match the feature in the path.",
         ));
     }
-    if bundle.files.is_empty() || bundle.files.len() > MAX_FILES {
+    if bundle.files.len() > MAX_FILES {
         return Err(RegistryError::invalid(format!("A bundle has 1 to {MAX_FILES} files.")));
     }
-    if !bundle.files.contains_key("feature.json") {
-        return Err(RegistryError::invalid(
-            "A bundle needs a feature.json manifest template.",
-        ));
-    }
-
     let mut total = 0;
-    for (path, encoded) in &bundle.files {
+    for path in bundle.files.keys() {
         if !paths::is_bundle_path(path, MAX_PATH_DEPTH, SOURCE_EXTENSIONS) {
             return Err(RegistryError::invalid(format!("Invalid file path: {path:.80}")));
         }
-        let decoded = STANDARD
-            .decode(encoded)
-            .map_err(|_| RegistryError::invalid(format!("{path:.80} is not valid base64.")))?;
-        if decoded.len() > MAX_FILE_BYTES {
-            return Err(RegistryError::TooLarge(format!("{path:.80} is over {MAX_FILE_BYTES} bytes.")).into());
-        }
-        if std::str::from_utf8(&decoded).is_err() {
-            return Err(RegistryError::invalid(format!("{path:.80} is not UTF-8 text.")));
-        }
-        total += decoded.len();
-    }
-    if total > MAX_SOURCE_BYTES {
-        return Err(
-            RegistryError::TooLarge(format!("Bundles are limited to {MAX_SOURCE_BYTES} bytes of files.")).into(),
-        );
+        total += bundle.file(path).map_or(0, |bytes| bytes.len());
     }
     Ok(total)
 }
@@ -227,9 +195,8 @@ pub async fn files(draft: &FeatureDraft) -> laravel::Result<BTreeMap<String, Str
         .files
         .into_iter()
         .map(|(path, encoded)| {
-            let bytes = STANDARD
-                .decode(encoded)
-                .map_err(|_| laravel::Error::msg(format!("draft {}: {path} is not base64", draft.id)))?;
+            let bytes = base64_decode(&encoded)
+                .ok_or_else(|| laravel::Error::msg(format!("draft {}: {path} is not base64", draft.id)))?;
             let text = String::from_utf8(bytes)
                 .map_err(|_| laravel::Error::msg(format!("draft {}: {path} is not UTF-8", draft.id)))?;
             Ok((path, text))

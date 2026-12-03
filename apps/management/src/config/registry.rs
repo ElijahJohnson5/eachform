@@ -19,12 +19,17 @@ pub struct Registry {
     #[env("ADAPTIVE_RETAINED_GENERATIONS", default = 10)]
     pub retained_generations: i64,
 
-    /// The online signing key (ADR-0010). Without it and the certificate, approvals and
-    /// snapshot publication fail closed while the rest of the app keeps working.
+    /// The online signing key (ADR-0010). Without it, the certificate and the trust root,
+    /// approvals and snapshot publication fail closed while the rest of the app keeps working.
     #[env("ADAPTIVE_SIGNING_KEY_FILE")]
     pub signing_key_file: Option<String>,
 
     /// The online key's certificate, signed by an offline root.
     #[env("ADAPTIVE_SIGNING_CERT_FILE")]
     pub signing_cert_file: Option<String>,
+
+    /// The root public keys runtimes trust (`trust-root`). The certificate must verify under
+    /// it, so the control plane never signs what its runtimes would reject.
+    #[env("ADAPTIVE_TRUST_ROOT_FILE")]
+    pub trust_root_file: Option<String>,
 }

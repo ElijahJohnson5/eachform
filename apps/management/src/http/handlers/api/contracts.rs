@@ -1,5 +1,5 @@
+use adaptive_protocol::ContractRegistration;
 use laravel::prelude::*;
-use serde_json::json;
 
 use crate::actions::contracts;
 use crate::http::api;
@@ -13,5 +13,9 @@ pub async fn store(
     let (snapshot, created) = contracts::register(&member, &trace, &app, &environment, api::body(&request)).await?;
 
     let status = if created { StatusCode::CREATED } else { StatusCode::OK };
-    Ok((status, Json(json!({ "id": snapshot.id, "digest": snapshot.digest }))).into_response())
+    let registration = ContractRegistration {
+        id: snapshot.id.to_string(),
+        digest: snapshot.digest,
+    };
+    Ok((status, Json(registration)).into_response())
 }

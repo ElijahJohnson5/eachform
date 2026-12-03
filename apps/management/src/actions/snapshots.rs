@@ -8,6 +8,10 @@
 
 use std::collections::BTreeMap;
 
+use adaptive_protocol::utc::format_utc_seconds;
+use adaptive_protocol::{
+    DigestRef, EnvironmentRef, FeatureManifest, InstallationSnapshot, SnapshotInstallation, installation_index_for,
+};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -18,9 +22,9 @@ use crate::actions::access::{Actor, Trace};
 use crate::actions::{audit, contracts};
 use crate::jobs::PublishSnapshot;
 use crate::models::{DeploymentSnapshot, DeploymentSnapshotArtifact, Environment, OutboxMessage, PublishReason};
-use crate::services::signer::{self, PayloadType};
-use crate::support::errors::OrNotFound;
-use crate::support::{blobs, digest};
+use crate::services::signer::{self, OnlineSigner};
+use crate::support::errors::{OrNotFound, RegistryError};
+use crate::support::{blobs, digest, json};
 
 pub const PUBLISH_TOPIC: &str = "snapshot.publish";
 
@@ -172,22 +176,23 @@ async fn publish_locked(
     let application = contracts::application_of(environment).await?;
     let installed = installed_features(environment).await?;
 
-    let mut artifacts: Vec<&str> = installed.iter().map(|i| i.artifact.as_str()).collect();
+    let mut artifacts: Vec<String> = installed.iter().map(|i| i.artifact.clone()).collect();
     artifacts.sort_unstable();
     artifacts.dedup();
-    let installations: Vec<Value> = installed
+    let installations: Vec<SnapshotInstallation> = installed
         .iter()
-        .map(|i| {
-            json!({
-                "tenant": i.tenant,
-                "feature": i.feature,
-                "artifact": i.artifact,
-                "grants": i.grants,
-                "collections": i.collections,
-            })
+        .map(|i| SnapshotInstallation {
+            tenant: i.tenant.clone(),
+            feature: i.feature.clone(),
+            artifact: i.artifact.clone(),
+            grants: i.grants.clone(),
+            collections: i.collections.clone(),
         })
         .collect();
-    let environment_ref = json!({ "id": environment.id.to_string(), "name": environment.name });
+    let environment_ref = EnvironmentRef {
+        id: environment.id.to_string(),
+        name: environment.name.clone(),
+    };
     let content = json!({
         "app": application.slug,
         "environment": environment_ref,
@@ -213,36 +218,47 @@ async fn publish_locked(
         }
     };
 
+    let signer = signer::resolve().await?;
     let generation = environment
         .last_generation
         .max(previous.as_ref().map_or(0, |p| p.generation))
         + 1;
-    let issued_at = Timestamp::from_second(laravel::now().timestamp().as_second())?;
-    let not_after = Timestamp::from_second(issued_at.as_second() + environment.lease_seconds)?;
+    let issued_at = laravel::now().timestamp().as_second();
+    let not_after = lease_end(issued_at, environment.lease_seconds, &signer);
 
-    let mut snapshot = content.clone();
-    snapshot["protocol"] = json!(1);
-    snapshot["generation"] = json!(generation);
-    snapshot["issuedAt"] = json!(issued_at.to_string());
-    snapshot["notAfter"] = json!(not_after.to_string());
+    let snapshot = InstallationSnapshot {
+        protocol: 1,
+        app: application.slug.clone(),
+        environment: environment_ref,
+        generation: u64::try_from(generation)?,
+        issued_at: utc(issued_at)?,
+        not_after: utc(not_after)?,
+        contract: DigestRef {
+            digest: contract.digest.clone(),
+        },
+        artifacts,
+        installations,
+    };
     let snapshot_digest = digest::of_json(&snapshot)?;
+    let manifests = installed
+        .iter()
+        .map(|i| {
+            Ok((
+                i.artifact.clone(),
+                json::from_value::<FeatureManifest>(i.manifest.clone())?,
+            ))
+        })
+        .collect::<laravel::Result<BTreeMap<_, _>>>()?;
+    let index = installation_index_for(&snapshot, &manifests)
+        .map_err(|error| RegistryError::invalid(format!("Installation index: {error}")))?;
 
-    let index = json!({
-        "protocol": 1,
-        "app": application.slug,
-        "environment": environment_ref,
-        "generation": generation,
-        "snapshot": snapshot_digest,
-        "issuedAt": issued_at.to_string(),
-        "notAfter": not_after.to_string(),
-        "tenants": guarded_hooks(&installed),
-    });
-
-    let signer = signer::resolve().await?;
-    let snapshot_envelope = signer.sign(PayloadType::InstallationSnapshot, &snapshot)?;
-    let index_envelope = signer.sign(PayloadType::InstallationIndex, &index)?;
+    let snapshot_envelope = signer.sign(&snapshot)?;
+    let index_envelope = signer.sign(&index)?;
     let snapshot_envelope_digest = blobs::put(&digest::canonical(&snapshot_envelope)?).await?;
     let index_envelope_digest = blobs::put(&digest::canonical(&index_envelope)?).await?;
+    let payload = serde_json::to_value(&snapshot)?;
+    let issued_at = Timestamp::from_second(issued_at)?;
+    let not_after = Timestamp::from_second(not_after)?;
 
     let published = create!(DeploymentSnapshot {
         environment_id: environment.id,
@@ -253,7 +269,7 @@ async fn publish_locked(
         index_envelope_digest,
         content_digest,
         contract_digest: contract.digest.as_str(),
-        payload: snapshot,
+        payload,
         issued_at,
         not_after,
     })
@@ -319,28 +335,28 @@ async fn installed_features(environment: &Environment) -> laravel::Result<Vec<In
     Ok(installed)
 }
 
-/// `{ tenant: { hooks: [...] } }` for tenants with at least one guarded hook.
-fn guarded_hooks(installed: &[InstalledFeature]) -> BTreeMap<String, Value> {
-    let mut hooks: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for installation in installed {
-        let guarded = installation.manifest["logic"]
-            .as_object()
-            .into_iter()
-            .flat_map(|logic| logic.keys());
-        hooks
-            .entry(installation.tenant.clone())
-            .or_default()
-            .extend(guarded.cloned());
+/// The end of a new generation's lease: `issuedAt` plus the environment's lease, but never past
+/// the signing certificate's `notAfter`. Verifiers reject every envelope of an expired
+/// certificate, so a longer lease would claim validity nobody can check; clamping keeps
+/// publishing (disables and rollbacks included) working up to the certificate's last second,
+/// and the shorter lease makes the reissue come sooner.
+fn lease_end(issued_at: i64, lease_seconds: i64, signer: &OnlineSigner) -> i64 {
+    let lease_end = issued_at + lease_seconds;
+    if lease_end > signer.not_after() {
+        tracing::warn!(
+            key_id = signer.key_id(),
+            lease_seconds,
+            clamped_to = signer.not_after() - issued_at,
+            "the snapshot lease is clamped to the signing certificate's notAfter; renew the certificate"
+        );
+        signer.not_after()
+    } else {
+        lease_end
     }
-    hooks
-        .into_iter()
-        .filter(|(_, hooks)| !hooks.is_empty())
-        .map(|(tenant, mut hooks)| {
-            hooks.sort();
-            hooks.dedup();
-            (tenant, json!({ "hooks": hooks }))
-        })
-        .collect()
+}
+
+fn utc(seconds: i64) -> laravel::Result<String> {
+    format_utc_seconds(seconds).ok_or_else(|| RegistryError::invalid("The time is out of range."))
 }
 
 /// An environment's newest generations, newest first.

@@ -56,6 +56,8 @@ async fn unchanged_content_publishes_nothing_until_half_the_lease(app: Applicati
         "reissuing twice in a row is a no-op"
     );
 
+    assert_eq!(verify_all_generations().await, 2);
+
     Ok(())
 }
 
@@ -224,6 +226,8 @@ async fn latest_supports_etags(app: Application) -> laravel::Result<()> {
         .header("if-none-match", "\"sha256:stale\"")
         .await
         .assert_ok();
+
+    verify_sync(first.text().as_bytes());
 
     Ok(())
 }

@@ -1,5 +1,6 @@
 //! Approval: a publisher signs exactly the artifact digest a build produced (spec §9, §15).
 
+use adaptive_protocol::ArtifactDescriptor;
 use laravel::db;
 use laravel::model::update;
 use laravel::str::Uuid;
@@ -8,9 +9,9 @@ use serde_json::{Value, json};
 use crate::actions::access::{Member, Trace};
 use crate::actions::{audit, builds};
 use crate::models::{Ability, Artifact, ArtifactFile, BuildStatus};
-use crate::services::signer::{self, PayloadType};
+use crate::services::signer;
 use crate::support::errors::{OrNotFound, RegistryError};
-use crate::support::{blobs, digest};
+use crate::support::{blobs, digest, json};
 
 /// Approves a build's artifact and returns its signed envelope. The digest the publisher saw
 /// must equal the build's; approving again returns the same envelope.
@@ -34,9 +35,8 @@ pub async fn approve(member: &Member, trace: &Trace, build_id: Uuid, artifact_di
         return blobs::get_json(envelope).await;
     }
 
-    let envelope = signer::resolve()
-        .await?
-        .sign(PayloadType::Artifact, &artifact.descriptor)?;
+    let descriptor: ArtifactDescriptor = json::from_value(artifact.descriptor.clone())?;
+    let envelope = signer::resolve().await?.sign(&descriptor)?;
     let envelope_digest = blobs::put(&digest::canonical(&envelope)?).await?;
 
     db::transaction(async |_| {

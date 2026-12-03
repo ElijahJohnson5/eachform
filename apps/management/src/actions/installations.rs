@@ -16,7 +16,7 @@ use crate::models::{
 };
 use crate::support::errors::{OrNotFound, RegistryError};
 use crate::support::names::Names;
-use crate::support::{digest, json, semver};
+use crate::support::{digest, json};
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
 const MAX_NAMES: usize = 64;
@@ -316,7 +316,7 @@ pub async fn require_compatible(environment: &Environment, artifact: &Artifact) 
         required.iter().all(|(name, range)| {
             declared
                 .get(name)
-                .is_some_and(|version| semver::satisfies(range, version))
+                .is_some_and(|version| adaptive_protocol::semver::satisfies(range, version))
         })
     };
     let compatible = versions(

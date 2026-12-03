@@ -84,7 +84,7 @@ fn expect_failure(
         .stages
         .iter()
         .filter(|s| s.outcome == StageOutcome::Failed)
-        .map(|s| s.name.as_str())
+        .map(|s| format!("{:?}", s.name).to_lowercase())
         .collect();
     assert_eq!(failed, [stage], "{:#?}", result.report);
     let found = codes(&result);
