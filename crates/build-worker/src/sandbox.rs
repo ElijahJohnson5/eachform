@@ -760,25 +760,125 @@ impl OutputDir {
 
 impl Drop for OutputDir {
     fn drop(&mut self) {
-        // The build may have removed permissions from directories it owns (same uid): restore
-        // them, without following symlinks, so the temp directory can be removed.
-        make_removable(self.parent.path(), 0);
+        // The build may have removed permissions from directories it owns (same uid), at any
+        // depth: remove the tree with a walk that restores them and never follows a link.
+        if let Err(error) = remove_tree(self.parent.path()) {
+            tracing::error!(
+                path = %self.parent.path().display(),
+                %error,
+                "a build's output directory could not be removed; it stays on the worker's disk"
+            );
+        }
     }
 }
 
-fn make_removable(dir: &Path, depth: usize) {
-    if depth > 8 {
-        return;
+/// Removes the directory tree at `path` (P3X-5): depth-unlimited and without recursion, holding
+/// one directory descriptor at a time. Every directory is opened with
+/// `O_DIRECTORY | O_NOFOLLOW` relative to its parent's descriptor and made `0700` (`fchmod`)
+/// before it is read; entries are classified with `lstat` semantics (`AT_SYMLINK_NOFOLLOW`), so
+/// a symlink is unlinked, never followed. The walk returns to a parent through its `..` entry.
+///
+/// The tree is static (the container that wrote it has exited and been removed), so the
+/// `chmodat` of a directory that its owner made unreadable (after `lstat` confirmed it is a
+/// directory) does not race with a swap for a link.
+///
+/// # Errors
+///
+/// The first I/O error; whatever could be removed is gone.
+pub fn remove_tree(path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        remove_tree_unix(path)
     }
-    let _ignored = set_mode(dir, 0o700);
-    let Ok(listing) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in listing.flatten() {
-        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            make_removable(&entry.path(), depth + 1);
+    #[cfg(not(unix))]
+    {
+        std::fs::remove_dir_all(path)
+    }
+}
+
+#[cfg(unix)]
+fn remove_tree_unix(path: &Path) -> std::io::Result<()> {
+    use rustix::fs::{AtFlags, CWD, Mode};
+
+    let owner_only = Mode::RWXU;
+    match rustix::fs::statat(CWD, path, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(stat) if is_dir(&stat) => {}
+        Ok(_) => return Ok(std::fs::remove_file(path)?),
+        Err(rustix::io::Errno::NOENT) => return Ok(()),
+        Err(error) => return Err(error.into()),
+    }
+    let mut dir = open_dir(CWD, path)?;
+    let mut names: Vec<std::ffi::CString> = Vec::new();
+    loop {
+        rustix::fs::fchmod(&dir, owner_only)?;
+        if let Some(child) = clear_files(&dir)? {
+            let next = open_dir(&dir, child.as_c_str())?;
+            names.push(child);
+            dir = next;
+            continue;
+        }
+        let Some(name) = names.pop() else {
+            break;
+        };
+        let parent = open_dir(&dir, c"..")?;
+        rustix::fs::unlinkat(&parent, name.as_c_str(), AtFlags::REMOVEDIR)?;
+        dir = parent;
+    }
+    drop(dir);
+    std::fs::remove_dir(path)
+}
+
+#[cfg(unix)]
+fn is_dir(stat: &rustix::fs::Stat) -> bool {
+    rustix::fs::FileType::from_raw_mode(stat.st_mode) == rustix::fs::FileType::Directory
+}
+
+/// Opens directory `name` under `parent` without following a link. A directory its owner made
+/// unreadable is made `0700` first (`lstat` checks it is a directory).
+#[cfg(unix)]
+fn open_dir<P: rustix::path::Arg + Copy>(
+    parent: impl rustix::fd::AsFd + Copy,
+    name: P,
+) -> std::io::Result<rustix::fd::OwnedFd> {
+    use rustix::fs::{AtFlags, Mode, OFlags};
+
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    match rustix::fs::openat(parent, name, flags, Mode::empty()) {
+        Err(rustix::io::Errno::ACCESS) => {
+            let stat = rustix::fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
+            if !is_dir(&stat) {
+                return Err(rustix::io::Errno::NOTDIR.into());
+            }
+            rustix::fs::chmodat(parent, name, Mode::RWXU, AtFlags::empty())?;
+            Ok(rustix::fs::openat(parent, name, flags, Mode::empty())?)
+        }
+        other => Ok(other?),
+    }
+}
+
+/// Unlinks every non-directory entry of `dir` (links included, never followed) and returns the
+/// name of one subdirectory, if any is left.
+#[cfg(unix)]
+fn clear_files(dir: &rustix::fd::OwnedFd) -> std::io::Result<Option<std::ffi::CString>> {
+    use rustix::fs::AtFlags;
+
+    let mut subdirectory = None;
+    for entry in rustix::fs::Dir::read_from(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name == c"." || name == c".." {
+            continue;
+        }
+        let stat = rustix::fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
+        if is_dir(&stat) {
+            if subdirectory.is_none() {
+                subdirectory = Some(name.to_owned());
+            }
+        } else {
+            rustix::fs::unlinkat(dir, name, AtFlags::empty())?;
         }
     }
+    Ok(subdirectory)
 }
 
 /// Collects the build's output: exactly the `expected` relative paths, each a regular file.
@@ -975,6 +1075,41 @@ mod tests {
 
     fn expected(paths: &[&str]) -> BTreeSet<String> {
         paths.iter().map(|p| (*p).to_owned()).collect()
+    }
+
+    /// P3X-5: removal goes as deep as the build nested, restores permissions the build took
+    /// away at any depth, and unlinks symlinks without following them.
+    #[cfg(unix)]
+    #[test]
+    fn output_dirs_are_removed_at_any_depth_without_following_links() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("keep"), b"not the build's").unwrap();
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let outside_mode = mode(outside.path());
+        let dir = OutputDir::new(&[]).unwrap();
+        let parent = dir.path().parent().unwrap().to_path_buf();
+        let mut deep = dir.path().to_path_buf();
+        for i in 0..200 {
+            deep.push(format!("d{i}"));
+            std::fs::create_dir(&deep).unwrap();
+            if i % 50 == 0 {
+                std::os::unix::fs::symlink(outside.path(), deep.join("link")).unwrap();
+                std::fs::write(deep.join("f"), b"x").unwrap();
+            }
+        }
+        // Locked directories along the way: read-only, and one with no permissions at all.
+        let locked = dir.path().join("d0/d1/d2");
+        std::fs::set_permissions(&deep, std::fs::Permissions::from_mode(0o500)).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        drop(dir);
+        assert!(!parent.exists(), "{} was left behind", parent.display());
+        assert!(outside.path().join("keep").exists(), "a link was followed");
+        assert_eq!(
+            mode(outside.path()),
+            outside_mode,
+            "the link target's mode was changed"
+        );
     }
 
     #[cfg(unix)]

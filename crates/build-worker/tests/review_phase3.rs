@@ -28,7 +28,6 @@ use support::{docker_tests, label, repo, sandbox_config};
 /// bytes on the worker's disk, for good.
 #[cfg(unix)]
 #[test]
-#[ignore = "P3X-5: make_removable stops at depth 8, so a locked deep directory survives"]
 fn an_output_dir_with_a_locked_deep_directory_is_removed() {
     use std::os::unix::fs::PermissionsExt as _;
     if rustix::process::getuid().is_root() {
