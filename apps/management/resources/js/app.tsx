@@ -1,10 +1,15 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 
+import { applyTheme, storedTheme } from '@/lib/theme.ts';
+
+// An explicit light or dark choice, before the first render; the default follows the system.
+applyTheme(storedTheme());
+
 void createInertiaApp({
   serverHead: true,
   progress: {
-    color: '#F53003',
+    color: '#5b36e0',
   },
 });
 

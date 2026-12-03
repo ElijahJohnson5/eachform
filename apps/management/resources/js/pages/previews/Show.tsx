@@ -1,5 +1,6 @@
 import type { AdaptiveErrorEvent, JsonObject, JsonValue, UiTree } from '@adaptive/react';
 import { router, usePage } from '@inertiajs/react';
+import { ChevronRightIcon, FlaskConicalIcon } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import { Digest, EmptyState, JsonView, keyed, PageHeader, Section } from '@/components/common.tsx';
@@ -256,7 +257,8 @@ export default function Show({
         }
       />
 
-      <Alert>
+      <Alert variant="warning">
+        <FlaskConicalIcon />
         <AlertTitle>Simulated: nothing here reaches a host</AlertTitle>
         <AlertDescription>
           Panels render in an isolated container with fixture data only. Saving a form or pressing a
@@ -306,7 +308,7 @@ export default function Show({
             }
           >
             {check !== undefined && (
-              <output className="block rounded-md p-3 text-sm ring-1 ring-foreground/10">
+              <output className="block rounded-md border border-rule bg-sunken/60 p-3 text-sm">
                 {check.ok ? (
                   <Badge variant="success">Fixtures match the contract</Badge>
                 ) : (
@@ -319,9 +321,9 @@ export default function Show({
                         <Badge variant="destructive">{issue.target}</Badge>{' '}
                         <code>{issue.name}</code>
                         {issue.path !== '' && (
-                          <code className="text-muted-foreground"> {issue.path}</code>
-                        )}
-                        : {issue.message}
+                          <code className="text-graphite"> {issue.path}</code>
+                        )}:{' '}
+                        {issue.message}
                       </li>
                     ))}
                   </ul>
@@ -334,15 +336,32 @@ export default function Show({
             <Section
               key={spec.panelId}
               title={<span className="font-mono">{spec.panelId}</span>}
-              description={`Slot ${spec.slot}`}
+              actions={<code className="text-sm text-graphite">{spec.slot}</code>}
             >
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                <div className="grid content-start gap-2">
+                  <p className="flex items-center gap-2 text-sm font-semibold">
+                    Rendered
+                    <span className="rounded-sm bg-drift-soft px-1.5 text-[0.7rem] font-semibold text-drift">
+                      simulated
+                    </span>
+                  </p>
+                  <div className="rounded-lg bg-[repeating-linear-gradient(135deg,var(--color-sunken)_0_8px,transparent_8px_16px)] p-3">
+                    <PreviewSurface
+                      key={version}
+                      client={clients[spec.panelId]}
+                      slot={spec.slot}
+                      slotContext={applied[spec.panelId]?.slotContext ?? NO_CONTEXT}
+                      onError={onError}
+                    />
+                  </div>
+                </div>
                 <div className="grid content-start gap-2">
                   <Label htmlFor={`fixture-${spec.panelId}`}>Fixture (slotContext and data)</Label>
                   <Textarea
                     id={`fixture-${spec.panelId}`}
                     rows={16}
-                    className="font-mono text-xs"
+                    className="bg-code font-mono text-xs leading-relaxed text-code-ink"
                     spellCheck={false}
                     value={drafts[spec.panelId] ?? ''}
                     onChange={(event) =>
@@ -351,7 +370,7 @@ export default function Show({
                     aria-invalid={parseErrors[spec.panelId] !== undefined}
                   />
                   {parseErrors[spec.panelId] !== undefined && (
-                    <p role="alert" className="text-sm text-destructive">
+                    <p role="alert" className="text-sm text-halted">
                       {parseErrors[spec.panelId]}
                     </p>
                   )}
@@ -363,16 +382,6 @@ export default function Show({
                   >
                     Apply fixture
                   </Button>
-                </div>
-                <div className="grid content-start gap-2">
-                  <p className="text-sm font-medium">Rendered</p>
-                  <PreviewSurface
-                    key={version}
-                    client={clients[spec.panelId]}
-                    slot={spec.slot}
-                    slotContext={applied[spec.panelId]?.slotContext ?? NO_CONTEXT}
-                    onError={onError}
-                  />
                 </div>
               </div>
             </Section>
@@ -387,19 +396,16 @@ export default function Show({
                 Submit a form or press a button in a panel.
               </EmptyState>
             ) : (
-              <ol className="grid gap-2">
+              <ol className="grid divide-y divide-rule/70 border-y border-rule/70">
                 {calls.map((call) => (
-                  <li
-                    key={call.id}
-                    className="grid gap-1 rounded-md p-3 text-sm ring-1 ring-foreground/10"
-                  >
+                  <li key={call.id} className="grid gap-2 py-3 text-sm">
                     <p>
                       <Badge variant="outline">{call.trigger.kind}</Badge>{' '}
                       <code>{call.trigger.id}</code> in <code>{call.panelId}</code>
                     </p>
                     {call.record !== undefined && (
                       <div>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-graphite">
                           Would write record <code>{call.record.collection}</code>/
                           <code>{JSON.stringify(call.record.id)}</code> (expected version{' '}
                           {JSON.stringify(call.record.expectedVersion ?? null)})
@@ -409,7 +415,7 @@ export default function Show({
                     )}
                     {call.action !== undefined && (
                       <div>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-graphite">
                           Would call host action <code>{call.action.name}</code>
                           {contract !== null && !(call.action.name in contract.actions) && (
                             <Badge variant="warning" className="ml-1">
@@ -438,8 +444,20 @@ export default function Show({
           )}
 
           {storage !== null && storage !== undefined && (
-            <Section title="Storage declaration">
-              <JsonView value={storage} />
+            <Section
+              title="Storage declaration"
+              description="The collections this feature's records live in, and their schemas."
+            >
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                  <ChevronRightIcon
+                    className="size-4 text-graphite transition-transform group-open:rotate-90"
+                    aria-hidden
+                  />
+                  Show storage.json
+                </summary>
+                <JsonView value={storage} className="mt-2" />
+              </details>
             </Section>
           )}
         </>

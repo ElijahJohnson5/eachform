@@ -2,8 +2,7 @@ import { Form } from '@inertiajs/react';
 import { ShieldCheckIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import { FieldError } from '@/components/common.tsx';
-import { Badge } from '@/components/ui/badge';
+import { CopyButton, FieldError, HexGroups } from '@/components/common.tsx';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,6 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { digestHex } from '@/lib/format.ts';
 import { routes } from '@/lib/routes.ts';
 
 export interface ApprovalTarget {
@@ -36,45 +36,56 @@ export function ApprovalDialog({
   org,
   app,
   target,
+  size = 'sm',
 }: {
   org: string;
   app: string;
   target: ApprovalTarget;
+  size?: 'sm' | 'default';
 }) {
   const [open, setOpen] = useState(false);
+  const hex = digestHex(target.digest);
+  const algorithm = target.digest.slice(0, target.digest.length - hex.length);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button size={size} variant="seal">
           <ShieldCheckIcon /> Approve
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
-            Approve {target.feature} {target.version}
+            Approve <span className="font-mono">{target.feature}</span> {target.version}
           </DialogTitle>
           <DialogDescription>
-            Approval signs exactly this artifact. Installing it still needs an explicit install per
-            tenant.
+            Your approval signs exactly this artifact, identified by its digest. Nothing is
+            installed until someone installs it for a tenant.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 text-sm">
-          <div className="grid gap-1">
-            <p className="text-xs font-medium text-muted-foreground">Artifact digest</p>
+        <div className="grid gap-4 text-sm">
+          <div className="grid gap-1.5 rounded-lg border border-seal/30 bg-seal-soft p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-seal-ink">Artifact digest</p>
+              <CopyButton value={target.digest} label="Copy digest" />
+            </div>
             <code
               data-testid="approval-digest"
-              className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all"
+              className="font-mono text-[0.95rem] leading-relaxed break-all text-seal-ink"
             >
-              {target.digest}
+              <span className="opacity-60">{algorithm}</span>
+              <HexGroups hex={hex} />
             </code>
           </div>
-          <NameList
-            label="Requested permissions (grants are chosen at install)"
-            names={target.permissions}
-          />
-          <NameList label="Storage collections" names={target.collections} />
-          <NameList label="Guarded hooks" names={target.hooks} />
+          <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[10rem_1fr]">
+            <NameList
+              label="Requested permissions"
+              hint="Grants are chosen per tenant at install."
+              names={target.permissions}
+            />
+            <NameList label="Storage collections" names={target.collections} />
+            <NameList label="Guarded hooks" names={target.hooks} />
+          </dl>
         </div>
         <Form
           action={routes.approval(org, app, target.buildRunId)}
@@ -92,7 +103,8 @@ export function ApprovalDialog({
                     Cancel
                   </Button>
                 </DialogClose>
-                <Button type="submit" disabled={processing}>
+                <Button type="submit" variant="seal" disabled={processing}>
+                  <ShieldCheckIcon />
                   {processing ? 'Signing…' : 'Approve this digest'}
                 </Button>
               </DialogFooter>
@@ -104,21 +116,36 @@ export function ApprovalDialog({
   );
 }
 
-function NameList({ label, names }: { label: string; names: readonly string[] }) {
+function NameList({
+  label,
+  hint,
+  names,
+}: {
+  label: string;
+  hint?: string;
+  names: readonly string[];
+}) {
   return (
-    <div className="grid gap-1">
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      {names.length === 0 ? (
-        <p className="text-muted-foreground">None</p>
-      ) : (
-        <ul className="flex flex-wrap gap-1">
-          {names.map((name) => (
-            <li key={name}>
-              <Badge variant="outline">{name}</Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <>
+      <dt className="text-graphite">
+        {label}
+        {hint !== undefined && <span className="block text-xs">{hint}</span>}
+      </dt>
+      <dd>
+        {names.length === 0 ? (
+          <span className="text-graphite">None</span>
+        ) : (
+          <ul className="flex flex-wrap gap-1">
+            {names.map((name) => (
+              <li key={name}>
+                <code className="rounded-sm border border-rule bg-sunken px-1.5 py-px text-[0.8rem]">
+                  {name}
+                </code>
+              </li>
+            ))}
+          </ul>
+        )}
+      </dd>
+    </>
   );
 }

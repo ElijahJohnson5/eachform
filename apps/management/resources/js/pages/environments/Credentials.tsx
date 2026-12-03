@@ -32,9 +32,13 @@ export default function Credentials({ org, app, environment, credentials, issued
         title="Runtime credentials"
         description={
           <>
-            A runtime sidecar syncs this environment's signed snapshots with one of these (scope{' '}
-            <code>runtime:sync</code>). See the{' '}
-            <Link href={routes.guide(org.slug, app.slug, env)} className="underline">
+            A runtime sidecar pulls this environment's signed snapshots and reports what it
+            activated with one of these (scope <code className="text-ink">runtime:sync</code>). See
+            the{' '}
+            <Link
+              href={routes.guide(org.slug, app.slug, env)}
+              className="font-semibold text-ink underline underline-offset-4"
+            >
               integration guide
             </Link>
             .
@@ -48,51 +52,54 @@ export default function Credentials({ org, app, environment, credentials, issued
           secret={issued.token}
         />
       )}
-      <Section title="Credentials">
-        <CredentialTable
-          org={org.slug}
-          credentials={credentials}
-          canRevoke={() => org.can.manageCredentials}
-        />
-      </Section>
-      {org.can.manageCredentials ? (
-        <Section title="Issue a runtime credential">
-          <Form
-            action={routes.runtimeCredentials(org.slug, app.slug, env)}
-            method="post"
-            className="grid max-w-md gap-2"
-          >
-            {({ errors, processing }) => (
-              <>
-                <div className="flex items-end gap-2">
-                  <div className="grid flex-1 gap-1.5">
-                    <Label htmlFor="credential-name">Name</Label>
-                    <Input
-                      id="credential-name"
-                      name="name"
-                      required
-                      maxLength={100}
-                      placeholder="prod-runtime-1"
-                    />
-                  </div>
-                  <Button type="submit" disabled={processing}>
-                    Issue
-                  </Button>
-                </div>
-                <FieldError message={errors['name']} />
-              </>
-            )}
-          </Form>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Section title="Credentials">
+          <CredentialTable
+            org={org.slug}
+            credentials={credentials}
+            canRevoke={() => org.can.manageCredentials}
+          />
         </Section>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          Owners issue and revoke runtime credentials.
-        </p>
-      )}
-      <p className="text-xs text-muted-foreground">
-        Build-worker credentials are platform-wide (not tied to an organization), so operators mint
-        them on the console, not here.
-      </p>
+        <div className="grid gap-4">
+          {org.can.manageCredentials ? (
+            <Section
+              title="Issue a runtime credential"
+              description="One per runtime deployment makes revoking one easy."
+            >
+              <Form
+                action={routes.runtimeCredentials(org.slug, app.slug, env)}
+                method="post"
+                className="grid gap-3"
+              >
+                {({ errors, processing }) => (
+                  <>
+                    <div className="grid gap-2">
+                      <Label htmlFor="credential-name">Name</Label>
+                      <Input
+                        id="credential-name"
+                        name="name"
+                        required
+                        maxLength={100}
+                        placeholder="prod-runtime-1"
+                      />
+                    </div>
+                    <FieldError message={errors['name']} />
+                    <Button type="submit" className="w-fit" disabled={processing}>
+                      Issue credential
+                    </Button>
+                  </>
+                )}
+              </Form>
+            </Section>
+          ) : (
+            <p className="text-sm text-graphite">Owners issue and revoke runtime credentials.</p>
+          )}
+          <p className="px-1 text-xs text-graphite">
+            Build-worker credentials are platform-wide (not tied to an organization), so operators
+            mint them on the console, not here.
+          </p>
+        </div>
+      </div>
     </AppLayout>
   );
 }

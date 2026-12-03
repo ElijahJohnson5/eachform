@@ -24,7 +24,7 @@ export function DiffView({
   const changed = files.filter((file) => file.status !== 'unchanged');
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm text-graphite">
         {changed.length === 0
           ? 'The two revisions have identical files.'
           : `${changed.length} of ${files.length} files differ.`}
@@ -38,30 +38,33 @@ export function DiffView({
 
 function FileDiffView({ file }: { file: FileDiff }) {
   return (
-    <details open={file.status !== 'unchanged'} className="rounded-lg ring-1 ring-foreground/10">
-      <summary className="flex cursor-pointer items-center gap-2 bg-muted/50 px-3 py-2 text-sm">
-        <span className="font-mono">{file.path}</span>
+    <details
+      open={file.status !== 'unchanged'}
+      className="group overflow-hidden rounded-lg border border-rule bg-surface"
+    >
+      <summary className="flex cursor-pointer items-center gap-2 border-rule bg-sunken px-3 py-2 text-sm group-open:border-b">
+        <span className="font-mono font-semibold">{file.path}</span>
         <Badge variant={STATUS_VARIANT[file.status]}>{file.status}</Badge>
         {file.lines !== null && file.status !== 'unchanged' && (
-          <span className="text-xs">
-            <span className="text-emerald-700">+{file.added}</span>{' '}
-            <span className="text-destructive">−{file.removed}</span>
+          <span className="ml-auto font-mono text-xs">
+            <span className="text-synced">+{file.added}</span>{' '}
+            <span className="text-halted">−{file.removed}</span>
           </span>
         )}
       </summary>
       {file.lines === null ? (
-        <p className="p-3 text-sm text-muted-foreground">Too large to diff line by line.</p>
+        <p className="p-3 text-sm text-graphite">Too large to diff line by line.</p>
       ) : file.status === 'unchanged' ? null : (
         <table
-          className="w-full border-collapse font-mono text-xs"
+          className="w-full border-collapse font-mono text-[0.78rem] leading-relaxed"
           aria-label={`Changes in ${file.path}`}
         >
           <tbody>
             {hunks(file.lines).map((hunk, index) =>
               hunk.kind === 'folded' ? (
                 // oxlint-disable-next-line react/no-array-index-key -- hunks have no identity
-                <tr key={index} className="bg-muted/40 text-muted-foreground">
-                  <td colSpan={4} className="px-3 py-0.5">
+                <tr key={index} className="bg-sunken/60 text-graphite">
+                  <td colSpan={4} className="px-3 py-1 font-sans text-xs">
                     … {hunk.count} unchanged {hunk.count === 1 ? 'line' : 'lines'}
                   </td>
                 </tr>
@@ -84,18 +87,18 @@ function Row({ line }: { line: DiffLine }) {
     <tr
       data-kind={line.kind}
       className={cn(
-        line.kind === 'add' && 'bg-emerald-50 dark:bg-emerald-950/30',
-        line.kind === 'del' && 'bg-red-50 dark:bg-red-950/30',
+        line.kind === 'add' && 'bg-synced-soft',
+        line.kind === 'del' && 'bg-halted-soft',
       )}
     >
-      <td className="w-10 px-2 text-right text-muted-foreground select-none">
-        {line.oldNumber ?? ''}
-      </td>
-      <td className="w-10 px-2 text-right text-muted-foreground select-none">
-        {line.newNumber ?? ''}
-      </td>
+      <td className="w-10 px-2 text-right text-graphite select-none">{line.oldNumber ?? ''}</td>
+      <td className="w-10 px-2 text-right text-graphite select-none">{line.newNumber ?? ''}</td>
       <td
-        className="w-4 select-none"
+        className={cn(
+          'w-4 select-none',
+          line.kind === 'add' && 'text-synced',
+          line.kind === 'del' && 'text-halted',
+        )}
         aria-label={line.kind === 'same' ? undefined : line.kind === 'add' ? 'added' : 'removed'}
       >
         {sign}

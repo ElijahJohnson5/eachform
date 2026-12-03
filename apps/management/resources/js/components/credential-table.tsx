@@ -1,6 +1,7 @@
 import { Form } from '@inertiajs/react';
 
-import { EmptyState } from '@/components/common.tsx';
+import { EmptyState, RelativeTime, StateLabel } from '@/components/common.tsx';
+import type { Tone } from '@/components/common.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,15 +16,12 @@ import { formatTime } from '@/lib/format.ts';
 import { routes } from '@/lib/routes.ts';
 import type { Credential } from '@/types/index.ts';
 
-function status(credential: Credential): {
-  label: string;
-  variant: 'success' | 'secondary' | 'warning';
-} {
-  if (credential.revoked_at !== null) return { label: 'revoked', variant: 'secondary' };
+function status(credential: Credential): { label: string; tone: Tone } {
+  if (credential.revoked_at !== null) return { label: 'revoked', tone: 'idle' };
   if (credential.expires_at !== null && new Date(credential.expires_at) < new Date()) {
-    return { label: 'expired', variant: 'warning' };
+    return { label: 'expired', tone: 'warn' };
   }
-  return { label: 'active', variant: 'success' };
+  return { label: 'active', tone: 'ok' };
 }
 
 /** Credentials by prefix, scopes, expiry and last use; never their secrets. */
@@ -44,7 +42,6 @@ export function CredentialTable({
       <TableHeader>
         <TableRow>
           <TableHead>Name</TableHead>
-          <TableHead>Prefix</TableHead>
           {owners !== undefined && <TableHead>Owner</TableHead>}
           <TableHead>Scopes</TableHead>
           <TableHead>Expires</TableHead>
@@ -57,9 +54,14 @@ export function CredentialTable({
         {credentials.map((credential) => {
           const state = status(credential);
           return (
-            <TableRow key={credential.id}>
-              <TableCell className="font-medium">{credential.name}</TableCell>
-              <TableCell className="font-mono text-xs">{credential.prefix}…</TableCell>
+            <TableRow
+              key={credential.id}
+              className={credential.revoked_at === null ? undefined : 'opacity-60'}
+            >
+              <TableCell>
+                <span className="block font-semibold">{credential.name}</span>
+                <code className="text-xs text-graphite">{credential.prefix}…</code>
+              </TableCell>
               {owners !== undefined && (
                 <TableCell>
                   {credential.user_id === null ? '—' : (owners[String(credential.user_id)] ?? '—')}
@@ -68,18 +70,30 @@ export function CredentialTable({
               <TableCell>
                 <div className="flex flex-wrap gap-1">
                   {credential.scopes.map((scope) => (
-                    <Badge key={scope} variant="outline">
+                    <Badge key={scope} variant="outline" className="font-mono text-[0.72rem]">
                       {scope}
                     </Badge>
                   ))}
                 </div>
               </TableCell>
-              <TableCell className="text-xs">
-                {credential.expires_at === null ? 'never' : formatTime(credential.expires_at)}
+              <TableCell className="text-sm whitespace-nowrap">
+                {credential.expires_at === null ? (
+                  'never'
+                ) : (
+                  <span title={formatTime(credential.expires_at)}>
+                    <RelativeTime value={credential.expires_at} />
+                  </span>
+                )}
               </TableCell>
-              <TableCell className="text-xs">{formatTime(credential.last_used_at)}</TableCell>
+              <TableCell className="text-sm">
+                {credential.last_used_at === null ? (
+                  <span className="text-graphite">never</span>
+                ) : (
+                  <RelativeTime value={credential.last_used_at} />
+                )}
+              </TableCell>
               <TableCell>
-                <Badge variant={state.variant}>{state.label}</Badge>
+                <StateLabel tone={state.tone}>{state.label}</StateLabel>
               </TableCell>
               <TableCell className="text-right">
                 {state.label !== 'revoked' && canRevoke(credential) && (

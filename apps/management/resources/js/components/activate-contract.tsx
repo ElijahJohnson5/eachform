@@ -28,7 +28,7 @@ export function ActivateContract({
     >
       {({ processing, errors }) => (
         <>
-          <Button type="submit" size="xs" disabled={processing}>
+          <Button type="submit" size="xs" variant="seal" disabled={processing}>
             Activate
           </Button>
           <FieldError message={errors['contract']} />

@@ -786,7 +786,7 @@ describe('Phase 3 exit gate: managed mode', () => {
 
       await stack.startManagement();
       const row = await ackShown('kill switch with 1 entry', (r) =>
-        r.killSwitch.startsWith('1 entries'),
+        r.killSwitch.startsWith('1 entry'),
       );
       expect(row.state).toBe('active');
 

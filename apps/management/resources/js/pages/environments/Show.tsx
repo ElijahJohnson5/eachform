@@ -1,13 +1,18 @@
 import { Form, Link, usePoll } from '@inertiajs/react';
+import type { ReactNode } from 'react';
 
 import {
   Digest,
   EmptyState,
-  Facts,
   FieldError,
+  GenerationSync,
+  LeaseClock,
   PageHeader,
+  RelativeTime,
   Section,
+  StateLabel,
 } from '@/components/common.tsx';
+import type { Tone } from '@/components/common.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,7 +26,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { AppLayout } from '@/layouts/app-layout.tsx';
-import { formatDuration, formatTime } from '@/lib/format.ts';
+import { formatDuration, plural } from '@/lib/format.ts';
 import { routes } from '@/lib/routes.ts';
 import type {
   AppRef,
@@ -52,12 +57,20 @@ interface Props {
   lease: { min: number; max: number; default: number };
 }
 
-const STATE_VARIANT = {
-  active: 'success',
-  expired: 'warning',
-  unknown: 'secondary',
-  error: 'destructive',
-} as const;
+const STATE_TONE: Record<RuntimeInstance['state'], Tone> = {
+  active: 'ok',
+  expired: 'bad',
+  unknown: 'idle',
+  error: 'warn',
+};
+
+/** The lowest generation a runtime has activated: what every tenant is sure to be served. */
+function ackedGeneration(instances: readonly RuntimeInstance[]): number | null {
+  const generations = instances
+    .map((instance) => instance.active_generation)
+    .filter((generation): generation is number => generation !== null);
+  return generations.length === 0 ? null : Math.min(...generations);
+}
 
 export default function Show({
   org,
@@ -73,71 +86,101 @@ export default function Show({
   // Runtime acks arrive in the background; refresh just the status props.
   usePoll(15_000, { only: ['instances', 'desired', 'pendingPublications'] });
   const env = environment.name;
+  const acked = ackedGeneration(instances);
 
   return (
-    <AppLayout org={org} app={app} environment={environment} title={`${env} status`}>
+    <AppLayout
+      org={org}
+      app={app}
+      environment={environment}
+      title={`${env} status`}
+      status={<GenerationSync desired={desired?.generation} acked={acked} />}
+    >
       <PageHeader
-        title={
+        title={<span className="font-mono tracking-[-0.03em]">{env}</span>}
+        description="What the control plane published for this environment, and what its runtimes last acknowledged."
+        meta={
           <>
-            {env} {environment.isTest && <Badge variant="secondary">test</Badge>}
+            {environment.isTest && <Badge variant="secondary">test environment</Badge>}
+            <span className="text-graphite">{plural(tenants.length, 'tenant')} mapped</span>
           </>
         }
-        description="Desired state published by the control plane, and what runtimes last acknowledged."
       />
 
-      <Section title="Desired state">
-        <Facts
-          items={[
-            [
-              'Active contract',
-              activeContract === null ? (
-                <span className="text-muted-foreground">
-                  None —{' '}
-                  <Link href={routes.contracts(org.slug, app.slug, env)} className="underline">
-                    register and activate one
-                  </Link>
-                </span>
-              ) : (
-                <Digest value={activeContract} />
-              ),
-            ],
-            [
-              'Desired generation',
-              desired === null ? (
-                <span className="text-muted-foreground">Nothing published yet</span>
-              ) : (
-                <span>
-                  {desired.generation}{' '}
-                  <span className="text-muted-foreground">
-                    ({desired.reason}, issued {formatTime(desired.issuedAt)}, valid until{' '}
-                    {formatTime(desired.notAfter)})
-                  </span>
-                </span>
-              ),
-            ],
-            [
-              'Awaiting publication',
-              pendingPublications === 0 ? (
-                'Nothing'
-              ) : (
-                <Badge variant="warning">{pendingPublications} change(s) not yet published</Badge>
-              ),
-            ],
-            ['Lease', formatDuration(environment.leaseSeconds)],
-          ]}
-        />
-      </Section>
+      <div className="grid overflow-hidden rounded-lg border border-rule bg-surface sm:grid-cols-2 xl:grid-cols-4">
+        <Reading label="Desired generation">
+          {desired === null ? (
+            <span className="text-graphite">Nothing published yet</span>
+          ) : (
+            <>
+              <span className="font-mono text-3xl leading-none font-bold text-seal-ink">
+                {desired.generation}
+              </span>
+              <span className="text-sm text-graphite">
+                {desired.reason === 'change' ? 'New content' : 'Reissued unchanged'},{' '}
+                <RelativeTime value={desired.issuedAt} />
+              </span>
+            </>
+          )}
+        </Reading>
+        <Reading label="Acknowledged by runtimes">
+          <GenerationSync desired={desired?.generation} acked={acked} className="text-lg" />
+          <span className="text-sm text-graphite">
+            {instances.length === 0
+              ? 'No runtime has reported yet'
+              : `${instances.filter((instance) => instance.state === 'active').length} of ${plural(instances.length, 'runtime')} active`}
+          </span>
+        </Reading>
+        <Reading label="Lease">
+          {desired === null ? (
+            <span className="text-graphite">—</span>
+          ) : (
+            <LeaseClock issuedAt={desired.issuedAt} notAfter={desired.notAfter} />
+          )}
+          <span className="text-sm text-graphite">
+            {formatDuration(environment.leaseSeconds)} per generation
+          </span>
+        </Reading>
+        <Reading label="Active contract">
+          {activeContract === null ? (
+            <Link
+              href={routes.contracts(org.slug, app.slug, env)}
+              className="text-sm font-semibold text-drift underline underline-offset-4"
+            >
+              None: register and activate one
+            </Link>
+          ) : (
+            <Digest value={activeContract} />
+          )}
+          <span className="text-sm">
+            {pendingPublications === 0 ? (
+              <span className="text-graphite">Nothing awaiting publication</span>
+            ) : (
+              <StateLabel tone="warn">
+                {plural(pendingPublications, 'change')} not yet published
+              </StateLabel>
+            )}
+          </span>
+        </Reading>
+      </div>
 
       <Section
         title="Runtimes"
         description="Each runtime sidecar's last acknowledgement. A runtime is current when its active generation equals the desired one."
       >
         {instances.length === 0 ? (
-          <EmptyState title="No runtime has acknowledged yet">
-            <Link href={routes.guide(org.slug, app.slug, env)} className="underline">
-              Connect a runtime
-            </Link>{' '}
-            with a runtime credential.
+          <EmptyState
+            title="No runtime has acknowledged yet"
+            action={
+              <Link
+                href={routes.guide(org.slug, app.slug, env)}
+                className="text-sm font-semibold underline underline-offset-4"
+              >
+                Connect a runtime
+              </Link>
+            }
+          >
+            Run the sidecar next to the host backend with a runtime credential.
           </EmptyState>
         ) : (
           <Table>
@@ -157,46 +200,61 @@ export default function Show({
                   desired !== null && instance.active_generation === desired.generation;
                 return (
                   <TableRow key={instance.id}>
-                    <TableCell>
-                      <span className="font-mono text-xs">{instance.instance_id}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        v{instance.runtime_version}
+                    <TableCell className="max-w-56">
+                      <span
+                        className="block truncate font-mono text-[0.8rem]"
+                        title={instance.instance_id}
+                      >
+                        {instance.instance_id}
+                      </span>
+                      <span className="block text-xs text-graphite">
+                        runtime v{instance.runtime_version}
                       </span>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={STATE_VARIANT[instance.state]}>{instance.state}</Badge>
+                      <StateLabel tone={STATE_TONE[instance.state]}>{instance.state}</StateLabel>
                     </TableCell>
-                    <TableCell>
-                      {instance.active_generation ?? '—'} / {desired?.generation ?? '—'}{' '}
+                    <TableCell className="whitespace-nowrap">
+                      <span className="font-mono font-semibold">
+                        {instance.active_generation ?? '—'} / {desired?.generation ?? '—'}
+                      </span>{' '}
                       {desired !== null && (
                         <Badge variant={current ? 'success' : 'warning'}>
                           {current ? 'current' : 'behind'}
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell className="max-w-64 text-xs">
+                    <TableCell className="max-w-72 text-sm">
                       {instance.last_error === null ? (
                         '—'
                       ) : (
-                        <span>
-                          <span className="font-mono">{instance.last_error.code}</span>{' '}
+                        <span className="text-halted">
+                          <code className="font-semibold">{instance.last_error.code}</code>{' '}
                           {instance.last_error.message}
                           {instance.last_error.generation !== undefined &&
                             ` (generation ${instance.last_error.generation})`}
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="text-xs">
+                    <TableCell className="text-sm">
                       {instance.kill_switch === null ? (
-                        'off'
+                        <span className="text-graphite">off</span>
                       ) : (
-                        <span>
-                          {instance.kill_switch.entries ?? 0} entries{' '}
-                          <Digest value={instance.kill_switch.digest} />
+                        <span
+                          className={
+                            (instance.kill_switch.entries ?? 0) > 0
+                              ? 'font-semibold text-halted'
+                              : undefined
+                          }
+                        >
+                          {plural(instance.kill_switch.entries ?? 0, 'entry', 'entries')}{' '}
+                          <Digest value={instance.kill_switch.digest} copy={false} />
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="text-xs">{formatTime(instance.last_seen_at)}</TableCell>
+                    <TableCell className="text-sm">
+                      <RelativeTime value={instance.last_seen_at} />
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -205,21 +263,27 @@ export default function Show({
         )}
       </Section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <Section
           title="Tenants"
-          description="Explicit mappings. Nothing is installed for a tenant until someone installs it."
+          description="Explicit mappings of the host's tenant ids. Nothing is installed for a tenant until someone installs it."
+          actions={
+            <Link
+              href={routes.installations(org.slug, app.slug, env)}
+              className="text-sm font-semibold whitespace-nowrap hover:underline hover:underline-offset-4"
+            >
+              See installations
+            </Link>
+          }
         >
           {tenants.length === 0 ? (
             <EmptyState title="No tenants mapped" />
           ) : (
-            <ul className="grid gap-1 text-sm">
+            <ul className="grid divide-y divide-rule/70 text-sm">
               {tenants.map((tenant) => (
-                <li key={tenant.id} className="flex items-center gap-2">
-                  <span className="font-mono">{tenant.external_id}</span>
-                  {tenant.name !== null && (
-                    <span className="text-muted-foreground">{tenant.name}</span>
-                  )}
+                <li key={tenant.id} className="flex items-center gap-3 py-2">
+                  <code className="font-semibold">{tenant.external_id}</code>
+                  {tenant.name !== null && <span className="text-graphite">{tenant.name}</span>}
                 </li>
               ))}
             </ul>
@@ -228,25 +292,25 @@ export default function Show({
             <Form
               action={routes.tenants(org.slug, app.slug, env)}
               method="post"
-              className="grid gap-2 border-t pt-3"
+              className="grid gap-2 rounded-md bg-sunken p-4"
               resetOnSuccess
             >
               {({ errors, processing }) => (
                 <>
-                  <div className="flex flex-wrap items-end gap-2">
-                    <div className="grid gap-1.5">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="grid gap-2">
                       <Label htmlFor="tenant-id">Host tenant id</Label>
                       <Input
                         id="tenant-id"
                         name="external_id"
                         required
                         maxLength={128}
-                        className="w-48"
+                        className="w-44 font-mono"
                       />
                     </div>
-                    <div className="grid gap-1.5">
+                    <div className="grid gap-2">
                       <Label htmlFor="tenant-name">Name (optional)</Label>
-                      <Input id="tenant-name" name="name" maxLength={255} className="w-48" />
+                      <Input id="tenant-name" name="name" maxLength={255} className="w-44" />
                     </div>
                     <Button type="submit" disabled={processing}>
                       Map tenant
@@ -261,7 +325,7 @@ export default function Show({
 
         <Section
           title="Lease"
-          description="How long runtimes may use a generation without reaching the control plane."
+          description="How long runtimes may keep using a generation without reaching the control plane."
         >
           <p className="text-sm">
             Currently <strong>{formatDuration(environment.leaseSeconds)}</strong> (
@@ -277,7 +341,7 @@ export default function Show({
               {({ errors, processing }) => (
                 <>
                   <div className="flex items-end gap-2">
-                    <div className="grid gap-1.5">
+                    <div className="grid gap-2">
                       <Label htmlFor="lease">Lease in seconds</Label>
                       <Input
                         id="lease"
@@ -286,7 +350,7 @@ export default function Show({
                         min={lease.min}
                         max={lease.max}
                         defaultValue={environment.leaseSeconds}
-                        className="w-40"
+                        className="w-40 font-mono"
                         aria-invalid={errors['lease_seconds'] !== undefined}
                       />
                     </div>
@@ -294,7 +358,7 @@ export default function Show({
                       Save
                     </Button>
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-graphite">
                     {formatDuration(lease.min)} to {formatDuration(lease.max)}; applies from the
                     next generation.
                   </p>
@@ -306,5 +370,14 @@ export default function Show({
         </Section>
       </div>
     </AppLayout>
+  );
+}
+
+function Reading({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid content-start gap-2 border-rule p-5 not-last:border-b sm:nth-[odd]:border-r xl:border-b-0 xl:not-last:border-r">
+      <p className="text-xs font-semibold text-graphite">{label}</p>
+      {children}
+    </div>
   );
 }

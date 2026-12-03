@@ -2,12 +2,20 @@ import { Form, Link } from '@inertiajs/react';
 import { cn } from 'cn';
 import { useState } from 'react';
 
-import { Digest, Facts, FieldError, JsonView, PageHeader, Section } from '@/components/common.tsx';
+import {
+  Digest,
+  Facts,
+  FieldError,
+  JsonView,
+  PageHeader,
+  RelativeTime,
+  Section,
+} from '@/components/common.tsx';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/textarea';
 import { AppLayout } from '@/layouts/app-layout.tsx';
-import { formatBytes, formatTime } from '@/lib/format.ts';
+import { formatBytes, plural } from '@/lib/format.ts';
 import { routes } from '@/lib/routes.ts';
 import type { AppRef, BuildTarget, Feature, OrgContext } from '@/types/index.ts';
 
@@ -69,8 +77,19 @@ export default function Show({
     >
       <PageHeader
         title={
+          <span className="flex flex-wrap items-baseline gap-x-3">
+            <span className="font-mono tracking-[-0.03em]">{feature.slug}</span>
+            <span className="font-mono text-graphite">r{draft.revision}</span>
+          </span>
+        }
+        description="An immutable revision of the feature's source, addressed by its digest."
+        meta={
           <>
-            <span className="font-mono">{feature.slug}</span> revision {draft.revision}
+            <Digest value={draft.sourceDigest} />
+            <span className="text-graphite">
+              {plural(draft.fileCount, 'file')}, {formatBytes(draft.sourceSize)}, pushed by{' '}
+              {draft.author ?? 'unknown'} <RelativeTime value={draft.createdAt} />
+            </span>
           </>
         }
         actions={
@@ -92,98 +111,103 @@ export default function Show({
           </>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="Draft">
-          <Facts
-            items={[
-              ['Source digest', <Digest key="d" value={draft.sourceDigest} />],
-              ['Files', `${draft.fileCount} (${formatBytes(draft.sourceSize)})`],
-              ['Author', draft.author ?? '—'],
-              ['Pushed', formatTime(draft.createdAt)],
-            ]}
-          />
-        </Section>
-        <Section
-          title="Build"
-          description="Compiles and tests this exact revision against an environment's active contract."
-        >
-          {!org.can.startBuilds ? (
-            <p className="text-sm text-muted-foreground">Engineers and owners start builds.</p>
-          ) : buildable.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No environment has an active contract yet.
-            </p>
-          ) : (
-            <Form
-              action={routes.draftBuilds(org.slug, app.slug, feature.slug, draft.revision)}
-              method="post"
-              className="grid gap-2"
-            >
-              {({ errors, processing }) => (
-                <>
-                  <div className="flex items-end gap-2">
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="build-env">Environment</Label>
-                      <NativeSelect id="build-env" name="environment" className="w-48">
-                        {buildable.map((environment) => (
-                          <option key={environment.name} value={environment.name}>
-                            {environment.name}
-                          </option>
-                        ))}
-                      </NativeSelect>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="grid min-w-0 gap-6 xl:order-2">
+          <Section
+            title="Build"
+            description="Compiles and tests this exact revision against an environment's active contract."
+          >
+            {!org.can.startBuilds ? (
+              <p className="text-sm text-graphite">Engineers and owners start builds.</p>
+            ) : buildable.length === 0 ? (
+              <p className="text-sm text-graphite">No environment has an active contract yet.</p>
+            ) : (
+              <Form
+                action={routes.draftBuilds(org.slug, app.slug, feature.slug, draft.revision)}
+                method="post"
+                className="grid gap-2"
+              >
+                {({ errors, processing }) => (
+                  <>
+                    <div className="flex items-end gap-2">
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="build-env">Environment</Label>
+                        <NativeSelect id="build-env" name="environment" className="w-48">
+                          {buildable.map((environment) => (
+                            <option key={environment.name} value={environment.name}>
+                              {environment.name}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </div>
+                      <Button type="submit" disabled={processing}>
+                        Start build
+                      </Button>
                     </div>
-                    <Button type="submit" disabled={processing}>
-                      Start build
-                    </Button>
+                    <FieldError message={errors['environment']} />
+                  </>
+                )}
+              </Form>
+            )}
+          </Section>
+
+          {manifest !== null && (
+            <Section
+              title="Manifest template"
+              description="feature.json: what the feature requires from the contract and which permissions it requests."
+            >
+              <Facts
+                className="grid-cols-[minmax(6rem,max-content)_1fr]"
+                items={[
+                  ['Version', <code key="v">{textOr(manifest['version'], '—')}</code>],
+                  ['Permissions', nameList(manifest['permissions'])],
+                  ['Storage', textOr(manifest['storage'], 'none')],
+                ]}
+              />
+              <div className="grid gap-3">
+                {(
+                  [
+                    ['Requires', manifest['requires']],
+                    ['UI', manifest['ui']],
+                    ['Logic', manifest['logic']],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="grid gap-1">
+                    <p className="text-xs font-semibold text-graphite">{label}</p>
+                    <JsonView value={value ?? {}} className="max-h-64 overflow-auto" />
                   </div>
-                  <FieldError message={errors['environment']} />
-                </>
-              )}
-            </Form>
+                ))}
+              </div>
+            </Section>
           )}
+        </div>
+
+        <Section title="Source" className="min-w-0 xl:order-1">
+          <div className="grid gap-3 lg:grid-cols-[17rem_minmax(0,1fr)]">
+            <nav aria-label="Files" className="grid min-w-0 content-start gap-px">
+              {paths.map((path) => (
+                <button
+                  key={path}
+                  type="button"
+                  aria-current={path === selected ? 'true' : undefined}
+                  onClick={() => setSelected(path)}
+                  className={cn(
+                    'flex min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left font-mono text-[0.78rem] text-graphite hover:bg-sunken hover:text-ink focus-visible:ring-3 focus-visible:ring-seal/35 focus-visible:outline-none',
+                    path === selected &&
+                      'bg-sunken font-semibold text-ink shadow-[inset_2px_0_0_var(--color-ink)]',
+                  )}
+                >
+                  <span className="truncate">{path}</span>
+                  <span className="shrink-0 font-sans text-[0.7rem] font-normal text-graphite">
+                    {kindOf(path)}
+                  </span>
+                </button>
+              ))}
+            </nav>
+            <SourceView path={selected} text={text} />
+          </div>
         </Section>
       </div>
-
-      {manifest !== null && (
-        <Section
-          title="Manifest template"
-          description="feature.json: what the feature requires from the contract and which permissions it requests."
-        >
-          <Facts
-            items={[
-              ['Version', textOr(manifest['version'], '—')],
-              ['Requires', <JsonView key="r" value={manifest['requires'] ?? {}} />],
-              ['Permissions', nameList(manifest['permissions'])],
-              ['UI', <JsonView key="u" value={manifest['ui'] ?? {}} />],
-              ['Logic', <JsonView key="l" value={manifest['logic'] ?? {}} />],
-              ['Storage', textOr(manifest['storage'], 'none')],
-            ]}
-          />
-        </Section>
-      )}
-
-      <Section title="Source">
-        <div className="grid gap-3 md:grid-cols-[18rem_1fr]">
-          <nav aria-label="Files" className="grid content-start gap-0.5">
-            {paths.map((path) => (
-              <button
-                key={path}
-                type="button"
-                aria-current={path === selected ? 'true' : undefined}
-                onClick={() => setSelected(path)}
-                className={cn(
-                  'flex items-center justify-between gap-2 rounded-md px-2 py-1 text-left font-mono text-xs hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-                  path === selected && 'bg-muted font-medium',
-                )}
-              >
-                <span className="truncate">{path}</span>
-                <span className="shrink-0 text-[10px] text-muted-foreground">{kindOf(path)}</span>
-              </button>
-            ))}
-          </nav>
-          <SourceView path={selected} text={text} />
-        </div>
-      </Section>
     </AppLayout>
   );
 }
@@ -192,14 +216,19 @@ export function SourceView({ path, text }: { path: string; text: string }) {
   const lines = text.split('\n');
   if (lines.at(-1) === '') lines.pop();
   return (
-    <div className="min-w-0 overflow-x-auto rounded-lg bg-muted">
-      <p className="border-b px-3 py-1.5 font-mono text-xs text-muted-foreground">{path}</p>
-      <table className="font-mono text-xs" aria-label={`Contents of ${path}`}>
+    <div className="min-w-0 overflow-x-auto rounded-md bg-code text-code-ink">
+      <p className="border-b border-white/10 px-3 py-2 font-mono text-xs text-code-ink/70">
+        {path}
+      </p>
+      <table
+        className="my-2 font-mono text-[0.78rem] leading-relaxed"
+        aria-label={`Contents of ${path}`}
+      >
         <tbody>
           {lines.map((line, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- line numbers are the identity
             <tr key={index}>
-              <td className="px-3 text-right text-muted-foreground select-none">{index + 1}</td>
+              <td className="px-3 text-right text-code-ink/40 select-none">{index + 1}</td>
               <td className="pr-3 whitespace-pre">{line}</td>
             </tr>
           ))}

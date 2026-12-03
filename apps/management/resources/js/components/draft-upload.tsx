@@ -52,7 +52,7 @@ export function DraftUpload({ org, app, feature }: { org: string; app: string; f
   return (
     <div className="grid gap-3">
       <div className="grid gap-1.5">
-        <label htmlFor={`${id}-dir`} className="text-sm font-medium">
+        <label htmlFor={`${id}-dir`} className="text-sm font-semibold">
           Feature source directory
         </label>
         <input
@@ -60,25 +60,25 @@ export function DraftUpload({ org, app, feature }: { org: string; app: string; f
           type="file"
           multiple
           {...{ webkitdirectory: '', directory: '' }}
-          className="text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-2 file:py-1"
+          className="text-sm text-graphite file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-rule-strong file:bg-surface file:px-2.5 file:py-1 file:text-sm file:font-semibold file:text-ink hover:file:bg-sunken"
           onChange={(event) => void pick(event.target.files)}
           aria-describedby={`${id}-help`}
         />
-        <p id={`${id}-help`} className="text-xs text-muted-foreground">
+        <p id={`${id}-help`} className="text-xs text-graphite">
           Pick the directory with <code>feature.json</code>. Only .json, .ts and .md files are sent
           (at most {BUNDLE_LIMITS.maxFiles} files, {formatBytes(BUNDLE_LIMITS.maxFileBytes)} each,{' '}
           {formatBytes(BUNDLE_LIMITS.maxSourceBytes)} in total); dependencies and build output are
           skipped.
         </p>
       </div>
-      {reading && <p className="text-sm text-muted-foreground">Reading files…</p>}
+      {reading && <p className="text-sm text-graphite">Reading files…</p>}
       {check !== null && !check.ok && (
         <div
           role="alert"
-          className="grid gap-1 rounded-md border border-destructive/40 p-3 text-sm"
+          className="grid gap-1 rounded-md border-l-3 border-halted bg-halted-soft p-3 text-sm"
         >
-          <p className="font-medium text-destructive">This directory cannot be pushed:</p>
-          <ul className="list-disc pl-5 text-destructive">
+          <p className="font-semibold text-halted">This directory cannot be pushed:</p>
+          <ul className="list-disc pl-5">
             {check.problems.map((problem) => (
               <li key={problem}>{problem}</li>
             ))}
@@ -86,12 +86,12 @@ export function DraftUpload({ org, app, feature }: { org: string; app: string; f
         </div>
       )}
       {check !== null && check.ok && (
-        <div className="grid gap-1 rounded-md border p-3 text-sm">
+        <div className="grid gap-1 rounded-md border border-rule bg-sunken/60 p-3 text-sm">
           <p>
-            <span className="font-medium">{check.bundle.feature}</span>:{' '}
+            <code className="font-semibold">{check.bundle.feature}</code>:{' '}
             {Object.keys(check.bundle.files).length} files, {formatBytes(check.totalBytes)}
           </p>
-          <ul className="max-h-40 overflow-y-auto font-mono text-xs text-muted-foreground">
+          <ul className="max-h-40 overflow-y-auto font-mono text-xs text-graphite">
             {Object.keys(check.bundle.files).map((path) => (
               <li key={path}>{path}</li>
             ))}
@@ -99,7 +99,7 @@ export function DraftUpload({ org, app, feature }: { org: string; app: string; f
         </div>
       )}
       {check !== null && check.skipped.length > 0 && (
-        <details className="text-xs text-muted-foreground">
+        <details className="text-xs text-graphite">
           <summary>{check.skipped.length} files skipped (not source)</summary>
           <ul className="max-h-32 overflow-y-auto font-mono">
             {check.skipped.slice(0, 200).map((path) => (

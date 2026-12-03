@@ -2,7 +2,6 @@ import { KeyRoundIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { CopyButton } from '@/components/common.tsx';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -21,27 +20,37 @@ export function IssuedSecret({
   const [visible, setVisible] = useState(true);
   if (!visible) return null;
   return (
-    <Alert variant="warning">
-      <KeyRoundIcon />
-      <AlertTitle>{title}</AlertTitle>
-      <AlertDescription className="text-amber-900 dark:text-amber-100">
-        <p>Copy it now: it is shown only this once and cannot be retrieved later.</p>
-        <div className="flex items-center gap-1 rounded-md bg-background/80 px-2 py-1">
-          <code aria-label={label} className="flex-1 font-mono text-xs break-all">
-            {secret}
-          </code>
-          <CopyButton value={secret} label={`Copy ${label}`} />
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit"
-          onClick={() => setVisible(false)}
+    <div
+      role="alert"
+      className="grid gap-3 rounded-lg border border-drift/40 border-l-4 border-l-drift bg-drift-soft p-4 text-sm"
+    >
+      <p className="flex items-center gap-2 font-bold">
+        <KeyRoundIcon className="size-4 text-drift" aria-hidden />
+        {title}
+      </p>
+      <p className="text-ink">
+        Copy it now: it is shown only this once and cannot be retrieved later.
+      </p>
+      <div className="flex items-center gap-1 rounded-md bg-code px-3 py-2">
+        <code
+          aria-label={label}
+          className="flex-1 font-mono text-[0.82rem] break-all text-code-ink"
         >
-          I have stored it
-        </Button>
-      </AlertDescription>
-    </Alert>
+          {secret}
+        </code>
+        <span className="[&_button]:text-code-ink/70 [&_button:hover]:bg-white/10 [&_button:hover]:text-code-ink">
+          <CopyButton value={secret} label={`Copy ${label}`} />
+        </span>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-fit"
+        onClick={() => setVisible(false)}
+      >
+        I have stored it
+      </Button>
+    </div>
   );
 }
