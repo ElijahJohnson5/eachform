@@ -209,6 +209,14 @@ run = [
 ]
 env.SOURCE_DATE_EPOCH = "0"
 
+[tasks."build-worker:test"]
+description = "Build-worker tests including the Docker-backed ones (real build containers, hostile builds, reproducibility)"
+# Without ADAPTIVE_BUILD_WORKER_DOCKER_TESTS the Docker-backed tests skip themselves (as in
+# `rust:test`, which runs everything else in the crate).
+depends = ["build-worker:image"]
+run = "cargo nextest run -p adaptive-build-worker --locked"
+env.ADAPTIVE_BUILD_WORKER_DOCKER_TESTS = "1"
+
 [tasks."sandbox:extism-comparison"]
 description = "Re-run the sandbox matrix against the Extism host SDK (spike evidence)"
 depends = ["guests:build"]
