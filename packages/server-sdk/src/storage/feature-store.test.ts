@@ -1,11 +1,11 @@
 /* oxlint-disable no-await-in-loop -- storage tests build state step by step; the order of
    writes is what they check. */
 
+import type { CollectionDefinition, FeatureStorage } from '@adaptive/protocol';
 import { describe, expect, it } from 'vitest';
 
 import { safeLogger } from '../logger.ts';
 import type { StorageAdapter } from './adapter.ts';
-import type { CollectionDeclaration, FeatureStorageDeclaration } from './declaration.ts';
 import { StorageConflictError, StorageError } from './errors.ts';
 import { StorageService } from './feature-store.ts';
 import type { FeatureStorageTarget } from './feature-store.ts';
@@ -21,9 +21,9 @@ const V1_PROPERTIES = {
   jobId: { type: 'string', maxLength: 64 },
   photos: { type: 'boolean' },
   count: { type: 'integer' },
-};
+} as const;
 
-const INSPECTIONS_V1: CollectionDeclaration = {
+const INSPECTIONS_V1: CollectionDefinition = {
   version: 1,
   record: {
     type: 'object',
@@ -36,7 +36,7 @@ const INSPECTIONS_V1: CollectionDeclaration = {
   maxRecordsPerTenant: 100,
 };
 
-const INSPECTIONS_V2: CollectionDeclaration = {
+const INSPECTIONS_V2: CollectionDefinition = {
   ...INSPECTIONS_V1,
   version: 2,
   record: {
@@ -49,10 +49,10 @@ const INSPECTIONS_V2: CollectionDeclaration = {
 };
 
 function feature(
-  collections: Record<string, CollectionDeclaration> = { inspections: INSPECTIONS_V1 },
+  collections: Record<string, CollectionDefinition> = { inspections: INSPECTIONS_V1 },
   grantedCollections?: readonly string[],
 ): FeatureStorageTarget {
-  const storage: FeatureStorageDeclaration = { protocol: 1, collections };
+  const storage: FeatureStorage = { protocol: 1, collections };
   return {
     id: 'installation-compliance',
     storage,
@@ -107,7 +107,7 @@ describe('feature store records', () => {
       updatedAt: '2026-12-01T10:00:01.000Z',
       updatedBy: 'user-1',
       schemaVersion: 1,
-      data: { jobId: 'job_1', photos: false },
+      body: { jobId: 'job_1', photos: false },
     });
     expect(await store.get('job_1')).toEqual(created);
     const updated = await store.update(
@@ -119,7 +119,7 @@ describe('feature store records', () => {
       version: 2,
       createdAt: created.createdAt,
       updatedAt: '2026-12-01T10:00:02.000Z',
-      data: { jobId: 'job_1', photos: true },
+      body: { jobId: 'job_1', photos: true },
     });
     const byOther = service
       .featureStore({ ...CONTEXT_A, actor: { id: 'user-2', roles: [] } }, feature())
@@ -140,7 +140,7 @@ describe('feature store records', () => {
     await expect(stale).rejects.toMatchObject({ status: 409, current: { version: 1 } });
     await expect(store.create('job_1', { jobId: 'x' })).rejects.toMatchObject({
       code: 'conflict',
-      current: { version: 1, data: { jobId: 'job_1' } },
+      current: { version: 1, body: { jobId: 'job_1' } },
     });
     await expect(
       store.update('nope', { jobId: 'x' }, { expectedVersion: 1 }),
@@ -157,7 +157,7 @@ describe('feature store records', () => {
       ),
     );
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    const winner = (await store.get('job_1'))?.data['jobId'];
+    const winner = (await store.get('job_1'))?.body['jobId'];
     // The index holds only the winner's value.
     for (let index = 0; index < 6; index += 1) {
       const found = await store.findBy('jobId', `job_${index}`);
@@ -271,7 +271,7 @@ describe('feature store records', () => {
       ...INSPECTIONS_V1,
       record: {
         ...INSPECTIONS_V1.record,
-        properties: { jobId: { type: 'string', maxLength: 2000 } },
+        properties: { jobId: { type: 'string', maxLength: 2000 } as const },
       },
       indexes: ['jobId'],
       maxRecordBytes: 8192,
@@ -399,7 +399,7 @@ describe('feature store access rules', () => {
     for (const collection of invalidCollections) {
       const store = service
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- deliberately invalid input
-        .featureStore(CONTEXT_A, feature({ inspections: collection as CollectionDeclaration }))
+        .featureStore(CONTEXT_A, feature({ inspections: collection as CollectionDefinition }))
         .collection('inspections');
       await expect(store.get('a')).rejects.toSatisfy(code('invalid_declaration'));
     }
@@ -418,7 +418,7 @@ describe('collection schema versions', () => {
       feature({ inspections: INSPECTIONS_V2 }),
     );
     const store2 = v2.collection('inspections');
-    expect((await store2.get('job_1'))?.data).toEqual({ jobId: 'job_1', photos: true });
+    expect((await store2.get('job_1'))?.body).toEqual({ jobId: 'job_1', photos: true });
     await store2.update(
       'job_1',
       { jobId: 'job_1', photos: true, wiring: true },
@@ -429,7 +429,7 @@ describe('collection schema versions', () => {
     const rolledBack = setup(adapter)
       .service.featureStore(CONTEXT_A, feature())
       .collection('inspections');
-    expect((await rolledBack.get('job_1'))?.data).toEqual({
+    expect((await rolledBack.get('job_1'))?.body).toEqual({
       jobId: 'job_1',
       photos: true,
       wiring: true,
@@ -445,7 +445,7 @@ describe('collection schema versions', () => {
       .service.featureStore(CONTEXT_A, feature())
       .collection('inspections')
       .get('x');
-    const incompatible: [string, CollectionDeclaration][] = [
+    const incompatible: [string, CollectionDefinition][] = [
       [
         'type change',
         {
@@ -454,7 +454,7 @@ describe('collection schema versions', () => {
             ...INSPECTIONS_V1.record,
             properties: {
               ...V1_PROPERTIES,
-              photos: { type: 'string' },
+              photos: { type: 'string' as const },
             },
           },
         },
@@ -473,7 +473,12 @@ describe('collection schema versions', () => {
           },
         },
       ],
-      ['index change', { ...INSPECTIONS_V2, indexes: ['jobId'] }],
+      ['index removed', { ...INSPECTIONS_V2, indexes: ['jobId'] }],
+      [
+        'index on an existing property',
+        { ...INSPECTIONS_V2, indexes: ['jobId', 'photos', 'count'] },
+      ],
+      ['maxRecordBytes decreased', { ...INSPECTIONS_V2, maxRecordBytes: 128 }],
       ['same version, different schema', { ...INSPECTIONS_V2, version: 1 }],
     ];
     for (const [label, collection] of incompatible) {
@@ -489,22 +494,32 @@ describe('collection schema versions', () => {
       }).toEqual({ label, rejected: [true, true] });
       expect(logs.some((log) => log.event === 'adaptive.storage.incompatible_schema')).toBe(true);
     }
-    // After version 2 is registered, an unknown version between is refused too.
+    // Version 2 may add an index on its new property (no stored record has a value for it), and
+    // a rollback to a known version is accepted; any change to a known version is not.
     const { service } = setup(adapter);
     await service.checkFeature(feature({ inspections: INSPECTIONS_V2 }));
-    const v3 = { ...INSPECTIONS_V2, version: 3 };
+    const v3 = {
+      ...INSPECTIONS_V2,
+      version: 3,
+      record: {
+        ...INSPECTIONS_V2.record,
+        properties: { ...INSPECTIONS_V2.record.properties, inspector: { type: 'string' as const } },
+      },
+      indexes: [...INSPECTIONS_V2.indexes, 'inspector'],
+    };
     await service.checkFeature(feature({ inspections: v3 }));
+    await expect(service.checkFeature(feature())).resolves.toBeUndefined();
     await expect(
       service.checkFeature(
-        feature({ inspections: { ...INSPECTIONS_V2, version: 2, maxRecordBytes: 100 } }),
+        feature({ inspections: { ...INSPECTIONS_V2, version: 2, maxRecordsPerTenant: 5 } }),
       ),
-    ).resolves.toBeUndefined();
+    ).rejects.toSatisfy(code('incompatible_schema'));
     const registry = await adapter.get(
       schemaRegistryKey(SCOPE, 'installation-compliance', 'inspections'),
     );
     expect(JSON.parse(new TextDecoder().decode(registry?.value))).toMatchObject({
       latest: 3,
-      indexes: ['jobId', 'photos'],
+      definition: { version: 3, indexes: ['jobId', 'photos', 'inspector'] },
     });
   });
 

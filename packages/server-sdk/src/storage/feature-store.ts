@@ -6,14 +6,18 @@
  *   tenant and actor from `resolveContext`, feature and collection from the feature's
  *   declaration (which the caller takes from the runtime's authenticated resolution, never from
  *   the browser), record ids and index values after validation.
- * - Bodies are validated against the collection's JSON Schema (compiled once per declaration)
- *   and bounded by `maxRecordBytes`; each tenant holds at most `maxRecordsPerTenant` records per
- *   collection.
+ * - Declarations are protocol `feature-storage` collections (validated by `@adaptive/protocol`,
+ *   compiled once per declaration). Bodies are validated against the collection's record schema
+ *   on every write and bounded by `maxRecordBytes` (RFC 8785 canonical bytes); each tenant holds
+ *   at most `maxRecordsPerTenant` records per collection. Reads do not re-validate: a record
+ *   written under a newer, additive version stays readable after a rollback.
  * - Writes are optimistic (`expectedVersion`). Index entries and the tenant's record count change
  *   in the same atomic commit as the record.
  * - Pages hold at most 50 records; queries are equality on a declared index only.
- * - A collection's schema may only change additively (`compat.ts`), checked against the app
- *   environment's schema registry the first time each version is used.
+ * - A collection may only change as the protocol's `checkCollectionCompatibility` allows (new
+ *   optional properties, new indexes on them, a larger `maxRecordBytes`), checked against the
+ *   app environment's schema registry the first time each version is used. An index on a new
+ *   property needs no backfill: no stored record has a value for it.
  * - Keys carry no feature revision, so data persists across revisions and rollbacks. Deletion is
  *   out of scope for Phase 2.
  *
@@ -24,20 +28,26 @@
 /* oxlint-disable no-await-in-loop -- retry loops: each attempt re-reads what the previous
    one found changed, so attempts cannot run in parallel. */
 
-import { digestJson } from '@adaptive/protocol';
+import {
+  ProtocolError,
+  canonicalBytes,
+  checkCollectionCompatibility,
+  digestJson,
+  validateValue,
+} from '@adaptive/protocol';
+import type { CollectionDefinition, FeatureStorage } from '@adaptive/protocol';
 
 import type { TrustedContext } from '../context.ts';
 import { NotJsonError, isJsonObject, toJsonData } from '../json-data.ts';
 import type { JsonObject } from '../json-data.ts';
 import type { AdaptiveLogger } from '../logger.ts';
+import { SchemaError, compileSchema } from '../schema.ts';
+import type { CompiledSchema } from '../schema.ts';
 import type { CommitOp, StorageAdapter } from './adapter.ts';
-import { checkAdditive } from './compat.ts';
-import { DeclarationError, checkDeclarationShape, resolveCollection } from './declaration.ts';
-import type { FeatureStorageDeclaration, ResolvedCollection } from './declaration.ts';
 import { StorageConflictError, StorageError } from './errors.ts';
 import { KeyError, PATTERNS, collectionKeys, isRecordId, schemaRegistryKey } from './keys.ts';
 import type { CollectionKeys, KeyScope } from './keys.ts';
-import { bodyBytes, decodeRecord, encodeRecord } from './record.ts';
+import { decodeRecord, encodeRecord } from './record.ts';
 import type { FeatureRecord, RecordPage } from './record.ts';
 
 /** Largest page of {@link CollectionStore.list} and {@link CollectionStore.findBy}. */
@@ -52,13 +62,25 @@ const MAX_BODY_DEPTH = 32;
 const MAX_REGISTERED_VERSIONS = 256;
 /** Compiled collection schemas kept per process. */
 const MAX_COMPILED = 1024;
+/** Most collections one feature declares (protocol `feature-storage`). */
+const MAX_COLLECTIONS = 16;
+
+/** A protocol-valid collection with its compiled record schema. */
+interface ResolvedCollection {
+  readonly name: string;
+  readonly definition: CollectionDefinition;
+  readonly schema: CompiledSchema;
+}
 
 /** The feature whose data is accessed, as the runtime's authenticated resolution names it. */
 export interface FeatureStorageTarget {
   /** Feature id (kebab-case). */
   readonly id: string;
-  /** The feature's `feature-storage` document (manifest `storage`). */
-  readonly storage: FeatureStorageDeclaration;
+  /**
+   * The feature's `feature-storage` document (manifest `storage`), or the part of it a
+   * `slot-resolution` panel carries (its `collections`).
+   */
+  readonly storage: FeatureStorage;
   /**
    * Collections the feature's installation grants. Omitted: every declared collection. A
    * collection must be both declared and granted.
@@ -126,10 +148,10 @@ export interface StorageServiceOptions {
 
 /** What the schema registry stores per feature collection (app environment wide). */
 interface RegistryEntry {
+  /** The highest version registered, and its definition (what later versions must extend). */
   readonly latest: number;
-  readonly record: JsonObject;
-  readonly indexes: readonly string[];
-  /** Digest of `{ record, indexes }` per version ever registered. */
+  readonly definition: CollectionDefinition;
+  /** Digest of the canonical definition per version ever registered. */
   readonly digests: Readonly<Record<string, string>>;
 }
 
@@ -243,14 +265,7 @@ export class StorageService {
     ) {
       throw new StorageError('invalid_declaration', 'invalid feature id');
     }
-    try {
-      checkDeclarationShape(featureId, feature.storage);
-    } catch (error) {
-      if (error instanceof DeclarationError) {
-        throw new StorageError('invalid_declaration', error.message);
-      }
-      throw error;
-    }
+    checkStorageShape(featureId, feature.storage);
     const declared = feature.storage.collections;
     const granted =
       feature.grantedCollections === undefined ? undefined : new Set(feature.grantedCollections);
@@ -290,14 +305,7 @@ export class StorageService {
     ) {
       throw new StorageError('invalid_declaration', 'invalid feature id');
     }
-    try {
-      checkDeclarationShape(featureId, feature.storage);
-    } catch (error) {
-      if (error instanceof DeclarationError) {
-        throw new StorageError('invalid_declaration', error.message);
-      }
-      throw error;
-    }
+    checkStorageShape(featureId, feature.storage);
     for (const [name, declaration] of Object.entries(feature.storage.collections)) {
       await this.#ready(feature.id, this.#resolve(feature.id, name, declaration));
     }
@@ -316,14 +324,7 @@ export class StorageService {
     const key = `${feature}\n${name}\n${digest}`;
     let resolved = this.#byDigest.get(key);
     if (!resolved) {
-      try {
-        resolved = resolveCollection(feature, name, declaration);
-      } catch (error) {
-        if (error instanceof DeclarationError) {
-          throw new StorageError('invalid_declaration', error.message);
-        }
-        throw error;
-      }
+      resolved = compileCollection(feature, name, declaration);
       // Bounded: the oldest compiled declaration goes first.
       if (this.#byDigest.size >= MAX_COMPILED) {
         const oldest = this.#byDigest.keys().next();
@@ -336,11 +337,8 @@ export class StorageService {
 
   /** Checks (once per process and version) that `collection` fits the schema registry. */
   #ready(feature: string, collection: ResolvedCollection): Promise<void> {
-    const digest = digestJson({
-      record: collection.record,
-      indexes: collection.indexes.toSorted(),
-    });
-    const key = `${feature}\n${collection.name}\n${collection.version}\n${digest}`;
+    const digest = digestJson(collection.definition);
+    const key = `${feature}\n${collection.name}\n${collection.definition.version}\n${digest}`;
     let check = this.#registered.get(key);
     if (!check) {
       check = this.#register(feature, collection, digest);
@@ -353,30 +351,26 @@ export class StorageService {
 
   async #register(feature: string, collection: ResolvedCollection, digest: string): Promise<void> {
     const key = schemaRegistryKey(this.#scope, feature, collection.name);
-    const label = `feature ${feature} collection ${collection.name} version ${collection.version}`;
-    const indexes = collection.indexes.toSorted();
+    const { definition } = collection;
+    const label = `feature ${feature} collection ${collection.name} version ${definition.version}`;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
       const stored = await this.#adapter.get(key);
       let next: RegistryEntry;
       if (stored === null) {
         next = {
-          latest: collection.version,
-          record: collection.record,
-          indexes,
-          digests: { [collection.version]: digest },
+          latest: definition.version,
+          definition,
+          digests: { [definition.version]: digest },
         };
       } else {
         const entry = parseRegistry(stored.value);
         if (!entry)
           throw new StorageError('corrupt_record', `${label}: schema registry is corrupt`);
-        const known = entry.digests[String(collection.version)];
+        const known = entry.digests[String(definition.version)];
         if (known !== undefined) {
+          // A version seen before (also a rollback to it) must be exactly the same definition.
           if (known === digest) return;
-          throw this.#incompatible(
-            feature,
-            collection,
-            'the same version was registered with a different schema or indexes',
-          );
+          throw this.#incompatible(feature, collection, 'same_version_changed');
         }
         if (Object.keys(entry.digests).length >= MAX_REGISTERED_VERSIONS) {
           throw this.#incompatible(
@@ -385,27 +379,17 @@ export class StorageService {
             `at most ${MAX_REGISTERED_VERSIONS} versions per collection`,
           );
         }
-        if (collection.version < entry.latest) {
-          throw this.#incompatible(
-            feature,
-            collection,
-            `version ${collection.version} is older than the registered version ${entry.latest} and unknown`,
-          );
+        // The protocol's rule against the latest definition: an unknown lower version is
+        // `version_decreased`, a higher one must be additive (new indexes only on new properties).
+        const issues = checkCollectionCompatibility(collection.name, entry.definition, definition);
+        if (issues.length > 0) {
+          const reason = issues.map((issue) => `${issue.code} at ${issue.at}`).join(', ');
+          throw this.#incompatible(feature, collection, reason);
         }
-        if (entry.indexes.join('\n') !== indexes.join('\n')) {
-          throw this.#incompatible(
-            feature,
-            collection,
-            'indexes cannot change; declare a new collection',
-          );
-        }
-        const reason = checkAdditive(entry.record, collection.record);
-        if (reason !== undefined) throw this.#incompatible(feature, collection, reason);
         next = {
-          latest: collection.version,
-          record: collection.record,
-          indexes,
-          digests: { ...entry.digests, [collection.version]: digest },
+          latest: Math.max(entry.latest, definition.version),
+          definition,
+          digests: { ...entry.digests, [definition.version]: digest },
         };
       }
       const result = await this.#adapter.commit([
@@ -415,7 +399,7 @@ export class StorageService {
         this.#logger.info('adaptive.storage.schema_registered', {
           feature,
           collection: collection.name,
-          version: collection.version,
+          version: definition.version,
         });
         return;
       }
@@ -425,15 +409,16 @@ export class StorageService {
   }
 
   #incompatible(feature: string, collection: ResolvedCollection, reason: string): StorageError {
+    const { version } = collection.definition;
     this.#logger.error('adaptive.storage.incompatible_schema', {
       feature,
       collection: collection.name,
-      version: collection.version,
+      version,
       reason,
     });
     return new StorageError(
       'incompatible_schema',
-      `feature ${feature} collection ${collection.name} version ${collection.version}: ${reason}`,
+      `feature ${feature} collection ${collection.name} version ${version}: ${reason}`,
     );
   }
 
@@ -473,15 +458,11 @@ export class StorageService {
       findBy: async (field, value, options = {}) => {
         const limit = pageLimit(options.limit);
         const after = options.cursor === undefined ? undefined : decodeCursor(options.cursor);
-        const collection = await open();
-        if (!collection.indexes.includes(field)) {
+        const { definition } = await open();
+        if (!definition.indexes.includes(field)) {
           throw new StorageError('invalid_query', `${field} is not an index of collection ${name}`);
         }
-        const property = collection.record['properties'];
-        const type =
-          isJsonObject(property) && isJsonObject(property[field])
-            ? property[field]['type']
-            : undefined;
+        const type = definition.record.properties[field]?.type;
         const matches =
           (type === 'string' && typeof value === 'string' && value.isWellFormed()) ||
           (type === 'integer' && Number.isSafeInteger(value)) ||
@@ -526,6 +507,68 @@ function expectedVersion(value: unknown, allowNull: boolean): number | null {
   );
 }
 
+/**
+ * Checks a storage document's shape without compiling anything: protocol 1, at most 16
+ * collections with valid names. Each collection is validated and compiled on first use.
+ *
+ * @throws {StorageError} `invalid_declaration`
+ */
+function checkStorageShape(feature: string, storage: unknown): asserts storage is FeatureStorage {
+  const invalid = (reason: string) =>
+    new StorageError('invalid_declaration', `feature ${feature}: ${reason}`);
+  if (!isJsonObject(storage) || storage['protocol'] !== 1) {
+    throw invalid('storage must be { protocol: 1, collections }');
+  }
+  const collections = storage['collections'];
+  if (!isJsonObject(collections)) throw invalid('storage.collections must be an object');
+  const names = Object.keys(collections);
+  if (names.length > MAX_COLLECTIONS) throw invalid(`at most ${MAX_COLLECTIONS} collections`);
+  if (!names.every((name) => PATTERNS.collection.test(name))) {
+    throw invalid(`collection names must match ${PATTERNS.collection.source}`);
+  }
+}
+
+/**
+ * Validates one collection as a protocol `feature-storage` collection (schema and semantic
+ * stages: the closed record schema subset, `required`, indexes and the protocol's limits) and
+ * compiles its record schema for the SDK's own validation (which also compiles `pattern`).
+ *
+ * @throws {StorageError} `invalid_declaration`
+ */
+function compileCollection(
+  feature: string,
+  name: string,
+  declaration: unknown,
+): ResolvedCollection {
+  const label = `feature ${feature} collection ${name}`;
+  let definition: CollectionDefinition;
+  let record: JsonObject;
+  try {
+    const copy = toJsonData(declaration);
+    validateValue('feature-storage', { protocol: 1, collections: { [name]: copy } });
+    if (!isJsonObject(copy) || !isJsonObject(copy['record'])) throw new Error('unreachable');
+    record = copy['record'];
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated just above
+    definition = copy as unknown as CollectionDefinition;
+  } catch (error) {
+    if (error instanceof ProtocolError) {
+      throw new StorageError('invalid_declaration', `${label}: ${error.stage}: ${error.message}`);
+    }
+    if (error instanceof NotJsonError) {
+      throw new StorageError('invalid_declaration', `${label}: not JSON`);
+    }
+    throw error;
+  }
+  let schema: CompiledSchema;
+  try {
+    schema = compileSchema(record, 'input', label);
+  } catch (error) {
+    if (error instanceof SchemaError) throw new StorageError('invalid_declaration', error.message);
+    throw error;
+  }
+  return { name, definition, schema };
+}
+
 /** Copies a body as protocol JSON, checks its size and validates it against the schema. */
 function validateBody(collection: ResolvedCollection, data: unknown): JsonObject {
   let body: unknown;
@@ -536,11 +579,9 @@ function validateBody(collection: ResolvedCollection, data: unknown): JsonObject
     throw new StorageError('invalid_record', 'record is not plain JSON', [reason]);
   }
   if (!isJsonObject(body)) throw new StorageError('invalid_record', 'record must be an object');
-  if (bodyBytes(body) > collection.maxRecordBytes) {
-    throw new StorageError(
-      'record_too_large',
-      `record is larger than ${collection.maxRecordBytes} bytes`,
-    );
+  const { maxRecordBytes } = collection.definition;
+  if (canonicalBytes(body).byteLength > maxRecordBytes) {
+    throw new StorageError('record_too_large', `record is larger than ${maxRecordBytes} bytes`);
   }
   const errors = collection.schema.check(body);
   if (errors) {
@@ -556,21 +597,24 @@ function validateBody(collection: ResolvedCollection, data: unknown): JsonObject
 function parseRegistry(bytes: Uint8Array): RegistryEntry | undefined {
   const value = parseJson(bytes);
   if (!isJsonObject(value)) return undefined;
-  const { latest, record, indexes, digests } = value;
+  const { latest, definition, digests } = value;
   if (
     typeof latest !== 'number' ||
-    !isJsonObject(record) ||
-    !Array.isArray(indexes) ||
-    !indexes.every((index) => typeof index === 'string') ||
     !isJsonObject(digests) ||
     !Object.values(digests).every((digest) => typeof digest === 'string')
   ) {
     return undefined;
   }
+  try {
+    // What this SDK registered after validating it; checked again, it is read from storage.
+    validateValue('feature-storage', { protocol: 1, collections: { registered: definition } });
+  } catch {
+    return undefined;
+  }
   return {
     latest,
-    record,
-    indexes: indexes.filter((index): index is string => typeof index === 'string'),
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated just above
+    definition: definition as unknown as CollectionDefinition,
     digests: Object.fromEntries(
       Object.entries(digests).filter(
         (entry): entry is [string, string] => typeof entry[1] === 'string',
@@ -657,7 +701,7 @@ class CollectionOps {
     // Index and record change in one commit, but a record may change between the scan and the
     // reads (and long strings are indexed by hash): keep only records that match now.
     const records = found.filter(
-      (record): record is FeatureRecord => record !== null && record.data[field] === value,
+      (record): record is FeatureRecord => record !== null && record.body[field] === value,
     );
     const lastId = ids.at(-1);
     return page.next !== undefined && lastId !== undefined
@@ -684,7 +728,7 @@ class CollectionOps {
   ): Promise<CommitOp[]> {
     const ops: CommitOp[] = [];
     const marker = encoder.encode(id);
-    for (const field of collection.indexes) {
+    for (const field of collection.definition.indexes) {
       const oldValue = before === undefined ? undefined : indexValueOf(before, field);
       const newValue = indexValueOf(after, field);
       const oldKey =
@@ -716,10 +760,10 @@ class CollectionOps {
       if (count === undefined) throw new StorageError('corrupt_record', 'record count is corrupt');
       const existing = await this.get(id);
       if (existing) throw new StorageConflictError('record already exists', existing);
-      if (count >= collection.maxRecordsPerTenant) {
+      if (count >= collection.definition.maxRecordsPerTenant) {
         throw new StorageError(
           'record_limit',
-          `collection ${collection.name} holds ${collection.maxRecordsPerTenant} records for this tenant`,
+          `collection ${collection.name} holds ${collection.definition.maxRecordsPerTenant} records for this tenant`,
         );
       }
       const now = this.#now().toISOString();
@@ -728,8 +772,8 @@ class CollectionOps {
         createdAt: now,
         updatedAt: now,
         updatedBy: this.#actorId,
-        schemaVersion: collection.version,
-        data,
+        schemaVersion: collection.definition.version,
+        body: data,
       };
       const ops: CommitOp[] = [
         { key: recordKey, value: encodeRecord(envelope), expectedVersion: null },
@@ -768,12 +812,12 @@ class CollectionOps {
         createdAt: current.createdAt,
         updatedAt: this.#now().toISOString(),
         updatedBy: this.#actorId,
-        schemaVersion: collection.version,
-        data,
+        schemaVersion: collection.definition.version,
+        body: data,
       };
       const ops: CommitOp[] = [
         { key: recordKey, value: encodeRecord(envelope), expectedVersion: expected },
-        ...(await this.#indexOps(collection, id, current.data, data)),
+        ...(await this.#indexOps(collection, id, current.body, data)),
       ];
       const result = await this.#adapter.commit(ops);
       if (result.ok) return { ...envelope, version: result.versions[0] ?? expected + 1 };

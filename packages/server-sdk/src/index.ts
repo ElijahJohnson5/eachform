@@ -104,7 +104,7 @@ export type {
   StorageAdapter,
   StoredEntry,
 } from './storage/adapter.ts';
-export type { CollectionDeclaration, FeatureStorageDeclaration } from './storage/declaration.ts';
+export type { CollectionDefinition, FeatureStorage } from '@adaptive/protocol';
 export { StorageConflictError, StorageError } from './storage/errors.ts';
 export type { StorageErrorCode } from './storage/errors.ts';
 export type {

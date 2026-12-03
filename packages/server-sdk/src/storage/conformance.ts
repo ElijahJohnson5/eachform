@@ -25,6 +25,8 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 
+import type { FeatureStorage } from '@adaptive/protocol';
+
 import type { TrustedContext } from '../context.ts';
 import { safeLogger } from '../logger.ts';
 import {
@@ -35,7 +37,6 @@ import {
   compareKeys,
 } from './adapter.ts';
 import type { CommitOp, StorageAdapter } from './adapter.ts';
-import type { FeatureStorageDeclaration } from './declaration.ts';
 import { StorageConflictError, StorageError } from './errors.ts';
 import { StorageService } from './feature-store.ts';
 import type { FeatureStorageTarget } from './feature-store.ts';
@@ -546,7 +547,7 @@ export function describeStorageAdapter(
   });
 }
 
-const DECLARATION: FeatureStorageDeclaration = {
+const DECLARATION: FeatureStorage = {
   protocol: 1,
   collections: {
     inspections: {
@@ -562,6 +563,7 @@ const DECLARATION: FeatureStorageDeclaration = {
         },
       },
       indexes: ['jobId', 'complete'],
+      maxRecordBytes: 8192,
       maxRecordsPerTenant: 5,
     },
   },
@@ -622,8 +624,8 @@ function describeFeatureStoreIsolation(
       }
       // B creating the same id makes B's own record; A's is untouched.
       await b.create('job_1', { jobId: 'job_1', note: 'B' });
-      assert.equal((await a.get('job_1'))?.data['note'], 'secret of A');
-      assert.equal((await b.get('job_1'))?.data['note'], 'B');
+      assert.equal((await a.get('job_1'))?.body['note'], 'secret of A');
+      assert.equal((await b.get('job_1'))?.body['note'], 'B');
       assert.equal((await a.list()).records.length, 2);
       assert.equal((await b.list()).records.length, 1);
     });
@@ -654,7 +656,7 @@ function describeFeatureStoreIsolation(
       const pageA = await a.list({ limit: 2 });
       assert.ok(pageA.cursor);
       const pageB = await b.list({ limit: 50, cursor: pageA.cursor });
-      for (const record of pageB.records) assert.ok(record.data['jobId'] !== 'shared');
+      for (const record of pageB.records) assert.ok(record.body['jobId'] !== 'shared');
       const foundB = await b.findBy('jobId', 'shared', { cursor: pageA.cursor });
       assert.deepEqual(foundB.records, []);
       // Forged cursors are rejected, not interpreted.

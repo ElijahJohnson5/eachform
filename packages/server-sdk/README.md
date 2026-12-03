@@ -539,17 +539,25 @@ cannot widen access unless it ignores the keys it is given):
   length-checked and percent-escaped, so no id can contain the `/` separator:
   `adaptive/v1/<app>/<env>/<tenant>/<feature>/<collection>/r/<recordId>`, index entries under
   `…/<collection>/i/<field>/<value>/<recordId>`.
-- Records are validated against the collection's JSON Schema (compiled once), bounded by
-  `maxRecordBytes` (8 KiB by default, at most 64 KiB) and capped per tenant
-  (`maxRecordsPerTenant`). Writes are optimistic (`expectedVersion`); a conflict returns the
-  current record. Index entries and the tenant's record count change in the same atomic commit as
-  the record.
+- Collections are protocol `feature-storage` collections (`protocol/README.md`, "Feature
+  storage"), validated with `@adaptive/protocol`: a closed record schema subset, at most 4
+  indexes, `maxRecordBytes` (2 B to 64 KiB of RFC 8785 canonical JSON) and
+  `maxRecordsPerTenant` (at most 1,000,000), both required. Records are validated against the
+  record schema on every write (compiled once) and capped per tenant. Reads are not validated
+  again: a record written under a newer additive version stays readable after a rollback, and
+  stored envelopes that are not what the SDK wrote fail closed (`corrupt_record`). Writes are
+  optimistic (`expectedVersion`); a conflict returns the current record. Index entries and the
+  tenant's record count change in the same atomic commit as the record.
 - Pages hold at most 50 records; queries are equality on a declared index (at most 4 per
   collection), nothing else.
-- A feature touches only collections it declares and its installation grants.
-- A collection's schema may only change additively (new optional properties); its indexes are
-  fixed. Data persists across feature revisions and rollbacks. Records are never deleted in
-  Phase 2.
+- A feature touches only collections it declares (declaring a collection in the feature's own
+  storage is its grant).
+- A collection changes only as the protocol's `checkCollectionCompatibility` allows: a higher
+  version may add optional properties, indexes on those new properties (no stored record has a
+  value for them, so nothing needs backfilling) and raise `maxRecordBytes`; any other change, or
+  a changed definition under a known version, is `incompatible_schema`. The app environment's
+  schema registry keeps every version seen, so a rollback to a known version is accepted. Data
+  persists across feature revisions and rollbacks. Records are never deleted in Phase 2.
 
 **Custom adapters.** Implement `get`, `commit` (atomic compare-and-set batch) and `scan` (ordered
 prefix scan) from the `StorageAdapter` type, then run the conformance suite, which also checks
