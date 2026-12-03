@@ -1,6 +1,59 @@
+use laravel::http::middleware::LimitBody;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
+use crate::http::handlers::api::{
+    build_approvals, build_worker, builds, contract_activations, contracts, drafts, installation_disables,
+    installation_rollbacks, installations, runtime,
+};
+use crate::support::blobs::MAX_BLOB_BYTES;
+
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
+
+    route.prefix("/v1").group(|route| {
+        route.prefix("/apps/{app}").group(|route| {
+            route.post("/environments/{environment}/contracts", contracts::store);
+            route.post(
+                "/environments/{environment}/contracts/{digest}/activate",
+                contract_activations::store,
+            );
+            route
+                .post("/features/{feature}/drafts", drafts::store)
+                .middleware(LimitBody::bytes(MAX_BUNDLE_BODY_BYTES));
+            route.post("/features/{feature}/drafts/{revision}/builds", builds::store);
+            route.put(
+                "/environments/{environment}/installations/{tenant}/{feature}",
+                installations::update,
+            );
+            route.post(
+                "/environments/{environment}/installations/{tenant}/{feature}/disable",
+                installation_disables::store,
+            );
+            route.post(
+                "/environments/{environment}/installations/{tenant}/{feature}/rollback",
+                installation_rollbacks::store,
+            );
+        });
+
+        route.get("/builds/{id}", builds::show);
+        route.post("/builds/{id}/approve", build_approvals::store);
+
+        route.prefix("/build-worker").group(|route| {
+            route.post("/lease", build_worker::lease);
+            route.post("/builds/{id}/heartbeat", build_worker::heartbeat);
+            route
+                .put("/builds/{id}/blobs/{digest}", build_worker::upload)
+                .middleware(LimitBody::bytes(MAX_BLOB_BYTES));
+            route.post("/builds/{id}/complete", build_worker::complete);
+        });
+
+        route.prefix("/runtime").group(|route| {
+            route.get("/snapshots/latest", runtime::latest);
+            route.get("/artifacts/{digest}", runtime::artifact);
+            route.get("/blobs/{digest}", runtime::blob);
+            route.post("/ack", runtime::ack);
+        });
+    });
 }

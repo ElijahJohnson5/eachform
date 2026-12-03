@@ -15,6 +15,38 @@ pub enum Role {
     Viewer,
 }
 
+/// What a member may do in their organization. Credentials narrow this further with scopes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ability {
+    View,
+    RegisterContracts,
+    ActivateContracts,
+    PushDrafts,
+    StartBuilds,
+    Approve,
+    Install,
+    ManageCredentials,
+    ManageEnvironments,
+}
+
+impl Role {
+    /// Engineers author and build; publishers approve, install and activate; owners do both.
+    pub const fn allows(self, ability: Ability) -> bool {
+        match self {
+            Self::Owner => true,
+            Self::Engineer => matches!(
+                ability,
+                Ability::View | Ability::RegisterContracts | Ability::PushDrafts | Ability::StartBuilds
+            ),
+            Self::Publisher => matches!(
+                ability,
+                Ability::View | Ability::ActivateContracts | Ability::Approve | Ability::Install
+            ),
+            Self::Viewer => matches!(ability, Ability::View),
+        }
+    }
+}
+
 #[model]
 pub struct Membership {
     pub id: i64,
