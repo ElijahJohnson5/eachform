@@ -235,6 +235,15 @@ export interface RecordedRequest {
 export { describeStorageAdapter } from './storage/conformance.ts';
 export type { ConformanceTestApi, StorageAdapterHarness } from './storage/conformance.ts';
 
+// Manual SDK deadlines (docs/testing.md, "How we test timing"). `useManualDeadlines()` makes every
+// deadline the SDK measures (guard and runtime-call deadlines, the warm-up bound, health and
+// resource/action timeouts) expire only when the test calls `advance(ms)` on the returned clock,
+// so a host's timeout tests hold under any machine load. `useRealDeadlines()` restores the system
+// clock. Test-only: production code never imports this entry point, and wire timestamps
+// (request signing) always use real time.
+export { installManualDeadlines as useManualDeadlines, useRealDeadlines } from './test-clock.ts';
+export type { ManualClock } from './test-clock.ts';
+
 /** One verified `evaluate-guard` call: the envelope the SDK sent. */
 export interface GuardCall {
   readonly hook: string;

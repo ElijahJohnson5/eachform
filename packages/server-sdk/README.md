@@ -860,6 +860,28 @@ runtime (`snapshot_expired` / `state_unknown`, no panels). `runtime.installation
 takes a few hundred milliseconds per signature, so sign each index once per test file. Inject
 `installationIndex.clock` instead of depending on the wall clock.
 
+**Timeouts without wall-clock waits.** `useManualDeadlines()` replaces the clock the SDK measures
+its deadlines with (guard and runtime-call deadlines, the warm-up bound, health and
+resource/action timeouts) by a manual one, so a timeout test holds on a loaded CI machine. A
+deadline then expires only when the test advances the returned clock; `useRealDeadlines()`
+restores the system clock. Request signing and the index's `clock` are unaffected.
+
+```ts
+import { useManualDeadlines, useRealDeadlines } from '@adaptive/server/testing';
+
+beforeEach(() => void useManualDeadlines());
+afterEach(() => useRealDeadlines());
+
+it('denies when the runtime hangs', async () => {
+  const clock = useManualDeadlines();
+  runtime.outage = 'timeout';
+  const decision = adaptive.evaluateGuard('job.beforeComplete', input, { context });
+  await vi.waitUntil(() => runtime.requests.length > 0); // the call reached the fake
+  clock.advance(100); // the hook's deadlineMs
+  expect(await decision).toMatchObject({ allowed: false, unavailable: { kind: 'timeout' } });
+});
+```
+
 `calls` holds the verified guard envelopes (hook, version, the trusted context the SDK built, the
 input), `slotCalls` the slot requests, `requests` every raw request. It is a separate entry point:
 nothing from it is reachable from `@adaptive/server` (checked by a test).
