@@ -143,6 +143,30 @@ Collection grants are implicit: `Installation::collection_granted` returns true 
 collection. Spec §4.5 asks for explicit grants intersected with actor privileges, and says "a
 feature cannot authorize itself".
 
+**Status after the fixes (2026-12-03).** The rows above record what the review found. All nine
+findings were fixed in H6 (`a28c925`), with the reference app wired in `df9d834`. Every WP-P2R
+proof of concept now runs as a regression test.
+
+- **1 (High):** no regex keywords in record schemas. The runtime refuses such bundles and the SDK
+  checks again.
+- **7:** the render gate runs before value validation.
+- **2:** host `records.authorize` per slot, deny by default (ADR-0012). Collections must be granted
+  explicitly per installation.
+- **3:** the terminal `unknown` idempotency state.
+- **4:** expiry, sweeps and a per-tenant quota for idempotency entries.
+- **5:** the replay shortcut is bound to the idempotency key.
+- **6:** a per-tenant schema registry, recorded on writes only.
+- **8:** `submit-audit-event` via `onSubmitAudit`.
+- **9:** Redis `shardByTenant`, integer Lua versions, and SQLite busy waits kept off the event loop.
+
+**Residual risks:**
+
+- Feature data is user-controlled for anyone `authorize` allows.
+- The record write and the host action are not atomic.
+- Host schemas may still contain backtracking patterns.
+- A forged runtime answer that a user then writes under can still lock one tenant's collection
+  until an operator steps in. Phase 3's signed snapshots address this.
+
 ## 4. Answers to the review questions
 
 1. **Cross-tenant and cross-feature isolation in storage: held.** Keys are
