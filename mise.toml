@@ -366,3 +366,22 @@ env.ADAPTIVE_TLS_CHECK = "1"
 # The local superuser: reading the server's `ssl_groups` needs pg_read_all_settings. The test
 # only reads that setting and its own pg_stat_ssl row.
 env.TLS_CHECK_DATABASE_URL = "postgres://{{env.POSTGRES_SUPERUSER | default(value='postgres')}}:{{env.POSTGRES_SUPERUSER_PASSWORD | default(value='postgres')}}@127.0.0.1:{{env.POSTGRES_PORT}}/postgres?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
+
+# --- Feature storage (server SDK adapters, ADR-0011) -----------------------------
+# Memory and SQLite run in `ts:test` (no infra). Postgres and Redis need the compose services.
+[tasks."storage:redis:up"]
+description = "Start the Redis used by the storage adapter tests (infra/compose.redis.yml, AOF on)"
+run = "docker compose -f infra/compose.yml -f infra/compose.redis.yml up -d --wait redis"
+
+[tasks."storage:redis:down"]
+description = "Stop the storage test Redis (data is kept in infra/data/redis)"
+run = "docker compose -f infra/compose.yml -f infra/compose.redis.yml stop redis"
+
+[tasks."storage:test"]
+description = "Storage adapter conformance and isolation suites on Postgres, Redis, SQLite and memory (needs infra:up, storage:redis:up)"
+run = "pnpm exec vitest run --project node packages/server-sdk/src/storage"
+env.ADAPTIVE_STORAGE_TEST = "1"
+# The restricted adaptive_runtime role (owns its database, not a superuser): each test creates
+# and drops its own p2s_* schema there.
+env.STORAGE_TEST_DATABASE_URL = "postgres://adaptive_runtime:{{env.ADAPTIVE_RUNTIME_DB_PASSWORD | default(value='adaptive_runtime')}}@127.0.0.1:{{env.POSTGRES_PORT}}/adaptive_runtime?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
+env.STORAGE_TEST_REDIS_URL = "redis://127.0.0.1:{{env.REDIS_PORT | default(value='63790')}}"
