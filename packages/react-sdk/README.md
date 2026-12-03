@@ -5,21 +5,33 @@ your own components (ADR-0007). The browser only talks to your app's same-origin
 never sees runtime URLs or credentials.
 
 ```tsx
-// adaptive-client.ts ('use client' module; create the client once, at module scope)
-'use client';
-import { createBrowserClient } from '@adaptive/react';
-export const adaptiveClient = createBrowserClient(); // POST /api/adaptive/slots
+// app/jobs/[id]/page.tsx: a Next.js server component, no wrapper of your own needed
+import { AdaptiveSlot } from '@adaptive/react';
+
+import { hostComponents } from '@/ui/adaptive-components'; // a 'use client' module
+
+<AdaptiveSlot name="job.details.sidebar" context={{ jobId: job.id }} components={hostComponents} />;
 ```
 
+`AdaptiveSlot` is `AdaptiveProvider` plus one `FeatureSlot`, as a client component whose props a
+server component can pass: `name`, `context`, `endpoint` (default `/api/adaptive/slots`),
+`panelErrors`, `loading`, and `components` exported from a `'use client'` module (functions
+cannot cross the server/client boundary any other way; `formatValue` and `onError` likewise only
+from client modules). It creates its browser client itself, once per endpoint.
+
+For several slots on one page, use the provider once; it also takes `endpoint` instead of a
+client:
+
 ```tsx
-<AdaptiveProvider client={adaptiveClient} components={hostComponents}>
+<AdaptiveProvider components={hostComponents}>
   <ExistingJobDetails job={job} />
   <FeatureSlot name="job.details.sidebar" context={{ jobId: job.id }} />
 </AdaptiveProvider>
 ```
 
-`AdaptiveProvider` and `FeatureSlot` are client components (`'use client'`), so Next.js App
-Router server components can render them directly.
+`AdaptiveProvider`, `AdaptiveSlot` and `FeatureSlot` are client components (`'use client'`). A
+custom client (`createBrowserClient({ fetch })` for instrumentation) can still be passed as
+`client` from a client module; create it once, at module scope.
 
 ## Security notes
 
@@ -95,8 +107,10 @@ is shown (`'text'`, `'badge'` or `'keyValue'`), and must return a plain string.
 
 ## Host components
 
-Override any of `Stack`, `Text`, `Badge`, `Alert`, `KeyValue` and `PanelFallback` through
-`components`. Props are semantic (`tone`, `gap`, `items`, `title`, text `children`). Adapters
+Override any of `Stack`, `Text`, `Badge`, `Alert`, `KeyValue`, `PanelFallback` and `Panel` through
+`components`. `Panel` wraps each panel of a slot (and a panel's fallback) with `{ feature?,
+panelId?, children }`, e.g. in the host's card; the default adds no element. Props are semantic
+(`tone`, `gap`, `items`, `title`, text `children`). Adapters
 must render string props as text and should isolate direction (`dir="auto"` or `<bdi>`). The
 defaults are unstyled semantic HTML with `adaptive-*` class names: alerts use `role="status"`
 (`role="alert"` for `danger`), key-value rows a `<dl>`.

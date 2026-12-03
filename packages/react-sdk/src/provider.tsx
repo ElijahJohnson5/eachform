@@ -3,6 +3,7 @@
 import { createContext, use, useMemo } from 'react';
 import type { ReactNode } from 'react';
 
+import { createBrowserClient } from './client.ts';
 import type { AdaptiveBrowserClient } from './client.ts';
 import { defaultComponents } from './components.tsx';
 import type { HostComponents } from './components.tsx';
@@ -39,10 +40,17 @@ export interface AdaptiveErrorEvent {
 
 export interface AdaptiveProviderProps {
   /**
-   * Browser client from `createBrowserClient()`. Create it once (module scope), not during
-   * render: a new client identity makes every `FeatureSlot` fetch again.
+   * Browser client from `createBrowserClient()`. Optional: without it the provider creates one
+   * for {@link endpoint}, so a server component can render the provider with serializable props
+   * only. If you pass one, create it once (module scope), not during render: a new client
+   * identity makes every `FeatureSlot` fetch again.
    */
-  readonly client: AdaptiveBrowserClient;
+  readonly client?: AdaptiveBrowserClient;
+  /**
+   * Same-origin path of the host's slot route, used when no `client` is given. Default
+   * `/api/adaptive/slots`.
+   */
+  readonly endpoint?: string;
   /** Host adapters; any component left out uses the default semantic-HTML adapter. */
   readonly components?: Partial<HostComponents>;
   /** Display formatting for bound and literal values (default: {@link defaultFormatValue}). */
@@ -79,23 +87,40 @@ function mergeComponents(overrides: Partial<HostComponents> | undefined): HostCo
     Alert: overrides.Alert ?? defaultComponents.Alert,
     KeyValue: overrides.KeyValue ?? defaultComponents.KeyValue,
     PanelFallback: overrides.PanelFallback ?? defaultComponents.PanelFallback,
+    Panel: overrides.Panel ?? defaultComponents.Panel,
   };
 }
 
 const AdaptiveContext = createContext<AdaptiveConfig | null>(null);
 
+/**
+ * Makes the browser client, host components and error handling available to `FeatureSlot`s
+ * below it. A client component; a Next.js server component can render it directly with
+ * serializable props (`endpoint`, `panelErrors`) and host `components` exported from a
+ * `'use client'` module.
+ */
 export function AdaptiveProvider({
   client,
+  endpoint,
   components,
   formatValue = defaultFormatValue,
   panelErrors = 'fallback',
   onError = warn,
   children,
 }: AdaptiveProviderProps): ReactNode {
+  // A stable client per endpoint when the host passes none (createBrowserClient validates it).
+  const ownClient = useMemo(
+    () => (client ? null : createBrowserClient(endpoint === undefined ? {} : { endpoint })),
+    [client, endpoint],
+  );
+  const activeClient: AdaptiveBrowserClient | null = client ?? ownClient;
   const merged = useMemo(() => mergeComponents(components), [components]);
   const config = useMemo(
-    () => ({ client, components: merged, formatValue, panelErrors, onError }),
-    [client, merged, formatValue, panelErrors, onError],
+    () =>
+      activeClient === null
+        ? null
+        : { client: activeClient, components: merged, formatValue, panelErrors, onError },
+    [activeClient, merged, formatValue, panelErrors, onError],
   );
   return <AdaptiveContext value={config}>{children}</AdaptiveContext>;
 }

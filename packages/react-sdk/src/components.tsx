@@ -49,6 +49,16 @@ export interface KeyValueProps {
   readonly items: readonly KeyValueItemProps[];
 }
 
+/** Props of the per-panel wrapper. */
+export interface PanelProps {
+  /** Feature id of the panel, when well-formed (absent for some invalid panels). */
+  readonly feature?: string;
+  /** Panel id, when well-formed. */
+  readonly panelId?: string;
+  /** The rendered panel, or its fallback. */
+  readonly children: ReactNode;
+}
+
 export interface PanelFallbackProps {
   /** The panel's diagnostic id (32 hex), when the response carried a well-formed one. */
   readonly diagnosticId?: string;
@@ -63,6 +73,11 @@ export interface HostComponents {
   readonly KeyValue: ComponentType<KeyValueProps>;
   /** Shown in place of a panel whose tree is invalid or failed to render. */
   readonly PanelFallback: ComponentType<PanelFallbackProps>;
+  /**
+   * Wraps each panel (and each fallback) of a slot, e.g. in the host's card. The default adds
+   * no element.
+   */
+  readonly Panel: ComponentType<PanelProps>;
 }
 
 export function DefaultStack({ gap, children }: StackProps): ReactNode {
@@ -136,6 +151,11 @@ export function DefaultPanelFallback({ diagnosticId }: PanelFallbackProps): Reac
   );
 }
 
+/** No wrapper element: panels render straight into the slot. */
+export function DefaultPanel({ children }: PanelProps): ReactNode {
+  return children;
+}
+
 export const defaultComponents: HostComponents = {
   Stack: DefaultStack,
   Text: DefaultText,
@@ -143,4 +163,5 @@ export const defaultComponents: HostComponents = {
   Alert: DefaultAlert,
   KeyValue: DefaultKeyValue,
   PanelFallback: DefaultPanelFallback,
+  Panel: DefaultPanel,
 };
