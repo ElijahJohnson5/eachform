@@ -27,17 +27,27 @@ export default function Guide({
   const runtimeEnv = [
     `# Runtime sidecar (managed mode): syncs ${app.slug}/${env} from the control plane`,
     `ADAPTIVE_CONTROL_PLANE_URL=${controlPlaneUrl}`,
-    `ADAPTIVE_RUNTIME_CREDENTIAL=<the runtime credential, shown once when issued>`,
-    `ADAPTIVE_TRUST_ROOT_FILE=/etc/adaptive/trust-root.json`,
+    `ADAPTIVE_ENVIRONMENT_ID=<the ${env} environment's id (UUIDv7)>`,
+    '# A file holding the runtime credential (shown once when issued); keep it mode 0600',
+    'ADAPTIVE_RUNTIME_CREDENTIAL_FILE=/etc/adaptive/runtime-credential',
+    '# The trust root from your operator, never fetched from this control plane',
+    'ADAPTIVE_TRUST_ROOT=/etc/adaptive/trust-root.json',
+    '# Verified snapshots and artifacts; owned by the runtime user, mode 0700',
+    'ADAPTIVE_RUNTIME_CACHE_DIR=/var/lib/adaptive',
+    '# Optional: the host-local kill switch, read without the control plane',
+    'ADAPTIVE_POLICY_FILE=/etc/adaptive/adaptive.policy.json',
     `# Shared with the host backend: id:hexsecret, secret >= 32 random bytes (openssl rand -hex 32)`,
     `ADAPTIVE_RUNTIME_KEYS=host-1:<hex secret>`,
   ].join('\n');
   const runtimeRun = [
+    '# Each flag can also come from its variable above',
     'adaptive-runtime serve \\',
     `  --control-plane "$ADAPTIVE_CONTROL_PLANE_URL" \\`,
-    '  --credential-env ADAPTIVE_RUNTIME_CREDENTIAL \\',
-    '  --trust-root "$ADAPTIVE_TRUST_ROOT_FILE" \\',
-    '  --cache-dir /var/lib/adaptive',
+    '  --environment-id "$ADAPTIVE_ENVIRONMENT_ID" \\',
+    '  --credential-file "$ADAPTIVE_RUNTIME_CREDENTIAL_FILE" \\',
+    '  --trust-root "$ADAPTIVE_TRUST_ROOT" \\',
+    '  --cache-dir "$ADAPTIVE_RUNTIME_CACHE_DIR" \\',
+    '  --policy-file "$ADAPTIVE_POLICY_FILE"',
   ].join('\n');
   const hostEnv = [
     '# Host backend (@adaptive/server): the runtime private API',
@@ -76,11 +86,10 @@ export default function Guide({
         description={`Connect ${app.name} (${env}) to Adaptive. This page holds no secrets: credentials are shown once when issued.`}
       />
       <Alert>
-        <AlertTitle>Managed-mode flags are tentative</AlertTitle>
+        <AlertTitle>CLI commands are tentative</AlertTitle>
         <AlertDescription>
-          The runtime's managed mode and the CLI commands land with the Phase 3 runtime and SDK work
-          packages; the flag names below follow the Phase 3 plan and may change. The SDK variables
-          are current.
+          The CLI commands in step 1 land with the Phase 3 CLI work package and may change. The
+          runtime's managed-mode flags and the SDK variables are current.
         </AlertDescription>
       </Alert>
 
