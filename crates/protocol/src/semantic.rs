@@ -11,7 +11,7 @@ use crate::compat::check_tree_storage;
 use crate::documents::Document;
 use crate::error::{ProtocolError, Stage};
 use crate::normalize_integers;
-use crate::types::{CollectionDefinition, FeatureStorage, UiTree};
+use crate::types::{CollectionDefinition, FeatureStorage, FormSubmit, TreeTrigger, UiTree};
 use crate::validate::validate_schema;
 
 /// Most nodes in one UI tree.
@@ -50,7 +50,6 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::LocalInstallationConfig => check_local_installation_config(value),
         Document::FeatureStorage => check_feature_storage(value),
         Document::FeatureRecord => check_feature_record(value),
-        Document::PanelResolution => check_single_panel(value, PanelKind::Authoritative),
         Document::SubmitResponse => check_single_panel(value, PanelKind::Response),
         Document::SubmitProblem => check_submit_problem(value),
         Document::GuardEnvelope
@@ -58,7 +57,6 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         | Document::EvaluationOutcome
         | Document::JobBeforeCompleteInputV1
         | Document::SlotRequest
-        | Document::PanelRequest
         | Document::SubmitRequest
         | Document::ActionAuditEvent
         | Document::RuntimeHealth => Ok(()),
@@ -344,12 +342,10 @@ fn typed<T: DeserializeOwned>(value: &Value) -> Result<T, String> {
 /// Which document a panel belongs to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PanelKind {
-    /// `slot-resolution`: `data` holds resource calls.
+    /// `slot-resolution`: resource calls, record reads, collections, forms and actions.
     Resolution,
-    /// `slot-response` (and `submit-response`): `data` holds resource output and records.
+    /// `slot-response` (and `submit-response`, `submit-problem`): resource output and records.
     Response,
-    /// `panel-resolution`: resource calls plus collections, checked against the tree's forms.
-    Authoritative,
 }
 
 /// Checks one panel against its tree.
@@ -363,67 +359,156 @@ fn check_panel(panel: &Value, at: &str, kind: PanelKind) -> Result<(), String> {
         ));
     }
     let sources = object(tree, "data")?;
-    let resources: BTreeMap<&String, &Value> = sources
-        .iter()
-        .filter(|(_, source)| source.get("resource").is_some())
-        .collect();
     let records: BTreeMap<&String, &Value> = sources
         .iter()
         .filter_map(|(key, source)| Some((key, source.get("record")?)))
         .collect();
     let data = object(panel, "data")?;
-    if kind == PanelKind::Response {
-        if !sorted_keys(data).eq(sorted_keys(sources)) {
-            return Err(format!("{at}.data keys differ from the tree's data keys"));
-        }
-        for (key, value) in data {
-            if !records.contains_key(key) {
-                if !value.is_object() {
-                    return Err(format!("{at}.data.{key} is not a resource output object"));
-                }
-            } else if !value.is_null() {
-                validate_schema(Document::FeatureRecord, value)
-                    .and_then(|()| check_semantics(Document::FeatureRecord, value))
-                    .map_err(|err| format!("{at}.data.{key} is not a record: {err}"))?;
+    if !sorted_keys(data).eq(sorted_keys(sources)) {
+        return Err(format!("{at}.data keys differ from the tree's data keys"));
+    }
+    match kind {
+        PanelKind::Response => check_response_data(data, &records, at),
+        PanelKind::Resolution => check_resolution(panel, tree, sources, &records, at),
+    }
+}
+
+/// `slot-response` data: an object per resource key, `null` or a `feature-record` per record key.
+fn check_response_data(
+    data: &Map<String, Value>,
+    records: &BTreeMap<&String, &Value>,
+    at: &str,
+) -> Result<(), String> {
+    for (key, value) in data {
+        if !records.contains_key(key) {
+            if !value.is_object() {
+                return Err(format!("{at}.data.{key} is not a resource output object"));
             }
+        } else if !value.is_null() {
+            validate_schema(Document::FeatureRecord, value)
+                .and_then(|()| check_semantics(Document::FeatureRecord, value))
+                .map_err(|err| format!("{at}.data.{key} is not a record: {err}"))?;
         }
-        return Ok(());
     }
-    if !sorted_keys(data).eq(resources.keys().copied()) {
-        return Err(format!(
-            "{at}.data keys differ from the tree's resource keys"
-        ));
-    }
-    for (key, template) in &resources {
-        let actual = data.get(*key).and_then(|request| request.get("resource"));
-        if actual != template.get("resource") {
+    Ok(())
+}
+
+/// An optional object member of a resolved panel (omitted when empty).
+fn optional_object(value: &Value, key: &str) -> Map<String, Value> {
+    value
+        .get(key)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// `slot-resolution` panel: requests match the tree's sources; `collections`, `forms` and
+/// `actions` are exactly what the tree uses.
+fn check_resolution(
+    panel: &Value,
+    tree: &Value,
+    sources: &Map<String, Value>,
+    records: &BTreeMap<&String, &Value>,
+    at: &str,
+) -> Result<(), String> {
+    let data = object(panel, "data")?;
+    for (key, source) in sources {
+        let request = data.get(key).unwrap_or(&Value::Null);
+        if let Some(locator) = source.get("record") {
+            let Some(record) = request.get("record") else {
+                return Err(format!("{at}.data.{key} is not a record read"));
+            };
+            if record.get("collection") != locator.get("collection") {
+                return Err(format!(
+                    "{at}.data.{key} reads another collection than the tree's"
+                ));
+            }
+            if let Some(id @ Value::String(_)) = locator.get("id")
+                && record.get("id") != Some(id)
+            {
+                return Err(format!(
+                    "{at}.data.{key} changes the tree's literal record id"
+                ));
+            }
+        } else if request.get("resource") != source.get("resource") {
             return Err(format!(
                 "{at}.data.{key} is not a call to the tree's resource"
             ));
         }
     }
-    if kind == PanelKind::Resolution {
-        return Ok(());
-    }
-    let collections = object(panel, "collections")?;
+
+    let collections = optional_object(panel, "collections");
     let named: BTreeSet<&str> = records
         .values()
         .map(|locator| str_of(locator, "collection"))
         .collect();
-    if !sorted_keys(collections).map(String::as_str).eq(named) {
+    if !sorted_keys(&collections).map(String::as_str).eq(named) {
         return Err(format!(
             "{at}.collections differ from the tree's record collections"
         ));
     }
-    let tree: UiTree = typed(tree)?;
+    let typed_tree: UiTree = typed(tree)?;
     let storage = FeatureStorage {
         protocol: crate::PROTOCOL_VERSION,
-        collections: typed::<BTreeMap<String, CollectionDefinition>>(&Value::Object(
-            collections.clone(),
-        ))?,
+        collections: typed::<BTreeMap<String, CollectionDefinition>>(&Value::Object(collections))?,
     };
-    if let Some(issue) = check_tree_storage(&tree, &storage).first() {
+    if let Some(issue) = check_tree_storage(&typed_tree, &storage).first() {
         return Err(format!("{at}: tree and collections differ: {issue}"));
+    }
+
+    let forms = optional_object(panel, "forms");
+    let triggers = typed_tree.triggers();
+    let tree_forms: BTreeMap<&str, &FormSubmit> = triggers
+        .iter()
+        .filter_map(|trigger| match trigger {
+            TreeTrigger::Form { id, submit } => Some((*id, *submit)),
+            TreeTrigger::Button { .. } => None,
+        })
+        .collect();
+    if !sorted_keys(&forms)
+        .map(String::as_str)
+        .eq(tree_forms.keys().copied())
+    {
+        return Err(format!("{at}.forms differ from the tree's forms"));
+    }
+    for (id, submit) in &tree_forms {
+        let resolved = forms.get(*id).unwrap_or(&Value::Null);
+        let saved = resolved.get("saveRecord");
+        match (&submit.save_record, saved) {
+            (None, None) => {}
+            (Some(locator), Some(saved)) => {
+                let locator = serde_json::to_value(locator).map_err(|err| err.to_string())?;
+                let read = records
+                    .iter()
+                    .find(|(_, source)| same_json(source, &locator))
+                    .and_then(|(key, _)| data.get(*key))
+                    .and_then(|request| request.get("record"));
+                if !read.is_some_and(|read| same_json(read, saved)) {
+                    return Err(format!(
+                        "{at}.forms.{id}.saveRecord is not the record its source reads"
+                    ));
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "{at}.forms.{id}.saveRecord differs from the tree's form"
+                ));
+            }
+        }
+        let action = submit.then_action.as_ref().map(|a| a.name.as_str());
+        if resolved.get("thenAction").and_then(Value::as_str) != action {
+            return Err(format!(
+                "{at}.forms.{id}.thenAction differs from the tree's form"
+            ));
+        }
+    }
+
+    let actions = optional_object(panel, "actions");
+    let triggered: BTreeSet<&str> = triggers.iter().filter_map(TreeTrigger::action).collect();
+    if !sorted_keys(&actions).map(String::as_str).eq(triggered) {
+        return Err(format!(
+            "{at}.actions differ from the actions the tree triggers"
+        ));
     }
     Ok(())
 }

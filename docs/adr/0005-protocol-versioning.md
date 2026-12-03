@@ -134,11 +134,12 @@ Decided with it:
   runtime can never produce it (it is the SDK's verdict on a response), so it lives in the SDK's
   `SdkUnavailableKind` with `source: 'sdk'`, and the `evaluation-outcome` schema is unchanged.
 
-**Phase 2 additions (P2-P, 2026-12-03).** Eight documents joined v1, still before any
-deployment: `feature-storage`, `feature-record`, `panel-request`, `panel-resolution`,
-`submit-request`, `submit-response`, `submit-problem` and `action-audit-event`. Existing documents
-only widened: `ui-tree` gained record sources and the `form`, `checkbox`, `input`, `select`,
-`list` and `button` nodes; `slot-response` `data` may hold a record or `null` for a record key;
+**Phase 2 additions (P2-P, 2026-12-03; aligned by P2-I).** Six documents joined v1, still before
+any deployment: `feature-storage`, `feature-record`, `submit-request`, `submit-response`,
+`submit-problem` and `action-audit-event`. Existing documents only widened: `ui-tree` gained
+record sources and the `form`, `checkbox`, `input`, `select`, `list` and `button` nodes;
+`slot-resolution` panels may carry record reads in `data` and optional `collections`, `forms` and
+`actions`; `slot-response` `data` may hold a record or `null` for a record key;
 `local-installation-config` gained two optional pins; `common` gained six definitions. No
 `$id` changed and no producer-visible field was removed or narrowed, so this is not a major bump.
 Receivers are upgraded first as usual: an older renderer refuses a tree with the new nodes and
@@ -152,15 +153,18 @@ drops that panel (fail closed). Decided with it:
   indexes on them), raise `maxRecordBytes` and change descriptions and `maxRecordsPerTenant`.
   Every other change, even a widened bound, is reported. Loosening a rule later only stops
   reporting something, so it needs no major.
-- **The render path stays as it was; the submit path gets its own endpoint.** `slot-resolution`
-  keeps its Phase 1 shape: its `data` now lists the tree's resource keys only, and the SDK reads
-  record sources itself, substituting `slot.*` ids by the runtime's rules. What a submit needs
-  (collection definitions and the installation's grants) comes from `POST /v1/resolve-panel`
-  (`panel-request` → `panel-resolution`), called only before a submit or button press. This keeps
-  collection schemas off every render, keeps `slot-resolution` within 512 KiB, and adds no field
-  to a type the runtime constructs today (`ResolvedPanel`, `DataRequest`, `SlotResolution`), so
-  the runtime builds unchanged. The Rust `UiTree` therefore splits the wire `data` map into
-  `data` (resource calls) and `records` (record reads), like the panel types already do.
+- **One resolution endpoint for render and submit (P2-I).** P2-P first proposed a separate
+  `resolve-panel` (`panel-request` → `panel-resolution`) for submits and kept record reads out
+  of `slot-resolution`; the runtime work package (P2-C) extended `resolve-slot` instead. The
+  integration kept P2-C's shape and dropped `resolve-panel`: a `slot-resolution` panel carries
+  its record reads with ids substituted by the runtime (an id that is not a record id withholds
+  the panel), and, only when non-empty, the declarations of the collections it uses, its forms
+  (substituted `saveRecord`, `thenAction` name) and its actions with their contract versions.
+  The submit route re-resolves the slot and picks the panel. One endpoint means one set of
+  runtime checks and one document for the SDK and the fake runtime to agree on; Phase 1 panels
+  serialize byte for byte as before, because the new members are omitted when empty. The cost
+  is that collection declarations travel on every render of a Phase 2 panel; the runtime keeps
+  the resolution within 512 KiB by dropping the last panels that do not fit, like the panel cap.
 - **System fields stay outside the record body.** A record is `{id, version, createdAt,
   updatedAt, updatedBy, body}`, also where a record source binds in a slot response, so a body
   field can never shadow `version`, and a form's `expectedVersion` is the bound record's
@@ -179,6 +183,11 @@ drops that panel (fail closed). Decided with it:
   receiver-first tightening.
 - **The submit route's errors are protocol documents.** `submit-problem` fixes the RFC 9457 members
   and the `panel`, `current`, `errors` and `reasons` extensions, so the renderer can rely on them.
+- **Audit events say why a call failed (P2-I).** The SDK hands `onAudit` an `action-audit-event`.
+  Its outcome enum stays as P2-P wrote it; three optional members were added so the SDK's audit
+  keeps what the host needs: `code` (the problem code: whether a `failed` call timed out, so its
+  effect is unknown, hit an idempotency conflict or lost its storage), `durationMs` and
+  `diagnosticId`. Optional members on a not yet deployed document are a widening.
 
 ## Alternatives considered
 
@@ -213,8 +222,8 @@ drops that panel (fail closed). Decided with it:
 ## Verification
 
 - `crates/protocol/tests/conformance.rs` and `packages/protocol/src/conformance.test.ts` run the
-  same 617 fixtures (111 valid, 506 invalid) and 47 raw parse vectors (330 before Phase 2 added
-  eight documents; 189 and 44 before Phase 1 added six; 162 and 27 before H3 added duplicate-name,
+  same 615 fixtures (108 valid, 507 invalid) and 47 raw parse vectors (617 before P2-I dropped
+  `panel-request` and `panel-resolution`; 330 before Phase 2 added eight documents; 189 and 44 before Phase 1 added six; 162 and 27 before H3 added duplicate-name,
   restricted-character and number-form cases). `crates/protocol/tests/compat.rs` and
   `packages/protocol/src/compat.test.ts` assert the same 26 collection-compatibility and 16
   tree-against-storage cases, and compile every fixture's record schemas (Rust meta-schema and

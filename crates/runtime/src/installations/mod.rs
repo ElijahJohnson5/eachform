@@ -779,6 +779,10 @@ fn check_servable(
             panel_id: panel_id.to_owned(),
             tree: tree.clone(),
             data,
+            records: BTreeMap::new(),
+            collections: BTreeMap::new(),
+            forms: BTreeMap::new(),
+            actions: BTreeMap::new(),
         }],
     };
     let value = serde_json::to_value(&probe).map_err(|e| e.to_string())?;

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://adaptive.invalid/protocol/v1/action-audit-event.schema.json",
   "title": "ActionAuditEvent",
-  "description": "One host action invocation as the server SDK reports it to the host's `onAudit` callback (spec 4.5). Records who did what, where and with which outcome, and a digest of the input, never raw input values. `trigger` is absent when host code called the action directly. Pre-parse limits: 8 KiB, depth 4.",
+  "description": "One host action invocation as the server SDK reports it to the host's `onAudit` callback (spec 4.5). Records who did what, where and with which outcome, and a digest of the input, never raw input values. `trigger` is absent when host code called the action directly. `code` names the refusal or failure (the problem code the caller got), `diagnosticId` the server log entry of a failure. Pre-parse limits: 8 KiB, depth 4.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -48,15 +48,28 @@
       "$ref": "common.schema.json#/$defs/idempotencyKey"
     },
     "outcome": {
-      "description": "`succeeded`: run returned valid output; `replayed`: a stored result for the key was returned without running; `denied`: authorize refused; `invalid_input`: the input failed the action's input schema; `blocked`: a guard blocked it; `failed`: authorize or run threw, timed out or returned invalid output.",
+      "description": "`succeeded`: run returned valid output; `replayed`: a stored result for the key was returned without running; `denied`: authorize refused; `invalid_input`: the input failed the action's input schema; `blocked`: a guard blocked it; `failed`: the call did not complete: authorize or run threw, timed out (its effect is unknown) or returned invalid output, the idempotency key was in use or conflicted, or storage failed (`code` says which).",
       "type": "string",
       "enum": ["succeeded", "replayed", "denied", "invalid_input", "blocked", "failed"]
+    },
+    "code": {
+      "description": "Problem code of a refused or failed call, e.g. action_denied, idempotency_conflict, action_timeout.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
     },
     "traceId": {
       "$ref": "common.schema.json#/$defs/traceId"
     },
     "at": {
       "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "durationMs": {
+      "description": "Milliseconds from receiving the call to its outcome.",
+      "$ref": "common.schema.json#/$defs/safeUint"
+    },
+    "diagnosticId": {
+      "description": "Server log entry of a failure.",
+      "$ref": "common.schema.json#/$defs/diagnosticId"
     }
   },
   "$defs": {

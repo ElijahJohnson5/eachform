@@ -1,7 +1,7 @@
 {
   "generation": 7,
   "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
-  "panel": [
+  "panels": [
     {
       "feature": "installation-compliance",
       "panelId": "inspection-panel",
@@ -166,6 +166,12 @@
           "input": {
             "jobId": "job_123"
           }
+        },
+        "inspection": {
+          "record": {
+            "collection": "inspections",
+            "id": "job_123"
+          }
         }
       },
       "collections": {
@@ -177,8 +183,7 @@
             "additionalProperties": false,
             "properties": {
               "photosTaken": {
-                "type": "boolean",
-                "title": "Photos taken"
+                "type": "string"
               },
               "wiringChecked": {
                 "type": "boolean"
@@ -204,7 +209,23 @@
           "maxRecordsPerTenant": 100000
         }
       },
-      "grants": ["jobs.read", "inspections.write"]
+      "forms": {
+        "inspection": {
+          "saveRecord": {
+            "collection": "inspections",
+            "id": "job_123"
+          },
+          "thenAction": "jobs.recordInspection"
+        }
+      },
+      "actions": {
+        "jobs.recordInspection": {
+          "version": "1.0.0"
+        },
+        "jobs.requestApproval": {
+          "version": "1.0.0"
+        }
+      }
     }
   ]
 }

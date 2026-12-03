@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "panel-request" | "panel-resolution" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -37,8 +37,6 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "runtime-health",
   "feature-storage",
   "feature-record",
-  "panel-request",
-  "panel-resolution",
   "submit-request",
   "submit-response",
   "submit-problem",
@@ -131,18 +129,6 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "maxBytes": 73728,
     "maxDepth": 32
   },
-  "panel-request": {
-    "schema": "panel-request.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/panel-request.schema.json",
-    "maxBytes": 65536,
-    "maxDepth": 32
-  },
-  "panel-resolution": {
-    "schema": "panel-resolution.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/panel-resolution.schema.json",
-    "maxBytes": 524288,
-    "maxDepth": 64
-  },
   "submit-request": {
     "schema": "submit-request.schema.json",
     "schemaId": "https://adaptive.invalid/protocol/v1/submit-request.schema.json",
@@ -175,7 +161,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/action-audit-event.schema.json",
     "title": "ActionAuditEvent",
-    "description": "One host action invocation as the server SDK reports it to the host's `onAudit` callback (spec 4.5). Records who did what, where and with which outcome, and a digest of the input, never raw input values. `trigger` is absent when host code called the action directly. Pre-parse limits: 8 KiB, depth 4.",
+    "description": "One host action invocation as the server SDK reports it to the host's `onAudit` callback (spec 4.5). Records who did what, where and with which outcome, and a digest of the input, never raw input values. `trigger` is absent when host code called the action directly. `code` names the refusal or failure (the problem code the caller got), `diagnosticId` the server log entry of a failure. Pre-parse limits: 8 KiB, depth 4.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -221,7 +207,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "$ref": "common.schema.json#/$defs/idempotencyKey"
       },
       "outcome": {
-        "description": "`succeeded`: run returned valid output; `replayed`: a stored result for the key was returned without running; `denied`: authorize refused; `invalid_input`: the input failed the action's input schema; `blocked`: a guard blocked it; `failed`: authorize or run threw, timed out or returned invalid output.",
+        "description": "`succeeded`: run returned valid output; `replayed`: a stored result for the key was returned without running; `denied`: authorize refused; `invalid_input`: the input failed the action's input schema; `blocked`: a guard blocked it; `failed`: the call did not complete: authorize or run threw, timed out (its effect is unknown) or returned invalid output, the idempotency key was in use or conflicted, or storage failed (`code` says which).",
         "type": "string",
         "enum": [
           "succeeded",
@@ -232,11 +218,24 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "failed"
         ]
       },
+      "code": {
+        "description": "Problem code of a refused or failed call, e.g. action_denied, idempotency_conflict, action_timeout.",
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
       "traceId": {
         "$ref": "common.schema.json#/$defs/traceId"
       },
       "at": {
         "$ref": "common.schema.json#/$defs/timestamp"
+      },
+      "durationMs": {
+        "description": "Milliseconds from receiving the call to its outcome.",
+        "$ref": "common.schema.json#/$defs/safeUint"
+      },
+      "diagnosticId": {
+        "description": "Server log entry of a failure.",
+        "$ref": "common.schema.json#/$defs/diagnosticId"
       }
     },
     "$defs": {
@@ -1673,137 +1672,6 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/panel-request.schema.json",
-    "title": "PanelRequest",
-    "description": "Authoritative resolution of one panel before a form submit or button press (host server SDK -> runtime, `POST /v1/resolve-panel`). Same fields and rules as `slot-request`, plus the panel: the host SDK builds `context` from its verified session, never from browser input, and the runtime validates `slotContext` against the slot's context schema. Pre-parse limits: 64 KiB, depth 32.",
-    "type": "object",
-    "additionalProperties": false,
-    "required": [
-      "protocol",
-      "slot",
-      "slotVersion",
-      "context",
-      "slotContext",
-      "feature",
-      "panelId"
-    ],
-    "properties": {
-      "protocol": {
-        "$ref": "common.schema.json#/$defs/protocolMajor"
-      },
-      "slot": {
-        "$ref": "common.schema.json#/$defs/primitiveName"
-      },
-      "slotVersion": {
-        "$ref": "common.schema.json#/$defs/semver"
-      },
-      "context": {
-        "$ref": "common.schema.json#/$defs/hostContext"
-      },
-      "slotContext": {
-        "description": "Slot-specific context. Its shape is defined by the slot's context schema in the host contract.",
-        "type": "object",
-        "additionalProperties": true
-      },
-      "feature": {
-        "$ref": "common.schema.json#/$defs/featureId"
-      },
-      "panelId": {
-        "$ref": "common.schema.json#/$defs/panelId"
-      }
-    }
-  },
-  {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/panel-resolution.schema.json",
-    "title": "PanelResolution",
-    "description": "One panel as the runtime would serve it for this tenant, slot and slot context, with what the host SDK needs to carry out a form submit or button press (runtime -> host server SDK). `panel` is null when the feature serves no such panel here (not installed, withheld, or no such panel id). The runtime applies every check of `resolve-slot` and also: every record source names a collection of the feature's storage, every form's and button's action is in the manifest's requires.actions with its permissions granted. After schema validation (stage `semantic`): the tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, `data` has exactly the tree's resource keys with the same resource names, `collections` exactly the collections the tree's record sources name, and the tree's forms are compatible with those collections (`check_tree_storage`). Pre-parse limits: 512 KiB, depth 64.",
-    "type": "object",
-    "additionalProperties": false,
-    "required": [
-      "generation",
-      "traceId",
-      "panel"
-    ],
-    "properties": {
-      "generation": {
-        "$ref": "common.schema.json#/$defs/safeUint"
-      },
-      "traceId": {
-        "$ref": "common.schema.json#/$defs/traceId"
-      },
-      "panel": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/authoritativePanel"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      }
-    },
-    "$defs": {
-      "authoritativePanel": {
-        "title": "AuthoritativePanel",
-        "description": "A resolved panel (as in `slot-resolution`) plus the definitions of the collections its record sources name and the installation's grants.",
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "feature",
-          "panelId",
-          "tree",
-          "data",
-          "collections",
-          "grants"
-        ],
-        "properties": {
-          "feature": {
-            "$ref": "common.schema.json#/$defs/featureId"
-          },
-          "panelId": {
-            "$ref": "common.schema.json#/$defs/panelId"
-          },
-          "tree": {
-            "$ref": "ui-tree.schema.json"
-          },
-          "data": {
-            "description": "Resource calls by data key (the tree's resource sources), with concrete input.",
-            "type": "object",
-            "maxProperties": 8,
-            "propertyNames": {
-              "$ref": "ui-tree.schema.json#/$defs/dataKey"
-            },
-            "additionalProperties": {
-              "$ref": "slot-resolution.schema.json#/$defs/dataRequest"
-            }
-          },
-          "collections": {
-            "description": "Definitions, from the feature's storage, of the collections the tree's record sources name; empty when it has none.",
-            "type": "object",
-            "maxProperties": 4,
-            "propertyNames": {
-              "$ref": "common.schema.json#/$defs/collectionName"
-            },
-            "additionalProperties": {
-              "$ref": "feature-storage.schema.json#/$defs/collection"
-            }
-          },
-          "grants": {
-            "description": "The installation's granted permissions, so the host SDK can check an action's permissions against its own live contract.",
-            "type": "array",
-            "maxItems": 64,
-            "uniqueItems": true,
-            "items": {
-              "$ref": "common.schema.json#/$defs/permissionName"
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/reference/job.beforeComplete@1.0.0.input.schema.json",
     "title": "JobBeforeCompleteInput",
     "description": "Reference field-service app contract: input snapshot for hook job.beforeComplete 1.0.0 (spec 12). It belongs to the reference host contract and lives here as the shared Phase 0 fixture schema. Evidence fields are host-verified records read inside the completion transaction, never client-supplied flags.",
@@ -2020,7 +1888,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/slot-resolution.schema.json",
     "title": "SlotResolution",
-    "description": "Panels installed for one slot and tenant (runtime -> host server SDK). The runtime never calls host resources or reads feature storage: each panel lists the resource calls it needs, with slot bindings already substituted, and the host SDK resolves them with its own resolvers and authorization. The SDK reads the tree's record sources itself, substituting their `slot.*` ids by the same rules. Every resource must be in the feature manifest's requires.resources and granted to the installation (runtime enforces, SDK re-checks). No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's resource keys (not its record keys) with the same resource names. Pre-parse limits: 512 KiB, depth 64.",
+    "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal), `collections` names exactly the tree's record collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -2065,14 +1933,57 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "$ref": "ui-tree.schema.json"
           },
           "data": {
-            "description": "Resource calls by data key (the tree's resource sources), with concrete input.",
+            "description": "Data sources by data key (exactly the tree's keys): resource calls with concrete input, and record reads with a concrete id.",
             "type": "object",
             "maxProperties": 8,
             "propertyNames": {
               "$ref": "ui-tree.schema.json#/$defs/dataKey"
             },
             "additionalProperties": {
-              "$ref": "#/$defs/dataRequest"
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/dataRequest"
+                },
+                {
+                  "$ref": "#/$defs/recordRequest"
+                }
+              ]
+            }
+          },
+          "collections": {
+            "description": "Declarations, from the feature's storage, of the collections the tree's record sources name (its forms save only to those). Omitted when empty.",
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 4,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/collectionName"
+            },
+            "additionalProperties": {
+              "$ref": "feature-storage.schema.json#/$defs/collection"
+            }
+          },
+          "forms": {
+            "description": "What submitting each of the tree's forms writes and triggers, by form id. Omitted when the tree has no form.",
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 4,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/triggerId"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/resolvedForm"
+            }
+          },
+          "actions": {
+            "description": "Every action the tree's forms and buttons may trigger, each admitted by the manifest and granted to the installation, with its contract version. Omitted when empty.",
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 20,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/primitiveName"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/resolvedAction"
             }
           }
         }
@@ -2093,6 +2004,68 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "input": {
             "type": "object",
             "additionalProperties": true
+          }
+        }
+      },
+      "recordRequest": {
+        "title": "RecordRequest",
+        "description": "One record for the host SDK to read from the feature's storage for the current tenant; a record that does not exist binds as null.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record"
+        ],
+        "properties": {
+          "record": {
+            "$ref": "#/$defs/resolvedRecord"
+          }
+        }
+      },
+      "resolvedRecord": {
+        "title": "ResolvedRecord",
+        "description": "A record of a declared collection, with its id substituted from the slot context.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collection",
+          "id"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "common.schema.json#/$defs/collectionName"
+          },
+          "id": {
+            "$ref": "common.schema.json#/$defs/recordId"
+          }
+        }
+      },
+      "resolvedForm": {
+        "title": "ResolvedForm",
+        "description": "What submitting one form writes (`saveRecord`, with its id substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).",
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "saveRecord": {
+            "$ref": "#/$defs/resolvedRecord"
+          },
+          "thenAction": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          }
+        }
+      },
+      "resolvedAction": {
+        "title": "ResolvedAction",
+        "description": "An action a panel may trigger.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "common.schema.json#/$defs/semver",
+            "description": "The contract's version of the action."
           }
         }
       }

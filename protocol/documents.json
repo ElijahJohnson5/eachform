@@ -71,16 +71,6 @@
       "maxBytes": 73728,
       "maxDepth": 32
     },
-    "panel-request": {
-      "schema": "panel-request.schema.json",
-      "maxBytes": 65536,
-      "maxDepth": 32
-    },
-    "panel-resolution": {
-      "schema": "panel-resolution.schema.json",
-      "maxBytes": 524288,
-      "maxDepth": 64
-    },
     "submit-request": {
       "schema": "submit-request.schema.json",
       "maxBytes": 16384,

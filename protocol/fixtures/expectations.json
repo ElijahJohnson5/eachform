@@ -7,6 +7,9 @@
     "valid/action-audit-event/form-succeeded.json": {
       "digest": "sha256:cb22b1b2b19699cd3a386ab2d8c6ac37d87877f9a4bc94f6f785b729e7e97124"
     },
+    "valid/action-audit-event/form-timed-out.json": {
+      "digest": "sha256:75993f17fb3ffdf36baeca0535820584433070f97023a82fb9c1108020134e1c"
+    },
     "valid/action-audit-event/host-call-denied.json": {
       "digest": "sha256:2b1bb5e34e0aae9f9fd338b4a9696c617bc6d1ef17d608ec23c7dc9b439f6ad6"
     },
@@ -187,21 +190,6 @@
     "valid/local-installation-config/two-tenants-two-features.json": {
       "digest": "sha256:63cd614f2a6f59e8a95487fe597229bde1b7238e9f3e5bfb56192fd19b54d91e"
     },
-    "valid/panel-request/empty-slot-context.json": {
-      "digest": "sha256:c7c5d4f14d2af597324a6aa5f203603447286662c4914826c92fb5abcf861a93"
-    },
-    "valid/panel-request/inspection-panel.json": {
-      "digest": "sha256:a5e6948be24679abedb23f26fe2c1a586ae2b613762a1bf212afb7b818953786"
-    },
-    "valid/panel-resolution/button-no-collections-no-grants.json": {
-      "digest": "sha256:cff3d847cd40f30ca742de76c8cda62d5212b5a47c084773b01d592bd16538c5"
-    },
-    "valid/panel-resolution/inspection-panel.json": {
-      "digest": "sha256:7b5df2935df5f43d67956d4f2d70bb9ede4652be613aee29812151c79e08473d"
-    },
-    "valid/panel-resolution/no-panel.json": {
-      "digest": "sha256:d8bba4145c3b92235164b609babf9ef1b14d7b86bad29f19b6673086baa0daae"
-    },
     "valid/runtime-health/known-generation-0.json": {
       "digest": "sha256:c99c2b76316d31f30ddba3c87c10f75ca45d60d07fcb633e0d5fe54548f8547a"
     },
@@ -220,11 +208,14 @@
     "valid/slot-request/nested-slot-context.json": {
       "digest": "sha256:05d85e4ced139f5b48acad015a0f245a946c0b41b586700fdd26d45249f80440"
     },
+    "valid/slot-resolution/button-only.json": {
+      "digest": "sha256:f74729251bd3add01e1b6e4cba7f9515d38b8ca8e50d4665c8a6652bd6498bc0"
+    },
     "valid/slot-resolution/input-null-for-missing-slot-field.json": {
       "digest": "sha256:b1a4b3711546de018679407f9668c8f3ae16798d4ac8d813bd795d811b7f095e"
     },
     "valid/slot-resolution/inspection-form.json": {
-      "digest": "sha256:95c334c4e98617183ffc2edc9327df6c9fedaa11c97f12cd95baab13b33602ae"
+      "digest": "sha256:226537a7a3750cecd262b06015c3968fa4b932ce884eb655839dbb829dd3d9a5"
     },
     "valid/slot-resolution/inspection-panel.json": {
       "digest": "sha256:42c93811a5dc369ca271b3dbc7e549df320269a30c454e71534b247c9a01528c"
@@ -1982,7 +1973,7 @@
     },
     "invalid/slot-resolution/record-key-in-data.json": {
       "stage": "semantic",
-      "reason": "data holds the tree's resource keys only"
+      "reason": "a record key holds a record read, not a resource call"
     },
     "invalid/slot-resolution/tree-field-outside-form.json": {
       "stage": "semantic",
@@ -2015,102 +2006,6 @@
     "invalid/slot-resolution/records-member.json": {
       "stage": "schema",
       "reason": "the SDK reads records itself; no records member"
-    },
-    "invalid/panel-request/missing-panel-id.json": {
-      "stage": "schema",
-      "reason": "panelId is required"
-    },
-    "invalid/panel-request/missing-feature.json": {
-      "stage": "schema",
-      "reason": "feature is required"
-    },
-    "invalid/panel-request/panel-id-uppercase.json": {
-      "stage": "schema",
-      "reason": "panelId is kebab-case"
-    },
-    "invalid/panel-request/form-id-member.json": {
-      "stage": "schema",
-      "reason": "the runtime resolves panels, not triggers"
-    },
-    "invalid/panel-request/protocol-2.json": {
-      "stage": "schema",
-      "reason": "protocol major 1 only"
-    },
-    "invalid/panel-request/context-extra-field.json": {
-      "stage": "schema",
-      "reason": "hostContext is closed"
-    },
-    "invalid/panel-request/too-deep-slot-context.json": {
-      "stage": "limits",
-      "reason": "JSON depth 33 > 32"
-    },
-    "invalid/panel-resolution/missing-panel.json": {
-      "stage": "schema",
-      "reason": "panel is required (null when absent)"
-    },
-    "invalid/panel-resolution/missing-grants.json": {
-      "stage": "schema",
-      "reason": "grants are required"
-    },
-    "invalid/panel-resolution/missing-collections.json": {
-      "stage": "schema",
-      "reason": "collections are required"
-    },
-    "invalid/panel-resolution/grants-duplicate.json": {
-      "stage": "schema",
-      "reason": "grants unique"
-    },
-    "invalid/panel-resolution/grants-invalid-name.json": {
-      "stage": "schema",
-      "reason": "grants are permission names"
-    },
-    "invalid/panel-resolution/collection-definition-invalid.json": {
-      "stage": "schema",
-      "reason": "collections are feature-storage collections"
-    },
-    "invalid/panel-resolution/five-collections.json": {
-      "stage": "schema",
-      "reason": "at most 4 collections"
-    },
-    "invalid/panel-resolution/panel-extra-field-tenant.json": {
-      "stage": "schema",
-      "reason": "panel is closed"
-    },
-    "invalid/panel-resolution/panels-array.json": {
-      "stage": "schema",
-      "reason": "one panel"
-    },
-    "invalid/panel-resolution/collections-missing-record-collection.json": {
-      "stage": "semantic",
-      "reason": "collections equal the tree's record collections"
-    },
-    "invalid/panel-resolution/collections-extra.json": {
-      "stage": "semantic",
-      "reason": "collections equal the tree's record collections"
-    },
-    "invalid/panel-resolution/collection-incompatible-with-form.json": {
-      "stage": "semantic",
-      "reason": "the form must fit the collection (checkbox vs string)"
-    },
-    "invalid/panel-resolution/collection-required-field-missing.json": {
-      "stage": "semantic",
-      "reason": "required properties need a form field"
-    },
-    "invalid/panel-resolution/data-resource-mismatch.json": {
-      "stage": "semantic",
-      "reason": "resource differs from the tree's"
-    },
-    "invalid/panel-resolution/record-key-in-data.json": {
-      "stage": "semantic",
-      "reason": "data holds the tree's resource keys only"
-    },
-    "invalid/panel-resolution/tree-field-outside-form.json": {
-      "stage": "semantic",
-      "reason": "ui-tree semantic checks apply"
-    },
-    "invalid/panel-resolution/too-deep.json": {
-      "stage": "limits",
-      "reason": "JSON depth > 64"
     },
     "invalid/slot-response/records-member.json": {
       "stage": "schema",
@@ -2359,6 +2254,106 @@
     "invalid/local-installation-config/manifest-digest-null.json": {
       "stage": "schema",
       "reason": "leave the pin out rather than null"
+    },
+    "invalid/slot-resolution/record-id-invalid.json": {
+      "stage": "schema",
+      "reason": "a substituted record id matches the record id pattern"
+    },
+    "invalid/slot-resolution/record-id-null.json": {
+      "stage": "schema",
+      "reason": "a missing slot value withholds the panel; no null ids"
+    },
+    "invalid/slot-resolution/record-request-extra-field.json": {
+      "stage": "schema",
+      "reason": "record requests are closed"
+    },
+    "invalid/slot-resolution/record-collection-mismatch.json": {
+      "stage": "semantic",
+      "reason": "a record read names the tree's collection"
+    },
+    "invalid/slot-resolution/record-for-resource-key.json": {
+      "stage": "semantic",
+      "reason": "a resource key holds a resource call"
+    },
+    "invalid/slot-resolution/record-literal-id-changed.json": {
+      "stage": "semantic",
+      "reason": "a literal record id is passed through unchanged"
+    },
+    "invalid/slot-resolution/collections-missing.json": {
+      "stage": "semantic",
+      "reason": "collections equal the tree's record collections"
+    },
+    "invalid/slot-resolution/collections-extra.json": {
+      "stage": "semantic",
+      "reason": "collections equal the tree's record collections"
+    },
+    "invalid/slot-resolution/collections-empty.json": {
+      "stage": "schema",
+      "reason": "empty members are omitted (Phase 1 shape)"
+    },
+    "invalid/slot-resolution/collection-definition-invalid.json": {
+      "stage": "schema",
+      "reason": "collections are feature-storage collections"
+    },
+    "invalid/slot-resolution/five-collections.json": {
+      "stage": "schema",
+      "reason": "at most 4 collections"
+    },
+    "invalid/slot-resolution/collection-incompatible-with-form.json": {
+      "stage": "semantic",
+      "reason": "the form must fit the collection (checkbox vs string)"
+    },
+    "invalid/slot-resolution/collection-required-field-missing.json": {
+      "stage": "semantic",
+      "reason": "required properties need a form field"
+    },
+    "invalid/slot-resolution/forms-missing.json": {
+      "stage": "semantic",
+      "reason": "forms has exactly the tree's forms"
+    },
+    "invalid/slot-resolution/forms-extra.json": {
+      "stage": "semantic",
+      "reason": "forms has exactly the tree's forms"
+    },
+    "invalid/slot-resolution/form-empty.json": {
+      "stage": "schema",
+      "reason": "a resolved form writes or triggers something"
+    },
+    "invalid/slot-resolution/form-save-record-mismatch.json": {
+      "stage": "semantic",
+      "reason": "saveRecord equals the record read it saves"
+    },
+    "invalid/slot-resolution/form-save-record-missing.json": {
+      "stage": "semantic",
+      "reason": "saveRecord is there exactly when the tree's form saves"
+    },
+    "invalid/slot-resolution/form-then-action-mismatch.json": {
+      "stage": "semantic",
+      "reason": "thenAction is the tree's action name"
+    },
+    "invalid/slot-resolution/actions-missing.json": {
+      "stage": "semantic",
+      "reason": "actions lists every action the tree triggers"
+    },
+    "invalid/slot-resolution/actions-extra.json": {
+      "stage": "semantic",
+      "reason": "actions lists only actions the tree triggers"
+    },
+    "invalid/slot-resolution/action-version-invalid.json": {
+      "stage": "schema",
+      "reason": "action versions are semver"
+    },
+    "invalid/slot-resolution/grants-member.json": {
+      "stage": "schema",
+      "reason": "grants stay in the runtime"
+    },
+    "invalid/action-audit-event/code-not-a-problem-code.json": {
+      "stage": "schema",
+      "reason": "codes are problem codes"
+    },
+    "invalid/action-audit-event/duration-negative.json": {
+      "stage": "schema",
+      "reason": "durations are safe unsigned integers"
     }
   }
 }

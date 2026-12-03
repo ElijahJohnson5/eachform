@@ -304,11 +304,11 @@ const sameKeys = (a: Iterable<string>, b: Iterable<string>): boolean =>
   [...a].toSorted().join('\n') === [...b].toSorted().join('\n');
 
 /**
- * Which document a panel belongs to: `resolution` (slot-resolution: resource calls), `response`
- * (slot-response and submit-response: resource output and records in `data`) or `authoritative`
- * (panel-resolution: resource calls plus collections, checked against the tree's forms).
+ * Which document a panel belongs to: `resolution` (slot-resolution: resource calls, record reads,
+ * collections, forms and actions) or `response` (slot-response, submit-response and
+ * submit-problem: resource output and records in `data`).
  */
-type PanelKind = 'resolution' | 'response' | 'authoritative';
+type PanelKind = 'resolution' | 'response';
 
 /** Checks one panel against its tree. */
 function checkPanel(panel: JsonObject, at: string, kind: PanelKind): void {
@@ -322,44 +322,102 @@ function checkPanel(panel: JsonObject, at: string, kind: PanelKind): void {
   if (canonicalBytes(tree).length > MAX_UI_TREE_BYTES) {
     throw new Error(`${at}.tree is larger than ${MAX_UI_TREE_BYTES} bytes`);
   }
-  const resources = new Map<string, JsonObject>();
+  const sources = object(tree, 'data');
   const records = new Map<string, JsonObject>();
-  for (const [key, source] of Object.entries(object(tree, 'data'))) {
-    if (!isObject(source)) continue;
-    if (isObject(source['record'])) records.set(key, source['record']);
-    else resources.set(key, source);
+  for (const [key, source] of Object.entries(sources)) {
+    if (isObject(source) && isObject(source['record'])) records.set(key, source['record']);
   }
   const data = object(panel, 'data');
-  if (kind === 'response') {
-    if (!sameKeys(Object.keys(data), [...resources.keys(), ...records.keys()])) {
-      throw new Error(`${at}.data keys differ from the tree's data keys`);
-    }
-    for (const [key, value] of Object.entries(data)) {
-      if (!records.has(key)) {
-        if (!isObject(value)) throw new Error(`${at}.data.${key} is not a resource output object`);
-      } else if (value !== null) {
-        try {
-          validateSchema('feature-record', value);
-          checkFeatureRecord(value);
-        } catch (error) {
-          const detail = error instanceof Error ? error.message : String(error);
-          throw new Error(`${at}.data.${key} is not a record: ${detail}`, { cause: error });
-        }
+  if (!sameKeys(Object.keys(data), Object.keys(sources))) {
+    throw new Error(`${at}.data keys differ from the tree's data keys`);
+  }
+  if (kind === 'response') checkResponseData(data, records, at);
+  else checkResolution(panel, tree, sources, records, at);
+}
+
+/** `slot-response` data: an object per resource key, `null` or a `feature-record` per record key. */
+function checkResponseData(
+  data: JsonObject,
+  records: ReadonlyMap<string, JsonObject>,
+  at: string,
+): void {
+  for (const [key, value] of Object.entries(data)) {
+    if (!records.has(key)) {
+      if (!isObject(value)) throw new Error(`${at}.data.${key} is not a resource output object`);
+    } else if (value !== null) {
+      try {
+        validateSchema('feature-record', value);
+        checkFeatureRecord(value);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`${at}.data.${key} is not a record: ${detail}`, { cause: error });
       }
     }
+  }
+}
+
+/** An optional object member of a resolved panel (omitted when empty). */
+const optionalObject = (value: JsonObject, key: string): JsonObject => {
+  const member = value[key];
+  return isObject(member) ? member : {};
+};
+
+/** The forms and buttons of a (semantically valid) tree, in document order. */
+function collectTriggers(
+  node: unknown,
+  forms: Map<string, JsonObject>,
+  actions: Set<string>,
+): void {
+  if (!isObject(node)) return;
+  if (node['type'] === 'form') {
+    const submit = isObject(node['submit']) ? node['submit'] : {};
+    forms.set(String(node['id']), submit);
+    const then = submit['thenAction'];
+    if (isObject(then)) actions.add(String(then['name']));
     return;
   }
-  if (!sameKeys(Object.keys(data), resources.keys())) {
-    throw new Error(`${at}.data keys differ from the tree's resource keys`);
+  if (node['type'] === 'button') {
+    actions.add(String(node['action']));
+    return;
   }
-  for (const [key, template] of resources) {
+  for (const child of list(node['children'])) collectTriggers(child, forms, actions);
+  for (const field of [...NODE_CHILDREN, 'item']) collectTriggers(node[field], forms, actions);
+}
+
+/**
+ * `slot-resolution` panel: requests match the tree's sources; `collections`, `forms` and
+ * `actions` are exactly what the tree uses.
+ */
+function checkResolution(
+  panel: JsonObject,
+  tree: unknown,
+  sources: JsonObject,
+  records: ReadonlyMap<string, JsonObject>,
+  at: string,
+): void {
+  const data = object(panel, 'data');
+  for (const [key, source] of Object.entries(sources)) {
     const request = data[key];
-    if (!isObject(request) || request['resource'] !== template['resource']) {
-      throw new Error(`${at}.data.${key} is not a call to ${String(template['resource'])}`);
+    const locator = records.get(key);
+    if (locator !== undefined) {
+      const record = isObject(request) ? request['record'] : undefined;
+      if (!isObject(record)) throw new Error(`${at}.data.${key} is not a record read`);
+      if (record['collection'] !== locator['collection']) {
+        throw new Error(`${at}.data.${key} reads another collection than the tree's`);
+      }
+      if (typeof locator['id'] === 'string' && record['id'] !== locator['id']) {
+        throw new Error(`${at}.data.${key} changes the tree's literal record id`);
+      }
+    } else if (
+      !isObject(request) ||
+      !isObject(source) ||
+      request['resource'] !== source['resource']
+    ) {
+      throw new Error(`${at}.data.${key} is not a call to the tree's resource`);
     }
   }
-  if (kind === 'resolution') return;
-  const collections = object(panel, 'collections');
+
+  const collections = optionalObject(panel, 'collections');
   const named = new Set([...records.values()].map((locator) => String(locator['collection'])));
   if (!sameKeys(Object.keys(collections), named)) {
     throw new Error(`${at}.collections differ from the tree's record collections`);
@@ -370,6 +428,42 @@ function checkPanel(panel: JsonObject, at: string, kind: PanelKind): void {
   const [issue] = checkTreeStorage(tree as UiTree, storage as FeatureStorage);
   if (issue !== undefined) {
     throw new Error(`${at}: tree and collections differ: ${issue.code} at ${issue.at}`);
+  }
+
+  const forms = optionalObject(panel, 'forms');
+  const treeForms = new Map<string, JsonObject>();
+  const triggered = new Set<string>();
+  collectTriggers(isObject(tree) ? tree['root'] : undefined, treeForms, triggered);
+  if (!sameKeys(Object.keys(forms), treeForms.keys())) {
+    throw new Error(`${at}.forms differ from the tree's forms`);
+  }
+  for (const [id, submit] of treeForms) {
+    const resolved = optionalObject(forms, id);
+    const target = submit['saveRecord'];
+    const saved = resolved['saveRecord'];
+    if (isObject(target) !== isObject(saved)) {
+      throw new Error(`${at}.forms.${id}.saveRecord differs from the tree's form`);
+    }
+    if (isObject(target)) {
+      const key = [...records].find(
+        ([, locator]) => canonicalize(locator) === canonicalize(target),
+      );
+      const request = key === undefined ? undefined : data[key[0]];
+      const read = isObject(request) ? request['record'] : undefined;
+      if (read === undefined || canonicalize(read) !== canonicalize(saved)) {
+        throw new Error(`${at}.forms.${id}.saveRecord is not the record its source reads`);
+      }
+    }
+    const then = submit['thenAction'];
+    const action = isObject(then) ? then['name'] : undefined;
+    if (resolved['thenAction'] !== action) {
+      throw new Error(`${at}.forms.${id}.thenAction differs from the tree's form`);
+    }
+  }
+
+  const actions = optionalObject(panel, 'actions');
+  if (!sameKeys(Object.keys(actions), triggered)) {
+    throw new Error(`${at}.actions differ from the actions the tree triggers`);
   }
 }
 
@@ -386,7 +480,7 @@ function checkPanels(document: unknown, kind: PanelKind): void {
   }
 }
 
-/** The single `panel` of a panel resolution or submit response, when not null. */
+/** The single `panel` of a submit response or problem, when not null. */
 function checkSinglePanel(document: unknown, kind: PanelKind): void {
   const panel = isObject(document) ? document['panel'] : undefined;
   if (isObject(panel)) checkPanel(panel, 'panel', kind);
@@ -493,7 +587,6 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'local-installation-config') checkLocalInstallationConfig(value);
     else if (name === 'feature-storage') checkFeatureStorage(value);
     else if (name === 'feature-record') checkFeatureRecord(value);
-    else if (name === 'panel-resolution') checkSinglePanel(value, 'authoritative');
     else if (name === 'submit-response') checkSinglePanel(value, 'response');
     else if (name === 'submit-problem') checkSubmitProblem(value);
   } catch (error) {

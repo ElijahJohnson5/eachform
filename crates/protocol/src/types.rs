@@ -459,6 +459,81 @@ impl WireDocument for UiTree {
     const DOCUMENT: Document = Document::UiTree;
 }
 
+/// A form or a button of a UI tree: what a submit request can name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TreeTrigger<'a> {
+    /// A `form` node.
+    Form {
+        /// Form id.
+        id: &'a str,
+        /// What submitting it does.
+        submit: &'a FormSubmit,
+    },
+    /// A `button` node.
+    Button {
+        /// Button id.
+        id: &'a str,
+        /// Host action name.
+        action: &'a str,
+        /// Action input.
+        input: &'a BTreeMap<String, Expression>,
+    },
+}
+
+impl TreeTrigger<'_> {
+    /// The form or button id.
+    #[must_use]
+    pub const fn id(&self) -> &str {
+        match self {
+            Self::Form { id, .. } | Self::Button { id, .. } => id,
+        }
+    }
+
+    /// The action it triggers, if any.
+    #[must_use]
+    pub fn action(&self) -> Option<&str> {
+        match self {
+            Self::Form { submit, .. } => submit.then_action.as_ref().map(|a| a.name.as_str()),
+            Self::Button { action, .. } => Some(action),
+        }
+    }
+}
+
+impl UiTree {
+    /// The tree's forms and buttons, in document order.
+    #[must_use]
+    pub fn triggers(&self) -> Vec<TreeTrigger<'_>> {
+        fn walk<'a>(node: &'a UiNode, out: &mut Vec<TreeTrigger<'a>>) {
+            match node {
+                UiNode::Form { id, submit, .. } => out.push(TreeTrigger::Form { id, submit }),
+                UiNode::Button {
+                    id, action, input, ..
+                } => out.push(TreeTrigger::Button { id, action, input }),
+                UiNode::Stack { children, .. } => children.iter().for_each(|c| walk(c, out)),
+                UiNode::When {
+                    then, otherwise, ..
+                } => {
+                    walk(then, out);
+                    if let Some(otherwise) = otherwise {
+                        walk(otherwise, out);
+                    }
+                }
+                UiNode::List { item, .. } => walk(item, out),
+                UiNode::Text { .. }
+                | UiNode::Badge { .. }
+                | UiNode::Alert { .. }
+                | UiNode::KeyValue { .. }
+                | UiNode::Checkbox { .. }
+                | UiNode::Input { .. }
+                | UiNode::Select { .. } => {}
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.root, &mut out);
+        out
+    }
+}
+
 /// A [`UiTree`] exactly as on the wire: one `data` map of both kinds of source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -884,9 +959,15 @@ impl WireDocument for SlotResolution {
     const DOCUMENT: Document = Document::SlotResolution;
 }
 
-/// One panel with the resource calls the host must make for it.
+/// One panel with what the host must resolve for it and what it may write or trigger.
+///
+/// On the wire, `data` maps each data key to a resource call or a record read. Like [`UiTree`],
+/// this typed view splits that map in two: [`ResolvedPanel::data`] holds the resource calls and
+/// [`ResolvedPanel::records`] the record reads; serializing merges them back. `collections`,
+/// `forms` and `actions` are omitted on the wire when empty, so a panel without Phase 2
+/// constructs has exactly the Phase 1 shape.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(from = "WireResolvedPanel", into = "WireResolvedPanel")]
 pub struct ResolvedPanel {
     /// Feature ID.
     pub feature: String,
@@ -896,64 +977,134 @@ pub struct ResolvedPanel {
     pub tree: UiTree,
     /// Resource calls by data key (exactly the tree's resource sources).
     pub data: BTreeMap<String, DataRequest>,
+    /// Record reads by data key (exactly the tree's record sources), ids substituted.
+    pub records: BTreeMap<String, ResolvedRecord>,
+    /// Declarations of the collections the tree's record sources name.
+    pub collections: BTreeMap<String, CollectionDefinition>,
+    /// What each of the tree's forms writes and triggers, by form id.
+    pub forms: BTreeMap<String, ResolvedForm>,
+    /// Every action the tree's forms and buttons may trigger, by name.
+    pub actions: BTreeMap<String, ResolvedAction>,
 }
 
-/// Authoritative resolution of one panel request (host SDK → runtime).
+/// A [`ResolvedPanel`] exactly as on the wire: one `data` map of both kinds of request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PanelRequest {
-    /// Protocol major version (1).
-    pub protocol: u32,
-    /// Slot name.
-    pub slot: String,
-    /// Slot contract version.
-    pub slot_version: String,
-    /// Trusted context from the host's verified session.
-    pub context: HostContext,
-    /// Slot context hint; validate it against the slot's context schema.
-    pub slot_context: Map<String, Value>,
-    /// Feature ID.
-    pub feature: String,
-    /// Panel ID within the feature.
-    pub panel_id: String,
-}
-
-impl WireDocument for PanelRequest {
-    const DOCUMENT: Document = Document::PanelRequest;
-}
-
-/// One panel with what a submit or button press needs (runtime → host SDK).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PanelResolution {
-    /// Pinned installation generation.
-    pub generation: u64,
-    /// W3C trace-id.
-    pub trace_id: String,
-    /// The panel, or `None` (serialized as `null`) when the feature serves no such panel here.
-    pub panel: Option<AuthoritativePanel>,
-}
-
-impl WireDocument for PanelResolution {
-    const DOCUMENT: Document = Document::PanelResolution;
-}
-
-/// A resolved panel plus its collections and the installation's grants.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AuthoritativePanel {
+pub struct WireResolvedPanel {
     /// Feature ID.
     pub feature: String,
     /// Panel ID within the feature.
     pub panel_id: String,
     /// UI tree.
     pub tree: UiTree,
-    /// Resource calls by data key (exactly the tree's resource sources).
-    pub data: BTreeMap<String, DataRequest>,
-    /// Definitions of the collections the tree's record sources name.
+    /// Requests by data key.
+    pub data: BTreeMap<String, PanelDataRequest>,
+    /// Collection declarations (omitted when empty).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub collections: BTreeMap<String, CollectionDefinition>,
-    /// The installation's granted permissions.
-    pub grants: Vec<String>,
+    /// Forms (omitted when empty).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub forms: BTreeMap<String, ResolvedForm>,
+    /// Actions (omitted when empty).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub actions: BTreeMap<String, ResolvedAction>,
+}
+
+impl From<WireResolvedPanel> for ResolvedPanel {
+    fn from(wire: WireResolvedPanel) -> Self {
+        let mut data = BTreeMap::new();
+        let mut records = BTreeMap::new();
+        for (key, request) in wire.data {
+            match request {
+                PanelDataRequest::Resource(call) => {
+                    data.insert(key, call);
+                }
+                PanelDataRequest::Record(RecordRequest { record }) => {
+                    records.insert(key, record);
+                }
+            }
+        }
+        Self {
+            feature: wire.feature,
+            panel_id: wire.panel_id,
+            tree: wire.tree,
+            data,
+            records,
+            collections: wire.collections,
+            forms: wire.forms,
+            actions: wire.actions,
+        }
+    }
+}
+
+impl From<ResolvedPanel> for WireResolvedPanel {
+    fn from(panel: ResolvedPanel) -> Self {
+        let resources = panel
+            .data
+            .into_iter()
+            .map(|(key, call)| (key, PanelDataRequest::Resource(call)));
+        let records = panel
+            .records
+            .into_iter()
+            .map(|(key, record)| (key, PanelDataRequest::Record(RecordRequest { record })));
+        Self {
+            feature: panel.feature,
+            panel_id: panel.panel_id,
+            tree: panel.tree,
+            data: resources.chain(records).collect(),
+            collections: panel.collections,
+            forms: panel.forms,
+            actions: panel.actions,
+        }
+    }
+}
+
+/// One request of a resolved panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PanelDataRequest {
+    /// `{"resource": …, "input": …}`.
+    Resource(DataRequest),
+    /// `{"record": {"collection": …, "id": …}}`.
+    Record(RecordRequest),
+}
+
+/// A record for the host SDK to read; a record that does not exist binds as `null`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecordRequest {
+    /// Which record.
+    pub record: ResolvedRecord,
+}
+
+/// A record of a declared collection, with its id substituted from the slot context.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolvedRecord {
+    /// Collection name.
+    pub collection: String,
+    /// Record id (`^[A-Za-z0-9_-]{1,64}$`).
+    pub id: String,
+}
+
+/// What submitting one form writes and triggers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolvedForm {
+    /// The record the form writes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_record: Option<ResolvedRecord>,
+    /// The action called after the write (a key of the panel's `actions`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then_action: Option<String>,
+}
+
+/// An action a panel may trigger.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolvedAction {
+    /// The contract's version of the action.
+    pub version: String,
 }
 
 /// Resource call with concrete input.
@@ -1205,10 +1356,19 @@ pub struct ActionAuditEvent {
     pub idempotency_key: String,
     /// Outcome.
     pub outcome: ActionOutcome,
+    /// Problem code of a refused or failed call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     /// W3C trace-id.
     pub trace_id: String,
     /// When the call finished (RFC 3339, milliseconds, UTC).
     pub at: String,
+    /// Milliseconds from receiving the call to its outcome.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    /// Server log entry of a failure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostic_id: Option<String>,
 }
 
 impl WireDocument for ActionAuditEvent {

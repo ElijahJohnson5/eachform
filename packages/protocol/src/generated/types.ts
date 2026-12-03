@@ -182,6 +182,21 @@ export type ButtonInputValue = Literal | Binding;
  */
 export type PanelId = string;
 /**
+ * Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords.
+ */
+export type FieldSchema =
+  StringField | NumberField | IntegerField | BooleanField | ArrayField | ObjectField;
+export type LengthBound = number;
+export type ItemBound = number;
+/**
+ * @maxItems 64
+ */
+export type RequiredFields = FieldName[];
+/**
+ * SemVer 2.0.0 version without build metadata. Each numeric part has at most 9 digits so it fits every runtime's integer type.
+ */
+export type Semver1 = string;
+/**
  * Opaque correlation ID shown to users and support in place of internal diagnostics: 32 lower-case hex characters (128 random bits).
  */
 export type DiagnosticId = string;
@@ -205,17 +220,6 @@ export type Digest2 = string;
  * Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Pre-parse limits: 4 KiB, depth 4.
  */
 export type RuntimeHealth = RuntimeHealthKnown | RuntimeHealthUnknown;
-/**
- * Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords.
- */
-export type FieldSchema =
-  StringField | NumberField | IntegerField | BooleanField | ArrayField | ObjectField;
-export type LengthBound = number;
-export type ItemBound = number;
-/**
- * @maxItems 64
- */
-export type RequiredFields = FieldName[];
 /**
  * UTC instant in RFC 3339 form with exactly millisecond precision and a `Z` offset, as ECMAScript `Date.prototype.toISOString` writes it, e.g. 2026-12-03T09:15:00.000Z.
  */
@@ -244,6 +248,14 @@ export type ProblemCode = string;
  * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
  */
 export type Digest3 = string;
+/**
+ * Non-negative integer that is exactly representable as an IEEE 754 double (<= 2^53 - 1), so Rust and ECMAScript see the same value and RFC 8785 output is stable.
+ */
+export type SafeUint1 = number;
+/**
+ * Opaque correlation ID shown to users and support in place of internal diagnostics: 32 lower-case hex characters (128 random bits).
+ */
+export type DiagnosticId1 = string;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -263,8 +275,6 @@ export interface DocumentTypes {
   'runtime-health': RuntimeHealth;
   'feature-storage': FeatureStorage;
   'feature-record': FeatureRecord;
-  'panel-request': PanelRequest;
-  'panel-resolution': PanelResolution;
   'submit-request': SubmitRequest;
   'submit-response': SubmitResponse;
   'submit-problem': SubmitProblem;
@@ -811,7 +821,7 @@ export interface SlotRequest {
   };
 }
 /**
- * Panels installed for one slot and tenant (runtime -> host server SDK). The runtime never calls host resources or reads feature storage: each panel lists the resource calls it needs, with slot bindings already substituted, and the host SDK resolves them with its own resolvers and authorization. The SDK reads the tree's record sources itself, substituting their `slot.*` ids by the same rules. Every resource must be in the feature manifest's requires.resources and granted to the installation (runtime enforces, SDK re-checks). No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's resource keys (not its record keys) with the same resource names. Pre-parse limits: 512 KiB, depth 64.
+ * Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal), `collections` names exactly the tree's record collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.
  */
 export interface SlotResolution {
   generation: SafeUint;
@@ -826,10 +836,28 @@ export interface ResolvedPanel {
   panelId: PanelId;
   tree: UiTree;
   /**
-   * Resource calls by data key (the tree's resource sources), with concrete input.
+   * Data sources by data key (exactly the tree's keys): resource calls with concrete input, and record reads with a concrete id.
    */
   data: {
-    [k: string]: DataRequest | undefined;
+    [k: string]: DataRequest | RecordRequest | undefined;
+  };
+  /**
+   * Declarations, from the feature's storage, of the collections the tree's record sources name (its forms save only to those). Omitted when empty.
+   */
+  collections?: {
+    [k: string]: CollectionDefinition | undefined;
+  };
+  /**
+   * What submitting each of the tree's forms writes and triggers, by form id. Omitted when the tree has no form.
+   */
+  forms?: {
+    [k: string]: ResolvedForm | undefined;
+  };
+  /**
+   * Every action the tree's forms and buttons may trigger, each admitted by the manifest and granted to the installation, with its contract version. Omitted when empty.
+   */
+  actions?: {
+    [k: string]: ResolvedAction | undefined;
   };
 }
 /**
@@ -842,103 +870,17 @@ export interface DataRequest {
   };
 }
 /**
- * Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object and every record key null or a valid `feature-record` (schema and semantic checks). Pre-parse limits: 1 MiB, depth 64.
+ * One record for the host SDK to read from the feature's storage for the current tenant; a record that does not exist binds as null.
  */
-export interface SlotResponse {
-  /**
-   * @maxItems 16
-   */
-  panels: SlotPanel[];
-}
-export interface SlotPanel {
-  feature: FeatureId;
-  panelId: PanelId;
-  diagnosticId: DiagnosticId;
-  tree: UiTree;
-  /**
-   * By data key: resource output, or a record (null when it does not exist).
-   */
-  data: {
-    [k: string]: PanelDataValue | undefined;
-  };
+export interface RecordRequest {
+  record: ResolvedRecord;
 }
 /**
- * One resource's output, already validated by the server SDK against the resource's output schema.
+ * A record of a declared collection, with its id substituted from the slot context.
  */
-export interface ResourceOutput {
-  [k: string]: unknown | undefined;
-}
-/**
- * Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.
- */
-export interface LocalInstallationConfig {
-  protocol: ProtocolMajor;
-  appId: OpaqueId;
-  environment: EnvironmentName;
-  generation: SafeUint;
-  contract: RelativePath;
-  contractDigest?: Digest1;
-  /**
-   * Feature bundle directories by feature ID. Each holds `manifest.json` (a `feature-manifest` whose `id` equals the key) and the files it references.
-   */
-  features: {
-    [k: string]: LocalFeatureSource | undefined;
-  };
-  /**
-   * @maxItems 1024
-   */
-  installations: LocalInstallation[];
-}
-/**
- * Where a feature bundle lives, optionally pinned by its manifest's digest.
- */
-export interface LocalFeatureSource {
-  bundle: RelativePath;
-  manifestDigest?: Digest2;
-}
-/**
- * One feature installed for one tenant, with the permissions granted to it.
- */
-export interface LocalInstallation {
-  tenantId: OpaqueId;
-  feature: FeatureId;
-  /**
-   * Granted permissions. Must be a subset of the manifest's `permissions` and of the contract's declared permissions (checked by the runtime).
-   *
-   * @maxItems 64
-   */
-  grants: PermissionName[];
-}
-/**
- * Installation state is loaded; guards and slots can be evaluated.
- */
-export interface RuntimeHealthKnown {
-  status: 'ok';
-  protocol: ProtocolMajor;
-  installationState: 'known';
-  generation: SafeUint;
-  runtimeVersion: Semver;
-}
-/**
- * The process is up but installation state is not loaded; every guarded hook fails closed.
- */
-export interface RuntimeHealthUnknown {
-  status: 'ok';
-  protocol: ProtocolMajor;
-  installationState: 'unknown';
-  runtimeVersion: Semver;
-}
-/**
- * Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean. Pre-parse limits: 64 KiB, depth 32.
- */
-export interface FeatureStorage {
-  protocol: ProtocolMajor;
-  /**
-   * Collections by name, possibly none.
-   */
-  collections: {
-    [k: string]: CollectionDefinition | undefined;
-  };
+export interface ResolvedRecord {
+  collection: CollectionName;
+  id: RecordId;
 }
 /**
  * One collection. `maxRecordBytes` bounds the RFC 8785 canonical UTF-8 size of a record body (system fields excluded); `maxRecordsPerTenant` bounds how many records one tenant may create.
@@ -1053,6 +995,118 @@ export interface ObjectField {
   required?: RequiredFields;
 }
 /**
+ * What submitting one form writes (`saveRecord`, with its id substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).
+ */
+export interface ResolvedForm {
+  saveRecord?: ResolvedRecord;
+  thenAction?: PrimitiveName;
+}
+/**
+ * An action a panel may trigger.
+ */
+export interface ResolvedAction {
+  version: Semver1;
+}
+/**
+ * Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object and every record key null or a valid `feature-record` (schema and semantic checks). Pre-parse limits: 1 MiB, depth 64.
+ */
+export interface SlotResponse {
+  /**
+   * @maxItems 16
+   */
+  panels: SlotPanel[];
+}
+export interface SlotPanel {
+  feature: FeatureId;
+  panelId: PanelId;
+  diagnosticId: DiagnosticId;
+  tree: UiTree;
+  /**
+   * By data key: resource output, or a record (null when it does not exist).
+   */
+  data: {
+    [k: string]: PanelDataValue | undefined;
+  };
+}
+/**
+ * One resource's output, already validated by the server SDK against the resource's output schema.
+ */
+export interface ResourceOutput {
+  [k: string]: unknown | undefined;
+}
+/**
+ * Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.
+ */
+export interface LocalInstallationConfig {
+  protocol: ProtocolMajor;
+  appId: OpaqueId;
+  environment: EnvironmentName;
+  generation: SafeUint;
+  contract: RelativePath;
+  contractDigest?: Digest1;
+  /**
+   * Feature bundle directories by feature ID. Each holds `manifest.json` (a `feature-manifest` whose `id` equals the key) and the files it references.
+   */
+  features: {
+    [k: string]: LocalFeatureSource | undefined;
+  };
+  /**
+   * @maxItems 1024
+   */
+  installations: LocalInstallation[];
+}
+/**
+ * Where a feature bundle lives, optionally pinned by its manifest's digest.
+ */
+export interface LocalFeatureSource {
+  bundle: RelativePath;
+  manifestDigest?: Digest2;
+}
+/**
+ * One feature installed for one tenant, with the permissions granted to it.
+ */
+export interface LocalInstallation {
+  tenantId: OpaqueId;
+  feature: FeatureId;
+  /**
+   * Granted permissions. Must be a subset of the manifest's `permissions` and of the contract's declared permissions (checked by the runtime).
+   *
+   * @maxItems 64
+   */
+  grants: PermissionName[];
+}
+/**
+ * Installation state is loaded; guards and slots can be evaluated.
+ */
+export interface RuntimeHealthKnown {
+  status: 'ok';
+  protocol: ProtocolMajor;
+  installationState: 'known';
+  generation: SafeUint;
+  runtimeVersion: Semver;
+}
+/**
+ * The process is up but installation state is not loaded; every guarded hook fails closed.
+ */
+export interface RuntimeHealthUnknown {
+  status: 'ok';
+  protocol: ProtocolMajor;
+  installationState: 'unknown';
+  runtimeVersion: Semver;
+}
+/**
+ * Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean. Pre-parse limits: 64 KiB, depth 32.
+ */
+export interface FeatureStorage {
+  protocol: ProtocolMajor;
+  /**
+   * Collections by name, possibly none.
+   */
+  collections: {
+    [k: string]: CollectionDefinition | undefined;
+  };
+}
+/**
  * One stored record as the host server SDK returns it: system fields the SDK manages, and the `body` the collection's record schema describes (validated by the SDK against that schema, not by this one). A record source binds to this shape. After schema validation (stage `semantic`): `updatedAt` is not before `createdAt`, and the body's canonical form is at most 64 KiB. Pre-parse limits: 72 KiB, depth 32.
  */
 export interface FeatureRecord {
@@ -1070,57 +1124,6 @@ export interface FeatureRecord {
   body: {
     [k: string]: unknown | undefined;
   };
-}
-/**
- * Authoritative resolution of one panel before a form submit or button press (host server SDK -> runtime, `POST /v1/resolve-panel`). Same fields and rules as `slot-request`, plus the panel: the host SDK builds `context` from its verified session, never from browser input, and the runtime validates `slotContext` against the slot's context schema. Pre-parse limits: 64 KiB, depth 32.
- */
-export interface PanelRequest {
-  protocol: ProtocolMajor;
-  slot: PrimitiveName;
-  slotVersion: Semver;
-  context: HostContext;
-  /**
-   * Slot-specific context. Its shape is defined by the slot's context schema in the host contract.
-   */
-  slotContext: {
-    [k: string]: unknown | undefined;
-  };
-  feature: FeatureId;
-  panelId: PanelId;
-}
-/**
- * One panel as the runtime would serve it for this tenant, slot and slot context, with what the host SDK needs to carry out a form submit or button press (runtime -> host server SDK). `panel` is null when the feature serves no such panel here (not installed, withheld, or no such panel id). The runtime applies every check of `resolve-slot` and also: every record source names a collection of the feature's storage, every form's and button's action is in the manifest's requires.actions with its permissions granted. After schema validation (stage `semantic`): the tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, `data` has exactly the tree's resource keys with the same resource names, `collections` exactly the collections the tree's record sources name, and the tree's forms are compatible with those collections (`check_tree_storage`). Pre-parse limits: 512 KiB, depth 64.
- */
-export interface PanelResolution {
-  generation: SafeUint;
-  traceId: TraceId;
-  panel: AuthoritativePanel | null;
-}
-/**
- * A resolved panel (as in `slot-resolution`) plus the definitions of the collections its record sources name and the installation's grants.
- */
-export interface AuthoritativePanel {
-  feature: FeatureId;
-  panelId: PanelId;
-  tree: UiTree;
-  /**
-   * Resource calls by data key (the tree's resource sources), with concrete input.
-   */
-  data: {
-    [k: string]: DataRequest | undefined;
-  };
-  /**
-   * Definitions, from the feature's storage, of the collections the tree's record sources name; empty when it has none.
-   */
-  collections: {
-    [k: string]: CollectionDefinition | undefined;
-  };
-  /**
-   * The installation's granted permissions, so the host SDK can check an action's permissions against its own live contract.
-   *
-   * @maxItems 64
-   */
-  grants: PermissionName[];
 }
 /**
  * A form submit. `values` holds the fields the browser rendered (see `protocol/README.md`, UI trees); the SDK checks them against the form's fields and the collection's record schema. `expectedVersion` is required when the form has `saveRecord` (the `version` of the record it showed, or null to create it) and absent otherwise (checked by the SDK, which has the tree).
@@ -1213,7 +1216,7 @@ export interface BlockReason {
   message: Message;
 }
 /**
- * One host action invocation as the server SDK reports it to the host's `onAudit` callback (spec 4.5). Records who did what, where and with which outcome, and a digest of the input, never raw input values. `trigger` is absent when host code called the action directly. Pre-parse limits: 8 KiB, depth 4.
+ * One host action invocation as the server SDK reports it to the host's `onAudit` callback (spec 4.5). Records who did what, where and with which outcome, and a digest of the input, never raw input values. `trigger` is absent when host code called the action directly. `code` names the refusal or failure (the problem code the caller got), `diagnosticId` the server log entry of a failure. Pre-parse limits: 8 KiB, depth 4.
  */
 export interface ActionAuditEvent {
   appId: OpaqueId;
@@ -1226,11 +1229,17 @@ export interface ActionAuditEvent {
   inputDigest: Digest3;
   idempotencyKey: IdempotencyKey;
   /**
-   * `succeeded`: run returned valid output; `replayed`: a stored result for the key was returned without running; `denied`: authorize refused; `invalid_input`: the input failed the action's input schema; `blocked`: a guard blocked it; `failed`: authorize or run threw, timed out or returned invalid output.
+   * `succeeded`: run returned valid output; `replayed`: a stored result for the key was returned without running; `denied`: authorize refused; `invalid_input`: the input failed the action's input schema; `blocked`: a guard blocked it; `failed`: the call did not complete: authorize or run threw, timed out (its effect is unknown) or returned invalid output, the idempotency key was in use or conflicted, or storage failed (`code` says which).
    */
   outcome: 'succeeded' | 'replayed' | 'denied' | 'invalid_input' | 'blocked' | 'failed';
+  /**
+   * Problem code of a refused or failed call, e.g. action_denied, idempotency_conflict, action_timeout.
+   */
+  code?: string;
   traceId: TraceId;
   at: Timestamp;
+  durationMs?: SafeUint1;
+  diagnosticId?: DiagnosticId1;
 }
 /**
  * The feature panel control that invoked the action.
