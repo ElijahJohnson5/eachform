@@ -50,7 +50,13 @@ export type {
 } from './registry.ts';
 export { jsonSchema } from './schema.ts';
 export { protocolSchema } from './protocol-refs.ts';
-export type { InferValue, JsonSchemaObject, SchemaSource, TypedJsonSchema } from './schema.ts';
+export type {
+  FromJsonSchema,
+  InferValue,
+  JsonSchemaObject,
+  SchemaSource,
+  TypedJsonSchema,
+} from './schema.ts';
 export type { SchemaWarning, SchemaWarningCode, ZodSchemaLike } from './zod.ts';
 export type { ExportedContract, WriteContractOptions } from './contract.ts';
 export type { RuntimeConfig } from './runtime-client.ts';

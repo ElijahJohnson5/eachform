@@ -256,6 +256,23 @@ The host must additionally:
 
 ## Schemas: JSON Schema 2020-12 or Zod 4
 
+**Write each shape once.** Resolvers and guard calls are typed from the schema: Zod schemas give
+their output type, and `jsonSchema({ … })` infers the type of a raw schema literal (`type`,
+`properties` + `required`, `items`, `enum`, `const`, `anyOf`/`oneOf`; anything else, such as
+`$ref`, is `unknown` rather than a guess), so no separate TypeScript interface is needed:
+
+```ts
+const JobRef = jsonSchema({
+  type: 'object',
+  required: ['jobId'],
+  properties: { jobId: { type: 'string', maxLength: 128 } },
+});
+type JobRef = InferValue<typeof JobRef>; // { jobId: string }
+```
+
+`jsonSchema<T>(schema)` with an explicit type still works and is not checked against the schema.
+Validation always uses the schema itself, whatever the type says.
+
 Raw JSON Schema is used as is, with local `#…` references. References to the **protocol's own
 schemas** are allowed too: register a protocol schema directly with
 `protocolSchema('job.beforeComplete@1.0.0.input')` (typed with the protocol's generated type), or

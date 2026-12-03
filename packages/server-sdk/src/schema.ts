@@ -19,12 +19,65 @@ export interface TypedJsonSchema<T> extends JsonSchemaObject {
   readonly [valueType]?: T;
 }
 
+/** `{ a: X } & { b?: Y }` as one object type, for readable hovers. */
+type Simplify<T> = { [K in keyof T]: T[K] } & {};
+
+type RequiredKeys<S> = S extends { readonly required: readonly (infer R)[] } ? R : never;
+
+type FromObject<S> = S extends { readonly properties: infer P }
+  ? Simplify<
+      { -readonly [K in keyof P & RequiredKeys<S>]: FromJsonSchema<P[K]> } & {
+        -readonly [K in Exclude<keyof P, RequiredKeys<S>>]?: FromJsonSchema<P[K]>;
+      }
+    >
+  : Record<string, unknown>;
+
+type FromType<T, S> = T extends 'string'
+  ? string
+  : T extends 'integer' | 'number'
+    ? number
+    : T extends 'boolean'
+      ? boolean
+      : T extends 'null'
+        ? null
+        : T extends 'array'
+          ? S extends { readonly items: infer I }
+            ? FromJsonSchema<I>[]
+            : unknown[]
+          : T extends 'object'
+            ? FromObject<S>
+            : unknown;
+
 /**
- * Tags a raw JSON Schema with a TypeScript type, so resolvers and guard calls are typed:
- * `jsonSchema<{ jobId: string }>({ type: 'object', ... })`. The SDK does not check that the type
- * and the schema agree.
+ * The TypeScript type of the values a JSON Schema literal (`as const`, or passed straight to
+ * {@link jsonSchema}) accepts, for the common subset: `type` (one or a list), `properties` with
+ * `required`, `items`, `enum`, `const`, `anyOf`/`oneOf`. Anything else (`$ref`, `allOf`,
+ * conditionals) is `unknown`, never a guess. Validation always uses the schema itself.
  */
-export function jsonSchema<T>(schema: JsonSchemaObject): TypedJsonSchema<T> {
+export type FromJsonSchema<S> = S extends { readonly const: infer C }
+  ? C
+  : S extends { readonly enum: readonly (infer E)[] }
+    ? E
+    : S extends { readonly anyOf: readonly (infer A)[] }
+      ? FromJsonSchema<A>
+      : S extends { readonly oneOf: readonly (infer A)[] }
+        ? FromJsonSchema<A>
+        : S extends { readonly type: readonly (infer T)[] }
+          ? FromType<T, S>
+          : S extends { readonly type: infer T }
+            ? FromType<T, S>
+            : unknown;
+
+/**
+ * Types a raw JSON Schema, so resolvers and guard calls are typed. Without a type argument the
+ * type is inferred from the schema literal ({@link FromJsonSchema}), so it is written once:
+ * `const JobRef = jsonSchema({ type: 'object', required: ['jobId'], properties: { jobId: { type:
+ * 'string' } } })` gives `{ jobId: string }`. With one, `jsonSchema<T>(schema)` tags the schema
+ * with `T` and the SDK does not check that they agree.
+ */
+export function jsonSchema<T = never, const S extends JsonSchemaObject = JsonSchemaObject>(
+  schema: S,
+): TypedJsonSchema<[T] extends [never] ? FromJsonSchema<S> : T> {
   return schema;
 }
 
