@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/source-bundle.schema.json",
+  "title": "SourceBundle",
+  "description": "A feature's source as pushed to the control plane as a draft revision (CLI `adaptive feature push` and the web upload send the same JSON; the server never unpacks archives). `files` maps a relative path to the file's bytes in padded standard base64. Paths: up to 4 segments of [A-Za-z0-9_-] runs joined by single dots, separated by '/', ending in .json, .ts or .md, so '.', '..', hidden files, absolute paths and backslashes cannot be written. After schema validation (stage `semantic`): every value is canonical base64 of UTF-8 text, at most 256 KiB decoded, 1 MiB decoded in total; `feature.json` is present; no two paths differ only in ASCII case; and no path is also a directory of another path. The `sourceDigest` of a draft is the digest of this document. Pre-parse limits: 1.5 MiB, depth 4.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "feature", "files"],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "feature": { "$ref": "common.schema.json#/$defs/featureId" },
+    "files": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "#/$defs/sourcePath" },
+      "additionalProperties": { "$ref": "#/$defs/base64File" }
+    }
+  },
+  "$defs": {
+    "sourcePath": {
+      "title": "SourcePath",
+      "description": "Relative path of a source file: 1-4 segments, ending in .json, .ts or .md.",
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^([A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*/){0,3}[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*\\.(json|ts|md)$"
+    },
+    "base64File": {
+      "title": "Base64File",
+      "description": "File bytes in padded standard base64 (RFC 4648 section 4). At most 256 KiB decoded; canonical encoding is checked at stage `semantic`.",
+      "type": "string",
+      "maxLength": 349528,
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+    }
+  }
+}

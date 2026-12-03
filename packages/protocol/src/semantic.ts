@@ -1,4 +1,23 @@
 import { canonicalBytes, canonicalize } from './canonical.ts';
+import {
+  checkArtifactDescriptor,
+  checkBuildCompleteRequest,
+  checkBuildHeartbeatResponse,
+  checkBuildLease,
+  checkBuildReport,
+  checkBuildStatus,
+  checkInstallationIndex,
+  checkInstallationSnapshot,
+  checkInstallationState,
+  checkKeyCertificate,
+  checkRuntimeAck,
+  checkRuntimeHealth,
+  checkRuntimeSyncResponse,
+  checkSignedEnvelope,
+  checkSigningKey,
+  checkSourceBundle,
+  checkTrustRoot,
+} from './checks.ts';
 import { checkTreeStorage } from './compat.ts';
 import { ProtocolError } from './errors.ts';
 import type { DocumentName } from './generated/schemas.ts';
@@ -589,6 +608,23 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'feature-record') checkFeatureRecord(value);
     else if (name === 'submit-response') checkSinglePanel(value, 'response');
     else if (name === 'submit-problem') checkSubmitProblem(value);
+    else if (name === 'source-bundle') checkSourceBundle(value);
+    else if (name === 'artifact-descriptor') checkArtifactDescriptor(value);
+    else if (name === 'build-report') checkBuildReport(value);
+    else if (name === 'installation-snapshot') checkInstallationSnapshot(value);
+    else if (name === 'installation-index') checkInstallationIndex(value);
+    else if (name === 'runtime-ack') checkRuntimeAck(value);
+    else if (name === 'runtime-health') checkRuntimeHealth(value);
+    else if (name === 'signed-envelope') checkSignedEnvelope(value);
+    else if (name === 'key-certificate') checkKeyCertificate(value);
+    else if (name === 'trust-root') checkTrustRoot(value);
+    else if (name === 'signing-key') checkSigningKey(value);
+    else if (name === 'runtime-sync-response') checkRuntimeSyncResponse(value);
+    else if (name === 'build-lease') checkBuildLease(value, checkSemantics);
+    else if (name === 'build-heartbeat-response') checkBuildHeartbeatResponse(value);
+    else if (name === 'build-complete-request') checkBuildCompleteRequest(value, checkSemantics);
+    else if (name === 'build-status') checkBuildStatus(value, checkSemantics);
+    else if (name === 'installation-state') checkInstallationState(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

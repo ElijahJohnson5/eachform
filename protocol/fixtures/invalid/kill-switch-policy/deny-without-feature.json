@@ -1,0 +1,25 @@
+{
+  "protocol": 1,
+  "deny": [
+    {
+      "tenant": "tenant-a",
+      "hook": "job.beforeComplete"
+    },
+    {
+      "feature": "job-notes",
+      "reason": "Incident 4711: deny until fixed"
+    }
+  ],
+  "disable": [
+    {
+      "feature": "installation-compliance",
+      "tenant": "tenant-b",
+      "overrideRequired": true,
+      "reason": "Vendor asked to pause the rollout"
+    },
+    {
+      "feature": "job-notes",
+      "reason": "UI only, no guards"
+    }
+  ]
+}

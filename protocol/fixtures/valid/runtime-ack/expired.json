@@ -1,0 +1,18 @@
+{
+  "protocol": 1,
+  "instanceId": "rt-01JEXAMPLEINSTANCE000000",
+  "runtimeVersion": "0.1.0",
+  "state": "expired",
+  "activeGeneration": 42,
+  "activeSnapshot": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+  "previousGeneration": 41,
+  "lastError": {
+    "code": "lease_expired",
+    "message": "lease ended at 2026-12-04T10:00:00Z"
+  },
+  "killSwitch": {
+    "digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    "entries": 1
+  },
+  "observedAt": "2026-12-03T10:05:00Z"
+}

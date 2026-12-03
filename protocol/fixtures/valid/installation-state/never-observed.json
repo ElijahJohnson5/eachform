@@ -1,0 +1,16 @@
+{
+  "id": "0193a1b2-0000-7000-8000-0000000a11a1",
+  "tenant": "tenant-a",
+  "feature": "installation-compliance",
+  "artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "version": "1.1.0",
+  "grants": ["inspections.write", "jobs.read"],
+  "collections": ["inspections"],
+  "state": "disabled",
+  "previousArtifact": null,
+  "observed": {
+    "generation": null,
+    "artifact": null,
+    "at": null
+  }
+}

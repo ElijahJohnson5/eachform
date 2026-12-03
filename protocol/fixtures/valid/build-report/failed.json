@@ -1,0 +1,44 @@
+{
+  "protocol": 1,
+  "outcome": "failed",
+  "stages": [
+    {
+      "name": "validate",
+      "outcome": "succeeded",
+      "durationMs": 10
+    },
+    {
+      "name": "compile",
+      "outcome": "failed",
+      "durationMs": 1200
+    },
+    {
+      "name": "test",
+      "outcome": "skipped",
+      "durationMs": 0
+    }
+  ],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "file": "hooks/before-complete.ts",
+      "line": 3,
+      "code": "import.not_allowed",
+      "message": "only @adaptive/guest can be imported"
+    },
+    {
+      "severity": "info",
+      "code": "build.note",
+      "message": "1 file compiled"
+    }
+  ],
+  "tests": [
+    {
+      "name": "returns null",
+      "outcome": "failed",
+      "expected": null,
+      "actual": [1, "two", null]
+    }
+  ],
+  "reproducible": null
+}

@@ -1,0 +1,30 @@
+{
+  "buildRunId": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+  "leaseToken": "lt_6pX0w1Qv9sR3kYb2mN8cZ4aT7eJ5uH0d",
+  "leaseExpiresAt": "2026-12-03T10:05:00.123456Z",
+  "attempt": 1,
+  "app": "fieldservice",
+  "feature": "minimal",
+  "source": {
+    "protocol": 1,
+    "feature": "minimal",
+    "files": {
+      "feature.json": "e30=",
+      "docs/a/b/notes.md": "",
+      "tests/acceptance.json": "W10K",
+      "hooks/x.y.ts": "ZXhwb3J0IGNvbnN0IHLDqXN1bcOpID0gJ8O8JzsK"
+    }
+  },
+  "contract": {
+    "protocolVersion": 1,
+    "appId": "app_1",
+    "environment": "production",
+    "schemas": {},
+    "permissions": {},
+    "slots": {},
+    "resources": {},
+    "actions": {},
+    "hooks": {},
+    "components": {}
+  }
+}

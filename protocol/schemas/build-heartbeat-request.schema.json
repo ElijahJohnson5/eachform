@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/build-heartbeat-request.schema.json",
+  "title": "BuildHeartbeatRequest",
+  "description": "Body of `POST /api/v1/build-worker/builds/{id}/heartbeat`. `409` when the lease is lost. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["leaseToken"],
+  "properties": {
+    "leaseToken": {
+      "description": "Opaque lease token issued by the control plane for one attempt (a secret: never logged).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$"
+    }
+  }
+}

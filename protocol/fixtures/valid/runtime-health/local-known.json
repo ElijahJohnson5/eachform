@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "protocol": 1,
+  "installationState": "known",
+  "generation": 1,
+  "runtimeVersion": "0.1.0",
+  "mode": "local",
+  "state": "active"
+}

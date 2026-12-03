@@ -89,7 +89,7 @@ export type EvaluationOutcome = AllowedOutcome | DeniedOutcome | UnavailableOutc
  */
 export type SafeUint = number;
 /**
- * Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. input_too_large, invalid_input, not_verified and cancelled may apply to the whole invocation rather than to one feature.
+ * Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. snapshot_expired (Phase 3, managed mode): the active snapshot's lease ended, so no guard runs. state_unknown (Phase 3): the runtime has no valid snapshot (cold start). input_too_large, invalid_input, not_verified, cancelled, snapshot_expired and state_unknown may apply to the whole invocation rather than to one feature.
  */
 export type UnavailableKind =
   | 'timeout'
@@ -99,7 +99,9 @@ export type UnavailableKind =
   | 'input_too_large'
   | 'not_verified'
   | 'invalid_input'
-  | 'cancelled';
+  | 'cancelled'
+  | 'snapshot_expired'
+  | 'state_unknown';
 /**
  * A resource call or a record read.
  */
@@ -217,9 +219,14 @@ export type Digest1 = string;
  */
 export type Digest2 = string;
 /**
- * Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Pre-parse limits: 4 KiB, depth 4.
+ * Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Phase 3 adds optional members: `mode` (`local`: `adaptive.local.json`; `managed`: signed snapshots from the control plane), `state` (`active` or `expired` when known, `unknown` otherwise) and, when known, `notAfter` (the active snapshot's lease end). A Phase 1/2 runtime omits them. Pre-parse limits: 4 KiB, depth 4.
  */
 export type RuntimeHealth = RuntimeHealthKnown | RuntimeHealthUnknown;
+export type RuntimeMode = 'local' | 'managed';
+/**
+ * UTC instant in RFC 3339 form with second precision and a `Z` offset, e.g. 2026-12-03T10:00:00Z (Phase 3 documents). The date must exist (no 2026-02-30): both languages check that at stage `semantic`.
+ */
+export type UtcSeconds = string;
 /**
  * UTC instant in RFC 3339 form with exactly millisecond precision and a `Z` offset, as ECMAScript `Date.prototype.toISOString` writes it, e.g. 2026-12-03T09:15:00.000Z.
  */
@@ -256,6 +263,77 @@ export type SafeUint1 = number;
  * Opaque correlation ID shown to users and support in place of internal diagnostics: 32 lower-case hex characters (128 random bits).
  */
 export type DiagnosticId1 = string;
+/**
+ * File bytes in padded standard base64 (RFC 4648 section 4). At most 256 KiB decoded; canonical encoding is checked at stage `semantic`.
+ */
+export type Base64File = string;
+/**
+ * Application slug in the control plane, e.g. fieldservice: lower-case letters, digits and hyphens, starting with a letter, at most 63 characters.
+ */
+export type AppSlug = string;
+/**
+ * A control-plane record id (environments, build runs, installations): a UUIDv7 in lower-case hyphenated form, e.g. 0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.
+ */
+export type Uuid = string;
+/**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message1 = string;
+/**
+ * Snapshot generation of one environment: strictly increasing, from 1 to 2^53 - 1.
+ */
+export type Generation = number;
+/**
+ * UTC instant in RFC 3339 form with second precision and a `Z` offset, e.g. 2026-12-03T10:00:00Z (Phase 3 documents). The date must exist (no 2026-02-30): both languages check that at stage `semantic`.
+ */
+export type UtcSeconds1 = string;
+/**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message2 = string;
+/**
+ * Host- or control-plane-issued identifier (ULID, UUID, external tenant ID, ...). Printable ASCII subset, 1-128 characters.
+ */
+export type OpaqueId2 = string;
+/**
+ * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
+ */
+export type Digest4 = string;
+export type PayloadType =
+  | 'adaptive/key-certificate'
+  | 'adaptive/artifact'
+  | 'adaptive/installation-snapshot'
+  | 'adaptive/installation-index';
+/**
+ * Id of a signing key (root or online), e.g. root-2026a or online-2026-12a: lower-case letters, digits and hyphens, at most 64 characters.
+ */
+export type KeyId = string;
+/**
+ * Signature algorithm (ADR-0010). v1 has exactly one: SLH-DSA-SHA2-128s (FIPS 205), pure, with the payload type as context string.
+ */
+export type SignatureAlg = 'slh-dsa-sha2-128s';
+/**
+ * SLH-DSA-SHA2-128s signature (7,856 bytes) in canonical unpadded base64url: 10,475 characters, the last with zero trailing bits.
+ */
+export type SignatureValue = string;
+/**
+ * SLH-DSA-SHA2-128s public key (32 bytes: PK.seed || PK.root) in canonical unpadded base64url: 43 characters, the last with zero trailing bits.
+ */
+export type PublicKeyValue = string;
+/**
+ * SLH-DSA-SHA2-128s private key (64 bytes: SK.seed || SK.prf || PK.seed || PK.root) in canonical unpadded base64url: 86 characters, the last with zero trailing bits.
+ */
+export type PrivateKeyValue = string;
+/**
+ * UTC instant in RFC 3339 form with a `Z` offset and optional fractional seconds (1-9 digits), e.g. 2026-12-03T10:00:00.123456Z, for control-plane API bodies (lease ends, observation times). Signed documents use `utcSeconds`. The date must exist (checked at stage `semantic`).
+ */
+export type UtcInstant = string;
+export type BuildState =
+  'queued' | 'leased' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'expired';
+/**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message3 = string;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -280,6 +358,33 @@ export interface DocumentTypes {
   'submit-problem': SubmitProblem;
   'action-audit-event': ActionAuditEvent;
   'submit-audit-event': SubmitAuditEvent;
+  'source-bundle': SourceBundle;
+  'artifact-descriptor': ArtifactDescriptor;
+  'build-report': BuildReport;
+  'installation-snapshot': InstallationSnapshot;
+  'installation-index': InstallationIndex;
+  'kill-switch-policy': KillSwitchPolicy;
+  'runtime-ack': RuntimeAck;
+  'signed-envelope': SignedEnvelope;
+  'key-certificate': KeyCertificate;
+  'trust-root': TrustRoot;
+  'public-key': PublicKey;
+  'signing-key': SigningKey;
+  'runtime-sync-response': RuntimeSyncResponse;
+  'build-lease-request': BuildLeaseRequest;
+  'build-lease': BuildLease;
+  'build-heartbeat-request': BuildHeartbeatRequest;
+  'build-heartbeat-response': BuildHeartbeatResponse;
+  'build-complete-request': BuildCompleteRequest;
+  'contract-registration': ContractRegistration;
+  'draft-created': DraftCreated;
+  'build-request': BuildRequest;
+  'build-created': BuildCreated;
+  'build-status': BuildStatus;
+  'approve-request': ApproveRequest;
+  'installation-request': InstallationRequest;
+  'installation-change-request': InstallationChangeRequest;
+  'installation-state': InstallationState;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -1079,7 +1184,7 @@ export interface LocalInstallation {
   collections?: CollectionName[];
 }
 /**
- * Installation state is loaded; guards and slots can be evaluated.
+ * Installation state is loaded. With `state: expired` the snapshot's lease has ended: guards return `unavailable` (`snapshot_expired`) and slots resolve to nothing.
  */
 export interface RuntimeHealthKnown {
   status: 'ok';
@@ -1087,15 +1192,20 @@ export interface RuntimeHealthKnown {
   installationState: 'known';
   generation: SafeUint;
   runtimeVersion: Semver;
+  mode?: RuntimeMode;
+  state?: 'active' | 'expired';
+  notAfter?: UtcSeconds;
 }
 /**
- * The process is up but installation state is not loaded; every guarded hook fails closed.
+ * The process is up but installation state is not loaded; every guarded hook fails closed (`state_unknown`).
  */
 export interface RuntimeHealthUnknown {
   status: 'ok';
   protocol: ProtocolMajor;
   installationState: 'unknown';
   runtimeVersion: Semver;
+  mode?: RuntimeMode;
+  state?: 'unknown';
 }
 /**
  * Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean. Pre-parse limits: 64 KiB, depth 32.
@@ -1293,4 +1403,471 @@ export interface AuditedRecord {
   collection: CollectionName;
   id: RecordId;
   version?: number;
+}
+/**
+ * A feature's source as pushed to the control plane as a draft revision (CLI `adaptive feature push` and the web upload send the same JSON; the server never unpacks archives). `files` maps a relative path to the file's bytes in padded standard base64. Paths: up to 4 segments of [A-Za-z0-9_-] runs joined by single dots, separated by '/', ending in .json, .ts or .md, so '.', '..', hidden files, absolute paths and backslashes cannot be written. After schema validation (stage `semantic`): every value is canonical base64 of UTF-8 text, at most 256 KiB decoded, 1 MiB decoded in total; `feature.json` is present; no two paths differ only in ASCII case; and no path is also a directory of another path. The `sourceDigest` of a draft is the digest of this document. Pre-parse limits: 1.5 MiB, depth 4.
+ */
+export interface SourceBundle {
+  protocol: ProtocolMajor;
+  feature: FeatureId;
+  files: {
+    [k: string]: Base64File | undefined;
+  };
+}
+/**
+ * Describes one immutable built feature artifact (payload type `adaptive/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. File digests are the sha256 of each file's exact uploaded bytes, JSON files included. `manifest` is the built `feature-manifest`, always `manifest.json`, whose file references are relative to the artifact root. File paths are 1-4 segments ending in .json or .wasm. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files["manifest.json"]` exists with `manifest`'s digest and size; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.
+ */
+export interface ArtifactDescriptor {
+  protocol: ProtocolMajor;
+  app: AppSlug;
+  feature: FeatureId;
+  version: Semver;
+  /**
+   * The built `feature-manifest` file.
+   */
+  manifest: {
+    path: 'manifest.json';
+    digest: Digest;
+    size: number;
+  };
+  /**
+   * Every file of the artifact, by path relative to the artifact root.
+   */
+  files: {
+    [k: string]: BlobRef | undefined;
+  };
+  source: DigestRef;
+  contract: DigestRef1;
+  build: {
+    buildRunId: Uuid;
+    report: BlobRef1;
+    /**
+     * Tool name to version or digest, e.g. extism-js, binaryen, guest-sdk, image.
+     */
+    toolchain: {
+      [k: string]: string | undefined;
+    };
+  };
+}
+/**
+ * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 64 MiB).
+ */
+export interface BlobRef {
+  digest: Digest;
+  size: number;
+}
+/**
+ * The source bundle (draft revision) it was built from: its `sourceDigest`.
+ */
+export interface DigestRef {
+  digest: Digest;
+}
+/**
+ * The contract snapshot (a `contract-bundle`) it was built against.
+ */
+export interface DigestRef1 {
+  digest: Digest;
+}
+/**
+ * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 64 MiB).
+ */
+export interface BlobRef1 {
+  digest: Digest;
+  size: number;
+}
+/**
+ * What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.
+ */
+export interface BuildReport {
+  protocol: ProtocolMajor;
+  outcome: 'succeeded' | 'failed';
+  /**
+   * @maxItems 8
+   */
+  stages: {
+    name: 'validate' | 'compile' | 'test';
+    outcome: 'succeeded' | 'failed' | 'skipped';
+    durationMs: SafeUint;
+  }[];
+  /**
+   * @maxItems 256
+   */
+  diagnostics: {
+    severity: 'error' | 'warning' | 'info';
+    file?: BundlePath;
+    line?: number;
+    column?: number;
+    code: ReasonCode;
+    message: Message;
+  }[];
+  /**
+   * @maxItems 128
+   */
+  tests: {
+    name: Message1;
+    outcome: 'passed' | 'failed';
+    /**
+     * Expected result (any JSON).
+     */
+    expected?: {
+      [k: string]: unknown | undefined;
+    };
+    /**
+     * Actual result (any JSON).
+     */
+    actual?: {
+      [k: string]: unknown | undefined;
+    };
+  }[];
+  reproducible: boolean | null;
+}
+/**
+ * Desired installations of one environment at one generation (payload type `adaptive/installation-snapshot`), signed by the control plane and pulled by the runtime. Each installation is the managed equivalent of an `adaptive.local.json` installation with an artifact digest instead of a bundle path. `contract` is the digest of the environment's active contract snapshot (a `contract-bundle`). A tenant or feature that is not listed has nothing installed, and that state is known. After schema validation (stage `semantic`): `issuedAt` and `notAfter` are real instants and `notAfter` is later; installations are sorted by (tenant, feature) with no pair twice; `grants` and `collections` are sorted and unique; `artifacts` is sorted, unique and exactly the set of artifact digests the installations reference. Pre-parse limits: 2 MiB, depth 6.
+ */
+export interface InstallationSnapshot {
+  protocol: ProtocolMajor;
+  app: AppSlug;
+  environment: EnvironmentRef;
+  generation: Generation;
+  issuedAt: UtcSeconds;
+  notAfter: UtcSeconds1;
+  contract: DigestRef2;
+  /**
+   * Sorted, unique artifact digests the installations reference: what the runtime downloads and verifies before activation.
+   *
+   * @maxItems 1024
+   */
+  artifacts: Digest[];
+  /**
+   * @maxItems 4096
+   */
+  installations: SnapshotInstallation[];
+}
+/**
+ * The environment a managed document is bound to: its control-plane id (UUIDv7) and its name. The runtime compares both with its own configuration.
+ */
+export interface EnvironmentRef {
+  id: Uuid;
+  name: EnvironmentName;
+}
+/**
+ * A reference to an immutable object by digest.
+ */
+export interface DigestRef2 {
+  digest: Digest;
+}
+/**
+ * One feature artifact installed for one tenant, with the permissions and collections granted to it (sorted, unique).
+ */
+export interface SnapshotInstallation {
+  tenant: OpaqueId;
+  feature: FeatureId;
+  artifact: Digest;
+  /**
+   * @maxItems 64
+   */
+  grants: PermissionName[];
+  /**
+   * @maxItems 16
+   */
+  collections: CollectionName[];
+}
+/**
+ * Which tenants have guards on which hooks in one snapshot generation (payload type `adaptive/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks and external tenant ids only, never feature logic. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.
+ */
+export interface InstallationIndex {
+  protocol: ProtocolMajor;
+  app: AppSlug;
+  environment: EnvironmentRef;
+  generation: Generation;
+  snapshot: Digest;
+  issuedAt: UtcSeconds;
+  notAfter: UtcSeconds;
+  /**
+   * External tenant id to the hooks that have at least one guard for that tenant.
+   */
+  tenants: {
+    [k: string]:
+      | {
+          /**
+           * @minItems 1
+           * @maxItems 64
+           */
+          hooks: [PrimitiveName, ...PrimitiveName[]];
+        }
+      | undefined;
+  };
+}
+/**
+ * Host-local kill switch (`adaptive.policy.json`), written by the host operator and read by the runtime without the control plane (ADR-0008). A `deny` entry forces `denied` with reason code `killSwitch` for the matching guard invocations; it is always allowed, being the safe direction. A `disable` entry hides the feature's UI and removes its guards; because every guard is required (ADR-0006), disabling a feature that has guards needs `overrideRequired: true`, and the runtime logs it as a privileged action. An absent `tenant` or `hook` matches all. The runtime reads the file at start and on change and reports its digest and entry count in the ack; an invalid file keeps the previous policy and reports an error, and at start an invalid file denies everything. Pre-parse limits: 64 KiB, depth 4.
+ */
+export interface KillSwitchPolicy {
+  protocol: ProtocolMajor;
+  /**
+   * @maxItems 256
+   */
+  deny?: {
+    feature: FeatureId;
+    tenant?: OpaqueId;
+    hook?: PrimitiveName;
+    reason?: Message;
+  }[];
+  /**
+   * @maxItems 256
+   */
+  disable?: {
+    feature: FeatureId;
+    tenant?: OpaqueId;
+    /**
+     * Confirms that disabling removes required guards (a vendor policy change).
+     */
+    overrideRequired?: true;
+    reason: Message2;
+  }[];
+}
+/**
+ * Body of `POST /api/v1/runtime/ack`, runtime -> control plane: what the runtime instance runs now. `state` is `active` (a snapshot is active and within its lease), `expired` (the active snapshot's lease ended; required guards fail closed), `unknown` (no valid snapshot: cold start, everything fails closed) or `error` (the last sync or activation failed; last-known-good stays active if there is one). `lastError` reports the last failure (with the generation it concerned, if any); `killSwitch` the digest and entry count of the local policy in force. After schema validation (stage `semantic`): `activeGeneration` and `activeSnapshot` are present together, and present exactly when `state` is `active` or `expired` (with `error` they are optional); `previousGeneration` needs `activeGeneration` and is lower; `observedAt` is a real instant. Pre-parse limits: 8 KiB, depth 4.
+ */
+export interface RuntimeAck {
+  protocol: ProtocolMajor;
+  instanceId: OpaqueId2;
+  runtimeVersion: Semver;
+  state: 'active' | 'expired' | 'unknown' | 'error';
+  activeGeneration?: Generation;
+  activeSnapshot?: Digest4;
+  previousGeneration?: Generation;
+  lastError?: {
+    code: string;
+    message: Message;
+    generation?: Generation;
+  };
+  killSwitch?: {
+    digest: Digest;
+    entries: number;
+  };
+  observedAt: UtcSeconds;
+}
+/**
+ * A signed payload (ADR-0010; protocol/README.md, Signatures). The signature is SLH-DSA-SHA2-128s over `adaptive-signature-v1\n<payloadType>\n<RFC 8785 canonical payload>` with the payload type as FIPS 205 context. A key certificate (`adaptive/key-certificate`) is signed by a trusted root and has no `certificate`; every other envelope carries exactly one, the root-signed certificate of its signing key (one level). The payload is any object here; verification decodes it strictly as its type's document after checking the signature. The object digest is the digest of `payload`; the envelope digest the digest of the whole envelope. After schema validation (stage `semantic`): `certificate` is present exactly when `payloadType` is not `adaptive/key-certificate`. Pre-parse limits: 2112 KiB (the largest payload, a 2 MiB snapshot, plus signatures), depth 12.
+ */
+export interface SignedEnvelope {
+  protocol: ProtocolMajor;
+  payloadType: PayloadType;
+  payload: {};
+  signature: SignatureBlock;
+  certificate?: CertificateEnvelope;
+}
+export interface SignatureBlock {
+  keyId: KeyId;
+  alg: SignatureAlg;
+  value: SignatureValue;
+}
+/**
+ * A key certificate envelope, signed by a root.
+ */
+export interface CertificateEnvelope {
+  protocol: ProtocolMajor;
+  payloadType: 'adaptive/key-certificate';
+  payload: {};
+  signature: SignatureBlock;
+}
+/**
+ * An online signing key, certified by an offline root (payload type `adaptive/key-certificate`, signed directly by the root named in `issuer`). `purposes` says what the key may sign: `artifact` (`adaptive/artifact`), `snapshot` (`adaptive/installation-snapshot`), `index` (`adaptive/installation-index`). Valid from `notBefore` (inclusive) to `notAfter` (exclusive) at the verifier's clock. After schema validation (stage `semantic`): both times are real instants and `notAfter` is later than `notBefore`; `keyId` differs from `issuer`. Pre-parse limits: 4 KiB, depth 4.
+ */
+export interface KeyCertificate {
+  protocol: ProtocolMajor;
+  keyId: KeyId;
+  alg: SignatureAlg;
+  publicKey: PublicKeyValue;
+  /**
+   * @minItems 1
+   * @maxItems 3
+   */
+  purposes: ['artifact' | 'snapshot' | 'index', ...('artifact' | 'snapshot' | 'index')[]];
+  notBefore: UtcSeconds;
+  notAfter: UtcSeconds;
+  issuer: KeyId;
+}
+/**
+ * The root public keys a runtime or host SDK trusts for signed envelopes. Several roots allow rotation: add the new root everywhere, certify online keys under it, then remove the old one. After schema validation (stage `semantic`): key ids are unique. Pre-parse limits: 8 KiB, depth 4.
+ */
+export interface TrustRoot {
+  protocol: ProtocolMajor;
+  /**
+   * @minItems 1
+   * @maxItems 16
+   */
+  roots: [RootKey, ...RootKey[]];
+}
+export interface RootKey {
+  keyId: KeyId;
+  alg: SignatureAlg;
+  publicKey: PublicKeyValue;
+}
+/**
+ * One public key file, as `adaptive-keytool` exports it for a root (to build a trust root) or an online key (to certify it). Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface PublicKey {
+  protocol: ProtocolMajor;
+  keyId: KeyId;
+  alg: SignatureAlg;
+  publicKey: PublicKeyValue;
+}
+/**
+ * One private key file (a root or an online key in dev and tests; production online keys belong in a KMS or HSM). Written with mode 0600 and refused when group or others can access it (Unix). Never log it. After schema validation (stage `semantic`): the last 32 bytes of `privateKey` (PK.seed || PK.root) equal `publicKey`; loaders also re-derive the key from its seeds. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface SigningKey {
+  protocol: ProtocolMajor;
+  keyId: KeyId;
+  alg: SignatureAlg;
+  privateKey: PrivateKeyValue;
+  publicKey: PublicKeyValue;
+}
+/**
+ * `200` body of `GET /api/v1/runtime/snapshots/latest` (control plane -> runtime): the environment's latest snapshot envelope and its index envelope, sent with `ETag: "<snapshot envelope digest>"`. Like the other API bodies it has no `protocol` member (the path is versioned). Integrity comes from the signatures, which the runtime verifies before anything else. After schema validation (stage `semantic`): both envelopes pass the `signed-envelope` checks, and the index's payload names the snapshot payload's object digest, generation, app and environment. Pre-parse limits: 3200 KiB, depth 13.
+ */
+export interface RuntimeSyncResponse {
+  snapshot: SignedEnvelope & {
+    payloadType?: 'adaptive/installation-snapshot';
+  };
+  index: SignedEnvelope & {
+    payloadType?: 'adaptive/installation-index';
+  };
+}
+/**
+ * Body of `POST /api/v1/build-worker/lease` (build worker -> control plane, credential scope `build:lease`). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface BuildLeaseRequest {
+  workerId: OpaqueId;
+}
+/**
+ * `200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-adaptive-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.
+ */
+export interface BuildLease {
+  buildRunId: Uuid;
+  /**
+   * Opaque lease token issued by the control plane for one attempt (a secret: never logged).
+   */
+  leaseToken: string;
+  leaseExpiresAt: UtcInstant;
+  attempt: number;
+  app: AppSlug;
+  feature: FeatureId;
+  source: SourceBundle;
+  contract: ContractBundle;
+}
+/**
+ * Body of `POST /api/v1/build-worker/builds/{id}/heartbeat`. `409` when the lease is lost. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface BuildHeartbeatRequest {
+  /**
+   * Opaque lease token issued by the control plane for one attempt (a secret: never logged).
+   */
+  leaseToken: string;
+}
+/**
+ * `200` answer to a heartbeat: the extended lease end. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface BuildHeartbeatResponse {
+  leaseExpiresAt: UtcInstant;
+}
+/**
+ * Body of `POST /api/v1/build-worker/builds/{id}/complete`. The worker first uploads every artifact file and the `build-report` as blobs (`PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`, body = the bytes, lease token in `x-adaptive-lease-token`); `report` references the report blob by the digest and size of its exact bytes. The control plane checks that every descriptor file was uploaded under this build with that digest and size, and that the descriptor matches the leased run. A repeated identical completion is `204`, a contradicting one `409`. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `descriptor` is present exactly when `outcome` is `succeeded`, passes the `artifact-descriptor` checks, and its `build.report` equals `report`. Pre-parse limits: 320 KiB, depth 6.
+ */
+export interface BuildCompleteRequest {
+  /**
+   * Opaque lease token issued by the control plane for one attempt (a secret: never logged).
+   */
+  leaseToken: string;
+  outcome: 'succeeded' | 'failed';
+  descriptor?: ArtifactDescriptor;
+  report: BlobRef;
+}
+/**
+ * Answer to `POST /api/v1/apps/{app}/environments/{env}/contracts` (body: a `contract-bundle`): the immutable contract snapshot's id and digest. Registering the same digest again is idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface ContractRegistration {
+  id: Uuid;
+  digest: Digest;
+}
+/**
+ * Answer to `POST /api/v1/apps/{app}/features/{feature}/drafts` (body: a `source-bundle`): the immutable draft revision and its source digest (`201`, or `200` for source identical to an existing revision). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface DraftCreated {
+  revision: number;
+  sourceDigest: Digest;
+}
+/**
+ * Body of `POST /api/v1/apps/{app}/features/{feature}/drafts/{revision}/builds`: the environment whose active contract to build against. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface BuildRequest {
+  environment: EnvironmentName;
+}
+/**
+ * Answer to a build request (`201`; the same run for the same draft and contract). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface BuildCreated {
+  buildRunId: Uuid;
+  state: BuildState;
+}
+/**
+ * Answer to `GET /api/v1/builds/{id}`. `state` is `queued`, `leased`, `running`, `succeeded`, `failed`, `cancelled` or `expired` (lease lost after the maximum attempts). `artifactDigest` and `report` (the `build-report` document) are present, or null, until the build has them. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): an `artifactDigest` only when `succeeded`; the report passes the `build-report` checks. Pre-parse limits: 1040 KiB, depth 17.
+ */
+export interface BuildStatus {
+  id: Uuid;
+  state: BuildState;
+  attempts: number;
+  artifactDigest?: Digest | null;
+  report?: BuildReport | null;
+}
+/**
+ * Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `adaptive/artifact`); approval is bound to the digest and idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface ApproveRequest {
+  artifactDigest: Digest;
+}
+/**
+ * Body of `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` (publisher role): the approved artifact and the permissions and collections granted to it. The control plane checks the artifact is approved and built for this app, its `requires` against the active contract, the grants and collections against what it requests, and the tenant mapping. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 8 KiB, depth 3.
+ */
+export interface InstallationRequest {
+  artifactDigest: Digest;
+  /**
+   * @maxItems 64
+   */
+  grants: PermissionName[];
+  /**
+   * @maxItems 16
+   */
+  collections: CollectionName[];
+}
+/**
+ * Body of `POST …/installations/{tenant}/{feature}/disable` and `/rollback` (publisher role). Rollback installs the previous approved artifact as a new generation. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 4 KiB, depth 2.
+ */
+export interface InstallationChangeRequest {
+  reason: Message3;
+}
+/**
+ * An installation's desired and observed state: the answer to an installation `PUT`, `disable` or `rollback`. `state` is the desired state; `observed` is what runtimes last acknowledged (all null until then). Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `observed.at` exists when present. Pre-parse limits: 8 KiB, depth 4.
+ */
+export interface InstallationState {
+  id: Uuid;
+  tenant: OpaqueId;
+  feature: FeatureId;
+  artifact: Digest;
+  version: Semver;
+  /**
+   * @maxItems 64
+   */
+  grants: PermissionName[];
+  /**
+   * @maxItems 16
+   */
+  collections: CollectionName[];
+  state: 'enabled' | 'disabled';
+  previousArtifact: Digest | null;
+  observed: {
+    generation: Generation | null;
+    artifact: Digest | null;
+    at: UtcInstant | null;
+  };
 }

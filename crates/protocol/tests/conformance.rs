@@ -7,12 +7,19 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use adaptive_protocol::signature::{
+    KeyCertificate, PublicKeyFile, RuntimeSyncResponse, SignedEnvelope, SigningKeyFile, TrustRoot,
+};
 use adaptive_protocol::{
-    ActionAuditEvent, ContractBundle, Digest, Document, EvaluationOutcome, FeatureManifest,
-    FeatureRecord, FeatureStorage, GuardEnvelope, GuardResult, JobBeforeCompleteInput, JobKind,
-    LocalInstallationConfig, RuntimeHealth, SlotRequest, SlotResolution, SlotResponse,
-    SubmitAuditEvent, SubmitProblem, SubmitRequest, SubmitResponse, UiTree, WireDocument,
-    canonical_json, decode, digest_json, parse_document, validate_value,
+    ActionAuditEvent, ApproveRequest, ArtifactDescriptor, BuildCompleteRequest, BuildCreated,
+    BuildHeartbeatRequest, BuildHeartbeatResponse, BuildLease, BuildLeaseRequest, BuildReport,
+    BuildRequest, BuildStatus, ContractBundle, ContractRegistration, Digest, Document,
+    DraftCreated, EvaluationOutcome, FeatureManifest, FeatureRecord, FeatureStorage, GuardEnvelope,
+    GuardResult, InstallationChangeRequest, InstallationIndex, InstallationRequest,
+    InstallationSnapshot, InstallationState, JobBeforeCompleteInput, JobKind, KillSwitchPolicy,
+    LocalInstallationConfig, RuntimeAck, RuntimeHealthReport, SlotRequest, SlotResolution,
+    SlotResponse, SourceBundle, SubmitAuditEvent, SubmitProblem, SubmitRequest, SubmitResponse,
+    UiTree, WireDocument, canonical_json, decode, digest_json, parse_document, validate_value,
 };
 use serde_json::{Value, json};
 
@@ -71,7 +78,7 @@ fn typed_round_trip(doc: Document, bytes: &[u8]) -> Digest {
         Document::SlotResolution => typed_digest::<SlotResolution>(bytes),
         Document::SlotResponse => typed_digest::<SlotResponse>(bytes),
         Document::LocalInstallationConfig => typed_digest::<LocalInstallationConfig>(bytes),
-        Document::RuntimeHealth => typed_digest::<RuntimeHealth>(bytes),
+        Document::RuntimeHealth => typed_digest::<RuntimeHealthReport>(bytes),
         Document::FeatureStorage => typed_digest::<FeatureStorage>(bytes),
         Document::FeatureRecord => typed_digest::<FeatureRecord>(bytes),
         Document::SubmitRequest => typed_digest::<SubmitRequest>(bytes),
@@ -79,6 +86,33 @@ fn typed_round_trip(doc: Document, bytes: &[u8]) -> Digest {
         Document::SubmitProblem => typed_digest::<SubmitProblem>(bytes),
         Document::ActionAuditEvent => typed_digest::<ActionAuditEvent>(bytes),
         Document::SubmitAuditEvent => typed_digest::<SubmitAuditEvent>(bytes),
+        Document::SourceBundle => typed_digest::<SourceBundle>(bytes),
+        Document::ArtifactDescriptor => typed_digest::<ArtifactDescriptor>(bytes),
+        Document::BuildReport => typed_digest::<BuildReport>(bytes),
+        Document::InstallationSnapshot => typed_digest::<InstallationSnapshot>(bytes),
+        Document::InstallationIndex => typed_digest::<InstallationIndex>(bytes),
+        Document::KillSwitchPolicy => typed_digest::<KillSwitchPolicy>(bytes),
+        Document::RuntimeAck => typed_digest::<RuntimeAck>(bytes),
+        Document::SignedEnvelope => typed_digest::<SignedEnvelope>(bytes),
+        Document::KeyCertificate => typed_digest::<KeyCertificate>(bytes),
+        Document::TrustRoot => typed_digest::<TrustRoot>(bytes),
+        Document::PublicKey => typed_digest::<PublicKeyFile>(bytes),
+        Document::SigningKey => typed_digest::<SigningKeyFile>(bytes),
+        Document::RuntimeSyncResponse => typed_digest::<RuntimeSyncResponse>(bytes),
+        Document::BuildLeaseRequest => typed_digest::<BuildLeaseRequest>(bytes),
+        Document::BuildLease => typed_digest::<BuildLease>(bytes),
+        Document::BuildHeartbeatRequest => typed_digest::<BuildHeartbeatRequest>(bytes),
+        Document::BuildHeartbeatResponse => typed_digest::<BuildHeartbeatResponse>(bytes),
+        Document::BuildCompleteRequest => typed_digest::<BuildCompleteRequest>(bytes),
+        Document::ContractRegistration => typed_digest::<ContractRegistration>(bytes),
+        Document::DraftCreated => typed_digest::<DraftCreated>(bytes),
+        Document::BuildRequest => typed_digest::<BuildRequest>(bytes),
+        Document::BuildCreated => typed_digest::<BuildCreated>(bytes),
+        Document::BuildStatus => typed_digest::<BuildStatus>(bytes),
+        Document::ApproveRequest => typed_digest::<ApproveRequest>(bytes),
+        Document::InstallationRequest => typed_digest::<InstallationRequest>(bytes),
+        Document::InstallationChangeRequest => typed_digest::<InstallationChangeRequest>(bytes),
+        Document::InstallationState => typed_digest::<InstallationState>(bytes),
     }
 }
 

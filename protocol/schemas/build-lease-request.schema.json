@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/build-lease-request.schema.json",
+  "title": "BuildLeaseRequest",
+  "description": "Body of `POST /api/v1/build-worker/lease` (build worker -> control plane, credential scope `build:lease`). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["workerId"],
+  "properties": {
+    "workerId": {
+      "$ref": "common.schema.json#/$defs/opaqueId"
+    }
+  }
+}

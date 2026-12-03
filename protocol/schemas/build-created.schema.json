@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/build-created.schema.json",
+  "title": "BuildCreated",
+  "description": "Answer to a build request (`201`; the same run for the same draft and contract). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["buildRunId", "state"],
+  "properties": {
+    "buildRunId": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "state": {
+      "$ref": "build-status.schema.json#/$defs/buildState"
+    }
+  }
+}

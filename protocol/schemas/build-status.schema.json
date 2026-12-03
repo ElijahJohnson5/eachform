@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/build-status.schema.json",
+  "title": "BuildStatus",
+  "description": "Answer to `GET /api/v1/builds/{id}`. `state` is `queued`, `leased`, `running`, `succeeded`, `failed`, `cancelled` or `expired` (lease lost after the maximum attempts). `artifactDigest` and `report` (the `build-report` document) are present, or null, until the build has them. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): an `artifactDigest` only when `succeeded`; the report passes the `build-report` checks. Pre-parse limits: 1040 KiB, depth 17.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "state", "attempts"],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "state": {
+      "$ref": "#/$defs/buildState"
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "artifactDigest": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "report": {
+      "anyOf": [
+        {
+          "$ref": "build-report.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "buildState": {
+      "title": "BuildState",
+      "type": "string",
+      "enum": ["queued", "leased", "running", "succeeded", "failed", "cancelled", "expired"]
+    }
+  }
+}

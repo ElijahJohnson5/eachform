@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/build-heartbeat-response.schema.json",
+  "title": "BuildHeartbeatResponse",
+  "description": "`200` answer to a heartbeat: the extended lease end. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists. Pre-parse limits: 1 KiB, depth 2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["leaseExpiresAt"],
+  "properties": {
+    "leaseExpiresAt": {
+      "$ref": "common.schema.json#/$defs/utcInstant"
+    }
+  }
+}

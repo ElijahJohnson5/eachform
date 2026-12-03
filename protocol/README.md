@@ -6,37 +6,67 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 
 ## Layout
 
-| Path                                                           | What                                                               |
-| -------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `documents.json`                                               | Registry: document name → schema file + pre-parse limits           |
-| `schemas/common.schema.json`                                   | Shared definitions (names, semver, digests, IDs, host context)     |
-| `schemas/contract-bundle.schema.json`                          | Host contract bundle (spec §4.5)                                   |
-| `schemas/feature-manifest.schema.json`                         | Feature manifest, canonical JSON form (spec §5.1)                  |
-| `schemas/guard-envelope.schema.json`                           | Guard input envelope, host → runtime → guest (spec §5.2)           |
-| `schemas/guard-result.schema.json`                             | Pure guard output, guest → runtime                                 |
-| `schemas/evaluation-outcome.schema.json`                       | Aggregated guard outcome, runtime → host SDK                       |
-| `schemas/reference/job.beforeComplete@1.0.0.input.schema.json` | Reference app hook input (spec §12)                                |
-| `schemas/ui-tree.schema.json`                                  | Declarative UI tree for one feature panel (Phase 1 subset)         |
-| `schemas/slot-request.schema.json`                             | Slot resolution request, host SDK → runtime                        |
-| `schemas/slot-resolution.schema.json`                          | Panels with resource calls and record reads, runtime → host SDK    |
-| `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser                |
-| `schemas/local-installation-config.schema.json`                | `adaptive.local.json`, the runtime's Phase 1 installation file     |
-| `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                          |
-| `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)             |
-| `schemas/feature-record.schema.json`                           | One stored record: system fields and `body`                        |
-| `schemas/submit-request.schema.json`                           | Form submit or button press, browser → host SDK                    |
-| `schemas/submit-response.schema.json`                          | `200` of the submit route: the refreshed panel                     |
-| `schemas/submit-problem.schema.json`                           | Every other answer of the submit route (RFC 9457)                  |
-| `schemas/action-audit-event.schema.json`                       | One action invocation, as passed to the host's `onAudit`           |
-| `schemas/submit-audit-event.schema.json`                       | One record write or refused submit, for the host's `onSubmitAudit` |
-| `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name            |
-| `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one  |
-| `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture    |
-| `fixtures/raw/parse.json`                                      | Byte-exact parse vectors (BOM, bad UTF-8, surrogates, …) as hex    |
-| `fixtures/canonical/rfc8785.json`                              | RFC 8785 canonicalization and number vectors                       |
-| `fixtures/signing/vectors.json`                                | Signed-request vectors (see Runtime private API)                   |
-| `fixtures/compatibility/collections.json`                      | Collection compatibility cases (see Feature storage)               |
-| `fixtures/compatibility/ui-tree-storage.json`                  | Tree against storage cases (see UI trees)                          |
+| Path                                                           | What                                                                               |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `documents.json`                                               | Registry: document name → schema file + pre-parse limits                           |
+| `schemas/common.schema.json`                                   | Shared definitions (names, semver, digests, IDs, host context)                     |
+| `schemas/contract-bundle.schema.json`                          | Host contract bundle (spec §4.5)                                                   |
+| `schemas/feature-manifest.schema.json`                         | Feature manifest, canonical JSON form (spec §5.1)                                  |
+| `schemas/guard-envelope.schema.json`                           | Guard input envelope, host → runtime → guest (spec §5.2)                           |
+| `schemas/guard-result.schema.json`                             | Pure guard output, guest → runtime                                                 |
+| `schemas/evaluation-outcome.schema.json`                       | Aggregated guard outcome, runtime → host SDK                                       |
+| `schemas/reference/job.beforeComplete@1.0.0.input.schema.json` | Reference app hook input (spec §12)                                                |
+| `schemas/ui-tree.schema.json`                                  | Declarative UI tree for one feature panel (Phase 1 subset)                         |
+| `schemas/slot-request.schema.json`                             | Slot resolution request, host SDK → runtime                                        |
+| `schemas/slot-resolution.schema.json`                          | Panels with resource calls and record reads, runtime → host SDK                    |
+| `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser                                |
+| `schemas/local-installation-config.schema.json`                | `adaptive.local.json`, the runtime's Phase 1 installation file                     |
+| `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                                          |
+| `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)                             |
+| `schemas/feature-record.schema.json`                           | One stored record: system fields and `body`                                        |
+| `schemas/submit-request.schema.json`                           | Form submit or button press, browser → host SDK                                    |
+| `schemas/submit-response.schema.json`                          | `200` of the submit route: the refreshed panel                                     |
+| `schemas/submit-problem.schema.json`                           | Every other answer of the submit route (RFC 9457)                                  |
+| `schemas/action-audit-event.schema.json`                       | One action invocation, as passed to the host's `onAudit`                           |
+| `schemas/submit-audit-event.schema.json`                       | One record write or refused submit, for the host's `onSubmitAudit`                 |
+| `schemas/source-bundle.schema.json`                            | Feature source pushed as a draft revision (Phase 3)                                |
+| `schemas/artifact-descriptor.schema.json`                      | Built artifact (payload `adaptive/artifact`)                                       |
+| `schemas/build-report.schema.json`                             | Stages, diagnostics and tests of one build run                                     |
+| `schemas/installation-snapshot.schema.json`                    | Desired installations of an environment (payload `adaptive/installation-snapshot`) |
+| `schemas/installation-index.schema.json`                       | Tenants with guards per hook (payload `adaptive/installation-index`)               |
+| `schemas/kill-switch-policy.schema.json`                       | `adaptive.policy.json`, the host-local kill switch                                 |
+| `schemas/runtime-ack.schema.json`                              | `POST /api/v1/runtime/ack` body, runtime → control plane                           |
+| `schemas/signed-envelope.schema.json`                          | A signed payload with its key certificate (Signatures)                             |
+| `schemas/key-certificate.schema.json`                          | Root-signed online key (payload `adaptive/key-certificate`)                        |
+| `schemas/trust-root.schema.json`                               | Root public keys a runtime or SDK trusts                                           |
+| `schemas/public-key.schema.json`                               | One public key file                                                                |
+| `schemas/signing-key.schema.json`                              | One private key file (dev and tests)                                               |
+| `schemas/runtime-sync-response.schema.json`                    | `GET /api/v1/runtime/snapshots/latest` body                                        |
+| `schemas/build-lease-request.schema.json`                      | `POST /api/v1/build-worker/lease` body                                             |
+| `schemas/build-lease.schema.json`                              | `200` answer to a lease request                                                    |
+| `schemas/build-heartbeat-request.schema.json`                  | Heartbeat body                                                                     |
+| `schemas/build-heartbeat-response.schema.json`                 | `200` answer to a heartbeat                                                        |
+| `schemas/build-complete-request.schema.json`                   | Build completion body                                                              |
+| `schemas/contract-registration.schema.json`                    | Answer to a contract registration                                                  |
+| `schemas/draft-created.schema.json`                            | Answer to a draft push                                                             |
+| `schemas/build-request.schema.json`                            | Body that starts a build                                                           |
+| `schemas/build-created.schema.json`                            | Answer to a build request                                                          |
+| `schemas/build-status.schema.json`                             | `GET /api/v1/builds/{id}` answer                                                   |
+| `schemas/approve-request.schema.json`                          | Body that approves a build's artifact                                              |
+| `schemas/installation-request.schema.json`                     | Body that sets an installation's desired state                                     |
+| `schemas/installation-change-request.schema.json`              | Disable or rollback body                                                           |
+| `schemas/installation-state.schema.json`                       | An installation's desired and observed state                                       |
+| `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name                            |
+| `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one                  |
+| `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture                    |
+| `fixtures/raw/parse.json`                                      | Byte-exact parse vectors (BOM, bad UTF-8, surrogates, …) as hex                    |
+| `fixtures/canonical/rfc8785.json`                              | RFC 8785 canonicalization and number vectors                                       |
+| `fixtures/signing/vectors.json`                                | Signed-request vectors (see Runtime private API)                                   |
+| `fixtures/compatibility/collections.json`                      | Collection compatibility cases (see Feature storage)                               |
+| `fixtures/compatibility/ui-tree-storage.json`                  | Tree against storage cases (see UI trees)                                          |
+| `fixtures/installations/index-for.json`                        | `installation_index_for` / `installationIndexFor` cases (Installations)            |
+| `fixtures/signatures/vectors.json`                             | Signed envelope vectors and their envelopes (`envelopes/`), see Signatures         |
+| `fixtures/signatures/acvp-slh-dsa-sha2-128s.json`              | NIST ACVP SLH-DSA-SHA2-128s subset (keyGen, sigGen, sigVer)                        |
 
 ## Validation stages and limits
 
@@ -63,7 +93,7 @@ stage name.
 | `slot-resolution`                | 512 KiB   | 64        | (feature, panelId) unique; each tree passes the `ui-tree` checks and is ≤ 16 KiB canonical; `data`, `collections`, `forms`, `actions` match the tree (Slot resolutions) |
 | `slot-response`                  | 1 MiB     | 64        | As `slot-resolution`, but `data` has every data key: an object per resource key, `null` or a valid `feature-record` per record key                                      |
 | `local-installation-config`      | 256 KiB   | 8         | Installation features are keys of `features`; (tenantId, feature) unique                                                                                                |
-| `runtime-health`                 | 4 KiB     | 4         |                                                                                                                                                                         |
+| `runtime-health`                 | 4 KiB     | 4         | `notAfter`, when present, is a real instant                                                                                                                             |
 | `feature-storage`                | 64 KiB    | 32        | `required` names declared properties (every level); indexes name top-level string, integer or boolean properties                                                        |
 | `feature-record`                 | 72 KiB    | 32        | `updatedAt` ≥ `createdAt`; body ≤ 64 KiB canonical                                                                                                                      |
 | `submit-request`                 | 16 KiB    | 16        |                                                                                                                                                                         |
@@ -71,6 +101,33 @@ stage name.
 | `submit-problem`                 | 1 MiB     | 64        | `current` exactly with `version_conflict` (409); `errors` only with `invalid_values` (422); `reasons` only with `action_blocked`; panel checks                          |
 | `action-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                         |
 | `submit-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                         |
+| `source-bundle`                  | 1.5 MiB   | 4         | Canonical base64 of UTF-8 text, ≤ 256 KiB per file and 1 MiB in total; `feature.json` present; paths (Builds and artifacts)                                             |
+| `artifact-descriptor`            | 256 KiB   | 4         | `files[manifest.path]` equals `manifest`; paths (Builds and artifacts)                                                                                                  |
+| `build-report`                   | 1 MiB     | 16        | `succeeded`: no failed stage, no failed test, no error diagnostic                                                                                                       |
+| `installation-snapshot`          | 2 MiB     | 6         | Lease; installations sorted by (tenant, feature), once each; grants, collections sorted unique; `artifacts` = referenced set, sorted (Installations)                    |
+| `installation-index`             | 1 MiB     | 6         | Lease; each tenant's `hooks` sorted unique                                                                                                                              |
+| `kill-switch-policy`             | 64 KiB    | 4         |                                                                                                                                                                         |
+| `runtime-ack`                    | 8 KiB     | 4         | `activeGeneration` with `activeSnapshot`, exactly when `active`/`expired`; `previousGeneration` < `activeGeneration`; `observedAt` exists                               |
+| `signed-envelope`                | 2112 KiB  | 12        | `certificate` exactly when the payload is not a key certificate                                                                                                         |
+| `key-certificate`                | 4 KiB     | 4         | `notBefore` < `notAfter` (real instants); `keyId` ≠ `issuer`                                                                                                            |
+| `trust-root`                     | 8 KiB     | 4         | Key ids unique                                                                                                                                                          |
+| `public-key`                     | 1 KiB     | 2         |                                                                                                                                                                         |
+| `signing-key`                    | 1 KiB     | 2         | `privateKey` ends with `publicKey`                                                                                                                                      |
+| `runtime-sync-response`          | 3200 KiB  | 13        | Both envelopes' checks; the index names the snapshot's object digest, generation, app and environment                                                                   |
+| `build-lease-request`            | 1 KiB     | 2         |                                                                                                                                                                         |
+| `build-lease`                    | 2688 KiB  | 66        | `leaseExpiresAt` exists; `source.feature` = `feature`; embedded source and contract checks                                                                              |
+| `build-heartbeat-request`        | 1 KiB     | 2         |                                                                                                                                                                         |
+| `build-heartbeat-response`       | 1 KiB     | 2         | `leaseExpiresAt` exists                                                                                                                                                 |
+| `build-complete-request`         | 320 KiB   | 6         | `descriptor` exactly when `succeeded`; descriptor checks; `descriptor.build.report` = `report`                                                                          |
+| `contract-registration`          | 1 KiB     | 2         |                                                                                                                                                                         |
+| `draft-created`                  | 1 KiB     | 2         |                                                                                                                                                                         |
+| `build-request`                  | 1 KiB     | 2         |                                                                                                                                                                         |
+| `build-created`                  | 1 KiB     | 2         |                                                                                                                                                                         |
+| `build-status`                   | 1040 KiB  | 17        | `artifactDigest` only when `succeeded`; report checks                                                                                                                   |
+| `approve-request`                | 1 KiB     | 2         |                                                                                                                                                                         |
+| `installation-request`           | 8 KiB     | 3         |                                                                                                                                                                         |
+| `installation-change-request`    | 4 KiB     | 2         |                                                                                                                                                                         |
+| `installation-state`             | 8 KiB     | 4         | `observed.at` exists                                                                                                                                                    |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -86,7 +143,8 @@ Name patterns (`schemas/common.schema.json`):
   hidden files and empty segments cannot be written.
 - Reason codes: `^[a-z0-9_.-]{1,64}$`.
 - Versions: SemVer 2.0.0 without build metadata.
-- Ranges: `1.2.3`, `^1.2.3`, `~1.2.3` or `>=1.2.3 <2.0.0`.
+- Ranges: `1.2.3`, `^1.2.3`, `~1.2.3` or `>=1.2.3 <2.0.0`, with npm semantics (a pre-release
+  satisfies no range): `adaptive_protocol::semver::{satisfies, Range, Version}`.
 - Integers: at most 2^53 − 1.
 
 ## JSON profile
@@ -166,20 +224,25 @@ which consumers must treat as untrusted.
 `evaluation-outcome` reports why no valid guard result exists in `unavailable.kind`. Every kind
 blocks like a denial; none maps to allowed.
 
-| Kind              | Meaning                                                                        |
-| ----------------- | ------------------------------------------------------------------------------ |
-| `timeout`         | Wall-clock deadline or instruction (fuel) budget exhausted                     |
-| `trap`            | Guest trapped, threw, exited or touched a denied capability                    |
-| `invalid_output`  | Guest output is not a valid `guard-result` (shape, size, reason code, message) |
-| `limit_exceeded`  | Memory, kernel buffer or guard-count limit exceeded                            |
-| `input_too_large` | Envelope over the byte or depth limit; rejected before execution               |
-| `not_verified`    | Artifact, signature or installation could not be verified                      |
-| `invalid_input`   | Envelope failed validation (parse, schema); fails closed, guest never runs     |
-| `cancelled`       | The host or deadline owner cancelled the evaluation                            |
+| Kind               | Meaning                                                                        |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `timeout`          | Wall-clock deadline or instruction (fuel) budget exhausted                     |
+| `trap`             | Guest trapped, threw, exited or touched a denied capability                    |
+| `invalid_output`   | Guest output is not a valid `guard-result` (shape, size, reason code, message) |
+| `limit_exceeded`   | Memory, kernel buffer or guard-count limit exceeded                            |
+| `input_too_large`  | Envelope over the byte or depth limit; rejected before execution               |
+| `not_verified`     | Artifact, signature or installation could not be verified                      |
+| `invalid_input`    | Envelope failed validation (parse, schema); fails closed, guest never runs     |
+| `cancelled`        | The host or deadline owner cancelled the evaluation                            |
+| `snapshot_expired` | Managed mode: the active snapshot's lease ended (Phase 3)                      |
+| `state_unknown`    | Managed mode: no valid snapshot, e.g. a cold start (Phase 3)                   |
 
 `invalid_input` and `cancelled` were added during Phase 0 integration (WP-B2), before any
-deployment, because the sandbox produces them. `input_too_large`, `invalid_input`, `not_verified`
-and `cancelled` may omit `unavailable.feature` when they concern the whole invocation.
+deployment, because the sandbox produces them. `snapshot_expired` and `state_unknown` were added
+in Phase 3 (an additive enum change: older SDKs treat an unknown kind as unavailable, which
+fails closed). `input_too_large`, `invalid_input`, `not_verified`, `cancelled`,
+`snapshot_expired` and `state_unknown` may omit `unavailable.feature` when they concern the whole
+invocation.
 
 ## UI trees
 
@@ -413,6 +476,258 @@ share one namespace in a tree. The host server SDK:
 
 Codes are `^[a-z][a-z0-9_]{0,63}$`. The renderer special-cases `version_conflict`,
 `invalid_values` and `action_blocked` and shows `detail` for the rest.
+
+## Builds and artifacts
+
+Phase 3 manages features through the control plane (`docs/plans/phase3-plan.md`). An engineer
+pushes a **source bundle** as an immutable draft revision; the build worker compiles and tests
+it into an **artifact** that a publisher approves by digest.
+
+**Source bundle** (`source-bundle`). `files` maps a relative path to the file's bytes in padded
+standard base64 (RFC 4648 section 4). The CLI and the web upload send the same JSON, so the
+server never unpacks an archive. The layout follows `examples/features/installation-compliance`:
+`feature.json` (the manifest template, required), `storage.json`, `ui/*.json`, `hooks/*.ts` and
+an optional `tests/acceptance.json`. The build worker (P3-B) owns the rules for what each file
+may contain; the protocol checks only the container:
+
+| Rule                                                                                                                                                                                           | Stage      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 1 to 64 files                                                                                                                                                                                  | `schema`   |
+| Path: 1–4 segments of `[A-Za-z0-9_-]` runs joined by single dots, `/`-separated, ending in `.json`, `.ts` or `.md` (no `.`, `..`, hidden files, absolute paths, backslashes or empty segments) | `schema`   |
+| Value: canonical padded base64 (no whitespace, zero trailing bits) of UTF-8 text                                                                                                               | `semantic` |
+| At most 256 KiB per file and 1 MiB in total, decoded                                                                                                                                           | `semantic` |
+| `feature.json` is present                                                                                                                                                                      | `semantic` |
+| No two paths equal after ASCII lower-casing (case-insensitive file systems)                                                                                                                    | `semantic` |
+| No path is also a directory of another (`a.json` and `a.json/b.ts`)                                                                                                                            | `semantic` |
+
+The **source digest** is `digest_json` / `digestJson` of the bundle. Pushing identical source
+again returns the existing revision.
+
+**Artifact descriptor** (`artifact-descriptor`, payload type `adaptive/artifact`). Its object
+digest (the digest of the document) is the **artifact digest**: approvals and installations
+reference it, never a version label. `files` lists every file of the artifact (1–4 segments of
+`[A-Za-z0-9_-]` runs joined by single dots, ending in `.json` or `.wasm`; no two equal ignoring
+ASCII case; no path that is also a directory) with the sha256 of its **exact uploaded bytes**
+(also for JSON files: never re-canonicalized) and its size; every file, the build report and the
+source bundle are stored content-addressed as `blobs/sha256/<hex>`. `manifest` is the built
+`feature-manifest`, always `manifest.json`, with the digest and size of that file, and its file
+references are relative to the artifact root. `source` is the source digest, `contract` the
+digest of the contract snapshot (a `contract-bundle`) it was built against, and `build` the run
+id (UUIDv7), the report blob and the toolchain (name to version or digest). Before approval the
+descriptor exists unsigned; approval signs it (Signatures).
+
+**Build report** (`build-report`). Stages (`validate`, `compile`, `test`; each `succeeded`,
+`failed` or `skipped`, with a duration), diagnostics (`error`, `warning` or `info`, an optional
+file, line and column, a reason code and a `message`), acceptance tests (`passed` or `failed`,
+with optional `expected` and `actual` JSON) and `reproducible` (`true` or `false` when the worker
+rebuilt and compared, `null` when it did not). Messages follow the `message` rules, so the worker
+sanitizes compiler output. A `succeeded` report has no failed stage or test and no error. The
+worker uploads it as a blob before it completes the build; the descriptor's `build.report` and the
+completion's `report` reference that blob by the digest and size of its exact bytes.
+
+**Ids.** Control-plane record ids (environments in snapshots and indexes, build runs) are UUIDv7
+in lower-case hyphenated form (`common.schema.json#/$defs/uuid`). Tenant ids stay host-defined
+(`opaqueId`).
+
+The Rust crate exposes `encoding::{base64_encode, base64_decode, base64url_encode,
+base64url_decode}` (strict, canonical) and the TS package `base64Encode`, `base64Decode`,
+`base64urlEncode` and `base64urlDecode`.
+
+## Installations
+
+**Times.** Phase 3 documents write instants as `utcSeconds`: RFC 3339 UTC with second precision
+and a `Z` offset (`2026-12-03T10:00:00Z`). The schema checks the shape, the semantic stage that
+the date exists (no `2026-02-30`). `utc::parse_utc_seconds` / `parseUtcSeconds` and
+`format_utc_seconds` / `formatUtcSeconds` convert to Unix seconds. Leap seconds are not
+representable.
+
+**Installation snapshot** (`installation-snapshot`, payload type `adaptive/installation-snapshot`).
+The desired state of one environment at one `generation` (1 to 2^53 − 1, strictly increasing per
+environment), bound to the app slug and the environment (`{id, name}`), with `issuedAt`,
+`notAfter` (= `issuedAt` + the environment's lease, ADR-0008) and the digest of the active
+contract snapshot. Each installation is the managed equivalent of an `adaptive.local.json`
+installation with an artifact digest instead of a bundle path. A tenant or feature that is not
+listed has nothing installed, and that state is known.
+
+| Rule (stage `semantic`)                                                          |
+| -------------------------------------------------------------------------------- |
+| `issuedAt` and `notAfter` exist, and `notAfter` is later                         |
+| Installations sorted by (tenant, feature), each pair once                        |
+| `grants` and `collections` of each installation sorted and unique                |
+| `artifacts` sorted, unique, and exactly the set of digests the installations use |
+
+Sorting is by code point; every sorted value is ASCII. The runtime's acceptance rules (ADR-0008
+1–4, and `docs/plans/phase3-shared-contracts.md` section 6) need other inputs (its environment,
+its active generation, the clock, the artifacts) and are the runtime's. The control plane serves artifacts and blobs only for
+the environment's newest 10 generations (`GET /api/v1/runtime/artifacts/{digest}` and
+`/blobs/{digest}`), so a runtime more than 10 generations behind syncs the latest snapshot.
+
+**Installation index** (`installation-index`, payload type `adaptive/installation-index`).
+Exactly one per snapshot generation, with the same app, environment, generation, `issuedAt` and
+`notAfter`, bound to the snapshot by its object digest. `tenants` maps an external tenant id to
+the hooks that have at least one guard for it (non-empty, sorted, unique). A tenant or hook that
+is not listed is proven to have no guard. The host SDK may let a guarded operation proceed during
+a runtime outage only when all of these hold: the index verifies under its trust root, its
+environment matches, now < `notAfter`, its generation is at least the highest the SDK has seen
+from the runtime, and the tenant has no guard on the hook (ADR-0008).
+`installation_index_for(snapshot, manifests)` / `installationIndexFor(snapshot, manifests)`
+build it from a snapshot and each artifact's built `feature-manifest` (by artifact digest): a
+tenant's hooks are the union of the `logic` keys of its installed artifacts.
+`fixtures/installations/index-for.json` pins the result in both languages.
+
+**Local kill switch** (`kill-switch-policy`, the host operator's `adaptive.policy.json`). `deny`
+entries (`feature`, optional `tenant`, `hook` and `reason`) force `denied` with reason code
+`killSwitch`. `disable` entries (`feature`, optional `tenant`, a required `reason`, and
+`overrideRequired: true`) hide the feature's UI and remove its guards. Every guard is required
+(ADR-0006), so the runtime refuses to disable a feature that has guards unless
+`overrideRequired` is `true`, and logs it as a privileged action. An absent `tenant` or `hook`
+matches all. The runtime reads the file at start and when it changes; an invalid file keeps the
+previous policy and reports an error, and an invalid file at start denies everything.
+
+**Runtime ack** (`runtime-ack`, `POST /api/v1/runtime/ack`). The runtime's `instanceId`
+(persisted in its cache directory), `runtimeVersion`, `state` (`active`, `expired`, `unknown`
+or `error`), the active generation and snapshot object digest (together, required for `active`
+and `expired`, absent for `unknown`, optional for `error`), the previous generation (lower),
+the last error (`code` such as `signature_invalid`, a `message`, optionally the `generation` it
+concerned), the kill switch in force (`digest` and number of `entries`) and `observedAt`.
+
+**Health** (`runtime-health`, Phase 3 additions, all optional): `mode` (`local` or `managed`),
+`state` (`active` or `expired` when the installation state is known, `unknown` otherwise) and,
+when known, `notAfter`. When `state` is `expired` or `unknown`, guard evaluations return
+`unavailable` with kind `snapshot_expired` or `state_unknown` (Unavailable kinds) and slots
+resolve to nothing; the SDK treats both as denials. In Rust, `RuntimeHealthReport` carries the new
+members; `RuntimeHealth` keeps the Phase 1/2 shape for the local-mode runtime until P3-R
+switches.
+
+## Signatures
+
+Artifacts, installation snapshots and installation indexes are signed with **SLH-DSA-SHA2-128s**
+(FIPS 205, ADR-0010; the choice and its evidence are in `docs/phase3/signing.md`). An offline
+**root** key signs short-lived **key certificates** for online keys; an online key signs the
+objects. Runtimes and SDKs trust only root public keys (a `trust-root`, with several roots for
+rotation).
+
+**Envelope** (`signed-envelope`): `protocol`, `payloadType`, `payload` (the document, embedded as
+JSON), `signature` (`keyId`, `alg`, `value`) and `certificate`, the root-signed key certificate
+envelope of the signing key. A key certificate envelope is signed directly by a root and has no
+`certificate`; every other envelope has exactly one (the chain is one level deep).
+
+| Payload type                     | Payload document        | Certificate purpose |
+| -------------------------------- | ----------------------- | ------------------- |
+| `adaptive/key-certificate`       | `key-certificate`       | (signed by a root)  |
+| `adaptive/artifact`              | `artifact-descriptor`   | `artifact`          |
+| `adaptive/installation-snapshot` | `installation-snapshot` | `snapshot`          |
+| `adaptive/installation-index`    | `installation-index`    | `index`             |
+
+**What is signed.** The message is the bytes `adaptive-signature-v1\n<payloadType>\n` followed by
+the RFC 8785 canonical payload, signed with SLH-DSA-SHA2-128s (pure, not pre-hashed) with the
+payload type's ASCII bytes as the FIPS 205 context string. The payload type is therefore bound
+twice: a signature never verifies for another type. Signatures are 7,856 bytes and public keys 32,
+both in canonical unpadded base64url (10,475 and 43 characters; the schema pins the length and
+the zero trailing bits). `alg` is `slh-dsa-sha2-128s`, the only v1 value. Production signing is
+hedged (fresh randomness); fixtures are signed deterministically so they are reproducible.
+
+**Digests.** The **object digest** is `digest_json(payload)`: an artifact's digest, a snapshot's
+digest. Re-signing never changes it. The **envelope digest** is `digest_json(envelope)` (the sync
+`ETag`).
+
+**Key certificate** (`key-certificate`): `keyId`, `alg`, `publicKey`, `purposes` (1–3 of
+`artifact`, `snapshot`, `index`), `notBefore` (inclusive) and `notAfter` (exclusive) in
+`utcSeconds`, and `issuer`, the root's key id. Key ids are `^[a-z0-9][a-z0-9-]{0,63}$`.
+
+**Verification** (`verify_envelope` / `verifyEnvelope`, at a caller-supplied `now`), in this
+order; the first failure is the error:
+
+| Step | Check                                                                                                      | Error code                                                              |
+| ---- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| 1    | The envelope passes the `signed-envelope` stages (limits, parse, schema, semantic)                         | `invalid_envelope` (with the stage)                                     |
+| 2    | `payloadType` is the one the caller expects                                                                | `wrong_payload_type`                                                    |
+| 3    | The certificate's signer is a trusted root with the same `alg`                                             | `unknown_root`, `alg_mismatch`                                          |
+| 4    | The certificate payload is within the `key-certificate` limits, and the root's signature verifies          | `invalid_certificate` (stage `limits`), `certificate_signature_invalid` |
+| 5    | The certificate payload is a valid `key-certificate` whose `issuer` is that root                           | `invalid_certificate`, `issuer_mismatch`                                |
+| 6    | `notBefore` ≤ now < `notAfter`                                                                             | `certificate_not_yet_valid`, `certificate_expired`                      |
+| 7    | The certificate's purposes include the payload type's                                                      | `wrong_purpose`                                                         |
+| 8    | The envelope is signed by the certified key id with its `alg`                                              | `key_mismatch`, `alg_mismatch`                                          |
+| 9    | The payload is within its document's limits, and the signature verifies under the certificate's public key | `invalid_payload` (stage `limits`), `signature_invalid`                 |
+| 10   | The payload passes its document's schema and semantic stages                                               | `invalid_payload` (with the stage)                                      |
+
+A key certificate envelope verified on its own runs steps 1–6 against the envelope itself. The
+codes are the same in both languages (`SignatureError::code` / `SignatureError.code`).
+`fixtures/signatures/vectors.json` covers every row: valid envelopes (each payload type, a
+rotated root, the `notBefore` boundary, one envelope signed by Node), a wrong or untrusted root,
+expired and not-yet-valid certificates (including the `notAfter` boundary), a wrong purpose, a
+relabelled key, tampered payloads, signatures and certificates, a signature moved between
+payloads or types, an unknown `alg`, wrong-length and non-canonical signatures, an oversize
+certificate, extra members at every level, a two-level chain and a missing certificate. The
+vectors are generated by `crates/protocol/tests/signatures.rs` from fixed test seeds (these keys
+are public: never trust them outside tests), which also checks they are reproducible.
+
+**Signing refuses** what a verifier would reject: a payload that is not a valid document of its
+type, a key certificate not signed by the root it names (or with a certificate), and any other
+payload without a certificate that certifies this signer's key id, public key and algorithm for
+the payload's purpose. Times are the verifier's to check.
+
+**Key files.** A private key file (`signing-key`) holds `privateKey` (64 bytes: `SK.seed ||
+SK.prf || PK.seed || PK.root`) and `publicKey`. It is written with mode 0600 and never over an
+existing file, and a loader refuses one that group or others can access (Unix). Loaders re-derive
+the key from its seeds (Rust) or sign and verify a probe (Node, which accepts a mismatched
+`PK.root`) and refuse a file whose keys do not belong together. `Debug` never prints a private key.
+A `public-key` file is what a root or online key exports.
+
+**API.**
+
+| Rust (`adaptive_protocol::signature`)                                                                            | TypeScript (`@adaptive/protocol/signature`, Node only)                     |
+| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `verify_envelope::<T>(bytes, &trust, now)`, `verify_envelope_value::<T>(&envelope, &trust, now)` → `Verified<T>` | `verifyEnvelope(payloadType, input, trust, now)`, `verifyEnvelopeValue(…)` |
+| `verify_sync_response(bytes, &trust, now)`                                                                       | `verifySyncResponse(input, trust, now)`                                    |
+| `Signer` trait; `FileSigner::{generate, read, write, from_key_file, key_file, public_key_file}`                  | `Signer`; `generateSigningKey`, `signerFromKeyFile`, `publicKeyOf`         |
+| `EnvelopeSigner::{from_files, new, check, sign_value, sign}` (online key + certificate)                          |                                                                            |
+| `sign_value`, `sign_payload`, `certify`                                                                          | `signEnvelope`, `certify`                                                  |
+| `TrustRoot::read(path)`, `decode::<TrustRoot>`                                                                   | `parseTrustRoot`                                                           |
+| `SignatureError::code()`, `SignedEnvelope::{object_digest, envelope_digest}`                                     | `SignatureError.code`, `Verified.{objectDigest, envelopeDigest}`           |
+| `signing_message`, `verify_signature`, `verify_fips205`                                                          | `signingMessage`, `verifySignature`, `verifyFips205`                       |
+
+`now` is Unix seconds (`utc::now_unix_seconds()` / `nowUnixSeconds()`). The Rust module is the only
+code that names the `slh-dsa` crate; TS uses `node:crypto` (OpenSSL 3.5) and no npm dependency.
+
+## Control-plane API bodies
+
+The `/api/v1` request and response bodies (`docs/plans/phase3-shared-contracts.md` sections 6, 8
+and 9; `docs/phase3/management.md` for authentication, roles and status codes). They have no
+`protocol` member: the path is versioned. Control-plane ids are UUIDv7. Times in these bodies are
+`utcInstant`: RFC 3339 UTC with optional fractional seconds (`2026-12-03T10:05:00.123456Z`, as the
+control plane's clock writes them); signed documents keep `utcSeconds`.
+
+| Request                                                                      | Body → answer                                                                           |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `POST /api/v1/build-worker/lease`                                            | `build-lease-request` → `build-lease` or `204`                                          |
+| `POST /api/v1/build-worker/builds/{id}/heartbeat`                            | `build-heartbeat-request` → `build-heartbeat-response`; `409` if the lease is lost      |
+| `PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`                        | the blob's bytes, lease token in the `x-adaptive-lease-token` header → `204`            |
+| `POST /api/v1/build-worker/builds/{id}/complete`                             | `build-complete-request` → `204` (an identical repeat `204`, a contradicting one `409`) |
+| `POST /api/v1/apps/{app}/environments/{env}/contracts`                       | `contract-bundle` → `contract-registration`                                             |
+| `POST /api/v1/apps/{app}/features/{feature}/drafts`                          | `source-bundle` → `draft-created`                                                       |
+| `POST /api/v1/apps/{app}/features/{feature}/drafts/{revision}/builds`        | `build-request` → `build-created`                                                       |
+| `GET /api/v1/builds/{id}`                                                    | → `build-status`                                                                        |
+| `POST /api/v1/builds/{id}/approve`                                           | `approve-request` → `signed-envelope` (`adaptive/artifact`)                             |
+| `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` | `installation-request` → `installation-state`                                           |
+| `POST …/installations/{tenant}/{feature}/disable` and `/rollback`            | `installation-change-request` → `installation-state`                                    |
+| `GET /api/v1/runtime/snapshots/latest`                                       | → `runtime-sync-response` with `ETag: "<snapshot envelope digest>"`, `304`, or `404`    |
+| `GET /api/v1/runtime/artifacts/{digest}`                                     | → `signed-envelope` (`adaptive/artifact`), newest 10 generations only                   |
+| `GET /api/v1/runtime/blobs/{digest}`                                         | → the blob's bytes, newest 10 generations only                                          |
+| `POST /api/v1/runtime/ack`                                                   | `runtime-ack` → `204`                                                                   |
+
+**Builds.** The worker uploads every artifact file and the build report as blobs first, then
+completes with the descriptor (when the build succeeded) and a reference to the report blob
+(`{digest, size}` of its exact bytes); the descriptor's `build.report` must be the same reference.
+The lease token is a secret: the worker sends it in the body (heartbeat, completion) or the
+`x-adaptive-lease-token` header (blob uploads) and never logs it. `build-status` carries
+`artifactDigest` (only when `succeeded`) and the `build-report` document, each absent or `null`
+until the build has them.
+
+**Installations.** `installation-state` is the control plane's view of one installation: desired
+`state` (`enabled` or `disabled`), the artifact digest and version, grants and collections, the
+artifact a rollback returns to (`previousArtifact`, or `null`), and what runtimes last
+acknowledged (`observed`, each member `null` until then).
 
 ## Local installation config
 

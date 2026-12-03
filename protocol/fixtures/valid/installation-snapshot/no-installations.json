@@ -1,0 +1,16 @@
+{
+  "protocol": 1,
+  "app": "fieldservice",
+  "environment": {
+    "id": "0193a1b2-0000-7000-8000-00000000e2a1",
+    "name": "production"
+  },
+  "generation": 1,
+  "issuedAt": "2026-12-03T10:00:00Z",
+  "notAfter": "2026-12-04T10:00:00Z",
+  "contract": {
+    "digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666"
+  },
+  "artifacts": [],
+  "installations": []
+}

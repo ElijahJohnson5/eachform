@@ -12,19 +12,41 @@
 //! [`decode`] runs all four and then deserializes into a typed struct. Canonical JSON (RFC 8785)
 //! and `sha256:` digests come from [`canonical_json`] and [`digest_json`].
 
+mod api;
+mod artifacts;
 mod canonical;
+mod checks;
 mod compat;
 mod documents;
+pub mod encoding;
 mod error;
+mod installations;
 mod json;
 mod limits;
 mod semantic;
+pub mod semver;
+pub mod signature;
 pub mod signing;
 mod types;
+pub mod utc;
 mod validate;
 
+pub use api::{
+    ApproveRequest, BuildCompleteRequest, BuildCreated, BuildHeartbeatRequest,
+    BuildHeartbeatResponse, BuildLease, BuildLeaseRequest, BuildRequest, BuildState, BuildStatus,
+    ContractRegistration, DesiredState, DraftCreated, InstallationChangeRequest,
+    InstallationRequest, InstallationState, ObservedInstallation,
+};
+pub use artifacts::{
+    ArtifactDescriptor, BlobRef, BuildOutcome, BuildProvenance, BuildReport, BuildStage,
+    Diagnostic, DigestRef, ManifestRef, Severity, SourceBundle, StageName, StageOutcome,
+    TestOutcome, TestResult,
+};
 pub use canonical::{
     CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,
+};
+pub use checks::{
+    MAX_PATH_SEGMENTS, MAX_SOURCE_BUNDLE_BYTES, MAX_SOURCE_FILE_BYTES, SOURCE_MANIFEST_PATH,
 };
 pub use compat::{
     Issue, IssueCode, check_collection_compatibility, check_storage_compatibility,
@@ -32,6 +54,11 @@ pub use compat::{
 };
 pub use documents::{Document, SCHEMA_BASE_URI, embedded_schema_files};
 pub use error::{ProtocolError, Stage};
+pub use installations::{
+    AckError, DenyEntry, DisableEntry, EnvironmentRef, HealthState, IndexError, InstallationIndex,
+    InstallationSnapshot, KillSwitchPolicy, KillSwitchStatus, RuntimeAck, RuntimeHealthReport,
+    RuntimeMode, RuntimeState, SnapshotInstallation, TenantHooks, installation_index_for,
+};
 pub use json::parse_strict;
 pub use limits::{Limits, check_limits};
 pub use semantic::{

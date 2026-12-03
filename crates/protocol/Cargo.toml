@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+getrandom = { workspace = true }
 hmac = { workspace = true }
 jsonschema = { workspace = true }
 serde = { workspace = true }
@@ -19,3 +20,9 @@ serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 serde_json_canonicalizer = { workspace = true }
 sha2 = { workspace = true }
+slh-dsa = { workspace = true }
+rand_core = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
