@@ -40,5 +40,11 @@
       "rules": { "import/no-default-export": "off" }
     }
   ],
-  "ignorePatterns": ["**/dist/**", "**/target/**", "**/generated/**", "infra/data/**"]
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/target/**",
+    "**/generated/**",
+    "infra/data/**",
+    "apps/management/**"
+  ]
 }

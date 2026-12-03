@@ -5,5 +5,5 @@
   "trailingComma": "all",
   "sortImports": {},
   "sortPackageJson": true,
-  "ignorePatterns": ["pnpm-lock.yaml", "**/generated/**", "docs/spec/**"]
+  "ignorePatterns": ["pnpm-lock.yaml", "**/generated/**", "docs/spec/**", "apps/management/**"]
 }
