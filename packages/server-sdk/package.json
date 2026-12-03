@@ -32,6 +32,11 @@
       "@adaptive/source": "./src/storage/sqlite.ts",
       "types": "./dist/storage/sqlite.d.ts",
       "default": "./dist/storage/sqlite.js"
+    },
+    "./storage/postgres": {
+      "@adaptive/source": "./src/storage/postgres.ts",
+      "types": "./dist/storage/postgres.d.ts",
+      "default": "./dist/storage/postgres.js"
     }
   },
   "dependencies": {
