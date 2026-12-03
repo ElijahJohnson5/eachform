@@ -1,8 +1,10 @@
 # Runtime sidecar
 
 `adaptive-runtime` (`crates/runtime`) is the customer-adjacent sidecar (ADR-0003). In Phase 1 it
-serves the private API from `docs/plans/phase1-shared-contracts.md` §1 and reads its
-installations from a local file (§2). Only the host backend may call it. It has no public
+serves the private API specified in `protocol/README.md` ("Runtime private API") and reads its
+installations from a local `local-installation-config` file. Request and response bodies are the
+protocol's documents (`crates/protocol`), and requests are signed with
+`adaptive_protocol::signing`. Only the host backend may call it. It has no public
 endpoint, and the browser never talks to it.
 
 ## Run it
@@ -95,14 +97,13 @@ installed" (spec §10).
 
 The runtime refuses to start if any of these fails (`Installations::load`):
 
-- `adaptive.local.json` matches the draft shape: no unknown members or duplicate keys, protocol
-  1, generation at most 2^53 − 1, valid ids, at most 64 features, 1024 installations and 64
-  grants each, no tenant/feature or grant listed twice, and every installed feature configured.
-- Paths are relative: `[A-Za-z0-9_-]` runs joined by single dots, separated by `/` (no `..`,
-  `.`, hidden files, backslashes or empty segments, at most 256 bytes). After symlinks resolve
-  they must stay
-  inside the config directory, and bundle files inside their bundle. Files are size-capped before
-  they are read.
+- `adaptive.local.json` is a valid protocol `local-installation-config` (all four validation
+  stages): no unknown members or duplicate keys, protocol 1, generation at most 2^53 − 1, valid
+  ids, at most 64 features, 1024 installations and 64 grants each, no tenant/feature or grant
+  listed twice, every installed feature configured, and relative paths that cannot name `..`,
+  `.`, hidden files or absolute paths.
+- After symlinks resolve, paths must stay inside the config directory, and bundle files inside
+  their bundle. Files are capped at their document's protocol byte limit before they are read.
 - The contract is a valid `contract-bundle` for the same app and environment, and every embedded
   schema compiles offline.
 - Each `manifest.json` is a valid `feature-manifest` whose `id` is its key. Every `ui`, `logic`,
@@ -110,6 +111,7 @@ The runtime refuses to start if any of these fails (`Installations::load`):
   canonical form for JSON files. Every `requires` entry names a contract primitive whose version
   is in range. Every requested permission is declared by the contract.
 - Guard modules load through the sandbox (shape pre-check and compile-budget probe). UI trees
-  validate against the `ui-tree` rules, their data resources are in `requires.resources`, and
-  each UI file's name (the panel id) is kebab-case.
+  are valid protocol `ui-tree` documents whose data resources are in `requires.resources`, and
+  the panel built from each one is a valid `slot-resolution` panel: the UI file's name (the
+  panel id) is kebab-case and the tree is at most 16 KiB in canonical form.
 - Grants are a subset of the manifest's `permissions` and of the contract's permissions.

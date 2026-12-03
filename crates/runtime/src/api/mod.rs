@@ -1,4 +1,6 @@
-//! The runtime's private HTTP API (draft `docs/plans/phase1-shared-contracts.md` §1).
+//! The runtime's private HTTP API (`protocol/README.md`, "Runtime private API"). Bodies are the
+//! protocol's documents: requests are decoded with [`adaptive_protocol::decode`], responses are
+//! built from its types.
 //!
 //! | Route                     | Auth   | Success                       | Other statuses               |
 //! | ------------------------- | ------ | ----------------------------- | ---------------------------- |
@@ -28,7 +30,6 @@ pub mod auth;
 mod handlers;
 pub mod replay;
 mod server;
-pub mod wire_draft;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};

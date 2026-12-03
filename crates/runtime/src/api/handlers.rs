@@ -4,7 +4,11 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use adaptive_protocol::{GuardEnvelope, HookDefinition, PROTOCOL_VERSION, Stage, decode};
+use adaptive_protocol::{
+    Binding, DataRequest, DataRequestTemplate, Expression, GuardEnvelope, HealthStatus,
+    HookDefinition, Literal, PROTOCOL_VERSION, ResolvedPanel, RuntimeHealth, SlotRequest,
+    SlotResolution, Stage, decode,
+};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Body, Bytes};
 use hyper::header::{
@@ -12,16 +16,13 @@ use hyper::header::{
 };
 use hyper::{Method, Request, Response, StatusCode};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tracing::{debug, info, warn};
 
 use adaptive_protocol::signing::{self, SigningError};
 
 use super::auth::Keys;
 use super::replay::{self, NonceCheck};
-use super::wire_draft::{
-    self, InstallationStateName, Panel, ResourceCall, RuntimeHealth, SlotRequest, SlotResolution,
-};
 use super::{ApiOptions, Runtime};
 use crate::installations::{Installation, Installations, semver};
 use crate::sandbox::{CancelToken, GuardOutcome, Limits, UnavailableKind, evaluate_hook};
@@ -32,6 +33,10 @@ pub(crate) const HEALTH_PATH: &str = "/v1/health";
 pub(crate) const EVALUATE_GUARD_PATH: &str = "/v1/evaluate-guard";
 /// Slot resolution route.
 pub(crate) const RESOLVE_SLOT_PATH: &str = "/v1/resolve-slot";
+
+/// Most panels in one `slot-resolution`: the schema's `maxItems` for `panels`
+/// (`protocol/schemas/slot-resolution.schema.json`; a test pins the two together).
+const MAX_PANELS: usize = 16;
 
 /// A response body.
 pub(crate) type ResponseBody = Full<Bytes>;
@@ -160,17 +165,19 @@ impl Runtime {
     }
 
     fn health(&self) -> Response<ResponseBody> {
-        let installations = self.installations();
-        let health = RuntimeHealth {
-            status: "ok".into(),
-            protocol: PROTOCOL_VERSION,
-            installation_state: if installations.is_some() {
-                InstallationStateName::Known
-            } else {
-                InstallationStateName::Unknown
+        let runtime_version = env!("CARGO_PKG_VERSION").to_owned();
+        let health = match self.installations() {
+            Some(installations) => RuntimeHealth::Known {
+                status: HealthStatus::Ok,
+                protocol: PROTOCOL_VERSION,
+                generation: installations.generation(),
+                runtime_version,
             },
-            generation: installations.map(|i| i.generation()),
-            runtime_version: env!("CARGO_PKG_VERSION").into(),
+            None => RuntimeHealth::Unknown {
+                status: HealthStatus::Ok,
+                protocol: PROTOCOL_VERSION,
+                runtime_version,
+            },
         };
         json(StatusCode::OK, &health)
     }
@@ -277,10 +284,10 @@ impl Runtime {
 
     fn resolve_slot(&self, installations: &Installations, body: &[u8]) -> Response<ResponseBody> {
         let started = Instant::now();
-        let request = match wire_draft::decode_slot_request(body) {
+        let request: SlotRequest = match decode(body) {
             Ok(request) => request,
-            Err(detail) => {
-                debug!(%detail, "slot request rejected");
+            Err(invalid) => {
+                debug!(stage = %invalid.stage(), "slot request rejected");
                 return error(StatusCode::BAD_REQUEST, "invalid_slot_request");
             }
         };
@@ -308,19 +315,19 @@ impl Runtime {
             return rejected("invalid_slot_context");
         }
 
-        let mut panels: Vec<Panel> = installations
+        let mut panels: Vec<ResolvedPanel> = installations
             .installations(&request.context.tenant_id)
             .iter()
             .filter_map(|install| panel_for(installations, install, &request, &slot.permissions))
             .collect();
-        if panels.len() > wire_draft::MAX_PANELS {
+        if panels.len() > MAX_PANELS {
             warn!(
                 %trace_id,
                 slot = %request.slot,
                 installed = panels.len(),
                 "more panels than a slot resolution may carry; keeping the first by feature id"
             );
-            panels.truncate(wire_draft::MAX_PANELS);
+            panels.truncate(MAX_PANELS);
         }
         info!(
             %trace_id,
@@ -360,7 +367,7 @@ fn panel_for(
     install: &Installation,
     request: &SlotRequest,
     slot_permissions: &[String],
-) -> Option<Panel> {
+) -> Option<ResolvedPanel> {
     let panel = install.panel(&request.slot)?;
     let feature = install.feature_id();
     let withheld = |reason: &str| {
@@ -389,11 +396,11 @@ fn panel_for(
         return withheld("slot permission not granted");
     }
     let mut data = BTreeMap::new();
-    for (key, call) in &panel.tree.data {
-        if !manifest.requires.resources.contains_key(&call.resource) {
+    for (key, template) in &panel.tree.data {
+        if !manifest.requires.resources.contains_key(&template.resource) {
             return withheld("resource not in requires.resources");
         }
-        let Some(resource) = installations.resource(&call.resource) else {
+        let Some(resource) = installations.resource(&template.resource) else {
             return withheld("resource not in the contract");
         };
         if !resource
@@ -403,24 +410,74 @@ fn panel_for(
         {
             return withheld("resource permission not granted");
         }
-        let input = wire_draft::substitute_slot_bindings(&call.input, &request.slot_context);
+        let call = substitute_slot_bindings(template, &request.slot_context);
+        let input = Value::Object(call.input);
         if installations.validate(&resource.input, &input).is_err() {
             return withheld("resource input does not match its schema");
         }
+        let Value::Object(input) = input else {
+            return withheld("resource input is not an object");
+        };
         data.insert(
             key.clone(),
-            ResourceCall {
-                resource: call.resource.clone(),
+            DataRequest {
+                resource: call.resource,
                 input,
             },
         );
     }
-    Some(Panel {
+    Some(ResolvedPanel {
         feature: feature.to_owned(),
         panel_id: panel.panel_id.clone(),
-        tree: panel.tree.document.clone(),
+        tree: panel.tree.clone(),
         data,
     })
+}
+
+/// The resource call of a UI tree data template, with its `{"bind": "slot.<field>…"}` inputs
+/// looked up in `slot_context` (`protocol/README.md`, "UI trees"): each segment reads an object
+/// member, and a missing member or a non-object on the way gives `null`. The `ui-tree` schema
+/// admits only literals and `slot.*` bindings here.
+fn substitute_slot_bindings(
+    template: &DataRequestTemplate,
+    slot_context: &Map<String, Value>,
+) -> DataRequest {
+    let input = template
+        .input
+        .iter()
+        .map(|(field, expression)| {
+            let value = match expression {
+                Expression::Bind(Binding { bind }) => slot_value(bind, slot_context),
+                Expression::Literal(literal) => literal_value(literal),
+            };
+            (field.clone(), value)
+        })
+        .collect();
+    DataRequest {
+        resource: template.resource.clone(),
+        input,
+    }
+}
+
+fn slot_value(path: &str, slot_context: &Map<String, Value>) -> Value {
+    let Some(path) = path.strip_prefix("slot.") else {
+        return Value::Null;
+    };
+    let mut segments = path.split('.');
+    let mut current = segments.next().and_then(|key| slot_context.get(key));
+    for key in segments {
+        current = current.and_then(|value| value.as_object()?.get(key));
+    }
+    current.cloned().unwrap_or(Value::Null)
+}
+
+fn literal_value(literal: &Literal) -> Value {
+    match literal {
+        Literal::Null => Value::Null,
+        Literal::Bool(value) => Value::Bool(*value),
+        Literal::Number(value) => Value::Number(value.clone()),
+        Literal::String(value) => Value::String(value.clone()),
+    }
 }
 
 /// Cancels the sandbox evaluation when the request future is dropped (client went away).
@@ -635,6 +692,49 @@ mod tests {
         assert_eq!(
             hook_limits(&relaxed, &hook(30)).total_timeout,
             Duration::from_millis(100)
+        );
+    }
+
+    #[test]
+    fn substitutes_slot_bindings() {
+        let template: DataRequestTemplate = serde_json::from_value(serde_json::json!({
+            "resource": "jobs.get",
+            "input": {
+                "jobId": { "bind": "slot.jobId" },
+                "deep": { "bind": "slot.a.b" },
+                "throughArray": { "bind": "slot.list.length" },
+                "missing": { "bind": "slot.nope" },
+                "lit": 3,
+                "text": "x",
+                "none": null
+            }
+        }))
+        .unwrap();
+        let context = serde_json::json!({ "jobId": "job_123", "a": { "b": true }, "list": [1] });
+        let call = substitute_slot_bindings(&template, context.as_object().unwrap());
+        assert_eq!(call.resource, "jobs.get");
+        assert_eq!(
+            Value::Object(call.input),
+            serde_json::json!({
+                "jobId": "job_123",
+                "deep": true,
+                "throughArray": null,
+                "missing": null,
+                "lit": 3,
+                "text": "x",
+                "none": null
+            })
+        );
+    }
+
+    #[test]
+    fn max_panels_is_the_schema_bound() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../protocol/schemas/slot-resolution.schema.json");
+        let schema: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(
+            schema["properties"]["panels"]["maxItems"],
+            serde_json::json!(MAX_PANELS)
         );
     }
 

@@ -97,7 +97,7 @@ fn inconsistent_configurations_are_refused() {
             json_edit(CONFIG, |c| {
                 c["installations"][0]["grants"] = json!(["jobs.read", "jobs.read"])
             }),
-            "listed twice",
+            "/installations/0/grants: [\"jobs.read\",\"jobs.read\"] has non-unique elements",
         ),
         (
             "duplicate installation",
@@ -105,26 +105,26 @@ fn inconsistent_configurations_are_refused() {
                 let first = c["installations"][0].clone();
                 c["installations"].as_array_mut().unwrap().push(first);
             }),
-            "installed twice",
+            "semantic: installations[2]: duplicate installation tenant-a installation-compliance",
         ),
         (
             "installation of an unconfigured feature",
             json_edit(CONFIG, |c| {
                 c["installations"][0]["feature"] = json!("other-feature")
             }),
-            "is not configured",
+            "semantic: installations[0].feature `other-feature` is not in features",
         ),
         (
             "contract path escapes with ..",
             json_edit(CONFIG, |c| c["contract"] = json!("../contract.json")),
-            "`..` is not allowed",
+            "schema: /contract: \"../contract.json\" does not match",
         ),
         (
             "absolute bundle path",
             json_edit(CONFIG, |c| {
                 c["features"]["installation-compliance"]["bundle"] = json!("/etc")
             }),
-            "absolute paths are not allowed",
+            "schema: /features/installation-compliance/bundle: \"/etc\" does not match",
         ),
         (
             "bundle symlink escapes the config directory",
@@ -176,14 +176,14 @@ fn inconsistent_configurations_are_refused() {
             "which is not in requires.resources",
         ),
         (
-            "ui tree outside the draft subset",
+            "ui tree outside the ui-tree schema",
             Box::new(|f: &Fixture| {
                 f.edit_json(&format!("{BUNDLE}/ui/inspection-panel.json"), |t| {
                     t["root"] = json!({ "type": "iframe", "src": "https://example.com" });
                 });
                 f.refresh_digests();
             }),
-            "unknown node type `iframe`",
+            "ui `job.details.sidebar`: schema: /root:",
         ),
         (
             "guard module rejected by the sandbox",
@@ -204,7 +204,7 @@ fn inconsistent_configurations_are_refused() {
         (
             "hidden path segment",
             json_edit(CONFIG, |c| c["contract"] = json!(".contract.json")),
-            "segments must be",
+            "schema: /contract: \".contract.json\" does not match",
         ),
         (
             "panel file name is not kebab-case",
@@ -220,24 +220,24 @@ fn inconsistent_configurations_are_refused() {
                 });
                 f.refresh_digests();
             }),
-            "is not kebab-case",
+            "cannot be served: schema: /panels/0/panelId: \"Inspection_Panel\" does not match",
         ),
         (
             "unknown config member",
             json_edit(CONFIG, |c| c["extra"] = json!(true)),
-            "unknown field",
+            "schema: : Additional properties are not allowed ('extra' was unexpected)",
         ),
         (
             "generation above 2^53 - 1",
             json_edit(CONFIG, |c| {
                 c["generation"] = json!(9_007_199_254_740_992_u64)
             }),
-            "generation",
+            "schema: /generation:",
         ),
         (
             "config for another protocol",
             json_edit(CONFIG, |c| c["protocol"] = json!(2)),
-            "unsupported protocol",
+            "schema: /protocol: 1 was expected",
         ),
     ];
     let mut failures = Vec::new();
