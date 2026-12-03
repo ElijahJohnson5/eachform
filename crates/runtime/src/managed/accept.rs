@@ -17,7 +17,10 @@
 //! ([`verify_feature_bundle`]: manifest, file digests, contract requirements, guard modules
 //! through the sandbox, UI trees, storage), checks the contract, and assembles the installations
 //! (grants and collections within what each feature requests and the contract declares,
-//! [`Installations::assemble`]). The result is a complete [`Active`] or a [`Refusal`].
+//! [`Installations::assemble`]). Before assembling, it derives the installation index from the
+//! snapshot and the verified manifests and refuses the generation (`index_mismatch`) unless it
+//! equals the signed index, which the runtime serves to the SDK's outage bypass. The result is
+//! a complete [`Active`] or a [`Refusal`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -28,8 +31,9 @@ use adaptive_protocol::signature::{
 };
 use adaptive_protocol::utc::{UnixSeconds, parse_utc_seconds};
 use adaptive_protocol::{
-    ArtifactDescriptor, ContractBundle, Document, InstallationSnapshot, PROTOCOL_VERSION,
-    canonical_json, decode, digest_bytes,
+    ArtifactDescriptor, ContractBundle, Document, FeatureManifest, InstallationIndex,
+    InstallationSnapshot, PROTOCOL_VERSION, canonical_json, decode, digest_bytes,
+    installation_index_for,
 };
 use hyper::body::Bytes;
 
@@ -108,6 +112,9 @@ pub(crate) struct Candidate {
     pub(crate) snapshot: Verified<InstallationSnapshot>,
     /// The index envelope, canonical JSON.
     pub(crate) index_envelope: Bytes,
+    /// The verified index payload: [`build`] refuses the generation unless it is exactly the
+    /// index derived from the snapshot and its manifests.
+    pub(crate) index: InstallationIndex,
     /// `notAfter` in Unix seconds.
     pub(crate) not_after: UnixSeconds,
 }
@@ -188,6 +195,7 @@ pub(crate) fn verify_candidate(
         bytes,
         snapshot,
         index_envelope: Bytes::from(index_envelope),
+        index: index.payload,
         not_after,
     })
 }
@@ -527,6 +535,7 @@ fn build_in(
             collections: installation.collections.clone(),
         });
     }
+    check_index(candidate, &features).map_err(|message| refuse("index_mismatch", message))?;
     let installations = Installations::assemble(
         Header {
             app_id: snapshot.app.clone(),
@@ -540,6 +549,38 @@ fn build_in(
     )
     .map_err(|error| refuse("installation_invalid", error.to_string()))?;
     Ok((installations, references))
+}
+
+/// The signed index must be exactly the index of the snapshot and its verified manifests
+/// (P3X-4): the SDK treats a tenant or hook missing from a verified index as proof that no guard
+/// exists during a runtime outage, so an index that omits one would let guarded operations
+/// through. Deriving it here makes the index exactly as trustworthy as the snapshot.
+fn check_index(
+    candidate: &Candidate,
+    features: &BTreeMap<&str, (ArtifactDescriptor, Arc<LoadedFeature>)>,
+) -> Result<(), String> {
+    let manifests: BTreeMap<String, FeatureManifest> = features
+        .iter()
+        .map(|(digest, (_, feature))| ((*digest).to_owned(), feature.manifest().clone()))
+        .collect();
+    let derived = installation_index_for(&candidate.snapshot.payload, &manifests)
+        .map_err(|error| format!("cannot derive the snapshot's index: {error}"))?;
+    if derived == candidate.index {
+        return Ok(());
+    }
+    let tenants = |index: &InstallationIndex| -> BTreeSet<String> {
+        index
+            .tenants
+            .iter()
+            .map(|(tenant, hooks)| format!("{tenant}:{}", hooks.hooks.join("+")))
+            .collect()
+    };
+    let (derived_tenants, signed_tenants) = (tenants(&derived), tenants(&candidate.index));
+    let missing: Vec<&String> = derived_tenants.difference(&signed_tenants).collect();
+    let extra: Vec<&String> = signed_tenants.difference(&derived_tenants).collect();
+    Err(format!(
+        "the signed installation index does not describe the snapshot's guards (missing {missing:?}, extra {extra:?})"
+    ))
 }
 
 #[cfg(test)]

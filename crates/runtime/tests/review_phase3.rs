@@ -28,7 +28,6 @@ use serde_json::{Value, json};
 /// guarded operation through. The runtime holds every manifest after the build and could derive
 /// the index itself (`installation_index_for`) and compare.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "P3X-4: the runtime does not check the index's tenants and hooks against the snapshot"]
 async fn an_index_that_omits_a_guarded_tenant_is_refused() {
     let world = World::new().await;
     let genuine: Value =
