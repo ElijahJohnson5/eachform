@@ -3,6 +3,7 @@
 // `semantic`.
 
 import { base64Decode } from './encoding.ts';
+import { parseUtcSeconds } from './utc.ts';
 
 /** Largest decoded source file. */
 export const MAX_SOURCE_FILE_BYTES: number = 256 * 1024;
@@ -123,4 +124,97 @@ export function checkBuildReport(report: unknown): void {
   if (arrayOf(report, 'diagnostics').some((item) => strOf(item, 'severity') === 'error')) {
     throw new Error('a succeeded build has an error diagnostic');
   }
+}
+
+/** Parses a schema-valid `utcSeconds` member; the date must exist. */
+export function timeOf(value: unknown, key: string): number {
+  const text = strOf(value, key);
+  const seconds = parseUtcSeconds(text);
+  if (seconds === undefined) throw new Error(`${key} \`${text}\` is not a valid UTC time`);
+  return seconds;
+}
+
+/** `issuedAt` and `notAfter` are real instants and the lease ends after it starts. */
+function checkLease(document: unknown): void {
+  if (timeOf(document, 'notAfter') <= timeOf(document, 'issuedAt')) {
+    throw new Error('notAfter is not later than issuedAt');
+  }
+}
+
+/** Strings that must be sorted (protocol names are ASCII) and unique. */
+export function checkSortedUnique(items: readonly unknown[], at: string): void {
+  const strings = items.map((item) => (typeof item === 'string' ? item : ''));
+  for (let i = 1; i < strings.length; i++) {
+    if ((strings[i - 1] ?? '') >= (strings[i] ?? '')) {
+      throw new Error(`${at} is not sorted and unique`);
+    }
+  }
+}
+
+/** Checks a schema-valid `installation-snapshot`. */
+export function checkInstallationSnapshot(snapshot: unknown): void {
+  checkLease(snapshot);
+  const installations = arrayOf(snapshot, 'installations');
+  for (let i = 1; i < installations.length; i++) {
+    const [a, b] = [installations[i - 1], installations[i]];
+    const [ta, fa, tb, fb] = [
+      strOf(a, 'tenant'),
+      strOf(a, 'feature'),
+      strOf(b, 'tenant'),
+      strOf(b, 'feature'),
+    ];
+    if (ta > tb || (ta === tb && fa >= fb)) {
+      throw new Error(`installations[${i}] (${tb}, ${fb}) is out of order or repeated`);
+    }
+  }
+  const referenced = new Set<string>();
+  for (const [index, installation] of installations.entries()) {
+    checkSortedUnique(arrayOf(installation, 'grants'), `installations[${index}].grants`);
+    checkSortedUnique(arrayOf(installation, 'collections'), `installations[${index}].collections`);
+    referenced.add(strOf(installation, 'artifact'));
+  }
+  const artifacts = arrayOf(snapshot, 'artifacts');
+  checkSortedUnique(artifacts, 'artifacts');
+  if (
+    artifacts.length !== referenced.size ||
+    !artifacts.every((digest) => typeof digest === 'string' && referenced.has(digest))
+  ) {
+    throw new Error('artifacts is not exactly the set the installations reference');
+  }
+}
+
+/** Checks a schema-valid `installation-index`. */
+export function checkInstallationIndex(index: unknown): void {
+  checkLease(index);
+  for (const [tenant, entry] of Object.entries(objectOf(index, 'tenants'))) {
+    checkSortedUnique(arrayOf(entry, 'hooks'), `tenants.${tenant}.hooks`);
+  }
+}
+
+/** Checks a schema-valid `runtime-ack`. */
+export function checkRuntimeAck(ack: unknown): void {
+  timeOf(ack, 'observedAt');
+  const active = member(ack, 'activeGeneration');
+  if ((active === undefined) !== (member(ack, 'activeSnapshot') === undefined)) {
+    throw new Error('activeGeneration and activeSnapshot go together');
+  }
+  const state = strOf(ack, 'state');
+  if ((state === 'active' || state === 'expired') && active === undefined) {
+    throw new Error('an active or expired runtime names its active generation');
+  }
+  if (state === 'unknown' && active !== undefined) {
+    throw new Error('an unknown runtime has no active generation');
+  }
+  const previous = member(ack, 'previousGeneration');
+  if (
+    previous !== undefined &&
+    !(typeof active === 'number' && typeof previous === 'number' && previous < active)
+  ) {
+    throw new Error('previousGeneration needs a higher activeGeneration');
+  }
+}
+
+/** Checks a schema-valid `runtime-health`: a `notAfter` is a real instant. */
+export function checkRuntimeHealth(health: unknown): void {
+  if (member(health, 'notAfter') !== undefined) timeOf(health, 'notAfter');
 }

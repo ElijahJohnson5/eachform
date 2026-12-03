@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/kill-switch-policy.schema.json",
+  "title": "KillSwitchPolicy",
+  "description": "Host-local kill switch (`adaptive.policy.json`), written by the host operator and read by the runtime without the control plane (ADR-0008). A `deny` entry forces `denied` with reason code `killSwitch` for the matching guard invocations; it is always allowed, being the safe direction. A `disable` entry hides the feature's UI and removes its guards; because every guard is required (ADR-0006), disabling a feature that has guards needs `overrideRequired: true`, and the runtime logs it as a privileged action. An absent `tenant` or `hook` matches all. The runtime reads the file at start and on change and reports its digest and entry count in the ack; an invalid file keeps the previous policy and reports an error, and at start an invalid file denies everything. Pre-parse limits: 64 KiB, depth 4.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol"],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "deny": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["feature"],
+        "properties": {
+          "feature": { "$ref": "common.schema.json#/$defs/featureId" },
+          "tenant": { "$ref": "common.schema.json#/$defs/opaqueId" },
+          "hook": { "$ref": "common.schema.json#/$defs/primitiveName" },
+          "reason": { "$ref": "common.schema.json#/$defs/message" }
+        }
+      }
+    },
+    "disable": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["feature", "reason"],
+        "properties": {
+          "feature": { "$ref": "common.schema.json#/$defs/featureId" },
+          "tenant": { "$ref": "common.schema.json#/$defs/opaqueId" },
+          "overrideRequired": {
+            "description": "Confirms that disabling removes required guards (a vendor policy change).",
+            "type": "boolean",
+            "const": true
+          },
+          "reason": {
+            "type": "string",
+            "$ref": "common.schema.json#/$defs/message",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

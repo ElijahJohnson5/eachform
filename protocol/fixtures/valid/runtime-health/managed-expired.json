@@ -1,0 +1,10 @@
+{
+  "status": "ok",
+  "protocol": 1,
+  "installationState": "known",
+  "generation": 42,
+  "runtimeVersion": "0.1.0",
+  "mode": "managed",
+  "state": "expired",
+  "notAfter": "2026-12-04T10:00:00Z"
+}

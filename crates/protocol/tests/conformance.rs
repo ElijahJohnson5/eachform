@@ -10,10 +10,10 @@ use std::path::PathBuf;
 use adaptive_protocol::{
     ActionAuditEvent, ArtifactDescriptor, BuildReport, ContractBundle, Digest, Document,
     EvaluationOutcome, FeatureManifest, FeatureRecord, FeatureStorage, GuardEnvelope, GuardResult,
-    JobBeforeCompleteInput, JobKind, LocalInstallationConfig, RuntimeHealth, SlotRequest,
-    SlotResolution, SlotResponse, SourceBundle, SubmitAuditEvent, SubmitProblem, SubmitRequest,
-    SubmitResponse, UiTree, WireDocument, canonical_json, decode, digest_json, parse_document,
-    validate_value,
+    InstallationIndex, InstallationSnapshot, JobBeforeCompleteInput, JobKind, KillSwitchPolicy,
+    LocalInstallationConfig, RuntimeAck, RuntimeHealthReport, SlotRequest, SlotResolution,
+    SlotResponse, SourceBundle, SubmitAuditEvent, SubmitProblem, SubmitRequest, SubmitResponse,
+    UiTree, WireDocument, canonical_json, decode, digest_json, parse_document, validate_value,
 };
 use serde_json::{Value, json};
 
@@ -72,7 +72,7 @@ fn typed_round_trip(doc: Document, bytes: &[u8]) -> Digest {
         Document::SlotResolution => typed_digest::<SlotResolution>(bytes),
         Document::SlotResponse => typed_digest::<SlotResponse>(bytes),
         Document::LocalInstallationConfig => typed_digest::<LocalInstallationConfig>(bytes),
-        Document::RuntimeHealth => typed_digest::<RuntimeHealth>(bytes),
+        Document::RuntimeHealth => typed_digest::<RuntimeHealthReport>(bytes),
         Document::FeatureStorage => typed_digest::<FeatureStorage>(bytes),
         Document::FeatureRecord => typed_digest::<FeatureRecord>(bytes),
         Document::SubmitRequest => typed_digest::<SubmitRequest>(bytes),
@@ -83,6 +83,10 @@ fn typed_round_trip(doc: Document, bytes: &[u8]) -> Digest {
         Document::SourceBundle => typed_digest::<SourceBundle>(bytes),
         Document::ArtifactDescriptor => typed_digest::<ArtifactDescriptor>(bytes),
         Document::BuildReport => typed_digest::<BuildReport>(bytes),
+        Document::InstallationSnapshot => typed_digest::<InstallationSnapshot>(bytes),
+        Document::InstallationIndex => typed_digest::<InstallationIndex>(bytes),
+        Document::KillSwitchPolicy => typed_digest::<KillSwitchPolicy>(bytes),
+        Document::RuntimeAck => typed_digest::<RuntimeAck>(bytes),
     }
 }
 

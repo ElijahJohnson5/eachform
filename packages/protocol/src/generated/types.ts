@@ -89,7 +89,7 @@ export type EvaluationOutcome = AllowedOutcome | DeniedOutcome | UnavailableOutc
  */
 export type SafeUint = number;
 /**
- * Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. input_too_large, invalid_input, not_verified and cancelled may apply to the whole invocation rather than to one feature.
+ * Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. snapshot_expired (Phase 3, managed mode): the active snapshot's lease ended, so no guard runs. state_unknown (Phase 3): the runtime has no valid snapshot (cold start). input_too_large, invalid_input, not_verified, cancelled, snapshot_expired and state_unknown may apply to the whole invocation rather than to one feature.
  */
 export type UnavailableKind =
   | 'timeout'
@@ -99,7 +99,9 @@ export type UnavailableKind =
   | 'input_too_large'
   | 'not_verified'
   | 'invalid_input'
-  | 'cancelled';
+  | 'cancelled'
+  | 'snapshot_expired'
+  | 'state_unknown';
 /**
  * A resource call or a record read.
  */
@@ -217,9 +219,14 @@ export type Digest1 = string;
  */
 export type Digest2 = string;
 /**
- * Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Pre-parse limits: 4 KiB, depth 4.
+ * Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Phase 3 adds optional members: `mode` (`local`: `adaptive.local.json`; `managed`: signed snapshots from the control plane), `state` (`active` or `expired` when known, `unknown` otherwise) and, when known, `notAfter` (the active snapshot's lease end). A Phase 1/2 runtime omits them. Pre-parse limits: 4 KiB, depth 4.
  */
 export type RuntimeHealth = RuntimeHealthKnown | RuntimeHealthUnknown;
+export type RuntimeMode = 'local' | 'managed';
+/**
+ * UTC instant in RFC 3339 form with second precision and a `Z` offset, e.g. 2026-12-03T10:00:00Z (Phase 3 documents). The date must exist (no 2026-02-30): both languages check that at stage `semantic`.
+ */
+export type UtcSeconds = string;
 /**
  * UTC instant in RFC 3339 form with exactly millisecond precision and a `Z` offset, as ECMAScript `Date.prototype.toISOString` writes it, e.g. 2026-12-03T09:15:00.000Z.
  */
@@ -268,6 +275,26 @@ export type AppSlug = string;
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
 export type Message1 = string;
+/**
+ * Snapshot generation of one environment: strictly increasing, from 1 to 2^53 - 1.
+ */
+export type Generation = number;
+/**
+ * UTC instant in RFC 3339 form with second precision and a `Z` offset, e.g. 2026-12-03T10:00:00Z (Phase 3 documents). The date must exist (no 2026-02-30): both languages check that at stage `semantic`.
+ */
+export type UtcSeconds1 = string;
+/**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message2 = string;
+/**
+ * Host- or control-plane-issued identifier (ULID, UUID, external tenant ID, ...). Printable ASCII subset, 1-128 characters.
+ */
+export type OpaqueId2 = string;
+/**
+ * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
+ */
+export type Digest4 = string;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -295,6 +322,10 @@ export interface DocumentTypes {
   'source-bundle': SourceBundle;
   'artifact-descriptor': ArtifactDescriptor;
   'build-report': BuildReport;
+  'installation-snapshot': InstallationSnapshot;
+  'installation-index': InstallationIndex;
+  'kill-switch-policy': KillSwitchPolicy;
+  'runtime-ack': RuntimeAck;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -1094,7 +1125,7 @@ export interface LocalInstallation {
   collections?: CollectionName[];
 }
 /**
- * Installation state is loaded; guards and slots can be evaluated.
+ * Installation state is loaded. With `state: expired` the snapshot's lease has ended: guards return `unavailable` (`snapshot_expired`) and slots resolve to nothing.
  */
 export interface RuntimeHealthKnown {
   status: 'ok';
@@ -1102,15 +1133,20 @@ export interface RuntimeHealthKnown {
   installationState: 'known';
   generation: SafeUint;
   runtimeVersion: Semver;
+  mode?: RuntimeMode;
+  state?: 'active' | 'expired';
+  notAfter?: UtcSeconds;
 }
 /**
- * The process is up but installation state is not loaded; every guarded hook fails closed.
+ * The process is up but installation state is not loaded; every guarded hook fails closed (`state_unknown`).
  */
 export interface RuntimeHealthUnknown {
   status: 'ok';
   protocol: ProtocolMajor;
   installationState: 'unknown';
   runtimeVersion: Semver;
+  mode?: RuntimeMode;
+  state?: 'unknown';
 }
 /**
  * Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean. Pre-parse limits: 64 KiB, depth 32.
@@ -1425,4 +1461,130 @@ export interface BuildReport {
     };
   }[];
   reproducible: boolean | null;
+}
+/**
+ * Desired installations of one environment at one generation (payload type `adaptive/installation-snapshot`), signed by the control plane and pulled by the runtime. Each installation is the managed equivalent of an `adaptive.local.json` installation with an artifact digest instead of a bundle path. `contract` is the digest of the environment's active contract snapshot (a `contract-bundle`). A tenant or feature that is not listed has nothing installed, and that state is known. After schema validation (stage `semantic`): `issuedAt` and `notAfter` are real instants and `notAfter` is later; installations are sorted by (tenant, feature) with no pair twice; `grants` and `collections` are sorted and unique; `artifacts` is sorted, unique and exactly the set of artifact digests the installations reference. Pre-parse limits: 2 MiB, depth 6.
+ */
+export interface InstallationSnapshot {
+  protocol: ProtocolMajor;
+  app: AppSlug;
+  environment: EnvironmentRef;
+  generation: Generation;
+  issuedAt: UtcSeconds;
+  notAfter: UtcSeconds1;
+  contract: DigestRef2;
+  /**
+   * Sorted, unique artifact digests the installations reference: what the runtime downloads and verifies before activation.
+   *
+   * @maxItems 1024
+   */
+  artifacts: Digest[];
+  /**
+   * @maxItems 4096
+   */
+  installations: SnapshotInstallation[];
+}
+/**
+ * The environment a managed document is bound to: its control-plane id and its name. The runtime compares both with its own configuration.
+ */
+export interface EnvironmentRef {
+  id: OpaqueId;
+  name: EnvironmentName;
+}
+/**
+ * A reference to an immutable object by digest.
+ */
+export interface DigestRef2 {
+  digest: Digest;
+}
+/**
+ * One feature artifact installed for one tenant, with the permissions and collections granted to it (sorted, unique).
+ */
+export interface SnapshotInstallation {
+  tenant: OpaqueId;
+  feature: FeatureId;
+  artifact: Digest;
+  /**
+   * @maxItems 64
+   */
+  grants: PermissionName[];
+  /**
+   * @maxItems 16
+   */
+  collections: CollectionName[];
+}
+/**
+ * Which tenants have guards on which hooks in one snapshot generation (payload type `adaptive/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks and external tenant ids only, never feature logic. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.
+ */
+export interface InstallationIndex {
+  protocol: ProtocolMajor;
+  app: AppSlug;
+  environment: EnvironmentRef;
+  generation: Generation;
+  snapshot: Digest;
+  issuedAt: UtcSeconds;
+  notAfter: UtcSeconds;
+  /**
+   * External tenant id to the hooks that have at least one guard for that tenant.
+   */
+  tenants: {
+    [k: string]:
+      | {
+          /**
+           * @minItems 1
+           * @maxItems 64
+           */
+          hooks: [PrimitiveName, ...PrimitiveName[]];
+        }
+      | undefined;
+  };
+}
+/**
+ * Host-local kill switch (`adaptive.policy.json`), written by the host operator and read by the runtime without the control plane (ADR-0008). A `deny` entry forces `denied` with reason code `killSwitch` for the matching guard invocations; it is always allowed, being the safe direction. A `disable` entry hides the feature's UI and removes its guards; because every guard is required (ADR-0006), disabling a feature that has guards needs `overrideRequired: true`, and the runtime logs it as a privileged action. An absent `tenant` or `hook` matches all. The runtime reads the file at start and on change and reports its digest and entry count in the ack; an invalid file keeps the previous policy and reports an error, and at start an invalid file denies everything. Pre-parse limits: 64 KiB, depth 4.
+ */
+export interface KillSwitchPolicy {
+  protocol: ProtocolMajor;
+  /**
+   * @maxItems 256
+   */
+  deny?: {
+    feature: FeatureId;
+    tenant?: OpaqueId;
+    hook?: PrimitiveName;
+    reason?: Message;
+  }[];
+  /**
+   * @maxItems 256
+   */
+  disable?: {
+    feature: FeatureId;
+    tenant?: OpaqueId;
+    /**
+     * Confirms that disabling removes required guards (a vendor policy change).
+     */
+    overrideRequired?: true;
+    reason: Message2;
+  }[];
+}
+/**
+ * Body of `POST /api/v1/runtime/ack`, runtime -> control plane: what the runtime instance runs now. `state` is `active` (a snapshot is active and within its lease), `expired` (the active snapshot's lease ended; required guards fail closed), `unknown` (no valid snapshot: cold start, everything fails closed) or `error` (the last sync or activation failed; last-known-good stays active if there is one). `lastError` reports the last failure (with the generation it concerned, if any); `killSwitch` the digest and entry count of the local policy in force. After schema validation (stage `semantic`): `activeGeneration` and `activeSnapshot` are present together, and present exactly when `state` is `active` or `expired` (with `error` they are optional); `previousGeneration` needs `activeGeneration` and is lower; `observedAt` is a real instant. Pre-parse limits: 8 KiB, depth 4.
+ */
+export interface RuntimeAck {
+  protocol: ProtocolMajor;
+  instanceId: OpaqueId2;
+  runtimeVersion: Semver;
+  state: 'active' | 'expired' | 'unknown' | 'error';
+  activeGeneration?: Generation;
+  activeSnapshot?: Digest4;
+  previousGeneration?: Generation;
+  lastError?: {
+    code: string;
+    message: Message;
+    generation?: Generation;
+  };
+  killSwitch?: {
+    digest: Digest;
+    entries: number;
+  };
+  observedAt: UtcSeconds;
 }

@@ -1,5 +1,13 @@
 import { canonicalBytes, canonicalize } from './canonical.ts';
-import { checkArtifactDescriptor, checkBuildReport, checkSourceBundle } from './checks.ts';
+import {
+  checkArtifactDescriptor,
+  checkBuildReport,
+  checkInstallationIndex,
+  checkInstallationSnapshot,
+  checkRuntimeAck,
+  checkRuntimeHealth,
+  checkSourceBundle,
+} from './checks.ts';
 import { checkTreeStorage } from './compat.ts';
 import { ProtocolError } from './errors.ts';
 import type { DocumentName } from './generated/schemas.ts';
@@ -593,6 +601,10 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'source-bundle') checkSourceBundle(value);
     else if (name === 'artifact-descriptor') checkArtifactDescriptor(value);
     else if (name === 'build-report') checkBuildReport(value);
+    else if (name === 'installation-snapshot') checkInstallationSnapshot(value);
+    else if (name === 'installation-index') checkInstallationIndex(value);
+    else if (name === 'runtime-ack') checkRuntimeAck(value);
+    else if (name === 'runtime-health') checkRuntimeHealth(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

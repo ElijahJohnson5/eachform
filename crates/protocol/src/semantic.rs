@@ -56,6 +56,10 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::SourceBundle => checks::check_source_bundle(value),
         Document::ArtifactDescriptor => checks::check_artifact_descriptor(value),
         Document::BuildReport => checks::check_build_report(value),
+        Document::InstallationSnapshot => checks::check_installation_snapshot(value),
+        Document::InstallationIndex => checks::check_installation_index(value),
+        Document::RuntimeAck => checks::check_runtime_ack(value),
+        Document::RuntimeHealth => checks::check_runtime_health(value),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome
@@ -64,7 +68,7 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         | Document::SubmitRequest
         | Document::ActionAuditEvent
         | Document::SubmitAuditEvent
-        | Document::RuntimeHealth => Ok(()),
+        | Document::KillSwitchPolicy => Ok(()),
     };
     result.map_err(|message| ProtocolError::new(Stage::Semantic, message))
 }

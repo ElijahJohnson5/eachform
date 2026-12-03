@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value};
 
 use crate::encoding::base64_decode;
+use crate::utc::{UnixSeconds, parse_utc_seconds};
 
 /// Largest decoded source file.
 pub const MAX_SOURCE_FILE_BYTES: usize = 256 * 1024;
@@ -37,6 +38,32 @@ fn object_of<'a>(value: &'a Value, key: &str) -> Option<&'a Map<String, Value>> 
 /// A number member as a double, so `1` and `1.0` compare equal as in ECMAScript.
 pub(crate) fn number_of(value: &Value, key: &str) -> Option<f64> {
     value.get(key).and_then(Value::as_f64)
+}
+
+/// Parses a schema-valid `utcSeconds` member; the date must exist.
+pub(crate) fn time_of(value: &Value, key: &str) -> Result<UnixSeconds, String> {
+    let text = str_of(value, key);
+    parse_utc_seconds(text).ok_or_else(|| format!("{key} `{text}` is not a valid UTC time"))
+}
+
+/// `issuedAt` and `notAfter` are real instants and the lease ends after it starts.
+fn check_lease(document: &Value) -> Check {
+    if time_of(document, "notAfter")? <= time_of(document, "issuedAt")? {
+        return Err("notAfter is not later than issuedAt".to_owned());
+    }
+    Ok(())
+}
+
+/// Strings that must be sorted (code point order; protocol names are ASCII) and unique.
+pub(crate) fn check_sorted_unique(items: &[Value], at: &str) -> Check {
+    let strings: Vec<&str> = items
+        .iter()
+        .map(|item| item.as_str().unwrap_or(""))
+        .collect();
+    if strings.windows(2).any(|pair| pair[0] >= pair[1]) {
+        return Err(format!("{at} is not sorted and unique"));
+    }
+    Ok(())
 }
 
 /// Checks a set of relative file paths: at most [`MAX_PATH_SEGMENTS`] segments, no two equal
@@ -143,6 +170,86 @@ pub(crate) fn check_build_report(report: &Value) -> Check {
         .any(|diagnostic| str_of(diagnostic, "severity") == "error")
     {
         return Err("a succeeded build has an error diagnostic".to_owned());
+    }
+    Ok(())
+}
+
+/// Checks a schema-valid `installation-snapshot`.
+pub(crate) fn check_installation_snapshot(snapshot: &Value) -> Check {
+    check_lease(snapshot)?;
+    let installations = array_of(snapshot, "installations");
+    let keys: Vec<(&str, &str)> = installations
+        .iter()
+        .map(|item| (str_of(item, "tenant"), str_of(item, "feature")))
+        .collect();
+    if let Some(index) = keys.windows(2).position(|pair| pair[0] >= pair[1]) {
+        let (tenant, feature) = keys[index + 1];
+        return Err(format!(
+            "installations[{}] ({tenant}, {feature}) is out of order or repeated",
+            index + 1
+        ));
+    }
+    let mut referenced = BTreeSet::new();
+    for (index, installation) in installations.iter().enumerate() {
+        check_sorted_unique(
+            array_of(installation, "grants"),
+            &format!("installations[{index}].grants"),
+        )?;
+        check_sorted_unique(
+            array_of(installation, "collections"),
+            &format!("installations[{index}].collections"),
+        )?;
+        referenced.insert(str_of(installation, "artifact"));
+    }
+    let artifacts = array_of(snapshot, "artifacts");
+    check_sorted_unique(artifacts, "artifacts")?;
+    let listed: BTreeSet<&str> = artifacts
+        .iter()
+        .map(|item| item.as_str().unwrap_or(""))
+        .collect();
+    if listed != referenced {
+        return Err("artifacts is not exactly the set the installations reference".to_owned());
+    }
+    Ok(())
+}
+
+/// Checks a schema-valid `installation-index`.
+pub(crate) fn check_installation_index(index: &Value) -> Check {
+    check_lease(index)?;
+    for (tenant, entry) in object_of(index, "tenants").into_iter().flatten() {
+        check_sorted_unique(array_of(entry, "hooks"), &format!("tenants.{tenant}.hooks"))?;
+    }
+    Ok(())
+}
+
+/// Checks a schema-valid `runtime-ack`.
+pub(crate) fn check_runtime_ack(ack: &Value) -> Check {
+    time_of(ack, "observedAt")?;
+    let active = ack.get("activeGeneration").and_then(Value::as_f64);
+    if active.is_some() != ack.get("activeSnapshot").is_some() {
+        return Err("activeGeneration and activeSnapshot go together".to_owned());
+    }
+    match str_of(ack, "state") {
+        "active" | "expired" if active.is_none() => {
+            return Err("an active or expired runtime names its active generation".to_owned());
+        }
+        "unknown" if active.is_some() => {
+            return Err("an unknown runtime has no active generation".to_owned());
+        }
+        _ => {}
+    }
+    if let Some(previous) = ack.get("previousGeneration").and_then(Value::as_f64)
+        && !active.is_some_and(|active| previous < active)
+    {
+        return Err("previousGeneration needs a higher activeGeneration".to_owned());
+    }
+    Ok(())
+}
+
+/// Checks a schema-valid `runtime-health`: a `notAfter` is a real instant.
+pub(crate) fn check_runtime_health(health: &Value) -> Check {
+    if health.get("notAfter").is_some() {
+        time_of(health, "notAfter")?;
     }
     Ok(())
 }

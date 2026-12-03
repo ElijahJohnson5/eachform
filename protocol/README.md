@@ -6,40 +6,45 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 
 ## Layout
 
-| Path                                                           | What                                                               |
-| -------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `documents.json`                                               | Registry: document name → schema file + pre-parse limits           |
-| `schemas/common.schema.json`                                   | Shared definitions (names, semver, digests, IDs, host context)     |
-| `schemas/contract-bundle.schema.json`                          | Host contract bundle (spec §4.5)                                   |
-| `schemas/feature-manifest.schema.json`                         | Feature manifest, canonical JSON form (spec §5.1)                  |
-| `schemas/guard-envelope.schema.json`                           | Guard input envelope, host → runtime → guest (spec §5.2)           |
-| `schemas/guard-result.schema.json`                             | Pure guard output, guest → runtime                                 |
-| `schemas/evaluation-outcome.schema.json`                       | Aggregated guard outcome, runtime → host SDK                       |
-| `schemas/reference/job.beforeComplete@1.0.0.input.schema.json` | Reference app hook input (spec §12)                                |
-| `schemas/ui-tree.schema.json`                                  | Declarative UI tree for one feature panel (Phase 1 subset)         |
-| `schemas/slot-request.schema.json`                             | Slot resolution request, host SDK → runtime                        |
-| `schemas/slot-resolution.schema.json`                          | Panels with resource calls and record reads, runtime → host SDK    |
-| `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser                |
-| `schemas/local-installation-config.schema.json`                | `adaptive.local.json`, the runtime's Phase 1 installation file     |
-| `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                          |
-| `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)             |
-| `schemas/feature-record.schema.json`                           | One stored record: system fields and `body`                        |
-| `schemas/submit-request.schema.json`                           | Form submit or button press, browser → host SDK                    |
-| `schemas/submit-response.schema.json`                          | `200` of the submit route: the refreshed panel                     |
-| `schemas/submit-problem.schema.json`                           | Every other answer of the submit route (RFC 9457)                  |
-| `schemas/action-audit-event.schema.json`                       | One action invocation, as passed to the host's `onAudit`           |
-| `schemas/submit-audit-event.schema.json`                       | One record write or refused submit, for the host's `onSubmitAudit` |
-| `schemas/source-bundle.schema.json`                            | Feature source pushed as a draft revision (Phase 3)                |
-| `schemas/artifact-descriptor.schema.json`                      | Built artifact (payload `adaptive/artifact`)                       |
-| `schemas/build-report.schema.json`                             | Stages, diagnostics and tests of one build run                     |
-| `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name            |
-| `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one  |
-| `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture    |
-| `fixtures/raw/parse.json`                                      | Byte-exact parse vectors (BOM, bad UTF-8, surrogates, …) as hex    |
-| `fixtures/canonical/rfc8785.json`                              | RFC 8785 canonicalization and number vectors                       |
-| `fixtures/signing/vectors.json`                                | Signed-request vectors (see Runtime private API)                   |
-| `fixtures/compatibility/collections.json`                      | Collection compatibility cases (see Feature storage)               |
-| `fixtures/compatibility/ui-tree-storage.json`                  | Tree against storage cases (see UI trees)                          |
+| Path                                                           | What                                                                               |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `documents.json`                                               | Registry: document name → schema file + pre-parse limits                           |
+| `schemas/common.schema.json`                                   | Shared definitions (names, semver, digests, IDs, host context)                     |
+| `schemas/contract-bundle.schema.json`                          | Host contract bundle (spec §4.5)                                                   |
+| `schemas/feature-manifest.schema.json`                         | Feature manifest, canonical JSON form (spec §5.1)                                  |
+| `schemas/guard-envelope.schema.json`                           | Guard input envelope, host → runtime → guest (spec §5.2)                           |
+| `schemas/guard-result.schema.json`                             | Pure guard output, guest → runtime                                                 |
+| `schemas/evaluation-outcome.schema.json`                       | Aggregated guard outcome, runtime → host SDK                                       |
+| `schemas/reference/job.beforeComplete@1.0.0.input.schema.json` | Reference app hook input (spec §12)                                                |
+| `schemas/ui-tree.schema.json`                                  | Declarative UI tree for one feature panel (Phase 1 subset)                         |
+| `schemas/slot-request.schema.json`                             | Slot resolution request, host SDK → runtime                                        |
+| `schemas/slot-resolution.schema.json`                          | Panels with resource calls and record reads, runtime → host SDK                    |
+| `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser                                |
+| `schemas/local-installation-config.schema.json`                | `adaptive.local.json`, the runtime's Phase 1 installation file                     |
+| `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                                          |
+| `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)                             |
+| `schemas/feature-record.schema.json`                           | One stored record: system fields and `body`                                        |
+| `schemas/submit-request.schema.json`                           | Form submit or button press, browser → host SDK                                    |
+| `schemas/submit-response.schema.json`                          | `200` of the submit route: the refreshed panel                                     |
+| `schemas/submit-problem.schema.json`                           | Every other answer of the submit route (RFC 9457)                                  |
+| `schemas/action-audit-event.schema.json`                       | One action invocation, as passed to the host's `onAudit`                           |
+| `schemas/submit-audit-event.schema.json`                       | One record write or refused submit, for the host's `onSubmitAudit`                 |
+| `schemas/source-bundle.schema.json`                            | Feature source pushed as a draft revision (Phase 3)                                |
+| `schemas/artifact-descriptor.schema.json`                      | Built artifact (payload `adaptive/artifact`)                                       |
+| `schemas/build-report.schema.json`                             | Stages, diagnostics and tests of one build run                                     |
+| `schemas/installation-snapshot.schema.json`                    | Desired installations of an environment (payload `adaptive/installation-snapshot`) |
+| `schemas/installation-index.schema.json`                       | Tenants with guards per hook (payload `adaptive/installation-index`)               |
+| `schemas/kill-switch-policy.schema.json`                       | `adaptive.policy.json`, the host-local kill switch                                 |
+| `schemas/runtime-ack.schema.json`                              | `POST /api/v1/runtime/ack` body, runtime → control plane                           |
+| `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name                            |
+| `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one                  |
+| `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture                    |
+| `fixtures/raw/parse.json`                                      | Byte-exact parse vectors (BOM, bad UTF-8, surrogates, …) as hex                    |
+| `fixtures/canonical/rfc8785.json`                              | RFC 8785 canonicalization and number vectors                                       |
+| `fixtures/signing/vectors.json`                                | Signed-request vectors (see Runtime private API)                                   |
+| `fixtures/compatibility/collections.json`                      | Collection compatibility cases (see Feature storage)                               |
+| `fixtures/compatibility/ui-tree-storage.json`                  | Tree against storage cases (see UI trees)                                          |
+| `fixtures/installations/index-for.json`                        | `installation_index_for` / `installationIndexFor` cases (Installations)            |
 
 ## Validation stages and limits
 
@@ -66,7 +71,7 @@ stage name.
 | `slot-resolution`                | 512 KiB   | 64        | (feature, panelId) unique; each tree passes the `ui-tree` checks and is ≤ 16 KiB canonical; `data`, `collections`, `forms`, `actions` match the tree (Slot resolutions) |
 | `slot-response`                  | 1 MiB     | 64        | As `slot-resolution`, but `data` has every data key: an object per resource key, `null` or a valid `feature-record` per record key                                      |
 | `local-installation-config`      | 256 KiB   | 8         | Installation features are keys of `features`; (tenantId, feature) unique                                                                                                |
-| `runtime-health`                 | 4 KiB     | 4         |                                                                                                                                                                         |
+| `runtime-health`                 | 4 KiB     | 4         | `notAfter`, when present, is a real instant                                                                                                                             |
 | `feature-storage`                | 64 KiB    | 32        | `required` names declared properties (every level); indexes name top-level string, integer or boolean properties                                                        |
 | `feature-record`                 | 72 KiB    | 32        | `updatedAt` ≥ `createdAt`; body ≤ 64 KiB canonical                                                                                                                      |
 | `submit-request`                 | 16 KiB    | 16        |                                                                                                                                                                         |
@@ -77,6 +82,10 @@ stage name.
 | `source-bundle`                  | 1.5 MiB   | 4         | Canonical base64 of UTF-8 text, ≤ 256 KiB per file and 1 MiB in total; `feature.json` present; paths (Builds and artifacts)                                             |
 | `artifact-descriptor`            | 256 KiB   | 4         | `files[manifest.path]` equals `manifest`; paths (Builds and artifacts)                                                                                                  |
 | `build-report`                   | 1 MiB     | 16        | `succeeded`: no failed stage, no failed test, no error diagnostic                                                                                                       |
+| `installation-snapshot`          | 2 MiB     | 6         | Lease; installations sorted by (tenant, feature), once each; grants, collections sorted unique; `artifacts` = referenced set, sorted (Installations)                    |
+| `installation-index`             | 1 MiB     | 6         | Lease; each tenant's `hooks` sorted unique                                                                                                                              |
+| `kill-switch-policy`             | 64 KiB    | 4         |                                                                                                                                                                         |
+| `runtime-ack`                    | 8 KiB     | 4         | `activeGeneration` with `activeSnapshot`, exactly when `active`/`expired`; `previousGeneration` < `activeGeneration`; `observedAt` exists                               |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -172,20 +181,25 @@ which consumers must treat as untrusted.
 `evaluation-outcome` reports why no valid guard result exists in `unavailable.kind`. Every kind
 blocks like a denial; none maps to allowed.
 
-| Kind              | Meaning                                                                        |
-| ----------------- | ------------------------------------------------------------------------------ |
-| `timeout`         | Wall-clock deadline or instruction (fuel) budget exhausted                     |
-| `trap`            | Guest trapped, threw, exited or touched a denied capability                    |
-| `invalid_output`  | Guest output is not a valid `guard-result` (shape, size, reason code, message) |
-| `limit_exceeded`  | Memory, kernel buffer or guard-count limit exceeded                            |
-| `input_too_large` | Envelope over the byte or depth limit; rejected before execution               |
-| `not_verified`    | Artifact, signature or installation could not be verified                      |
-| `invalid_input`   | Envelope failed validation (parse, schema); fails closed, guest never runs     |
-| `cancelled`       | The host or deadline owner cancelled the evaluation                            |
+| Kind               | Meaning                                                                        |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `timeout`          | Wall-clock deadline or instruction (fuel) budget exhausted                     |
+| `trap`             | Guest trapped, threw, exited or touched a denied capability                    |
+| `invalid_output`   | Guest output is not a valid `guard-result` (shape, size, reason code, message) |
+| `limit_exceeded`   | Memory, kernel buffer or guard-count limit exceeded                            |
+| `input_too_large`  | Envelope over the byte or depth limit; rejected before execution               |
+| `not_verified`     | Artifact, signature or installation could not be verified                      |
+| `invalid_input`    | Envelope failed validation (parse, schema); fails closed, guest never runs     |
+| `cancelled`        | The host or deadline owner cancelled the evaluation                            |
+| `snapshot_expired` | Managed mode: the active snapshot's lease ended (Phase 3)                      |
+| `state_unknown`    | Managed mode: no valid snapshot, e.g. a cold start (Phase 3)                   |
 
 `invalid_input` and `cancelled` were added during Phase 0 integration (WP-B2), before any
-deployment, because the sandbox produces them. `input_too_large`, `invalid_input`, `not_verified`
-and `cancelled` may omit `unavailable.feature` when they concern the whole invocation.
+deployment, because the sandbox produces them. `snapshot_expired` and `state_unknown` were added
+in Phase 3 (an additive enum change: older SDKs treat an unknown kind as unavailable, which
+fails closed). `input_too_large`, `invalid_input`, `not_verified`, `cancelled`,
+`snapshot_expired` and `state_unknown` may omit `unavailable.feature` when they concern the whole
+invocation.
 
 ## UI trees
 
@@ -470,6 +484,70 @@ equals `digest_json` of the report.
 The Rust crate exposes `encoding::{base64_encode, base64_decode, base64url_encode,
 base64url_decode}` (strict, canonical) and the TS package `base64Encode`, `base64Decode`,
 `base64urlEncode` and `base64urlDecode`.
+
+## Installations
+
+**Times.** Phase 3 documents write instants as `utcSeconds`: RFC 3339 UTC with second precision
+and a `Z` offset (`2026-12-03T10:00:00Z`). The schema checks the shape, the semantic stage that
+the date exists (no `2026-02-30`). `utc::parse_utc_seconds` / `parseUtcSeconds` and
+`format_utc_seconds` / `formatUtcSeconds` convert to Unix seconds. Leap seconds are not
+representable.
+
+**Installation snapshot** (`installation-snapshot`, payload type `adaptive/installation-snapshot`).
+The desired state of one environment at one `generation` (1 to 2^53 − 1, strictly increasing per
+environment), bound to the app slug and the environment (`{id, name}`), with `issuedAt`,
+`notAfter` (= `issuedAt` + the environment's lease, ADR-0008) and the digest of the active
+contract snapshot. Each installation is the managed equivalent of an `adaptive.local.json`
+installation with an artifact digest instead of a bundle path. A tenant or feature that is not
+listed has nothing installed, and that state is known.
+
+| Rule (stage `semantic`)                                                          |
+| -------------------------------------------------------------------------------- |
+| `issuedAt` and `notAfter` exist, and `notAfter` is later                         |
+| Installations sorted by (tenant, feature), each pair once                        |
+| `grants` and `collections` of each installation sorted and unique                |
+| `artifacts` sorted, unique, and exactly the set of digests the installations use |
+
+Sorting is by code point; every sorted value is ASCII. The runtime's acceptance rules (ADR-0008
+1–4, and `docs/plans/phase3-shared-contracts.md` section 6) need other inputs (its environment,
+its active generation, the clock, the artifacts) and are the runtime's.
+
+**Installation index** (`installation-index`, payload type `adaptive/installation-index`).
+Exactly one per snapshot generation, with the same app, environment, generation, `issuedAt` and
+`notAfter`, bound to the snapshot by its object digest. `tenants` maps an external tenant id to
+the hooks that have at least one guard for it (non-empty, sorted, unique). A tenant or hook that
+is not listed is proven to have no guard. The host SDK may let a guarded operation proceed during
+a runtime outage only when all of these hold: the index verifies under its trust root, its
+environment matches, now < `notAfter`, its generation is at least the highest the SDK has seen
+from the runtime, and the tenant has no guard on the hook (ADR-0008).
+`installation_index_for(snapshot, manifests)` / `installationIndexFor(snapshot, manifests)`
+build it from a snapshot and each artifact's built `feature-manifest` (by artifact digest): a
+tenant's hooks are the union of the `logic` keys of its installed artifacts.
+`fixtures/installations/index-for.json` pins the result in both languages.
+
+**Local kill switch** (`kill-switch-policy`, the host operator's `adaptive.policy.json`). `deny`
+entries (`feature`, optional `tenant`, `hook` and `reason`) force `denied` with reason code
+`killSwitch`. `disable` entries (`feature`, optional `tenant`, a required `reason`, and
+`overrideRequired: true`) hide the feature's UI and remove its guards. Every guard is required
+(ADR-0006), so the runtime refuses to disable a feature that has guards unless
+`overrideRequired` is `true`, and logs it as a privileged action. An absent `tenant` or `hook`
+matches all. The runtime reads the file at start and when it changes; an invalid file keeps the
+previous policy and reports an error, and an invalid file at start denies everything.
+
+**Runtime ack** (`runtime-ack`, `POST /api/v1/runtime/ack`). The runtime's `instanceId`
+(persisted in its cache directory), `runtimeVersion`, `state` (`active`, `expired`, `unknown`
+or `error`), the active generation and snapshot object digest (together, required for `active`
+and `expired`, absent for `unknown`, optional for `error`), the previous generation (lower),
+the last error (`code` such as `signature_invalid`, a `message`, optionally the `generation` it
+concerned), the kill switch in force (`digest` and number of `entries`) and `observedAt`.
+
+**Health** (`runtime-health`, Phase 3 additions, all optional): `mode` (`local` or `managed`),
+`state` (`active` or `expired` when the installation state is known, `unknown` otherwise) and,
+when known, `notAfter`. When `state` is `expired` or `unknown`, guard evaluations return
+`unavailable` with kind `snapshot_expired` or `state_unknown` (Unavailable kinds) and slots
+resolve to nothing; the SDK treats both as denials. In Rust, `RuntimeHealthReport` carries the new
+members; `RuntimeHealth` keeps the Phase 1/2 shape for the local-mode runtime until P3-R
+switches.
 
 ## Local installation config
 

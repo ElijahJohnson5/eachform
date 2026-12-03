@@ -1,0 +1,41 @@
+{
+  "protocol": 1,
+  "app": "fieldservice",
+  "environment": {
+    "id": "01JEXAMPLEENVPRODUCTION00",
+    "name": "production"
+  },
+  "generation": 42,
+  "issuedAt": "2026-12-03T10:00:00Z",
+  "notAfter": "2026-12-04T10:00:00Z",
+  "contract": {
+    "digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666"
+  },
+  "artifacts": [
+    "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  ],
+  "installations": [
+    {
+      "tenant": "tenant-a",
+      "feature": "installation-compliance",
+      "artifact": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "grants": ["inspections.write", "jobs.read"],
+      "collections": ["inspections"]
+    },
+    {
+      "tenant": "tenant-a",
+      "feature": "job-notes",
+      "artifact": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "grants": [],
+      "collections": []
+    },
+    {
+      "tenant": "tenant-b",
+      "feature": "installation-compliance",
+      "artifact": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "grants": ["jobs.read", "jobs.read"],
+      "collections": []
+    }
+  ]
+}

@@ -39,6 +39,8 @@ export {
 } from './checks.ts';
 export { base64Decode, base64Encode, base64urlDecode, base64urlEncode } from './encoding.ts';
 export type { Stage } from './errors.ts';
+export { indexHasGuard, installationIndexFor } from './installations.ts';
+export { formatUtcSeconds, nowUnixSeconds, parseUtcSeconds } from './utc.ts';
 export { ProtocolError } from './errors.ts';
 export type { Limits } from './json.ts';
 export { checkLimits, parseJson } from './json.ts';

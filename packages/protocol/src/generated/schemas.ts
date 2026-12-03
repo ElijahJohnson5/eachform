@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report" | "installation-snapshot" | "installation-index" | "kill-switch-policy" | "runtime-ack";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -44,7 +44,11 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "submit-audit-event",
   "source-bundle",
   "artifact-descriptor",
-  "build-report"
+  "build-report",
+  "installation-snapshot",
+  "installation-index",
+  "kill-switch-policy",
+  "runtime-ack"
 ];
 
 /** Registry of validatable documents. */
@@ -180,6 +184,30 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "schemaId": "https://adaptive.invalid/protocol/v1/build-report.schema.json",
     "maxBytes": 1048576,
     "maxDepth": 16
+  },
+  "installation-snapshot": {
+    "schema": "installation-snapshot.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/installation-snapshot.schema.json",
+    "maxBytes": 2097152,
+    "maxDepth": 6
+  },
+  "installation-index": {
+    "schema": "installation-index.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/installation-index.schema.json",
+    "maxBytes": 1048576,
+    "maxDepth": 6
+  },
+  "kill-switch-policy": {
+    "schema": "kill-switch-policy.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/kill-switch-policy.schema.json",
+    "maxBytes": 65536,
+    "maxDepth": 4
+  },
+  "runtime-ack": {
+    "schema": "runtime-ack.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/runtime-ack.schema.json",
+    "maxBytes": 8192,
+    "maxDepth": 4
   }
 };
 
@@ -1175,7 +1203,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "unavailableKind": {
         "title": "UnavailableKind",
-        "description": "Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. input_too_large, invalid_input, not_verified and cancelled may apply to the whole invocation rather than to one feature.",
+        "description": "Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. snapshot_expired (Phase 3, managed mode): the active snapshot's lease ended, so no guard runs. state_unknown (Phase 3): the runtime has no valid snapshot (cold start). input_too_large, invalid_input, not_verified, cancelled, snapshot_expired and state_unknown may apply to the whole invocation rather than to one feature.",
         "type": "string",
         "enum": [
           "timeout",
@@ -1185,7 +1213,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "input_too_large",
           "not_verified",
           "invalid_input",
-          "cancelled"
+          "cancelled",
+          "snapshot_expired",
+          "state_unknown"
         ]
       },
       "allowed": {
@@ -1910,6 +1940,241 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/installation-index.schema.json",
+    "title": "InstallationIndex",
+    "description": "Which tenants have guards on which hooks in one snapshot generation (payload type `adaptive/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks and external tenant ids only, never feature logic. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "app",
+      "environment",
+      "generation",
+      "snapshot",
+      "issuedAt",
+      "notAfter",
+      "tenants"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "app": {
+        "$ref": "common.schema.json#/$defs/appSlug"
+      },
+      "environment": {
+        "$ref": "common.schema.json#/$defs/environmentRef"
+      },
+      "generation": {
+        "$ref": "common.schema.json#/$defs/generation"
+      },
+      "snapshot": {
+        "$ref": "common.schema.json#/$defs/digest"
+      },
+      "issuedAt": {
+        "$ref": "common.schema.json#/$defs/utcSeconds"
+      },
+      "notAfter": {
+        "$ref": "common.schema.json#/$defs/utcSeconds"
+      },
+      "tenants": {
+        "description": "External tenant id to the hooks that have at least one guard for that tenant.",
+        "type": "object",
+        "maxProperties": 4096,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/opaqueId"
+        },
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hooks"
+          ],
+          "properties": {
+            "hooks": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": {
+                "$ref": "common.schema.json#/$defs/primitiveName"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/installation-snapshot.schema.json",
+    "title": "InstallationSnapshot",
+    "description": "Desired installations of one environment at one generation (payload type `adaptive/installation-snapshot`), signed by the control plane and pulled by the runtime. Each installation is the managed equivalent of an `adaptive.local.json` installation with an artifact digest instead of a bundle path. `contract` is the digest of the environment's active contract snapshot (a `contract-bundle`). A tenant or feature that is not listed has nothing installed, and that state is known. After schema validation (stage `semantic`): `issuedAt` and `notAfter` are real instants and `notAfter` is later; installations are sorted by (tenant, feature) with no pair twice; `grants` and `collections` are sorted and unique; `artifacts` is sorted, unique and exactly the set of artifact digests the installations reference. Pre-parse limits: 2 MiB, depth 6.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "app",
+      "environment",
+      "generation",
+      "issuedAt",
+      "notAfter",
+      "contract",
+      "artifacts",
+      "installations"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "app": {
+        "$ref": "common.schema.json#/$defs/appSlug"
+      },
+      "environment": {
+        "$ref": "common.schema.json#/$defs/environmentRef"
+      },
+      "generation": {
+        "$ref": "common.schema.json#/$defs/generation"
+      },
+      "issuedAt": {
+        "$ref": "common.schema.json#/$defs/utcSeconds"
+      },
+      "notAfter": {
+        "description": "End of the lease: `issuedAt` plus the environment's lease. The runtime never activates a snapshot at or after this instant, and stops executing it then.",
+        "$ref": "common.schema.json#/$defs/utcSeconds"
+      },
+      "contract": {
+        "$ref": "common.schema.json#/$defs/digestRef"
+      },
+      "artifacts": {
+        "description": "Sorted, unique artifact digests the installations reference: what the runtime downloads and verifies before activation.",
+        "type": "array",
+        "maxItems": 1024,
+        "items": {
+          "$ref": "common.schema.json#/$defs/digest"
+        }
+      },
+      "installations": {
+        "type": "array",
+        "maxItems": 4096,
+        "items": {
+          "$ref": "#/$defs/installation"
+        }
+      }
+    },
+    "$defs": {
+      "installation": {
+        "title": "SnapshotInstallation",
+        "description": "One feature artifact installed for one tenant, with the permissions and collections granted to it (sorted, unique).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tenant",
+          "feature",
+          "artifact",
+          "grants",
+          "collections"
+        ],
+        "properties": {
+          "tenant": {
+            "$ref": "common.schema.json#/$defs/opaqueId"
+          },
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "artifact": {
+            "$ref": "common.schema.json#/$defs/digest"
+          },
+          "grants": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "$ref": "common.schema.json#/$defs/permissionName"
+            }
+          },
+          "collections": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "$ref": "common.schema.json#/$defs/collectionName"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/kill-switch-policy.schema.json",
+    "title": "KillSwitchPolicy",
+    "description": "Host-local kill switch (`adaptive.policy.json`), written by the host operator and read by the runtime without the control plane (ADR-0008). A `deny` entry forces `denied` with reason code `killSwitch` for the matching guard invocations; it is always allowed, being the safe direction. A `disable` entry hides the feature's UI and removes its guards; because every guard is required (ADR-0006), disabling a feature that has guards needs `overrideRequired: true`, and the runtime logs it as a privileged action. An absent `tenant` or `hook` matches all. The runtime reads the file at start and on change and reports its digest and entry count in the ack; an invalid file keeps the previous policy and reports an error, and at start an invalid file denies everything. Pre-parse limits: 64 KiB, depth 4.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "deny": {
+        "type": "array",
+        "maxItems": 256,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "feature"
+          ],
+          "properties": {
+            "feature": {
+              "$ref": "common.schema.json#/$defs/featureId"
+            },
+            "tenant": {
+              "$ref": "common.schema.json#/$defs/opaqueId"
+            },
+            "hook": {
+              "$ref": "common.schema.json#/$defs/primitiveName"
+            },
+            "reason": {
+              "$ref": "common.schema.json#/$defs/message"
+            }
+          }
+        }
+      },
+      "disable": {
+        "type": "array",
+        "maxItems": 256,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "feature",
+            "reason"
+          ],
+          "properties": {
+            "feature": {
+              "$ref": "common.schema.json#/$defs/featureId"
+            },
+            "tenant": {
+              "$ref": "common.schema.json#/$defs/opaqueId"
+            },
+            "overrideRequired": {
+              "description": "Confirms that disabling removes required guards (a vendor policy change).",
+              "type": "boolean",
+              "const": true
+            },
+            "reason": {
+              "type": "string",
+              "$ref": "common.schema.json#/$defs/message",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
     "title": "LocalInstallationConfig",
     "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, collection grants within the feature's storage, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
@@ -2134,9 +2399,96 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/runtime-ack.schema.json",
+    "title": "RuntimeAck",
+    "description": "Body of `POST /api/v1/runtime/ack`, runtime -> control plane: what the runtime instance runs now. `state` is `active` (a snapshot is active and within its lease), `expired` (the active snapshot's lease ended; required guards fail closed), `unknown` (no valid snapshot: cold start, everything fails closed) or `error` (the last sync or activation failed; last-known-good stays active if there is one). `lastError` reports the last failure (with the generation it concerned, if any); `killSwitch` the digest and entry count of the local policy in force. After schema validation (stage `semantic`): `activeGeneration` and `activeSnapshot` are present together, and present exactly when `state` is `active` or `expired` (with `error` they are optional); `previousGeneration` needs `activeGeneration` and is lower; `observedAt` is a real instant. Pre-parse limits: 8 KiB, depth 4.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "instanceId",
+      "runtimeVersion",
+      "state",
+      "observedAt"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "instanceId": {
+        "description": "Stable id of this runtime instance, persisted in its cache directory.",
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "runtimeVersion": {
+        "$ref": "common.schema.json#/$defs/semver"
+      },
+      "state": {
+        "type": "string",
+        "enum": [
+          "active",
+          "expired",
+          "unknown",
+          "error"
+        ]
+      },
+      "activeGeneration": {
+        "$ref": "common.schema.json#/$defs/generation"
+      },
+      "activeSnapshot": {
+        "description": "Object digest of the active snapshot.",
+        "$ref": "common.schema.json#/$defs/digest"
+      },
+      "previousGeneration": {
+        "$ref": "common.schema.json#/$defs/generation"
+      },
+      "lastError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "generation": {
+            "$ref": "common.schema.json#/$defs/generation"
+          }
+        }
+      },
+      "killSwitch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "digest",
+          "entries"
+        ],
+        "properties": {
+          "digest": {
+            "$ref": "common.schema.json#/$defs/digest"
+          },
+          "entries": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 512
+          }
+        }
+      },
+      "observedAt": {
+        "$ref": "common.schema.json#/$defs/utcSeconds"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/runtime-health.schema.json",
     "title": "RuntimeHealth",
-    "description": "Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Pre-parse limits: 4 KiB, depth 4.",
+    "description": "Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Phase 3 adds optional members: `mode` (`local`: `adaptive.local.json`; `managed`: signed snapshots from the control plane), `state` (`active` or `expired` when known, `unknown` otherwise) and, when known, `notAfter` (the active snapshot's lease end). A Phase 1/2 runtime omits them. Pre-parse limits: 4 KiB, depth 4.",
     "oneOf": [
       {
         "$ref": "#/$defs/known"
@@ -2146,9 +2498,17 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       }
     ],
     "$defs": {
+      "mode": {
+        "title": "RuntimeMode",
+        "type": "string",
+        "enum": [
+          "local",
+          "managed"
+        ]
+      },
       "known": {
         "title": "RuntimeHealthKnown",
-        "description": "Installation state is loaded; guards and slots can be evaluated.",
+        "description": "Installation state is loaded. With `state: expired` the snapshot's lease has ended: guards return `unavailable` (`snapshot_expired`) and slots resolve to nothing.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -2175,12 +2535,25 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "runtimeVersion": {
             "$ref": "common.schema.json#/$defs/semver"
+          },
+          "mode": {
+            "$ref": "#/$defs/mode"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "expired"
+            ]
+          },
+          "notAfter": {
+            "$ref": "common.schema.json#/$defs/utcSeconds"
           }
         }
       },
       "unknown": {
         "title": "RuntimeHealthUnknown",
-        "description": "The process is up but installation state is not loaded; every guarded hook fails closed.",
+        "description": "The process is up but installation state is not loaded; every guarded hook fails closed (`state_unknown`).",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -2203,6 +2576,13 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "runtimeVersion": {
             "$ref": "common.schema.json#/$defs/semver"
+          },
+          "mode": {
+            "$ref": "#/$defs/mode"
+          },
+          "state": {
+            "type": "string",
+            "const": "unknown"
           }
         }
       }

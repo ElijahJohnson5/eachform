@@ -1,0 +1,11 @@
+{
+  "protocol": 1,
+  "instanceId": "rt-1",
+  "runtimeVersion": "0.1.0",
+  "state": "error",
+  "lastError": {
+    "code": "fetch_failed",
+    "message": "control plane unreachable"
+  },
+  "observedAt": "2026-12-03T10:05:00Z"
+}

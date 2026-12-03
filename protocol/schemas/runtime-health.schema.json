@@ -2,12 +2,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://adaptive.invalid/protocol/v1/runtime-health.schema.json",
   "title": "RuntimeHealth",
-  "description": "Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Pre-parse limits: 4 KiB, depth 4.",
+  "description": "Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Phase 3 adds optional members: `mode` (`local`: `adaptive.local.json`; `managed`: signed snapshots from the control plane), `state` (`active` or `expired` when known, `unknown` otherwise) and, when known, `notAfter` (the active snapshot's lease end). A Phase 1/2 runtime omits them. Pre-parse limits: 4 KiB, depth 4.",
   "oneOf": [{ "$ref": "#/$defs/known" }, { "$ref": "#/$defs/unknown" }],
   "$defs": {
+    "mode": {
+      "title": "RuntimeMode",
+      "type": "string",
+      "enum": ["local", "managed"]
+    },
     "known": {
       "title": "RuntimeHealthKnown",
-      "description": "Installation state is loaded; guards and slots can be evaluated.",
+      "description": "Installation state is loaded. With `state: expired` the snapshot's lease has ended: guards return `unavailable` (`snapshot_expired`) and slots resolve to nothing.",
       "type": "object",
       "additionalProperties": false,
       "required": ["status", "protocol", "installationState", "generation", "runtimeVersion"],
@@ -16,12 +21,15 @@
         "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
         "installationState": { "type": "string", "const": "known" },
         "generation": { "$ref": "common.schema.json#/$defs/safeUint" },
-        "runtimeVersion": { "$ref": "common.schema.json#/$defs/semver" }
+        "runtimeVersion": { "$ref": "common.schema.json#/$defs/semver" },
+        "mode": { "$ref": "#/$defs/mode" },
+        "state": { "type": "string", "enum": ["active", "expired"] },
+        "notAfter": { "$ref": "common.schema.json#/$defs/utcSeconds" }
       }
     },
     "unknown": {
       "title": "RuntimeHealthUnknown",
-      "description": "The process is up but installation state is not loaded; every guarded hook fails closed.",
+      "description": "The process is up but installation state is not loaded; every guarded hook fails closed (`state_unknown`).",
       "type": "object",
       "additionalProperties": false,
       "required": ["status", "protocol", "installationState", "runtimeVersion"],
@@ -29,7 +37,9 @@
         "status": { "type": "string", "const": "ok" },
         "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
         "installationState": { "type": "string", "const": "unknown" },
-        "runtimeVersion": { "$ref": "common.schema.json#/$defs/semver" }
+        "runtimeVersion": { "$ref": "common.schema.json#/$defs/semver" },
+        "mode": { "$ref": "#/$defs/mode" },
+        "state": { "type": "string", "const": "unknown" }
       }
     }
   }

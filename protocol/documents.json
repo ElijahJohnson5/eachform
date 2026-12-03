@@ -110,6 +110,26 @@
       "schema": "build-report.schema.json",
       "maxBytes": 1048576,
       "maxDepth": 16
+    },
+    "installation-snapshot": {
+      "schema": "installation-snapshot.schema.json",
+      "maxBytes": 2097152,
+      "maxDepth": 6
+    },
+    "installation-index": {
+      "schema": "installation-index.schema.json",
+      "maxBytes": 1048576,
+      "maxDepth": 6
+    },
+    "kill-switch-policy": {
+      "schema": "kill-switch-policy.schema.json",
+      "maxBytes": 65536,
+      "maxDepth": 4
+    },
+    "runtime-ack": {
+      "schema": "runtime-ack.schema.json",
+      "maxBytes": 8192,
+      "maxDepth": 4
     }
   }
 }

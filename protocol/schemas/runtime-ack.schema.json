@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/runtime-ack.schema.json",
+  "title": "RuntimeAck",
+  "description": "Body of `POST /api/v1/runtime/ack`, runtime -> control plane: what the runtime instance runs now. `state` is `active` (a snapshot is active and within its lease), `expired` (the active snapshot's lease ended; required guards fail closed), `unknown` (no valid snapshot: cold start, everything fails closed) or `error` (the last sync or activation failed; last-known-good stays active if there is one). `lastError` reports the last failure (with the generation it concerned, if any); `killSwitch` the digest and entry count of the local policy in force. After schema validation (stage `semantic`): `activeGeneration` and `activeSnapshot` are present together, and present exactly when `state` is `active` or `expired` (with `error` they are optional); `previousGeneration` needs `activeGeneration` and is lower; `observedAt` is a real instant. Pre-parse limits: 8 KiB, depth 4.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "instanceId", "runtimeVersion", "state", "observedAt"],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "instanceId": {
+      "description": "Stable id of this runtime instance, persisted in its cache directory.",
+      "$ref": "common.schema.json#/$defs/opaqueId"
+    },
+    "runtimeVersion": { "$ref": "common.schema.json#/$defs/semver" },
+    "state": { "type": "string", "enum": ["active", "expired", "unknown", "error"] },
+    "activeGeneration": { "$ref": "common.schema.json#/$defs/generation" },
+    "activeSnapshot": {
+      "description": "Object digest of the active snapshot.",
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "previousGeneration": { "$ref": "common.schema.json#/$defs/generation" },
+    "lastError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "message": { "$ref": "common.schema.json#/$defs/message" },
+        "generation": { "$ref": "common.schema.json#/$defs/generation" }
+      }
+    },
+    "killSwitch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest", "entries"],
+      "properties": {
+        "digest": { "$ref": "common.schema.json#/$defs/digest" },
+        "entries": { "type": "integer", "minimum": 0, "maximum": 512 }
+      }
+    },
+    "observedAt": { "$ref": "common.schema.json#/$defs/utcSeconds" }
+  }
+}

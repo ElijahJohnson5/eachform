@@ -1,0 +1,19 @@
+{
+  "protocol": 1,
+  "instanceId": "rt-01JEXAMPLEINSTANCE000000",
+  "runtimeVersion": "0.1.0",
+  "state": "active",
+  "activeGeneration": 42,
+  "activeSnapshot": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+  "previousGeneration": 42,
+  "lastError": {
+    "code": "signature_invalid",
+    "message": "generation 43: the snapshot signature does not verify",
+    "generation": 43
+  },
+  "killSwitch": {
+    "digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    "entries": 1
+  },
+  "observedAt": "2026-12-03T10:05:00Z"
+}

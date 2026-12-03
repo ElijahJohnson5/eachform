@@ -19,6 +19,7 @@ mod compat;
 mod documents;
 pub mod encoding;
 mod error;
+mod installations;
 mod json;
 mod limits;
 mod semantic;
@@ -44,6 +45,11 @@ pub use compat::{
 };
 pub use documents::{Document, SCHEMA_BASE_URI, embedded_schema_files};
 pub use error::{ProtocolError, Stage};
+pub use installations::{
+    AckError, DenyEntry, DisableEntry, EnvironmentRef, HealthState, IndexError, InstallationIndex,
+    InstallationSnapshot, KillSwitchPolicy, KillSwitchStatus, RuntimeAck, RuntimeHealthReport,
+    RuntimeMode, RuntimeState, SnapshotInstallation, TenantHooks, installation_index_for,
+};
 pub use json::parse_strict;
 pub use limits::{Limits, check_limits};
 pub use semantic::{

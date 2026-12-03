@@ -52,11 +52,19 @@ pub enum Document {
     ArtifactDescriptor,
     /// What a build run did (`build-report`).
     BuildReport,
+    /// Desired installations of an environment, payload `adaptive/installation-snapshot` (`installation-snapshot`).
+    InstallationSnapshot,
+    /// Tenants with guards per hook, payload `adaptive/installation-index` (`installation-index`).
+    InstallationIndex,
+    /// Host-local kill switch, `adaptive.policy.json` (`kill-switch-policy`).
+    KillSwitchPolicy,
+    /// Runtime acknowledgement, runtime → control plane (`runtime-ack`).
+    RuntimeAck,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 26] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -79,6 +87,10 @@ impl Document {
         Self::SourceBundle,
         Self::ArtifactDescriptor,
         Self::BuildReport,
+        Self::InstallationSnapshot,
+        Self::InstallationIndex,
+        Self::KillSwitchPolicy,
+        Self::RuntimeAck,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -107,6 +119,10 @@ impl Document {
             Self::SourceBundle => "source-bundle",
             Self::ArtifactDescriptor => "artifact-descriptor",
             Self::BuildReport => "build-report",
+            Self::InstallationSnapshot => "installation-snapshot",
+            Self::InstallationIndex => "installation-index",
+            Self::KillSwitchPolicy => "kill-switch-policy",
+            Self::RuntimeAck => "runtime-ack",
         }
     }
 
@@ -144,6 +160,10 @@ impl Document {
             Self::SourceBundle => "source-bundle.schema.json",
             Self::ArtifactDescriptor => "artifact-descriptor.schema.json",
             Self::BuildReport => "build-report.schema.json",
+            Self::InstallationSnapshot => "installation-snapshot.schema.json",
+            Self::InstallationIndex => "installation-index.schema.json",
+            Self::KillSwitchPolicy => "kill-switch-policy.schema.json",
+            Self::RuntimeAck => "runtime-ack.schema.json",
         }
     }
 
@@ -180,6 +200,10 @@ impl Document {
             Self::SourceBundle => (1536 * KIB, 4),
             Self::ArtifactDescriptor => (256 * KIB, 4),
             Self::BuildReport => (1024 * KIB, 16),
+            Self::InstallationSnapshot => (2048 * KIB, 6),
+            Self::InstallationIndex => (1024 * KIB, 6),
+            Self::KillSwitchPolicy => (64 * KIB, 4),
+            Self::RuntimeAck => (8 * KIB, 4),
         };
         Limits {
             max_bytes,
@@ -192,7 +216,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 23] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 27] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -286,6 +310,22 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 23] = [
     (
         "build-report.schema.json",
         include_str!("../../../protocol/schemas/build-report.schema.json"),
+    ),
+    (
+        "installation-snapshot.schema.json",
+        include_str!("../../../protocol/schemas/installation-snapshot.schema.json"),
+    ),
+    (
+        "installation-index.schema.json",
+        include_str!("../../../protocol/schemas/installation-index.schema.json"),
+    ),
+    (
+        "kill-switch-policy.schema.json",
+        include_str!("../../../protocol/schemas/kill-switch-policy.schema.json"),
+    ),
+    (
+        "runtime-ack.schema.json",
+        include_str!("../../../protocol/schemas/runtime-ack.schema.json"),
     ),
 ];
 

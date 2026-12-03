@@ -1,0 +1,191 @@
+{
+  "$comment": "installation_index_for / installationIndexFor vectors: the index each language must build from `snapshot` and `manifests` (artifact digest -> built feature-manifest). Generated with the fixtures; `expected` equals valid/installation-index/two-tenants.json.",
+  "cases": [
+    {
+      "name": "two-tenants",
+      "snapshot": {
+        "protocol": 1,
+        "app": "fieldservice",
+        "environment": {
+          "id": "01JEXAMPLEENVPRODUCTION00",
+          "name": "production"
+        },
+        "generation": 42,
+        "issuedAt": "2026-12-03T10:00:00Z",
+        "notAfter": "2026-12-04T10:00:00Z",
+        "contract": {
+          "digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666"
+        },
+        "artifacts": [
+          "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+        ],
+        "installations": [
+          {
+            "tenant": "tenant-a",
+            "feature": "installation-compliance",
+            "artifact": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "grants": ["inspections.write", "jobs.read"],
+            "collections": ["inspections"]
+          },
+          {
+            "tenant": "tenant-a",
+            "feature": "job-notes",
+            "artifact": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "grants": [],
+            "collections": []
+          },
+          {
+            "tenant": "tenant-b",
+            "feature": "installation-compliance",
+            "artifact": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "grants": ["jobs.read"],
+            "collections": []
+          }
+        ]
+      },
+      "manifests": {
+        "sha256:1111111111111111111111111111111111111111111111111111111111111111": {
+          "protocol": 1,
+          "id": "installation-compliance",
+          "version": "1.0.0",
+          "requires": {
+            "slots": {
+              "job.details.sidebar": "^1.0.0"
+            },
+            "resources": {},
+            "actions": {},
+            "hooks": {
+              "job.beforeComplete": "^1.0.0"
+            },
+            "components": {}
+          },
+          "permissions": ["jobs.read"],
+          "ui": {
+            "job.details.sidebar": {
+              "path": "ui/panel.json",
+              "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+            }
+          },
+          "logic": {
+            "job.beforeComplete": {
+              "path": "hooks/guard.wasm",
+              "digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+            }
+          }
+        },
+        "sha256:2222222222222222222222222222222222222222222222222222222222222222": {
+          "protocol": 1,
+          "id": "job-notes",
+          "version": "1.0.0",
+          "requires": {
+            "slots": {},
+            "resources": {},
+            "actions": {},
+            "hooks": {
+              "job.beforeComplete": "^1.0.0",
+              "job.beforeAssign": "^1.0.0"
+            },
+            "components": {}
+          },
+          "permissions": ["jobs.read"],
+          "ui": {},
+          "logic": {
+            "job.beforeComplete": {
+              "path": "hooks/guard.wasm",
+              "digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+            },
+            "job.beforeAssign": {
+              "path": "hooks/guard.wasm",
+              "digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+            }
+          }
+        }
+      },
+      "expected": {
+        "protocol": 1,
+        "app": "fieldservice",
+        "environment": {
+          "id": "01JEXAMPLEENVPRODUCTION00",
+          "name": "production"
+        },
+        "generation": 42,
+        "snapshot": "sha256:9ae1cd977bc9a01b3552287d8cef995a0257c5c7154e0d258a52f5860b9d1202",
+        "issuedAt": "2026-12-03T10:00:00Z",
+        "notAfter": "2026-12-04T10:00:00Z",
+        "tenants": {
+          "tenant-a": {
+            "hooks": ["job.beforeAssign", "job.beforeComplete"]
+          },
+          "tenant-b": {
+            "hooks": ["job.beforeComplete"]
+          }
+        }
+      }
+    },
+    {
+      "name": "ui-only-feature-has-no-guard",
+      "snapshot": {
+        "protocol": 1,
+        "app": "fieldservice",
+        "environment": {
+          "id": "01JEXAMPLEENVPRODUCTION00",
+          "name": "production"
+        },
+        "generation": 42,
+        "issuedAt": "2026-12-03T10:00:00Z",
+        "notAfter": "2026-12-04T10:00:00Z",
+        "contract": {
+          "digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666"
+        },
+        "artifacts": ["sha256:1111111111111111111111111111111111111111111111111111111111111111"],
+        "installations": [
+          {
+            "tenant": "tenant-a",
+            "feature": "installation-compliance",
+            "artifact": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "grants": ["inspections.write", "jobs.read"],
+            "collections": ["inspections"]
+          }
+        ]
+      },
+      "manifests": {
+        "sha256:1111111111111111111111111111111111111111111111111111111111111111": {
+          "protocol": 1,
+          "id": "installation-compliance",
+          "version": "1.0.0",
+          "requires": {
+            "slots": {
+              "job.details.sidebar": "^1.0.0"
+            },
+            "resources": {},
+            "actions": {},
+            "hooks": {},
+            "components": {}
+          },
+          "permissions": ["jobs.read"],
+          "ui": {
+            "job.details.sidebar": {
+              "path": "ui/panel.json",
+              "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+            }
+          },
+          "logic": {}
+        }
+      },
+      "expected": {
+        "protocol": 1,
+        "app": "fieldservice",
+        "environment": {
+          "id": "01JEXAMPLEENVPRODUCTION00",
+          "name": "production"
+        },
+        "generation": 42,
+        "snapshot": "sha256:8254946bdae0ec52696411de9c00851b91b5733a46309c698fa7848a785c4c4a",
+        "issuedAt": "2026-12-03T10:00:00Z",
+        "notAfter": "2026-12-04T10:00:00Z",
+        "tenants": {}
+      }
+    }
+  ]
+}
