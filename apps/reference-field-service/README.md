@@ -154,9 +154,20 @@ clients should be able to tell "fix the evidence" from "reload the job". The SDK
 `GuardDeniedError`/`GuardUnavailableError` carry these codes (`errorCodes` on the hook), the
 status and the reasons; each entry point maps them in a few lines.
 
-**Fail closed for everyone.** While the runtime is unreachable the app can't know whether a
-tenant has guards, so completions fail for tenant B too (Phase 1 default, open question in
-`docs/plans/phase1-plan.md`).
+**Fail closed for everyone (local mode).** While the runtime is unreachable the app can't know
+whether a tenant has guards, so completions fail for tenant B too (Phase 1 default, open question
+in `docs/plans/phase1-plan.md`).
+
+**Managed mode (Phase 3).** With the runtime syncing signed snapshots from the control plane
+(`mise run stack:managed`, [docs/phase3/managed-stack.md](../../docs/phase3/managed-stack.md)),
+the app opts in to the signed installation index with two settings and no code beyond
+`installationIndex: installationIndexFromEnv()`: `ADAPTIVE_TRUST_ROOT` (the control plane's
+`trust-root.json`; `mise run keys:dev` writes `target/dev-keys/trust-root.json`) and
+`ADAPTIVE_ENVIRONMENT_ID` (printed by `mise run management:seed`, shown in the management UI's
+integration guide). Then, during a runtime outage, a tenant the newest verified index proves has
+no `job.beforeComplete` guard (tenant B) can still complete jobs; tenant A still fails closed.
+Neither set (local mode, `next build`, the contract export): the bypass is off. The feature
+itself then comes from the control plane, not from `adaptive/adaptive.local.json`.
 
 **Slots.** The browser posts `{ slot, slotContext: { jobId } }` to `/api/adaptive/slots` with the
 `x-adaptive-request: 1` header. The SDK asks the runtime which panels apply to the session's
