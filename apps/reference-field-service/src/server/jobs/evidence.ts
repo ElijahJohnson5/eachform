@@ -39,21 +39,20 @@ export async function readJobEvidence(
 ): Promise<JobEvidence> {
   const scope = (table: typeof jobChecklists | typeof jobApprovals) =>
     and(eq(table.tenantId, job.tenantId), eq(table.jobId, job.id));
-  const [photos, [checklist], [approval]] = await Promise.all([
-    db
-      .select({ id: jobPhotos.id })
-      .from(jobPhotos)
-      .where(
-        and(
-          eq(jobPhotos.tenantId, job.tenantId),
-          eq(jobPhotos.jobId, job.id),
-          eq(jobPhotos.verified, true),
-        ),
-      )
-      .orderBy(asc(jobPhotos.uploadedAt), asc(jobPhotos.id)),
-    db.select().from(jobChecklists).where(scope(jobChecklists)),
-    db.select().from(jobApprovals).where(scope(jobApprovals)),
-  ]);
+  // One after another: inside a transaction they share one connection.
+  const photos = await db
+    .select({ id: jobPhotos.id })
+    .from(jobPhotos)
+    .where(
+      and(
+        eq(jobPhotos.tenantId, job.tenantId),
+        eq(jobPhotos.jobId, job.id),
+        eq(jobPhotos.verified, true),
+      ),
+    )
+    .orderBy(asc(jobPhotos.uploadedAt), asc(jobPhotos.id));
+  const [checklist] = await db.select().from(jobChecklists).where(scope(jobChecklists));
+  const [approval] = await db.select().from(jobApprovals).where(scope(jobApprovals));
   return {
     verifiedPhotoIds: photos.map((photo) => photo.id),
     checklist: checklist ?? null,
