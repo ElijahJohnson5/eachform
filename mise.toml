@@ -108,12 +108,20 @@ run = [
 [tasks."demo:phase0"]
 description = "Phase 0 demo: compiled TS compliance guard in the Rust sandbox (fixtures, tenants, deny-wins, hostile guests)"
 depends = ["guests:build"]
-run = "cargo run -q -p adaptive-runtime --example phase0_demo --locked"
+# Build the runtime binary first: it is the compile budget probe (`__compile-probe`).
+run = [
+  "cargo build -q -p adaptive-runtime --bin adaptive-runtime --locked",
+  "cargo run -q -p adaptive-runtime --example phase0_demo --locked",
+]
 
 [tasks."bench:sandbox"]
 description = "Guard evaluation benchmark: cold start, warm p50/p95/p99 at 50 rps, 1 and 3 guards"
 depends = ["guests:build"]
-run = "cargo bench -p adaptive-runtime --bench guard_eval --locked"
+# The bench profile looks for the probe next to its own executable; build it in release first.
+run = [
+  "cargo build -q --release -p adaptive-runtime --bin adaptive-runtime --locked",
+  "cargo bench -p adaptive-runtime --bench guard_eval --locked",
+]
 
 [tasks."sandbox:extism-comparison"]
 description = "Re-run the sandbox matrix against the Extism host SDK (spike evidence)"
