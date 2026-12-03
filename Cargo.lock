@@ -27,6 +27,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "adaptive-keytool"
+version = "0.0.0"
+dependencies = [
+ "adaptive-protocol",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "adaptive-protocol"
 version = "0.0.0"
 dependencies = [

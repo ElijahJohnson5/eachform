@@ -186,3 +186,48 @@ with `skSeed`, `skPrf` and `pkSeed`; sigGen with `preHash: "pure"` signs `messag
 `context` (deterministic groups with no randomness, the others with `additionalRandomness`);
 `signatureInterface: "internal"` groups call `slh_sign_internal`; sigVer compares the verify
 result with `testPassed`.
+
+## Debug builds
+
+Unoptimized, one SLH-DSA-SHA2-128s signature took 4.8 s and a key generation 0.65 s in the test
+profile (verification 5 ms). The root `Cargo.toml` therefore builds `adaptive-protocol` (where
+`slh-dsa`'s generics are instantiated), `slh-dsa`, `sha2` and `hybrid-array` at `opt-level = 2`
+in the dev profile: 160 ms per signature and 21 ms per key generation.
+
+## Keys and `adaptive-keytool`
+
+An offline **root** key certifies **online** keys for a limited time and for some purposes; the
+control plane signs with an online key and its certificate (`EnvelopeSigner`); runtimes and SDKs
+trust only root public keys (`trust-root`). `crates/keytool` builds `adaptive-keytool`:
+
+```sh
+adaptive-keytool gen-root   --key-id root-2026a --out root.key.json --public root.pub.json
+adaptive-keytool gen-key    --key-id online-2026-12a --out online.key.json --public online.pub.json
+adaptive-keytool certify    --root root.key.json --key online.pub.json \
+                            --purposes artifact,snapshot,index --days 90 --out online.cert.json
+                            # or --not-before 2026-12-01T00:00:00Z --not-after 2027-03-01T00:00:00Z
+adaptive-keytool trust-root --root root.pub.json [--root next-root.pub.json] --out trust-root.json
+adaptive-keytool sign       --key online.key.json --certificate online.cert.json \
+                            --type snapshot --payload snapshot.json --out snapshot.envelope.json
+adaptive-keytool verify     --trust trust-root.json --type snapshot [--now T] snapshot.envelope.json
+```
+
+- Types are `artifact`, `snapshot`, `index` and `key-certificate` (`sign --type key-certificate`
+  takes no `--certificate`: the key is a root). `verify` prints the payload type, the object and
+  envelope digests and the signing key and root, or `invalid: <error code>` with exit code 1.
+  Usage errors exit with 2.
+- Private key files are created with mode 0600 and never over an existing file, and every command
+  that reads one refuses it when group or others can access it. `trust-root` accepts public key
+  files only. Nothing secret is printed.
+- **Rotation:** add the new root's public key to every trust root first, certify online keys
+  under it, then drop the old root. Online keys rotate by certifying a new key; certificates are
+  short-lived (90 days by default here), so a lost online key ages out.
+
+**Dev keys.** `mise run keys:dev` runs `crates/keytool/scripts/dev-keys.sh`: it creates
+`target/dev-keys/` (mode 0700, gitignored) with `root.key.json`, `root.pub.json`,
+`online.key.json`, `online.pub.json`, `online.cert.json` (90 days, all three purposes) and
+`trust-root.json`. It keeps existing keys and renews the certificate when it no longer verifies
+(expired, or a new root). Point the control plane at `online.key.json` and `online.cert.json`
+(`EnvelopeSigner::from_files`), and runtimes and SDKs at `trust-root.json`. These are dev keys:
+production roots are generated offline and online keys belong in a KMS or HSM (a `Signer`
+implementation).

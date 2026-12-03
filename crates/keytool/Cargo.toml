@@ -1,0 +1,22 @@
+[package]
+name = "adaptive-keytool"
+description = "SLH-DSA root and online keys, key certificates and trust roots for Phase 3 signing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "adaptive-keytool"
+path = "src/main.rs"
+
+[dependencies]
+adaptive-protocol = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
