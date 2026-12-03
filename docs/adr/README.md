@@ -16,5 +16,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0008](0008-versioning-revocation-offline-policy.md) | Digest-addressed artifacts, monotonic generations, rollback as new generation, 24h lease, kill switch | tentative           |
 | [0009](0009-monorepo-tooling.md)                     | mise + pnpm + Cargo tooling, SeaweedFS instead of MinIO, new `packages/protocol`                      | tentative (per row) |
 | [0010](0010-cryptography-policy.md)                  | Cryptography policy: post-quantum where possible, no RSA/ECC in our protocols                         | accepted            |
+| [0011](0011-feature-storage-behind-sdk-adapters.md)  | Feature storage in the server SDK behind pluggable adapters                                           | accepted            |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).
