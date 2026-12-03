@@ -1,8 +1,10 @@
 # Runtime sidecar
 
-`adaptive-runtime` (`crates/runtime`) is the customer-adjacent sidecar (ADR-0003). In Phase 1 it
-serves the private API specified in `protocol/README.md` ("Runtime private API") and reads its
-installations from a local `local-installation-config` file. Request and response bodies are the
+`adaptive-runtime` (`crates/runtime`) is the customer-adjacent sidecar (ADR-0003). It serves the
+private API specified in `protocol/README.md` ("Runtime private API"). It reads its installations
+either from a local `local-installation-config` file (**local mode**, Phase 1) or from signed
+installation snapshots it pulls from the control plane (**managed mode**, Phase 3; see "Managed
+mode" below and `docs/phase3/runtime-sync.md`). Request and response bodies are the
 protocol's documents (`crates/protocol`), and requests are signed with
 `adaptive_protocol::signing`. Only the host backend may call it. It has no public
 endpoint, and the browser never talks to it.
@@ -47,6 +49,119 @@ slot requests answer 503 until a reload succeeds. A reload that finishes after i
 discarded, and later SIGHUPs are not queued behind it. There is no fallback to "nothing
 installed" (spec §10).
 
+## Managed mode
+
+```sh
+adaptive-runtime serve \
+  --control-plane https://adaptive.example.com \
+  --environment-id 0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b \
+  --credential-file /etc/adaptive/runtime-credential \
+  --trust-root /etc/adaptive/trust-root.json \
+  --cache-dir /var/lib/adaptive \
+  [--policy-file /etc/adaptive/adaptive.policy.json] [--poll-interval 30] \
+  [--ca-file /etc/adaptive/ca.pem] [--allow-plain-http] [--listen 127.0.0.1:7171]
+```
+
+`--control-plane` selects managed mode and excludes `--config`. Every flag has a variable:
+
+| Flag                 | Variable                           | Meaning                                                                        |
+| -------------------- | ---------------------------------- | ------------------------------------------------------------------------------ |
+| `--control-plane`    | `ADAPTIVE_CONTROL_PLANE_URL`       | Control-plane base URL, `https://host[:port][/prefix]`                         |
+| `--environment-id`   | `ADAPTIVE_ENVIRONMENT_ID`          | The environment served (UUIDv7); snapshots for any other are refused           |
+| `--credential-file`  | `ADAPTIVE_RUNTIME_CREDENTIAL_FILE` | File holding the runtime credential (one printable token, at most 4 KiB)       |
+| `--trust-root`       | `ADAPTIVE_TRUST_ROOT`              | The `trust-root` file (SLH-DSA root public keys) from the operator             |
+| `--cache-dir`        | `ADAPTIVE_RUNTIME_CACHE_DIR`       | Verified snapshots, artifacts and blobs (below)                                |
+| `--policy-file`      | `ADAPTIVE_POLICY_FILE`             | The local kill switch, in both modes (below)                                   |
+| `--poll-interval`    | `ADAPTIVE_POLL_INTERVAL`           | Seconds between polls, 1–3600 (default 30, jittered ±10 %)                     |
+| `--ca-file`          | `ADAPTIVE_CONTROL_PLANE_CA_FILE`   | PEM CA bundle for `https` instead of the system roots                          |
+| `--allow-plain-http` | `ADAPTIVE_ALLOW_PLAIN_HTTP=1`      | Allow `http://` to a non-loopback host (development only; loopback always may) |
+
+- **Transport.** `https` uses rustls with aws-lc-rs, TLS 1.3 only and X25519MLKEM768 only
+  (ADR-0010), so a control plane without ML-KEM hybrid key exchange cannot be reached. Every
+  request carries `Authorization: Bearer <credential>`, a fresh `x-trace-id` and a timeout
+  (30 s; 300 s per blob). Bodies are bounded by their protocol limits (blobs by their declared
+  size, at most 64 MiB).
+- **Sync.** The runtime polls `GET /api/v1/runtime/snapshots/latest` with `If-None-Match` set to
+  the active envelope's digest. While the control plane is unreachable it backs off exponentially
+  (1 s doubling, at most 300 s, jittered) and keeps serving. A new snapshot is accepted only if
+  every ADR-0008 rule holds (`docs/phase3/runtime-sync.md` lists them with their refusal codes):
+  both envelopes verify under the trust root at the current time, the environment matches, the
+  protocol is supported, the lease has not ended, the index belongs to the snapshot, the
+  generation is above the active one and the highest ever activated (equal and identical is a
+  no-op), and every artifact envelope and blob verifies. The whole generation is then built and
+  checked like a local configuration (`verify_feature_bundle`, grants, collections) before one
+  atomic swap. Any failure keeps the last-known-good generation and is reported as `lastError`.
+- **Ack.** `POST /api/v1/runtime/ack` (`runtime-ack`) after every attempt that changed something
+  and every 5 minutes, tried three times in the background; serving never waits on it. It
+  reports the state, the active and previous generations, `lastError` (kept until an activation
+  succeeds) and the kill switch.
+- **Restart.** The cached active generation (else the previous one) is re-verified completely,
+  signatures and object hashes included, before it serves. Nothing valid means state `unknown`.
+- **Container.** The compose service is `read_only`: mount a writable volume owned by UID 65532
+  at the cache directory, and the credential and trust root read-only.
+
+### States
+
+| Mode    | State   | Guards (`evaluate-guard`)                                  | Slots (`resolve-slot`) | Health `state` | Ack `state` |
+| ------- | ------- | ---------------------------------------------------------- | ---------------------- | -------------- | ----------- |
+| local   | active  | evaluated                                                  | panels                 | `active`       | (no ack)    |
+| local   | unknown | 503 (reload failed)                                        | 503                    | `unknown`      | (no ack)    |
+| managed | active  | evaluated                                                  | panels                 | `active`       | `active`    |
+| managed | expired | 200 `unavailable` `snapshot_expired` (with the generation) | no panels              | `expired`      | `expired`   |
+| managed | unknown | 200 `unavailable` `state_unknown` (nothing valid yet)      | no panels              | `unknown`      | `unknown`   |
+| managed | error   | whatever is still served (one of the rows above)           | as served              | as served      | `error`     |
+
+`expired` starts at `now >= notAfter` of the active snapshot (the host operator's clock is
+trusted, ADR-0008). `error` is an ack state only: the last sync, activation or restore failed and
+the runtime keeps serving last-known-good (or nothing). `expired` outranks `error` in the ack.
+Health also carries `mode` and, in managed mode, the lease's `notAfter`.
+
+### Cache directory
+
+```text
+<cache-dir>/                      0700, owned by the runtime's user
+  instance-id                     stable id reported in every ack (rt-<32 hex>)
+  state.json                      {"active": G, "previous": P, "highest": {generation, snapshot}}
+  generations/<G>/sync.json       the runtime-sync-response bytes of generation G
+  artifacts/<hex>.json            signed artifact envelopes, by artifact digest
+  blobs/<hex>                     artifact files and contracts, by sha256 of their bytes
+  staging/<G>/                    the generation being built and verified; wiped at start
+```
+
+The runtime creates the directory with mode 0700 and refuses to start when it belongs to another
+user or is group- or world-writable (a looser read mode is tightened to 0700). Files are written
+atomically (temporary file, fsync, rename, directory fsync). Nothing read from the cache is
+trusted: restore re-verifies all of it. Only the active and previous generations and what they
+reference are kept; everything else is garbage-collected after each activation. `highest` is the
+replay floor: it survives a fallback to the previous generation, so a replayed older snapshot is
+still refused, while the highest one itself can be re-activated.
+
+## Kill switch
+
+`--policy-file` (`ADAPTIVE_POLICY_FILE`) names the host operator's `adaptive.policy.json`
+(protocol `kill-switch-policy`, ADR-0008), read in both modes without the control plane:
+
+```json
+{
+  "protocol": 1,
+  "deny": [{ "feature": "installation-compliance", "tenant": "tenant-a", "reason": "incident 42" }],
+  "disable": [{ "feature": "inspection-panel", "reason": "bad release", "overrideRequired": true }]
+}
+```
+
+- `deny` (feature, optional `tenant` and `hook`): matching guard evaluations answer `denied` with
+  reason code `kill_switch` and the entry's reason. No guard runs.
+- `disable` (feature, optional `tenant`): the feature's panels are withheld and its guards
+  removed. Every guard is required (ADR-0006), so for a feature with guards the entry takes
+  effect only with `overrideRequired: true`, and is then logged as a privileged action; without
+  it the entry is ignored and reported (`kill_switch_override_required` in the ack).
+- The file is read at start and re-read within 2 s of a change (size, mtime or content). Missing
+  or invalid **at start**: every guard is denied (`kill_switch` per installed feature;
+  `unavailable` `not_verified` for a tenant with none) and every panel withheld. Invalid
+  **later**: the previous policy stays and the ack reports `kill_switch_invalid`. Without
+  `--policy-file` there is no kill switch.
+- In managed mode the ack's `killSwitch` member reports the policy's digest and entry count.
+
 ## Image
 
 - Multi-stage: `rust:1.100.1-slim-trixie` builds `cargo build --release --locked -p adaptive-runtime`,
@@ -64,11 +179,16 @@ installed" (spec §10).
 
 ## API
 
-| Route                     | Auth   | 200 body             | Other statuses     |
-| ------------------------- | ------ | -------------------- | ------------------ |
-| `GET /v1/health`          | none   | `runtime-health`     | 405, 421           |
-| `POST /v1/evaluate-guard` | signed | `evaluation-outcome` | 400, 401, 405, 503 |
-| `POST /v1/resolve-slot`   | signed | `slot-resolution`    | 400, 401, 405, 503 |
+| Route                        | Auth   | 200 body                      | Other statuses     |
+| ---------------------------- | ------ | ----------------------------- | ------------------ |
+| `GET /v1/health`             | none   | `runtime-health`              | 405, 421           |
+| `POST /v1/evaluate-guard`    | signed | `evaluation-outcome`          | 400, 401, 405, 503 |
+| `POST /v1/resolve-slot`      | signed | `slot-resolution`             | 400, 401, 405, 503 |
+| `GET /v1/installation-index` | signed | the index's `signed-envelope` | 400, 401, 404, 405 |
+
+- **`installation-index`** (managed mode): the active snapshot's signed installation index,
+  byte for byte, also after its lease ended (the SDK checks `notAfter` and the signature
+  itself). A signed 404 `not_found` in local mode or before a snapshot is active.
 
 - **401, empty body:** checked in the canonical order headers (missing, malformed or repeated) →
   key (unknown) → timestamp (more than 30 s off, the bound is inclusive, or older than the
@@ -80,7 +200,8 @@ installed" (spec §10).
   reading), or a body that doesn't decode. For slots it is also returned for a context from
   another app or environment, an unknown slot or slot version, or a `slotContext` that doesn't
   match the slot's schema.
-- **503:** the installation state is unknown, or the nonce cache partition of the request's
+- **503:** in local mode, the installation state is unknown (managed mode answers 200
+  `unavailable` instead, see "States"), or the nonce cache partition of the request's
   tenant or key id is full of live nonces (fail closed, nothing is evicted).
 - **Response MAC:** every response to a request whose signature verified (200, the 400s found
   after verification, 503) carries `x-adaptive-key-id` and `x-adaptive-response-signature`, an
@@ -95,8 +216,8 @@ installed" (spec §10).
   serve single-label names, so they need no configuration. `Host` is never used for routing,
   and signed routes ignore it: the signature authenticates the request and does not cover
   `Host`.
-- Health shows `status`, `protocol`, `installationState`, `runtimeVersion` and, when known,
-  `generation`, as the `runtime-health` schema requires. These fields are not secret, and they
+- Health shows `status`, `protocol`, `installationState`, `runtimeVersion`, `mode`, `state`
+  and, when known, `generation` and the lease's `notAfter`, as the `runtime-health` schema requires. These fields are not secret, and they
   are reachable only from the private network and from allowed host names. Dropping
   `runtimeVersion` from the unauthenticated body would be a protocol change (see "Open protocol
   items").
@@ -275,7 +396,7 @@ older configuration is not an error in the active one), logs an error and leaves
 reporting the active generation. Raise the generation with every change, including rollbacks: a
 rollback is a new, higher generation that points at the older bundles. The runtime does not
 persist the highest generation, so after a restart it starts from whatever the file says
-(persisting the last acknowledged state arrives with signed snapshots, Phase 3).
+(managed mode persists it; see "Cache directory").
 
 Digests bind bundle files to their `manifest.json`, but whoever can write a bundle directory can
 rewrite the manifest and its digests together. The config therefore pins the contract and each
