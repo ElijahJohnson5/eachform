@@ -22,12 +22,14 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser               |
 | `schemas/local-installation-config.schema.json`                | `adaptive.local.json`, the runtime's Phase 1 installation file    |
 | `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                         |
+| `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)            |
 | `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name           |
 | `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one |
 | `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture   |
 | `fixtures/raw/parse.json`                                      | Byte-exact parse vectors (BOM, bad UTF-8, surrogates, …) as hex   |
 | `fixtures/canonical/rfc8785.json`                              | RFC 8785 canonicalization and number vectors                      |
 | `fixtures/signing/vectors.json`                                | Signed-request vectors (see Runtime private API)                  |
+| `fixtures/compatibility/collections.json`                      | Collection compatibility cases (see Feature storage)              |
 
 ## Validation stages and limits
 
@@ -55,6 +57,7 @@ stage name.
 | `slot-response`                  | 1 MiB     | 64        | (feature, panelId) unique; each tree passes the `ui-tree` checks and is ≤ 16 KiB canonical; `data` has the tree's keys                        |
 | `local-installation-config`      | 256 KiB   | 8         | Installation features are keys of `features`; (tenantId, feature) unique                                                                      |
 | `runtime-health`                 | 4 KiB     | 4         |                                                                                                                                               |
+| `feature-storage`                | 64 KiB    | 32        | `required` names declared properties (every level); indexes name top-level string, integer or boolean properties                              |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -192,6 +195,68 @@ the same thing everywhere:
 - **Display.** `text`, `badge` and `keyValue` values render strings as they are and numbers and
   booleans in their RFC 8785 text form; `null`, objects and arrays render as nothing. Everything
   renders as text, under the rules for `message` above.
+
+## Feature storage
+
+A feature's manifest may point at a `feature-storage` document (`storage`, a digest-pinned file).
+It declares the feature's **collections**. The host server SDK stores their records behind a
+storage adapter (ADR-0011); the runtime only checks that UI trees reference declared collections.
+
+| Member                | Rule                                                                                     |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| collection name       | `^[a-z][a-zA-Z0-9]{0,31}$`, at most 16 per feature                                       |
+| `version`             | Integer from 1. A higher version must be additive (below)                                |
+| `record`              | Record body schema: a closed JSON Schema 2020-12 subset (below)                          |
+| `indexes`             | Up to 4 top-level `string`, `integer` or `boolean` properties, the only filterable ones  |
+| `maxRecordBytes`      | 2 to 65536: largest RFC 8785 canonical UTF-8 size of a record body. Required, no default |
+| `maxRecordsPerTenant` | 1 to 1,000,000 records per tenant. Required, no default                                  |
+
+**Record schemas.** A record schema is `{"type": "object", "additionalProperties": false,
+"properties": {…}}` with optional `required`, `title`, `description` and `$schema` (2020-12
+only). Each property is a field schema with a single `type` and only that type's keywords:
+
+| `type`              | Keywords besides `title` and `description`                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------ |
+| `string`            | `enum`, `const`, `minLength`, `maxLength`, `pattern` (ECMAScript, compiled only by the host SDK) |
+| `number`, `integer` | `enum`, `const`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`      |
+| `boolean`           | `const`                                                                                          |
+| `array`             | `items` (required), `minItems`, `maxItems`, `uniqueItems`                                        |
+| `object`            | `properties` and `additionalProperties: false` (both required), `required`                       |
+
+Field and property names are `^[a-z][a-zA-Z0-9]{0,31}$`, at most 64 per object. There is no
+`null` type (leave a field out instead), no type list, and no `$ref`, `$defs`, `$id`,
+`patternProperties`, combinators, or open objects and arrays. Every record is therefore closed all
+the way down, Rust and Ajv strict mode agree on the schema (both tests compile every fixture's
+record schemas), and compatibility is decidable.
+
+**Records** carry system fields that the SDK manages outside the body: `id`
+(`^[A-Za-z0-9_-]{1,64}$`), `version` (from 1, bumped by every write), `createdAt`, `updatedAt`
+and `updatedBy` (the actor id).
+
+**Compatibility.** `check_storage_compatibility` (Rust) and `checkStorageCompatibility` (TS)
+compare a feature's previous and next storage and return every issue, in a fixed order
+(`fixtures/compatibility/collections.json`). `check_collection_compatibility` /
+`checkCollectionCompatibility` do the same for one collection. Records written under the
+previous definition must stay valid and indexed:
+
+| Change                                                                          | Issue code                           |
+| ------------------------------------------------------------------------------- | ------------------------------------ |
+| A collection disappears                                                         | `collection_removed`                 |
+| `version` decreases (nothing else is compared)                                  | `version_decreased`                  |
+| Same `version`, different definition (canonical JSON, including descriptions)   | `same_version_changed`               |
+| Higher `version`: a property disappears                                         | `property_removed`                   |
+| Higher `version`: a property's schema changes in any way (even a widened bound) | `property_changed`                   |
+| Higher `version`: a property becomes required, or stops being required          | `required_added`, `required_removed` |
+| Higher `version`: an index disappears                                           | `index_removed`                      |
+| Higher `version`: a new index names a property the previous version already had | `index_on_existing_field`            |
+| Higher `version`: `maxRecordBytes` decreases                                    | `max_record_bytes_decreased`         |
+
+Allowed with a higher version: new optional properties, new indexes on them, new collections,
+record and collection titles and descriptions, a larger `maxRecordBytes`, and any
+`maxRecordsPerTenant`. Issues are ordered by collection name, then properties by name, added then
+removed `required` entries, removed then added indexes, then `maxRecordBytes`. `at` is
+`<collection>` or `<collection>.<field>`. A rollback to a lower version is reported as
+`version_decreased`; what the SDK then does with newer records is its decision.
 
 ## Runtime private API
 

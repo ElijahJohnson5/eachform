@@ -60,6 +60,11 @@
       "schema": "runtime-health.schema.json",
       "maxBytes": 4096,
       "maxDepth": 4
+    },
+    "feature-storage": {
+      "schema": "feature-storage.schema.json",
+      "maxBytes": 65536,
+      "maxDepth": 32
     }
   }
 }

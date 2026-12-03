@@ -32,11 +32,13 @@ pub enum Document {
     LocalInstallationConfig,
     /// Unauthenticated runtime health response (`runtime-health`).
     RuntimeHealth,
+    /// Collections a feature stores records in (`feature-storage`).
+    FeatureStorage,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -49,6 +51,7 @@ impl Document {
         Self::SlotResponse,
         Self::LocalInstallationConfig,
         Self::RuntimeHealth,
+        Self::FeatureStorage,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -67,6 +70,7 @@ impl Document {
             Self::SlotResponse => "slot-response",
             Self::LocalInstallationConfig => "local-installation-config",
             Self::RuntimeHealth => "runtime-health",
+            Self::FeatureStorage => "feature-storage",
         }
     }
 
@@ -94,6 +98,7 @@ impl Document {
             Self::SlotResponse => "slot-response.schema.json",
             Self::LocalInstallationConfig => "local-installation-config.schema.json",
             Self::RuntimeHealth => "runtime-health.schema.json",
+            Self::FeatureStorage => "feature-storage.schema.json",
         }
     }
 
@@ -120,6 +125,7 @@ impl Document {
             Self::SlotResponse => (1024 * KIB, 64),
             Self::LocalInstallationConfig => (256 * KIB, 8),
             Self::RuntimeHealth => (4 * KIB, 4),
+            Self::FeatureStorage => (64 * KIB, 32),
         };
         Limits {
             max_bytes,
@@ -132,7 +138,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 13] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 14] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -186,6 +192,10 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 13] = [
     (
         "runtime-health.schema.json",
         include_str!("../../../protocol/schemas/runtime-health.schema.json"),
+    ),
+    (
+        "feature-storage.schema.json",
+        include_str!("../../../protocol/schemas/feature-storage.schema.json"),
     ),
 ];
 

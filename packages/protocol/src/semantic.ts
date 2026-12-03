@@ -202,6 +202,52 @@ function checkLocalInstallationConfig(config: unknown): void {
   }
 }
 
+/** Field types an index may name. */
+const INDEXABLE_TYPES: ReadonlySet<unknown> = new Set(['string', 'integer', 'boolean']);
+
+/**
+ * Every `required` entry of a record or field schema, and of the schemas nested in it, names one
+ * of its `properties`.
+ */
+function checkRequiredFields(schema: unknown, path: string): void {
+  if (!isObject(schema)) return;
+  const properties = isObject(schema['properties']) ? schema['properties'] : undefined;
+  const required = schema['required'];
+  for (const field of Array.isArray(required) ? (required as unknown[]) : []) {
+    if (properties === undefined || !has(properties, field)) {
+      throw new Error(`${path}.required: \`${String(field)}\` is not a property`);
+    }
+  }
+  for (const [name, property] of Object.entries(properties ?? {})) {
+    checkRequiredFields(property, `${path}.properties.${name}`);
+  }
+  if (Object.hasOwn(schema, 'items')) checkRequiredFields(schema['items'], `${path}.items`);
+}
+
+/**
+ * Checks a schema-valid `feature-storage`: `required` names declared properties at every level,
+ * and indexes name top-level scalar properties.
+ */
+function checkFeatureStorage(storage: unknown): void {
+  for (const [name, collection] of Object.entries(object(storage, 'collections'))) {
+    const record = isObject(collection) ? collection['record'] : undefined;
+    checkRequiredFields(record, `collections.${name}.record`);
+    const properties = object(record, 'properties');
+    const indexes = isObject(collection) ? collection['indexes'] : undefined;
+    for (const field of Array.isArray(indexes) ? (indexes as unknown[]) : []) {
+      const schema = has(properties, field) ? properties[String(field)] : undefined;
+      if (!isObject(schema)) {
+        throw new Error(`collections.${name}.indexes: \`${String(field)}\` is not a property`);
+      }
+      if (!INDEXABLE_TYPES.has(schema['type'])) {
+        throw new Error(
+          `collections.${name}.indexes: \`${String(field)}\` is a ${String(schema['type'])}, not a string, integer or boolean`,
+        );
+      }
+    }
+  }
+}
+
 /**
  * Runs the semantic checks for `name` on a schema-valid value.
  *
@@ -215,6 +261,7 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'slot-resolution') checkPanels(value, true);
     else if (name === 'slot-response') checkPanels(value, false);
     else if (name === 'local-installation-config') checkLocalInstallationConfig(value);
+    else if (name === 'feature-storage') checkFeatureStorage(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

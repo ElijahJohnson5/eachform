@@ -144,6 +144,21 @@ export type RelativePath = string;
  * Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Pre-parse limits: 4 KiB, depth 4.
  */
 export type RuntimeHealth = RuntimeHealthKnown | RuntimeHealthUnknown;
+/**
+ * Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords.
+ */
+export type FieldSchema =
+  StringField | NumberField | IntegerField | BooleanField | ArrayField | ObjectField;
+export type LengthBound = number;
+export type ItemBound = number;
+/**
+ * Name of a record field, and of the form field that edits it (lowerCamelCase, 1-32 characters), e.g. photosTaken.
+ */
+export type FieldName = string;
+/**
+ * @maxItems 64
+ */
+export type RequiredFields = FieldName[];
 
 /**
  * Maps each document name to its TypeScript type.
@@ -161,6 +176,7 @@ export interface DocumentTypes {
   'slot-response': SlotResponse;
   'local-installation-config': LocalInstallationConfig;
   'runtime-health': RuntimeHealth;
+  'feature-storage': FeatureStorage;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -242,7 +258,7 @@ export interface ComponentDefinition {
   props: SchemaKey;
 }
 /**
- * Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at collection schemas for runtime-owned feature storage, `tests` at acceptance fixtures. After schema validation (stage `semantic`): at least one of `ui` and `logic` is non-empty, `ui` keys appear in requires.slots and `logic` keys in requires.hooks. Pre-parse limits: 64 KiB, depth 16.
+ * Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. After schema validation (stage `semantic`): at least one of `ui` and `logic` is non-empty, `ui` keys appear in requires.slots and `logic` keys in requires.hooks. Pre-parse limits: 64 KiB, depth 16.
  */
 export interface FeatureManifest {
   protocol: ProtocolMajor;
@@ -268,7 +284,7 @@ export interface FeatureManifest {
   logic: {
     [k: string]: FileRef | undefined;
   };
-  storage?: FileRef;
+  storage?: FileRef1;
   tests?: FileRef;
 }
 /**
@@ -290,6 +306,13 @@ export interface PrimitiveRequirements {
  * Reference to an immutable file in a feature bundle, pinned by digest.
  */
 export interface FileRef {
+  path: BundlePath;
+  digest: Digest;
+}
+/**
+ * Reference to an immutable file in a feature bundle, pinned by digest.
+ */
+export interface FileRef1 {
   path: BundlePath;
   digest: Digest;
 }
@@ -682,4 +705,128 @@ export interface RuntimeHealthUnknown {
   protocol: ProtocolMajor;
   installationState: 'unknown';
   runtimeVersion: Semver;
+}
+/**
+ * Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean. Pre-parse limits: 64 KiB, depth 32.
+ */
+export interface FeatureStorage {
+  protocol: ProtocolMajor;
+  /**
+   * Collections by name, possibly none.
+   */
+  collections: {
+    [k: string]: CollectionDefinition | undefined;
+  };
+}
+/**
+ * One collection. `maxRecordBytes` bounds the RFC 8785 canonical UTF-8 size of a record body (system fields excluded); `maxRecordsPerTenant` bounds how many records one tenant may create.
+ */
+export interface CollectionDefinition {
+  /**
+   * Collection schema version, starting at 1. A higher version must be an additive change of the previous one.
+   */
+  version: number;
+  description?: Description;
+  record: RecordSchema;
+  /**
+   * Top-level scalar fields (string, integer or boolean) the SDK keeps an equality index for. The only fields a query may filter on.
+   *
+   * @maxItems 4
+   */
+  indexes: FieldName[];
+  maxRecordBytes: number;
+  maxRecordsPerTenant: number;
+}
+/**
+ * JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below.
+ */
+export interface RecordSchema {
+  $schema?: 'https://json-schema.org/draft/2020-12/schema';
+  title?: Message;
+  description?: Description;
+  type: 'object';
+  additionalProperties: false;
+  properties: FieldProperties;
+  required?: RequiredFields;
+}
+export interface FieldProperties {
+  [k: string]: FieldSchema | undefined;
+}
+export interface StringField {
+  type: 'string';
+  title?: Message;
+  description?: Description;
+  /**
+   * @minItems 1
+   * @maxItems 64
+   */
+  enum?: [string, ...string[]];
+  const?: string;
+  minLength?: LengthBound;
+  maxLength?: LengthBound;
+  /**
+   * ECMAScript regular expression (`u` flag), compiled by the host SDK. Annotation-only for the protocol.
+   */
+  pattern?: string;
+}
+export interface NumberField {
+  type: 'number';
+  title?: Message;
+  description?: Description;
+  /**
+   * @minItems 1
+   * @maxItems 64
+   */
+  enum?: [number, ...number[]];
+  const?: number;
+  minimum?: number;
+  maximum?: number;
+  exclusiveMinimum?: number;
+  exclusiveMaximum?: number;
+  multipleOf?: number;
+}
+export interface IntegerField {
+  type: 'integer';
+  title?: Message;
+  description?: Description;
+  /**
+   * @minItems 1
+   * @maxItems 64
+   */
+  enum?: [number, ...number[]];
+  const?: number;
+  minimum?: number;
+  maximum?: number;
+  exclusiveMinimum?: number;
+  exclusiveMaximum?: number;
+  multipleOf?: number;
+}
+export interface BooleanField {
+  type: 'boolean';
+  title?: Message;
+  description?: Description;
+  const?: boolean;
+}
+/**
+ * An array whose every item matches `items` (required, so arrays are closed too).
+ */
+export interface ArrayField {
+  type: 'array';
+  title?: Message;
+  description?: Description;
+  items: FieldSchema;
+  minItems?: ItemBound;
+  maxItems?: ItemBound;
+  uniqueItems?: boolean;
+}
+/**
+ * A nested closed object.
+ */
+export interface ObjectField {
+  type: 'object';
+  title?: Message;
+  description?: Description;
+  additionalProperties: false;
+  properties: FieldProperties;
+  required?: RequiredFields;
 }

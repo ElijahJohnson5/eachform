@@ -31,6 +31,7 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::SlotResolution => check_panels(value, true),
         Document::SlotResponse => check_panels(value, false),
         Document::LocalInstallationConfig => check_local_installation_config(value),
+        Document::FeatureStorage => check_feature_storage(value),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome
@@ -275,6 +276,59 @@ fn check_feature_manifest(manifest: &Value) -> Result<(), String> {
                 ));
             }
         }
+    }
+    Ok(())
+}
+
+/// Field types an index may name.
+const INDEXABLE_TYPES: [&str; 3] = ["string", "integer", "boolean"];
+
+/// Checks a schema-valid `feature-storage`: `required` names declared properties at every level,
+/// and indexes name top-level scalar properties.
+fn check_feature_storage(storage: &Value) -> Result<(), String> {
+    for (name, collection) in object(storage, "collections")? {
+        let record = collection.get("record").unwrap_or(&Value::Null);
+        check_required_fields(record, &format!("collections.{name}.record"))?;
+        let properties = object(record, "properties")?;
+        for index in array(collection.get("indexes")) {
+            let field = index.as_str().unwrap_or("");
+            let kind = properties
+                .get(field)
+                .and_then(|schema| schema.get("type"))
+                .and_then(Value::as_str);
+            match kind {
+                None => {
+                    return Err(format!(
+                        "collections.{name}.indexes: `{field}` is not a property"
+                    ));
+                }
+                Some(kind) if !INDEXABLE_TYPES.contains(&kind) => {
+                    return Err(format!(
+                        "collections.{name}.indexes: `{field}` is a {kind}, not a string, integer or boolean"
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every `required` entry of a record or field schema, and of the schemas nested in it, names
+/// one of its `properties`.
+fn check_required_fields(schema: &Value, path: &str) -> Result<(), String> {
+    let properties = schema.get("properties").and_then(Value::as_object);
+    for field in array(schema.get("required")) {
+        let field = field.as_str().unwrap_or("");
+        if !properties.is_some_and(|properties| properties.contains_key(field)) {
+            return Err(format!("{path}.required: `{field}` is not a property"));
+        }
+    }
+    for (name, property) in properties.into_iter().flatten() {
+        check_required_fields(property, &format!("{path}.properties.{name}"))?;
+    }
+    if let Some(items) = schema.get("items") {
+        check_required_fields(items, &format!("{path}.items"))?;
     }
     Ok(())
 }

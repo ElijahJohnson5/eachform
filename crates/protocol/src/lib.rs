@@ -13,6 +13,7 @@
 //! and `sha256:` digests come from [`canonical_json`] and [`digest_json`].
 
 mod canonical;
+mod compat;
 mod documents;
 mod error;
 mod json;
@@ -25,6 +26,7 @@ mod validate;
 pub use canonical::{
     CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,
 };
+pub use compat::{Issue, IssueCode, check_collection_compatibility, check_storage_compatibility};
 pub use documents::{Document, SCHEMA_BASE_URI, embedded_schema_files};
 pub use error::{ProtocolError, Stage};
 pub use json::parse_strict;

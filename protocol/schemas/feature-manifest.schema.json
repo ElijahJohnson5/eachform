@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://adaptive.invalid/protocol/v1/feature-manifest.schema.json",
   "title": "FeatureManifest",
-  "description": "Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at collection schemas for runtime-owned feature storage, `tests` at acceptance fixtures. After schema validation (stage `semantic`): at least one of `ui` and `logic` is non-empty, `ui` keys appear in requires.slots and `logic` keys in requires.hooks. Pre-parse limits: 64 KiB, depth 16.",
+  "description": "Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. After schema validation (stage `semantic`): at least one of `ui` and `logic` is non-empty, `ui` keys appear in requires.slots and `logic` keys in requires.hooks. Pre-parse limits: 64 KiB, depth 16.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "id", "version", "requires", "permissions", "ui", "logic"],
@@ -51,7 +51,10 @@
       "propertyNames": { "$ref": "common.schema.json#/$defs/primitiveName" },
       "additionalProperties": { "$ref": "common.schema.json#/$defs/fileRef" }
     },
-    "storage": { "$ref": "common.schema.json#/$defs/fileRef" },
+    "storage": {
+      "description": "The feature's `feature-storage` document. Without it the feature has no collections, so its UI trees cannot use record sources or save records.",
+      "$ref": "common.schema.json#/$defs/fileRef"
+    },
     "tests": { "$ref": "common.schema.json#/$defs/fileRef" }
   },
   "$defs": {

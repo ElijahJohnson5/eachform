@@ -18,6 +18,8 @@ export type * from './generated/types.ts';
 export type { DocumentName, DocumentSpec, SchemaDocument } from './generated/schemas.ts';
 export { DOCUMENT_NAMES, DOCUMENTS, SCHEMA_BASE_URI, SCHEMAS } from './generated/schemas.ts';
 export type { Digest } from './canonical.ts';
+export type { Issue, IssueCode } from './compat.ts';
+export { checkCollectionCompatibility, checkStorageCompatibility } from './compat.ts';
 export {
   DIGEST_PREFIX,
   canonicalBytes,

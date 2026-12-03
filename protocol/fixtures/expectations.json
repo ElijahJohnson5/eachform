@@ -61,6 +61,21 @@
     "valid/feature-manifest/ui-only.json": {
       "digest": "sha256:c5d1a76cd2810fff6476aa2066185b847e74fd263a4e5dcd4409e565100ea8bc"
     },
+    "valid/feature-storage/every-field-type.json": {
+      "digest": "sha256:c60500d16fc086041cc84782ae580d6eac7dd43660cb7d97817ad9bf92875072"
+    },
+    "valid/feature-storage/inspections.json": {
+      "digest": "sha256:a431184f97bf6c011ac7592147a3387f25e179b6f1291f7cb94c0d5efbf83788"
+    },
+    "valid/feature-storage/no-collections.json": {
+      "digest": "sha256:d4759651f70cf279fa8d074d4e645b62d26a14320c34b40a2460ce98dca06f0d"
+    },
+    "valid/feature-storage/sixteen-collections.json": {
+      "digest": "sha256:251f7bd0881db9aface9d0aac9d17f1b7143f3fcf32b1ec3f4229e22eb91aa44"
+    },
+    "valid/feature-storage/sixty-four-properties.json": {
+      "digest": "sha256:ece0e53bda283b61deb77697a0745b771b43e532530a1bd9709d680020dd007e"
+    },
     "valid/guard-envelope/jbc-commercial-0-no-evidence.json": {
       "digest": "sha256:a672e4329f564a9497c483c32d3580a4bff33ff0f55f13765ed649cc548dfd1c"
     },
@@ -1253,6 +1268,218 @@
     "invalid/contract-bundle/slot-missing-context.json": {
       "stage": "schema",
       "reason": "slot context schema is required"
+    },
+    "invalid/feature-storage/protocol-2.json": {
+      "stage": "schema",
+      "reason": "protocol major 1 only"
+    },
+    "invalid/feature-storage/extra-top-level-field.json": {
+      "stage": "schema",
+      "reason": "document is closed"
+    },
+    "invalid/feature-storage/missing-collections.json": {
+      "stage": "schema",
+      "reason": "collections is required"
+    },
+    "invalid/feature-storage/collection-name-uppercase.json": {
+      "stage": "schema",
+      "reason": "collection names are lowerCamelCase"
+    },
+    "invalid/feature-storage/collection-name-33-chars.json": {
+      "stage": "schema",
+      "reason": "collection names have at most 32 characters"
+    },
+    "invalid/feature-storage/collection-name-kebab.json": {
+      "stage": "schema",
+      "reason": "collection names are lowerCamelCase"
+    },
+    "invalid/feature-storage/seventeen-collections.json": {
+      "stage": "schema",
+      "reason": "at most 16 collections"
+    },
+    "invalid/feature-storage/missing-indexes.json": {
+      "stage": "schema",
+      "reason": "indexes is required"
+    },
+    "invalid/feature-storage/missing-max-record-bytes.json": {
+      "stage": "schema",
+      "reason": "maxRecordBytes is required (no default)"
+    },
+    "invalid/feature-storage/max-record-bytes-65537.json": {
+      "stage": "schema",
+      "reason": "maxRecordBytes at most 64 KiB"
+    },
+    "invalid/feature-storage/max-record-bytes-1.json": {
+      "stage": "schema",
+      "reason": "maxRecordBytes at least 2 ({})"
+    },
+    "invalid/feature-storage/max-records-per-tenant-0.json": {
+      "stage": "schema",
+      "reason": "at least one record"
+    },
+    "invalid/feature-storage/max-records-per-tenant-over.json": {
+      "stage": "schema",
+      "reason": "at most 1,000,000 records"
+    },
+    "invalid/feature-storage/version-0.json": {
+      "stage": "schema",
+      "reason": "versions start at 1"
+    },
+    "invalid/feature-storage/version-fractional.json": {
+      "stage": "schema",
+      "reason": "version is an integer"
+    },
+    "invalid/feature-storage/version-string.json": {
+      "stage": "schema",
+      "reason": "version is an integer, not semver"
+    },
+    "invalid/feature-storage/five-indexes.json": {
+      "stage": "schema",
+      "reason": "at most 4 indexes"
+    },
+    "invalid/feature-storage/indexes-duplicate.json": {
+      "stage": "schema",
+      "reason": "indexes unique"
+    },
+    "invalid/feature-storage/collection-extra-field.json": {
+      "stage": "schema",
+      "reason": "collection is closed"
+    },
+    "invalid/feature-storage/record-additional-properties-true.json": {
+      "stage": "schema",
+      "reason": "record schemas are closed"
+    },
+    "invalid/feature-storage/record-missing-additional-properties.json": {
+      "stage": "schema",
+      "reason": "additionalProperties false is required"
+    },
+    "invalid/feature-storage/record-type-array.json": {
+      "stage": "schema",
+      "reason": "a record is an object"
+    },
+    "invalid/feature-storage/record-ref.json": {
+      "stage": "schema",
+      "reason": "no $ref in record schemas"
+    },
+    "invalid/feature-storage/record-defs.json": {
+      "stage": "schema",
+      "reason": "no $defs (closed keyword subset)"
+    },
+    "invalid/feature-storage/record-draft-07.json": {
+      "stage": "schema",
+      "reason": "$schema must be 2020-12"
+    },
+    "invalid/feature-storage/record-pattern-properties.json": {
+      "stage": "schema",
+      "reason": "closed keyword subset"
+    },
+    "invalid/feature-storage/field-ref.json": {
+      "stage": "schema",
+      "reason": "no $ref in field schemas"
+    },
+    "invalid/feature-storage/field-type-null.json": {
+      "stage": "schema",
+      "reason": "no null type"
+    },
+    "invalid/feature-storage/field-type-list.json": {
+      "stage": "schema",
+      "reason": "type is a single name"
+    },
+    "invalid/feature-storage/field-missing-type.json": {
+      "stage": "schema",
+      "reason": "type is required"
+    },
+    "invalid/feature-storage/field-string-with-minimum.json": {
+      "stage": "schema",
+      "reason": "keywords follow the type"
+    },
+    "invalid/feature-storage/field-boolean-with-enum.json": {
+      "stage": "schema",
+      "reason": "boolean has const only"
+    },
+    "invalid/feature-storage/field-integer-enum-fraction.json": {
+      "stage": "schema",
+      "reason": "integer enum values are integers"
+    },
+    "invalid/feature-storage/field-max-length-negative.json": {
+      "stage": "schema",
+      "reason": "length bounds are non-negative"
+    },
+    "invalid/feature-storage/field-multiple-of-0.json": {
+      "stage": "schema",
+      "reason": "multipleOf > 0"
+    },
+    "invalid/feature-storage/field-enum-empty.json": {
+      "stage": "schema",
+      "reason": "enum needs a value"
+    },
+    "invalid/feature-storage/field-name-kebab.json": {
+      "stage": "schema",
+      "reason": "field names are lowerCamelCase"
+    },
+    "invalid/feature-storage/field-name-proto.json": {
+      "stage": "schema",
+      "reason": "field names are lowerCamelCase"
+    },
+    "invalid/feature-storage/array-without-items.json": {
+      "stage": "schema",
+      "reason": "arrays are closed: items is required"
+    },
+    "invalid/feature-storage/array-items-list.json": {
+      "stage": "schema",
+      "reason": "items is one schema"
+    },
+    "invalid/feature-storage/nested-object-open.json": {
+      "stage": "schema",
+      "reason": "nested objects are closed"
+    },
+    "invalid/feature-storage/nested-object-schema-additional.json": {
+      "stage": "schema",
+      "reason": "nested objects are closed"
+    },
+    "invalid/feature-storage/nested-object-missing-properties.json": {
+      "stage": "schema",
+      "reason": "properties is required"
+    },
+    "invalid/feature-storage/sixty-five-properties.json": {
+      "stage": "schema",
+      "reason": "at most 64 properties"
+    },
+    "invalid/feature-storage/title-line-feed.json": {
+      "stage": "schema",
+      "reason": "title follows the message rules"
+    },
+    "invalid/feature-storage/required-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "required names a declared property"
+    },
+    "invalid/feature-storage/nested-required-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "nested required names a declared property"
+    },
+    "invalid/feature-storage/array-item-required-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "required inside array items is checked too"
+    },
+    "invalid/feature-storage/index-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "index names a property"
+    },
+    "invalid/feature-storage/index-on-number.json": {
+      "stage": "semantic",
+      "reason": "only string, integer and boolean fields are indexed"
+    },
+    "invalid/feature-storage/index-on-array.json": {
+      "stage": "semantic",
+      "reason": "only scalar fields are indexed"
+    },
+    "invalid/feature-storage/too-deep.json": {
+      "stage": "limits",
+      "reason": "JSON depth 37 > 32"
+    },
+    "invalid/feature-storage/too-large.json": {
+      "stage": "limits",
+      "reason": "over 64 KiB"
     }
   }
 }

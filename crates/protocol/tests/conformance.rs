@@ -8,10 +8,10 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use adaptive_protocol::{
-    ContractBundle, Digest, Document, EvaluationOutcome, FeatureManifest, GuardEnvelope,
-    GuardResult, JobBeforeCompleteInput, JobKind, LocalInstallationConfig, RuntimeHealth,
-    SlotRequest, SlotResolution, SlotResponse, UiTree, WireDocument, canonical_json, decode,
-    digest_json, parse_document, validate_value,
+    ContractBundle, Digest, Document, EvaluationOutcome, FeatureManifest, FeatureStorage,
+    GuardEnvelope, GuardResult, JobBeforeCompleteInput, JobKind, LocalInstallationConfig,
+    RuntimeHealth, SlotRequest, SlotResolution, SlotResponse, UiTree, WireDocument, canonical_json,
+    decode, digest_json, parse_document, validate_value,
 };
 use serde_json::{Value, json};
 
@@ -71,6 +71,7 @@ fn typed_round_trip(doc: Document, bytes: &[u8]) -> Digest {
         Document::SlotResponse => typed_digest::<SlotResponse>(bytes),
         Document::LocalInstallationConfig => typed_digest::<LocalInstallationConfig>(bytes),
         Document::RuntimeHealth => typed_digest::<RuntimeHealth>(bytes),
+        Document::FeatureStorage => typed_digest::<FeatureStorage>(bytes),
     }
 }
 
