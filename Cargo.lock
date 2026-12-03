@@ -3778,6 +3778,7 @@ version = "0.0.0"
 dependencies = [
  "adaptive-protocol",
  "base64 0.23.1",
+ "jsonschema",
  "laravel-rust",
  "mimalloc",
  "rustls",

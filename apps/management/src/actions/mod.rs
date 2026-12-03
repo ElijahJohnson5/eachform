@@ -8,6 +8,7 @@ pub mod drafts;
 pub mod environments;
 pub mod installations;
 pub mod members;
+pub mod previews;
 pub mod releases;
 pub mod runtime_sync;
 pub mod snapshots;
