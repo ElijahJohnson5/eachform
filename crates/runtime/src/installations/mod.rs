@@ -28,9 +28,11 @@
 //!
 //! Phase 2 additions (the protocol's canonical Phase 2 documents):
 //!
-//! 7. A manifest's `storage` file is a valid protocol `feature-storage` document (after its
+//! 7. When the config pins them, the contract's and each manifest's canonical digest
+//!    (`contractDigest`, `manifestDigest`) match; otherwise the configuration is refused.
+//! 8. A manifest's `storage` file is a valid protocol `feature-storage` document (after its
 //!    digest check).
-//! 8. Every UI tree fits its feature's storage (`check_tree_storage`: record sources and
+//! 9. Every UI tree fits its feature's storage (`check_tree_storage`: record sources and
 //!    `saveRecord`s name declared collections, each saving form's fields are properties of a
 //!    matching type and cover the required ones) and the runtime's stricter text-input rules
 //!    (no text input on an enumerated property, none longer than the property's `maxLength`);
@@ -263,6 +265,7 @@ impl Installations {
                 &root,
                 id,
                 &source.bundle,
+                source.manifest_digest.as_deref(),
                 &contract,
                 config.generation,
                 engine,
@@ -426,6 +429,8 @@ fn load_contract(
     let bytes = read_inside(root, &config.contract, max_bytes(Document::ContractBundle))
         .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
     let digest = json_digest(&bytes);
+    check_pin("contractDigest", config.contract_digest.as_deref(), &digest)
+        .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
     let contract: ContractBundle =
         decode(&bytes).map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
     if contract.app_id != config.app_id || contract.environment != config.environment {
@@ -451,6 +456,7 @@ fn load_feature(
     root: &Path,
     id: &str,
     bundle: &str,
+    manifest_pin: Option<&str>,
     contract: &ContractBundle,
     generation: u64,
     engine: &SandboxEngine,
@@ -462,6 +468,8 @@ fn load_feature(
     let bytes = read_inside(&dir, "manifest.json", max_bytes(Document::FeatureManifest))
         .map_err(|e| ConfigError::new(format!("manifest.json: {e}")))?;
     let manifest_digest = json_digest(&bytes);
+    check_pin("manifestDigest", manifest_pin, &manifest_digest)
+        .map_err(|e| ConfigError::new(format!("manifest.json: {e}")))?;
     let manifest: FeatureManifest =
         decode(&bytes).map_err(|e| ConfigError::new(format!("manifest.json: {e}")))?;
     if manifest.id != id {
@@ -836,6 +844,17 @@ fn check_servable(feature: &str, panel: &LoadedPanel, generation: u64) -> Result
     };
     let value = serde_json::to_value(&probe).map_err(|e| e.to_string())?;
     validate_value(Document::SlotResolution, &value).map_err(|e| e.to_string())
+}
+
+/// A digest pin from the local config: absent pins pass (optional in v1), present ones must
+/// equal the file's canonical digest.
+fn check_pin(member: &str, pin: Option<&str>, digest: &str) -> Result<(), String> {
+    match pin {
+        Some(pin) if pin != digest => Err(format!(
+            "does not match the config's {member} (pinned {pin}, file is {digest})"
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// sha256 of a JSON file's RFC 8785 canonical form (so reformatting does not change it), or of
