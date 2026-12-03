@@ -13,15 +13,21 @@
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "catalog:",
     "@inertiajs/react": "catalog:",
     "@inertiajs/vite": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "class-variance-authority": "catalog:",
+    "cn": "catalog:",
+    "lucide-react": "catalog:",
+    "radix-ui": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "tailwindcss": "catalog:",
+    "tw-animate-css": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:"
   },
@@ -29,7 +35,8 @@
     "@types/node": "catalog:",
     "concurrently": "catalog:",
     "laravel-vite-plugin": "catalog:",
-    "nodemon": "catalog:"
+    "nodemon": "catalog:",
+    "shadcn": "catalog:"
   },
   "engines": {
     "node": ">=26.14.0 <27"
