@@ -5,9 +5,10 @@
 //! one generation (spec §5.2: one generation pinned per request). Signed snapshots replace this
 //! file in Phase 3.
 //!
-//! Checks, in order (see `docs/plans/phase1-shared-contracts.md` §2):
+//! Checks, in order (the protocol's `local-installation-config` rules first, then the runtime's):
 //!
-//! 1. The config: draft shape, names, generation range, relative paths without `..`.
+//! 1. The config decodes as a protocol `local-installation-config` (shape, names, bounds, path
+//!    syntax, installations of configured features, each listed once).
 //! 2. Every path resolves (after symlinks) inside the config file's directory; every bundle file
 //!    inside its bundle directory. Files are size-capped before they are read.
 //! 3. The contract bundle decodes as a protocol `contract-bundle` for the same app and
@@ -16,8 +17,9 @@
 //!    referenced file matches its sha256 digest; every `requires` entry exists in the contract and
 //!    its range admits the declared version; requested permissions are declared by the contract.
 //! 5. Guard modules load through [`SandboxEngine::load`] (shape pre-check + compile budget probe).
-//!    UI trees validate against the draft subset, and their data resources are in
-//!    `requires.resources`.
+//!    UI trees decode as protocol `ui-tree` documents, their data resources are in
+//!    `requires.resources`, and the panel built from each (id from the file name, canonical size)
+//!    is a valid `slot-resolution` panel.
 //! 6. Grants are a subset of the manifest's permissions and the contract's permissions.
 
 pub mod semver;
@@ -25,23 +27,19 @@ pub mod semver;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use adaptive_protocol::{
-    ContractBundle, FeatureManifest, FileRef, HookDefinition, SlotDefinition, canonical_json,
-    decode, digest_bytes, parse_strict,
+    ContractBundle, DataRequest, Document, FeatureManifest, FileRef, HookDefinition,
+    LocalInstallationConfig, ResolvedPanel, SlotDefinition, SlotResolution, UiTree, canonical_json,
+    decode, digest_bytes, parse_strict, validate_value,
 };
 use jsonschema::{Draft, Validator};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use crate::api::wire_draft::{self, LocalConfig, ResourceCall, UiTree};
 use crate::sandbox::{GuardModule, MAX_MODULE_BYTES, SandboxEngine};
 
-/// Largest contract bundle file (the protocol's `contract-bundle` limit).
-const MAX_CONTRACT_BYTES: u64 = 1024 * 1024;
-/// Largest manifest file (the protocol's `feature-manifest` limit).
-const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 /// Largest `storage` or `tests` file whose digest is checked.
 const MAX_AUX_FILE_BYTES: u64 = 1024 * 1024;
 /// Largest number of schema errors quoted in a diagnostic.
@@ -87,7 +85,7 @@ pub struct LoadedFeature {
 pub struct LoadedPanel {
     /// The UI tree file's name without extension.
     pub panel_id: String,
-    /// The validated tree.
+    /// The decoded `ui-tree`.
     pub tree: UiTree,
 }
 
@@ -139,25 +137,30 @@ impl Installations {
             .parent()
             .ok_or_else(|| ConfigError::new(format!("{shown}: no parent directory")))?
             .to_path_buf();
-        let bytes = read_capped(
-            &config_file,
-            wire_draft::LOCAL_CONFIG_LIMITS.max_bytes as u64,
-        )
-        .map_err(|e| ConfigError::new(format!("{shown}: {e}")))?;
-        let config = wire_draft::decode_local_config(&bytes)
+        let bytes = read_capped(&config_file, max_bytes(Document::LocalInstallationConfig))
             .map_err(|e| ConfigError::new(format!("{shown}: {e}")))?;
+        let config: LocalInstallationConfig =
+            decode(&bytes).map_err(|e| ConfigError::new(format!("{shown}: {e}")))?;
 
         let (contract, schemas) = load_contract(&root, &config)?;
         let mut features = BTreeMap::new();
         for (id, source) in &config.features {
-            let feature = load_feature(&root, id, &source.bundle, &contract, engine)
-                .map_err(|e| ConfigError::new(format!("feature `{id}`: {e}")))?;
+            let feature = load_feature(
+                &root,
+                id,
+                &source.bundle,
+                &contract,
+                config.generation,
+                engine,
+            )
+            .map_err(|e| ConfigError::new(format!("feature `{id}`: {e}")))?;
             features.insert(id.clone(), Arc::new(feature));
         }
 
         let mut tenants: BTreeMap<String, Vec<Installation>> = BTreeMap::new();
         for (index, entry) in config.installations.iter().enumerate() {
             let at = format!("installations[{index}] (tenant `{}`)", entry.tenant_id);
+            // The protocol's semantic stage already checked this; the lookup cannot fail.
             let Some(feature) = features.get(&entry.feature) else {
                 return fail(format!(
                     "{at}: feature `{}` is not configured",
@@ -284,12 +287,12 @@ impl Installations {
 
 fn load_contract(
     root: &Path,
-    config: &LocalConfig,
+    config: &LocalInstallationConfig,
 ) -> Result<(ContractBundle, BTreeMap<String, Validator>), ConfigError> {
     let at = format!("contract `{}`", config.contract);
     let path = resolve_inside(root, &config.contract)
         .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
-    let bytes = read_capped(&path, MAX_CONTRACT_BYTES)
+    let bytes = read_capped(&path, max_bytes(Document::ContractBundle))
         .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
     let contract: ContractBundle =
         decode(&bytes).map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
@@ -317,6 +320,7 @@ fn load_feature(
     id: &str,
     bundle: &str,
     contract: &ContractBundle,
+    generation: u64,
     engine: &SandboxEngine,
 ) -> Result<LoadedFeature, ConfigError> {
     let dir = resolve_inside(root, bundle).map_err(|e| ConfigError::new(format!("bundle: {e}")))?;
@@ -325,7 +329,7 @@ fn load_feature(
     }
     let manifest_path = resolve_inside(&dir, "manifest.json")
         .map_err(|e| ConfigError::new(format!("manifest.json: {e}")))?;
-    let bytes = read_capped(&manifest_path, MAX_MANIFEST_BYTES)
+    let bytes = read_capped(&manifest_path, max_bytes(Document::FeatureManifest))
         .map_err(|e| ConfigError::new(format!("manifest.json: {e}")))?;
     let manifest: FeatureManifest =
         decode(&bytes).map_err(|e| ConfigError::new(format!("manifest.json: {e}")))?;
@@ -354,24 +358,28 @@ fn load_feature(
     let mut panels = BTreeMap::new();
     for (slot, file) in &manifest.ui {
         let at = format!("ui `{slot}`");
-        let bytes = read_pinned(&dir, file, wire_draft::UI_TREE_MAX_BYTES as u64)
+        let bytes = read_pinned(&dir, file, max_bytes(Document::UiTree))
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
-        let tree = wire_draft::decode_ui_tree(&bytes)
-            .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
-        for (key, ResourceCall { resource, .. }) in &tree.data {
-            if !manifest.requires.resources.contains_key(resource) {
+        let tree: UiTree = decode(&bytes).map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+        for (key, template) in &tree.data {
+            if !manifest.requires.resources.contains_key(&template.resource) {
                 return fail(format!(
-                    "{at}: data `{key}` uses resource `{resource}`, which is not in requires.resources"
+                    "{at}: data `{key}` uses resource `{}`, which is not in requires.resources",
+                    template.resource
                 ));
             }
         }
-        let panel_id = panel_id(&file.path);
-        if !wire_draft::is_panel_id(&panel_id) {
-            return fail(format!(
-                "{at}: panel id `{panel_id}` (the file name) is not kebab-case"
-            ));
-        }
-        panels.insert(slot.clone(), LoadedPanel { panel_id, tree });
+        let panel = LoadedPanel {
+            panel_id: panel_id(&file.path),
+            tree,
+        };
+        check_servable(id, &panel, generation).map_err(|e| {
+            ConfigError::new(format!(
+                "{at}: panel `{}` (id from the file name) cannot be served: {e}",
+                panel.panel_id
+            ))
+        })?;
+        panels.insert(slot.clone(), panel);
     }
 
     for file in [&manifest.storage, &manifest.tests].into_iter().flatten() {
@@ -439,6 +447,41 @@ fn check_requirements(
     Ok(())
 }
 
+/// Validates the panel as it will be served, with every resource input still empty, as a
+/// protocol `slot-resolution`: the panel id pattern, the tree's canonical size, and data keys and
+/// resources matching the tree. Only the substituted inputs vary per request.
+fn check_servable(feature: &str, panel: &LoadedPanel, generation: u64) -> Result<(), String> {
+    let data = panel
+        .tree
+        .data
+        .iter()
+        .map(|(key, template)| {
+            let request = DataRequest {
+                resource: template.resource.clone(),
+                input: Map::new(),
+            };
+            (key.clone(), request)
+        })
+        .collect();
+    let probe = SlotResolution {
+        generation,
+        trace_id: "0".repeat(32),
+        panels: vec![ResolvedPanel {
+            feature: feature.to_owned(),
+            panel_id: panel.panel_id.clone(),
+            tree: panel.tree.clone(),
+            data,
+        }],
+    };
+    let value = serde_json::to_value(&probe).map_err(|e| e.to_string())?;
+    validate_value(Document::SlotResolution, &value).map_err(|e| e.to_string())
+}
+
+/// The protocol's pre-parse byte limit of `doc`, the cap for reading its file.
+fn max_bytes(doc: Document) -> u64 {
+    doc.limits().max_bytes as u64
+}
+
 /// `ui/inspection-panel.json` → `inspection-panel`.
 fn panel_id(path: &str) -> String {
     let name = path.rsplit('/').next().unwrap_or(path);
@@ -469,8 +512,17 @@ fn read_pinned(dir: &Path, file: &FileRef, max_bytes: u64) -> Result<Vec<u8>, St
 }
 
 /// Joins a relative path onto `base` and resolves symlinks; the result must stay inside `base`.
+///
+/// Every path given here has already matched the protocol's path pattern (`relativePath` in the
+/// config, `bundlePath` in manifests). This function's own job is containment: only plain
+/// segments, and the resolved path (after symlinks) under `base`.
 fn resolve_inside(base: &Path, relative: &str) -> Result<PathBuf, String> {
-    wire_draft::check_relative_path(relative)?;
+    let plain = Path::new(relative)
+        .components()
+        .all(|component| matches!(component, Component::Normal(_)));
+    if relative.is_empty() || !plain {
+        return Err(format!("`{relative}` is not a plain relative path"));
+    }
     let base = std::fs::canonicalize(base).map_err(|e| format!("{}: {e}", base.display()))?;
     let path =
         std::fs::canonicalize(base.join(relative)).map_err(|e| format!("`{relative}`: {e}"))?;
@@ -508,5 +560,21 @@ mod tests {
     fn panel_ids_come_from_file_names() {
         assert_eq!(panel_id("ui/inspection-panel.json"), "inspection-panel");
         assert_eq!(panel_id("panel.json"), "panel");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn paths_resolve_inside_their_base_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("base");
+        std::fs::create_dir_all(base.join("a")).unwrap();
+        std::fs::write(dir.path().join("outside"), b"x").unwrap();
+        assert!(resolve_inside(&base, "a").is_ok());
+        for escape in ["", "../outside", "a/../../outside", "/etc", "./a"] {
+            assert!(resolve_inside(&base, escape).is_err(), "{escape}");
+        }
+        std::os::unix::fs::symlink(dir.path().join("outside"), base.join("link")).unwrap();
+        let error = resolve_inside(&base, "link").unwrap_err();
+        assert!(error.contains("outside its directory"), "{error}");
     }
 }

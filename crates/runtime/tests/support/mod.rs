@@ -18,8 +18,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use adaptive_protocol::digest_bytes;
-use adaptive_runtime::api::auth;
+use adaptive_protocol::signing;
+use adaptive_protocol::{EvaluationOutcome, SlotResolution, WireDocument, decode, digest_bytes};
 use adaptive_runtime::api::{self, ApiOptions, Keys, Runtime};
 use adaptive_runtime::sandbox::{EngineConfig, Limits, SandboxEngine};
 use serde_json::Value;
@@ -262,10 +262,16 @@ impl Server {
         send(self.addr, "POST", path, &headers, body).await
     }
 
-    /// Sends a signed POST and decodes a 200 JSON body.
+    /// Sends a signed POST and decodes a 200 JSON body, which must be the route's canonical
+    /// protocol document (`evaluation-outcome` or `slot-resolution`, see [`Reply::document`]).
     pub async fn post_ok(&self, path: &str, body: &[u8]) -> Value {
         let reply = self.post(path, body).await;
         assert_eq!(reply.status, 200, "{path}: {}", reply.text());
+        match path {
+            "/v1/evaluate-guard" => drop(reply.document::<EvaluationOutcome>()),
+            "/v1/resolve-slot" => drop(reply.document::<SlotResolution>()),
+            other => panic!("no protocol document for {other}"),
+        }
         reply.json()
     }
 }
@@ -299,7 +305,7 @@ impl Signing {
 }
 
 /// The four auth headers for `signing`. The string to sign is assembled by hand (not with
-/// `auth::signing_string`) so tests can also sign deliberately malformed fields.
+/// `signing::signing_string`) so tests can also sign deliberately malformed fields.
 #[must_use]
 pub fn sign_headers(signing: &Signing) -> Vec<(String, String)> {
     let string_to_sign = format!(
@@ -308,14 +314,14 @@ pub fn sign_headers(signing: &Signing) -> Vec<(String, String)> {
         signing.path,
         signing.timestamp,
         signing.nonce,
-        auth::body_sha256_hex(&signing.body)
+        signing::body_sha256_hex(&signing.body)
     );
-    let signature = auth::sign(&signing.secret, &string_to_sign).unwrap();
+    let signature = signing::sign(&signing.secret, &string_to_sign).unwrap();
     vec![
-        (auth::HEADER_KEY_ID.into(), signing.key_id.clone()),
-        (auth::HEADER_TIMESTAMP.into(), signing.timestamp.clone()),
-        (auth::HEADER_NONCE.into(), signing.nonce.clone()),
-        (auth::HEADER_SIGNATURE.into(), signature),
+        (signing::HEADER_KEY_ID.into(), signing.key_id.clone()),
+        (signing::HEADER_TIMESTAMP.into(), signing.timestamp.clone()),
+        (signing::HEADER_NONCE.into(), signing.nonce.clone()),
+        (signing::HEADER_SIGNATURE.into(), signature),
     ]
 }
 
@@ -357,6 +363,14 @@ impl Reply {
     pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body)
             .unwrap_or_else(|e| panic!("not JSON ({e}): {}", self.text()))
+    }
+
+    /// The body as the canonical protocol document `T`, checked exactly as a receiver would
+    /// ([`adaptive_protocol::decode`]: limits, strict parse, schema, semantic checks, typed decode).
+    #[must_use]
+    pub fn document<T: WireDocument>(&self) -> T {
+        decode(&self.body)
+            .unwrap_or_else(|e| panic!("not a `{}` ({e}): {}", T::DOCUMENT.name(), self.text()))
     }
 
     /// Body as text.
