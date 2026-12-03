@@ -1,23 +1,30 @@
 //! Strict I-JSON parsing (the `parse` stage).
 //!
 //! `serde_json` already enforces most of the protocol's JSON profile: valid UTF-8, no byte-order
-//! mark, no lone surrogates (escaped or not), finite numbers and no trailing data. What it does
-//! not do is reject duplicate member names: `serde_json::Value` keeps the last one. RFC 7493
-//! (I-JSON) §2.3 forbids duplicates, and accepting them lets two consumers of the same bytes see
-//! different documents. [`parse_strict`] therefore first runs `serde_json`'s parser with a visitor
-//! that builds nothing and fails on the first repeated name in any object, at any depth. Names
-//! are compared after unescaping (an escaped `a` collides with a literal `a`) and exactly
-//! (case-sensitive, no Unicode normalization).
+//! mark, no lone surrogates (escaped or not) and no trailing data. Two things it does not do:
 //!
-//! The value itself is still built by `serde_json::from_slice`, so every accepted value is
-//! unchanged. `packages/protocol/src/strict-json.ts` implements the same
+//! - **Reject duplicate member names.** `serde_json::Value` keeps the last one. RFC 7493 (I-JSON)
+//!   §2.3 forbids duplicates, and accepting them lets two consumers of the same bytes see
+//!   different documents. [`parse_strict`] first runs `serde_json`'s parser with a visitor that
+//!   builds nothing and fails on the first repeated name in any object, at any depth. Names are
+//!   compared after unescaping (an escaped `a` collides with a literal `a`) and exactly
+//!   (case-sensitive, no Unicode normalization).
+//! - **Keep one number model when features change.** With `serde_json`'s `arbitrary_precision`
+//!   feature (enabled for the whole workspace by Laravel Rust when `apps/management` is built
+//!   alongside), numbers stay decimal strings: `1e400` parses, and values differ from
+//!   ECMAScript's. [`parse_strict`] therefore rewrites every number as an IEEE 754 double (or the
+//!   exact integer `serde_json` already holds), and rejects numbers that overflow a double, with
+//!   or without that feature.
+//!
+//! The value itself is still built by `serde_json::from_slice`, so without `arbitrary_precision`
+//! every accepted value is unchanged. `packages/protocol/src/strict-json.ts` implements the same
 //! profile for TypeScript; `protocol/fixtures/raw/parse.json` pins both.
 
 use std::collections::HashSet;
 use std::fmt;
 
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
-use serde_json::Value;
+use serde_json::{Number, Value};
 
 use crate::error::{ProtocolError, Stage};
 
@@ -25,14 +32,54 @@ use crate::error::{ProtocolError, Stage};
 ///
 /// # Errors
 ///
-/// [`Stage::Parse`] for anything `serde_json::from_slice::<Value>` rejects, and for duplicate
-/// member names.
+/// [`Stage::Parse`] for anything `serde_json::from_slice::<Value>` rejects, for duplicate member
+/// names, and for numbers outside the double range.
 pub fn parse_strict(bytes: &[u8]) -> Result<Value, ProtocolError> {
     let parse_error = |err: serde_json::Error| ProtocolError::new(Stage::Parse, err.to_string());
     let mut deserializer = serde_json::Deserializer::from_slice(bytes);
     NoDuplicates::deserialize(&mut deserializer).map_err(parse_error)?;
     deserializer.end().map_err(parse_error)?;
-    serde_json::from_slice(bytes).map_err(parse_error)
+    let mut value: Value = serde_json::from_slice(bytes).map_err(parse_error)?;
+    to_doubles(&mut value)?;
+    Ok(value)
+}
+
+/// Rewrites every number in `value` as an exact `u64`/`i64` or a finite `f64`.
+fn to_doubles(value: &mut Value) -> Result<(), ProtocolError> {
+    match value {
+        Value::Number(number) => {
+            *number = to_double(number).ok_or_else(|| {
+                ProtocolError::new(Stage::Parse, format!("number out of range: {number}"))
+            })?;
+        }
+        Value::Array(items) => {
+            for item in items {
+                to_doubles(item)?;
+            }
+        }
+        Value::Object(members) => {
+            for member in members.values_mut() {
+                to_doubles(member)?;
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::String(_) => {}
+    }
+    Ok(())
+}
+
+/// An integer written without fraction or exponent that fits `u64`/`i64` stays exact (as
+/// `serde_json` stores it without `arbitrary_precision`); anything else becomes the nearest
+/// double, which must be finite.
+fn to_double(number: &Number) -> Option<Number> {
+    if !number.is_f64() {
+        if let Some(unsigned) = number.as_u64() {
+            return Some(unsigned.into());
+        }
+        if let Some(signed) = number.as_i64() {
+            return Some(signed.into());
+        }
+    }
+    number.as_f64().and_then(Number::from_f64)
 }
 
 /// Deserializes any JSON value, keeping nothing, and fails on a repeated member name.
@@ -120,6 +167,24 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn numbers_are_doubles_or_exact_integers() {
+        let value = parse_strict(b"[1, -1, 18446744073709551615, 1e2, 0.5, 1e-400, 1e20]").unwrap();
+        let numbers: Vec<(Option<u64>, Option<i64>, Option<f64>)> = value
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| (n.as_u64(), n.as_i64(), n.as_f64()))
+            .collect();
+        assert_eq!(numbers[0], (Some(1), Some(1), Some(1.0)));
+        assert_eq!(numbers[1], (None, Some(-1), Some(-1.0)));
+        assert_eq!(numbers[2].0, Some(u64::MAX));
+        assert_eq!(numbers[3].2, Some(100.0));
+        assert_eq!(numbers[4].2, Some(0.5));
+        assert_eq!(numbers[5].2, Some(0.0));
+        assert_eq!(numbers[6].2, Some(1e20));
     }
 
     #[test]
