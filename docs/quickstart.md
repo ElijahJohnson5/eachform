@@ -1,13 +1,16 @@
 # Quickstart
 
-> **Status (Phase 1):** this is the API the reference app (`apps/reference-field-service`) uses
+> **Status (Phase 2):** this is the API the reference app (`apps/reference-field-service`) uses
 > today, inside this monorepo. The packages are not published yet (`workspace:*` only), the
 > `adaptive` CLI (`init`, `dev`, `contracts export/check`) does not exist yet, and installations
-> come from a local file instead of the control plane. Names may still change. The first
-> integration and what it cost are in [phase1/integration-report.md](phase1/integration-report.md).
+> come from a local file instead of the control plane. Names may still change. What the
+> integrations cost: [phase1/integration-report.md](phase1/integration-report.md) (slot, resource,
+> guard) and [phase2/integration-report.md](phase2/integration-report.md) (storage, action, form).
 
 An integration has three parts: register a small contract on your server, put the guard inside
-the operation it protects, and render a slot. You can adopt UI only, hooks only, or both.
+the operation it protects, and render a slot. You can adopt UI only, hooks only, or both. For
+features that keep data and let users change something in your app, add feature storage and an
+action (section 5).
 
 ## 1. The runtime sidecar
 
@@ -202,7 +205,109 @@ The route checks the `x-adaptive-request: 1` header, `Sec-Fetch-Site` and that `
 different origins); otherwise the route answers 403, the slot stays empty, and the server logs
 `adaptive.slot.origin_rejected` with the received and expected origin.
 
-## 5. Contracts in CI (planned)
+## 5. Feature storage, actions and forms
+
+Features may keep their own records (a checklist's answers, a draft) and offer forms in their
+panels. You provide two things.
+
+**Storage, in your database.** Pass an adapter; the SDK scopes every key to app, environment,
+tenant (from `resolveContext`) and feature, validates records against the feature's collection
+schemas and versions them. Postgres, Redis, SQLite and in-memory adapters ship with the SDK
+(`packages/server-sdk/README.md`, "Feature storage").
+
+```sql
+-- a migration: exactly postgresStorageSql({ schema: 'adaptive' }) from @adaptive/server/storage/postgres
+CREATE SCHEMA IF NOT EXISTS "adaptive";
+CREATE TABLE IF NOT EXISTS "adaptive"."feature_storage" (
+  key text COLLATE "C" NOT NULL PRIMARY KEY CHECK (key <> '' AND octet_length(key) <= 1024),
+  value bytea NOT NULL CHECK (octet_length(value) <= 131072),
+  version bigint NOT NULL CHECK (version >= 1)
+);
+```
+
+```ts
+import { postgresStore } from '@adaptive/server/storage/postgres';
+
+export const adaptive = createAdaptiveServer({
+  // ...as above
+  // Your pool (here created on first use, since builds import this module without a database).
+  storage: postgresStore({
+    pool: {
+      query: (text, values) => getPool().query(text, values),
+      connect: () => getPool().connect(),
+    },
+    schema: 'adaptive',
+  }),
+  // Required for actions: one event per call (actor, action, trigger, outcome, input digest).
+  onAudit: (event) => auditLog.insert(event),
+});
+```
+
+In production give the schema its own login role (`USAGE` on `adaptive`, DML on the table) and a
+second pool. Feature data is never authoritative: guards don't see it, and your app shouldn't
+decide anything from it.
+
+**Actions, your code.** An action is the only way a feature changes your app. You authorize it
+with your own rule and run it with your own service; the SDK validates input and output, makes
+each call idempotent per key and audits it. A slot lists the actions its panels may trigger.
+
+```ts
+export const recordInspection = adaptive.action('jobs.recordInspection', {
+  version: '1.0.0',
+  description: 'Records an installation inspection; all items confirmed completes the checklist.',
+  input: jsonSchema({
+    type: 'object',
+    additionalProperties: false,
+    required: ['jobId', 'panelsSecured', 'wiringChecked', 'labelsApplied'],
+    properties: {
+      jobId: { type: 'string', maxLength: 128 },
+      panelsSecured: { type: 'boolean' },
+      wiringChecked: { type: 'boolean' },
+      labelsApplied: { type: 'boolean' },
+    },
+  }),
+  output: jsonSchema({
+    type: 'object',
+    additionalProperties: false,
+    required: ['checklistComplete'],
+    properties: { checklistComplete: { type: 'boolean' } },
+  }),
+  permissions: ['inspections.write'],
+  authorize: ({ host, input }) => canRecordEvidence(host, input.jobId), // exactly true allows
+  run: async ({ host, input: { jobId, ...items } }) => ({
+    checklistComplete: (await recordInspectionService(host, jobId, items)) !== null,
+  }),
+});
+
+adaptive.slot('job.details.sidebar', {
+  // ...as above, plus the action's permission and the allowlist
+  permissions: ['jobs.read', 'inspections.write'],
+  resources: ['jobs.get'],
+  actions: ['jobs.recordInspection'],
+});
+```
+
+Mount the submit route next to the slot route; `<AdaptiveSlot>` posts forms there by itself:
+
+```ts
+// app/api/adaptive/submit/route.ts
+export async function POST(request: Request): Promise<Response> {
+  return adaptive.handleSubmitRequest(request);
+}
+```
+
+The route re-resolves the panel through the runtime, validates the values, checks that the panel
+still renders for this user (your resources' `authorize`), authorizes the action, saves the
+record (a stale version is a 409 the form shows as "changed elsewhere"), runs the action and
+returns the refreshed panel. If your design system should style the form, map `Form`, `Checkbox`,
+`Input`, `Select`, `Button` and `SubmitStatus` in your host components (labels and ARIA as in
+`packages/react-sdk/README.md`).
+
+The feature side (its `feature-storage` collections, the form with `saveRecord` and `thenAction`,
+`requires.actions`) is in `examples/features/installation-compliance/`. The installation must
+grant the action's permission.
+
+## 6. Contracts in CI (planned)
 
 `adaptive contracts export` / `check` are not implemented yet. Today: export with
 `adaptive.writeContract()`, commit the file, and fail CI on drift as the reference app does. A
@@ -212,7 +317,8 @@ digest change only tells you that something changed, not whether it is compatibl
 ## Where code and data go
 
 - **Your backend and the runtime sidecar** (your network): tenant data, guard inputs and feature
-  records. Resource data is resolved by your backend; the runtime never calls your resources.
+  records (in your database, through the storage adapter; the runtime is stateless). Resource
+  data is resolved and actions run by your backend; the runtime never calls your resources.
 - **Our control plane** (Phase 3): contract schemas, feature source, signed artifacts and
   installation state. Phase 1 uses a local installation file instead.
 - **The browser:** your page plus validated UI trees and the resource data your resolvers

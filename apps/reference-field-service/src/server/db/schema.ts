@@ -1,8 +1,10 @@
 // Drizzle table definitions. Keep in sync with migrations/*.sql (the SQL is what runs).
 import {
+  bigint,
   boolean,
   date,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -141,8 +143,28 @@ export const jobApprovals = pgTable('job_approvals', {
   approvedAt: timestamp('approved_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Append-only audit log of host actions (migration 0004). */
+export const actionAuditEvents = pgTable('action_audit_events', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  tenantExternalId: text('tenant_external_id').notNull(),
+  actorId: text('actor_id').notNull(),
+  action: text('action').notNull(),
+  actionVersion: text('action_version').notNull(),
+  trigger: jsonb('trigger'),
+  inputDigest: text('input_digest').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  outcome: text('outcome').notNull(),
+  code: text('code'),
+  traceId: text('trace_id').notNull(),
+  diagnosticId: text('diagnostic_id'),
+  durationMs: integer('duration_ms'),
+  occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type Job = typeof jobs.$inferSelect;
 export type JobChecklist = typeof jobChecklists.$inferSelect;
 export type JobApproval = typeof jobApprovals.$inferSelect;
 export type JobPhoto = typeof jobPhotos.$inferSelect;
 export type Tenant = typeof tenants.$inferSelect;
+export type ActionAuditRow = typeof actionAuditEvents.$inferSelect;

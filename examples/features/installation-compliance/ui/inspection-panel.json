@@ -1,19 +1,52 @@
 {
   "protocol": 1,
   "data": {
-    "job": { "resource": "jobs.get", "input": { "jobId": { "bind": "slot.jobId" } } }
+    "job": {
+      "resource": "jobs.get",
+      "input": {
+        "jobId": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "inspection": {
+      "record": {
+        "collection": "inspections",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    }
   },
   "root": {
     "type": "stack",
     "gap": "sm",
     "children": [
-      { "type": "text", "value": "Installation compliance", "tone": "strong" },
+      {
+        "type": "text",
+        "value": "Installation compliance",
+        "tone": "strong"
+      },
       {
         "type": "when",
         "test": {
           "all": [
-            { "eq": [{ "bind": "data.job.kind" }, "commercial"] },
-            { "gt": [{ "bind": "data.job.valueCents" }, 500000] }
+            {
+              "eq": [
+                {
+                  "bind": "data.job.kind"
+                },
+                "commercial"
+              ]
+            },
+            {
+              "gt": [
+                {
+                  "bind": "data.job.valueCents"
+                },
+                500000
+              ]
+            }
           ]
         },
         "then": {
@@ -31,29 +64,162 @@
       {
         "type": "keyValue",
         "items": [
-          { "label": "Status", "value": { "bind": "data.job.status" } },
-          { "label": "Verified photos", "value": { "bind": "data.job.verifiedPhotoCount" } },
-          { "label": "Required verified photos", "value": 3 },
-          { "label": "Photos uploaded", "value": { "bind": "data.job.photoCount" } }
+          {
+            "label": "Status",
+            "value": {
+              "bind": "data.job.status"
+            }
+          },
+          {
+            "label": "Verified photos",
+            "value": {
+              "bind": "data.job.verifiedPhotoCount"
+            }
+          },
+          {
+            "label": "Required verified photos",
+            "value": 3
+          },
+          {
+            "label": "Photos uploaded",
+            "value": {
+              "bind": "data.job.photoCount"
+            }
+          }
         ]
       },
       {
         "type": "when",
-        "test": { "gt": [{ "bind": "data.job.verifiedPhotoCount" }, 2] },
-        "then": { "type": "badge", "tone": "success", "value": "Photos verified" },
-        "else": { "type": "badge", "tone": "warning", "value": "Fewer than 3 verified photos" }
+        "test": {
+          "gt": [
+            {
+              "bind": "data.job.verifiedPhotoCount"
+            },
+            2
+          ]
+        },
+        "then": {
+          "type": "badge",
+          "tone": "success",
+          "value": "Photos verified"
+        },
+        "else": {
+          "type": "badge",
+          "tone": "warning",
+          "value": "Fewer than 3 verified photos"
+        }
       },
       {
         "type": "when",
-        "test": { "truthy": { "bind": "data.job.checklistComplete" } },
-        "then": { "type": "badge", "tone": "success", "value": "Checklist complete" },
-        "else": { "type": "badge", "tone": "warning", "value": "Checklist not complete" }
+        "test": {
+          "truthy": {
+            "bind": "data.job.checklistComplete"
+          }
+        },
+        "then": {
+          "type": "badge",
+          "tone": "success",
+          "value": "Checklist complete"
+        },
+        "else": {
+          "type": "badge",
+          "tone": "warning",
+          "value": "Checklist not complete"
+        }
       },
       {
         "type": "when",
-        "test": { "truthy": { "bind": "data.job.supervisorApproved" } },
-        "then": { "type": "badge", "tone": "success", "value": "Supervisor approved" },
-        "else": { "type": "badge", "tone": "warning", "value": "Awaiting supervisor approval" }
+        "test": {
+          "truthy": {
+            "bind": "data.job.supervisorApproved"
+          }
+        },
+        "then": {
+          "type": "badge",
+          "tone": "success",
+          "value": "Supervisor approved"
+        },
+        "else": {
+          "type": "badge",
+          "tone": "warning",
+          "value": "Awaiting supervisor approval"
+        }
+      },
+      {
+        "type": "form",
+        "id": "inspection",
+        "submitLabel": "Save inspection",
+        "submit": {
+          "saveRecord": {
+            "collection": "inspections",
+            "id": {
+              "bind": "slot.jobId"
+            }
+          },
+          "thenAction": {
+            "name": "jobs.recordInspection",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              },
+              "panelsSecured": {
+                "bind": "form.panelsSecured"
+              },
+              "wiringChecked": {
+                "bind": "form.wiringChecked"
+              },
+              "labelsApplied": {
+                "bind": "form.labelsApplied"
+              }
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "text",
+            "value": "Inspection checklist",
+            "tone": "strong"
+          },
+          {
+            "type": "text",
+            "tone": "muted",
+            "value": "Your answers are saved with the job. The checklist counts as complete once all three items are confirmed."
+          },
+          {
+            "type": "checkbox",
+            "name": "panelsSecured",
+            "label": "Panels and rails secured",
+            "value": {
+              "bind": "data.inspection.body.panelsSecured"
+            }
+          },
+          {
+            "type": "checkbox",
+            "name": "wiringChecked",
+            "label": "Wiring checked",
+            "value": {
+              "bind": "data.inspection.body.wiringChecked"
+            }
+          },
+          {
+            "type": "checkbox",
+            "name": "labelsApplied",
+            "label": "Labels applied",
+            "value": {
+              "bind": "data.inspection.body.labelsApplied"
+            }
+          },
+          {
+            "type": "input",
+            "inputType": "text",
+            "name": "notes",
+            "label": "Notes",
+            "maxLength": 300,
+            "value": {
+              "bind": "data.inspection.body.notes"
+            }
+          }
+        ]
       }
     ]
   }

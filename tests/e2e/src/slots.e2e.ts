@@ -35,6 +35,8 @@ describe('exit gate 4: tenant A sees the inspection panel with host data', () =>
               checklistComplete: false,
               supervisorApproved: false,
             },
+            // The inspection checklist's record (feature storage): none saved yet.
+            inspection: null,
           },
         },
       ],

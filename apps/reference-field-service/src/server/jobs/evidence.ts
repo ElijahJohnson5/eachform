@@ -24,10 +24,11 @@ import { canAccessJob, canApproveJobs } from './permissions.ts';
 /**
  * Inspection evidence for a job: verified photos, a completed checklist and a supervisor
  * approval. These are the host's authoritative records. They are written only by
- * {@link markChecklistComplete}, {@link approveJob} and {@link verifyPhoto}, which authorize the
- * actor and scope everything to the actor's organization.
+ * {@link markChecklistComplete}, {@link recordInspection}, {@link approveJob} and
+ * {@link verifyPhoto}, which authorize the actor and scope everything to the actor's
+ * organization.
  *
- * The records are insert-only (a photo verification is final once set), and all three writers
+ * The records are insert-only (a photo verification is final once set), and all the writers
  * lock the job row (`FOR UPDATE`) first, the same lock `completeJob` holds while it reads the
  * evidence. So evidence can't change between the moment completion reads it and the moment
  * completion commits.
@@ -78,17 +79,91 @@ export async function readJobEvidence(
 export async function markChecklistComplete(actor: Actor, jobId: string): Promise<JobChecklist> {
   return getDb().transaction(async (tx) => {
     const job = await lockOpenJob(tx, actor, jobId);
-    await tx
-      .insert(jobChecklists)
-      .values({ jobId: job.id, tenantId: job.tenantId, completedBy: actor.userId })
-      .onConflictDoNothing();
-    const [record] = await tx
-      .select()
-      .from(jobChecklists)
-      .where(and(eq(jobChecklists.tenantId, job.tenantId), eq(jobChecklists.jobId, job.id)));
-    if (record === undefined) throw new JobNotFoundError(jobId);
+    await insertChecklist(tx, actor, job);
+    const record = await readChecklist(tx, job);
+    if (record === null) throw new JobNotFoundError(jobId);
     return record;
   });
+}
+
+/** The items of an installation inspection, as the person who did it confirms them. */
+export interface InspectionItems {
+  readonly panelsSecured: boolean;
+  readonly wiringChecked: boolean;
+  readonly labelsApplied: boolean;
+}
+
+/** True when every item of the installation inspection is confirmed. */
+export function inspectionPassed(items: InspectionItems): boolean {
+  return items.panelsSecured && items.wiringChecked && items.labelsApplied;
+}
+
+/**
+ * Records an installation inspection of the job. When every item is confirmed, the job's
+ * checklist becomes complete: the same insert-only record, writer rules and job row lock as
+ * {@link markChecklistComplete} (the first completion wins). Otherwise nothing is written, and
+ * a checklist that is already complete stays complete (evidence is never withdrawn).
+ *
+ * @returns the job's checklist record, or null while it isn't complete
+ * @throws JobNotFoundError if the job isn't visible to the actor
+ * @throws JobStateError if the job is already completed
+ */
+export async function recordInspection(
+  actor: Actor,
+  jobId: string,
+  items: InspectionItems,
+): Promise<JobChecklist | null> {
+  return getDb().transaction(async (tx) => {
+    const job = await lockOpenJob(tx, actor, jobId);
+    if (inspectionPassed(items)) await insertChecklist(tx, actor, job);
+    return readChecklist(tx, job);
+  });
+}
+
+/**
+ * Whether the actor may record evidence for the job right now: it is visible to them (their
+ * organization; technicians only their own jobs) and not completed. A pre-check without the
+ * lock; the writers check again under it.
+ */
+export async function canRecordEvidence(actor: Actor, jobId: string): Promise<boolean> {
+  return canAccessJobEvidence(actor, jobId, 'write');
+}
+
+/**
+ * The app's access rule for data kept about a job, such as inspection answers: `read` when the
+ * job is visible to the actor (their organization; technicians only their own jobs), `write`
+ * when it is also still open. Anything that isn't a job of the actor's organization is neither.
+ */
+export async function canAccessJobEvidence(
+  actor: Actor,
+  jobId: string,
+  access: 'read' | 'write',
+): Promise<boolean> {
+  const [job] = await getDb()
+    .select({
+      tenantId: jobs.tenantId,
+      assignedTechnicianId: jobs.assignedTechnicianId,
+      status: jobs.status,
+    })
+    .from(jobs)
+    .where(and(eq(jobs.tenantId, actor.tenantId), eq(jobs.id, jobId)));
+  if (job === undefined || !canAccessJob(actor, job)) return false;
+  return access === 'read' || job.status !== 'completed';
+}
+
+async function insertChecklist(tx: Transaction, actor: Actor, job: Job): Promise<void> {
+  await tx
+    .insert(jobChecklists)
+    .values({ jobId: job.id, tenantId: job.tenantId, completedBy: actor.userId })
+    .onConflictDoNothing();
+}
+
+async function readChecklist(tx: Transaction, job: Job): Promise<JobChecklist | null> {
+  const [record] = await tx
+    .select()
+    .from(jobChecklists)
+    .where(and(eq(jobChecklists.tenantId, job.tenantId), eq(jobChecklists.jobId, job.id)));
+  return record ?? null;
 }
 
 /**

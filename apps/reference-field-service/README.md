@@ -3,8 +3,9 @@
 A deliberately ordinary multi-tenant field-service SaaS (spec §12): organizations, technicians,
 supervisors, jobs and job photos, with a web UI, a REST API and a batch script. It was built without
 extension points and tagged `ref-app-baseline`; the Phase 1 integration of Adaptive (one slot,
-one read resource, one guard hook) sits on top of that tag so its effort can be measured
-(`docs/phase1/integration-report.md`).
+one read resource, one guard hook) and the Phase 2 additions (feature storage, one host action,
+a feature form) sit on top of that tag so their effort can be measured
+(`docs/phase1/integration-report.md`, `docs/phase2/integration-report.md`).
 
 **Stack:** Next.js 16.4 (App Router, server actions, route handlers), React 19.3, TypeScript 7,
 Postgres 18 through Drizzle ORM 0.45 on node-postgres 8.23, Tailwind CSS 4.3, Vitest 5. Exact
@@ -16,7 +17,7 @@ versions are pinned in the `catalog:` in `pnpm-workspace.yaml`.
 mise run infra:up            # Postgres (creates the fieldservice and fieldservice_test DBs)
 mise run refapp:seed         # apply migrations, then replace all data with the demo data below
 mise run runtime:image       # once: build the runtime sidecar image (adaptive-runtime:dev)
-mise run refapp:runtime:up   # bundle the feature, assemble the runtime config, start the sidecar
+mise run refapp:runtime:up   # bundle the feature, assemble and pin the runtime config, start the sidecar
 mise run refapp:dev          # next dev on http://localhost:3000
 ```
 
@@ -98,24 +99,37 @@ supervisor) and `_3` (not verified). All ids are in `src/server/db/seed-data.ts`
   wins), can't happen on completed jobs, and is final: the database refuses to change or
   withdraw a verification (migration `0003_photo_verification.sql`). Together with the checklist
   and approval, the whole compliance flow can be done in the browser.
+- Inspection checklist form (tenant A's installation-compliance feature, in the job sidebar):
+  whoever can work on an open job may save the checklist answers (panels, wiring, labels, notes).
+  Saving runs the host action `jobs.recordInspection`: when all three items are confirmed, it
+  writes the same insert-only checklist record as "Mark checklist complete" (same writer rule and
+  job row lock); otherwise the answers stay a draft in feature storage and decide nothing.
+- Every action call is appended to `action_audit_events` (who, what, trigger, outcome, input
+  digest; never the input).
 - The organization and user always come from the session or API token, never from the request.
 
 ## Adaptive integration
 
 Tenant `tenant-a` (Acme) has the `installation-compliance` feature installed
-(`adaptive/adaptive.local.json`); `tenant-b` (Birch) has nothing. The feature adds a read-only
-inspection panel to the job sidebar and a guard on job completion: a commercial job over
-$5,000.00 needs 3 verified photos, a complete checklist and a supervisor approval.
+(`adaptive/adaptive.local.json`); `tenant-b` (Birch) has nothing. The feature adds an inspection
+panel to the job sidebar (the evidence status, read-only, and an inspection checklist form whose
+answers the feature stores) and a guard on job completion: a commercial job over $5,000.00 needs
+3 verified photos, a complete checklist and a supervisor approval. The checklist counts only once
+the host has recorded it (`jobs.recordInspection` or "Mark checklist complete").
 
-| File                                            | What                                                                                                                                                             |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/server/adaptive.ts`                        | `createAdaptiveServer` (app `app_fieldservice`, env `development`), `resolveContext`, resource `jobs.get`, hook `job.beforeComplete`, slot `job.details.sidebar` |
-| `src/server/adaptive/completion-guard.ts`       | Builds the snapshot from host records and calls the guard inside `completeJob`                                                                                   |
-| `app/api/adaptive/slots/route.ts`               | Same-origin slot route (`adaptive.handleSlotRequest`)                                                                                                            |
-| `app/(app)/jobs/[id]/page.tsx`                  | `<AdaptiveSlot name="job.details.sidebar" …>` in the job page's sidebar (a server component; no wrapper of the app's own)                                        |
-| `src/ui/adaptive-components.tsx`                | Panels render with the app's Tailwind styles, each in a card (`Panel`)                                                                                           |
-| `adaptive/contracts/fieldservice.contract.json` | The exported contract (committed; `refapp:contract-check` in `check` fails on drift)                                                                             |
-| `adaptive/adaptive.local.json`                  | The runtime's local installation config (Phase 1)                                                                                                                |
+| File                                            | What                                                                                                                                                                                                                         |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/server/adaptive.ts`                        | `createAdaptiveServer` (app `app_fieldservice`, env `development`), `resolveContext`, resource `jobs.get`, action `jobs.recordInspection`, hook `job.beforeComplete`, slot `job.details.sidebar`, feature storage, `onAudit` |
+| `src/server/adaptive/completion-guard.ts`       | Builds the snapshot from host records and calls the guard inside `completeJob`                                                                                                                                               |
+| `app/api/adaptive/slots/route.ts`               | Same-origin slot route (`adaptive.handleSlotRequest`)                                                                                                                                                                        |
+| `app/(app)/jobs/[id]/page.tsx`                  | `<AdaptiveSlot name="job.details.sidebar" …>` in the job page's sidebar (a server component; no wrapper of the app's own)                                                                                                    |
+| `src/ui/adaptive-components.tsx`                | Panels and form controls render with the app's Tailwind styles, each panel in a card (`Panel`)                                                                                                                               |
+| `adaptive/contracts/fieldservice.contract.json` | The exported contract (committed; `refapp:contract-check` in `check` fails on drift)                                                                                                                                         |
+| `adaptive/adaptive.local.json`                  | The runtime's local installation config (tenant A: `jobs.read`, `inspections.write`); `refapp:runtime-config` pins it to the contract and bundle                                                                             |
+| `app/api/adaptive/submit/route.ts`              | Same-origin submit route for feature forms (`adaptive.handleSubmitRequest`)                                                                                                                                                  |
+| `migrations/0005_adaptive_feature_storage.sql`  | Feature storage table `adaptive.feature_storage` (the SDK's Postgres adapter DDL)                                                                                                                                            |
+| `src/server/audit/action-audit.ts`              | The app's action audit log (`onAudit`), table `action_audit_events` (migration 0004)                                                                                                                                         |
+| `src/scripts/pin-runtime-config.ts`             | Sets `contractDigest`/`manifestDigest` in the assembled runtime config                                                                                                                                                       |
 
 **Identity.** The trusted context is built from the same authentication as the REST API
 (`authenticateRequest`: bearer token, or session cookie plus same-origin check): tenant = the
@@ -149,6 +163,34 @@ tenant has guards, so completions fail for tenant B too (Phase 1 default, open q
 tenant, then resolves `jobs.get` with the app's `getJobForActor`, so a job the user can't see
 yields no panel (logged with a diagnostic id). The browser never talks to the runtime.
 
+**Feature storage.** `createAdaptiveServer({ storage: postgresStore({ pool, schema: 'adaptive' }) })`
+keeps feature records (the checklist answers, one record per job, keyed by job id under the
+session's tenant) and the stored results of action calls in `adaptive.feature_storage`, created
+by migration 0005 with exactly the SDK's DDL. What development uses: the app's own Postgres, role
+(`fieldservice`) and pool, handed over lazily (`{ query, connect }` that calls `getPool()`) because
+`next build` and the contract export import `adaptive.ts` without a database. The schema keeps
+feature data apart from the app's tables, and `PUBLIC` has no rights on it. In production, follow
+the SDK's isolation advice instead: a login role that may only use the `adaptive` schema
+(`USAGE` on it, `SELECT, INSERT, UPDATE, DELETE` on the table; see the migration) and a second
+pool for that role; create the table with the migration role. The seed and the test reset clear
+the table with the rest of the data. Feature records are never authoritative: completion reads
+only the app's evidence tables.
+
+**Action.** `jobs.recordInspection` 1.0.0 (`{ jobId, panelsSecured, wiringChecked,
+labelsApplied }` → `{ checklistComplete }`, permission `inspections.write`) is allowlisted on the
+sidebar slot (`actions: ['jobs.recordInspection']`), so a feature form can trigger it and nothing
+else can. `authorize` is the app's checklist writer rule (`canRecordEvidence`), `run` calls
+`recordInspection` (the host decides what a complete inspection is), the SDK makes each call
+idempotent per key and reports it to `onAudit`. The form's submit goes to `/api/adaptive/submit`:
+the SDK re-resolves the panel through the runtime, checks the values against the form and the
+collection, checks that the panel still renders for this user (`jobs.get`'s access rule),
+authorizes the action, saves the record (compare-and-set on its version: a stale form is a 409),
+then runs the action and returns the refreshed panel.
+
+**Form components.** `src/ui/adaptive-components.tsx` also maps `Form`, `Checkbox`, `Input`,
+`Button` and `SubmitStatus` to the app's styles, keeping the SDK's accessibility contract (labels,
+`aria-invalid`/`aria-describedby`, alert/status roles, focus by id).
+
 ## How it fits together
 
 ```
@@ -160,17 +202,19 @@ app/                         Next.js routes
   (app)/jobs/[id]/actions.ts completeJobAction (server action)
   api/jobs/...               REST route handlers (thin wrappers over src/server/api)
   api/adaptive/slots/        same-origin slot route for feature panels
+  api/adaptive/submit/       same-origin submit route for feature forms
 src/server/                  server-only code (`import 'server-only'`)
-  adaptive.ts, adaptive/     Adaptive contract and the guard call
+  adaptive.ts, adaptive/     Adaptive contract (resource, action, hook, slot, storage) and the guard call
+  audit/                     action audit log (onAudit)
   auth/                      sessions, API tokens, password hashing, request authentication
   db/                        Drizzle schema, pool, migration runner, seed
   jobs/complete-job.ts       completeJob(actor, jobId): the only way a job gets completed
-  jobs/evidence.ts           checklist and approval records, evidence reads
+  jobs/evidence.ts           checklist (incl. recordInspection), approval and photo records, evidence reads
   jobs/complete-jobs-batch.ts  the batch command
   jobs/queries.ts            list/detail reads scoped to the actor
 src/ui/                      formatting, status badge, feature slot and its host components
 src/scripts/                 CLI entry points (migrate, seed, complete-jobs, create-api-token,
-                             export-contract)
+                             export-contract, pin-runtime-config)
 adaptive/                    exported contract + the runtime's local installation config
 migrations/                  SQL migrations, applied in order and recorded in schema_migrations
 ```
@@ -221,8 +265,11 @@ rely on Next.js's built-in Origin/Host check.
   Postgres, plus lint, `tsc -b` and `next build`.
 - `mise run refapp:test` runs everything with this directory's `vitest.config.ts`, including
   `*.db.test.ts` (completion permissions, cross-tenant access, state transitions, row-lock
-  races, REST auth/RBAC/CSRF, sessions and tokens, the batch command and script). It drops and
-  re-migrates the `fieldservice_test` schema once per run and reseeds before each test, and
+  races, REST auth/RBAC/CSRF, sessions and tokens, the batch command and script, the inspection
+  service, the audit log, and `adaptive/inspection.db.test.ts`: the checklist form submitted
+  through the submit route with the feature's real tree and storage, against Postgres feature
+  storage). It drops and re-migrates the `fieldservice_test` schemas (`public`, `adaptive`) once
+  per run and reseeds before each test, and
   refuses to touch a database whose name doesn't end in `_test`. Guard calls go to the SDK's
   fake runtime (`@adaptive/server/testing`, set up in `src/test/adaptive-env.ts`; it checks
   signatures and MACs its answers like the real one) that each test can make allow, deny, fail,

@@ -6,10 +6,16 @@
 import type {
   AlertProps,
   BadgeProps,
+  ButtonProps,
+  CheckboxProps,
+  FieldProps,
+  FormProps,
   HostComponents,
+  InputProps,
   KeyValueProps,
   PanelProps,
   StackProps,
+  SubmitStatusProps,
   TextProps,
 } from '@adaptive/react';
 
@@ -27,6 +33,27 @@ const ALERT = {
   warning: 'border-amber-200 bg-amber-50 text-amber-900',
   danger: 'border-red-200 bg-red-50 text-red-900',
 } as const;
+
+const BUTTON =
+  'rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 aria-disabled:opacity-60';
+const STATUS = {
+  idle: '',
+  pending: 'text-slate-600',
+  success: 'text-emerald-800',
+  error: 'text-red-700',
+  conflict: 'text-red-700',
+} as const;
+
+/** `aria-invalid` and `aria-describedby` while a field has an error (the SDK moves focus to it). */
+const invalid = ({ error, errorId }: FieldProps) =>
+  error === undefined ? {} : { 'aria-invalid': true, 'aria-describedby': errorId };
+
+const FieldError = ({ error, errorId }: FieldProps) =>
+  error === undefined ? null : (
+    <p id={errorId} className="mt-1 text-sm text-red-700" dir="auto">
+      {error}
+    </p>
+  );
 
 export const fieldOpsComponents: Partial<HostComponents> = {
   // Each feature panel is a card, like the page's own sidebar cards.
@@ -74,4 +101,93 @@ export const fieldOpsComponents: Partial<HostComponents> = {
       ))}
     </dl>
   ),
+  // Forms: native controls with <label for>, errors referenced by aria-describedby.
+  Form: ({ id, onSubmit, pending, statusId, children }: FormProps) => (
+    <form
+      id={id}
+      className="space-y-3 border-t border-slate-100 pt-3"
+      noValidate
+      aria-busy={pending || undefined}
+      aria-describedby={statusId}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      {children}
+    </form>
+  ),
+  Checkbox: (props: CheckboxProps) => (
+    <div>
+      <div className="flex items-center gap-2">
+        <input
+          id={props.id}
+          name={props.name}
+          type="checkbox"
+          className="size-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600/30"
+          checked={props.checked}
+          disabled={props.disabled}
+          onChange={(event) => props.onChange(event.currentTarget.checked)}
+          {...invalid(props)}
+        />
+        <label htmlFor={props.id} className="text-sm text-slate-700" dir="auto">
+          {props.label}
+        </label>
+      </div>
+      <FieldError {...props} />
+    </div>
+  ),
+  Input: (props: InputProps) => (
+    <div>
+      <label htmlFor={props.id} className="block text-sm font-medium text-slate-700" dir="auto">
+        {props.label}
+      </label>
+      <input
+        id={props.id}
+        name={props.name}
+        type={props.inputType}
+        className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm shadow-sm focus:border-blue-600 focus:ring-2 focus:ring-blue-600/30 focus:outline-none aria-invalid:border-red-600"
+        dir="auto"
+        value={props.value}
+        disabled={props.disabled}
+        {...(props.maxLength === undefined ? {} : { maxLength: props.maxLength })}
+        {...(props.min === undefined ? {} : { min: props.min })}
+        {...(props.max === undefined ? {} : { max: props.max })}
+        onChange={(event) => props.onChange(event.currentTarget.value)}
+        {...invalid(props)}
+      />
+      <FieldError {...props} />
+    </div>
+  ),
+  Button: ({ id, label, type, pending, onClick, describedBy }: ButtonProps) => (
+    <button
+      id={id}
+      type={type}
+      className={BUTTON}
+      aria-disabled={pending || undefined}
+      aria-describedby={describedBy}
+      dir="auto"
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  ),
+  SubmitStatus: ({ id, state, message, onReload, reloadLabel }: SubmitStatusProps) => {
+    const urgent = state === 'error' || state === 'conflict';
+    return (
+      <div
+        key={urgent ? 'alert' : 'status'}
+        id={id}
+        role={urgent ? 'alert' : 'status'}
+        className={`text-sm ${STATUS[state]}`}
+      >
+        {message !== '' && <p dir="auto">{message}</p>}
+        {state === 'conflict' && onReload !== undefined && (
+          <button type="button" className={`${BUTTON} mt-2`} onClick={onReload}>
+            {reloadLabel}
+          </button>
+        )}
+      </div>
+    );
+  },
 };

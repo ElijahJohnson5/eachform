@@ -1,11 +1,13 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
+import { postgresStorageSql } from '@adaptive/server/storage/postgres';
 import { describe, expect, it } from 'vitest';
 
 import { fakeRuntime } from '../test/adaptive-env.ts';
 import { actorFor, useSeededDatabase } from '../test/db.ts';
 import { adaptive, trustedContextFor } from './adaptive.ts';
+import { getPool } from './db/client.ts';
 import { USERS } from './db/seed-data.ts';
 
 useSeededDatabase();
@@ -39,10 +41,27 @@ describe('Adaptive contract', () => {
     expect(await adaptive.checkContract(file)).toMatchObject({ upToDate: true });
   });
 
-  it('declares one slot, one resource and one guard hook, with no schema warnings', () => {
+  it('keeps feature storage in its own schema, created by migration 0005', async () => {
+    const migration = await readFile(
+      new URL('../../migrations/0005_adaptive_feature_storage.sql', import.meta.url),
+      'utf8',
+    );
+    // Exactly the adapter's DDL, so the table is what the SDK expects.
+    expect(migration).toContain(postgresStorageSql({ schema: 'adaptive' }));
+    const { rows } = await getPool().query<{ table: string | null }>(
+      "SELECT to_regclass('adaptive.feature_storage')::text AS table",
+    );
+    expect(rows).toEqual([{ table: 'adaptive.feature_storage' }]);
+  });
+
+  it('declares one slot, one resource, one action and one guard hook, with no schema warnings', () => {
     const { bundle, warnings } = adaptive.exportContract();
     expect(Object.keys(bundle.slots)).toEqual(['job.details.sidebar']);
     expect(Object.keys(bundle.resources)).toEqual(['jobs.get']);
+    expect(bundle.actions['jobs.recordInspection']).toMatchObject({
+      version: '1.0.0',
+      permissions: ['inspections.write'],
+    });
     expect(bundle.hooks['job.beforeComplete']).toMatchObject({
       version: '1.0.0',
       mode: 'guard',

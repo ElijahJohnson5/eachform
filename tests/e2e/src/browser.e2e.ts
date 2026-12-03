@@ -2,10 +2,11 @@
 // page's server action is guarded (exit gate 1), tenant A sees the inspection panel rendered with
 // the app's components (4), tenant B sees none and completes (3), and the browser only ever talks
 // to the app's origin (6).
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { e2e, JOBS, jobStatus, USERS, useFreshData } from './harness.ts';
+import { openJob, signIn as signInAs } from './pages.ts';
 
 useFreshData();
 
@@ -19,28 +20,7 @@ afterAll(async () => {
   await browser.close();
 });
 
-/** A fresh browser context signed in as `email`; records every request URL. */
-async function signIn(email: string): Promise<{ page: Page; requests: string[] }> {
-  const context = await browser.newContext({ baseURL: e2e().app });
-  const page = await context.newPage();
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
-  await page.goto('/login');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill('field-service-demo');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.waitForURL('**/jobs');
-  return { page, requests };
-}
-
-/** Opens a job page and waits until its sidebar slot has been resolved. */
-async function openJob(page: Page, jobId: string): Promise<unknown> {
-  const slot = page.waitForResponse((r) => r.url().endsWith('/api/adaptive/slots'));
-  await page.goto(`/jobs/${jobId}`);
-  const response = await slot;
-  expect(response.status()).toBe(200);
-  return response.json();
-}
+const signIn = (email: string) => signInAs(browser, email);
 
 describe('tenant A in the browser', () => {
   it('shows the inspection panel and blocks "Complete job" with the reason', async () => {

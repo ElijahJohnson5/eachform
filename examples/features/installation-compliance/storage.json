@@ -1,0 +1,36 @@
+{
+  "protocol": 1,
+  "collections": {
+    "inspections": {
+      "version": 1,
+      "description": "The technician's answers to the installation inspection checklist, one record per job (record id = job id). Drafts only: the host records the checklist completion through jobs.recordInspection.",
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["panelsSecured", "wiringChecked", "labelsApplied"],
+        "properties": {
+          "panelsSecured": {
+            "type": "boolean",
+            "description": "Panels and mounting rails are secured."
+          },
+          "wiringChecked": {
+            "type": "boolean",
+            "description": "DC and AC wiring checked, polarity and torque."
+          },
+          "labelsApplied": {
+            "type": "boolean",
+            "description": "Warning and isolation labels applied."
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Free-text notes for the office."
+          }
+        }
+      },
+      "indexes": [],
+      "maxRecordBytes": 4096,
+      "maxRecordsPerTenant": 100000
+    }
+  }
+}

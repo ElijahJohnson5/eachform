@@ -1,12 +1,15 @@
 # E2E tests
 
-Cross-plane, host, security and outage tests (spec §15). Phase 1: the exit gate of
-`docs/plans/phase1-plan.md`, against the real pieces:
+Cross-plane, host, security and outage tests (spec §15): the exit gates of
+`docs/plans/phase1-plan.md` and `docs/plans/phase2-plan.md`, against the real pieces:
 
 - Postgres from `mise run infra:up` (the reference app's `fieldservice_test` database, reset per
   run and reseeded per test; don't run `refapp:test` at the same time),
-- the real runtime sidecar with the app's local installation config (`target/refapp-runtime`:
-  tenant-a has installation-compliance, tenant-b nothing), as a process
+- the reference app's feature storage in the same database (`adaptive.feature_storage`, the SDK's
+  Postgres adapter), cleared with the rest of the data by every reseed,
+- the real runtime sidecar with the app's local installation config (`target/refapp-runtime`,
+  pinned to the contract and the freshly built bundle: tenant-a has installation-compliance
+  with the inspection checklist form, tenant-b nothing), as a process
   (`target/debug/adaptive-runtime`, default) or as the compose service (`E2E_RUNTIME=compose`,
   image `adaptive-runtime:dev`, as in CI),
 - the built reference app under `next start`, three times: with the runtime's key, with a wrong
@@ -27,9 +30,21 @@ E2E_VERBOSE=1 mise run e2e         # also print runtime and app logs
 | `slots.e2e.ts`      | 3 (no panel for tenant B), 4 (panel with `jobs.get` data, no leaks), 6 (route security) |
 | `outage.e2e.ts`     | 5 (runtime down, wrong key, hung; tenant B too), batch included                         |
 | `browser.e2e.ts`    | 1 (server action), 3 and 4 (rendered page), 6 (the browser only talks to the app)       |
+| `checklist.e2e.ts`  | Phase 2 exit gate in the reference app (below)                                          |
 | `phase2.e2e.ts`     | Phase 2 canonical flow (below)                                                          |
 
-`phase2.e2e.ts` covers the canonical Phase 2 flow without the reference app (P2-E adds it there):
+`checklist.e2e.ts` is the Phase 2 exit gate (`docs/phase2/integration-report.md`): in Chromium,
+a technician fills the inspection checklist by keyboard and submits it (answers stored, reload
+shows them, the host's checklist record written by `jobs.recordInspection`, the guard then only
+waits on the remaining evidence); partial answers stay a draft; a concurrent edit gets the 409
+"changed elsewhere" alert; an over-long note (sent by a modified client) gets the 422 field
+error; a double click sends one submit and a retried attempt replays (audit `replayed`); with
+photos verified and approval given, the job completes. Authority stays with the host: a stored
+record with every answer `true` but no action does not let the guard allow; another technician
+and tenant B get no panel and cannot write; tenant B still completes; with the runtime down the
+panel is absent, a submit is refused and completion fails closed.
+
+`phase2.e2e.ts` covers the canonical Phase 2 flow without the reference app:
 `@adaptive/server` with a SQLite storage adapter resolves the slot through the real runtime binary
 loaded with `crates/runtime/tests/fixtures/phase2-local` (its own process, its own key), and the
 `@adaptive/react` browser client sends every request and parses every answer. It checks a record
