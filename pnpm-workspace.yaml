@@ -38,8 +38,10 @@ catalog:
   react-dom: 19.3.0
   tailwindcss: 4.3.3
   vite: 8.3.8
+  # apps/management self-hosted UI fonts (Atkinson Hyperlegible: digits and hex that read unambiguously)
+  '@fontsource-variable/atkinson-hyperlegible-mono': 5.3.0
+  '@fontsource-variable/atkinson-hyperlegible-next': 5.3.0
   # shadcn/ui (CLI 4.23.1, radix-nova preset) for apps/management
-  '@fontsource-variable/geist': 5.3.0
   class-variance-authority: 0.7.1
   cn: 0.5.2
   lucide-react: 1.85.0

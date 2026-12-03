@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@adaptive/react": "workspace:*",
-    "@fontsource-variable/geist": "catalog:",
+    "@fontsource-variable/atkinson-hyperlegible-mono": "catalog:",
+    "@fontsource-variable/atkinson-hyperlegible-next": "catalog:",
     "@inertiajs/react": "catalog:",
     "@inertiajs/vite": "catalog:",
     "@tailwindcss/vite": "catalog:",

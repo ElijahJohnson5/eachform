@@ -1,9 +1,22 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-@import '@fontsource-variable/geist';
+/* Self-hosted (no font CDN). Atkinson Hyperlegible is drawn so that 0/O, 1/l/I and 5/S stay
+   distinct: this console asks people to read and compare hex digests, ids and generations. */
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+@import '@fontsource-variable/atkinson-hyperlegible-mono';
 
-@custom-variant dark (&:is(.dark *));
+/* Dark when the html element has .dark, or when the system prefers it and no explicit .light. */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.light), :root:not(.light) *) {
+      @slot;
+    }
+  }
+}
 
 @source '../js';
 
@@ -11,133 +24,167 @@
 @source not '../../storage';
 @source not '../../target';
 
-@theme {
-  --font-sans:
-    'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-    'Segoe UI Symbol', 'Noto Color Emoji';
-  --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
-}
-
 @theme inline {
+  --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-sans);
-  --font-sans: 'Geist Variable', sans-serif;
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-foreground: var(--foreground);
-  --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
+
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-graphite: var(--graphite);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-seal: var(--seal);
+  --color-seal-soft: var(--seal-soft);
+  --color-seal-ink: var(--seal-ink);
+  --color-synced: var(--synced);
+  --color-synced-soft: var(--synced-soft);
+  --color-drift: var(--drift);
+  --color-drift-soft: var(--drift-soft);
+  --color-halted: var(--halted);
+  --color-halted-soft: var(--halted-soft);
+  --color-dormant: var(--dormant);
+  --color-dormant-soft: var(--dormant-soft);
+  --color-code: var(--code);
+  --color-code-ink: var(--code-ink);
+
+  /* shadcn names, mapped onto the palette above */
+  --color-ring: var(--seal);
+  --color-input: var(--rule-strong);
+  --color-border: var(--rule);
+  --color-destructive: var(--halted);
+  --color-accent-foreground: var(--ink);
+  --color-accent: var(--sunken);
+  --color-muted-foreground: var(--graphite);
+  --color-muted: var(--sunken);
+  --color-secondary-foreground: var(--ink);
+  --color-secondary: var(--sunken);
+  --color-primary-foreground: var(--surface);
+  --color-primary: var(--ink);
+  --color-popover-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-foreground: var(--ink);
+  --color-background: var(--paper);
+
+  /* Radii by role, not one radius on everything: controls are tight, panels a little softer,
+     dialogs float. */
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 12px;
 }
 
+/* Paper and ink. Violet is indelible ink: reserved for what is cryptographically bound
+   (digests, signatures, approvals, generations). Status hues carry runtime state only. */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  color-scheme: light;
+  --paper: #eef0f3;
+  --surface: #ffffff;
+  --sunken: #f5f6f8;
+  --ink: #161b2e;
+  --graphite: #5d6578;
+  --rule: #dde1e8;
+  --rule-strong: #c5cbd6;
+  --seal: #5b36e0;
+  --seal-soft: #efebfd;
+  --seal-ink: #4426bd;
+  --synced: #16794a;
+  --synced-soft: #e3f3ea;
+  --drift: #9a5a00;
+  --drift-soft: #fbf0dc;
+  --halted: #c12f36;
+  --halted-soft: #fbe6e7;
+  --dormant: #6e768a;
+  --dormant-soft: #eceef2;
+  --code: #161b2e;
+  --code-ink: #dfe3ee;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  color-scheme: dark;
+  --paper: #0f1220;
+  --surface: #161a2a;
+  --sunken: #1c2134;
+  --ink: #e6e8f1;
+  --graphite: #9aa1b6;
+  --rule: #272d42;
+  --rule-strong: #353c55;
+  --seal: #a08bff;
+  --seal-soft: #241f45;
+  --seal-ink: #c3b6ff;
+  --synced: #4cc38a;
+  --synced-soft: #13301f;
+  --drift: #e2a23b;
+  --drift-soft: #33260f;
+  --halted: #f06a70;
+  --halted-soft: #3a1619;
+  --dormant: #8f97ab;
+  --dormant-soft: #22273a;
+  --code: #0b0e19;
+  --code-ink: #d6dbe9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --paper: #0f1220;
+    --surface: #161a2a;
+    --sunken: #1c2134;
+    --ink: #e6e8f1;
+    --graphite: #9aa1b6;
+    --rule: #272d42;
+    --rule-strong: #353c55;
+    --seal: #a08bff;
+    --seal-soft: #241f45;
+    --seal-ink: #c3b6ff;
+    --synced: #4cc38a;
+    --synced-soft: #13301f;
+    --drift: #e2a23b;
+    --drift-soft: #33260f;
+    --halted: #f06a70;
+    --halted-soft: #3a1619;
+    --dormant: #8f97ab;
+    --dormant-soft: #22273a;
+    --code: #0b0e19;
+    --code-ink: #d6dbe9;
+  }
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
-    @apply font-sans;
+    @apply bg-paper font-sans text-ink;
+    font-size: 15px;
+    font-feature-settings: 'tnum' 1;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-paper text-ink;
+    line-height: 1.5;
+  }
+  code,
+  kbd,
+  pre,
+  samp {
+    @apply font-mono;
+  }
+  ::selection {
+    background: var(--seal-soft);
+    color: var(--seal-ink);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
