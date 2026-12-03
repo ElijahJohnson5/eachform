@@ -27,6 +27,11 @@
       "@adaptive/source": "./src/storage/memory.ts",
       "types": "./dist/storage/memory.d.ts",
       "default": "./dist/storage/memory.js"
+    },
+    "./storage/sqlite": {
+      "@adaptive/source": "./src/storage/sqlite.ts",
+      "types": "./dist/storage/sqlite.d.ts",
+      "default": "./dist/storage/sqlite.js"
     }
   },
   "dependencies": {
