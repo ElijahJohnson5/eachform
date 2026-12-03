@@ -50,6 +50,10 @@ function runChild(script: string, args: string[]): Promise<number | string> {
   });
 }
 
+// The child-process tests start several Node processes; they load the machine enough to upset
+// the Phase 1 latency-budget tests running beside them, so they run in `mise run storage:test`.
+const multiProcess = process.env['ADAPTIVE_STORAGE_TEST'] === '1';
+
 describe('sqliteStore', () => {
   let dir: string;
   let path: string;
@@ -91,11 +95,13 @@ describe('sqliteStore', () => {
     expect(() => sqliteStore({ path, table: 'Bad' })).toThrow(TypeError);
   });
 
-  it('keeps nothing from a process that dies inside a transaction', async () => {
-    const store = sqliteStore({ path });
-    await store.commit([{ key: 'kept', value: new Uint8Array([1]), expectedVersion: null }]);
-    // A writer that crashes (exit without COMMIT or ROLLBACK) halfway through a batch.
-    const script = `
+  it.skipIf(!multiProcess)(
+    'keeps nothing from a process that dies inside a transaction',
+    async () => {
+      const store = sqliteStore({ path });
+      await store.commit([{ key: 'kept', value: new Uint8Array([1]), expectedVersion: null }]);
+      // A writer that crashes (exit without COMMIT or ROLLBACK) halfway through a batch.
+      const script = `
       import { DatabaseSync } from 'node:sqlite';
       const db = new DatabaseSync(process.argv[1]);
       db.exec('PRAGMA journal_mode = WAL');
@@ -104,20 +110,21 @@ describe('sqliteStore', () => {
       db.prepare('UPDATE adaptive_storage SET value = ?, version = 2 WHERE key = ?').run(new Uint8Array([9]), 'kept');
       process.exit(7);
     `;
-    expect(await runChild(script, [path])).toBe(7);
-    expect(await store.get('half')).toBeNull();
-    expect(await store.get('kept')).toEqual({ value: new Uint8Array([1]), version: 1 });
-    // The lock is gone: writes go on.
-    expect(
-      await store.commit([{ key: 'kept', value: new Uint8Array([3]), expectedVersion: 1 }]),
-    ).toEqual({
-      ok: true,
-      versions: [2],
-    });
-    store.close();
-  });
+      expect(await runChild(script, [path])).toBe(7);
+      expect(await store.get('half')).toBeNull();
+      expect(await store.get('kept')).toEqual({ value: new Uint8Array([1]), version: 1 });
+      // The lock is gone: writes go on.
+      expect(
+        await store.commit([{ key: 'kept', value: new Uint8Array([3]), expectedVersion: 1 }]),
+      ).toEqual({
+        ok: true,
+        versions: [2],
+      });
+      store.close();
+    },
+  );
 
-  it('keeps every batch a killed process committed', async () => {
+  it.skipIf(!multiProcess)('keeps every batch a killed process committed', async () => {
     const adapterUrl = new URL('./sqlite.ts', import.meta.url).href;
     // The child commits through the adapter, then is killed with SIGKILL (no clean shutdown).
     const script = `
@@ -137,7 +144,7 @@ describe('sqliteStore', () => {
     store.close();
   });
 
-  it('serializes writers in separate processes on one file', async () => {
+  it.skipIf(!multiProcess)('serializes writers in separate processes on one file', async () => {
     const adapterUrl = new URL('./sqlite.ts', import.meta.url).href;
     const store = sqliteStore({ path });
     await store.commit([
