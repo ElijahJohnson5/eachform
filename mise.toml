@@ -62,6 +62,9 @@ run = "pnpm exec tsc -b"
 [tasks."ts:test"]
 description = "Run TS tests (vitest)"
 run = "pnpm exec vitest run"
+# The guard build tests compile with the pinned guest toolchain (same as guests:build).
+env.ADAPTIVE_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
+env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
 
 [tasks."ts:management"]
 description = "Typecheck and build the management frontend (Inertia React, Vite)"
@@ -103,9 +106,13 @@ outputs = [
   "target/guests/hostile.wasm",
 ]
 run = [
-  "node packages/guest-sdk/src/build/cli.ts --out-dir target/guests examples/features/installation-compliance/hooks/before-complete.ts examples/features/installation-compliance/hooks/test-guests/allow-all.ts examples/features/installation-compliance/hooks/test-guests/deny-all.ts",
-  "node packages/guest-sdk/src/build/cli.ts --raw --out-dir target/guests examples/features/installation-compliance/hooks/test-guests/hostile.ts",
+  "node packages/guest-sdk/src/build/cli.ts --root examples/features/installation-compliance/hooks --out-dir target/guests examples/features/installation-compliance/hooks/before-complete.ts examples/features/installation-compliance/hooks/test-guests/allow-all.ts examples/features/installation-compliance/hooks/test-guests/deny-all.ts",
+  "node packages/guest-sdk/src/build/cli.ts --raw --root examples/features/installation-compliance/hooks --out-dir target/guests examples/features/installation-compliance/hooks/test-guests/hostile.ts",
 ]
+# The build resolves the guest toolchain from these install dirs (never PATH) and checks each
+# binary against the sha256 pinned in packages/guest-sdk/src/build/toolchain.ts.
+env.ADAPTIVE_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
+env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
 
 [tasks."demo:phase0"]
 description = "Phase 0 demo: compiled TS compliance guard in the Rust sandbox (fixtures, tenants, deny-wins, hostile guests)"
