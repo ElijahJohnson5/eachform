@@ -116,6 +116,20 @@ depends = ["guests:build"]
 # apps/management's tests boot the app against Postgres; they run in `management:test`.
 run = "cargo nextest run --workspace --exclude management --locked --no-tests=warn"
 
+[tasks."test:timing"]
+description = "Strict timing suite (quiet machine): latency claims kept out of the gate, run serially"
+# The gate proves mechanisms and bounds wall time only by "not hung" (docs/testing.md). This runs
+# the original latency bounds: the #[ignore]d `strict_timing_*` Rust tests one at a time, then the
+# TS suite serially with ADAPTIVE_STRICT_TIMING=1 (`[strict timing]` tests and `wallBound`s).
+depends = ["guests:build"]
+run = [
+  "cargo nextest run --workspace --exclude management --locked --profile timing --run-ignored only -E 'test(/strict_timing_/)'",
+  "pnpm exec vitest run --project node --no-file-parallelism",
+]
+env.ADAPTIVE_STRICT_TIMING = "1"
+env.ADAPTIVE_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
+env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
+
 # --- Guard sandbox (WP-B) ---------------------------------------------------
 [tasks."guests:build"]
 description = "Compile TypeScript guard guests to WASM in target/guests (needed by runtime tests)"
