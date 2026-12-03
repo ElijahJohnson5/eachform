@@ -34,6 +34,8 @@ describe('bundleGuard', () => {
     expect(bundle).toContain('evaluate');
     expect(bundle).toContain('serializeGuardResult');
     expect(bundle).not.toMatch(/\brequire\(/);
+    // The SDK imports @adaptive/protocol for types only; none of its runtime may reach the guest.
+    expect(bundle).not.toMatch(/ajv|noble|sha256|adaptive\.invalid|PROTOCOL_VERSION/i);
   });
 
   it.each([

@@ -1,19 +1,69 @@
-import { PROTOCOL_VERSION } from '@adaptive/protocol';
+import { readFileSync } from 'node:fs';
+
+import {
+  DOCUMENTS,
+  PROTOCOL_VERSION,
+  SCHEMA_BASE_URI,
+  SCHEMAS,
+  parseDocument,
+} from '@adaptive/protocol';
 import { describe, expect, it } from 'vitest';
 
 import { runGuard } from './guest-entry.ts';
 import {
   defineGuard,
   isGuardResult,
+  MAX_ENVELOPE_BYTES,
+  MAX_MESSAGE_CODE_POINTS,
   MAX_RESULT_BYTES,
+  REASON_CODE_PATTERN,
   serializeGuardResult,
   SUPPORTED_PROTOCOL_VERSION,
   utf8ByteLength,
 } from './index.ts';
 
+const fixturesUrl = new URL('../../../protocol/fixtures/', import.meta.url);
+const readFixture = (path: string): string => readFileSync(new URL(path, fixturesUrl), 'utf8');
+
+interface Expectations {
+  valid: Record<string, unknown>;
+  invalid: Record<string, unknown>;
+}
+const expectations: Expectations = JSON.parse(readFixture('expectations.json'));
+const resultFixtures = (kind: 'valid' | 'invalid'): string[] =>
+  Object.keys(expectations[kind]).filter((path) => path.startsWith(`${kind}/guard-result/`));
+
+/** A keyword of a definition in `common.schema.json`. */
+function commonDefinition(name: string, keyword: string): unknown {
+  const common = SCHEMAS.find((schema) => schema.$id === `${SCHEMA_BASE_URI}common.schema.json`);
+  const defs: unknown = common?.['$defs'];
+  const def: unknown =
+    typeof defs === 'object' && defs !== null ? Reflect.get(defs, name) : undefined;
+  return typeof def === 'object' && def !== null ? Reflect.get(def, keyword) : undefined;
+}
+
 describe('workspace wiring', () => {
   it('resolves @adaptive/protocol from source', () => {
     expect(SUPPORTED_PROTOCOL_VERSION).toBe(PROTOCOL_VERSION);
+  });
+});
+
+describe('guest-side limits', () => {
+  // Copied into the guest (no protocol runtime code in the bundle); must equal the protocol's.
+  it('equal the protocol schema and registry', () => {
+    expect(REASON_CODE_PATTERN.source).toBe(commonDefinition('reasonCode', 'pattern'));
+    expect(MAX_MESSAGE_CODE_POINTS).toBe(commonDefinition('message', 'maxLength'));
+    expect(MAX_RESULT_BYTES).toBe(DOCUMENTS['guard-result'].maxBytes);
+    expect(MAX_ENVELOPE_BYTES).toBe(DOCUMENTS['guard-envelope'].maxBytes);
+  });
+
+  it.each(resultFixtures('valid'))('accept %s and emit a valid guard-result', (path) => {
+    const value: unknown = JSON.parse(readFixture(path));
+    expect(parseDocument('guard-result', serializeGuardResult(value))).toEqual(value);
+  });
+
+  it.each(resultFixtures('invalid'))('reject %s', (path) => {
+    expect(isGuardResult(JSON.parse(readFixture(path)))).toBe(false);
   });
 });
 

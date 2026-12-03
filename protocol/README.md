@@ -56,6 +56,26 @@ Name patterns (`schemas/common.schema.json`):
 - Ranges: `1.2.3`, `^1.2.3`, `~1.2.3` or `>=1.2.3 <2.0.0`.
 - Integers: at most 2^53 − 1.
 
+## Unavailable kinds
+
+`evaluation-outcome` reports why no valid guard result exists in `unavailable.kind`. Every kind
+blocks like a denial; none maps to allowed.
+
+| Kind              | Meaning                                                                        |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `timeout`         | Wall-clock deadline or instruction (fuel) budget exhausted                     |
+| `trap`            | Guest trapped, threw, exited or touched a denied capability                    |
+| `invalid_output`  | Guest output is not a valid `guard-result` (shape, size, reason code, message) |
+| `limit_exceeded`  | Memory, kernel buffer or guard-count limit exceeded                            |
+| `input_too_large` | Envelope over the byte or depth limit; rejected before execution               |
+| `not_verified`    | Artifact, signature or installation could not be verified                      |
+| `invalid_input`   | Envelope failed validation (parse, schema); fails closed, guest never runs     |
+| `cancelled`       | The host or deadline owner cancelled the evaluation                            |
+
+`invalid_input` and `cancelled` were added during Phase 0 integration (WP-B2), before any
+deployment, because the sandbox produces them. `input_too_large`, `invalid_input`, `not_verified`
+and `cancelled` may omit `unavailable.feature` when they concern the whole invocation.
+
 ## Canonical JSON and digests
 
 Canonical JSON follows RFC 8785 (JCS). The digest is `sha256:<64 lower-case hex>` over the

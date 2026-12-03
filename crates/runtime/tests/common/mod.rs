@@ -53,6 +53,9 @@ pub fn load_wat(feature: &str, wat: &str) -> GuardModule {
         .expect("wat guest verifies")
 }
 
+/// Trace id used by every test envelope.
+pub const TRACE_ID: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
+
 /// A valid envelope for tenant `tenant` with the given hook input.
 pub fn envelope(tenant: &str, input: Value) -> Vec<u8> {
     serde_json::to_vec(&json!({
@@ -64,7 +67,7 @@ pub fn envelope(tenant: &str, input: Value) -> Vec<u8> {
             "environment": "development",
             "tenantId": tenant,
             "actor": { "id": "user_123", "roles": ["technician"] },
-            "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+            "traceId": TRACE_ID
         },
         "input": input
     }))

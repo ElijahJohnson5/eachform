@@ -112,7 +112,7 @@ enforced before parsing.
 ## Verification
 
 - `crates/protocol/tests/conformance.rs` and `packages/protocol/src/conformance.test.ts` run the
-  same 158 fixtures and 27 raw parse vectors. Digests are recorded by TS and reproduced by Rust,
+  same 162 fixtures and 27 raw parse vectors. Digests are recorded by TS and reproduced by Rust,
   and 40 of 42 were also cross-checked with Python's `json` module during WP-C. Current result:
   all pass.
 - `protocol/fixtures/canonical/rfc8785.json` holds the RFC 8785 vectors and the Appendix B number

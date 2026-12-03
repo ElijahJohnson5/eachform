@@ -2,12 +2,16 @@
 
 use std::time::Duration;
 
+use adaptive_protocol::Document;
+
 /// Budgets applied to every guard evaluation. Defaults follow spec §5.3.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Limits {
-    /// Maximum serialized envelope size. Checked before any guest code runs.
+    /// Maximum serialized envelope size. Checked before any guest code runs. The protocol's
+    /// `guard-envelope` limits (64 KiB, depth 32) apply on top, so a larger value has no effect.
     pub max_input_bytes: usize,
     /// Maximum serialized result size. Enforced by the kernel at `output_set` and again on parse.
+    /// The protocol's `guard-result` limits (16 KiB, depth 4) apply on top.
     pub max_output_bytes: usize,
     /// Maximum guest linear memory (initial + growth), enforced by a `ResourceLimiter`.
     pub max_memory_bytes: usize,
@@ -26,10 +30,10 @@ pub struct Limits {
     pub max_reasons: usize,
 }
 
-/// 64 KiB.
-pub const DEFAULT_MAX_INPUT_BYTES: usize = 64 * 1024;
-/// 16 KiB.
-pub const DEFAULT_MAX_OUTPUT_BYTES: usize = 16 * 1024;
+/// 64 KiB, the protocol's `guard-envelope` byte limit (`protocol/documents.json`).
+pub const DEFAULT_MAX_INPUT_BYTES: usize = Document::GuardEnvelope.limits().max_bytes;
+/// 16 KiB, the protocol's `guard-result` byte limit (`protocol/documents.json`).
+pub const DEFAULT_MAX_OUTPUT_BYTES: usize = Document::GuardResult.limits().max_bytes;
 /// 32 MiB, the low end of the spec's 32–64 MiB range.
 pub const DEFAULT_MAX_MEMORY_BYTES: usize = 32 * 1024 * 1024;
 /// 1 MiB.

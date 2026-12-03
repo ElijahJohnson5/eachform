@@ -1,12 +1,21 @@
+/**
+ * Guest-side guard result checks.
+ *
+ * The limits below mirror `protocol/` (`common.schema.json` and `documents.json`). They are copied
+ * rather than imported because the guest bundle must not contain `@adaptive/protocol`'s runtime
+ * code; `index.test.ts` asserts they equal the protocol's values.
+ */
+import type { GuardResult as WireGuardResult } from '@adaptive/protocol';
+
 import type { GuardResult } from './guard.ts';
 
-/** `reasonCode` pattern from the shared contracts. */
+/** `reasonCode` pattern (`common.schema.json#/$defs/reasonCode`). */
 export const REASON_CODE_PATTERN: RegExp = /^[a-z0-9_.-]{1,64}$/;
-/** Maximum `message` length in Unicode code points. */
+/** Maximum `message` length in Unicode code points (`common.schema.json#/$defs/message`). */
 export const MAX_MESSAGE_CODE_POINTS = 500;
-/** Maximum serialized result size in UTF-8 bytes. */
+/** Maximum serialized result size in UTF-8 bytes (`documents.json`, `guard-result`). */
 export const MAX_RESULT_BYTES: number = 16 * 1024;
-/** Maximum serialized envelope size in UTF-8 bytes (enforced by the host before execution). */
+/** Maximum serialized envelope size in UTF-8 bytes (`documents.json`; enforced by the host). */
 export const MAX_ENVELOPE_BYTES: number = 64 * 1024;
 
 const ALLOWED_KEYS = new Set(['allowed', 'reasonCode', 'message']);
@@ -29,7 +38,7 @@ export function utf8ByteLength(text: string): number {
   return bytes;
 }
 
-/** Length in Unicode code points (matches Rust's `chars().count()` on the host). */
+/** Length in Unicode code points (what JSON Schema `maxLength` counts, in Rust and TS). */
 export function codePointLength(text: string): number {
   return Array.from(text).length;
 }
@@ -56,7 +65,7 @@ export function serializeGuardResult(value: unknown): string {
   if (typeof allowed !== 'boolean') {
     throw new TypeError('guard result "allowed" must be a boolean');
   }
-  const result: { allowed: boolean; reasonCode?: string; message?: string } = { allowed };
+  const result: WireGuardResult = { allowed };
   if (reasonCode !== undefined) {
     if (typeof reasonCode !== 'string' || !REASON_CODE_PATTERN.test(reasonCode)) {
       throw new TypeError(`guard result "reasonCode" must match ${REASON_CODE_PATTERN.source}`);
