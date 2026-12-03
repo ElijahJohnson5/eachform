@@ -148,9 +148,10 @@ function attack(envelope: Envelope): void {
       allow(Config.get('secret') ?? 'none');
       return;
     case 'globals':
-      // Node/browser escape hatches must simply not exist.
+      // Node/browser escape hatches must simply not exist. (`module` does exist: it is the
+      // Extism JS PDK's CommonJS export object, not Node's module system.)
       allow(
-        ['process', 'require', 'module', 'fs', 'Deno', 'Bun', 'XMLHttpRequest', 'WebSocket']
+        ['process', 'require', 'fs', 'Deno', 'Bun', 'XMLHttpRequest', 'WebSocket']
           .filter((name) => name in globalThis)
           .join(','),
       );
