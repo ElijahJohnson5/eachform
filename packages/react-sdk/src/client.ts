@@ -46,6 +46,7 @@ export type SlotRequestErrorCode =
   | 'http_status'
   | 'bad_content_type'
   | 'too_large'
+  | 'too_deep'
   | 'bad_json'
   | 'invalid_response';
 
@@ -79,6 +80,37 @@ function assertSameOriginPath(endpoint: string): void {
 
 const encoder = new TextEncoder();
 
+const OPEN_BRACE = 0x7b;
+const OPEN_BRACKET = 0x5b;
+const CLOSE_BRACE = 0x7d;
+const CLOSE_BRACKET = 0x5d;
+const QUOTE = 0x22;
+const BACKSLASH = 0x5c;
+
+/**
+ * Whether JSON text nests arrays and objects deeper than `max` (a top-level object is depth 1),
+ * counting brackets outside strings. The protocol's `limits` stage, run before parsing.
+ */
+export function exceedsDepth(text: string, max: number): boolean {
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (inString) {
+      if (code === BACKSLASH) i += 1;
+      else if (code === QUOTE) inString = false;
+    } else if (code === QUOTE) {
+      inString = true;
+    } else if (code === OPEN_BRACE || code === OPEN_BRACKET) {
+      depth += 1;
+      if (depth > max) return true;
+    } else if (code === CLOSE_BRACE || code === CLOSE_BRACKET) {
+      depth -= 1;
+    }
+  }
+  return false;
+}
+
 export function createBrowserClient(options: BrowserClientOptions = {}): AdaptiveBrowserClient {
   const endpoint = options.endpoint ?? DEFAULT_SLOT_ENDPOINT;
   assertSameOriginPath(endpoint);
@@ -86,7 +118,11 @@ export function createBrowserClient(options: BrowserClientOptions = {}): Adaptiv
 
   return {
     async fetchSlot(request, fetchOptions = {}) {
-      if (typeof request.slot !== 'string' || !PRIMITIVE_NAME_PATTERN.test(request.slot)) {
+      if (
+        typeof request.slot !== 'string' ||
+        request.slot.length > LIMITS.maxPrimitiveNameLength ||
+        !PRIMITIVE_NAME_PATTERN.test(request.slot)
+      ) {
         throw new SlotRequestError('invalid_request', 'slot name is not a valid primitive name');
       }
       if (!isPlainObject(request.slotContext)) {
@@ -132,6 +168,9 @@ export function createBrowserClient(options: BrowserClientOptions = {}): Adaptiv
         encoder.encode(text).byteLength > LIMITS.maxResponseBytes
       ) {
         throw new SlotRequestError('too_large', 'slot response is too large');
+      }
+      if (exceedsDepth(text, LIMITS.maxResponseDepth)) {
+        throw new SlotRequestError('too_deep', 'slot response nests too deeply');
       }
       let parsed: unknown;
       try {

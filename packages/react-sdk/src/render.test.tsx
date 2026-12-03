@@ -14,10 +14,13 @@ import type {
 import type { Scope } from './expressions.ts';
 import { defaultFormatValue, renderTree } from './render.tsx';
 import type { RenderOptions } from './render.tsx';
-import { exampleTree, treeWith, whenNode } from './test-fixtures.ts';
+import { declare, exampleTree, treeWith as bareTree, whenNode } from './test-fixtures.ts';
 import { validateTree } from './validate.ts';
 
 afterEach(cleanup);
+
+/** A tree declaring the data keys these tests bind (`job`, `html`). */
+const treeWith = (root: unknown): unknown => bareTree(root, declare('job', 'html'));
 
 const scope: Scope = {
   data: { job: { valueCents: 750000, status: 'in_progress', done: true, owner: null } },

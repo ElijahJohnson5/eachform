@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { SlotRequestError, createBrowserClient } from './client.ts';
+import { SlotRequestError, createBrowserClient, exceedsDepth } from './client.ts';
 import type { SlotRequestErrorCode } from './client.ts';
 import { panel } from './test-fixtures.ts';
 
@@ -136,6 +136,19 @@ describe('createBrowserClient: responses', () => {
         }),
       'too_large',
     ],
+    [
+      'body nested deeper than 64',
+      async () =>
+        new Response(`{"panels":[],"x":${'['.repeat(64)}${']'.repeat(64)}}`, {
+          headers: { 'content-type': 'application/json' },
+        }),
+      'too_deep',
+    ],
+    [
+      '17 panels',
+      async () => json({ panels: Array.from({ length: 17 }, () => 'p') }),
+      'invalid_response',
+    ],
   ];
 
   it.each(failures)('rejects a %s with a SlotRequestError', async (_label, respond, code) => {
@@ -164,5 +177,23 @@ describe('createBrowserClient: responses', () => {
     });
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('exceedsDepth', () => {
+  const slash = String.fromCodePoint(92);
+
+  it('counts arrays and objects outside strings, a top-level object being depth 1', () => {
+    expect(exceedsDepth('{}', 1)).toBe(false);
+    expect(exceedsDepth('{"a":[]}', 1)).toBe(true);
+    expect(exceedsDepth('{"a":[]}', 2)).toBe(false);
+    expect(exceedsDepth('[[[1]],[[2]]]', 3)).toBe(false);
+    expect(exceedsDepth('{"a":"[[[{{{"}', 1)).toBe(false);
+  });
+
+  it('skips escaped quotes inside strings', () => {
+    // {"a":"\"[["} has depth 1; {"a":"\\","b":[]} has depth 2.
+    expect(exceedsDepth(`{"a":"${slash}"[["}`, 1)).toBe(false);
+    expect(exceedsDepth(`{"a":"${slash}${slash}","b":[]}`, 1)).toBe(true);
   });
 });

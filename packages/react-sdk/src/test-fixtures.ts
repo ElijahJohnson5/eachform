@@ -100,3 +100,18 @@ export function whenNode(
     ? { type: 'when', test, then }
     : { type: 'when', test, then, else: otherwise };
 }
+
+/** A tree root of exactly `count` nodes: stacks of at most 50 children holding `text` leaves. */
+export function manyNodes(count: number): unknown {
+  const groups: unknown[] = [];
+  let remaining = count - 1;
+  while (remaining > 0) {
+    const leaves = Math.min(49, remaining - 1);
+    groups.push({
+      type: 'stack',
+      children: Array.from({ length: leaves }, () => ({ type: 'text', value: 'x' })),
+    });
+    remaining -= leaves + 1;
+  }
+  return { type: 'stack', children: groups };
+}

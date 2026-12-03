@@ -6,9 +6,12 @@
  * small hand-written validator on purpose: Ajv would multiply the browser bundle and compiles
  * validators with `new Function`, which a strict CSP forbids.
  *
- * Every object is closed (unknown keys are rejected), every enum and pattern is checked, and the
- * limits from the draft (node count, depth, condition depth, serialized size, string rules) are
- * enforced. Results carry a stable `code` and a JSON-pointer-like `path`, never data values.
+ * It accepts exactly what `@adaptive/protocol` accepts for a parsed document: the `schema` stage
+ * of `protocol/schemas/{ui-tree,slot-response}.schema.json` (closed objects, enums, patterns,
+ * string, array and map bounds) and the `semantic` stage (node count and depth, condition depth,
+ * declared data keys, canonical tree size, unique panels, panel data keys).
+ * `conformance.test.ts` runs it over every shared protocol fixture. Results carry a stable
+ * `code` and a JSON-pointer-like `path`, never data values.
  */
 
 import {
@@ -16,19 +19,24 @@ import {
   DATA_KEY_PATTERN,
   DIAGNOSTIC_ID_PATTERN,
   FEATURE_ID_PATTERN,
+  INPUT_FIELD_PATTERN,
   LIMITS,
   MESSAGE_PATTERN,
   PANEL_ID_PATTERN,
   PRIMITIVE_NAME_PATTERN,
+  SLOT_BIND_PATH_PATTERN,
   UI_PROTOCOL_VERSION,
 } from './protocol.ts';
 import type {
+  Binding,
   Condition,
   DataRequestTemplate,
   Expression,
   InputValue,
   JsonObject,
   JsonValue,
+  KeyValueItem,
+  Literal,
   SlotResponseEnvelope,
   UiNode,
   UiTree,
@@ -50,7 +58,15 @@ export type ValidationCode =
   | 'too_deep'
   | 'condition_too_deep'
   | 'too_large'
-  | 'too_many_panels';
+  /** An array or map over its bound (stack children, rows, conditions, data keys, inputs). */
+  | 'too_many_items'
+  | 'too_many_panels'
+  /** A `data.<key>` binding names a key the tree's `data` does not declare. */
+  | 'undeclared_data'
+  /** A panel's `data` keys differ from its tree's declared keys. */
+  | 'data_mismatch'
+  /** Two panels of one response share (feature, panelId). */
+  | 'duplicate_panel';
 
 export interface ValidationFailure {
   readonly ok: false;
@@ -122,6 +138,33 @@ function array(value: unknown, path: string, what: string): readonly unknown[] {
   return value;
 }
 
+/** An array of at most `max` items. */
+function bounded(value: unknown, path: string, what: string, max: number): readonly unknown[] {
+  const items = array(value, path, what);
+  if (items.length > max) throw new Invalid('too_many_items', path, `at most ${max} ${what}`);
+  return items;
+}
+
+/** An object of at most `max` members whose names match `pattern` (at most 64 characters). */
+function boundedMap(
+  value: unknown,
+  path: string,
+  what: string,
+  max: number,
+  pattern: RegExp,
+): PlainObject {
+  const map = object(value, path, what);
+  const names = Object.keys(map);
+  if (names.length > max) throw new Invalid('too_many_items', path, `at most ${max} ${what} keys`);
+  for (const name of names) {
+    // The name may be hostile text: report the map, not the name.
+    if (name.length > LIMITS.maxIdLength || !pattern.test(name)) {
+      throw new Invalid('bad_string', path, `invalid ${what} key`);
+    }
+  }
+  return map;
+}
+
 /** Rejects keys outside `allowed` and missing `required` keys. */
 function keys(
   value: PlainObject,
@@ -169,9 +212,10 @@ function codePointLength(value: string): number {
   return count;
 }
 
-/** A user-visible literal under the protocol `message` rules (≤ 500 code points, no controls). */
+/** A user-visible string under the protocol `message` rules (≤ 500 code points, no controls). */
 function messageString(value: unknown, path: string): string {
   if (typeof value !== 'string') throw new Invalid('bad_type', path, 'must be a string');
+  // JSON.parse lets an escaped lone surrogate through; the protocol's parse stage rejects it.
   if (!value.isWellFormed()) throw new Invalid('bad_string', path, 'contains a lone surrogate');
   if (codePointLength(value) > LIMITS.maxStringCodePoints) {
     throw new Invalid('bad_string', path, `longer than ${LIMITS.maxStringCodePoints} characters`);
@@ -184,28 +228,60 @@ function messageString(value: unknown, path: string): string {
 
 // --- Expressions and conditions ----------------------------------------------------------------
 
-function expression(value: unknown, path: string): Expression {
+/** Per-tree state: the declared data keys and the running node count. */
+interface TreeScope {
+  readonly declared: ReadonlySet<string>;
+  nodes: number;
+}
+
+function bindPath(value: PlainObject, path: string, pattern: RegExp): string {
+  keys(value, path, ['bind'], []);
+  const bind = value['bind'];
+  if (typeof bind !== 'string' || bind.length > LIMITS.maxBindLength || !pattern.test(bind)) {
+    throw new Invalid('bad_bind', `${path}/bind`, `bind path must match ${pattern.source}`);
+  }
+  return bind;
+}
+
+/** A literal: a `message` string, a finite number, a boolean or `null`. */
+function literal(value: unknown, path: string): Literal {
   if (value === null || typeof value === 'boolean') return value;
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) throw new Invalid('bad_number', path, 'must be a finite number');
     return value;
   }
   if (typeof value === 'string') return messageString(value, path);
-  if (isPlainObject(value)) {
-    keys(value, path, ['bind'], []);
-    const bind = value['bind'];
-    if (typeof bind !== 'string' || !BIND_PATH_PATTERN.test(bind)) {
-      throw new Invalid('bad_bind', `${path}/bind`, 'bind path must match (data|slot)(.name){1,6}');
-    }
-    return { bind };
-  }
   throw new Invalid('bad_type', path, 'must be a literal or a binding');
+}
+
+/** A literal, or a `data.*` / `slot.*` binding whose data key the tree declares. */
+function expression(value: unknown, path: string, scope: TreeScope): Expression {
+  if (!isPlainObject(value)) return literal(value, path);
+  const bind = bindPath(value, path, BIND_PATH_PATTERN);
+  const [root, key] = bind.split('.');
+  if (root === 'data' && (key === undefined || !scope.declared.has(key))) {
+    throw new Invalid('undeclared_data', `${path}/bind`, 'binding names an undeclared data key');
+  }
+  const binding: Binding = { bind };
+  return binding;
+}
+
+/** A resource input value: a literal or a `slot.*` binding (never `data.*`). */
+function inputValue(value: unknown, path: string): InputValue {
+  if (!isPlainObject(value)) return literal(value, path);
+  return { bind: bindPath(value, path, SLOT_BIND_PATH_PATTERN) };
 }
 
 const CONDITION_OPERATORS = ['eq', 'ne', 'gt', 'lt', 'truthy', 'not', 'all', 'any'] as const;
 type ConditionOperator = (typeof CONDITION_OPERATORS)[number];
 
-function condition(value: unknown, path: string, depth: number): Condition {
+function pairOf(operand: unknown, at: string, op: ConditionOperator): readonly unknown[] {
+  const pair = array(operand, at, op);
+  if (pair.length !== 2) throw new Invalid('bad_condition', at, `${op} takes two operands`);
+  return pair;
+}
+
+function condition(value: unknown, path: string, depth: number, scope: TreeScope): Condition {
   if (depth > LIMITS.maxConditionDepth) {
     throw new Invalid(
       'condition_too_deep',
@@ -224,33 +300,32 @@ function condition(value: unknown, path: string, depth: number): Condition {
   switch (op) {
     case 'eq':
     case 'ne': {
-      const pair = array(operand, at, op);
-      if (pair.length !== 2) throw new Invalid('bad_condition', at, `${op} takes two operands`);
-      const pairValue: [Expression, Expression] = [
-        expression(pair[0], `${at}/0`),
-        expression(pair[1], `${at}/1`),
+      const pair = pairOf(operand, at, op);
+      const operands: [Expression, Expression] = [
+        expression(pair[0], `${at}/0`, scope),
+        expression(pair[1], `${at}/1`, scope),
       ];
-      return op === 'eq' ? { eq: pairValue } : { ne: pairValue };
+      return op === 'eq' ? { eq: operands } : { ne: operands };
     }
     case 'gt':
     case 'lt': {
-      const pair = array(operand, at, op);
-      if (pair.length !== 2) throw new Invalid('bad_condition', at, `${op} takes two operands`);
+      const pair = pairOf(operand, at, op);
       const bound = pair[1];
       if (typeof bound !== 'number' || !Number.isFinite(bound)) {
         throw new Invalid('bad_number', `${at}/1`, `${op} compares against a number literal`);
       }
-      const pairValue: [Expression, number] = [expression(pair[0], `${at}/0`), bound];
-      return op === 'gt' ? { gt: pairValue } : { lt: pairValue };
+      const operands: [Expression, number] = [expression(pair[0], `${at}/0`, scope), bound];
+      return op === 'gt' ? { gt: operands } : { lt: operands };
     }
     case 'truthy':
-      return { truthy: expression(operand, at) };
+      return { truthy: expression(operand, at, scope) };
     case 'not':
-      return { not: condition(operand, at, depth + 1) };
+      return { not: condition(operand, at, depth + 1, scope) };
     case 'all':
     case 'any': {
-      const [first, ...rest] = array(operand, at, op).map((item, index) =>
-        condition(item, `${at}/${index}`, depth + 1),
+      const list = bounded(operand, at, 'conditions', LIMITS.maxConditions);
+      const [first, ...rest] = list.map((item, index) =>
+        condition(item, `${at}/${index}`, depth + 1, scope),
       );
       if (first === undefined) throw new Invalid('bad_condition', at, `${op} needs a condition`);
       const conditions: [Condition, ...Condition[]] = [first, ...rest];
@@ -269,16 +344,21 @@ const TEXT_TONES = ['default', 'muted', 'strong'] as const;
 const BADGE_TONES = ['neutral', 'success', 'warning', 'danger'] as const;
 const ALERT_TONES = ['info', 'success', 'warning', 'danger'] as const;
 
-interface Budget {
-  nodes: number;
+function keyValueItem(value: unknown, path: string, scope: TreeScope): KeyValueItem {
+  const entry = object(value, path, 'item');
+  keys(entry, path, ['label', 'value'], []);
+  return {
+    label: messageString(entry['label'], `${path}/label`),
+    value: expression(entry['value'], `${path}/value`, scope),
+  };
 }
 
-function node(value: unknown, path: string, depth: number, budget: Budget): UiNode {
+function node(value: unknown, path: string, depth: number, scope: TreeScope): UiNode {
   if (depth > LIMITS.maxDepth) {
     throw new Invalid('too_deep', path, `trees nest at most ${LIMITS.maxDepth} nodes deep`);
   }
-  budget.nodes += 1;
-  if (budget.nodes > LIMITS.maxNodes) {
+  scope.nodes += 1;
+  if (scope.nodes > LIMITS.maxNodes) {
     throw new Invalid('too_many_nodes', path, `trees have at most ${LIMITS.maxNodes} nodes`);
   }
   const raw = object(value, path, 'node');
@@ -286,8 +366,9 @@ function node(value: unknown, path: string, depth: number, budget: Budget): UiNo
   switch (type) {
     case 'stack': {
       keys(raw, path, ['type', 'children'], ['gap']);
-      const children = array(raw['children'], `${path}/children`, 'children').map((child, i) =>
-        node(child, `${path}/children/${i}`, depth + 1, budget),
+      const at = `${path}/children`;
+      const children = bounded(raw['children'], at, 'children', LIMITS.maxStackChildren).map(
+        (child, i) => node(child, `${at}/${i}`, depth + 1, scope),
       );
       return raw['gap'] === undefined
         ? { type, children }
@@ -295,14 +376,14 @@ function node(value: unknown, path: string, depth: number, budget: Budget): UiNo
     }
     case 'text': {
       keys(raw, path, ['type', 'value'], ['tone']);
-      const text = expression(raw['value'], `${path}/value`);
+      const text = expression(raw['value'], `${path}/value`, scope);
       return raw['tone'] === undefined
         ? { type, value: text }
         : { type, value: text, tone: enumValue(raw['tone'], `${path}/tone`, TEXT_TONES) };
     }
     case 'badge': {
       keys(raw, path, ['type', 'value'], ['tone']);
-      const text = expression(raw['value'], `${path}/value`);
+      const text = expression(raw['value'], `${path}/value`, scope);
       return raw['tone'] === undefined
         ? { type, value: text }
         : { type, value: text, tone: enumValue(raw['tone'], `${path}/tone`, BADGE_TONES) };
@@ -318,65 +399,70 @@ function node(value: unknown, path: string, depth: number, budget: Budget): UiNo
     }
     case 'keyValue': {
       keys(raw, path, ['type', 'items'], []);
-      const items = array(raw['items'], `${path}/items`, 'items').map((item, i) => {
-        const at = `${path}/items/${i}`;
-        const entry = object(item, at, 'item');
-        keys(entry, at, ['label', 'value'], []);
-        return {
-          label: messageString(entry['label'], `${at}/label`),
-          value: expression(entry['value'], `${at}/value`),
-        };
-      });
+      const at = `${path}/items`;
+      const items = bounded(raw['items'], at, 'items', LIMITS.maxKeyValueItems).map((item, i) =>
+        keyValueItem(item, `${at}/${i}`, scope),
+      );
       return { type, items };
     }
     case 'when': {
       keys(raw, path, ['type', 'test', 'then'], ['else']);
-      const test = condition(raw['test'], `${path}/test`, 1);
-      const then = node(raw['then'], `${path}/then`, depth + 1, budget);
-      // `then` is the wire name of the branch (draft §3); these objects are never awaited.
+      const test = condition(raw['test'], `${path}/test`, 1, scope);
+      const then = node(raw['then'], `${path}/then`, depth + 1, scope);
+      // `then` is the wire name of the branch; these objects are never awaited.
       return raw['else'] === undefined
         ? // oxlint-disable-next-line unicorn/no-thenable
           { type, test, then }
         : // oxlint-disable-next-line unicorn/no-thenable
-          { type, test, then, else: node(raw['else'], `${path}/else`, depth + 1, budget) };
+          { type, test, then, else: node(raw['else'], `${path}/else`, depth + 1, scope) };
     }
     default:
       return unreachable(type);
   }
 }
 
-/** A resource input value: a literal or a `slot.*` binding (never `data.*`). */
-function inputValue(value: unknown, path: string): InputValue {
-  const result = expression(value, path);
-  if (result !== null && typeof result === 'object' && !result.bind.startsWith('slot.')) {
-    throw new Invalid('bad_bind', `${path}/bind`, 'resource inputs bind slot.* only');
+function dataRequest(value: unknown, path: string): DataRequestTemplate {
+  const entry = object(value, path, 'data request');
+  keys(entry, path, ['resource', 'input'], []);
+  const resource = patterned(
+    entry['resource'],
+    `${path}/resource`,
+    PRIMITIVE_NAME_PATTERN,
+    LIMITS.maxPrimitiveNameLength,
+  );
+  // The runtime substitutes the bindings; the browser only checks the template.
+  const at = `${path}/input`;
+  const fields = boundedMap(
+    entry['input'],
+    at,
+    'input',
+    LIMITS.maxInputFields,
+    INPUT_FIELD_PATTERN,
+  );
+  const input: Record<string, InputValue> = {};
+  for (const [field, item] of Object.entries(fields)) {
+    input[field] = inputValue(item, `${at}/${field}`);
   }
-  return result;
+  return { resource, input };
 }
 
 function dataRequests(value: unknown, path: string): UiTree['data'] {
-  const data = object(value, path, 'data');
+  const data = boundedMap(value, path, 'data', LIMITS.maxDataKeys, DATA_KEY_PATTERN);
   const out: Record<string, DataRequestTemplate> = {};
   for (const [name, request] of Object.entries(data)) {
-    if (!DATA_KEY_PATTERN.test(name) || name.length > 64) {
-      throw new Invalid('bad_string', path, 'invalid data name');
-    }
-    const at = `${path}/${name}`;
-    const entry = object(request, at, 'data request');
-    keys(entry, at, ['resource', 'input'], []);
-    const resource = patterned(entry['resource'], `${at}/resource`, PRIMITIVE_NAME_PATTERN, 128);
-    // The runtime substitutes the bindings; the browser only checks the template's shape.
-    const input: Record<string, InputValue> = {};
-    for (const [field, item] of Object.entries(object(entry['input'], `${at}/input`, 'input'))) {
-      input[field] = inputValue(item, `${at}/input/${field}`);
-    }
-    out[name] = { resource, input };
+    out[name] = dataRequest(request, `${path}/${name}`);
   }
   return out;
 }
 
 const encoder = new TextEncoder();
 
+/**
+ * UTF-8 size of `JSON.stringify(value)`. For a parsed JSON value without lone surrogates this
+ * equals the size of its RFC 8785 canonical form: neither writes whitespace, both format numbers
+ * with ECMAScript `Number.prototype.toString` and escape strings the same way, and key order does
+ * not change the length (`conformance.test.ts` checks this against `canonicalBytes`).
+ */
 function serializedBytes(value: unknown): number {
   return encoder.encode(JSON.stringify(value)).byteLength;
 }
@@ -391,46 +477,61 @@ function tree(value: unknown, path: string): UiTree {
     throw new Invalid('too_large', path, `trees are at most ${LIMITS.maxTreeBytes} bytes`);
   }
   const data = dataRequests(raw['data'], `${path}/data`);
-  const root = node(raw['root'], `${path}/root`, 1, { nodes: 0 });
+  const scope: TreeScope = { declared: new Set(Object.keys(data)), nodes: 0 };
+  const root = node(raw['root'], `${path}/root`, 1, scope);
   return { protocol: UI_PROTOCOL_VERSION, data, root };
 }
 
 // --- Public entry points -----------------------------------------------------------------------
 
-/** Validates a `ui-tree` document (draft §3) and returns a normalized copy. */
+/**
+ * Validates a `ui-tree` as it is embedded in a slot response and returns a normalized copy. The
+ * standalone document's pre-parse limits (16 KiB raw, JSON depth 32) concern bytes the browser
+ * never receives; the embedded-tree rules (16 KiB canonical, node and condition depth) apply.
+ */
 export function validateTree(value: unknown): ValidationResult<UiTree> {
   return run(() => tree(value, ''));
 }
 
-/** Validates one panel of a slot response (draft §4), including its tree. */
-export function validatePanel(value: unknown): ValidationResult<ValidPanel> {
-  return run(() => {
-    const raw = object(value, '', 'panel');
-    keys(raw, '', ['feature', 'panelId', 'diagnosticId', 'tree', 'data'], []);
-    const feature = patterned(raw['feature'], '/feature', FEATURE_ID_PATTERN, 64);
-    const panelId = patterned(raw['panelId'], '/panelId', PANEL_ID_PATTERN, 64);
-    const diagnosticId = patterned(raw['diagnosticId'], '/diagnosticId', DIAGNOSTIC_ID_PATTERN, 32);
-    const validTree = tree(raw['tree'], '/tree');
-    return { feature, panelId, diagnosticId, tree: validTree, data: panelData(raw['data']) };
-  });
-}
-
-/** Resource outputs by data key: each one a plain JSON object. */
-function panelData(value: unknown): Readonly<Record<string, JsonObject>> {
+/** Resource outputs by data key: exactly the tree's keys, each a plain JSON object. */
+function panelData(value: unknown, declared: UiTree['data']): Readonly<Record<string, JsonObject>> {
   const data = object(value, '/data', 'data');
+  const expected = Object.keys(declared);
+  if (
+    Object.keys(data).length !== expected.length ||
+    !expected.every((key) => Object.hasOwn(data, key))
+  ) {
+    throw new Invalid('data_mismatch', '/data', "data keys must equal the tree's data keys");
+  }
   const out: Record<string, JsonObject> = {};
-  for (const [key, output] of Object.entries(data)) {
-    // The key is not echoed: it may be hostile text.
-    if (!isJsonObject(output))
-      throw new Invalid('bad_type', '/data', 'resource output must be a JSON object');
+  for (const key of expected) {
+    const output = data[key];
+    if (!isJsonObject(output)) {
+      throw new Invalid('bad_type', `/data/${key}`, 'resource output must be a JSON object');
+    }
     out[key] = output;
   }
   return out;
 }
 
+/** Validates one panel of a slot response, including its tree and its data keys. */
+export function validatePanel(value: unknown): ValidationResult<ValidPanel> {
+  return run(() => {
+    const raw = object(value, '', 'panel');
+    keys(raw, '', ['feature', 'panelId', 'diagnosticId', 'tree', 'data'], []);
+    const feature = patterned(raw['feature'], '/feature', FEATURE_ID_PATTERN, LIMITS.maxIdLength);
+    const panelId = patterned(raw['panelId'], '/panelId', PANEL_ID_PATTERN, LIMITS.maxIdLength);
+    const diagnosticId = patterned(raw['diagnosticId'], '/diagnosticId', DIAGNOSTIC_ID_PATTERN, 32);
+    const validTree = tree(raw['tree'], '/tree');
+    const data = panelData(raw['data'], validTree.data);
+    return { feature, panelId, diagnosticId, tree: validTree, data };
+  });
+}
+
 /**
- * Validates the envelope of the same-origin route's response. Panels are only checked to be an
- * array here; each one is validated on its own so one bad panel cannot hide the others.
+ * Validates the envelope of the same-origin route's response: at most 16 panels, no two with the
+ * same (feature, panelId). Each panel is then validated on its own with {@link validatePanel},
+ * so one bad panel cannot hide the others.
  */
 export function validateSlotResponse(value: unknown): ValidationResult<SlotResponseEnvelope> {
   return run(() => {
@@ -439,6 +540,15 @@ export function validateSlotResponse(value: unknown): ValidationResult<SlotRespo
     const panels = array(raw['panels'], '/panels', 'panels');
     if (panels.length > LIMITS.maxPanels) {
       throw new Invalid('too_many_panels', '/panels', `at most ${LIMITS.maxPanels} panels`);
+    }
+    const seen = new Set<string>();
+    for (const [index, panel] of panels.entries()) {
+      if (!isPlainObject(panel)) continue;
+      const id = JSON.stringify([panel['feature'], panel['panelId']]);
+      if (seen.has(id)) {
+        throw new Invalid('duplicate_panel', `/panels/${index}`, 'duplicate (feature, panelId)');
+      }
+      seen.add(id);
     }
     return { panels };
   });
