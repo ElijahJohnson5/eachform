@@ -1,0 +1,23 @@
+{
+  "protocol": 1,
+  "collections": {
+    "inspections": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["photos", "wiring"],
+        "properties": {
+          "photos": { "type": "boolean" },
+          "wiring": { "type": "boolean" },
+          "notes": { "type": "string", "maxLength": 500 },
+          "result": { "type": "string", "enum": ["pass", "fail"] },
+          "jobId": { "type": "string" }
+        }
+      },
+      "indexes": ["jobId"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    }
+  }
+}
