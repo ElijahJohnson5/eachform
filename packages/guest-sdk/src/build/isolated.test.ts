@@ -103,12 +103,20 @@ describe('runIsolated', () => {
       ['-c', 'sleep 60 & echo $! > grandchild.pid; sleep 60'],
       { cwd: dir, env: { PATH: '/bin:/usr/bin' }, limits: { ...LIMITS, timeoutMs: 500 } },
     );
+    // `timedOut` names the mechanism; the time bound only catches a hang (a loaded machine is
+    // slow to spawn and reap, never fast enough to make 60 s sleeps end early).
     expect(result.timedOut).toBe(true);
-    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(Date.now() - started).toBeLessThan(20_000);
     const grandchild = Number((await readFile(join(dir, 'grandchild.pid'), 'utf8')).trim());
-    await new Promise((resolve) => {
-      setTimeout(resolve, 100);
-    });
+    // The group was killed; wait for the grandchild to be gone instead of a fixed 100 ms, which a
+    // loaded machine can take just to reap it. It would otherwise live for 60 s.
+    const deadline = Date.now() + 20_000;
+    while (alive(grandchild) && Date.now() < deadline) {
+      // oxlint-disable-next-line no-await-in-loop -- polling
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
+    }
     expect(alive(grandchild)).toBe(false);
   });
 
