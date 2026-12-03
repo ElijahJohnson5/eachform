@@ -188,7 +188,7 @@ pub fn installation_index_for(
 pub struct KillSwitchPolicy {
     /// Protocol major version (1).
     pub protocol: u32,
-    /// Guard invocations forced to `denied` (reason code `killSwitch`).
+    /// Guard invocations forced to `denied` (reason code `kill_switch`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deny: Option<Vec<DenyEntry>>,
     /// Features whose UI is hidden and whose guards are removed.
