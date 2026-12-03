@@ -10,9 +10,10 @@
  * the authoritative tree; nothing the browser says about the tree is used, only the names it
  * picks → the panel by (feature, panelId) in that resolution → every host-side panel check
  * (`panels.ts`: allowlisted and registered resources and actions) → the form or button by id →
- * (after the cheap value checks) the panel must **render for this user now**: every resource's
- * per-actor `authorize` passes and its records read, so a form never writes the record of
- * something its user may not see.
+ * the panel must **render for this user now**, before anything the user sent is looked at: every
+ * resource's per-actor `authorize` passes and its records read (WP-P2R finding 7: a user who may
+ * not see the panel gets a uniform 404 and none of their values reaches a validator), so a form
+ * never writes the record of something its user may not see.
  *
  * A form: values only for the form's own fields, typed like the fields, then the collection's
  * record schema and size (the feature store's write-time validation) → `thenAction` input
@@ -375,6 +376,10 @@ async function submitForm(
   form: FormNode,
 ): Promise<Response | SubmitResponse> {
   const { checked, deps, scope, panel } = submission;
+  // The render gate first (WP-P2R finding 7): a user who may not see the panel gets the same 404
+  // whatever they send, learns nothing about the form or its record schema, and none of their
+  // values reaches a validator.
+  await rendersNow(submission);
   const values = checkValues(form, body.values);
   const { thenAction } = form.submit;
   // The record the runtime resolved for this form (its id substituted), never the browser's.
@@ -393,7 +398,6 @@ async function submitForm(
   } else if (body.expectedVersion !== undefined) {
     throw new RouteError('bad_request', 'expectedVersion without saveRecord');
   }
-  await rendersNow(submission);
 
   // Authorize the action before anything is written: a refusal leaves no record behind.
   let prepared: PreparedAction | undefined;

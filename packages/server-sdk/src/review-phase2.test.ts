@@ -172,6 +172,38 @@ describe('WP-P2R finding 1: feature-supplied `pattern` runs on the host event lo
   });
 });
 
+describe('WP-P2R finding 7: values are validated only after the render gate', () => {
+  it.each([
+    ['values for a field the form lacks', { photos: true, wiring: true, extra: 1 }, null],
+    [
+      'a value the record schema refuses',
+      { photos: true, wiring: true, notes: 'x'.repeat(300) },
+      null,
+    ],
+    ['an expectedVersion the form cannot take', { photos: true, wiring: true }, undefined],
+  ])('a user who may not see the panel gets 404 for %s', async (_, values, expectedVersion) => {
+    f.authorizeJob.mockReturnValue(false);
+    const answer = await submit({
+      formId: 'inspection',
+      values,
+      ...(expectedVersion === undefined ? {} : { expectedVersion }),
+    });
+    expect(answer.status).toBe(404);
+    expect(answer.body['code']).toBe('not_found');
+    expect(answer.body).not.toHaveProperty('errors');
+    expect(recordKeys()).toEqual([]);
+  });
+
+  it('the same submit from a user who may see the panel is a 400 or 422', async () => {
+    const answer = await submit({
+      formId: 'inspection',
+      values: { photos: true, wiring: true, notes: 'x'.repeat(300) },
+      expectedVersion: null,
+    });
+    expect(answer.status).toBe(422);
+  });
+});
+
 describe('WP-P2R finding 2: record sources and saves have no per-actor authorization', () => {
   beforeEach(() => {
     f.runtime.panels = () => [{ ...INSTALLED, tree: RECORD_ONLY_TREE }];

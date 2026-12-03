@@ -383,6 +383,8 @@ describe('write, then action', () => {
   });
 
   it('answers 503 and runs no action when the write fails', async () => {
+    // The record write's commit fails (the render gate before it reads only).
+    await f.seed({ photos: false, wiring: false }, {}, 'job_0');
     f.storage.failNext = 'commit';
     const answer = await submit(formBody());
     expect(answer.status).toBe(503);
