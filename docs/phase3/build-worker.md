@@ -267,21 +267,27 @@ allowed paths and all three denial reasons, at and above the threshold) and 1 UI
 | Other                  | `artifact.invalid`, `internal`, `internal.sandbox` (retryable), `report.truncated`                                           |
 
 Messages are sanitized: absolute paths become `<path>` (with `/src/` stripped), control and
-bidirectional characters are escaped, a message is at most 512 bytes, and a report has at most 50
-diagnostics.
+bidirectional characters are escaped, a message is at most 500 bytes (the protocol's `message`
+limit is 500 code points), and a report has at most 50 diagnostics. A diagnostic's `file` is set
+only when it is a protocol `bundlePath` (a source or artifact path); any other location (a
+compiler's temporary file, say) is quoted in the message instead, and line 0 is dropped.
 
 ## Lease loop
 
 `crates/build-worker/src/control.rs` follows the API as P3-M implemented it
 (`apps/management/src/actions/build_worker.rs`, merged 2026-12-03):
 
-- **Lease:** `POST lease {workerId}` returns 200 or 204. The lease is decoded closed: the build
-  run id must be a safe path segment (UUIDv7) and the token a bounded printable string.
+- **Lease:** `POST lease` (`build-lease-request`) returns 200 or 204. The 200 body is decoded as
+  the protocol's `build-lease` document (`adaptive_protocol::decode`: limits, parse, schema,
+  semantic), and the build run id must also be a lower-case UUIDv7, since it becomes a path
+  segment.
 - **Heartbeats:** every 10 s during the build and the uploads. A `409` cancels the build (its
   container is killed) and nothing is completed.
 - **Blobs:** `PUT builds/{id}/blobs/{digest}` with the lease token in `x-adaptive-lease-token`,
   for every artifact file and the canonical report.
-- **Completion:** `POST complete {leaseToken, outcome, descriptor?, report: {digest, size}}`.
+- **Completion:** `POST complete` (`build-complete-request`: `leaseToken`, `outcome`,
+  `descriptor?`, `report: {digest, size}`). The report reference is the SHA-256 and length of the
+  exact bytes uploaded, and the descriptor's `build.report` is the same reference.
 - **Retries:**
   - network errors, `429` and `5xx` are retried with exponential backoff (250 ms up to 30 s,
     ±25 % jitter, 5 attempts);
@@ -315,6 +321,11 @@ Management checked the descriptor and every blob, and recorded build `succeeded`
 `sha256:6ba6e605…37aa`. Approving it returned 503, because this stack has no signing key yet
 (P3-P).
 
+P3-W reran the loop with the canonical bodies and real signing (own stack `adaptive-p3w`): the
+worker leased, built (validate 26 ms, compile 16.9 s, test 27 ms, 8 tests, reproducible) and
+completed; management approved, installed and published the artifact, and every envelope verified
+against the trust root. Transcript: [management.md](management.md#smoke-2026-12-03-adaptive-p3w-stack).
+
 ## Timings
 
 Debug build of the worker, the example feature (one guard, 2.5 MB module):
@@ -326,6 +337,25 @@ Debug build of the worker, the example feature (one guard, 2.5 MB module):
 | `test`     | 8–65 ms for 8 cases                                                                                                                                                                                                                              |
 
 The range is machine load: several agents shared the host.
+
+## Canonical protocol types (P3-W)
+
+The worker now speaks `adaptive-protocol`'s types end to end (`src/report.rs` re-exports them):
+
+- **Source bundle:** `SourceBundle`; contents use the protocol's canonical padded base64
+  (`adaptive_protocol::encoding`), and the bundle passes the protocol's `source-bundle` checks
+  after the worker's layout rules (the limits above are the protocol's).
+- **Report:** `BuildReport` with `BuildStage { name: StageName, … }`, `TestResult`
+  (`expected`/`actual` optional, names at most 128 characters) and protocol `Diagnostic`s. The
+  report is checked against the protocol before upload.
+- **Descriptor:** `ArtifactDescriptor` with `BlobRef`/`DigestRef`/`ManifestRef` and
+  `BuildProvenance`. Artifact paths are 1–4 segments ending in `.json` or `.wasm`. A descriptor
+  that fails the protocol's checks fails the build with `artifact.invalid` instead of being sent.
+- **Control plane bodies:** `BuildLease`, `BuildLeaseRequest`, `BuildHeartbeatRequest`/`Response`,
+  `BuildCompleteRequest`. The build run id is a UUIDv7.
+- **Caps:** one artifact file (and one blob upload) is at most 32 MiB, the runtime's
+  `sandbox::MAX_MODULE_BYTES`; one build's outputs at most 64 MiB. Management uses the same caps
+  (it allowed 16 MiB per blob before, so a valid 17–32 MiB module could not have been uploaded).
 
 ## Runtime API added (`crates/runtime`, own commit)
 
@@ -346,9 +376,6 @@ with the runtime's options. `LoadedFeature::{manifest, guard, panel}` are new ac
   until the wall clock. The collector refuses the result, and the directory is removed. Production
   should put the worker's temp directory on a size-limited filesystem (or a quota). A tmpfs `/out`
   is not possible because the worker must read it after exit.
-- **Canonical types.** The descriptor, report, source bundle, fixtures and build-worker bodies use
-  the draft shapes (contracts §2, §3, §9) as P3-M decoded them. Align them when P3-P's canonical
-  types land.
 - **Platforms.** The image is linux/amd64 only.
 - **Image id.** The worker records the local image id. A registry digest is only known after a
   push.
