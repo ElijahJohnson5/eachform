@@ -500,8 +500,11 @@ written: feature data is non-authoritative (spec §12) and the authoritative eff
 tables. The answer is the action's problem details **plus the refreshed `panel`**, which shows the
 saved record and its new version, so the UI stays consistent and the user can submit again (a new
 attempt: new key, new version). A transport retry of the same attempt (same key) is safe: a write
-whose stored result already equals it (same body, same actor, one version later) counts as done,
-and the action replays its stored result.
+whose stored result already equals it (same attempt, same body, same actor, one version later)
+counts as done, and the action replays its stored result. The record stores a digest of the
+attempt's key for this (never sent to the browser), so a second attempt with a new key, from
+another tab or a double click, on the same stale version is a `409 version_conflict` like
+anyone else's and its action does not run again (WP-P2R finding 5).
 
 Every non-200 answer is a protocol `submit-problem` (`application/problem+json`: `type`, `title`,
 `status`, `detail`, `code`, `traceId`, `diagnosticId` for 5xx, and `panel`, `current`, `errors`

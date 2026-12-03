@@ -47,7 +47,7 @@ import type { CommitOp, StorageAdapter } from './adapter.ts';
 import { StorageConflictError, StorageError } from './errors.ts';
 import { KeyError, PATTERNS, collectionKeys, isRecordId, schemaRegistryKey } from './keys.ts';
 import type { CollectionKeys, KeyScope } from './keys.ts';
-import { decodeRecord, encodeRecord } from './record.ts';
+import { ATTEMPT_PATTERN, decodeRecord, encodeRecord } from './record.ts';
 import type { FeatureRecord, RecordPage } from './record.ts';
 
 /** Largest page of {@link CollectionStore.list} and {@link CollectionStore.findBy}. */
@@ -99,6 +99,11 @@ export interface PageOptions {
 /** Write precondition: `null` creates (the record must not exist), a number updates. */
 export interface WriteOptions {
   readonly expectedVersion: number | null;
+  /**
+   * Opaque tag of this write attempt (64 lower-case hex), stored with the new version so a
+   * transport retry of the same attempt can be told apart from a new one (WP-P2R finding 5).
+   */
+  readonly attempt?: string | undefined;
 }
 
 /** One collection of one feature, seen by one tenant and actor. */
@@ -492,11 +497,18 @@ export class StorageService {
       save: async (id, data, options) => {
         assertRecordId(id);
         const expected = expectedVersion(options?.expectedVersion, true);
+        const attempt = options?.attempt;
+        if (
+          attempt !== undefined &&
+          (typeof attempt !== 'string' || !ATTEMPT_PATTERN.test(attempt))
+        ) {
+          throw new StorageError('invalid_query', 'attempt must be 64 lower-case hex');
+        }
         const collection = await open();
         const body = validateBody(collection, data);
         return expected === null
-          ? ops.create(collection, id, body)
-          : ops.update(collection, id, body, expected);
+          ? ops.create(collection, id, body, attempt)
+          : ops.update(collection, id, body, expected, attempt);
       },
     };
   }
@@ -807,6 +819,7 @@ class CollectionOps {
     collection: ResolvedCollection,
     id: string,
     data: JsonObject,
+    tag?: string,
   ): Promise<FeatureRecord> {
     const recordKey = this.#keys.record(id);
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
@@ -829,6 +842,7 @@ class CollectionOps {
         updatedBy: this.#actorId,
         schemaVersion: collection.definition.version,
         body: data,
+        ...(tag === undefined ? {} : { attempt: tag }),
       };
       const ops: CommitOp[] = [
         { key: recordKey, value: encodeRecord(envelope), expectedVersion: null },
@@ -852,6 +866,7 @@ class CollectionOps {
     id: string,
     data: JsonObject,
     expected: number,
+    tag?: string,
   ): Promise<FeatureRecord> {
     const recordKey = this.#keys.record(id);
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
@@ -869,6 +884,7 @@ class CollectionOps {
         updatedBy: this.#actorId,
         schemaVersion: collection.definition.version,
         body: data,
+        ...(tag === undefined ? {} : { attempt: tag }),
       };
       const ops: CommitOp[] = [
         { key: recordKey, value: encodeRecord(envelope), expectedVersion: expected },

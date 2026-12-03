@@ -27,6 +27,11 @@ export interface FeatureRecord<T = JsonObject> {
   readonly schemaVersion: number;
   /** The record body. */
   readonly body: T;
+  /**
+   * Opaque tag of the write attempt that produced this version (64 lower-case hex; the submit
+   * route stores a digest of the attempt's idempotency key). Never sent to the browser.
+   */
+  readonly attempt?: string;
 }
 
 /** One page of records. */
@@ -44,7 +49,11 @@ interface Envelope {
   readonly updatedBy: string;
   readonly schemaVersion: number;
   readonly body: JsonObject;
+  readonly attempt?: string | undefined;
 }
+
+/** {@link FeatureRecord.attempt}. */
+export const ATTEMPT_PATTERN: RegExp = /^[0-9a-f]{64}$/;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -59,6 +68,7 @@ export function encodeRecord(record: Envelope): Uint8Array {
       updatedBy: record.updatedBy,
       schemaVersion: record.schemaVersion,
       body: record.body,
+      ...(record.attempt === undefined ? {} : { attempt: record.attempt }),
     }),
   );
 }
@@ -86,7 +96,7 @@ export function decodeRecord(
     return undefined;
   }
   if (!isJsonObject(parsed)) return undefined;
-  const { createdAt, updatedAt, updatedBy, schemaVersion, body } = parsed;
+  const { createdAt, updatedAt, updatedBy, schemaVersion, body, attempt } = parsed;
   if (
     parsed['id'] !== id ||
     !Number.isSafeInteger(version) ||
@@ -101,11 +111,21 @@ export function decodeRecord(
     typeof schemaVersion !== 'number' ||
     !Number.isSafeInteger(schemaVersion) ||
     schemaVersion < 1 ||
-    !isJsonObject(body)
+    !isJsonObject(body) ||
+    (attempt !== undefined && (typeof attempt !== 'string' || !ATTEMPT_PATTERN.test(attempt)))
   ) {
     return undefined;
   }
-  return { id, version, createdAt, updatedAt, updatedBy, schemaVersion, body };
+  return {
+    id,
+    version,
+    createdAt,
+    updatedAt,
+    updatedBy,
+    schemaVersion,
+    body,
+    ...(attempt === undefined ? {} : { attempt }),
+  };
 }
 
 /** The record as the protocol's `feature-record` (what a slot response binds). */

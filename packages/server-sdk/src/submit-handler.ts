@@ -33,9 +33,12 @@
  * the action's problem details **with the refreshed panel**, which shows the saved record and its
  * new version, so the UI stays consistent and the user can simply submit again (a new attempt:
  * new key, the new version). A transport retry of the same attempt (same key) is safe: a write
- * whose stored result already equals it (same body, same actor, exactly one version later)
- * counts as done, and the action replays its stored result or runs if it never completed.
+ * whose stored result already equals it (same attempt key, same body, same actor, exactly one
+ * version later) counts as done, and the action replays its stored result or runs if it never
+ * completed. Another attempt (a new key) on the same stale version is a 409 conflict.
  */
+
+import { createHash } from 'node:crypto';
 
 import { ProtocolError, canonicalize, parseDocument, validateValue } from '@adaptive/protocol';
 import type {
@@ -328,17 +331,31 @@ async function finish(
   return { panel: panel ?? null };
 }
 
-/** Whether `current` is exactly this write already done (a transport retry of the attempt). */
+/**
+ * The tag a write stores for its attempt: a digest of the attempt's idempotency key (domain
+ * separated, so the key itself is never stored next to the record).
+ */
+function attemptTag(idempotencyKey: string): string {
+  return createHash('sha256').update(`adaptive.submit.attempt\n${idempotencyKey}`).digest('hex');
+}
+
+/**
+ * Whether `current` is exactly this write already done: a transport retry of **the same
+ * attempt** (same idempotency key, WP-P2R finding 5), not merely the same values. A second
+ * attempt with a new key on a stale version is a conflict like anyone else's.
+ */
 function sameWrite(
   current: FeatureRecord | null,
   expectedVersion: number | null,
   actorId: string,
   body: JsonObject,
+  attempt: string,
 ): boolean {
   return (
     current !== null &&
     current.version === (expectedVersion ?? 0) + 1 &&
     current.updatedBy === actorId &&
+    current.attempt === attempt &&
     canonicalize(current.body) === canonicalize(body)
   );
 }
@@ -433,17 +450,18 @@ async function submitForm(
   if (target && store && body.expectedVersion !== undefined) {
     const expectedVersion = body.expectedVersion;
     const actorId = scope.context.actor.id;
+    const attempt = attemptTag(body.idempotencyKey);
     let version: number | undefined;
     let replayed = false;
     try {
       const written = await store
         .collection(target.collection)
-        .save(target.id, values, { expectedVersion });
+        .save(target.id, values, { expectedVersion, attempt });
       ({ version } = written);
     } catch (error) {
       if (!(error instanceof StorageConflictError)) throw storageFailure(error, form);
       const { current } = error;
-      if (!sameWrite(current, expectedVersion, actorId, values)) {
+      if (!sameWrite(current, expectedVersion, actorId, values, attempt)) {
         throw new Conflict(`expected ${String(expectedVersion)}`, {
           current: current ? { version: current.version, value: current.body } : null,
           panel: (await refresh(submission)) ?? null,

@@ -335,8 +335,7 @@ describe('WP-P2R finding 4: idempotency entries are never removed', () => {
 });
 
 describe('WP-P2R finding 5: a concurrent attempt with another key counts as a transport retry', () => {
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 5: fails on the reviewed revision
-  it.skip('WP-P2R finding 5: a second attempt (new key) on a stale version is a conflict, not a replay', async () => {
+  it('WP-P2R finding 5: a second attempt (new key) on a stale version is a conflict, not a replay', async () => {
     const save = {
       formId: 'inspection',
       values: { photos: true, wiring: true },
@@ -348,6 +347,26 @@ describe('WP-P2R finding 5: a concurrent attempt with another key counts as a tr
     const second = await submit({ ...save, idempotencyKey: KEY_2 });
     expect(second.status).toBe(409);
     expect(f.runRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it('a transport retry of the same attempt (same key) is still done, not a conflict', async () => {
+    const save = {
+      formId: 'inspection',
+      values: { photos: true, wiring: true },
+      expectedVersion: null,
+    };
+    expect((await submit(save)).status).toBe(200);
+    const retry = await submit(save);
+    expect(retry.status).toBe(200);
+    expect(f.runRecord).toHaveBeenCalledTimes(1);
+    // The attempt tag stays on the server: never in a panel or a conflict answer.
+    const conflict = await submit({ ...save, idempotencyKey: KEY_2 });
+    expect(JSON.stringify([retry.body, conflict.body])).not.toContain('attempt');
+    const stored = JSON.stringify(
+      [...(await f.storage.dump())].filter(([key]) => key.includes('/r/')),
+    );
+    expect(stored).toContain('"attempt"');
+    expect(stored).not.toContain(KEY);
   });
 });
 
