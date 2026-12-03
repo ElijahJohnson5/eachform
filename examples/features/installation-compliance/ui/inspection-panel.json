@@ -1,0 +1,60 @@
+{
+  "protocol": 1,
+  "data": {
+    "job": { "resource": "jobs.get", "input": { "jobId": { "bind": "slot.jobId" } } }
+  },
+  "root": {
+    "type": "stack",
+    "gap": "sm",
+    "children": [
+      { "type": "text", "value": "Installation compliance", "tone": "strong" },
+      {
+        "type": "when",
+        "test": {
+          "all": [
+            { "eq": [{ "bind": "data.job.kind" }, "commercial"] },
+            { "gt": [{ "bind": "data.job.valueCents" }, 500000] }
+          ]
+        },
+        "then": {
+          "type": "alert",
+          "tone": "warning",
+          "title": "Evidence required",
+          "body": "Commercial job over $5,000: it can be completed only with 3 verified photos, a complete inspection checklist and supervisor approval."
+        },
+        "else": {
+          "type": "text",
+          "tone": "muted",
+          "value": "No extra evidence is required to complete this job."
+        }
+      },
+      {
+        "type": "keyValue",
+        "items": [
+          { "label": "Status", "value": { "bind": "data.job.status" } },
+          { "label": "Verified photos", "value": { "bind": "data.job.verifiedPhotoCount" } },
+          { "label": "Required verified photos", "value": 3 },
+          { "label": "Photos uploaded", "value": { "bind": "data.job.photoCount" } }
+        ]
+      },
+      {
+        "type": "when",
+        "test": { "gt": [{ "bind": "data.job.verifiedPhotoCount" }, 2] },
+        "then": { "type": "badge", "tone": "success", "value": "Photos verified" },
+        "else": { "type": "badge", "tone": "warning", "value": "Fewer than 3 verified photos" }
+      },
+      {
+        "type": "when",
+        "test": { "truthy": { "bind": "data.job.checklistComplete" } },
+        "then": { "type": "badge", "tone": "success", "value": "Checklist complete" },
+        "else": { "type": "badge", "tone": "warning", "value": "Checklist not complete" }
+      },
+      {
+        "type": "when",
+        "test": { "truthy": { "bind": "data.job.supervisorApproved" } },
+        "then": { "type": "badge", "tone": "success", "value": "Supervisor approved" },
+        "else": { "type": "badge", "tone": "warning", "value": "Awaiting supervisor approval" }
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  // The bundling script (Node). The guard sources in hooks/ are their own project (ES2020 guest).
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "scripts",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": ["scripts"],
+  "references": [
+    { "path": "../../../packages/protocol" },
+    { "path": "../../../packages/guest-sdk" }
+  ]
+}
