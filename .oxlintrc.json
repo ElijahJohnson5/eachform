@@ -17,7 +17,12 @@
   },
   "rules": {
     "eslint/eqeqeq": "error",
-    "eslint/no-console": ["error", { "allow": ["warn", "error"] }],
+    "eslint/no-console": [
+      "error",
+      {
+        "allow": ["warn", "error"]
+      }
+    ],
     "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
@@ -29,15 +34,35 @@
     {
       "files": ["packages/react-sdk/**", "apps/**/*.tsx"],
       "plugins": ["react", "jsx-a11y"],
-      "env": { "browser": true }
+      "env": {
+        "browser": true
+      }
     },
     {
       "files": ["packages/cli/src/bin.ts", "**/scripts/**"],
-      "rules": { "eslint/no-console": "off" }
+      "rules": {
+        "eslint/no-console": "off"
+      }
     },
     {
       "files": ["*.config.ts", "**/*.config.ts"],
-      "rules": { "import/no-default-export": "off" }
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      "files": ["apps/management/resources/js/**"],
+      "plugins": ["react", "jsx-a11y"],
+      "rules": {
+        "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+        "react/react-in-jsx-scope": "off"
+      }
+    },
+    {
+      "files": ["apps/management/resources/js/pages/**"],
+      "rules": {
+        "import/no-default-export": "off"
+      }
     }
   ],
   "ignorePatterns": [
@@ -45,6 +70,6 @@
     "**/target/**",
     "**/generated/**",
     "infra/data/**",
-    "apps/management/**"
+    "apps/management/public/build/**"
   ]
 }
