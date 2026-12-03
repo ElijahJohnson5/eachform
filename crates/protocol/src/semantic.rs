@@ -51,12 +51,16 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::FeatureStorage => check_feature_storage(value),
         Document::FeatureRecord => check_feature_record(value),
         Document::PanelResolution => check_single_panel(value, PanelKind::Authoritative),
+        Document::SubmitResponse => check_single_panel(value, PanelKind::Response),
+        Document::SubmitProblem => check_submit_problem(value),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome
         | Document::JobBeforeCompleteInputV1
         | Document::SlotRequest
         | Document::PanelRequest
+        | Document::SubmitRequest
+        | Document::ActionAuditEvent
         | Document::RuntimeHealth => Ok(()),
     };
     result.map_err(|message| ProtocolError::new(Stage::Semantic, message))
@@ -609,4 +613,26 @@ fn check_required_fields(schema: &Value, path: &str) -> Result<(), String> {
         check_required_fields(items, &format!("{path}.items"))?;
     }
     Ok(())
+}
+
+/// Checks a schema-valid `submit-problem`: `current` exactly with `version_conflict` (409),
+/// `errors` only with `invalid_values` (422), `reasons` only with `action_blocked`, and the
+/// refreshed panel passes the `slot-response` panel checks.
+fn check_submit_problem(problem: &Value) -> Result<(), String> {
+    let code = str_of(problem, "code");
+    let status = problem.get("status").and_then(Value::as_u64).unwrap_or(0);
+    let conflict = code == "version_conflict";
+    if conflict != problem.get("current").is_some() {
+        return Err("`current` is present exactly with version_conflict".to_owned());
+    }
+    if conflict && status != 409 {
+        return Err("version_conflict has status 409".to_owned());
+    }
+    if problem.get("errors").is_some() && (code != "invalid_values" || status != 422) {
+        return Err("`errors` only with invalid_values (422)".to_owned());
+    }
+    if problem.get("reasons").is_some() && code != "action_blocked" {
+        return Err("`reasons` only with action_blocked".to_owned());
+    }
+    check_single_panel(problem, PanelKind::Response)
 }

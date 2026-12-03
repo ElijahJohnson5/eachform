@@ -1,6 +1,15 @@
 {
   "$comment": "Expected outcome of every fixture under valid/ and invalid/; the directory name is the document name from protocol/documents.json. Valid fixtures must pass all stages and canonicalize (RFC 8785) to the recorded sha256 digest. Invalid fixtures must be rejected at the recorded stage (limits, parse, schema or semantic) by both crates/protocol and packages/protocol. Stages and reasons are authored by hand; digests are written by `node packages/protocol/scripts/fixture-digests.ts` and verified independently by Rust.",
   "valid": {
+    "valid/action-audit-event/button-replayed.json": {
+      "digest": "sha256:02ce979e0f45f54b3f37e7d9c466d921ce2ed726e49623070e87d8f23b0f847b"
+    },
+    "valid/action-audit-event/form-succeeded.json": {
+      "digest": "sha256:cb22b1b2b19699cd3a386ab2d8c6ac37d87877f9a4bc94f6f785b729e7e97124"
+    },
+    "valid/action-audit-event/host-call-denied.json": {
+      "digest": "sha256:2b1bb5e34e0aae9f9fd338b4a9696c617bc6d1ef17d608ec23c7dc9b439f6ad6"
+    },
     "valid/contract-bundle/empty-sections.json": {
       "digest": "sha256:76f7f1692226e1e0f6a8d3d1a063ac931d4935a9e11612a48ce9068e2f407b62"
     },
@@ -237,6 +246,45 @@
     },
     "valid/slot-response/two-panels.json": {
       "digest": "sha256:422541dccfa1bbbd702f7b18296c80221fb1ff2beb3280a20fc0285c7e5ec7b7"
+    },
+    "valid/submit-problem/action-blocked.json": {
+      "digest": "sha256:79f79f829b8ddad2b075f27d3d4c3354be4cfbe77af3326876f74f98dfd4bc2b"
+    },
+    "valid/submit-problem/action-denied-panel-gone.json": {
+      "digest": "sha256:947a5310cb288baf1a3d86a63c70b39ea2bb321cda47bd4a1953b5254e9bc3ac"
+    },
+    "valid/submit-problem/invalid-values.json": {
+      "digest": "sha256:43da062b7e6716212290f4584bf8179a882577ef9cc33e95f18ab1657bfa386a"
+    },
+    "valid/submit-problem/unavailable.json": {
+      "digest": "sha256:c8d471fb7ad3e9b9e1578bab13ca3c0442e4a46ca1e4d351032ec721ff224963"
+    },
+    "valid/submit-problem/version-conflict-deleted.json": {
+      "digest": "sha256:d3712609ad99d321fb4f36cc3a88ee0721414d9f995d1ea379e1aeddf340488f"
+    },
+    "valid/submit-problem/version-conflict.json": {
+      "digest": "sha256:b4083e1a62fee54067c297e29bf27274486458734ecec1830a05adaf0d4f7419"
+    },
+    "valid/submit-request/button.json": {
+      "digest": "sha256:f8630e4a5a7fc5b01ba78714282fb03062cd8ff7603a020e0209fab3ad25b080"
+    },
+    "valid/submit-request/form-32-values.json": {
+      "digest": "sha256:3d2ffd0f29f3089c5d74450140987387e24610d60583544eba914a0d820cd212"
+    },
+    "valid/submit-request/form-inspection.json": {
+      "digest": "sha256:4a749e3a53538dcd5275e8699fe0cf467d936adef52491b8ebd0b1af0ccf872f"
+    },
+    "valid/submit-request/form-new-record.json": {
+      "digest": "sha256:722df3ccf8e42bff2419f21679f497e65873d29bcd3ff0fd5bcbecd867624c6b"
+    },
+    "valid/submit-request/form-then-action-only.json": {
+      "digest": "sha256:b9be8a7145a9437abda039d9777926c0806765de16704c4cb6d43040a95002f6"
+    },
+    "valid/submit-response/panel-gone.json": {
+      "digest": "sha256:02c6c4ce42c5f2e2603d5f1cf944be57a4c6eeda916618d0a46907a112bf1246"
+    },
+    "valid/submit-response/refreshed-panel.json": {
+      "digest": "sha256:bf8acbe741f5c7a71d6145a52dfb7da083c9842d66897d1eba68d82b81d07a49"
     },
     "valid/ui-tree/all-node-types.json": {
       "digest": "sha256:5a5a6fb4e6ad8c7945359b614586022fd3cc6184d5ca51393581f1e32339dd73"
@@ -2080,6 +2128,222 @@
     "invalid/slot-response/resource-output-null.json": {
       "stage": "semantic",
       "reason": "only records may be null"
+    },
+    "invalid/submit-request/form-and-button.json": {
+      "stage": "schema",
+      "reason": "exactly one of formId and buttonId"
+    },
+    "invalid/submit-request/neither-form-nor-button.json": {
+      "stage": "schema",
+      "reason": "a trigger id is required"
+    },
+    "invalid/submit-request/button-with-values.json": {
+      "stage": "schema",
+      "reason": "buttons send no values"
+    },
+    "invalid/submit-request/button-trigger-pointer.json": {
+      "stage": "schema",
+      "reason": "buttons are named by id, not by pointer or action"
+    },
+    "invalid/submit-request/tree-included.json": {
+      "stage": "schema",
+      "reason": "the browser never sends a tree"
+    },
+    "invalid/submit-request/action-included.json": {
+      "stage": "schema",
+      "reason": "the action comes from the tree"
+    },
+    "invalid/submit-request/tenant-included.json": {
+      "stage": "schema",
+      "reason": "identity comes from the session"
+    },
+    "invalid/submit-request/missing-idempotency-key.json": {
+      "stage": "schema",
+      "reason": "idempotencyKey is required"
+    },
+    "invalid/submit-request/idempotency-key-uppercase.json": {
+      "stage": "schema",
+      "reason": "32 lower-case hex"
+    },
+    "invalid/submit-request/idempotency-key-uuid.json": {
+      "stage": "schema",
+      "reason": "32 lower-case hex"
+    },
+    "invalid/submit-request/missing-values.json": {
+      "stage": "schema",
+      "reason": "values is required for forms"
+    },
+    "invalid/submit-request/value-name-uppercase.json": {
+      "stage": "schema",
+      "reason": "field names are lowerCamelCase"
+    },
+    "invalid/submit-request/value-object.json": {
+      "stage": "schema",
+      "reason": "values are scalars"
+    },
+    "invalid/submit-request/value-null.json": {
+      "stage": "schema",
+      "reason": "empty fields are left out, not null"
+    },
+    "invalid/submit-request/value-array.json": {
+      "stage": "schema",
+      "reason": "values are scalars"
+    },
+    "invalid/submit-request/value-string-501.json": {
+      "stage": "schema",
+      "reason": "strings at most 500 code points"
+    },
+    "invalid/submit-request/thirty-three-values.json": {
+      "stage": "schema",
+      "reason": "at most 32 values"
+    },
+    "invalid/submit-request/expected-version-0.json": {
+      "stage": "schema",
+      "reason": "versions start at 1"
+    },
+    "invalid/submit-request/expected-version-string.json": {
+      "stage": "schema",
+      "reason": "version is an integer"
+    },
+    "invalid/submit-request/form-id-uppercase.json": {
+      "stage": "schema",
+      "reason": "trigger ids are kebab-case"
+    },
+    "invalid/submit-request/slot-context-array.json": {
+      "stage": "schema",
+      "reason": "slotContext is an object"
+    },
+    "invalid/submit-request/too-deep-slot-context.json": {
+      "stage": "limits",
+      "reason": "JSON depth 17 > 16"
+    },
+    "invalid/submit-request/too-large.json": {
+      "stage": "limits",
+      "reason": "over 16 KiB"
+    },
+    "invalid/submit-response/missing-panel.json": {
+      "stage": "schema",
+      "reason": "panel is required (null when gone)"
+    },
+    "invalid/submit-response/panels-array.json": {
+      "stage": "schema",
+      "reason": "one panel, not a slot response"
+    },
+    "invalid/submit-response/record-version-leaked-as-member.json": {
+      "stage": "schema",
+      "reason": "response is closed"
+    },
+    "invalid/submit-response/panel-without-diagnostic-id.json": {
+      "stage": "schema",
+      "reason": "slot-response panel shape"
+    },
+    "invalid/submit-response/panel-record-key-missing.json": {
+      "stage": "semantic",
+      "reason": "slot-response panel checks apply"
+    },
+    "invalid/submit-problem/missing-trace-id.json": {
+      "stage": "schema",
+      "reason": "traceId is required"
+    },
+    "invalid/submit-problem/missing-code.json": {
+      "stage": "schema",
+      "reason": "code is required"
+    },
+    "invalid/submit-problem/status-200.json": {
+      "stage": "schema",
+      "reason": "problems are 4xx or 5xx"
+    },
+    "invalid/submit-problem/code-uppercase.json": {
+      "stage": "schema",
+      "reason": "code pattern"
+    },
+    "invalid/submit-problem/detail-line-feed.json": {
+      "stage": "schema",
+      "reason": "detail follows the message rules"
+    },
+    "invalid/submit-problem/type-with-space.json": {
+      "stage": "schema",
+      "reason": "type is a URI reference"
+    },
+    "invalid/submit-problem/stack-leaked.json": {
+      "stage": "schema",
+      "reason": "no stack traces"
+    },
+    "invalid/submit-problem/errors-pointer.json": {
+      "stage": "schema",
+      "reason": "errors name a field"
+    },
+    "invalid/submit-problem/errors-empty.json": {
+      "stage": "schema",
+      "reason": "errors has at least one entry"
+    },
+    "invalid/submit-problem/current-top-level-record.json": {
+      "stage": "schema",
+      "reason": "the stored record is `current`, not `record`"
+    },
+    "invalid/submit-problem/current-extra-field.json": {
+      "stage": "schema",
+      "reason": "current is closed"
+    },
+    "invalid/submit-problem/current-version-0.json": {
+      "stage": "schema",
+      "reason": "versions start at 1"
+    },
+    "invalid/submit-problem/reason-message-bidi.json": {
+      "stage": "schema",
+      "reason": "message rules"
+    },
+    "invalid/submit-problem/conflict-without-current.json": {
+      "stage": "semantic",
+      "reason": "version_conflict carries current"
+    },
+    "invalid/submit-problem/current-without-conflict.json": {
+      "stage": "semantic",
+      "reason": "current only with version_conflict"
+    },
+    "invalid/submit-problem/conflict-status-422.json": {
+      "stage": "semantic",
+      "reason": "version_conflict is 409"
+    },
+    "invalid/submit-problem/errors-with-other-code.json": {
+      "stage": "semantic",
+      "reason": "errors only with invalid_values"
+    },
+    "invalid/submit-problem/reasons-with-other-code.json": {
+      "stage": "semantic",
+      "reason": "reasons only with action_blocked"
+    },
+    "invalid/submit-problem/panel-fails-panel-checks.json": {
+      "stage": "semantic",
+      "reason": "slot-response panel checks apply"
+    },
+    "invalid/action-audit-event/raw-input.json": {
+      "stage": "schema",
+      "reason": "never raw input"
+    },
+    "invalid/action-audit-event/outcome-unknown.json": {
+      "stage": "schema",
+      "reason": "outcome enum"
+    },
+    "invalid/action-audit-event/missing-input-digest.json": {
+      "stage": "schema",
+      "reason": "inputDigest is required"
+    },
+    "invalid/action-audit-event/digest-sha1.json": {
+      "stage": "schema",
+      "reason": "sha256 digest"
+    },
+    "invalid/action-audit-event/trigger-kind-link.json": {
+      "stage": "schema",
+      "reason": "form or button"
+    },
+    "invalid/action-audit-event/at-unix-ms.json": {
+      "stage": "schema",
+      "reason": "timestamp string"
+    },
+    "invalid/action-audit-event/too-deep.json": {
+      "stage": "limits",
+      "reason": "JSON depth 5 > 4"
     }
   }
 }

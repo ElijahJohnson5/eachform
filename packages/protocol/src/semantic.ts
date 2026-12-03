@@ -456,6 +456,29 @@ function checkFeatureStorage(storage: unknown): void {
 }
 
 /**
+ * Checks a schema-valid `submit-problem`: `current` exactly with `version_conflict` (409),
+ * `errors` only with `invalid_values` (422), `reasons` only with `action_blocked`, and the
+ * refreshed panel passes the `slot-response` panel checks.
+ */
+function checkSubmitProblem(problem: unknown): void {
+  const details = isObject(problem) ? problem : {};
+  const code = details['code'];
+  const status = details['status'];
+  const conflict = code === 'version_conflict';
+  if (conflict !== Object.hasOwn(details, 'current')) {
+    throw new Error('`current` is present exactly with version_conflict');
+  }
+  if (conflict && status !== 409) throw new Error('version_conflict has status 409');
+  if (Object.hasOwn(details, 'errors') && (code !== 'invalid_values' || status !== 422)) {
+    throw new Error('`errors` only with invalid_values (422)');
+  }
+  if (Object.hasOwn(details, 'reasons') && code !== 'action_blocked') {
+    throw new Error('`reasons` only with action_blocked');
+  }
+  checkSinglePanel(problem, 'response');
+}
+
+/**
  * Runs the semantic checks for `name` on a schema-valid value.
  *
  * @throws {ProtocolError} stage `semantic`
@@ -471,6 +494,8 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'feature-storage') checkFeatureStorage(value);
     else if (name === 'feature-record') checkFeatureRecord(value);
     else if (name === 'panel-resolution') checkSinglePanel(value, 'authoritative');
+    else if (name === 'submit-response') checkSinglePanel(value, 'response');
+    else if (name === 'submit-problem') checkSubmitProblem(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

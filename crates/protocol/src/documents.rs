@@ -40,11 +40,19 @@ pub enum Document {
     PanelRequest,
     /// One panel with its collections and grants, runtime → host SDK (`panel-resolution`).
     PanelResolution,
+    /// Form submit or button press, browser → host SDK (`submit-request`).
+    SubmitRequest,
+    /// `200` body of the submit route, host SDK → browser (`submit-response`).
+    SubmitResponse,
+    /// Non-`200` body of the submit route, host SDK → browser (`submit-problem`).
+    SubmitProblem,
+    /// One action invocation, host SDK → host `onAudit` (`action-audit-event`).
+    ActionAuditEvent,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 20] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -61,6 +69,10 @@ impl Document {
         Self::FeatureRecord,
         Self::PanelRequest,
         Self::PanelResolution,
+        Self::SubmitRequest,
+        Self::SubmitResponse,
+        Self::SubmitProblem,
+        Self::ActionAuditEvent,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -83,6 +95,10 @@ impl Document {
             Self::FeatureRecord => "feature-record",
             Self::PanelRequest => "panel-request",
             Self::PanelResolution => "panel-resolution",
+            Self::SubmitRequest => "submit-request",
+            Self::SubmitResponse => "submit-response",
+            Self::SubmitProblem => "submit-problem",
+            Self::ActionAuditEvent => "action-audit-event",
         }
     }
 
@@ -114,6 +130,10 @@ impl Document {
             Self::FeatureRecord => "feature-record.schema.json",
             Self::PanelRequest => "panel-request.schema.json",
             Self::PanelResolution => "panel-resolution.schema.json",
+            Self::SubmitRequest => "submit-request.schema.json",
+            Self::SubmitResponse => "submit-response.schema.json",
+            Self::SubmitProblem => "submit-problem.schema.json",
+            Self::ActionAuditEvent => "action-audit-event.schema.json",
         }
     }
 
@@ -144,6 +164,9 @@ impl Document {
             Self::FeatureRecord => (72 * KIB, 32),
             Self::PanelRequest => (64 * KIB, 32),
             Self::PanelResolution => (512 * KIB, 64),
+            Self::SubmitRequest => (16 * KIB, 16),
+            Self::SubmitResponse | Self::SubmitProblem => (1024 * KIB, 64),
+            Self::ActionAuditEvent => (8 * KIB, 4),
         };
         Limits {
             max_bytes,
@@ -156,7 +179,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 17] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 21] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -226,6 +249,22 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 17] = [
     (
         "panel-resolution.schema.json",
         include_str!("../../../protocol/schemas/panel-resolution.schema.json"),
+    ),
+    (
+        "submit-request.schema.json",
+        include_str!("../../../protocol/schemas/submit-request.schema.json"),
+    ),
+    (
+        "submit-response.schema.json",
+        include_str!("../../../protocol/schemas/submit-response.schema.json"),
+    ),
+    (
+        "submit-problem.schema.json",
+        include_str!("../../../protocol/schemas/submit-problem.schema.json"),
+    ),
+    (
+        "action-audit-event.schema.json",
+        include_str!("../../../protocol/schemas/action-audit-event.schema.json"),
     ),
 ];
 

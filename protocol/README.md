@@ -26,6 +26,10 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/feature-record.schema.json`                           | One stored record: system fields and `body`                       |
 | `schemas/panel-request.schema.json`                            | Authoritative panel request, host SDK → runtime                   |
 | `schemas/panel-resolution.schema.json`                         | One panel with its collections and grants, runtime → host SDK     |
+| `schemas/submit-request.schema.json`                           | Form submit or button press, browser → host SDK                   |
+| `schemas/submit-response.schema.json`                          | `200` of the submit route: the refreshed panel                    |
+| `schemas/submit-problem.schema.json`                           | Every other answer of the submit route (RFC 9457)                 |
+| `schemas/action-audit-event.schema.json`                       | One action invocation, as passed to the host's `onAudit`          |
 | `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name           |
 | `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one |
 | `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture   |
@@ -47,24 +51,28 @@ stage name.
 | `schema`   | JSON Schema | Types, `additionalProperties: false`, patterns, string/array/map bounds     |
 | `semantic` | code        | Cross-references and counts JSON Schema cannot express (table below)        |
 
-| Document                         | Max bytes | Max depth | Semantic checks                                                                                                                               |
-| -------------------------------- | --------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contract-bundle`                | 1 MiB     | 64        | Schema keys exist; permissions are declared                                                                                                   |
-| `feature-manifest`               | 64 KiB    | 16        | `ui` or `logic` non-empty; their keys are in `requires`                                                                                       |
-| `guard-envelope`                 | 64 KiB    | 32        |                                                                                                                                               |
-| `guard-result`                   | 16 KiB    | 4         |                                                                                                                                               |
-| `evaluation-outcome`             | 64 KiB    | 8         |                                                                                                                                               |
-| `job.beforeComplete@1.0.0.input` | 64 KiB    | 31        |                                                                                                                                               |
-| `ui-tree`                        | 16 KiB    | 32        | ≤ 200 nodes, node depth ≤ 12, condition depth ≤ 4, `data.<key>` bindings name declared keys; forms, fields, lists and buttons (UI trees)      |
-| `slot-request`                   | 64 KiB    | 32        |                                                                                                                                               |
-| `slot-resolution`                | 512 KiB   | 64        | (feature, panelId) unique; each tree passes the `ui-tree` checks and is ≤ 16 KiB canonical; `data` has the tree's resource keys and resources |
-| `slot-response`                  | 1 MiB     | 64        | As `slot-resolution`, but `data` has every data key: an object per resource key, `null` or a valid `feature-record` per record key            |
-| `local-installation-config`      | 256 KiB   | 8         | Installation features are keys of `features`; (tenantId, feature) unique                                                                      |
-| `runtime-health`                 | 4 KiB     | 4         |                                                                                                                                               |
-| `feature-storage`                | 64 KiB    | 32        | `required` names declared properties (every level); indexes name top-level string, integer or boolean properties                              |
-| `feature-record`                 | 72 KiB    | 32        | `updatedAt` ≥ `createdAt`; body ≤ 64 KiB canonical                                                                                            |
-| `panel-request`                  | 64 KiB    | 32        |                                                                                                                                               |
-| `panel-resolution`               | 512 KiB   | 64        | Panel as in `slot-resolution`; `collections` are the tree's record collections; `check_tree_storage` passes                                   |
+| Document                         | Max bytes | Max depth | Semantic checks                                                                                                                                |
+| -------------------------------- | --------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contract-bundle`                | 1 MiB     | 64        | Schema keys exist; permissions are declared                                                                                                    |
+| `feature-manifest`               | 64 KiB    | 16        | `ui` or `logic` non-empty; their keys are in `requires`                                                                                        |
+| `guard-envelope`                 | 64 KiB    | 32        |                                                                                                                                                |
+| `guard-result`                   | 16 KiB    | 4         |                                                                                                                                                |
+| `evaluation-outcome`             | 64 KiB    | 8         |                                                                                                                                                |
+| `job.beforeComplete@1.0.0.input` | 64 KiB    | 31        |                                                                                                                                                |
+| `ui-tree`                        | 16 KiB    | 32        | ≤ 200 nodes, node depth ≤ 12, condition depth ≤ 4, `data.<key>` bindings name declared keys; forms, fields, lists and buttons (UI trees)       |
+| `slot-request`                   | 64 KiB    | 32        |                                                                                                                                                |
+| `slot-resolution`                | 512 KiB   | 64        | (feature, panelId) unique; each tree passes the `ui-tree` checks and is ≤ 16 KiB canonical; `data` has the tree's resource keys and resources  |
+| `slot-response`                  | 1 MiB     | 64        | As `slot-resolution`, but `data` has every data key: an object per resource key, `null` or a valid `feature-record` per record key             |
+| `local-installation-config`      | 256 KiB   | 8         | Installation features are keys of `features`; (tenantId, feature) unique                                                                       |
+| `runtime-health`                 | 4 KiB     | 4         |                                                                                                                                                |
+| `feature-storage`                | 64 KiB    | 32        | `required` names declared properties (every level); indexes name top-level string, integer or boolean properties                               |
+| `feature-record`                 | 72 KiB    | 32        | `updatedAt` ≥ `createdAt`; body ≤ 64 KiB canonical                                                                                             |
+| `panel-request`                  | 64 KiB    | 32        |                                                                                                                                                |
+| `panel-resolution`               | 512 KiB   | 64        | Panel as in `slot-resolution`; `collections` are the tree's record collections; `check_tree_storage` passes                                    |
+| `submit-request`                 | 16 KiB    | 16        |                                                                                                                                                |
+| `submit-response`                | 1 MiB     | 64        | The panel passes the `slot-response` panel checks                                                                                              |
+| `submit-problem`                 | 1 MiB     | 64        | `current` exactly with `version_conflict` (409); `errors` only with `invalid_values` (422); `reasons` only with `action_blocked`; panel checks |
+| `action-audit-event`             | 8 KiB     | 4         |                                                                                                                                                |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -325,6 +333,44 @@ record and collection titles and descriptions, a larger `maxRecordBytes`, and an
 removed `required` entries, removed then added indexes, then `maxRecordBytes`. `at` is
 `<collection>` or `<collection>.<field>`. A rollback to a lower version is reported as
 `version_decreased`; what the SDK then does with newer records is its decision.
+
+## Submitting
+
+The browser posts a `submit-request` to the host's same-origin route `POST /api/adaptive/submit`,
+with the same CSRF header and origin rules as the slot route. It names the trigger only:
+`formId` with `values`, `expectedVersion` (when the form has `saveRecord`: the shown record's
+`version`, or `null` to create it; absent otherwise) and an `idempotencyKey` (32 lower-case hex,
+new per attempt, reused on retry), or `buttonId` and an `idempotencyKey`. Button ids and form ids
+share one namespace in a tree. The host server SDK:
+
+1. derives tenant and actor from `resolveContext`, never from the body;
+2. calls `POST /v1/resolve-panel` (signed, response MACed) for the authoritative panel, its
+   collections and the installation's grants, and finds the form or button in that tree;
+3. checks `values` against the form's fields and the collection's record schema, the action
+   against the slot's host-side allowlist, its own registered action and its permissions
+   against the grants;
+4. writes the record with compare-and-set against `expectedVersion`, then calls the action
+   (`thenAction`, or the button's action) with the input mapped on the server: literals,
+   `slot.*` from the validated slot context, `form.<field>` from the submitted values, and for
+   buttons `data.*` from data it resolves again. Host `authorize` runs first; the call is
+   idempotent per (tenant, action, key);
+5. reports the call to the host's `onAudit` as an `action-audit-event` (actor, action, trigger,
+   input digest, outcome, trace id, never raw input);
+6. answers `200` with a `submit-response` (`{"panel": …}`, the refreshed panel or `null`), or a
+   `submit-problem`.
+
+`submit-problem` is RFC 9457 problem details: `type`, `title`, `status`, `detail`, `code`,
+`traceId`, optional `diagnosticId`, and these extension members:
+
+| Member    | When                                                    | Shape                                                   |
+| --------- | ------------------------------------------------------- | ------------------------------------------------------- |
+| `panel`   | Whenever the SDK could build the refreshed panel        | A `slot-response` panel, or `null` when it is gone      |
+| `current` | Exactly with `version_conflict` (409)                   | `{version, value}` of the stored record, `null` if gone |
+| `errors`  | Only with `invalid_values` (422)                        | 1–32 `{field, message}`, plain text for the user        |
+| `reasons` | Only with `action_blocked` (a guard blocked the action) | 1–16 `{feature, code, message}`                         |
+
+Codes are `^[a-z][a-z0-9_]{0,63}$`. The renderer special-cases `version_conflict`,
+`invalid_values` and `action_blocked` and shows `detail` for the rest.
 
 ## Runtime private API
 

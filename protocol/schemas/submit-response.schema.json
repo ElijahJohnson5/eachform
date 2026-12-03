@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/submit-response.schema.json",
+  "title": "SubmitResponse",
+  "description": "`200` body of the submit route (host server SDK -> browser): the refreshed panel after the record write and the action, in the `slot-response` panel shape, or null when the panel no longer renders for this user. Failures are `submit-problem` documents. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["panel"],
+  "properties": {
+    "panel": {
+      "anyOf": [
+        {
+          "$ref": "slot-response.schema.json#/$defs/panel"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

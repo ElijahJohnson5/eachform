@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "panel-request" | "panel-resolution";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "panel-request" | "panel-resolution" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -38,7 +38,11 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "feature-storage",
   "feature-record",
   "panel-request",
-  "panel-resolution"
+  "panel-resolution",
+  "submit-request",
+  "submit-response",
+  "submit-problem",
+  "action-audit-event"
 ];
 
 /** Registry of validatable documents. */
@@ -138,11 +142,140 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "schemaId": "https://adaptive.invalid/protocol/v1/panel-resolution.schema.json",
     "maxBytes": 524288,
     "maxDepth": 64
+  },
+  "submit-request": {
+    "schema": "submit-request.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/submit-request.schema.json",
+    "maxBytes": 16384,
+    "maxDepth": 16
+  },
+  "submit-response": {
+    "schema": "submit-response.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/submit-response.schema.json",
+    "maxBytes": 1048576,
+    "maxDepth": 64
+  },
+  "submit-problem": {
+    "schema": "submit-problem.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/submit-problem.schema.json",
+    "maxBytes": 1048576,
+    "maxDepth": 64
+  },
+  "action-audit-event": {
+    "schema": "action-audit-event.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/action-audit-event.schema.json",
+    "maxBytes": 8192,
+    "maxDepth": 4
   }
 };
 
 /** Every schema in protocol/schemas, sorted by path. */
 export const SCHEMAS: readonly SchemaDocument[] = [
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/action-audit-event.schema.json",
+    "title": "ActionAuditEvent",
+    "description": "One host action invocation as the server SDK reports it to the host's `onAudit` callback (spec 4.5). Records who did what, where and with which outcome, and a digest of the input, never raw input values. `trigger` is absent when host code called the action directly. Pre-parse limits: 8 KiB, depth 4.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "appId",
+      "environment",
+      "tenantId",
+      "actorId",
+      "action",
+      "actionVersion",
+      "inputDigest",
+      "idempotencyKey",
+      "outcome",
+      "traceId",
+      "at"
+    ],
+    "properties": {
+      "appId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "environment": {
+        "$ref": "common.schema.json#/$defs/environmentName"
+      },
+      "tenantId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "actorId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "action": {
+        "$ref": "common.schema.json#/$defs/primitiveName"
+      },
+      "actionVersion": {
+        "$ref": "common.schema.json#/$defs/semver"
+      },
+      "trigger": {
+        "$ref": "#/$defs/trigger"
+      },
+      "inputDigest": {
+        "$ref": "common.schema.json#/$defs/digest",
+        "description": "sha256 of the action input's RFC 8785 canonical form."
+      },
+      "idempotencyKey": {
+        "$ref": "common.schema.json#/$defs/idempotencyKey"
+      },
+      "outcome": {
+        "description": "`succeeded`: run returned valid output; `replayed`: a stored result for the key was returned without running; `denied`: authorize refused; `invalid_input`: the input failed the action's input schema; `blocked`: a guard blocked it; `failed`: authorize or run threw, timed out or returned invalid output.",
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "replayed",
+          "denied",
+          "invalid_input",
+          "blocked",
+          "failed"
+        ]
+      },
+      "traceId": {
+        "$ref": "common.schema.json#/$defs/traceId"
+      },
+      "at": {
+        "$ref": "common.schema.json#/$defs/timestamp"
+      }
+    },
+    "$defs": {
+      "trigger": {
+        "title": "ActionTrigger",
+        "description": "The feature panel control that invoked the action.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "slot",
+          "panelId",
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "slot": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "panelId": {
+            "$ref": "common.schema.json#/$defs/panelId"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "form",
+              "button"
+            ]
+          },
+          "id": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          }
+        }
+      }
+    }
+  },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/common.schema.json",
@@ -2025,6 +2158,305 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "anyOf": [
           {
             "$ref": "#/$defs/resourceOutput"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/submit-problem.schema.json",
+    "title": "SubmitProblem",
+    "description": "Every non-`200` body of the submit route (`application/problem+json`, RFC 9457), host server SDK -> browser. `code` is stable; `title` and `detail` are plain text for the user. Extension members: `panel` (the refreshed panel, when the SDK could build one, so the UI shows what was saved), `current` (with `version_conflict`: the record as stored now, null if it was deleted), `errors` (with `invalid_values`: per-field messages) and `reasons` (with `action_blocked`: the guard denials that blocked the action). Never contains runtime URLs, credentials, stack traces or raw input. After schema validation (stage `semantic`): `current` is present exactly with `version_conflict` (status 409), `errors` only with `invalid_values` (status 422), `reasons` only with `action_blocked`, and `panel` passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "type",
+      "title",
+      "status",
+      "detail",
+      "code",
+      "traceId"
+    ],
+    "properties": {
+      "type": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[\\x21-\\x7E]+$"
+      },
+      "title": {
+        "$ref": "common.schema.json#/$defs/message"
+      },
+      "status": {
+        "type": "integer",
+        "minimum": 400,
+        "maximum": 599
+      },
+      "detail": {
+        "$ref": "common.schema.json#/$defs/message"
+      },
+      "code": {
+        "$ref": "#/$defs/problemCode"
+      },
+      "traceId": {
+        "$ref": "common.schema.json#/$defs/traceId"
+      },
+      "diagnosticId": {
+        "$ref": "common.schema.json#/$defs/diagnosticId"
+      },
+      "panel": {
+        "anyOf": [
+          {
+            "$ref": "slot-response.schema.json#/$defs/panel"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "current": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/currentRecord"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "errors": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 32,
+        "items": {
+          "$ref": "#/$defs/fieldError"
+        }
+      },
+      "reasons": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 16,
+        "items": {
+          "$ref": "#/$defs/blockReason"
+        }
+      }
+    },
+    "$defs": {
+      "problemCode": {
+        "title": "ProblemCode",
+        "description": "Stable machine-readable code, e.g. version_conflict, invalid_values, action_denied (see `protocol/README.md`, Submitting).",
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
+      "currentRecord": {
+        "title": "CurrentRecord",
+        "description": "The record as stored now: its version and body.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "value"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "value": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "fieldError": {
+        "title": "FieldError",
+        "description": "Why one submitted field was refused.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "message"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/message"
+          }
+        }
+      },
+      "blockReason": {
+        "title": "BlockReason",
+        "description": "One guard denial, with defaults filled in by the SDK.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "code": {
+            "$ref": "common.schema.json#/$defs/reasonCode"
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/message"
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/submit-request.schema.json",
+    "title": "SubmitRequest",
+    "description": "Body of the host's same-origin submit route, `POST /api/adaptive/submit` (browser React SDK -> host server SDK), for a form submit or a button press. It names the trigger only (`formId` or `buttonId`): the SDK derives tenant and actor from its verified session, re-resolves the panel through the runtime (`resolve-panel`) and takes the action, its input mapping and the record from that authoritative tree, never from the browser. Same CSRF header and origin rules as the slot route. Pre-parse limits: 16 KiB, depth 16.",
+    "oneOf": [
+      {
+        "$ref": "#/$defs/formSubmission"
+      },
+      {
+        "$ref": "#/$defs/buttonPress"
+      }
+    ],
+    "$defs": {
+      "formSubmission": {
+        "title": "FormSubmission",
+        "description": "A form submit. `values` holds the fields the browser rendered (see `protocol/README.md`, UI trees); the SDK checks them against the form's fields and the collection's record schema. `expectedVersion` is required when the form has `saveRecord` (the `version` of the record it showed, or null to create it) and absent otherwise (checked by the SDK, which has the tree).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "slotContext",
+          "feature",
+          "panelId",
+          "formId",
+          "values",
+          "idempotencyKey"
+        ],
+        "properties": {
+          "slot": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "slotContext": {
+            "description": "The slot context the panel was rendered with; validated against the slot's context schema again. A hint, never a credential.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "panelId": {
+            "$ref": "common.schema.json#/$defs/panelId"
+          },
+          "idempotencyKey": {
+            "$ref": "common.schema.json#/$defs/idempotencyKey"
+          },
+          "formId": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          },
+          "values": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/fieldName"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/fieldValue"
+            }
+          },
+          "expectedVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "buttonPress": {
+        "title": "ButtonPress",
+        "description": "A button press.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "slotContext",
+          "feature",
+          "panelId",
+          "buttonId",
+          "idempotencyKey"
+        ],
+        "properties": {
+          "slot": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "slotContext": {
+            "description": "The slot context the panel was rendered with; validated against the slot's context schema again. A hint, never a credential.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "panelId": {
+            "$ref": "common.schema.json#/$defs/panelId"
+          },
+          "idempotencyKey": {
+            "$ref": "common.schema.json#/$defs/idempotencyKey"
+          },
+          "buttonId": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          }
+        }
+      },
+      "fieldValue": {
+        "title": "SubmittedValue",
+        "description": "A checkbox's boolean, a text input's string (at most 500 code points) or a number input's number; a select submits its option's string.",
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 500
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/submit-response.schema.json",
+    "title": "SubmitResponse",
+    "description": "`200` body of the submit route (host server SDK -> browser): the refreshed panel after the record write and the action, in the `slot-response` panel shape, or null when the panel no longer renders for this user. Failures are `submit-problem` documents. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "panel"
+    ],
+    "properties": {
+      "panel": {
+        "anyOf": [
+          {
+            "$ref": "slot-response.schema.json#/$defs/panel"
           },
           {
             "type": "null"

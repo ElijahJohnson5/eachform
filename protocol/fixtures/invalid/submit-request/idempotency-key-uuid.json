@@ -1,0 +1,18 @@
+{
+  "slot": "job.details.sidebar",
+  "slotContext": {
+    "jobId": "job_123"
+  },
+  "feature": "installation-compliance",
+  "panelId": "inspection-panel",
+  "formId": "inspection",
+  "values": {
+    "photosTaken": true,
+    "wiringChecked": false,
+    "result": "pass",
+    "notes": "",
+    "readingVolts": 229.5
+  },
+  "expectedVersion": 3,
+  "idempotencyKey": "01234567-89ab-cdef-0123-456789abcdef"
+}

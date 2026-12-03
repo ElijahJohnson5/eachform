@@ -1,0 +1,9 @@
+{
+  "type": "about:blank",
+  "title": "Changed by someone else",
+  "status": 409,
+  "detail": "This record was changed after you opened it. Review the current values.",
+  "code": "version_conflict",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "current": null
+}
