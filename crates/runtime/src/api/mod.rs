@@ -164,6 +164,9 @@ const MAX_RUNNING_RELOADS: usize = 2;
 struct Reloads {
     /// The most recent reload attempt; an older attempt finishing late is discarded.
     latest: u64,
+    /// The highest generation ever activated, and its content digest (spec §10: generations only
+    /// move forward; a rollback is a new, higher generation).
+    activated: Option<(u64, String)>,
 }
 
 /// Counts a reload as running until dropped (also if loading panics).
@@ -265,7 +268,16 @@ impl Runtime {
                 keys,
                 engine,
                 config_path: config_path.to_path_buf(),
-                reloads: Mutex::new(Reloads { latest: 0 }),
+                reloads: Mutex::new(Reloads {
+                    latest: 0,
+                    activated: match &state {
+                        State::Known(installations) => Some((
+                            installations.generation(),
+                            installations.content_digest().to_owned(),
+                        )),
+                        State::Unknown => None,
+                    },
+                }),
                 reloads_running: AtomicUsize::new(0),
                 state: RwLock::new(state),
             }),
@@ -277,9 +289,13 @@ impl Runtime {
     /// **unknown** (guards answer 503) until a later reload succeeds. Blocking; the binary uses
     /// [`Self::reload_with_timeout`].
     ///
+    /// A configuration whose generation is lower than the highest one activated so far, or
+    /// equal to it with different content, is refused and the active state is kept (WP-P1R
+    /// finding 13; spec §10: a rollback is a new, higher generation).
+    ///
     /// # Errors
     ///
-    /// The configuration is invalid.
+    /// The configuration is invalid, or its generation does not move forward.
     pub fn reload(&self) -> Result<u64, ConfigError> {
         let attempt = self.begin_reload();
         let loaded = Installations::load(&self.inner.config_path, &self.inner.engine);
@@ -326,8 +342,8 @@ impl Runtime {
         reloads.latest
     }
 
-    /// Activates `loaded` if `attempt` is still the latest reload; makes the state unknown if
-    /// loading failed.
+    /// Activates `loaded` if `attempt` is still the latest reload and its generation moves
+    /// forward; makes the state unknown if loading failed.
     fn finish_reload(
         &self,
         attempt: u64,
@@ -337,12 +353,35 @@ impl Runtime {
             Ok(installations) => installations,
             Err(error) => return self.fail_reload(attempt, error),
         };
-        let reloads = self.lock_reloads();
+        let mut reloads = self.lock_reloads();
         if reloads.latest != attempt {
             tracing::warn!("a newer reload started; discarding this one");
             return Err(ConfigError::new("superseded by a newer reload"));
         }
         let generation = installations.generation();
+        let digest = installations.content_digest();
+        if let Some((active, active_digest)) = &reloads.activated {
+            let refused = if generation < *active {
+                Some(format!(
+                    "generation {generation} is lower than generation {active}, which was already activated"
+                ))
+            } else if generation == *active && digest != active_digest {
+                Some(format!(
+                    "generation {generation} was already activated with different content; raise the generation"
+                ))
+            } else {
+                None
+            };
+            if let Some(reason) = refused {
+                tracing::error!(
+                    generation,
+                    activated = *active,
+                    "installation reload refused: {reason}; the current state is kept"
+                );
+                return Err(ConfigError::new(reason));
+            }
+        }
+        reloads.activated = Some((generation, digest.to_owned()));
         self.set_state(State::Known(Arc::new(installations)));
         tracing::info!(generation, "installations reloaded");
         Ok(generation)

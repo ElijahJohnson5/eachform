@@ -71,6 +71,7 @@ pub struct Installations {
     app_id: String,
     environment: String,
     generation: u64,
+    digest: String,
     contract: ContractBundle,
     schemas: BTreeMap<String, Validator>,
     tenants: BTreeMap<String, Vec<Installation>>,
@@ -80,6 +81,8 @@ pub struct Installations {
 #[derive(Debug)]
 pub struct LoadedFeature {
     manifest: FeatureManifest,
+    /// sha256 of the manifest file's bytes (its own digests bind every other bundle file).
+    manifest_digest: String,
     guards: BTreeMap<String, GuardModule>,
     panels: BTreeMap<String, LoadedPanel>,
 }
@@ -149,8 +152,10 @@ impl Installations {
         .map_err(|e| ConfigError::new(format!("{shown}: {e}")))?;
         let config: LocalInstallationConfig =
             decode(&bytes).map_err(|e| ConfigError::new(format!("{shown}: {e}")))?;
+        let mut content = vec![json_digest(&bytes)];
 
-        let (contract, schemas) = load_contract(&root, &config)?;
+        let (contract, schemas, contract_digest) = load_contract(&root, &config)?;
+        content.push(contract_digest);
         let mut features = BTreeMap::new();
         for (id, source) in &config.features {
             let feature = load_feature(
@@ -162,6 +167,7 @@ impl Installations {
                 engine,
             )
             .map_err(|e| ConfigError::new(format!("feature `{id}`: {e}")))?;
+            content.push(format!("{id} {}", feature.manifest_digest));
             features.insert(id.clone(), Arc::new(feature));
         }
 
@@ -201,6 +207,9 @@ impl Installations {
             app_id: config.app_id,
             environment: config.environment,
             generation: config.generation,
+            digest: digest_bytes(content.join("\n").as_bytes())
+                .as_str()
+                .to_owned(),
             contract,
             schemas,
             tenants,
@@ -223,6 +232,15 @@ impl Installations {
     #[must_use]
     pub fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// Digest of everything loaded: the config file, the contract file and each feature's
+    /// manifest file (each in canonical JSON form; the manifests' digests bind every other
+    /// bundle file). The runtime refuses to activate different content under a generation it
+    /// has already activated.
+    #[must_use]
+    pub fn content_digest(&self) -> &str {
+        &self.digest
     }
 
     /// The hook's contract definition.
@@ -296,10 +314,11 @@ impl Installations {
 fn load_contract(
     root: &Path,
     config: &LocalInstallationConfig,
-) -> Result<(ContractBundle, BTreeMap<String, Validator>), ConfigError> {
+) -> Result<(ContractBundle, BTreeMap<String, Validator>, String), ConfigError> {
     let at = format!("contract `{}`", config.contract);
     let bytes = read_inside(root, &config.contract, max_bytes(Document::ContractBundle))
         .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+    let digest = json_digest(&bytes);
     let contract: ContractBundle =
         decode(&bytes).map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
     if contract.app_id != config.app_id || contract.environment != config.environment {
@@ -318,7 +337,7 @@ fn load_contract(
             .map_err(|e| ConfigError::new(format!("{at}: schema `{key}` does not compile: {e}")))?;
         schemas.insert(key.clone(), validator);
     }
-    Ok((contract, schemas))
+    Ok((contract, schemas, digest))
 }
 
 fn load_feature(
@@ -335,6 +354,7 @@ fn load_feature(
     }
     let bytes = read_inside(&dir, "manifest.json", max_bytes(Document::FeatureManifest))
         .map_err(|e| ConfigError::new(format!("manifest.json: {e}")))?;
+    let manifest_digest = json_digest(&bytes);
     let manifest: FeatureManifest =
         decode(&bytes).map_err(|e| ConfigError::new(format!("manifest.json: {e}")))?;
     if manifest.id != id {
@@ -393,6 +413,7 @@ fn load_feature(
 
     Ok(LoadedFeature {
         manifest,
+        manifest_digest,
         guards,
         panels,
     })
@@ -479,6 +500,17 @@ fn check_servable(feature: &str, panel: &LoadedPanel, generation: u64) -> Result
     };
     let value = serde_json::to_value(&probe).map_err(|e| e.to_string())?;
     validate_value(Document::SlotResolution, &value).map_err(|e| e.to_string())
+}
+
+/// sha256 of a JSON file's RFC 8785 canonical form (so reformatting does not change it), or of
+/// its raw bytes if it does not parse (never the case after a successful decode).
+fn json_digest(bytes: &[u8]) -> String {
+    parse_strict(bytes)
+        .ok()
+        .and_then(|value| canonical_json(&value).ok())
+        .map_or_else(|| digest_bytes(bytes), |canonical| digest_bytes(&canonical))
+        .as_str()
+        .to_owned()
 }
 
 /// The protocol's pre-parse byte limit of `doc`, the cap for reading its file.

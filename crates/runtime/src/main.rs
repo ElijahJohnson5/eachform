@@ -16,7 +16,9 @@
 //!
 //! `serve` refuses to start on an invalid configuration. `SIGHUP` reloads the configuration; a
 //! failed reload, or one that does not finish within 60 s, makes the installation state unknown
-//! (guard requests answer 503) until a reload succeeds. `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests.
+//! (guard requests answer 503) until a reload succeeds. A configuration whose generation is lower
+//! than one already activated (or equal with different content) is refused and the active state
+//! kept. `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests.
 //!
 //! The hidden [`PROBE_SUBCOMMAND`] runs the sandbox's compile-budget probe: the runtime starts
 //! this binary as a resource-limited child to find out whether an untrusted module compiles

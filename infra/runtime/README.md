@@ -179,6 +179,22 @@ The runtime refuses to start if any of these fails (`Installations::load`):
   panel id) is kebab-case and the tree is at most 16 KiB in canonical form.
 - Grants are a subset of the manifest's `permissions` and of the contract's permissions.
 
+On reload, generations only move forward (spec §10; WP-P1R finding 13). A configuration whose
+`generation` is lower than the highest one this process has activated is refused, and so is a
+configuration with that same generation but different content. Content is the canonical JSON of
+the config, the contract and every manifest, and the manifests' digests bind the other bundle
+files, so reformatting does not count as a change. A refused reload keeps the current state (an
+older configuration is not an error in the active one), logs an error and leaves health
+reporting the active generation. Raise the generation with every change, including rollbacks: a
+rollback is a new, higher generation that points at the older bundles. The runtime does not
+persist the highest generation, so after a restart it starts from whatever the file says
+(persisting the last acknowledged state arrives with signed snapshots, Phase 3).
+
+Digests bind bundle files to their `manifest.json`, but whoever can write a bundle directory can
+rewrite the manifest and its digests together. Digests therefore detect corruption, not
+tampering, until the config can pin each manifest and the contract by digest (see "Open protocol
+items").
+
 ## Open protocol items
 
 Runtime-side fixes for the WP-P1R boundary review (H4b) that touch the protocol are recorded here
@@ -192,3 +208,10 @@ for the protocol owner. The runtime keeps to the current protocol until they are
 - **Nonce retention.** Step 5 of `protocol/README.md` says "not seen in the last 60 s". The
   runtime now remembers a nonce until `timestamp + skew`, which is equivalent for every request
   the timestamp check accepts, and partitions the cache by key id and tenant.
+- **Digest pinning in `local-installation-config` (finding 13).** The schema allows only
+  `bundle` in a feature source and no contract digest (`additionalProperties: false`), so the
+  config cannot pin `manifest.json` or the contract yet. Proposed: an optional
+  `manifestDigest` in `LocalFeatureSource` and an optional `contractDigest` next to
+  `contract`, both protocol `digest` values over the file's canonical JSON. The runtime would
+  refuse a mismatch. Once they are required, a bundle writer who is not the config writer can
+  no longer swap a manifest.

@@ -1,4 +1,5 @@
-//! Configuration reloads (H4b): the watchdog (WP-P1R finding 8).
+//! Configuration reloads (H4b): the watchdog (WP-P1R finding 8) and generations that only move
+//! forward (WP-P1R finding 13, spec §10).
 #![allow(
     clippy::expect_used,
     clippy::panic,
@@ -10,7 +11,7 @@ mod support;
 
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use support::{Fixture, GENERATION, Server, denied_input, envelope, send};
 
 const EVALUATE: &str = "/v1/evaluate-guard";
@@ -50,5 +51,71 @@ async fn a_reload_that_overruns_its_watchdog_makes_the_state_unknown() {
     );
     assert_eq!(health(&server).await["generation"], GENERATION);
     assert_eq!(server.post_ok(EVALUATE, &guard).await["outcome"], "denied");
+    server.stop().await;
+}
+
+/// Generations only move forward: a lower generation is refused, and so is different content
+/// under a generation already activated. The active state is kept in both cases; reformatting
+/// alone is not a change.
+#[tokio::test(flavor = "multi_thread")]
+async fn generations_only_move_forward() {
+    let server = Server::start(Fixture::new()).await;
+    let tenant_c = envelope("tenant-c", &denied_input());
+
+    // Same content, reformatted: accepted.
+    server.fixture.edit_json("adaptive.local.json", |_| {});
+    assert_eq!(server.reload().await, Ok(GENERATION));
+
+    // A lower generation: refused, generation 7 stays active.
+    server
+        .fixture
+        .edit_json("adaptive.local.json", |c| c["generation"] = json!(6));
+    let error = server.reload().await.unwrap_err();
+    assert!(error.contains("lower than generation 7"), "{error}");
+    let status = health(&server).await;
+    assert_eq!(status["installationState"], "known");
+    assert_eq!(status["generation"], GENERATION);
+
+    // Different content under generation 7 (tenant C uninstalled): refused, still installed.
+    server.fixture.edit_json("adaptive.local.json", |c| {
+        c["generation"] = json!(7);
+        c["installations"].as_array_mut().unwrap().pop();
+    });
+    let error = server.reload().await.unwrap_err();
+    assert!(error.contains("different content"), "{error}");
+    assert_eq!(
+        server.post_ok(EVALUATE, &tenant_c).await["outcome"],
+        "denied"
+    );
+
+    // The same change under a new generation: accepted.
+    server
+        .fixture
+        .edit_json("adaptive.local.json", |c| c["generation"] = json!(8));
+    assert_eq!(server.reload().await, Ok(8));
+    assert_eq!(
+        server.post_ok(EVALUATE, &tenant_c).await["outcome"],
+        "allowed"
+    );
+
+    // A failed reload makes the state unknown; going back to generation 7 from there is still
+    // a rollback and is refused, so the state stays unknown.
+    server.fixture.edit_json("adaptive.local.json", |c| {
+        c["generation"] = json!(9);
+        c["contract"] = json!("missing.json");
+    });
+    assert!(server.reload().await.is_err());
+    assert_eq!(health(&server).await["installationState"], "unknown");
+    server.fixture.edit_json("adaptive.local.json", |c| {
+        c["generation"] = json!(7);
+        c["contract"] = json!("contract.json");
+    });
+    let error = server.reload().await.unwrap_err();
+    assert!(error.contains("lower than generation 8"), "{error}");
+    assert_eq!(health(&server).await["installationState"], "unknown");
+    server
+        .fixture
+        .edit_json("adaptive.local.json", |c| c["generation"] = json!(9));
+    assert_eq!(server.reload().await, Ok(9));
     server.stop().await;
 }
