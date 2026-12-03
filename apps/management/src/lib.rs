@@ -13,6 +13,7 @@ pub mod models;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
+pub mod support;
 pub mod testing;
 pub mod tls;
 
