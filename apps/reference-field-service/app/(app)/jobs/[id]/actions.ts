@@ -9,8 +9,13 @@ import {
   JobForbiddenError,
   JobNotFoundError,
   JobStateError,
+  PhotoNotFoundError,
 } from '../../../../src/server/jobs/errors.ts';
-import { approveJob, markChecklistComplete } from '../../../../src/server/jobs/evidence.ts';
+import {
+  approveJob,
+  markChecklistComplete,
+  verifyPhoto,
+} from '../../../../src/server/jobs/evidence.ts';
 
 export interface CompleteJobState {
   readonly error?: string;
@@ -59,6 +64,28 @@ export async function markChecklistCompleteAction(
     await markChecklistComplete(actor, jobId);
   } catch (error) {
     if (error instanceof JobNotFoundError) return { error: 'This job no longer exists.' };
+    if (error instanceof JobStateError) return { error: 'This job is already completed.' };
+    throw error;
+  }
+  revalidatePath(`/jobs/${jobId}`);
+  return {};
+}
+
+/** "Verify photo" on the job page (supervisors and admins; the service enforces it). */
+export async function verifyPhotoAction(
+  jobId: string,
+  photoId: string,
+  _previous: EvidenceActionState,
+): Promise<EvidenceActionState> {
+  const actor = await requireActor();
+  try {
+    await verifyPhoto(actor, jobId, photoId);
+  } catch (error) {
+    if (error instanceof JobNotFoundError) return { error: 'This job no longer exists.' };
+    if (error instanceof PhotoNotFoundError) return { error: 'This photo no longer exists.' };
+    if (error instanceof JobForbiddenError) {
+      return { error: 'Only supervisors and admins can verify photos.' };
+    }
     if (error instanceof JobStateError) return { error: 'This job is already completed.' };
     throw error;
   }

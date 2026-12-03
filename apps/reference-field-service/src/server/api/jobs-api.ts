@@ -5,8 +5,13 @@ import { authenticateRequest } from '../auth/request-auth.ts';
 import { getDb } from '../db/client.ts';
 import type { Job } from '../db/schema.ts';
 import { completeJob } from '../jobs/complete-job.ts';
-import { JobForbiddenError, JobNotFoundError, JobStateError } from '../jobs/errors.ts';
-import { approveJob, markChecklistComplete } from '../jobs/evidence.ts';
+import {
+  JobForbiddenError,
+  JobNotFoundError,
+  JobStateError,
+  PhotoNotFoundError,
+} from '../jobs/errors.ts';
+import { approveJob, markChecklistComplete, verifyPhoto } from '../jobs/evidence.ts';
 import {
   getJobForActor,
   listJobsForActor,
@@ -15,7 +20,8 @@ import {
 } from '../jobs/queries.ts';
 
 // REST API: GET /api/jobs, GET /api/jobs/{id}, POST /api/jobs/{id}/complete,
-// POST /api/jobs/{id}/checklist, POST /api/jobs/{id}/approval.
+// POST /api/jobs/{id}/checklist, POST /api/jobs/{id}/approval,
+// POST /api/jobs/{id}/photos/{photoId}/verify.
 // Authenticated with `Authorization: Bearer <api token>` or the browser session cookie.
 
 function json(body: unknown, status = 200): Response {
@@ -110,6 +116,32 @@ export async function handleMarkChecklistComplete(
     });
   } catch (error) {
     if (error instanceof JobNotFoundError) return errorResponse(404, error.code);
+    if (error instanceof JobStateError) return errorResponse(409, error.code, error.message);
+    throw error;
+  }
+}
+
+export async function handleVerifyPhoto(
+  request: Request,
+  jobId: string,
+  photoId: string,
+): Promise<Response> {
+  const auth = await authenticateRequest(getDb(), request);
+  if (!auth.ok) return errorResponse(auth.status, auth.error);
+  try {
+    const photo = await verifyPhoto(auth.actor, jobId, photoId);
+    return json({
+      photo: {
+        id: photo.id,
+        verified: photo.verified,
+        verifiedBy: photo.verifiedBy,
+        verifiedAt: photo.verifiedAt?.toISOString() ?? null,
+      },
+    });
+  } catch (error) {
+    if (error instanceof JobNotFoundError) return errorResponse(404, error.code);
+    if (error instanceof PhotoNotFoundError) return errorResponse(404, error.code);
+    if (error instanceof JobForbiddenError) return errorResponse(403, error.code, error.message);
     if (error instanceof JobStateError) return errorResponse(409, error.code, error.message);
     throw error;
   }

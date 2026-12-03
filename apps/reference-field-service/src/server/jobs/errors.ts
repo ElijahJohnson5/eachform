@@ -24,14 +24,33 @@ export class JobStateError extends Error {
   }
 }
 
+const FORBIDDEN = {
+  approve: { code: 'approval_forbidden', what: 'approve' },
+  verifyPhoto: { code: 'photo_verification_forbidden', what: 'verify photos of' },
+} as const;
+
 /** The actor's role doesn't allow the operation (e.g. a technician approving a job). */
 export class JobForbiddenError extends Error {
-  readonly code = 'approval_forbidden';
+  readonly code: (typeof FORBIDDEN)[keyof typeof FORBIDDEN]['code'];
   readonly jobId: string;
-  constructor(jobId: string) {
-    super(`only supervisors and admins can approve job ${jobId}`);
+  constructor(jobId: string, operation: keyof typeof FORBIDDEN = 'approve') {
+    super(`only supervisors and admins can ${FORBIDDEN[operation].what} job ${jobId}`);
     this.name = 'JobForbiddenError';
+    this.code = FORBIDDEN[operation].code;
     this.jobId = jobId;
+  }
+}
+
+/** The photo doesn't exist or doesn't belong to this job (of the actor's organization). */
+export class PhotoNotFoundError extends Error {
+  readonly code = 'photo_not_found';
+  readonly jobId: string;
+  readonly photoId: string;
+  constructor(jobId: string, photoId: string) {
+    super(`photo ${photoId} of job ${jobId} not found`);
+    this.name = 'PhotoNotFoundError';
+    this.jobId = jobId;
+    this.photoId = photoId;
   }
 }
 

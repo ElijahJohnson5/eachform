@@ -13,6 +13,7 @@ import { formatCents, formatDay, formatTimestamp, kindLabel } from '../../../../
 import { StatusBadge } from '../../../../src/ui/status-badge.tsx';
 import { CompleteJobForm } from './complete-job-form.tsx';
 import { EvidenceForm } from './evidence-form.tsx';
+import { VerifyPhotoForm } from './verify-photo-form.tsx';
 
 interface JobPageProps {
   readonly params: Promise<{ id: string }>;
@@ -91,7 +92,12 @@ export default async function JobPage({ params }: JobPageProps) {
                         Verified{photo.verifiedBy !== null && ` by ${photo.verifiedBy.name}`}
                       </span>
                     ) : (
-                      <span className="text-xs font-medium text-slate-500">Not verified</span>
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-medium text-slate-500">Not verified</span>
+                        {open && canApproveJobs(actor.role) && (
+                          <VerifyPhotoForm jobId={job.id} photoId={photo.id} />
+                        )}
+                      </div>
                     )}
                   </li>
                 ))}
