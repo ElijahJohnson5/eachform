@@ -691,7 +691,12 @@ impl Managed {
         let mut signing = Signing::now(path, body);
         signing.method = method.to_owned();
         let reply = send(self.addr, method, path, &sign_headers(&signing), body).await;
-        assert!(response_mac_valid(&signing, &reply), "{path}: response MAC");
+        assert!(
+            response_mac_valid(&signing, &reply),
+            "{path}: response MAC (status {}, body {})",
+            reply.status,
+            String::from_utf8_lossy(&reply.body[..reply.body.len().min(512)])
+        );
         reply
     }
 
