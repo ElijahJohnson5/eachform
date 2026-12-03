@@ -1,17 +1,26 @@
 /** Shared fixtures for this package's tests (not exported from the package entry). */
 
-// `then` is the wire name of a `when` node's branch (draft §3); these objects are never awaited.
+// `then` is the wire name of a `when` node's branch; these objects are never awaited.
 /* oxlint-disable unicorn/no-thenable */
 
 export const DIAGNOSTIC_ID = '0123456789abcdef0123456789abcdef';
 
-/** The draft §3 example tree, verbatim. */
+/** A resource call template for data key `job` (`jobs.get` with the slot's `jobId`). */
+export const JOB_REQUEST: Record<string, unknown> = {
+  resource: 'jobs.get',
+  input: { jobId: { bind: 'slot.jobId' } },
+};
+
+/** `data` declaring `keys`, each a `jobs.get` call. */
+export function declare(...keys: string[]): Record<string, unknown> {
+  return Object.fromEntries(keys.map((key) => [key, JOB_REQUEST]));
+}
+
+/** The reference tree (`protocol/fixtures/valid/ui-tree/installation-compliance.json`). */
 export function exampleTree(): Record<string, unknown> {
   return {
     protocol: 1,
-    data: {
-      job: { resource: 'jobs.get', input: { jobId: { bind: 'slot.jobId' } } },
-    },
+    data: declare('job'),
     root: {
       type: 'stack',
       children: [
@@ -34,19 +43,35 @@ export function exampleTree(): Record<string, unknown> {
   };
 }
 
-/** A tree whose root is `root`. */
-export function treeWith(root: unknown): Record<string, unknown> {
-  return { protocol: 1, root };
+/** A tree whose root is `root`, declaring `data` (default: no data keys). */
+export function treeWith(
+  root: unknown,
+  data: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return { protocol: 1, data, root };
 }
 
-/** A panel as the same-origin route returns it (draft §4). */
+/** The `job` resource output the example panel carries. */
+export const JOB_OUTPUT: Record<string, unknown> = { valueCents: 750000, status: 'in_progress' };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * A panel as the same-origin route returns it (`slot-response`). Unless overridden, `data` has
+ * one output per key the tree declares: {@link JOB_OUTPUT} for `job`, `{}` for any other key.
+ */
 export function panel(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const tree = Object.hasOwn(overrides, 'tree') ? overrides['tree'] : exampleTree();
+  const declared = isRecord(tree) && isRecord(tree['data']) ? Object.keys(tree['data']) : [];
+  const data = Object.fromEntries(declared.map((key) => [key, key === 'job' ? JOB_OUTPUT : {}]));
   return {
     feature: 'installation-compliance',
     panelId: 'inspection-panel',
     diagnosticId: DIAGNOSTIC_ID,
-    tree: exampleTree(),
-    data: { job: { valueCents: 750000, status: 'in_progress' } },
+    tree,
+    data,
     ...overrides,
   };
 }
@@ -74,4 +99,19 @@ export function whenNode(
   return otherwise === undefined
     ? { type: 'when', test, then }
     : { type: 'when', test, then, else: otherwise };
+}
+
+/** A tree root of exactly `count` nodes: stacks of at most 50 children holding `text` leaves. */
+export function manyNodes(count: number): unknown {
+  const groups: unknown[] = [];
+  let remaining = count - 1;
+  while (remaining > 0) {
+    const leaves = Math.min(49, remaining - 1);
+    groups.push({
+      type: 'stack',
+      children: Array.from({ length: leaves }, () => ({ type: 'text', value: 'x' })),
+    });
+    remaining -= leaves + 1;
+  }
+  return { type: 'stack', children: groups };
 }

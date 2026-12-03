@@ -11,7 +11,7 @@
 
 import type { ComponentType, ReactNode } from 'react';
 
-import type { AlertTone, BadgeTone, StackGap, TextTone } from './wire-draft.ts';
+import type { AlertTone, BadgeTone, StackGap, TextTone } from './protocol.ts';
 
 export interface StackProps {
   readonly gap: StackGap;

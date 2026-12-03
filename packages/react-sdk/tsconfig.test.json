@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    // Type-checked only: declarations land in dist/test, outside the published entry point.
+    "outDir": "dist/test",
+    "tsBuildInfoFile": "dist/test/.tsbuildinfo",
+    "emitDeclarationOnly": true,
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "jsx": "react-jsx",
+    // Tests run in Node (vitest + jsdom): node:fs reads the protocol fixtures, esbuild bundles
+    // the client entry. The library config (tsconfig.lib.json) has no Node types.
+    "types": ["node"]
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../protocol"
+    }
+  ]
+}

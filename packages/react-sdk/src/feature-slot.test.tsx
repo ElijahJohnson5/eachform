@@ -8,6 +8,7 @@ import { SlotRequestError } from './client.ts';
 import type { HostComponents, PanelFallbackProps, TextProps } from './components.tsx';
 import { FeatureSlot, contextKey } from './feature-slot.tsx';
 import type { FeatureSlotProps } from './feature-slot.tsx';
+import type { SlotResponseEnvelope } from './protocol.ts';
 import { AdaptiveProvider } from './provider.tsx';
 import type { AdaptiveErrorEvent, AdaptiveProviderProps } from './provider.tsx';
 import {
@@ -18,14 +19,13 @@ import {
   treeWith,
   whenNode,
 } from './test-fixtures.ts';
-import type { SlotResponse } from './wire-draft.ts';
 
 afterEach(cleanup);
 
 interface PendingCall {
   readonly request: SlotRequest;
   readonly signal: AbortSignal | undefined;
-  resolve(response: SlotResponse): void;
+  resolve(response: SlotResponseEnvelope): void;
   reject(error: unknown): void;
 }
 
@@ -34,7 +34,7 @@ function controlledClient(): AdaptiveBrowserClient & { readonly calls: PendingCa
   const calls: PendingCall[] = [];
   return {
     calls,
-    fetchSlot(request: SlotRequest, options: FetchSlotOptions = {}): Promise<SlotResponse> {
+    fetchSlot(request: SlotRequest, options: FetchSlotOptions = {}): Promise<SlotResponseEnvelope> {
       return new Promise((resolve, reject) => {
         calls.push({ request, signal: options.signal, resolve, reject });
       });
@@ -42,7 +42,9 @@ function controlledClient(): AdaptiveBrowserClient & { readonly calls: PendingCa
   };
 }
 
-function resolvedClient(response: SlotResponse | (() => SlotResponse)): AdaptiveBrowserClient {
+function resolvedClient(
+  response: SlotResponseEnvelope | (() => SlotResponseEnvelope),
+): AdaptiveBrowserClient {
   return {
     fetchSlot: vi.fn<AdaptiveBrowserClient['fetchSlot']>(async () =>
       typeof response === 'function' ? response() : response,
