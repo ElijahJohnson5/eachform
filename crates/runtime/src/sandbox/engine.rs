@@ -1,9 +1,8 @@
 //! Wasmtime engine, module verification/caching and a single guarded execution.
 
-use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -15,6 +14,7 @@ use wasmtime::{
 };
 
 use super::admission::{Admission, Refused};
+use super::cache::{CacheLimits, CacheStats, ModuleCache};
 use super::compile::{self, BudgetExceeded, CompileBudget, CompileSlots};
 use super::imports::{self, ALLOWED_IMPORTS};
 use super::kernel::Kernel;
@@ -43,6 +43,8 @@ pub struct EngineConfig {
     pub compile: CompileBudget,
     /// Structural limits checked before compiling (H1a).
     pub shape: ShapeLimits,
+    /// Bounds on the compiled-module cache (H1a).
+    pub cache: CacheLimits,
 }
 
 impl Default for EngineConfig {
@@ -53,6 +55,7 @@ impl Default for EngineConfig {
             max_concurrent: thread::available_parallelism().map_or(4, NonZeroUsize::get),
             compile: CompileBudget::default(),
             shape: ShapeLimits::default(),
+            cache: CacheLimits::default(),
         }
     }
 }
@@ -95,7 +98,7 @@ struct EngineInner {
     engine: Engine,
     linker: Linker<StoreState>,
     config: EngineConfig,
-    cache: Mutex<HashMap<String, Arc<ModuleArtifact>>>,
+    cache: ModuleCache<ModuleArtifact>,
     compile_slots: CompileSlots,
     /// The budget-probe binary, or why none was found (every compile then fails closed).
     probe_program: Result<PathBuf, String>,
@@ -140,7 +143,7 @@ impl SandboxEngine {
             inner: Arc::new(EngineInner {
                 engine,
                 linker,
-                cache: Mutex::new(HashMap::new()),
+                cache: ModuleCache::new(config.cache),
                 compile_slots: CompileSlots::new(config.compile.max_concurrent),
                 probe_program: compile::resolve_probe_program(
                     config.compile.probe_program.as_deref(),
@@ -160,29 +163,16 @@ impl SandboxEngine {
     /// Verifies and precompiles a guard, or returns the cached artifact for identical bytes.
     /// The cache is keyed by content digest; `feature` is attached per returned handle.
     ///
-    /// A module not in the cache is pre-checked ([`EngineConfig::shape`]) and compiled under
+    /// Concurrent loads of the same bytes compile once (the others wait for that result). A
+    /// module not in the cache is pre-checked ([`EngineConfig::shape`]) and compiled under
     /// [`EngineConfig::compile`]; see [`Self::load_uncached`].
     pub fn load(&self, feature: &str, wasm: &[u8]) -> Result<GuardModule, VerifyError> {
         let digest = digest(wasm);
-        let cached = self
-            .inner
-            .cache
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&digest)
-            .cloned();
-        let artifact = match cached {
-            Some(artifact) => artifact,
-            None => {
-                let artifact = Arc::new(self.verify(wasm, digest.clone())?);
-                self.inner
-                    .cache
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(digest, Arc::clone(&artifact));
-                artifact
-            }
-        };
+        let artifact = self.inner.cache.get_or_load(&digest, || {
+            let artifact = self.verify(wasm, digest.clone())?;
+            let weight = artifact.approx_bytes(wasm.len());
+            Ok((artifact, weight))
+        })?;
         Ok(GuardModule {
             engine: self.clone(),
             feature: feature.to_owned(),
@@ -202,6 +192,13 @@ impl SandboxEngine {
             feature: feature.to_owned(),
             artifact,
         })
+    }
+
+    /// Module cache counters: hits (including single-flight waiters), misses (compiles),
+    /// evictions and the current size.
+    #[must_use]
+    pub fn cache_stats(&self) -> CacheStats {
+        self.inner.cache.stats()
     }
 
     fn verify(&self, wasm: &[u8], digest: String) -> Result<ModuleArtifact, VerifyError> {
@@ -309,6 +306,16 @@ pub fn digest(wasm: &[u8]) -> String {
 struct ModuleArtifact {
     digest: String,
     pre: InstancePre<StoreState>,
+}
+
+impl ModuleArtifact {
+    /// Approximate memory held: the compiled image plus the module bytes (data segments are
+    /// kept for instantiation).
+    fn approx_bytes(&self, wasm_len: usize) -> u64 {
+        let image = self.pre.module().image_range();
+        let image = image.end.addr().saturating_sub(image.start.addr());
+        u64::try_from(image.saturating_add(wasm_len)).unwrap_or(u64::MAX)
+    }
 }
 
 /// A verified, precompiled guard bound to a feature id. Cheap to clone; immutable.

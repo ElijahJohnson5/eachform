@@ -12,6 +12,7 @@
 //!   total hook budget (here).
 
 mod admission;
+mod cache;
 mod compile;
 pub mod contract;
 mod engine;
@@ -26,6 +27,7 @@ mod state;
 use std::time::Instant;
 
 pub use adaptive_protocol::{DenialReason, EvaluationOutcome, Unavailability, UnavailableKind};
+pub use cache::{CacheLimits, CacheStats};
 pub use compile::{
     BudgetExceeded, CompileBudget, PROBE_BINARY, PROBE_SUBCOMMAND, compile_probe_main,
 };
