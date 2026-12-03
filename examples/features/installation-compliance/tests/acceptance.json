@@ -1,0 +1,138 @@
+{
+  "protocol": 1,
+  "guards": [
+    {
+      "name": "a standard job completes without evidence",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": { "id": "job-1", "kind": "standard", "valueCents": 900000, "status": "in_progress" },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": { "allowed": true }
+    },
+    {
+      "name": "a commercial job of exactly $5,000 completes without evidence",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-2",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": { "allowed": true }
+    },
+    {
+      "name": "a commercial job over $5,000 with two photos is denied",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": { "id": "user-1", "roles": ["technician"] }
+      },
+      "input": {
+        "job": {
+          "id": "job-3",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [{ "id": "photo-1" }, { "id": "photo-2" }],
+          "checklistComplete": true,
+          "supervisorApproval": { "approved": true, "approverId": "user-9" }
+        }
+      },
+      "expect": { "allowed": false, "reasonCode": "compliance.photos_missing" }
+    },
+    {
+      "name": "an incomplete checklist is denied",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-4",
+          "kind": "commercial",
+          "valueCents": 750000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [{ "id": "photo-1" }, { "id": "photo-2" }, { "id": "photo-3" }],
+          "checklistComplete": false,
+          "supervisorApproval": { "approved": true, "approverId": "user-9" }
+        }
+      },
+      "expect": { "allowed": false, "reasonCode": "compliance.checklist_incomplete" }
+    },
+    {
+      "name": "a missing supervisor approval is denied",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-5",
+          "kind": "commercial",
+          "valueCents": 750000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [{ "id": "photo-1" }, { "id": "photo-2" }, { "id": "photo-3" }],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": { "allowed": false, "reasonCode": "compliance.supervisor_approval_missing" }
+    },
+    {
+      "name": "a rejected supervisor approval is denied",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-6",
+          "kind": "commercial",
+          "valueCents": 750000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [{ "id": "photo-1" }, { "id": "photo-2" }, { "id": "photo-3" }],
+          "checklistComplete": true,
+          "supervisorApproval": { "approved": false, "approverId": "user-9" }
+        }
+      },
+      "expect": { "allowed": false, "reasonCode": "compliance.supervisor_approval_missing" }
+    },
+    {
+      "name": "a commercial job with full evidence completes",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-7",
+          "kind": "commercial",
+          "valueCents": 1250000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [{ "id": "photo-1" }, { "id": "photo-2" }, { "id": "photo-3" }],
+          "checklistComplete": true,
+          "supervisorApproval": { "approved": true, "approverId": "user-9" }
+        }
+      },
+      "expect": { "allowed": true }
+    }
+  ],
+  "ui": [
+    {
+      "name": "the job sidebar shows the inspection panel",
+      "slot": "job.details.sidebar",
+      "slotContext": { "jobId": "job-1" },
+      "expect": { "panel": "inspection-panel" }
+    }
+  ]
+}
