@@ -239,12 +239,20 @@ dir = "apps/reference-field-service"
 run = "pnpm run dev"
 env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
 env.NEXT_TELEMETRY_DISABLED = "1"
+# The app signs runtime requests with the first key of ADAPTIVE_RUNTIME_KEYS (the runtime's key list).
+env.ADAPTIVE_RUNTIME_URL = "http://127.0.0.1:{{env.RUNTIME_PORT | default(value='7171')}}"
+env.ADAPTIVE_RUNTIME_KEY_ID = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | first}}"
+env.ADAPTIVE_RUNTIME_SECRET = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | last}}"
 
 [tasks."refapp:complete-jobs"]
 description = "Batch-complete jobs: mise run refapp:complete-jobs --tenant tenant-a --user <email> <job-id>..."
 dir = "apps/reference-field-service"
 run = "pnpm run complete-jobs"
 env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
+# The app signs runtime requests with the first key of ADAPTIVE_RUNTIME_KEYS (the runtime's key list).
+env.ADAPTIVE_RUNTIME_URL = "http://127.0.0.1:{{env.RUNTIME_PORT | default(value='7171')}}"
+env.ADAPTIVE_RUNTIME_KEY_ID = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | first}}"
+env.ADAPTIVE_RUNTIME_SECRET = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | last}}"
 
 [tasks."refapp:contract"]
 description = "Export the reference app's Adaptive contract (src/server/adaptive.ts) to adaptive/contracts/"
@@ -258,6 +266,31 @@ run = [
 description = "Fail if the committed reference app contract differs from src/server/adaptive.ts (drift check)"
 dir = "apps/reference-field-service"
 run = "pnpm run adaptive:contract --check"
+
+[tasks."refapp:runtime-config"]
+description = "Assemble the reference app's runtime config dir (target/refapp-runtime): local config, contract, feature bundle"
+depends = ["feature:bundle"]
+# Contents are replaced in place: a running container bind-mounts this directory.
+run = [
+  "mkdir -p target/refapp-runtime",
+  "find target/refapp-runtime -mindepth 1 -delete",
+  "mkdir -p target/refapp-runtime/contracts target/refapp-runtime/features",
+  "cp apps/reference-field-service/adaptive/adaptive.local.json target/refapp-runtime/",
+  "cp apps/reference-field-service/adaptive/contracts/fieldservice.contract.json target/refapp-runtime/contracts/",
+  "cp -R target/features/installation-compliance target/refapp-runtime/features/",
+]
+
+[tasks."refapp:runtime:up"]
+description = "Start (or restart) the runtime sidecar for the reference app in compose, on 127.0.0.1:$RUNTIME_PORT"
+depends = ["refapp:runtime-config"]
+run = "docker compose -f infra/compose.yml -f infra/compose.runtime.yml up -d --wait --force-recreate runtime"
+# Relative to infra/ (the first compose file's directory). Mounted read-only at /etc/adaptive.
+env.ADAPTIVE_RUNTIME_CONFIG_DIR = "../target/refapp-runtime"
+
+[tasks."refapp:runtime:down"]
+description = "Stop the runtime sidecar (guarded completions then fail closed for every tenant)"
+run = "docker compose -f infra/compose.yml -f infra/compose.runtime.yml stop runtime"
+env.ADAPTIVE_RUNTIME_CONFIG_DIR = "../target/refapp-runtime"
 
 [tasks."refapp:test"]
 description = "Reference app tests, including the Postgres ones (resets the fieldservice_test database)"
