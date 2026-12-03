@@ -1,8 +1,10 @@
 //! Customer-adjacent sidecar: sandboxed guard evaluation, feature storage, snapshot sync.
 //!
-//! Placeholder crate; see `docs/plans/implementation-plan.md`.
+//! Phase 0 contains only the guard [`sandbox`] spike; see `docs/phase0/sandbox.md`.
 
 use adaptive_protocol::PROTOCOL_VERSION;
+
+pub mod sandbox;
 
 /// Returns the protocol major version this crate supports.
 #[must_use]
