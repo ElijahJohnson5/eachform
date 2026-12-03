@@ -53,8 +53,11 @@ differences are reconciled at merge, as in Phase 0.
 
 ## Open question
 
-- **Runtime outage and tenants without installations.** If the runtime is unreachable, the host
-  can't know whether tenant B has guards. The spec says never to treat an unavailable registry as
-  "no features installed", so Phase 1 fails closed for every tenant on a guarded hook while the
-  runtime is down. A signed, cached installation index in the SDK, which would let tenant B
-  proceed, is a candidate for Phase 3.
+- **Runtime outage and tenants without installations (decided 2026-12-02).** If the runtime is
+  unreachable, the host can't know whether tenant B has guards, so Phase 1 fails closed for every
+  tenant on a guarded hook. Decision: in Phase 3 the server SDK keeps a **signed, cached
+  installation index** issued by the control plane: per environment, which tenants have guards on
+  which hooks, with a generation and expiry, signed with SLH-DSA per ADR-0010. While the runtime is
+  down, a tenant the index proves has no guard for the hook proceeds. Tenants with guards still
+  fail closed, and a missing, expired or unverifiable index means fail closed for everyone. Until
+  then, fail closed for all tenants. Recorded in ADR-0008.

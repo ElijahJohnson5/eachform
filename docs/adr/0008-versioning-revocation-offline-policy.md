@@ -63,6 +63,18 @@ without the control plane. The policy persists across restarts and is reported i
 - Disabling a **required** guard changes vendor policy. It needs an explicit override flag, is
   logged as a privileged, audited operation, and never happens as an automatic fallback (§10).
 
+### Runtime outage and tenants without guards (decided 2026-12-02)
+
+When the runtime is unreachable, the host cannot tell "no guard installed" from "registry
+unavailable", so every guarded operation fails closed, including for tenants with no features
+(Phase 1 behaviour). Phase 3 adds a **signed installation index** that the control plane publishes
+with each snapshot generation. It is environment-bound, expires, is signed with SLH-DSA
+(ADR-0010), and lists which tenants have guards on which hooks. The server SDK caches the newest
+valid index. During a runtime outage, a tenant the index proves has no guard for the hook proceeds.
+Every other case fails closed: guards present, the index missing, expired, unverifiable or older
+than the runtime's last known generation. The index lists hook names, never feature logic or
+tenant data beyond external tenant ids.
+
 ## Alternatives considered
 
 - **Separate signed lease document** (`{environment, generation, snapshotDigest, notAfter}`)
