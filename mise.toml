@@ -71,9 +71,23 @@ description = "Typecheck and build the management frontend (Inertia React, Vite)
 dir = "apps/management"
 run = ["pnpm run types:check", "pnpm run build"]
 
+[tasks."ts:refapp"]
+description = "Build the reference field-service app (Next.js; its build also type-checks with tsc)"
+dir = "apps/reference-field-service"
+run = "pnpm run build"
+env.NEXT_TELEMETRY_DISABLED = "1"
+
 [tasks.ts]
 description = "All TypeScript checks"
-depends = ["ts:fmt", "ts:lint", "ts:typecheck", "ts:test", "ts:management", "protocol:check"]
+depends = [
+  "ts:fmt",
+  "ts:lint",
+  "ts:typecheck",
+  "ts:test",
+  "ts:management",
+  "ts:refapp",
+  "protocol:check",
+]
 
 # --- Rust -------------------------------------------------------------------
 [tasks."rust:fmt"]
@@ -168,6 +182,42 @@ AWS_DEFAULT_REGION = "{{env.S3_REGION}}"
 AWS_BUCKET = "{{env.S3_BUCKET}}"
 AWS_ENDPOINT = "{{env.S3_ENDPOINT}}"
 AWS_USE_PATH_STYLE_ENDPOINT = "true"
+
+# --- Reference field-service app (apps/reference-field-service) --------------
+# All need `mise run infra:up`. The app reads DATABASE_URL: the `fieldservice` database for
+# development, `fieldservice_test` for the test suite (roles in infra/postgres/init-databases.sh).
+[tasks."refapp:migrate"]
+description = "Apply the reference app's SQL migrations to its development database"
+dir = "apps/reference-field-service"
+run = "pnpm run db:migrate"
+env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
+
+[tasks."refapp:seed"]
+description = "Replace the reference app's development data with the demo organizations and jobs"
+depends = ["refapp:migrate"]
+dir = "apps/reference-field-service"
+run = "pnpm run db:seed"
+env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
+
+[tasks."refapp:dev"]
+description = "Run the reference app (next dev) on http://localhost:3000"
+depends = ["refapp:migrate"]
+dir = "apps/reference-field-service"
+run = "pnpm run dev"
+env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
+env.NEXT_TELEMETRY_DISABLED = "1"
+
+[tasks."refapp:complete-jobs"]
+description = "Batch-complete jobs: mise run refapp:complete-jobs --tenant tenant-a --user <email> <job-id>..."
+dir = "apps/reference-field-service"
+run = "pnpm run complete-jobs"
+env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
+
+[tasks."refapp:test"]
+description = "Reference app tests, including the Postgres ones (resets the fieldservice_test database)"
+dir = "apps/reference-field-service"
+run = "pnpm exec vitest run"
+env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice_test"
 
 # --- Protocol ---------------------------------------------------------------
 [tasks."protocol:generate"]
