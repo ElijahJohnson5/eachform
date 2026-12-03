@@ -84,6 +84,14 @@ means a PoC in this branch reproduces it; "theoretical" means derived from code 
 Finding 15 was added by the orchestrator when this review was merged after WP-B2. The review was
 written against the pre-WP-B2 sandbox, whose own parser rejected duplicate keys.
 
+**Status after H1b (execution hardening).** Findings 3, 4, 6, 7, 9, 10 and 11 are fixed and their
+`review_f*` tests run in `mise run check` as regression tests; the runtime part of finding 13
+(sanitized `detail`) is fixed, the wire `message` restriction is protocol work (H3). Fixes,
+residual risks and the PoC adjustments (F6 warms up before measuring RSS; F7 expects 1M host calls
+to exhaust fuel instead of being allowed; F3/F4 tolerate a saturated test machine) are in
+`docs/phase0/sandbox.md` §10 and the commit messages. Findings 1, 2, 5, 8, 12, 14 and 15 are out
+of H1b's scope.
+
 ## 4. Properties that held
 
 Each row is an attack that did not work. Tests marked † are new in `review_sandbox.rs`; the others
