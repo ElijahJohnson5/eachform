@@ -83,7 +83,7 @@
       "digest": "sha256:3748dfda9c859dec5326472414e1226b13bc96ea5ce0a2af714fcd44baecbf78"
     },
     "valid/feature-storage/every-field-type.json": {
-      "digest": "sha256:c60500d16fc086041cc84782ae580d6eac7dd43660cb7d97817ad9bf92875072"
+      "digest": "sha256:7d37d659433b5e95b30ad5c46842104c4328a08f4f42da12e20c8964b9c36260"
     },
     "valid/feature-storage/inspections.json": {
       "digest": "sha256:f8905f7ec703b8c267451c856b9721e8d92582d993953920ae70a9156ca7ff89"
@@ -1474,6 +1474,26 @@
     "invalid/feature-storage/record-pattern-properties.json": {
       "stage": "schema",
       "reason": "closed keyword subset"
+    },
+    "invalid/feature-storage/field-string-pattern.json": {
+      "stage": "schema",
+      "reason": "no regular-expression keywords (WP-P2R finding 1)"
+    },
+    "invalid/feature-storage/nested-string-pattern.json": {
+      "stage": "schema",
+      "reason": "no regular-expression keywords, at any depth"
+    },
+    "invalid/feature-storage/array-item-pattern.json": {
+      "stage": "schema",
+      "reason": "no regular-expression keywords in array items"
+    },
+    "invalid/feature-storage/record-property-names.json": {
+      "stage": "schema",
+      "reason": "no propertyNames (a regular expression on member names)"
+    },
+    "invalid/feature-storage/field-string-format.json": {
+      "stage": "schema",
+      "reason": "no format (Ajv compiles some formats to regular expressions)"
     },
     "invalid/feature-storage/field-ref.json": {
       "stage": "schema",

@@ -902,7 +902,7 @@ export interface CollectionDefinition {
   maxRecordsPerTenant: number;
 }
 /**
- * JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below.
+ * JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below. The subset has no regular-expression keyword (`pattern`, `patternProperties`, `propertyNames`, `format`): feature-supplied regular expressions would run on the host's backtracking engine (WP-P2R finding 1).
  */
 export interface RecordSchema {
   $schema?: 'https://json-schema.org/draft/2020-12/schema';
@@ -928,10 +928,6 @@ export interface StringField {
   const?: string;
   minLength?: LengthBound;
   maxLength?: LengthBound;
-  /**
-   * ECMAScript regular expression (`u` flag), compiled by the host SDK. Annotation-only for the protocol.
-   */
-  pattern?: string;
 }
 export interface NumberField {
   type: 'number';

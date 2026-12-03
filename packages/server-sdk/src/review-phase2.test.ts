@@ -117,12 +117,14 @@ function withNotes(notes: Record<string, unknown>): FeatureStorage {
 // --- Findings -------------------------------------------------------------------------------------
 
 describe('WP-P2R finding 1: feature-supplied `pattern` runs on the host event loop', () => {
-  // A feature's storage declaration may carry any ECMAScript `pattern` (protocol: "compiled only
-  // by the host SDK"); Ajv compiles it with the backtracking `RegExp`. The submit route
-  // validates the record body before the render gate, so any signed-in user of a tenant that
-  // has the feature installed blocks the host process, even for a job they may not see.
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 1: fails on the reviewed revision
-  it.skip('WP-P2R finding 1: a submitted value cannot block the event loop through a record schema pattern', async () => {
+  // A feature's storage declaration could carry any ECMAScript `pattern` (protocol: "compiled
+  // only by the host SDK"); Ajv compiled it with the backtracking `RegExp`. The submit route
+  // validated the record body before the render gate, so any signed-in user of a tenant that
+  // has the feature installed blocked the host process, even for a job they may not see.
+  // Fixed (H6): the record schema subset has no regular-expression keyword, so a declaration
+  // with one is not a protocol document (the runtime refuses the bundle at load, the SDK the
+  // resolution and the declaration), and values are checked only after the render gate.
+  it('WP-P2R finding 1: a submitted value cannot block the event loop through a record schema pattern', async () => {
     f.runtime.panels = () => [{ ...INSTALLED, storage: withNotes({ pattern: '^(a+)+$' }) }];
     // The host would refuse this user the job (the panel does not render for them).
     f.authorizeJob.mockReturnValue(false);
@@ -148,7 +150,25 @@ describe('WP-P2R finding 1: feature-supplied `pattern` runs on the host event lo
     // before the render gate, so the user also learns the form exists for this job).
     expect(lag).toBeLessThan(100);
     expect(elapsed).toBeLessThan(100);
-    expect(answer.status).toBe(404);
+    // The review expected 404. A declaration with `pattern` is no longer a protocol document,
+    // so no authentic resolution can carry it: the SDK refuses the runtime's answer and fails
+    // closed (503 `unavailable`), and never answers 422 (nothing was validated).
+    expect(answer.status).toBe(503);
+    expect(answer.body['code']).toBe('unavailable');
+  });
+
+  it('a declaration with a regular-expression keyword never reaches Ajv, even from host code', async () => {
+    const service = featureStorage(f.server);
+    if (!service) throw new Error('no storage');
+    const store = service
+      .featureStore(TENANT_A, { id: FEATURE, storage: withNotes({ pattern: '^(a+)+$' }) })
+      .collection('inspections');
+    const started = performance.now();
+    const error = await store
+      .validate({ photos: true, wiring: true, notes: `${'a'.repeat(40)}!` })
+      .catch((caught: unknown) => caught);
+    expect(error instanceof StorageError ? error.code : error).toBe('invalid_declaration');
+    expect(performance.now() - started).toBeLessThan(100);
   });
 });
 

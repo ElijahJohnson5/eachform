@@ -537,9 +537,52 @@ function checkStorageShape(feature: string, storage: unknown): asserts storage i
 }
 
 /**
+ * Keywords that make a JSON Schema validator run a regular expression. The protocol's record
+ * schema subset has none of them (WP-P2R finding 1: a feature-supplied pattern runs on V8's
+ * backtracking engine, on the host's event loop, against browser-submitted values). Checked again
+ * here, before Ajv sees the schema, so no path that skips the protocol validator can compile one.
+ */
+const REGEX_KEYWORDS: ReadonlySet<string> = new Set([
+  'pattern',
+  'patternProperties',
+  'propertyNames',
+  'format',
+]);
+
+/** The first regular-expression keyword anywhere in `schema` (keyword positions only). */
+export function regexKeyword(schema: unknown, depth = 0): string | undefined {
+  if (depth > MAX_BODY_DEPTH * 2 || typeof schema !== 'object' || schema === null) {
+    return undefined;
+  }
+  if (Array.isArray(schema)) {
+    for (const item of schema) {
+      const found = regexKeyword(item, depth + 1);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+  for (const [keyword, value] of Object.entries(schema)) {
+    if (REGEX_KEYWORDS.has(keyword)) return keyword;
+    // `enum`/`const` hold values, never keywords.
+    if (keyword === 'enum' || keyword === 'const') continue;
+    // `properties` maps field names (which may well be `format`) to schemas.
+    const children =
+      keyword === 'properties' && typeof value === 'object' && value !== null
+        ? Object.values(value)
+        : [value];
+    for (const child of children) {
+      const found = regexKeyword(child, depth + 1);
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Validates one collection as a protocol `feature-storage` collection (schema and semantic
  * stages: the closed record schema subset, `required`, indexes and the protocol's limits) and
- * compiles its record schema for the SDK's own validation (which also compiles `pattern`).
+ * compiles its record schema for the SDK's own validation. The subset has no regular-expression
+ * keyword, and the compiled schema is checked for one again before Ajv compiles it.
  *
  * @throws {StorageError} `invalid_declaration`
  */
@@ -566,6 +609,10 @@ function compileCollection(
       throw new StorageError('invalid_declaration', `${label}: not JSON`);
     }
     throw error;
+  }
+  const keyword = regexKeyword(record);
+  if (keyword !== undefined) {
+    throw new StorageError('invalid_declaration', `${label}: record schema uses \`${keyword}\``);
   }
   let schema: CompiledSchema;
   try {

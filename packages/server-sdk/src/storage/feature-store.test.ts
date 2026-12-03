@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { safeLogger } from '../logger.ts';
 import type { StorageAdapter } from './adapter.ts';
 import { StorageConflictError, StorageError } from './errors.ts';
-import { StorageService } from './feature-store.ts';
+import { StorageService, regexKeyword } from './feature-store.ts';
 import type { FeatureStorageTarget } from './feature-store.ts';
 import { schemaRegistryKey } from './keys.ts';
 import { memoryStore } from './memory.ts';
@@ -403,6 +403,59 @@ describe('feature store access rules', () => {
         .collection('inspections');
       await expect(store.get('a')).rejects.toSatisfy(code('invalid_declaration'));
     }
+  });
+
+  // WP-P2R finding 1: a feature-supplied regular expression would run on V8's backtracking
+  // engine, on the host's event loop, against values any signed-in user submits.
+  it.each([
+    ['pattern', { notes: { type: 'string', pattern: '^(a+)+$' } }, {}],
+    [
+      'a nested pattern',
+      {
+        address: {
+          type: 'object',
+          additionalProperties: false,
+          properties: { street: { type: 'string', pattern: '^(a|aa)+$' } },
+        },
+      },
+      {},
+    ],
+    [
+      'an array item pattern',
+      { tags: { type: 'array', items: { type: 'string', pattern: 'x' } } },
+      {},
+    ],
+    ['format', { email: { type: 'string', format: 'email' } }, {}],
+    ['propertyNames', { notes: { type: 'string' } }, { propertyNames: { pattern: '^(a+)+$' } }],
+    ['patternProperties', { notes: { type: 'string' } }, { patternProperties: { '^x': {} } }],
+  ])('refuses a record schema with %s before compiling it', async (_, properties, extra) => {
+    const { service } = setup();
+    const collection = {
+      ...INSPECTIONS_V1,
+      indexes: [],
+      record: { ...INSPECTIONS_V1.record, required: [], properties, ...extra },
+    };
+    const store = service
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- deliberately invalid input
+      .featureStore(CONTEXT_A, feature({ inspections: collection as CollectionDefinition }))
+      .collection('inspections');
+    const started = performance.now();
+    await expect(store.validate({ notes: `${'a'.repeat(40)}!` })).rejects.toSatisfy(
+      code('invalid_declaration'),
+    );
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('finds regular-expression keywords anywhere, but not field names that spell one', () => {
+    expect(regexKeyword({ properties: { format: { type: 'string' } } })).toBeUndefined();
+    expect(regexKeyword({ properties: { pattern: { type: 'boolean' } } })).toBeUndefined();
+    expect(regexKeyword({ enum: [{ pattern: 'x' }] })).toBeUndefined();
+    expect(
+      regexKeyword({ properties: { a: { type: 'array', items: { pattern: '(a+)+' } } } }),
+    ).toBe('pattern');
+    expect(regexKeyword({ properties: { a: { format: 'regex' } } })).toBe('format');
+    expect(regexKeyword({ patternProperties: {} })).toBe('patternProperties');
+    expect(regexKeyword({ propertyNames: {} })).toBe('propertyNames');
   });
 });
 

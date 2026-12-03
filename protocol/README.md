@@ -284,19 +284,31 @@ storage adapter (ADR-0011); the runtime only checks that UI trees reference decl
 "properties": {…}}` with optional `required`, `title`, `description` and `$schema` (2020-12
 only). Each property is a field schema with a single `type` and only that type's keywords:
 
-| `type`              | Keywords besides `title` and `description`                                                       |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| `string`            | `enum`, `const`, `minLength`, `maxLength`, `pattern` (ECMAScript, compiled only by the host SDK) |
-| `number`, `integer` | `enum`, `const`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`      |
-| `boolean`           | `const`                                                                                          |
-| `array`             | `items` (required), `minItems`, `maxItems`, `uniqueItems`                                        |
-| `object`            | `properties` and `additionalProperties: false` (both required), `required`                       |
+| `type`              | Keywords besides `title` and `description`                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `string`            | `enum`, `const`, `minLength`, `maxLength`                                                   |
+| `number`, `integer` | `enum`, `const`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
+| `boolean`           | `const`                                                                                     |
+| `array`             | `items` (required), `minItems`, `maxItems`, `uniqueItems`                                   |
+| `object`            | `properties` and `additionalProperties: false` (both required), `required`                  |
 
 Field and property names are `^[a-z][a-zA-Z0-9]{0,31}$`, at most 64 per object. There is no
 `null` type (leave a field out instead), no type list, and no `$ref`, `$defs`, `$id`,
-`patternProperties`, combinators, or open objects and arrays. Every record is therefore closed all
-the way down, Rust and Ajv strict mode agree on the schema (both tests compile every fixture's
-record schemas), and compatibility is decidable.
+combinators, or open objects and arrays. Every record is therefore closed all the way down, Rust
+and Ajv strict mode agree on the schema (both tests compile every fixture's record schemas), and
+compatibility is decidable.
+
+**No regular expressions.** The subset has no keyword that makes a validator run a regular
+expression: no `pattern`, `patternProperties`, `propertyNames` or `format`, at any depth
+(`fixtures/invalid/feature-storage/*-pattern*.json`). A record schema is feature content, so a
+pattern in it would be untrusted code: the host SDK validates submitted values with Ajv, whose
+`RegExp` is V8's backtracking engine, so one catastrophic pattern and one crafted value would
+stall the host's event loop for every tenant (WP-P2R finding 1, `docs/phase2/security-review.md`).
+The runtime refuses a bundle whose storage has one (the document is invalid), and the host SDK
+refuses such a declaration even if a runtime sends it. Use `enum`, `const` and length bounds, or
+validate the shape in a host action. A later protocol version may allow `pattern` again once
+every validator compiles it with a linear-time engine (RE2-style, as Rust's `regex` crate) and
+bounds its size; that is an additive change.
 
 **Records** (`feature-record`) carry system fields that the SDK manages outside the body: `id`
 (`^[A-Za-z0-9_-]{1,64}$`), `version` (from 1, bumped by every write), `createdAt` and `updatedAt`
@@ -611,6 +623,10 @@ canonical UTF-8 bytes. Use `canonical_json` / `digest_json` in Rust, or `canonic
 ## Known gaps
 
 - Host schemas embedded in a contract bundle are checked against the 2020-12 meta-schema only.
-  Nothing yet checks them for remote `$ref` or complexity.
+  Nothing yet checks them for remote `$ref` or complexity. Their `pattern`s are compiled by
+  backtracking engines (Ajv's `RegExp` in the host SDK, the `jsonschema` crate's default engine in
+  the runtime) and run against browser-supplied slot contexts and inputs: they are host code, so a
+  catastrophic one is the host's to avoid. Feature content never carries a regular expression
+  (Feature storage, "No regular expressions").
 - TS validation compiles validators at runtime with Ajv (`new Function`). Pages with a strict CSP
   would need Ajv standalone code generation.

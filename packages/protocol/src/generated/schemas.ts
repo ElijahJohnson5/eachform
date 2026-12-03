@@ -1179,7 +1179,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "recordSchema": {
         "title": "RecordSchema",
-        "description": "JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below.",
+        "description": "JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below. The subset has no regular-expression keyword (`pattern`, `patternProperties`, `propertyNames`, `format`): feature-supplied regular expressions would run on the host's backtracking engine (WP-P2R finding 1).",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -1295,11 +1295,6 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "maxLength": {
             "$ref": "#/$defs/lengthBound"
-          },
-          "pattern": {
-            "description": "ECMAScript regular expression (`u` flag), compiled by the host SDK. Annotation-only for the protocol.",
-            "type": "string",
-            "maxLength": 512
           }
         }
       },

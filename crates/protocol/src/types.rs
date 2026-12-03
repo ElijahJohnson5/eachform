@@ -1623,9 +1623,8 @@ pub enum FieldSchema {
         /// Most code points.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_length: Option<u32>,
-        /// ECMAScript regular expression.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        pattern: Option<String>,
+        // No `pattern`: the record schema subset has no regular-expression keyword (WP-P2R
+        // finding 1; `protocol/README.md`, Feature storage). `deny_unknown_fields` refuses one.
     },
     /// A number.
     Number {

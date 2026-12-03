@@ -113,6 +113,38 @@ fn inconsistent_phase2_bundles_are_refused() {
             }),
             "storage `storage.json`: schema: /collections/inspections/record/properties/tags",
         ),
+        // WP-P2R finding 1: no regular-expression keyword in a record schema, at any depth.
+        (
+            "string field with a pattern",
+            edit(STORAGE, |s| {
+                s["collections"]["inspections"]["record"]["properties"]["notes"]["pattern"] =
+                    json!("^(a+)+$");
+            }),
+            "storage `storage.json`: schema: /collections/inspections/record/properties/notes",
+        ),
+        (
+            "array item with a pattern",
+            edit(STORAGE, |s| {
+                s["collections"]["inspections"]["record"]["properties"]["tags"] = json!({ "type": "array", "items": { "type": "string", "pattern": "(x+x+)+y" } });
+            }),
+            "storage `storage.json`: schema: /collections/inspections/record/properties/tags",
+        ),
+        (
+            "string field with a format",
+            edit(STORAGE, |s| {
+                s["collections"]["inspections"]["record"]["properties"]["notes"]["format"] =
+                    json!("email");
+            }),
+            "storage `storage.json`: schema: /collections/inspections/record/properties/notes",
+        ),
+        (
+            "record with propertyNames",
+            edit(STORAGE, |s| {
+                s["collections"]["inspections"]["record"]["propertyNames"] =
+                    json!({ "pattern": "^(a+)+$" });
+            }),
+            "storage `storage.json`: schema: /collections/inspections/record",
+        ),
         (
             "record source on an undeclared collection",
             edit(PANEL, |t| {

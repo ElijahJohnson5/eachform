@@ -16,8 +16,7 @@
             "description": "A code",
             "enum": ["a", "b"],
             "minLength": 1,
-            "maxLength": 65536,
-            "pattern": "^[a-z]+$"
+            "maxLength": 65536
           },
           "fixed": {
             "type": "string",

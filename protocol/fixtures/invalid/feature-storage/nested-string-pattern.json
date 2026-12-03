@@ -1,0 +1,27 @@
+{
+  "protocol": 1,
+  "collections": {
+    "inspections": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "street": {
+                "type": "string",
+                "pattern": "^(a|aa)+$"
+              }
+            }
+          }
+        }
+      },
+      "indexes": [],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 1000
+    }
+  }
+}

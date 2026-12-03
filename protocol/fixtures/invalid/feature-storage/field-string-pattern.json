@@ -1,0 +1,22 @@
+{
+  "protocol": 1,
+  "collections": {
+    "inspections": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "notes": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^(a+)+$"
+          }
+        }
+      },
+      "indexes": [],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 1000
+    }
+  }
+}
