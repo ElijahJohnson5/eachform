@@ -342,3 +342,23 @@ fn guarded_hooks(installed: &[InstalledFeature]) -> BTreeMap<String, Value> {
         })
         .collect()
 }
+
+/// An environment's newest generations, newest first.
+pub async fn recent(environment: &Environment, limit: u64) -> laravel::Result<Vec<DeploymentSnapshot>> {
+    DeploymentSnapshot::query()
+        .filter(DeploymentSnapshot::environment_id.eq(environment.id))
+        .order_by(DeploymentSnapshot::generation.desc())
+        .limit(limit)
+        .get()
+        .await
+}
+
+/// The generation that first published a change made at `changed_at`: the oldest of
+/// `generations` issued at or after it. `None` while the change awaits publication.
+pub fn carried_by(generations: &[DeploymentSnapshot], changed_at: Timestamp) -> Option<i64> {
+    generations
+        .iter()
+        .filter(|snapshot| snapshot.created_at >= changed_at)
+        .map(|snapshot| snapshot.generation)
+        .min()
+}

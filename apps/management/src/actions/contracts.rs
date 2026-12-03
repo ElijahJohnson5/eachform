@@ -156,3 +156,13 @@ pub async fn lock_environment(environment: &Environment) -> laravel::Result<Envi
 pub async fn application_of(environment: &Environment) -> laravel::Result<HostApplication> {
     HostApplication::find(environment.application_id).await?.or_not_found()
 }
+
+/// The contract snapshots registered for an environment, newest first.
+pub async fn list(environment: &Environment) -> laravel::Result<Vec<ContractSnapshot>> {
+    ContractSnapshot::query()
+        .filter(ContractSnapshot::environment_id.eq(environment.id))
+        .order_by(ContractSnapshot::created_at.desc())
+        .limit(200)
+        .get()
+        .await
+}

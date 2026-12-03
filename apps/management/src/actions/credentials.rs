@@ -284,3 +284,25 @@ async fn mint(
     })
     .await
 }
+
+/// The CLI tokens a member may see: their own, or every member's for owners. Newest first.
+pub async fn user_tokens(member: &Member) -> laravel::Result<Vec<Credential>> {
+    let everyone = member.can(Ability::ManageCredentials);
+    Credential::query()
+        .filter(Credential::kind.eq(CredentialKind::UserToken) & Credential::organization_id.eq(member.organization_id))
+        .when(!everyone, |query| query.filter(Credential::user_id.eq(member.user_id)))
+        .order_by(Credential::created_at.desc())
+        .limit(200)
+        .get()
+        .await
+}
+
+/// The runtime credentials of an environment, newest first.
+pub async fn runtime_credentials(environment: &Environment) -> laravel::Result<Vec<Credential>> {
+    Credential::query()
+        .filter(Credential::kind.eq(CredentialKind::Runtime) & Credential::environment_id.eq(environment.id))
+        .order_by(Credential::created_at.desc())
+        .limit(200)
+        .get()
+        .await
+}

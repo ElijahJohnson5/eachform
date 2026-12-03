@@ -132,3 +132,21 @@ pub async fn view(member: &Member, id: Uuid) -> laravel::Result<BuildView> {
         report,
     })
 }
+
+/// A feature's builds, newest first.
+pub async fn for_feature(feature_id: Uuid) -> laravel::Result<Vec<BuildRun>> {
+    BuildRun::query()
+        .filter(BuildRun::feature_id.eq(feature_id))
+        .order_by(BuildRun::created_at.desc())
+        .limit(100)
+        .get()
+        .await
+}
+
+/// A build's report document, once the worker completed it.
+pub async fn report(run: &BuildRun) -> laravel::Result<Option<Value>> {
+    match &run.report_digest {
+        Some(report) => Ok(Some(blobs::get_json(report).await?)),
+        None => Ok(None),
+    }
+}

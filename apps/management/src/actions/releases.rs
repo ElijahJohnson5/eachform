@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::actions::access::{Member, Trace};
 use crate::actions::{audit, builds};
-use crate::models::{Ability, Artifact, BuildStatus};
+use crate::models::{Ability, Artifact, ArtifactFile, BuildStatus};
 use crate::services::signer::{self, PayloadType};
 use crate::support::errors::{OrNotFound, RegistryError};
 use crate::support::{blobs, digest};
@@ -81,4 +81,52 @@ pub async fn approve(member: &Member, trace: &Trace, build_id: Uuid, artifact_di
 
     let approved = Artifact::find(artifact.id).await?.or_not_found()?;
     blobs::get_json(&approved.envelope_digest.or_not_found()?).await
+}
+
+/// A feature's artifacts, newest first.
+pub async fn artifacts(feature_id: Uuid) -> laravel::Result<Vec<Artifact>> {
+    Artifact::query()
+        .filter(Artifact::feature_id.eq(feature_id))
+        .order_by(Artifact::created_at.desc())
+        .limit(100)
+        .get()
+        .await
+}
+
+/// An artifact of one of the member's applications, by digest; `None` for other organizations'.
+pub async fn artifact(
+    member: &Member,
+    application_id: Uuid,
+    artifact_digest: &str,
+) -> laravel::Result<Option<Artifact>> {
+    member.authorize(Ability::View)?;
+    if !digest::is_digest(artifact_digest) {
+        return Ok(None);
+    }
+    member.application_by_id(application_id).await?.or_not_found()?;
+    Artifact::query()
+        .filter(Artifact::digest.eq(artifact_digest) & Artifact::application_id.eq(application_id))
+        .first()
+        .await
+}
+
+/// An artifact's files (and its build report), by path.
+pub async fn files(artifact: &Artifact) -> laravel::Result<Vec<ArtifactFile>> {
+    ArtifactFile::query()
+        .filter(ArtifactFile::artifact_id.eq(artifact.id))
+        .order_by(ArtifactFile::path.asc())
+        .get()
+        .await
+}
+
+/// A JSON file of an artifact (a UI tree, the storage declaration), by path.
+pub async fn json_file(artifact: &Artifact, path: &str) -> laravel::Result<Option<Value>> {
+    let file = ArtifactFile::query()
+        .filter(ArtifactFile::artifact_id.eq(artifact.id) & ArtifactFile::path.eq(path))
+        .first()
+        .await?;
+    match file {
+        Some(file) if path.ends_with(".json") => Ok(Some(blobs::get_json(&file.digest).await?)),
+        _ => Ok(None),
+    }
 }

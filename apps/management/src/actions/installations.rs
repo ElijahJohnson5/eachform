@@ -415,3 +415,11 @@ fn require_reason(reason: &Reason) -> laravel::Result<String> {
     }
     Ok(reason)
 }
+
+/// Every installation of an environment.
+pub async fn for_environment(environment: &Environment) -> laravel::Result<Vec<Installation>> {
+    Installation::query()
+        .filter(Installation::environment_id.eq(environment.id))
+        .get()
+        .await
+}
