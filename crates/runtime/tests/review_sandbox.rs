@@ -172,8 +172,6 @@ fn review_f3_child() {
 }
 
 #[test]
-#[ignore = "WP-B-R finding 3: a guest (WAT or TypeScript) recursing on a thread with <= 512 KiB \
-            of stack aborts the whole host process (Rust 'stack overflow' abort, SIGABRT)"]
 fn review_f3_guest_recursion_cannot_abort_host_on_small_thread_stack() {
     let mut died = Vec::new();
     for which in ["wat", "ts"] {

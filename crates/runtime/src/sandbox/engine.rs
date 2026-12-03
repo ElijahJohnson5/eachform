@@ -34,8 +34,9 @@ pub struct EngineConfig {
     pub fuel: bool,
     /// Epoch tick; bounds timeout and cancellation latency.
     pub epoch_tick: Duration,
-    /// Maximum guest executions running at once; more queue (queue time counts against the
-    /// deadline). Defaults to the available parallelism.
+    /// Maximum guest executions running at once, which is also the maximum number of guest
+    /// worker threads (spawned on demand); more queue (queue time counts against the deadline).
+    /// Defaults to the available parallelism.
     pub max_concurrent: usize,
 }
 
@@ -170,7 +171,7 @@ impl SandboxEngine {
                 }
             })?;
 
-        let admission = Admission::new(config.max_concurrent);
+        let admission = Admission::new("guard-worker", config.max_concurrent);
         Ok(Self {
             inner: Arc::new(EngineInner {
                 engine,
@@ -335,6 +336,11 @@ impl GuardModule {
 
     /// Runs the guest once on raw input bytes in a fresh instance. Does not validate the input
     /// or the output against the contract (see [`super::evaluate_guard`]).
+    ///
+    /// The guest runs on one of the engine's worker threads (fixed native stack, at most
+    /// [`EngineConfig::max_concurrent`] at once); this call blocks until it finishes, is
+    /// withdrawn from the queue at `deadline`/on `cancel`, or is interrupted at `deadline`. Safe
+    /// to call from any thread, whatever its stack size.
     pub fn run(
         &self,
         input: &[u8],
@@ -349,32 +355,52 @@ impl GuardModule {
             );
             return (Err(invalid), RunStats::default());
         }
+        let (result, stats) = self.run_then(input.to_vec(), limits, deadline, cancel, |r| r);
+        (result.and_then(|r| r), stats)
+    }
+
+    /// [`Self::run`] on validated limits, then `then` on the raw result, both on the worker
+    /// (so the result is also decoded on a known stack). `Err` when the guest never ran.
+    pub(crate) fn run_then<T: Send + 'static>(
+        &self,
+        input: Vec<u8>,
+        limits: &Limits,
+        deadline: Instant,
+        cancel: &CancelToken,
+        then: impl FnOnce(Result<Vec<u8>, RunFailure>) -> T + Send + 'static,
+    ) -> (Result<T, RunFailure>, RunStats) {
         let started = Instant::now();
-        let _permit = match self.engine.inner.admission.acquire(deadline, cancel) {
-            Ok(permit) => permit,
-            Err(Refused::Cancelled) => {
-                return (
-                    Err(failure(
-                        UnavailableKind::Cancelled,
-                        "cancelled while queued",
-                    )),
-                    RunStats::default(),
-                );
-            }
-            Err(Refused::Deadline) => {
-                let queued = failure(
-                    UnavailableKind::Timeout,
-                    "deadline passed while queued for a permit",
-                );
-                return (Err(queued), RunStats::default());
+        let job = {
+            let module = self.clone();
+            let limits = limits.clone();
+            let cancel = cancel.clone();
+            move || {
+                let (result, stats) = module.run_on_worker(input, &limits, deadline, &cancel);
+                (then(result), stats)
             }
         };
+        let refused = match self.engine.inner.admission.execute(deadline, cancel, job) {
+            Ok((value, stats)) => {
+                // Queue and hand-off time count, as they count against the deadline.
+                let elapsed = started.elapsed();
+                return (Ok(value), RunStats { elapsed, ..stats });
+            }
+            Err(refused) => refused_failure(refused, "a guest worker"),
+        };
+        (Err(refused), RunStats::default())
+    }
+
+    /// One execution in a fresh store; runs on a worker thread (see [`Self::run`]).
+    fn run_on_worker(
+        &self,
+        input: Vec<u8>,
+        limits: &Limits,
+        deadline: Instant,
+        cancel: &CancelToken,
+    ) -> (Result<Vec<u8>, RunFailure>, RunStats) {
+        let started = Instant::now();
         let state = StoreState {
-            kernel: Kernel::new(
-                input.to_vec(),
-                limits.max_kernel_bytes,
-                limits.max_output_bytes,
-            ),
+            kernel: Kernel::new(input, limits.max_kernel_bytes, limits.max_output_bytes),
             limiter: Limiter::new(limits.max_memory_bytes),
             fault: None,
             deadline,
@@ -449,6 +475,22 @@ fn failure(kind: UnavailableKind, detail: impl Into<String>) -> RunFailure {
     RunFailure {
         kind,
         detail: detail.into(),
+    }
+}
+
+/// A job that never produced a result: `cancelled`/`timeout` while queued, or `trap` when no
+/// worker could run it.
+pub(crate) fn refused_failure(refused: Refused, queue: &str) -> RunFailure {
+    match refused {
+        Refused::Cancelled => failure(
+            UnavailableKind::Cancelled,
+            format!("cancelled while queued for {queue}"),
+        ),
+        Refused::Deadline => failure(
+            UnavailableKind::Timeout,
+            format!("deadline passed while queued for {queue}"),
+        ),
+        Refused::Failed(detail) => failure(UnavailableKind::Trap, detail),
     }
 }
 

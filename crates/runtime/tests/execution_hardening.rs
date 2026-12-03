@@ -18,10 +18,66 @@ use adaptive_runtime::sandbox::{
     evaluate_guard_with, evaluate_hook,
 };
 use common::*;
+use serde_json::json;
 
 #[track_caller]
 fn assert_kind(outcome: &GuardOutcome, kind: UnavailableKind) {
     assert_eq!(outcome.unavailable_kind(), Some(kind), "{outcome:?}");
+}
+
+// --- F3: guests run on runtime-owned threads ----------------------------------------------------
+
+const RECURSE: &str = r#"(module (memory (export "memory") 1)
+  (func $r (param i64 i64 i64 i64)
+    (call $r (local.get 0) (local.get 1) (local.get 2) (local.get 3)))
+  (func (export "evaluate") (result i32)
+    (call $r (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0)) (i32.const 0)))"#;
+
+/// Far below musl's 128 KiB default thread stack and the 512 KiB wasm stack limit.
+const TINY_STACK: usize = 32 * 1024;
+
+/// Every entry point, called cold (first schema use in this process) from a 32 KiB thread, with
+/// guests recursing to the wasm stack limit and an envelope nested to the protocol's depth limit.
+/// Before H1b the guest recursion alone aborted the process below ~576 KiB, and envelope
+/// validation on the caller's thread needed ~200 KiB.
+#[test]
+fn every_entry_point_is_safe_from_a_tiny_caller_stack() {
+    let wat = load_wat("recurse", RECURSE);
+    let ts = load("hostile", "hostile");
+    let deep = envelope(
+        "tenant-a",
+        (0..29).fold(json!({ "mode": "x" }), |inner, _| json!({ "a": inner })),
+    );
+    let (recurse, stack) = (mode("x"), mode("stack"));
+    let outcomes = std::thread::Builder::new()
+        .stack_size(TINY_STACK)
+        .spawn(move || {
+            let limits = Limits {
+                timeout: Duration::from_secs(5),
+                total_timeout: Duration::from_secs(10),
+                ..Limits::default()
+            };
+            let cancel = CancelToken::new();
+            let raw = wat.run(&recurse, &limits, Instant::now() + limits.timeout, &cancel);
+            [
+                evaluate_guard_with(&wat, &deep, &limits, &cancel, None).0,
+                evaluate_guard_with(&wat, &recurse, &limits, &cancel, None).0,
+                evaluate_hook(&[ts], &stack, &limits, &cancel),
+                GuardOutcome::unavailable(raw.0.unwrap_err().kind, "raw", ""),
+            ]
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    for outcome in &outcomes {
+        assert!(
+            matches!(
+                outcome.unavailable_kind(),
+                Some(UnavailableKind::Trap | UnavailableKind::LimitExceeded)
+            ),
+            "{outcome:?}"
+        );
+    }
 }
 
 // --- F10: limits and engine configuration are validated -----------------------------------------

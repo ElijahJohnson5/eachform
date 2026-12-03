@@ -7,6 +7,10 @@
 //!   [`imports`]. Clock and randomness trap; there is no filesystem, network, env or stdin.
 //! - **Isolation:** every evaluation gets a fresh `Store` and instance from a precompiled,
 //!   verified module. No guest state survives a call.
+//! - **Threads:** untrusted bytes are only ever processed on runtime-owned threads with a fixed
+//!   native stack ([`WORKER_STACK_BYTES`]): envelopes are validated on a small process-wide host
+//!   pool, guests run and their results are decoded on the engine's workers. The calling thread
+//!   only waits, so every entry point is safe to call from any thread, whatever its stack size.
 //! - **Limits:** input size (pre-execution), wall clock (epoch interruption), instructions (fuel),
 //!   linear memory (`ResourceLimiter`), kernel buffer and output size (kernel), guard count and
 //!   total hook budget (here).
@@ -21,11 +25,14 @@ mod kernel;
 pub mod limits;
 mod state;
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use admission::host_pool;
+use engine::refused_failure;
 use limits::deadline_after;
 
 pub use adaptive_protocol::{DenialReason, EvaluationOutcome, Unavailability, UnavailableKind};
+pub use admission::WORKER_STACK_BYTES;
 pub use contract::{
     EnvelopeError, GuardOutcome, ResultError, Unavailable, canonical_envelope, parse_envelope,
     parse_result,
@@ -45,6 +52,10 @@ pub use state::CancelToken;
 /// guest never runs. The guest's output is decoded strictly as a protocol `guard-result`;
 /// anything outside the contract is `invalid_output`. Never returns `Allowed` unless the guest
 /// produced a valid `{"allowed": true}` result.
+///
+/// Blocks the calling thread (any thread; see the module docs) until the outcome is known. As
+/// before H1b, the guard's [`Limits::timeout`] starts once the envelope is validated; validation
+/// (including its queue time) has a budget of the same length.
 #[must_use]
 pub fn evaluate_guard(module: &GuardModule, envelope_json: &[u8], limits: &Limits) -> GuardOutcome {
     evaluate_guard_with(module, envelope_json, limits, &CancelToken::new(), None).0
@@ -58,54 +69,93 @@ pub fn evaluate_guard_with(
     cancel: &CancelToken,
     deadline: Option<Instant>,
 ) -> (GuardOutcome, RunStats) {
-    match guest_input(envelope_json, limits) {
-        Ok(input) => run_guard(module, &input, limits, cancel, deadline),
+    let validated = budget(limits, limits.timeout, deadline)
+        .and_then(|by| guest_input(envelope_json, limits, by, cancel));
+    let guard_deadline =
+        validated.and_then(|input| Ok((input, budget(limits, limits.timeout, deadline)?)));
+    match guard_deadline {
+        Ok((input, by)) => run_guard(module, input, limits, cancel, by),
         Err(outcome) => (outcome, RunStats::default()),
     }
 }
 
-/// Checks the limits, then validates the envelope once and returns the canonical bytes every
-/// guard receives.
-fn guest_input(envelope_json: &[u8], limits: &Limits) -> Result<Vec<u8>, GuardOutcome> {
-    check_limits(limits)?;
-    canonical_envelope(envelope_json, limits.max_input_bytes)
-        .map_err(|error| GuardOutcome::call_unavailable(error.kind(), error.to_string()))
-}
-
+/// Checks the limits and returns `now + span`, capped at the caller's `deadline`.
 /// Out-of-range limits are a call-level `limit_exceeded`: nothing runs.
-fn check_limits(limits: &Limits) -> Result<(), GuardOutcome> {
-    limits.validate().map_err(|error| {
-        GuardOutcome::call_unavailable(
-            UnavailableKind::LimitExceeded,
-            format!("invalid limits: {error}"),
-        )
-    })
+fn budget(
+    limits: &Limits,
+    span: Duration,
+    deadline: Option<Instant>,
+) -> Result<Instant, GuardOutcome> {
+    let invalid =
+        |detail: String| GuardOutcome::call_unavailable(UnavailableKind::LimitExceeded, detail);
+    limits
+        .validate()
+        .map_err(|error| invalid(format!("invalid limits: {error}")))?;
+    let own = deadline_after(span).ok_or_else(|| invalid("deadline overflows the clock".into()))?;
+    Ok(deadline.map_or(own, |d| d.min(own)))
 }
 
-/// Runs one guard on an already validated, canonical envelope.
+/// Validates the envelope once, on the host pool, and returns the canonical bytes every guard
+/// receives.
+fn guest_input(
+    envelope_json: &[u8],
+    limits: &Limits,
+    deadline: Instant,
+    cancel: &CancelToken,
+) -> Result<Vec<u8>, GuardOutcome> {
+    let max_bytes = limits.max_input_bytes;
+    // Also checked here so an oversized envelope is never copied.
+    if envelope_json.len() > max_bytes {
+        let error = EnvelopeError::TooLarge {
+            actual: envelope_json.len(),
+            limit: max_bytes,
+        };
+        return Err(GuardOutcome::call_unavailable(
+            error.kind(),
+            error.to_string(),
+        ));
+    }
+    let bytes = envelope_json.to_vec();
+    let validated = host_pool().execute(deadline, cancel, move || {
+        canonical_envelope(&bytes, max_bytes).map_err(|error| (error.kind(), error.to_string()))
+    });
+    match validated {
+        Ok(Ok(input)) => Ok(input),
+        Ok(Err((kind, detail))) => Err(GuardOutcome::call_unavailable(kind, detail)),
+        Err(refused) => {
+            let failure = refused_failure(refused, "envelope validation");
+            Err(GuardOutcome::call_unavailable(failure.kind, failure.detail))
+        }
+    }
+}
+
+/// Runs one guard on an already validated, canonical envelope, by `deadline`.
 fn run_guard(
     module: &GuardModule,
-    input: &[u8],
+    input: Vec<u8>,
     limits: &Limits,
     cancel: &CancelToken,
-    deadline: Option<Instant>,
+    deadline: Instant,
 ) -> (GuardOutcome, RunStats) {
-    let feature = module.feature();
-    let Some(own_deadline) = deadline_after(limits.timeout) else {
-        return (
-            GuardOutcome::unavailable(
-                UnavailableKind::LimitExceeded,
-                feature,
-                "timeout overflows the clock",
-            ),
-            RunStats::default(),
-        );
-    };
-    let deadline = deadline.map_or(own_deadline, |d| d.min(own_deadline));
-    let (result, stats) = module.run(input, limits, deadline, cancel);
-    let outcome = match result {
+    let feature = module.feature().to_owned();
+    let max_output_bytes = limits.max_output_bytes;
+    let decide = move |result| decide(&feature, result, max_output_bytes);
+    let (outcome, stats) = module.run_then(input, limits, deadline, cancel, decide);
+    let outcome = outcome.unwrap_or_else(|failure| {
+        GuardOutcome::unavailable(failure.kind, module.feature(), failure.detail)
+    });
+    (outcome, stats)
+}
+
+/// Turns a raw guest result into the guard's decision. Runs on the guest worker.
+fn decide(
+    feature: &str,
+    result: Result<Vec<u8>, RunFailure>,
+    max_output_bytes: usize,
+) -> GuardOutcome {
+    match result {
         Err(failure) => GuardOutcome::unavailable(failure.kind, feature, failure.detail),
-        Ok(output) => match parse_result(&output, limits.max_output_bytes) {
+        Ok(output) => match parse_result(&output, max_output_bytes) {
             Err(error) => GuardOutcome::unavailable(
                 UnavailableKind::InvalidOutput,
                 feature,
@@ -120,8 +170,7 @@ fn run_guard(
                 }],
             },
         },
-    };
-    (outcome, stats)
+    }
 }
 
 /// Evaluates every guard installed for a hook (spec §5.2).
@@ -131,13 +180,16 @@ fn run_guard(
 /// - The envelope is validated once, before any guard runs; a rejected envelope is a call-level
 ///   `input_too_large` or `invalid_input`, also when no guard is installed.
 /// - Guards run in stable feature-id order, regardless of the order given.
-/// - All guards share [`Limits::total_timeout`]; each also has its own [`Limits::timeout`].
+/// - All guards share [`Limits::total_timeout`], which starts once the envelope is validated
+///   (validation has a budget of the same length); each guard also has its own [`Limits::timeout`].
 /// - The first unavailable guard makes the hook unavailable and stops evaluation (fail closed;
 ///   runtime failures are never hidden behind a deny; precedence unavailable > denied > allowed).
 ///   Denials from guards evaluated before it are kept in the unavailable outcome's `reasons`.
 ///   Otherwise any deny wins, with up to [`Limits::max_reasons`] reasons. An empty guard list is
 ///   allowed: the caller must only pass an empty list when the installation state is known
 ///   (spec §4.3).
+///
+/// Safe to call from any thread (see the module docs).
 #[must_use]
 pub fn evaluate_hook(
     guards: &[GuardModule],
@@ -145,9 +197,10 @@ pub fn evaluate_hook(
     limits: &Limits,
     cancel: &CancelToken,
 ) -> GuardOutcome {
-    if let Err(outcome) = check_limits(limits) {
-        return outcome;
-    }
+    let validation_deadline = match budget(limits, limits.total_timeout, None) {
+        Ok(deadline) => deadline,
+        Err(outcome) => return outcome,
+    };
     if guards.len() > limits.max_guards {
         return GuardOutcome::call_unavailable(
             UnavailableKind::LimitExceeded,
@@ -158,21 +211,23 @@ pub fn evaluate_hook(
             ),
         );
     }
-    let input = match guest_input(envelope_json, limits) {
+    let input = match guest_input(envelope_json, limits, validation_deadline, cancel) {
         Ok(input) => input,
+        Err(outcome) => return outcome,
+    };
+    let deadline = match budget(limits, limits.total_timeout, None) {
+        Ok(deadline) => deadline,
         Err(outcome) => return outcome,
     };
     let mut ordered: Vec<&GuardModule> = guards.iter().collect();
     ordered.sort_by(|a, b| a.feature().cmp(b.feature()));
-    let Some(deadline) = deadline_after(limits.total_timeout) else {
-        return GuardOutcome::call_unavailable(
-            UnavailableKind::LimitExceeded,
-            "total_timeout overflows the clock",
-        );
-    };
     let mut reasons = Vec::new();
     for guard in ordered {
-        match run_guard(guard, &input, limits, cancel, Some(deadline)).0 {
+        let guard_deadline = match budget(limits, limits.timeout, Some(deadline)) {
+            Ok(guard_deadline) => guard_deadline,
+            Err(outcome) => return outcome,
+        };
+        match run_guard(guard, input.clone(), limits, cancel, guard_deadline).0 {
             GuardOutcome::Allowed => {}
             GuardOutcome::Denied { reasons: denied } => reasons.extend(denied),
             // The hook outcome is decided; skip the remaining guards.
