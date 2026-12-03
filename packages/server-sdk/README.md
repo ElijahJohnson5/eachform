@@ -1,8 +1,10 @@
 # @adaptive/server
 
 Host **backend** SDK: register a contract, evaluate guards on the authoritative mutation path, and
-serve the same-origin slot route for `@adaptive/react`. Server-only, Node ≥ 26, framework-neutral
-(Web Fetch `Request`/`Response`). Status: Phase 1. Every protocol document the SDK sends or
+serve the same-origin slot and submit routes for `@adaptive/react`. Server-only, Node ≥ 26,
+framework-neutral (Web Fetch `Request`/`Response`). Status: Phase 1, plus the Phase 2 host actions,
+record data sources and submit route built against the **draft** contracts
+(`docs/plans/phase2-shared-contracts.md`; see [Phase 2 draft](#phase-2-draft-contracts)). Every protocol document the SDK sends or
 receives (`contract-bundle`, `guard-envelope`, `evaluation-outcome`, `slot-request`,
 `slot-resolution`, `slot-response`, `runtime-health`) is typed and validated by
 `@adaptive/protocol` (limits → parse → schema → semantic); the document types the host sees
@@ -51,7 +53,14 @@ export const adaptive = createAdaptiveServer({
   },
   // The app's public origin(s), exactly as browsers send `Origin`.
   slotRoute: { allowedOrigins: [process.env.APP_ORIGIN!] },
-  permissions: { 'jobs.read': { description: 'Read jobs' } },
+  permissions: {
+    'jobs.read': { description: 'Read jobs' },
+    'inspections.write': { description: 'Record inspections' },
+  },
+  // Feature storage (ADR-0011): feature records and the stored results of actions.
+  storage: postgresStore({ pool, schema: 'adaptive' }), // any `StorageAdapter`
+  // One event per action call, into your own audit log. Required for actions.
+  onAudit: (event) => auditLog.insert(event),
 });
 
 adaptive.resource('jobs.get', {
@@ -77,13 +86,29 @@ export const beforeComplete = adaptive.hook('job.beforeComplete', {
   deadlineMs: 100,
 });
 
-// Register resources first: a slot lists the ones its panels may read.
+adaptive.action('jobs.recordInspection', {
+  version: '1.0.0',
+  description: 'Records a verified inspection completion for a job.',
+  input: z.object({ jobId: z.string(), complete: z.boolean() }),
+  output: z.object({ recorded: z.boolean() }),
+  permissions: ['inspections.write'],
+  authorize: async ({ host, input }) => {
+    const job = await getJobForUser(host, input.jobId);
+    return job && canInspect(host, job) ? authorized(job) : false;
+  },
+  // Runs at most once per tenant and idempotency key; scope every write to `tenantId`.
+  run: ({ authorized: job, input, idempotencyKey }) =>
+    recordInspection(job, input.complete, idempotencyKey),
+});
+
+// Register resources and actions first: a slot lists the ones its panels may use.
 adaptive.slot('job.details.sidebar', {
   version: '1.0.0',
   description: 'Sidebar of the job details page.',
   context: z.object({ jobId: z.string() }),
-  permissions: ['jobs.read'],
-  resources: ['jobs.get'], // host-side allowlist; default none
+  permissions: ['jobs.read', 'inspections.write'],
+  resources: ['jobs.get'], // host-side allowlists; default none
+  actions: ['jobs.recordInspection'],
 });
 ```
 
@@ -121,6 +146,8 @@ keeps your API's own codes; it is host configuration and not part of the contrac
 ```ts
 // app/api/adaptive/slots/route.ts (Next.js)
 export const POST = (request: Request) => adaptive.handleSlotRequest(request);
+// app/api/adaptive/submit/route.ts
+export const POST = (request: Request) => adaptive.handleSubmitRequest(request);
 ```
 
 ```ts
@@ -231,6 +258,11 @@ can widen what a slot exposes. Rules, checked at registration:
   resource needs a scope that not every feature in the slot should need, put it in its own slot.
 - The allowlist is host configuration, not part of the contract or its digest.
 
+`slot(name, { actions: [...] })` is the same allowlist for actions (a form's `thenAction`, a
+`button`), with the same rules (registered first, permissions a subset of the slot's, default
+none, not in the contract). A panel whose tree names any other action is dropped
+(`action_not_allowed_in_slot`) and the submit route refuses it.
+
 What it cannot do: the SDK still has no view of installations, so within the allowed resources it
 trusts the (authenticated) runtime about which feature asked. Per-actor `authorize` always runs.
 
@@ -256,6 +288,140 @@ The host must additionally:
   `resolve` to `tenantId`.
 - Rate-limit the route like any other authenticated endpoint, and keep runtime credentials in
   server-only configuration.
+
+## Host actions
+
+An action is a typed operation a user triggers from a feature panel (a form's `thenAction` or a
+`button`, in slots that allowlist it) and that the host implements, authorizes and audits (spec
+§4.2, §4.5). Features never call actions directly; guards never can. Each call, from the submit
+route or from host code with `handle.invoke(input, { context, host, idempotencyKey })`, runs:
+
+1. input copied as protocol JSON and validated against `input`;
+2. `authorize` with the trusted context and your `host` object: exactly `true` or
+   `authorized(value)` allows (as for resources); anything else, a throw or a timeout refuses;
+3. an **idempotency claim** for (app, environment, tenant, action, key), compare-and-set on the
+   storage adapter: a key whose result is stored replays it without running `run` again; a key
+   used with other input or by another actor is `idempotency_conflict`; a key whose call still
+   runs is `action_in_progress`. Results are kept 24 h (expired entries are overwritten lazily);
+4. `run` with `authorized`, `idempotencyKey` and a `signal`, within `timeoutMs` (default 10 s);
+5. the output validated against `output` and stored for the key;
+6. one **audit event** to `onAudit`.
+
+`run` throwing releases the key, so a retry runs again. `run` timing out, or returning output that
+fails its schema, keeps the key leased (`timeoutMs` + 60 s): its effect may have happened, so
+retries get `action_in_progress` until the lease ends. For effects that must happen once even
+across such a timeout, also pass `idempotencyKey` to your own write (a unique column). Without
+`storage` or `onAudit`, every action call fails closed (`action_unavailable`), and registration
+warns once.
+
+**Audit events** (`ActionAuditEvent`) carry `action`, `actionVersion`, `outcome` (`succeeded`,
+`replayed`, `denied`, `invalid_input`, `conflict`, `failed`, `timed_out`, `unavailable`), the
+`code` of a refusal, `actor`, `scope` (app, environment, tenant, and the feature, slot and panel
+that triggered the call, `null` from host code), `inputDigest` (`sha256:` of the canonical input),
+`idempotencyKey`, `traceId`, `at`, `durationMs` and, for server-side failures, `diagnosticId`.
+**Never the input itself.** Every call is audited, refused ones too. A throwing `onAudit` is logged
+(`adaptive.action.audit_failed`) and does not undo a call whose effect is committed.
+
+**Errors** are `ActionError` (`code`, `status`, `traceId`, `diagnosticId?`, `toProblemDetails()`,
+`toResponse()` as `application/problem+json`):
+
+| Code                   | Status | When                                                         |
+| ---------------------- | ------ | ------------------------------------------------------------ |
+| `unknown_action`       | 404    | not registered                                               |
+| `invalid_action_input` | 422    | not JSON, fails the input schema, malformed key              |
+| `action_denied`        | 403    | `authorize` refused                                          |
+| `idempotency_conflict` | 409    | key used with other input or by another actor                |
+| `action_in_progress`   | 409    | a call with this key is running (or timed out, lease active) |
+| `action_failed`        | 500    | `authorize` or `run` threw, or invalid output                |
+| `action_timeout`       | 504    | `run` missed its deadline; the effect is unknown             |
+| `action_unavailable`   | 503    | no `storage`/`onAudit`, or storage failed                    |
+
+## Feature records in panels
+
+With `storage` configured, panels can bind feature records (draft §3): a data source
+`{ record: { collection, id } }` reads one record of a collection the feature declares. The key is
+built only from trusted values: app, environment, **the tenant from `resolveContext`**, **the
+panel's feature from the authenticated resolution**, the collection and the id the runtime
+substituted from the slot context. A missing record binds as `null`; the browser gets the record
+body. Record reads share the resource calls' per-call deadline, concurrency limit and per-request
+budget (`maxResourceCallsPerRequest`); a tree has at most 4 record sources.
+
+Before anything runs, every panel is checked against host configuration, and fails whole:
+
+- every collection it reads or saves is declared by the feature (the resolution's
+  `collections`) with a closed object schema (`type: object`, `additionalProperties: false`);
+- a saving form's fields exist in that schema with compatible types and cover its `required`;
+- the form's target record id, evaluated from the slot context, is a valid id;
+- every action a form or button names is in the slot's action allowlist and registered.
+
+A stored record that fails its collection schema, a storage error or a timeout drops the panel
+(`invalid_record`, `record_read_failed`, `record_timeout`); without `storage`, panels with records
+are dropped (`storage_not_configured`). Each form that saves a record gets
+`forms[formId].expectedVersion` in the panel: the record's version, or `null` if it does not exist,
+which the browser sends back on submit.
+
+## Submit route: forms and buttons
+
+`handleSubmitRequest` serves `POST /api/adaptive/submit` with exactly the slot route's protections
+(the code is shared: CSRF header, `Sec-Fetch-Site`, `allowedOrigins`, JSON, 16 KiB, strict parse,
+identity from `resolveContext` before any lookup). The body names things and never describes them:
+
+```json
+{
+  "slot": "job.details.sidebar",
+  "slotContext": { "jobId": "job_1" },
+  "feature": "installation-compliance",
+  "panelId": "inspection-panel",
+  "formId": "inspection",
+  "values": { "photos": true, "wiring": true },
+  "expectedVersion": 3,
+  "idempotencyKey": "<32 lowercase hex, one per submit attempt>"
+}
+```
+
+A button sends `buttonId` instead of `formId`, without `values` and `expectedVersion`. Any other
+member, such as a tree, collection, action, record id or tenant, is a 400. Then:
+
+1. The slot is **re-resolved through the runtime** (signed, response MAC checked): the
+   authoritative tree for this tenant now. The panel is looked up by (feature, panelId) and passes
+   the same host checks as on the slot route; the form or button by id (404 otherwise).
+2. **Form:** values only for the form's own fields, typed like the field (checkbox boolean, select
+   one of its options, number within `min`/`max`, text within `maxLength`), then the collection
+   schema and `maxRecordBytes`: `422 invalid_values` otherwise.
+3. The `thenAction` (form) or `action` (button) input is mapped from literals, `slot.*`, `form.*`
+   (forms) or `data.*` (buttons, from the SDK's own resolution of the panel, never the browser).
+   The host's `authorize` runs **before any write**: a refusal (`403 action_denied`) writes nothing.
+4. **Form with `saveRecord`:** the record is written with compare-and-set on `expectedVersion`
+   (`null` creates it) under (app, env, trusted tenant, panel feature, collection, id from the
+   tree). A conflict is `409 version_conflict` with `current: { version, value } | null` and the
+   refreshed `panel`; the action does not run.
+5. The action runs through the full action path (idempotent by `idempotencyKey`, audited with the
+   feature, slot and panel).
+6. `200 { panel }`: the panel as the slot route serves it now (`null` if it no longer renders).
+
+**Ordering and failure.** Feature storage and your tables cannot commit atomically, so the record
+is written first and the action second, and the action is authorized before the write. If the
+action fails after the write (throws, times out, storage for its result fails), the record stays
+written: feature data is non-authoritative (spec §12) and the authoritative effect lives in your
+tables. The answer is the action's problem details **plus the refreshed `panel`**, which shows the
+saved record and its new version, so the UI stays consistent and the user can submit again (a new
+attempt: new key, new version). A transport retry of the same attempt (same key) is safe: a write
+whose stored result already equals it (same body, same actor, one version later) counts as done,
+and the action replays its stored result.
+
+Errors are `application/problem+json` (`type`, `title`, `status`, `detail`, `code`, `traceId`,
+`diagnosticId` for 5xx), never runtime URLs, validation messages or values.
+
+## Phase 2 draft contracts
+
+The tree additions (form, checkbox, input, select, list, button, record sources), the resolution's
+`collections`, the response's `forms`, the submit body and the storage adapter interface follow the
+**draft** in `docs/plans/phase2-shared-contracts.md` until `protocol/` makes them canonical. All of
+it lives in `src/phase2-draft.ts` (types and validators: the protocol's Phase 1 schemas extended
+under the same `$id`s, a strict superset), and storage goes through the ports in
+`src/feature-store.ts`. Choices the draft left open, listed at the top of `phase2-draft.ts`: record
+sources resolve to `{ record: { collection, id } }`, resolutions carry `collections`, buttons have
+an `id`, responses carry `forms[formId].expectedVersion`, and `expectedVersion: null` creates.
 
 ## Schemas: JSON Schema 2020-12 or Zod 4
 
@@ -319,11 +485,16 @@ runtime.decide = () => decisions.denied('3 verified photos required', { reasonCo
 runtime.decide = (call) =>
   call.context.tenantId === 'tenant-a' ? decisions.denied('no') : decisions.allowed();
 runtime.decide = () => decisions.unavailable('trap'); // or decisions.status(503), { ...d, delayMs: 300 }
-runtime.panels = (call) => [/* resolved panels for slot calls */];
+runtime.panels = (call) => [/* resolved panels for slot and submit calls */];
 expect(runtime.calls[0]).toMatchObject({ hook: 'job.beforeComplete', input: snapshot });
 runtime.impostor = true; // answers "allowed" without the key: the SDK must fail closed
 runtime.reset(); // between tests
 ```
+
+Panels may use the Phase 2 draft additions (`FakePanel`: forms, inputs, lists, buttons, `record`
+data sources and the feature's `collections`); the fake validates each one like the runtime would,
+so a test cannot pass with a panel the real runtime could not send. The same panels answer the
+submit route's re-resolution, so a host test drives a whole form submit through the fake.
 
 `calls` holds the verified guard envelopes (hook, version, the trusted context the SDK built, the
 input), `slotCalls` the slot requests, `requests` every raw request. It is a separate entry point:
@@ -333,7 +504,7 @@ nothing from it is reachable from `@adaptive/server` (checked by a test).
 
 Pass `logger: { debug?, info?, warn, error }`; each receives an event name and flat fields
 (traceId, diagnosticId, names, kinds, statuses, timings). Secrets, signatures, guard input, slot
-context and resource data are never logged.
+context, resource data, record bodies, form values and action input are never logged.
 
 ## TLS: 1.3 only, post-quantum key exchange
 
