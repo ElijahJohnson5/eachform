@@ -19,23 +19,23 @@ interface Props {
   app: AppRef;
   feature: Feature;
   base: Side;
-  head: Side;
+  compared: Side;
   revisions: number[];
 }
 
-export default function Diff({ org, app, feature, base, head, revisions }: Props) {
+export default function Diff({ org, app, feature, base, compared, revisions }: Props) {
   const go = (headRevision: number, baseRevision: number) =>
     router.visit(routes.diff(org.slug, app.slug, feature.slug, headRevision, baseRevision));
   return (
     <AppLayout
       org={org}
       app={app}
-      title={`${feature.slug} r${base.revision}…r${head.revision}`}
+      title={`${feature.slug} r${base.revision}…r${compared.revision}`}
       crumbs={[
         { label: feature.slug, href: routes.feature(org.slug, app.slug, feature.slug) },
         {
-          label: `r${head.revision}`,
-          href: routes.draft(org.slug, app.slug, feature.slug, head.revision),
+          label: `r${compared.revision}`,
+          href: routes.draft(org.slug, app.slug, feature.slug, compared.revision),
         },
         { label: 'Diff' },
       ]}
@@ -51,7 +51,7 @@ export default function Diff({ org, app, feature, base, head, revisions }: Props
             <NativeSelect
               id="diff-base"
               value={base.revision}
-              onChange={(event) => go(head.revision, Number(event.target.value))}
+              onChange={(event) => go(compared.revision, Number(event.target.value))}
               className="w-32"
             >
               {revisions.map((revision) => (
@@ -66,7 +66,7 @@ export default function Diff({ org, app, feature, base, head, revisions }: Props
             <Label htmlFor="diff-head">Compared</Label>
             <NativeSelect
               id="diff-head"
-              value={head.revision}
+              value={compared.revision}
               onChange={(event) => go(Number(event.target.value), base.revision)}
               className="w-32"
             >
@@ -76,11 +76,11 @@ export default function Diff({ org, app, feature, base, head, revisions }: Props
                 </option>
               ))}
             </NativeSelect>
-            <Digest value={head.sourceDigest} />
+            <Digest value={compared.sourceDigest} />
           </div>
         </div>
       </Section>
-      <DiffView base={base.files} head={head.files} />
+      <DiffView base={base.files} head={compared.files} />
     </AppLayout>
   );
 }

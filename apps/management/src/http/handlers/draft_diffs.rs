@@ -33,7 +33,7 @@ pub struct ShowProps {
     pub app: AppRef,
     pub feature: Feature,
     pub base: Side,
-    pub head: Side,
+    pub compared: Side,
     pub revisions: Vec<i64>,
 }
 
@@ -67,7 +67,7 @@ pub async fn show(
                 files: drafts::files(&base).await?,
                 source_digest: base.source_digest,
             },
-            head: Side {
+            compared: Side {
                 revision: head.revision,
                 files: drafts::files(&head).await?,
                 source_digest: head.source_digest,
