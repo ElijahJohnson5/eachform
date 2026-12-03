@@ -11,7 +11,7 @@ use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
 use crate::actions::access::{Actor, Trace};
-use crate::actions::{audit, contracts, snapshots};
+use crate::actions::{artifact_signatures, audit, contracts, snapshots};
 use crate::config::registry::Registry;
 use crate::models::{
     Artifact, Credential, CredentialKind, DeploymentSnapshot, Environment, RuntimeInstance, RuntimeState,
@@ -74,7 +74,8 @@ pub async fn latest(environment: &Environment) -> laravel::Result<Option<Latest>
     }))
 }
 
-/// A signed artifact envelope, only if a retained generation of this environment installs it.
+/// A signed artifact envelope (its newest re-signature, else the approval envelope), only if a
+/// retained generation of this environment installs it.
 pub async fn artifact(environment: &Environment, artifact_digest: &str) -> laravel::Result<Value> {
     digest::require_digest(artifact_digest)?;
     let retained = retained(environment).await?;
@@ -90,7 +91,7 @@ pub async fn artifact(environment: &Environment, artifact_digest: &str) -> larav
     .next()
     .or_not_found()?;
     let artifact = Artifact::find(artifact).await?.or_not_found()?;
-    blobs::get_json(&artifact.envelope_digest.or_not_found()?).await
+    blobs::get_json(&artifact_signatures::current_envelope(&artifact).await?.or_not_found()?).await
 }
 
 /// Blob bytes, only if a retained generation's artifacts or contract reference them.

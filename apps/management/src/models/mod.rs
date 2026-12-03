@@ -16,7 +16,7 @@ mod runtime_instance;
 mod user;
 
 pub use application::{ApplicationPolicy, HostApplication, HostApplicationFactory};
-pub use artifact::{Artifact, ArtifactFile, Blob, BuildRunBlob};
+pub use artifact::{Artifact, ArtifactFile, ArtifactSignature, Blob, BuildRunBlob};
 pub use audit_event::{AuditEvent, OutboxMessage};
 pub use build_run::{BuildRun, BuildRunFactory, BuildStatus};
 pub use contract_snapshot::ContractSnapshot;

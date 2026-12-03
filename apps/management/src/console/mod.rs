@@ -6,7 +6,7 @@ mod worker_credentials;
 use laravel::schedule::{self, Schedule};
 use laravel::time::ToSpan;
 
-use crate::actions::{build_worker, snapshots};
+use crate::actions::{artifact_signatures, build_worker, snapshots};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -24,6 +24,11 @@ fn schedule(schedule: &mut Schedule) {
         .every_minute()
         .without_overlapping_for(10.minutes());
     schedule
+        .call(resign_artifacts)
+        .name("artifacts-resign")
+        .hourly()
+        .without_overlapping_for(30.minutes());
+    schedule
         .call(expire_build_leases)
         .name("builds-expire-leases")
         .every_minute()
@@ -38,6 +43,12 @@ async fn reissue_snapshots() -> laravel::Result<()> {
 
 async fn deliver_snapshots() -> laravel::Result<()> {
     snapshots::deliver_pending().await?;
+
+    Ok(())
+}
+
+async fn resign_artifacts() -> laravel::Result<()> {
+    artifact_signatures::resign_due().await?;
 
     Ok(())
 }
