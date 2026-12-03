@@ -8,6 +8,41 @@ publish.workspace = true
 
 [dependencies]
 adaptive-protocol.workspace = true
+# Artifact verification (`installations::verify_feature_bundle`) and acceptance runs
+# (`sandbox::evaluate_hook`) use the runtime's own code.
+adaptive-runtime.workspace = true
+base64.workspace = true
+http-body-util.workspace = true
+# The control-plane client: HTTP/1.1 client connections over tokio.
+hyper = { workspace = true, features = ["client"] }
+hyper-util.workspace = true
+jsonschema.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = [
+  "macros",
+  "net",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
+tokio-rustls.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+# The build user's ids and no-follow opens of build output.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+[dev-dependencies]
+# The fake control plane in the lease-loop tests.
+hyper = { workspace = true, features = ["client", "server"] }
+tokio = { workspace = true, features = ["io-util"] }
 
 [lints]
 workspace = true
