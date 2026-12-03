@@ -91,8 +91,11 @@ adaptive-runtime serve \
   no-op), and every artifact envelope and blob verifies. The whole generation is then built and
   checked like a local configuration (`verify_feature_bundle`, grants, collections) before one
   atomic swap. Any failure keeps the last-known-good generation and is reported as `lastError`.
-- **Ack.** `POST /api/v1/runtime/ack` (`runtime-ack`) after every attempt that changed something
-  and every 5 minutes, tried three times in the background; serving never waits on it. It
+- **Ack.** `POST /api/v1/runtime/ack` (`runtime-ack`) after every attempt that changed something,
+  whenever the reported state changes (a lease ending: `active` → `expired`), as soon as the
+  control plane answers again after an outage (acks sent during it were lost, e.g. a kill-switch
+  change made offline), and every 5 minutes; each is tried three times in the background and
+  serving never waits on it. It
   reports the state, the active and previous generations, `lastError` (kept until an activation
   succeeds) and the kill switch.
 - **Restart.** The cached active generation (else the previous one) is re-verified completely,
