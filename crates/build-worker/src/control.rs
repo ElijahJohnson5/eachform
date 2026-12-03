@@ -1,16 +1,17 @@
-//! The control-plane client and the lease loop (phase 3 shared contracts §9 as P3-M implemented
-//! it in `apps/management/src/actions/build_worker.rs`; P3-P's canonical bodies may still rename
-//! things).
+//! The control-plane client and the lease loop: the build-worker API of `protocol/README.md`
+//! (Control-plane API bodies), with the protocol's canonical bodies.
 //!
-//! | Request                                               | Body → response                                                                     |
-//! | ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
-//! | `POST /api/v1/build-worker/lease`                     | `{ workerId }` → `200` [`Lease`] or `204` (no job)                                  |
-//! | `POST /api/v1/build-worker/builds/{id}/heartbeat`     | `{ leaseToken }` → `{ leaseExpiresAt }`; `409` when the lease is lost               |
-//! | `PUT /api/v1/build-worker/builds/{id}/blobs/{digest}` | the bytes, lease token in `x-adaptive-lease-token` → `204`                          |
-//! | `POST /api/v1/build-worker/builds/{id}/complete`      | `{ leaseToken, outcome, descriptor?, report: { digest, size } }` → `204`; `409` lost |
+//! | Request                                               | Body → response                                                                  |
+//! | ----------------------------------------------------- | -------------------------------------------------------------------------------- |
+//! | `POST /api/v1/build-worker/lease`                     | `build-lease-request` → `200` `build-lease` ([`Lease`]) or `204` (no job)        |
+//! | `POST /api/v1/build-worker/builds/{id}/heartbeat`     | `build-heartbeat-request` → `build-heartbeat-response`; `409` when the lease is lost |
+//! | `PUT /api/v1/build-worker/builds/{id}/blobs/{digest}` | the bytes, lease token in `x-adaptive-lease-token` → `204`                       |
+//! | `POST /api/v1/build-worker/builds/{id}/complete`      | `build-complete-request` ([`Completion`]) → `204`; `409` lost                    |
 //!
-//! Build run ids are UUIDv7 strings. The report is uploaded as a blob first and completion
-//! references it; a descriptor file's digest is the sha256 of the exact uploaded bytes.
+//! A lease is decoded through the protocol's four stages, so its build run id is a UUIDv7, its
+//! token well-formed and its source bundle and contract valid documents. The report is uploaded
+//! as a blob first and completion references it; every blob reference is the sha256 and size
+//! of the exact uploaded bytes.
 //!
 //! Every request carries `Authorization: Bearer <platform credential>` (scope `build:lease`),
 //! read from a file, and a fresh `x-trace-id`. The credential and lease tokens are never logged.
@@ -36,19 +37,20 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use adaptive_protocol::{Document, Limits, check_limits, parse_strict};
+use adaptive_protocol::{
+    BuildCompleteRequest, BuildHeartbeatRequest, BuildLease, BuildLeaseRequest, decode,
+};
 use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::body::Bytes;
 use hyper::{Method, Request, header};
 use hyper_util::rt::TokioIo;
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde::Serialize;
 use tokio::sync::watch;
 use tracing::{info, warn};
 
 use crate::diag::Diagnostic;
 use crate::pipeline::{self, BuildInput, BuildResult, Builder};
-use crate::report::{BlobRef, Outcome};
+use crate::report::{self, Outcome};
 use crate::source::SourceBundle;
 
 /// API prefix of the build-worker endpoints.
@@ -210,27 +212,8 @@ fn is_loopback(host: &str) -> bool {
             .is_ok_and(|ip| ip.is_loopback())
 }
 
-/// A leased job, as the control plane sends it.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Lease {
-    /// The build run.
-    pub build_run_id: String,
-    /// Opaque token proving the lease.
-    pub lease_token: String,
-    /// When the lease ends unless renewed (RFC 3339).
-    pub lease_expires_at: String,
-    /// Attempt number (1-based).
-    pub attempt: u32,
-    /// Feature id.
-    pub feature: String,
-    /// App slug.
-    pub app: String,
-    /// The source bundle document.
-    pub source: Value,
-    /// The contract bundle document.
-    pub contract: Value,
-}
+/// A leased job, as the control plane sends it (`build-lease`).
+pub type Lease = BuildLease;
 
 /// What a [`Runner`] builds.
 #[derive(Debug)]
@@ -270,16 +253,19 @@ impl Job {
     /// The job of `lease`. The source is decoded here; a source for another feature is refused.
     #[must_use]
     pub fn from_lease(lease: &Lease) -> Self {
-        let source = SourceBundle::from_value(lease.source.clone()).and_then(|source| {
-            if source.feature() == lease.feature {
-                Ok(source)
-            } else {
-                Err(Diagnostic::error(
-                    "source.invalid",
-                    "the source bundle is for another feature than the build",
-                ))
-            }
-        });
+        let source = serde_json::to_value(&lease.source)
+            .map_err(|e| Diagnostic::error("source.invalid", e.to_string()))
+            .and_then(SourceBundle::from_value)
+            .and_then(|source| {
+                if source.feature() == lease.feature {
+                    Ok(source)
+                } else {
+                    Err(Diagnostic::error(
+                        "source.invalid",
+                        "the source bundle is for another feature than the build",
+                    ))
+                }
+            });
         Self {
             build_run_id: lease.build_run_id.clone(),
             app: lease.app.clone(),
@@ -357,32 +343,18 @@ impl Client {
     ///
     /// Transport errors, unexpected statuses, an invalid lease.
     pub async fn lease(&self, worker_id: &str) -> Result<Option<Lease>, ClientError> {
-        let body = json!({ "workerId": worker_id });
+        let body = BuildLeaseRequest {
+            worker_id: worker_id.to_owned(),
+        };
         let (status, bytes) = self.post_json("/lease", &body).await?;
         match status {
             204 => Ok(None),
             200 => {
-                let contract = Document::ContractBundle.limits();
-                check_limits(
-                    &bytes,
-                    Limits {
-                        max_bytes: MAX_RESPONSE_BYTES,
-                        max_depth: contract.max_depth + 1,
-                    },
-                )
-                .map_err(|e| ClientError::Invalid(e.to_string()))?;
-                let value =
-                    parse_strict(&bytes).map_err(|e| ClientError::Invalid(e.to_string()))?;
-                let lease: Lease = serde_json::from_value(value)
-                    .map_err(|e| ClientError::Invalid(format!("lease: {e}")))?;
-                if !is_path_segment(&lease.build_run_id) {
-                    return Err(ClientError::Invalid("buildRunId is not a safe id".into()));
-                }
-                if lease.lease_token.is_empty()
-                    || lease.lease_token.len() > 512
-                    || !lease.lease_token.bytes().all(is_token_byte)
-                {
-                    return Err(ClientError::Invalid("leaseToken is malformed".into()));
+                let lease: Lease =
+                    decode(&bytes).map_err(|e| ClientError::Invalid(format!("lease: {e}")))?;
+                // The schema already requires a UUIDv7; the id becomes a URL path segment.
+                if !crate::ids::is_uuid_v7(&lease.build_run_id) {
+                    return Err(ClientError::Invalid("buildRunId is not a UUIDv7".into()));
                 }
                 Ok(Some(lease))
             }
@@ -399,7 +371,9 @@ impl Client {
         let (status, _) = self
             .post_json(
                 &format!("/builds/{build}/heartbeat"),
-                &json!({ "leaseToken": token }),
+                &BuildHeartbeatRequest {
+                    lease_token: token.to_owned(),
+                },
             )
             .await?;
         match status {
@@ -442,9 +416,8 @@ impl Client {
     ///
     /// Transport errors and other unexpected statuses.
     pub async fn complete(&self, build: &str, body: &Completion) -> Result<bool, ClientError> {
-        let body = serde_json::to_value(body).map_err(|e| ClientError::Invalid(e.to_string()))?;
         let (status, _) = self
-            .post_json(&format!("/builds/{build}/complete"), &body)
+            .post_json(&format!("/builds/{build}/complete"), body)
             .await?;
         match status {
             200 | 204 => Ok(true),
@@ -453,7 +426,11 @@ impl Client {
         }
     }
 
-    async fn post_json(&self, path: &str, body: &Value) -> Result<(u16, Bytes), ClientError> {
+    async fn post_json(
+        &self,
+        path: &str,
+        body: &impl Serialize,
+    ) -> Result<(u16, Bytes), ClientError> {
         let bytes = serde_json::to_vec(body).map_err(|e| ClientError::Invalid(e.to_string()))?;
         self.send(
             Method::POST,
@@ -592,30 +569,8 @@ fn trace_id() -> String {
     crate::sandbox::random_hex(16).unwrap_or_else(|_| "0".repeat(31) + "1")
 }
 
-/// Ids that may appear as one URL path segment.
-fn is_path_segment(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 64
-        && id.starts_with(|c: char| c.is_ascii_alphanumeric())
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-}
-
-/// The `complete` body.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Completion {
-    /// The lease token.
-    pub lease_token: String,
-    /// `succeeded` or `failed`.
-    pub outcome: Outcome,
-    /// The unsigned artifact descriptor (successful builds only).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub descriptor: Option<Value>,
-    /// The build report blob, uploaded before completing.
-    pub report: BlobRef,
-}
+/// The `complete` body (`build-complete-request`).
+pub type Completion = BuildCompleteRequest;
 
 /// Shutdown requests: stop leasing, then also cancel the running build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -798,8 +753,8 @@ async fn process<R: Runner>(
         descriptor: result
             .artifact
             .as_ref()
-            .and_then(|artifact| serde_json::to_value(&artifact.descriptor).ok()),
-        report: BlobRef::of(&result.report_json),
+            .map(|artifact| artifact.descriptor.clone()),
+        report: report::blob_ref(&result.report_json),
     };
     match retry(config, || client.complete(&id, &completion)).await {
         Ok(true) => finish(Processed::Completed(result.report.outcome)),
@@ -966,8 +921,6 @@ mod tests {
 
     #[test]
     fn ids_and_backoff() {
-        assert!(is_path_segment("01HZX3"));
-        assert!(!is_path_segment("../x") && !is_path_segment("a/b") && !is_path_segment(""));
         let mut backoff = Backoff::new(Duration::from_secs(1));
         let pauses: Vec<_> = (0..6).map(|_| backoff.next()).collect();
         assert!(pauses[0] >= Duration::from_millis(187) && pauses[0] <= Duration::from_millis(313));
