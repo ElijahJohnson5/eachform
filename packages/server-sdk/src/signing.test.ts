@@ -1,12 +1,11 @@
-// Shared signed-request vectors. `fixtures/signing-vectors.json` is a copy of
-// protocol/fixtures/signing/vectors.json from wp/p1p-protocol; once that is on main, read the
-// shared file instead and delete the copy.
+// Shared signed-request vectors: the same /protocol/fixtures/signing/vectors.json is asserted by
+// the protocol reference implementation (packages/protocol) and the Rust runtime.
 
 import { readFileSync } from 'node:fs';
 
+import { SigningError, signingString } from '@adaptive/protocol/signing';
 import { describe, expect, it } from 'vitest';
 
-import { SigningError, signingString } from './protocol-signing.ts';
 import { SIGNED_REQUEST_HEADERS, decodeSecret, generateNonce, signedHeaders } from './signing.ts';
 import { verifySignature } from './testing.ts';
 import type { RecordedRequest } from './testing.ts';
@@ -40,7 +39,7 @@ interface Vectors {
 }
 
 const vectors: Vectors = JSON.parse(
-  readFileSync(new URL('fixtures/signing-vectors.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../protocol/fixtures/signing/vectors.json', import.meta.url), 'utf8'),
 );
 
 const fromHex = (hex: string): Uint8Array => Uint8Array.from(Buffer.from(hex, 'hex'));

@@ -2,13 +2,15 @@
 
 Host **backend** SDK: register a contract, evaluate guards on the authoritative mutation path, and
 serve the same-origin slot route for `@adaptive/react`. Server-only, Node ≥ 26, framework-neutral
-(Web Fetch `Request`/`Response`). Status: Phase 1. The slot, UI-tree and health documents and the
-request signing are local copies of P1-P's canonical versions (`src/wire-draft.ts`,
-`src/protocol-signing.ts`) until they ship in `@adaptive/protocol`.
+(Web Fetch `Request`/`Response`). Status: Phase 1. The slot, UI-tree and health documents are
+local copies of P1-P's canonical versions (`src/wire-draft.ts`) until the SDK switches to
+`@adaptive/protocol`.
 
 `runtime.secret` is lowercase hex of at least 32 bytes, the same format as a secret in the
 runtime's `ADAPTIVE_RUNTIME_KEYS=id:hexsecret`, or raw bytes. Requests are signed with
-HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n`.
+HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n` by the protocol's reference
+implementation (`@adaptive/protocol/signing`, specified under "Runtime private API" in
+`protocol/README.md`).
 
 ```ts
 // adaptive.ts — server-only
