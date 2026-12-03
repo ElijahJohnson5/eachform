@@ -543,10 +543,10 @@ struct SignatureHeaders {
 
 impl SignatureHeaders {
     /// Step 1 to 3 of the canonical order: every header present once and matching its pattern,
-    /// a known key, a fresh timestamp (within the skew and not before the runtime started). The field patterns are the protocol's: the method, path,
-    /// timestamp and nonce are checked by building a string to sign with the empty body's hash,
-    /// before the body is read (the signature header's own shape is checked by
-    /// [`signing::verify`]).
+    /// a known key, a fresh timestamp (within the skew and not before the runtime started). The
+    /// field patterns are the protocol's: the method, path, timestamp and nonce are checked by
+    /// building a string to sign with the empty body's hash, before the body is read (the
+    /// signature header's own shape is checked by [`signing::verify`]).
     fn from(
         method: &str,
         path: &str,
