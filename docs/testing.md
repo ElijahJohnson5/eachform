@@ -24,7 +24,10 @@ all proves that A fired.
 `crates/runtime/tests/timing` and `crates/build-worker/tests/support`, and `NOT_HUNG_MS` plus
 vitest's `testTimeout` (30 s) in TypeScript. Load never reaches it, and a hang still fails with a
 message. Lower bounds stay ("never stopped before its deadline"), because load only makes things
-slower. A CPU-cost claim uses CPU time (`timing::process_cpu_time`), not wall time.
+slower. A CPU-cost claim uses CPU time (`timing::process_cpu_time`), not wall time. Set timers a
+test is not about beyond reach. Runtime tests use `engine_config()` (the compile probe's wall
+clock is 300 s; the CPU and memory budgets still bind) and `test_options()` (60 s connection and
+request timers, 10 s sandbox deadline). A test about one of these timers sets it itself.
 
 **3. Control time where the code computes it.** The server SDK measures every deadline with
 `deadlineClock()` (`packages/server-sdk/src/clock.ts`): guard and runtime-call deadlines, the
