@@ -13,6 +13,7 @@
 //! | `ADAPTIVE_RUNTIME_KEYS`      | Signing keys, `id:hexsecret[,id:hexsecret]` (required)     |
 //! | `ADAPTIVE_RUNTIME_LOG`       | `error`, `warn`, `info` (default), `debug` or `trace`      |
 //! | `ADAPTIVE_RUNTIME_LOG_FORMAT`| `text` (default) or `json`                                 |
+//! | `ADAPTIVE_RUNTIME_ALLOWED_HOSTS` | Extra `Host` names health accepts, comma-separated     |
 //!
 //! `serve` refuses to start on an invalid configuration. `SIGHUP` reloads the configuration; a
 //! failed reload, or one that does not finish within 60 s, makes the installation state unknown
@@ -43,6 +44,7 @@ const CONFIG_ENV: &str = "ADAPTIVE_LOCAL_CONFIG";
 const LISTEN_ENV: &str = "ADAPTIVE_RUNTIME_LISTEN";
 const LOG_ENV: &str = "ADAPTIVE_RUNTIME_LOG";
 const LOG_FORMAT_ENV: &str = "ADAPTIVE_RUNTIME_LOG_FORMAT";
+const ALLOWED_HOSTS_ENV: &str = "ADAPTIVE_RUNTIME_ALLOWED_HOSTS";
 /// Blocking threads beyond the evaluation slots (configuration reloads, module compiles).
 const SPARE_BLOCKING_THREADS: usize = 4;
 const USAGE: &str =
@@ -163,7 +165,18 @@ fn serve(flags: &Flags) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let options = ApiOptions::default();
+    let allowed_hosts = std::env::var(ALLOWED_HOSTS_ENV).unwrap_or_default();
+    let allowed_hosts = match api::parse_allowed_hosts(&allowed_hosts) {
+        Ok(hosts) => hosts,
+        Err(message) => {
+            error!(%message, "invalid {ALLOWED_HOSTS_ENV}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let options = ApiOptions {
+        allowed_hosts,
+        ..ApiOptions::default()
+    };
     info!(config = %config.display(), "loading installations");
     let runtime = match Runtime::start(config, keys, engine, options.clone()) {
         Ok(runtime) => runtime,

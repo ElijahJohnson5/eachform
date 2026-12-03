@@ -4,7 +4,7 @@
 //!
 //! | Route                     | Auth   | Success                       | Other statuses               |
 //! | ------------------------- | ------ | ----------------------------- | ---------------------------- |
-//! | `GET /v1/health`          | none   | 200 `runtime-health`          | 405                          |
+//! | `GET /v1/health`          | none   | 200 `runtime-health`          | 405, 421                     |
 //! | `POST /v1/evaluate-guard` | signed | 200 `evaluation-outcome`      | 400, 401, 405, 503           |
 //! | `POST /v1/resolve-slot`   | signed | 200 `slot-resolution`         | 400, 401, 405, 503           |
 //! | anything else             | none   | —                             | 404                          |
@@ -26,6 +26,10 @@
 //!   (`invalid_input`), sandbox failures, and an evaluation that could not be admitted within the
 //!   hook budget (`timeout`).
 //!
+//! - **421** `host_not_allowed`: health requested with a `Host` that is not an IP literal,
+//!   `localhost`, a single-label name or one of [`ApiOptions::allowed_hosts`] (DNS rebinding;
+//!   `host`). `Host` is never used for routing, and signed routes ignore it.
+//!
 //! Error bodies other than 401 are `{"error": "<code>"}` and never echo request content.
 //!
 //! Every response to a request whose signature verified (200, the 400s and 503s after
@@ -36,6 +40,7 @@
 mod admission;
 pub mod auth;
 mod handlers;
+mod host;
 pub mod replay;
 mod server;
 
@@ -49,6 +54,7 @@ use tokio::sync::Semaphore;
 use crate::installations::{ConfigError, Installations};
 use crate::sandbox::{Limits, SandboxEngine};
 pub use auth::{Keys, KeysError};
+pub use host::parse_allowed_hosts;
 pub use server::serve;
 
 /// Default listen address: loopback only.
@@ -109,6 +115,10 @@ pub struct ApiOptions {
     /// Cap the per-hook budget at the contract's `deadlineMs` (production: always). Tests on a
     /// loaded machine may turn it off to use [`Self::limits`] alone.
     pub contract_deadlines: bool,
+    /// Host names, besides IP literals, `localhost`/`*.localhost` and single-label names, that
+    /// unauthenticated requests (health) may carry in `Host`; others get 421 (WP-P1R finding 12,
+    /// DNS rebinding; see `host`). Signed routes ignore `Host`. Lower case, no port.
+    pub allowed_hosts: Vec<String>,
     /// Time in-flight requests get to finish after shutdown starts.
     pub shutdown_grace: Duration,
     /// Watchdog for [`Runtime::reload_with_timeout`]: a reload that has not finished by then
@@ -138,6 +148,7 @@ impl Default for ApiOptions {
             accept_timestamps_from: None,
             limits: Limits::default(),
             contract_deadlines: true,
+            allowed_hosts: Vec::new(),
             shutdown_grace: Duration::from_secs(10),
             reload_timeout: Duration::from_secs(60),
         }

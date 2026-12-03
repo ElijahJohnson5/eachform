@@ -22,6 +22,7 @@ use tracing::{debug, info, warn};
 use adaptive_protocol::signing::{self, SigningError};
 
 use super::auth::Keys;
+use super::host;
 use super::replay::{self, NonceCheck};
 use super::server::ConnectionHandle;
 use super::{ApiOptions, Runtime};
@@ -53,7 +54,14 @@ impl Runtime {
         let path = request.uri().path().to_owned();
         let method = request.method().clone();
         let response = match (path.as_str(), &method) {
-            (HEALTH_PATH, &Method::GET) => self.health(),
+            (HEALTH_PATH, &Method::GET) => {
+                let allowed_hosts = &self.inner.options.allowed_hosts;
+                if host::allowed(request.headers(), request.uri(), allowed_hosts) {
+                    self.health()
+                } else {
+                    error(StatusCode::MISDIRECTED_REQUEST, "host_not_allowed")
+                }
+            }
             (EVALUATE_GUARD_PATH | RESOLVE_SLOT_PATH, &Method::POST) => {
                 let mut seal = None;
                 let response = self.authenticated(request, &mut seal).await;

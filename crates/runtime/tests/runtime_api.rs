@@ -77,6 +77,54 @@ async fn health_is_public_and_routes_are_strict() {
     server.stop().await;
 }
 
+/// WP-P1R finding 12: health answers only for addresses, local and single-label names and
+/// configured hosts, so a page that rebinds its own DNS name to the runtime cannot read it.
+/// Signed routes ignore `Host`.
+#[tokio::test(flavor = "multi_thread")]
+async fn health_refuses_unexpected_host_names() {
+    let options = ApiOptions {
+        allowed_hosts: vec!["runtime.adaptive.svc.cluster.local".into()],
+        ..support::test_options()
+    };
+    let server = Server::start_with(Fixture::new(), options).await;
+    let health = |host: &str| {
+        format!("GET /v1/health HTTP/1.1\r\nhost: {host}\r\nconnection: close\r\n\r\n").into_bytes()
+    };
+    for host in [
+        "127.0.0.1:7171",
+        "localhost",
+        "runtime:7171",
+        "runtime.adaptive.svc.cluster.local:7171",
+    ] {
+        let reply = send_raw(server.addr, &health(host)).await;
+        assert_eq!(reply.status, 200, "{host}: {}", reply.text());
+    }
+    for host in ["evil.test:7171", "127.0.0.1.nip.io"] {
+        let reply = send_raw(server.addr, &health(host)).await;
+        assert_eq!(reply.status, 421, "{host}: {}", reply.text());
+        assert_eq!(reply.json(), json!({ "error": "host_not_allowed" }));
+    }
+    // HTTP/1.0 without Host.
+    let reply = send_raw(server.addr, b"GET /v1/health HTTP/1.0\r\n\r\n").await;
+    assert_eq!(reply.status, 421, "{}", reply.text());
+
+    // A signed request is served whatever `Host` says.
+    let body = envelope("tenant-a", &denied_input());
+    let mut request = format!(
+        "POST {EVALUATE} HTTP/1.1\r\nhost: evil.test\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: {}\r\n",
+        body.len()
+    );
+    for (name, value) in sign_headers(&Signing::now(EVALUATE, &body)) {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    request.push_str("\r\n");
+    let mut request = request.into_bytes();
+    request.extend_from_slice(&body);
+    let reply = send_raw(server.addr, &request).await;
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    server.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn authentication_failures_are_401_with_an_empty_body() {
     // A runtime that has been up for longer than the skew window, so the window's old edge is

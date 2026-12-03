@@ -31,13 +31,14 @@ cargo build -p adaptive-runtime
 ADAPTIVE_RUNTIME_KEYS=local:<64 hex> target/debug/adaptive-runtime serve --config path/to/adaptive.local.json
 ```
 
-| Variable                      | Default                                      | Meaning                                                                                |
-| ----------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `ADAPTIVE_RUNTIME_KEYS`       | (required)                                   | `id:hexsecret[,id:hexsecret]`; id `^[a-z0-9-]{1,32}$`, lowercase hex secret ≥ 32 bytes |
-| `ADAPTIVE_LOCAL_CONFIG`       | (image: `/etc/adaptive/adaptive.local.json`) | Config file when `--config` is not given                                               |
-| `ADAPTIVE_RUNTIME_LISTEN`     | `127.0.0.1:7171` (image: `0.0.0.0:7171`)     | Listen address when `--listen` is not given                                            |
-| `ADAPTIVE_RUNTIME_LOG`        | `info`                                       | `error`, `warn`, `info`, `debug` or `trace`                                            |
-| `ADAPTIVE_RUNTIME_LOG_FORMAT` | `text` (image: `json`)                       | Structured logs on stderr                                                              |
+| Variable                         | Default                                      | Meaning                                                                                |
+| -------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `ADAPTIVE_RUNTIME_KEYS`          | (required)                                   | `id:hexsecret[,id:hexsecret]`; id `^[a-z0-9-]{1,32}$`, lowercase hex secret ≥ 32 bytes |
+| `ADAPTIVE_LOCAL_CONFIG`          | (image: `/etc/adaptive/adaptive.local.json`) | Config file when `--config` is not given                                               |
+| `ADAPTIVE_RUNTIME_LISTEN`        | `127.0.0.1:7171` (image: `0.0.0.0:7171`)     | Listen address when `--listen` is not given                                            |
+| `ADAPTIVE_RUNTIME_LOG`           | `info`                                       | `error`, `warn`, `info`, `debug` or `trace`                                            |
+| `ADAPTIVE_RUNTIME_LOG_FORMAT`    | `text` (image: `json`)                       | Structured logs on stderr                                                              |
+| `ADAPTIVE_RUNTIME_ALLOWED_HOSTS` | (none)                                       | Extra host names (comma-separated, no ports) that `GET /v1/health` accepts in `Host`   |
 
 Signals: `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests (10 s grace). `SIGHUP`
 reloads the configuration. If the reload fails, or does not finish within 60 s (a watchdog, for
@@ -65,7 +66,7 @@ installed" (spec §10).
 
 | Route                     | Auth   | 200 body             | Other statuses     |
 | ------------------------- | ------ | -------------------- | ------------------ |
-| `GET /v1/health`          | none   | `runtime-health`     | 405                |
+| `GET /v1/health`          | none   | `runtime-health`     | 405, 421           |
 | `POST /v1/evaluate-guard` | signed | `evaluation-outcome` | 400, 401, 405, 503 |
 | `POST /v1/resolve-slot`   | signed | `slot-resolution`    | 400, 401, 405, 503 |
 
@@ -86,6 +87,19 @@ installed" (spec §10).
   HMAC-SHA256 under a key derived from the request's secret (`protocol/README.md`, "Signed
   responses"). The SDK rejects a 200 without a valid one. 401s, the 400s sent before the
   signature is checked, 404, 405 and health never carry it, so health is advisory only.
+- **421 `{"error": "host_not_allowed"}`:** health requested with a `Host` (or absolute-form
+  target) that is not an IP literal, `localhost` or `*.localhost`, a single-label name such as
+  the compose service name `runtime`, or a name in `ADAPTIVE_RUNTIME_ALLOWED_HOSTS` (for example
+  a Kubernetes service FQDN), or without a `Host`. This stops a web page that rebinds its own
+  DNS name to the runtime's address from reading health (WP-P1R finding 12). Public DNS cannot
+  serve single-label names, so they need no configuration. `Host` is never used for routing,
+  and signed routes ignore it: the signature authenticates the request and does not cover
+  `Host`.
+- Health shows `status`, `protocol`, `installationState`, `runtimeVersion` and, when known,
+  `generation`, as the `runtime-health` schema requires. These fields are not secret, and they
+  are reachable only from the private network and from allowed host names. Dropping
+  `runtimeVersion` from the unauthenticated body would be a protocol change (see "Open protocol
+  items").
 - Guard evaluation failures are **200** `unavailable` outcomes. These include context from
   another app or environment, an unknown hook or hook version, input that doesn't match the
   hook's schema (`invalid_input`), sandbox failures, and no evaluation slot within the hook
@@ -215,3 +229,11 @@ for the protocol owner. The runtime keeps to the current protocol until they are
   `contract`, both protocol `digest` values over the file's canonical JSON. The runtime would
   refuse a mismatch. Once they are required, a bundle writer who is not the config writer can
   no longer swap a manifest.
+- **Health (finding 12).** The runtime now answers 421 `host_not_allowed` on health for
+  unexpected `Host` names (DNS rebinding). `protocol/README.md` lists `404` and `405` as the
+  errors sent before authentication; it should add `421` `host_not_allowed` (unauthenticated,
+  so never MACed). It could also say that responses on a connection without a verified request
+  carry `Connection: close` (finding 4). The `runtime-health` schema requires `runtimeVersion` and,
+  when the state is known, `generation`. If the owner wants the unauthenticated body to reveal
+  less, make `runtimeVersion` optional (or move it behind a signed request) in the schema; the
+  runtime then stops sending it.
