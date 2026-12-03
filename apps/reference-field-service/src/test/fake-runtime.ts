@@ -1,13 +1,18 @@
 // A stand-in for the Adaptive runtime sidecar in the app's own tests: a local HTTP server that
-// checks request signatures like the runtime does and answers `evaluate-guard` with a decision
-// the test picks. The real runtime is exercised by tests/e2e.
+// checks request signatures like the runtime does, answers `evaluate-guard` with a decision the
+// test picks, and MACs every answer to a verified request like the runtime does (the SDK treats
+// an unMACed 200 as unavailable). The real runtime is exercised by tests/e2e.
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import {
   SIGNED_REQUEST_HEADERS,
+  SIGNED_RESPONSE_HEADERS,
   bodySha256Hex,
+  deriveResponseKey,
+  responseSigningString,
+  signResponse,
   signingString,
   verify,
 } from '@adaptive/protocol/signing';
@@ -54,14 +59,42 @@ function signedCorrectly(request: IncomingMessage, body: Buffer, secret: Buffer)
   }
 }
 
-function reply(response: ServerResponse, status: number, payload?: unknown): void {
-  response.writeHead(status, { 'content-type': 'application/json' });
-  response.end(payload === undefined ? '' : JSON.stringify(payload));
+/** The verified request a response answers, for the response MAC. */
+interface Sealed {
+  readonly key: Uint8Array;
+  readonly keyId: string;
+  readonly request: IncomingMessage;
+  readonly requestBody: Buffer;
+}
+
+function reply(response: ServerResponse, status: number, payload?: unknown, seal?: Sealed): void {
+  const bytes = Buffer.from(payload === undefined ? '' : JSON.stringify(payload), 'utf8');
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (seal !== undefined) {
+    const mac = signResponse(
+      seal.key,
+      responseSigningString({
+        keyId: seal.keyId,
+        status,
+        method: seal.request.method ?? '',
+        path: seal.request.url ?? '',
+        timestamp: header(seal.request, SIGNED_REQUEST_HEADERS.timestamp),
+        nonce: header(seal.request, SIGNED_REQUEST_HEADERS.nonce),
+        requestBodySha256: bodySha256Hex(seal.requestBody),
+        responseBodySha256: bodySha256Hex(bytes),
+      }),
+    );
+    headers[SIGNED_RESPONSE_HEADERS.keyId] = seal.keyId;
+    headers[SIGNED_RESPONSE_HEADERS.signature] = mac; // `v1=<hex>`
+  }
+  response.writeHead(status, headers);
+  response.end(bytes);
 }
 
 /** Starts the fake runtime on an ephemeral loopback port. */
 export async function startFakeRuntime(): Promise<FakeRuntime> {
   const secretBytes = randomBytes(32);
+  const responseKey = deriveResponseKey(secretBytes);
   const runtime: FakeRuntime = {
     url: '',
     keyId: 'test-1',
@@ -85,6 +118,8 @@ export async function startFakeRuntime(): Promise<FakeRuntime> {
         reply(response, 404);
         return;
       }
+      // Verified: every answer from here on carries the response MAC.
+      const seal: Sealed = { key: responseKey, keyId: runtime.keyId, request, requestBody: body };
       const envelope: GuardCall & { context: { traceId: string } } = JSON.parse(
         body.toString('utf8'),
       );
@@ -92,19 +127,19 @@ export async function startFakeRuntime(): Promise<FakeRuntime> {
       runtime.calls.push(call);
       const decision = runtime.decide(call);
       if ('status' in decision) {
-        reply(response, decision.status);
+        reply(response, decision.status, undefined, seal);
         return;
       }
       const common = { generation: 1, traceId: envelope.context.traceId };
       if (decision.outcome === 'allowed')
-        reply(response, 200, { outcome: 'allowed', reasons: [], ...common });
+        reply(response, 200, { outcome: 'allowed', reasons: [], ...common }, seal);
       else if (decision.outcome === 'denied') {
         const { reasonCode, message } = decision;
         const reasons = [{ feature: 'installation-compliance', reasonCode, message }];
-        reply(response, 200, { outcome: 'denied', reasons, ...common });
+        reply(response, 200, { outcome: 'denied', reasons, ...common }, seal);
       } else {
         const unavailable = { kind: 'trap', feature: 'installation-compliance' };
-        reply(response, 200, { outcome: 'unavailable', unavailable, reasons: [], ...common });
+        reply(response, 200, { outcome: 'unavailable', unavailable, reasons: [], ...common }, seal);
       }
     });
   });
