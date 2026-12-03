@@ -71,6 +71,7 @@ import type { JsonObject, JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
 import {
   PanelDrop,
+  authorizeRecord,
   checkPanel,
   evaluate,
   findButton,
@@ -370,6 +371,26 @@ function storageFailure(error: unknown, form: FormNode): RouteError {
   }
 }
 
+/**
+ * The slot's `records.authorize` for writing `target` (WP-P2R finding 2): the render gate only
+ * asked about reading it. A refusal is 403 (the user sees the form, so it exists for them); a
+ * hook that throws or misses its deadline is 503. Nothing is written or run either way.
+ */
+async function authorizeWrite(submission: Submission, target: ResolvedRecord): Promise<void> {
+  const { checked, scope, panel } = submission;
+  // checkPanel drops a saving panel in a slot without `records`; never reached without it.
+  if (!checked.records) throw new RouteError('not_found', 'records are not allowed in the slot');
+  try {
+    await authorizeRecord(scope, checked.records, panel.feature, target, 'write');
+  } catch (error) {
+    if (!(error instanceof PanelDrop)) throw error;
+    if (error.reason === 'record_unauthorized') {
+      throw new RouteError('forbidden', 'records.authorize refused the write');
+    }
+    throw new RouteError('unavailable', `records.authorize: ${error.reason}`, 'error');
+  }
+}
+
 async function submitForm(
   submission: Submission,
   body: FormSubmission,
@@ -398,6 +419,7 @@ async function submitForm(
   } else if (body.expectedVersion !== undefined) {
     throw new RouteError('bad_request', 'expectedVersion without saveRecord');
   }
+  if (target) await authorizeWrite(submission, target);
 
   // Authorize the action before anything is written: a refusal leaves no record behind.
   let prepared: PreparedAction | undefined;

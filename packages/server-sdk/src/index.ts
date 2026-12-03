@@ -60,7 +60,9 @@ export type {
   ResolveArgs,
   ResourceCallArgs,
   ResourceOptions,
+  RecordAuthorizeArgs,
   SlotOptions,
+  SlotRecordOptions,
 } from './registry.ts';
 export { jsonSchema } from './schema.ts';
 export { protocolSchema } from './protocol-refs.ts';

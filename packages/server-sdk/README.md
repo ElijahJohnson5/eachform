@@ -362,12 +362,55 @@ form's `expectedVersion` is the bound record's `version`. Record reads share the
 per-call deadline, concurrency limit and per-request budget (`maxResourceCallsPerRequest`); a
 tree has at most 4 record sources.
 
+**Records are host-authorized, per actor and per record (ADR-0012).** The runtime only knows
+which collections an installation is granted (`collections` in `adaptive.local.json`; absent
+grants none). Whether _this user_ may see or change the record a slot value names is the host's
+decision, so a slot that shows panels with records must say how:
+
+```ts
+adaptive.slot('job.details.sidebar', {
+  version: '1.0.0',
+  description: 'Sidebar of the job details page.',
+  context: JobRef,
+  permissions: ['jobs.read', 'inspections.write'],
+  resources: ['jobs.get'],
+  actions: ['jobs.recordInspection'],
+  records: {
+    // Every record read (each render) and write (each form submit). Exactly `true` allows.
+    authorize: async ({ context, host, feature, collection, id, access }) =>
+      access === 'read' ? canViewJob(host, id) : canEditJob(host, id),
+    // Optional host allowlist: which feature collections this slot may show at all.
+    collections: { 'installation-compliance': ['inspections'] },
+  },
+});
+```
+
+- `authorize` receives the trusted `context` (and `tenantId`, `actor`), your `host` object, the
+  `feature` and `collection` from the authenticated resolution, the record `id` the runtime
+  substituted from the slot context (a browser-chosen hint: check that it names something this
+  actor may see), `access` (`read` or `write`), `slot`, `traceId` and an `AbortSignal`. It has
+  the resources' per-call deadline (`resourceTimeoutMs`). Only exactly `true` (or a promise of
+  it) allows; anything else, a throw or the deadline drops the panel (read) or refuses the
+  submit (write: `403 forbidden` on refusal, `503 unavailable` when the hook throws or times
+  out), with nothing read, written or run.
+- Without `records`, every panel that reads or saves a record is dropped from the slot
+  (`records_not_allowed_in_slot`) and the submit route answers 404: record access is denied by
+  default.
+- `collections` maps feature ids to collection names. When set, a panel using any other
+  (feature, collection) is dropped whatever the runtime says (`collection_not_allowed_in_slot`),
+  so a forged or compromised runtime answer cannot point the slot at another feature's records.
+  Without it, `authorize` sees every (feature, collection) the runtime resolves and must check
+  `feature` itself.
+- `records` is host configuration, not part of the contract.
+
 Before anything runs, every panel is checked against host configuration, and fails whole:
 
 - every action the panel may trigger (its `actions`) is in the slot's action allowlist and
   registered here with the version the runtime resolved;
 - every resource is in the slot's resource allowlist and registered;
-- storage is configured when the panel reads records.
+- a panel that reads or saves records is in a slot with `records`, uses only collections its
+  resolution carries (the runtime's grants) and, when the slot lists them, the slot's allowed
+  collections; storage is configured.
 
 Stored records are not validated again when they are read: the store validated each body when it
 wrote it, and a record written under a newer additive collection version must stay readable when
@@ -403,16 +446,19 @@ such as a tree, collection, action, record id or tenant, is a 400. Then:
    checked, validated): the authoritative tree for this tenant now. The panel is looked up by
    (feature, panelId) and passes the same host checks as on the slot route; the form or button by
    id (404 otherwise).
-2. **Form:** values only for the form's own fields, typed like the field (checkbox boolean,
+2. The panel must **render for this user now**, exactly as on the slot route, before anything
+   else the user sent is looked at: every resource's per-actor `authorize` passes and, for each
+   record, `records.authorize` allows the `read` and the record reads (404 otherwise, the same
+   404 whatever the values: a user who may not see the panel learns nothing about the form or
+   its schema). So the host gates the write too: a form never writes the record of a job its
+   user may not read, even though the record id comes from the slot context.
+3. **Form:** values only for the form's own fields, typed like the field (checkbox boolean,
    select one of its options, number within `min`/`max`, text within `maxLength`), then the
    collection's record schema and `maxRecordBytes`, checked by the feature store exactly as a
    write would: `422 invalid_values` otherwise, with `errors: [{ field, message }]` for the
    fields it can name (plain text, never the value). `expectedVersion` is required when the form
-   has `saveRecord` (`null` creates the record) and refused otherwise (400).
-3. The panel must **render for this user now**, exactly as on the slot route: every resource's
-   per-actor `authorize` passes and its records read (404 otherwise). So the resources gate the
-   write too: a form never writes the record of a job its user may not read, even though the
-   record id comes from the slot context.
+   has `saveRecord` (`null` creates the record) and refused otherwise (400). Then
+   `records.authorize` must allow the `write` (`403 forbidden` otherwise).
 4. The `thenAction` (form) or button action input is mapped from literals, `slot.*`, `form.*`
    (forms) or `data.*` (buttons, from the SDK's own resolution of the panel, never the browser).
    The host's `authorize` runs **before any write**: a refusal (`403 action_denied`) writes
@@ -566,8 +612,9 @@ cannot widen access unless it ignores the keys it is given):
   tenant's record count change in the same atomic commit as the record.
 - Pages hold at most 50 records; queries are equality on a declared index (at most 4 per
   collection), nothing else.
-- A feature touches only collections it declares (declaring a collection in the feature's own
-  storage is its grant).
+- A feature touches only collections it declares **and** its installation grants
+  (`collections` in the installation config, enforced by the runtime and re-checked here), and
+  only after the slot's `records.authorize` allowed this actor's access to the record.
 - A collection changes only as the protocol's `checkCollectionCompatibility` allows: a higher
   version may add optional properties, indexes on those new properties (no stored record has a
   value for them, so nothing needs backfilling) and raise `maxRecordBytes`; any other change, or
@@ -616,9 +663,11 @@ runtime.reset(); // between tests
 ```
 
 A `FakePanel` is either a canonical `slot-resolution` panel exactly as the runtime sends it, or
-an installed panel, `{ feature, panelId, tree, storage?, actionVersions? }`, that the fake
-resolves for each call like the runtime: `slot.*` substituted into resource inputs and record ids
-(a value that is not a record id withholds the panel) and the `collections`, `forms` and
+an installed panel, `{ feature, panelId, tree, storage?, grantedCollections?, actionVersions? }`,
+that the fake resolves for each call like the runtime: `slot.*` substituted into resource inputs
+and record ids (a value that is not a record id, or a collection not in `grantedCollections`, the
+installation's collection grants, withholds the panel; absent grants none) and the
+`collections`, `forms` and
 `actions` members derived from the tree (`resolveInstalledPanel` does the same for a test's own
 assertions). Every resolution is validated as a protocol `slot-resolution` before it is MACed and
 sent, so a test cannot pass with a panel the real runtime could not send. The same panels answer

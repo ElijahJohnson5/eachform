@@ -36,6 +36,7 @@ import type {
   ResourceCallArgs,
   ResourceOptions,
   SlotOptions,
+  SlotRecordOptions,
 } from './registry.ts';
 import { callRuntime, resolveRuntimeConfig, warmUpConnection } from './runtime-client.ts';
 import type { ResolvedRuntime, RuntimeCallFailureKind, RuntimeConfig } from './runtime-client.ts';
@@ -49,6 +50,7 @@ import {
 import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.ts';
 import type { StorageAdapter } from './storage/adapter.ts';
 import { StorageService } from './storage/feature-store.ts';
+import { PATTERNS } from './storage/keys.ts';
 import { handleSubmitRequest } from './submit-handler.ts';
 import type { SchemaDirection } from './zod.ts';
 
@@ -459,8 +461,12 @@ export class AdaptiveServer<THost = undefined> {
     };
   }
 
-  /** Registers a UI slot (a named place in the host UI with a typed context hint). */
-  slot<C extends SchemaSource>(name: string, options: SlotOptions<C>): void {
+  /**
+   * Registers a UI slot (a named place in the host UI with a typed context hint). Panels that
+   * read or save feature records render only with `records` (a host authorization per record
+   * access); see {@link SlotOptions.records}.
+   */
+  slot<C extends SchemaSource>(name: string, options: SlotOptions<C, THost>): void {
     const label = `slot ${name}`;
     this.#assertNew(this.#slots, name, label);
     const context = this.#schema(options.context, 'input', 'slot', name, 'context');
@@ -479,6 +485,9 @@ export class AdaptiveServer<THost = undefined> {
       this.#actions,
       permissions,
     );
+    // THost only types the host's own hook; the SDK passes the host object through untouched.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+    const records = slotRecords(label, options.records as SlotRecordOptions<unknown> | undefined);
     const record: RegisteredSlot = {
       name,
       version: options.version,
@@ -487,6 +496,7 @@ export class AdaptiveServer<THost = undefined> {
       permissions,
       resources,
       actions,
+      records,
     };
     this.#commit(
       label,
@@ -818,6 +828,69 @@ export class AdaptiveServer<THost = undefined> {
       props.warnings,
     );
   }
+}
+
+/**
+ * Validates a slot's `records` option: an object with an `authorize` function and an optional
+ * `collections` allowlist (feature id to distinct collection names). Checked at run time too:
+ * plain JavaScript callers get the same errors.
+ */
+function slotRecords(
+  label: string,
+  records: SlotRecordOptions<unknown> | undefined,
+): RegisteredSlot['records'] {
+  if (records === undefined) return undefined;
+  const shape: unknown = records;
+  if (typeof shape !== 'object' || shape === null || Array.isArray(shape)) {
+    throw new AdaptiveConfigError(`${label}: records must be { authorize, collections? }`);
+  }
+  const { authorize, collections: allowlist } = records;
+  if (typeof authorize !== 'function') {
+    throw new AdaptiveConfigError(
+      `${label}: records.authorize must be a function (host authorization of each record access)`,
+    );
+  }
+  for (const key of Object.keys(records)) {
+    if (key !== 'authorize' && key !== 'collections') {
+      throw new AdaptiveConfigError(`${label}: records has no option ${key}`);
+    }
+  }
+  if (allowlist === undefined) return { authorize, collections: undefined };
+  const map: unknown = allowlist;
+  if (typeof map !== 'object' || map === null || Array.isArray(map)) {
+    throw new AdaptiveConfigError(
+      `${label}: records.collections must map feature ids to collection names`,
+    );
+  }
+  const pairs = new Set<string>();
+  for (const [feature, names] of Object.entries(allowlist)) {
+    if (!PATTERNS.feature.test(feature) || feature.length > 64) {
+      throw new AdaptiveConfigError(
+        `${label}: records.collections: ${feature} is not a feature id`,
+      );
+    }
+    const list: unknown = names;
+    if (!Array.isArray(list)) {
+      throw new AdaptiveConfigError(
+        `${label}: records.collections.${feature} must be an array of collection names`,
+      );
+    }
+    for (const name of list) {
+      if (typeof name !== 'string' || !PATTERNS.collection.test(name)) {
+        throw new AdaptiveConfigError(
+          `${label}: records.collections.${feature} must be an array of collection names`,
+        );
+      }
+      const pair = `${feature}\n${name}`;
+      if (pairs.has(pair)) {
+        throw new AdaptiveConfigError(
+          `${label}: records.collections.${feature} lists ${name} twice`,
+        );
+      }
+      pairs.add(pair);
+    }
+  }
+  return { authorize, collections: pairs };
 }
 
 function createStorage(

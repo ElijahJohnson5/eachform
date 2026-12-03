@@ -14,6 +14,12 @@
  * to (app, environment, **trusted tenant**, **the panel's feature**, collection, id). A record
  * binds as the protocol `feature-record` (system fields and `body`) or `null`. Any failure drops
  * the whole panel; the browser never gets partial data.
+ *
+ * Records are host-authorized (WP-P2R finding 2, ADR-0012): a panel that reads or saves a record
+ * renders only in a slot registered with `records.authorize`, only for collections the runtime
+ * granted (the panel's `collections`) and, when the slot lists them, the slot's allowed
+ * (feature, collection) pairs; every read asks `authorize` (exactly `true`, per-call deadline)
+ * before the store is touched.
  */
 
 import type {
@@ -66,7 +72,13 @@ export type DropReason =
   | 'storage_not_configured'
   | 'invalid_collection'
   | 'record_read_failed'
-  | 'record_timeout';
+  | 'record_timeout'
+  | 'records_not_allowed_in_slot'
+  | 'collection_not_allowed_in_slot'
+  | 'collection_not_granted'
+  | 'record_unauthorized'
+  | 'record_authorize_failed'
+  | 'record_authorize_timeout';
 
 interface DropSubject {
   readonly resource?: string;
@@ -208,6 +220,8 @@ interface RecordEntry {
 
 export interface CheckedPanel {
   readonly entries: readonly (ResourceEntry | RecordEntry)[];
+  /** The slot's record authorization, when the panel reads or saves records. */
+  readonly records: NonNullable<RegisteredSlot['records']> | undefined;
   /** The panel feature's store for the trusted tenant and actor, when the panel reads records. */
   readonly store: FeatureStore | undefined;
 }
@@ -247,7 +261,28 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
     entries.push({ kind: 'resource', key, call: request });
   }
 
-  if (!entries.some((entry) => entry.kind === 'record')) return { entries, store: undefined };
+  // Every collection the panel reads or saves (a form saves only one of its record sources).
+  const used = new Set<string>();
+  for (const entry of entries) if (entry.kind === 'record') used.add(entry.record.collection);
+  for (const form of Object.values(panel.forms ?? {})) {
+    if (form?.saveRecord) used.add(form.saveRecord.collection);
+  }
+  if (used.size === 0) return { entries, records: undefined, store: undefined };
+
+  // Deny by default: the host must say how records in this slot are authorized.
+  const { records } = slot;
+  if (!records) throw new PanelDrop('records_not_allowed_in_slot');
+  // The runtime carries exactly the granted collections a panel uses; re-checked here.
+  const granted = Object.keys(panel.collections ?? {});
+  for (const collection of used) {
+    if (!granted.includes(collection)) {
+      throw new PanelDrop('collection_not_granted', { collection });
+    }
+    // The host's own allowlist, whatever the runtime says (WP-P2R finding 6).
+    if (records.collections && !records.collections.has(`${panel.feature}\n${collection}`)) {
+      throw new PanelDrop('collection_not_allowed_in_slot', { collection });
+    }
+  }
   if (!deps.storage) throw new PanelDrop('storage_not_configured');
   let store: FeatureStore;
   try {
@@ -255,12 +290,57 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
     store = deps.storage.featureStore(scope.context, {
       id: panel.feature,
       storage: { protocol: 1, collections: panel.collections ?? {} },
+      grantedCollections: granted,
     });
   } catch (error) {
     if (!(error instanceof StorageError)) throw error;
     throw new PanelDrop('invalid_collection', { detail: error.code });
   }
-  return { entries, store };
+  return { entries, records, store };
+}
+
+/**
+ * Asks the slot's `records.authorize` whether this actor may `access` the record, within the
+ * per-call deadline. Allowed only by exactly `true`.
+ *
+ * @throws {PanelDrop} `record_unauthorized`, `record_authorize_failed` or
+ *   `record_authorize_timeout`
+ */
+export async function authorizeRecord(
+  scope: PanelScope,
+  records: NonNullable<RegisteredSlot['records']>,
+  feature: string,
+  record: ResolvedRecord,
+  access: 'read' | 'write',
+): Promise<void> {
+  const { collection, id } = record;
+  const allowed = await withTimeout(
+    scope.resourceTimeoutMs,
+    async (signal) => {
+      try {
+        return await records.authorize({
+          tenantId: scope.context.tenantId,
+          actor: scope.context.actor,
+          context: scope.context,
+          host: scope.host,
+          feature,
+          collection,
+          id,
+          access,
+          slot: scope.slot.name,
+          traceId: scope.traceId,
+          signal,
+        });
+      } catch (error) {
+        throw new PanelDrop('record_authorize_failed', {
+          collection,
+          detail: error instanceof Error ? error.name : typeof error,
+        });
+      }
+    },
+    () => new PanelDrop('record_authorize_timeout', { collection }),
+  );
+  if (allowed !== true) throw new PanelDrop('record_unauthorized', { collection });
 }
 
 // --- Running ------------------------------------------------------------------------------------
@@ -348,10 +428,16 @@ async function callResource(
  */
 async function readRecord(
   scope: PanelScope,
-  store: FeatureStore,
+  checked: CheckedPanel,
+  feature: string,
   record: ResolvedRecord,
 ): Promise<FeatureRecord | null> {
   const { collection, id } = record;
+  const { store, records } = checked;
+  if (!store) throw new PanelDrop('storage_not_configured');
+  if (!records) throw new PanelDrop('records_not_allowed_in_slot');
+  // The host decides before the store is touched: nothing is read for a refused actor.
+  await authorizeRecord(scope, records, feature, record, 'read');
   try {
     const found = await withTimeout(
       scope.resourceTimeoutMs,
@@ -479,9 +565,7 @@ export async function runPanel(
           );
           return [entry.key, output] as const;
         }
-        const { store } = checked;
-        if (!store) throw new PanelDrop('storage_not_configured');
-        const record = await limited(() => readRecord(scope, store, entry.record));
+        const record = await limited(() => readRecord(scope, checked, panel.feature, entry.record));
         return [entry.key, record] as const;
       }),
     );

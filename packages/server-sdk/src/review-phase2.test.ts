@@ -209,12 +209,13 @@ describe('WP-P2R finding 2: record sources and saves have no per-actor authoriza
     f.runtime.panels = () => [{ ...INSTALLED, tree: RECORD_ONLY_TREE }];
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 2: fails on the reviewed revision
-  it.skip('WP-P2R finding 2: an actor cannot read or overwrite the record of a job the host never let them see', async () => {
+  it('WP-P2R finding 2: an actor cannot read or overwrite the record of a job the host never let them see', async () => {
     // A colleague's record for a job this user is not assigned to.
     await f.seed({ photos: true, wiring: true, notes: SECRET }, {}, 'job_secret');
     f.session = COLLEAGUE;
-    // The host's per-actor rule would refuse (it is never asked: nothing in the panel calls it).
+    // The host's per-actor rule refuses. On the reviewed revision it was never asked (nothing in
+    // the panel called it); now the slot's `records.authorize` (the fixture's: the job rule)
+    // runs for every read and write (H6, ADR-0012).
     f.authorizeJob.mockReturnValue(false);
 
     const read = await slotData('job_secret');
@@ -227,6 +228,13 @@ describe('WP-P2R finding 2: record sources and saves have no per-actor authoriza
       expectedVersion: 1,
     });
     expect(answer.status).toBe(404);
+    expect(f.authorizeRecords.mock.calls.map(([args]) => [args.id, args.access])).toEqual([
+      ['job_secret', 'read'],
+      ['job_secret', 'read'],
+    ]);
+    expect(await f.storage.dump()).toSatisfy((dump: Map<string, unknown>) =>
+      JSON.stringify([...dump]).includes(SECRET),
+    );
   });
 
   it('bounds finding 2: the write stays inside the trusted tenant and the panel feature', async () => {
@@ -348,8 +356,7 @@ describe('WP-P2R finding 6: runtime-supplied collection declarations are trusted
     expect(await slotData('job_1')).toHaveLength(1);
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 6: fails on the reviewed revision
-  it.skip('WP-P2R finding 6: a resolution cannot reach another feature’s records', async () => {
+  it('WP-P2R finding 6: a resolution cannot reach another feature’s records', async () => {
     await f.seed({ photos: true, wiring: true, notes: SECRET }, { feature: 'payroll-notes' });
     // A feature the tenant never installed, as a forged resolution names it.
     f.runtime.panels = () => [{ ...INSTALLED, feature: 'payroll-notes' }];

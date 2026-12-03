@@ -185,6 +185,12 @@ function hostServer(runtimeUrl: string, keyId: string, secret: string): Adaptive
     permissions: ['jobs.read', 'inspections.write', 'approvals.request'],
     resources: ['jobs.get'],
     actions: ['jobs.recordInspection', 'jobs.requestApproval'],
+    // Every record read and write is the host's decision (ADR-0012): the same job rule as
+    // `jobs.get`, and only the inspection collection of this feature.
+    records: {
+      authorize: ({ tenantId, id }) => id.startsWith(`${tenantId}-`),
+      collections: { [FEATURE]: ['inspections'] },
+    },
   });
   return adaptive;
 }
