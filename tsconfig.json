@@ -8,6 +8,7 @@
     { "path": "packages/cli" },
     { "path": "examples/features/installation-compliance" },
     { "path": "examples/features/installation-compliance/hooks" },
-    { "path": "apps/reference-field-service" }
+    { "path": "apps/reference-field-service" },
+    { "path": "tests/e2e" }
   ]
 }
