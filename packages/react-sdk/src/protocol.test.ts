@@ -2,7 +2,13 @@
 // it). This test pins every copy to the canonical schemas, registry and semantic constants.
 import {
   DOCUMENTS,
+  MAX_BUTTONS,
   MAX_CONDITION_DEPTH,
+  MAX_FORM_FIELDS,
+  MAX_FORMS,
+  MAX_LIST_ITEMS,
+  MAX_RECORD_BODY_BYTES,
+  MAX_RECORD_SOURCES,
   MAX_UI_TREE_BYTES,
   MAX_UI_TREE_DEPTH,
   MAX_UI_TREE_NODES,
@@ -14,15 +20,28 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BIND_PATH_PATTERN,
+  COLLECTION_NAME_PATTERN,
   DATA_KEY_PATTERN,
   DIAGNOSTIC_ID_PATTERN,
   FEATURE_ID_PATTERN,
+  FIELD_NAME_PATTERN,
+  FORM_BIND_PATH_PATTERN,
+  IDEMPOTENCY_KEY_PATTERN,
   INPUT_FIELD_PATTERN,
+  ITEM_BIND_PATH_PATTERN,
   LIMITS,
   MESSAGE_PATTERN,
+  OPAQUE_ID_PATTERN,
   PANEL_ID_PATTERN,
   PRIMITIVE_NAME_PATTERN,
+  PROBLEM_CODE_PATTERN,
+  PROBLEM_TYPE_PATTERN,
+  REASON_CODE_PATTERN,
+  RECORD_ID_PATTERN,
   SLOT_BIND_PATH_PATTERN,
+  TIMESTAMP_PATTERN,
+  TRACE_ID_PATTERN,
+  TRIGGER_ID_PATTERN,
   UI_PROTOCOL_VERSION,
 } from './protocol.ts';
 
@@ -39,6 +58,8 @@ function at(file: string, path: string): unknown {
 const ui = (path: string): unknown => at('ui-tree.schema.json', path);
 const common = (path: string): unknown => at('common.schema.json', `$defs/${path}`);
 const response = (path: string): unknown => at('slot-response.schema.json', path);
+const submit = (path: string): unknown => at('submit-request.schema.json', path);
+const problem = (path: string): unknown => at('submit-problem.schema.json', path);
 
 describe('copied protocol constants', () => {
   it('match the semantic stage and the protocol version', () => {
@@ -48,6 +69,39 @@ describe('copied protocol constants', () => {
     expect(LIMITS.maxDepth).toBe(MAX_UI_TREE_DEPTH);
     expect(LIMITS.maxConditionDepth).toBe(MAX_CONDITION_DEPTH);
     expect(LIMITS.maxTreeBytes).toBe(MAX_UI_TREE_BYTES);
+    expect(LIMITS.maxRecordSources).toBe(MAX_RECORD_SOURCES);
+    expect(LIMITS.maxForms).toBe(MAX_FORMS);
+    expect(LIMITS.maxFormFields).toBe(MAX_FORM_FIELDS);
+    expect(LIMITS.maxButtons).toBe(MAX_BUTTONS);
+    expect(LIMITS.maxListItems).toBe(MAX_LIST_ITEMS);
+    expect(LIMITS.maxRecordBodyBytes).toBe(MAX_RECORD_BODY_BYTES);
+  });
+
+  it('match the Phase 2 schema bounds', () => {
+    expect(LIMITS.maxFormChildren).toBe(ui('$defs/formNode/properties/children/maxItems'));
+    expect(LIMITS.maxSelectOptions).toBe(ui('$defs/selectNode/properties/options/maxItems'));
+    expect(LIMITS.maxOptionValueLength).toBe(ui('$defs/optionValue/maxLength'));
+    expect(LIMITS.maxInputLength).toBe(ui('$defs/textInputNode/properties/maxLength/maximum'));
+    expect(LIMITS.maxInputFields).toBe(ui('$defs/thenAction/properties/input/maxProperties'));
+    expect(LIMITS.maxInputFields).toBe(ui('$defs/buttonNode/properties/input/maxProperties'));
+    expect(LIMITS.maxIdLength).toBe(common('triggerId/maxLength'));
+    expect(LIMITS.maxOpaqueIdLength).toBe(common('opaqueId/maxLength'));
+    expect(LIMITS.maxSafeInteger).toBe(common('safeUint/maximum'));
+    const variant = '$defs/formSubmission/properties';
+    expect(LIMITS.maxSubmittedValues).toBe(submit(`${variant}/values/maxProperties`));
+    expect(LIMITS.maxSubmittedStringLength).toBe(submit('$defs/fieldValue/anyOf/0/maxLength'));
+    expect(LIMITS.maxFieldErrors).toBe(problem('properties/errors/maxItems'));
+    expect(LIMITS.maxBlockReasons).toBe(problem('properties/reasons/maxItems'));
+    expect(LIMITS.maxProblemTypeLength).toBe(problem('properties/type/maxLength'));
+    // Names are at most 32 characters ({0,31} after the first); record ids at most 64.
+    expect(FIELD_NAME_PATTERN.source).toContain(`{0,${LIMITS.maxNameLength - 1}}`);
+    expect(COLLECTION_NAME_PATTERN.source).toContain(`{0,${LIMITS.maxNameLength - 1}}`);
+    expect(RECORD_ID_PATTERN.source).toContain(`{1,${LIMITS.maxRecordIdLength}}`);
+  });
+
+  it('match the submit-request pre-parse limits', () => {
+    expect(LIMITS.maxSubmitBytes).toBe(DOCUMENTS['submit-request'].maxBytes);
+    expect(LIMITS.maxSubmitDepth).toBe(DOCUMENTS['submit-request'].maxDepth);
   });
 
   it('match the schema bounds', () => {
@@ -87,5 +141,19 @@ describe('copied protocol constants', () => {
     expect(PANEL_ID_PATTERN.source).toBe(common('panelId/pattern'));
     expect(DIAGNOSTIC_ID_PATTERN.source).toBe(common('diagnosticId/pattern'));
     expect(PRIMITIVE_NAME_PATTERN.source).toBe(common('primitiveName/pattern'));
+    expect(FIELD_NAME_PATTERN.source).toBe(common('fieldName/pattern'));
+    expect(COLLECTION_NAME_PATTERN.source).toBe(common('collectionName/pattern'));
+    expect(RECORD_ID_PATTERN.source).toBe(common('recordId/pattern'));
+    expect(TRIGGER_ID_PATTERN.source).toBe(common('triggerId/pattern'));
+    expect(IDEMPOTENCY_KEY_PATTERN.source).toBe(common('idempotencyKey/pattern'));
+    expect(TIMESTAMP_PATTERN.source).toBe(common('timestamp/pattern'));
+    expect(OPAQUE_ID_PATTERN.source).toBe(common('opaqueId/pattern'));
+    expect(TRACE_ID_PATTERN.source).toBe(common('traceId/pattern'));
+    expect(REASON_CODE_PATTERN.source).toBe(common('reasonCode/pattern'));
+    expect(ITEM_BIND_PATH_PATTERN.source).toBe(ui('$defs/itemBinding/properties/bind/pattern'));
+    expect(FORM_BIND_PATH_PATTERN.source).toBe(ui('$defs/formBinding/properties/bind/pattern'));
+    expect(MESSAGE_PATTERN.source).toBe(ui('$defs/optionValue/pattern'));
+    expect(PROBLEM_CODE_PATTERN.source).toBe(problem('$defs/problemCode/pattern'));
+    expect(PROBLEM_TYPE_PATTERN.source).toBe(problem('properties/type/pattern'));
   });
 });

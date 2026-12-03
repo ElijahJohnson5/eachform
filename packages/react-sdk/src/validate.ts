@@ -1,5 +1,6 @@
 /**
- * Client-side validation of slot responses, panels and UI trees (ADR-0007 §5: "validated twice").
+ * Client-side validation of slot responses, panels, UI trees and submit answers (ADR-0007 §5:
+ * "validated twice").
  *
  * The host server validates every tree before sending it; the renderer validates again so a bug
  * or a compromised server response can never reach React as anything but inert text. This is a
@@ -7,58 +8,60 @@
  * validators with `new Function`, which a strict CSP forbids.
  *
  * It accepts exactly what `@adaptive/protocol` accepts for a parsed document: the `schema` stage
- * of `protocol/schemas/{ui-tree,slot-response}.schema.json` (closed objects, enums, patterns,
- * string, array and map bounds) and the `semantic` stage (node count and depth, condition depth,
- * declared data keys, canonical tree size, unique panels, panel data keys).
- * `conformance.test.ts` runs it over every shared protocol fixture. Results carry a stable
- * `code` and a JSON-pointer-like `path`, never data values.
- *
- * Phase 2 nodes and record sources follow the **draft** in `draft.ts` (forms, fields, lists,
- * buttons) until P2-P makes it canonical; `draft-fixtures/` holds the cases until then.
+ * of `protocol/schemas/{ui-tree,slot-response,feature-record,submit-response,submit-problem}`
+ * (closed objects, enums, patterns, string, array and map bounds) and the `semantic` stage (node
+ * count and depth, condition depth, declared data keys, canonical tree size, unique panels,
+ * panel data keys, forms, fields, lists, buttons and record sources, records and problem
+ * members). `conformance.test.ts` runs it over every shared protocol fixture. Results carry a
+ * stable `code` and a JSON-pointer-like `path`, never data values.
  */
 
 import {
-  COLLECTION_NAME_PATTERN,
-  DRAFT_LIMITS,
-  FIELD_NAME_PATTERN,
-  FORM_BIND_PATH_PATTERN,
-  FORM_ID_PATTERN,
-  ITEM_BIND_PATH_PATTERN,
-  RECORD_ID_PATTERN,
-} from './draft.ts';
-import type {
-  ActionCall,
-  ActionInputValue,
-  DataSource,
-  FormSubmit,
-  RecordIdValue,
-  RecordRef,
-  SelectOption,
-} from './draft.ts';
-import {
   BIND_PATH_PATTERN,
+  COLLECTION_NAME_PATTERN,
   DATA_KEY_PATTERN,
   DIAGNOSTIC_ID_PATTERN,
   FEATURE_ID_PATTERN,
+  FIELD_NAME_PATTERN,
+  FORM_BIND_PATH_PATTERN,
   INPUT_FIELD_PATTERN,
+  ITEM_BIND_PATH_PATTERN,
   LIMITS,
   MESSAGE_PATTERN,
+  OPAQUE_ID_PATTERN,
   PANEL_ID_PATTERN,
   PRIMITIVE_NAME_PATTERN,
+  PROBLEM_CODE_PATTERN,
+  PROBLEM_TYPE_PATTERN,
+  REASON_CODE_PATTERN,
+  RECORD_ID_PATTERN,
   SLOT_BIND_PATH_PATTERN,
+  TIMESTAMP_PATTERN,
+  TRACE_ID_PATTERN,
+  TRIGGER_ID_PATTERN,
   UI_PROTOCOL_VERSION,
 } from './protocol.ts';
 import type {
-  Binding,
+  BlockReason,
+  ButtonInputValue,
   Condition,
+  CurrentRecord,
   DataRequestTemplate,
+  DataSource,
   Expression,
+  FieldError,
+  FormSubmit,
   InputValue,
   JsonObject,
   JsonValue,
   KeyValueItem,
   Literal,
+  RecordIdValue,
+  RecordLocator,
+  SelectOption,
   SlotResponseEnvelope,
+  ThenAction,
+  ThenActionValue,
   UiNode,
   UiTree,
   ValidPanel,
@@ -267,11 +270,16 @@ export function isMessage(value: unknown): value is string {
 
 // --- Expressions and conditions ----------------------------------------------------------------
 
-/** Per-tree state: the declared data keys, the running node count and the form ids seen. */
+/** Per-tree state: declared data keys, record sources, node count, form and button ids. */
 interface TreeScope {
   readonly declared: ReadonlySet<string>;
-  readonly formIds: Set<string>;
+  /** The tree's record sources' locators, as canonical text, for `saveRecord`. */
+  readonly records: ReadonlySet<string>;
+  /** Form and button ids seen (one namespace). */
+  readonly triggers: Set<string>;
   nodes: number;
+  forms: number;
+  buttons: number;
 }
 
 /** Where a node sits: inside a list item (`item.*` allowed) and inside which form. */
@@ -311,6 +319,22 @@ function bindMatching(value: PlainObject, pattern: RegExp): string | null {
     : null;
 }
 
+/** A `data.*` or `slot.*` binding (schema `binding`) whose data key the tree declares. */
+function binding(value: PlainObject, path: string, scope: TreeScope): { bind: string } {
+  if (bindMatching(value, ITEM_BIND_PATH_PATTERN) !== null) {
+    throw new Invalid('bad_scope', `${path}/bind`, 'item.* binds are allowed only in list items');
+  }
+  if (bindMatching(value, FORM_BIND_PATH_PATTERN) !== null) {
+    throw new Invalid('bad_scope', `${path}/bind`, 'form.* binds are allowed only in thenAction');
+  }
+  const bind = bindPath(value, path, BIND_PATH_PATTERN);
+  const [root, key] = bind.split('.');
+  if (root === 'data' && (key === undefined || !scope.declared.has(key))) {
+    throw new Invalid('undeclared_data', `${path}/bind`, 'binding names an undeclared data key');
+  }
+  return { bind };
+}
+
 /**
  * A literal, or a `data.*` / `slot.*` binding whose data key the tree declares, or (inside a
  * list item only) an `item.*` binding. `form.*` is never an expression: submitted values are
@@ -326,16 +350,7 @@ function expression(value: unknown, path: string, scope: TreeScope, ctx: NodeCon
     }
     return { bind: item };
   }
-  if (bindMatching(value, FORM_BIND_PATH_PATTERN) !== null) {
-    throw new Invalid('bad_scope', `${path}/bind`, 'form.* binds are allowed only in thenAction');
-  }
-  const bind = bindPath(value, path, BIND_PATH_PATTERN);
-  const [root, key] = bind.split('.');
-  if (root === 'data' && (key === undefined || !scope.declared.has(key))) {
-    throw new Invalid('undeclared_data', `${path}/bind`, 'binding names an undeclared data key');
-  }
-  const binding: Binding = { bind };
-  return binding;
+  return binding(value, path, scope);
 }
 
 /** A resource input value: a literal or a `slot.*` binding (never `data.*`). */
@@ -450,108 +465,136 @@ function keyValueItem(
   };
 }
 
-/** A record id: a literal SDK record id or a `slot.*` binding. */
+/** A record id: a literal record id or a `slot.*` binding. */
 function recordId(value: unknown, path: string): RecordIdValue {
   if (isPlainObject(value)) return { bind: bindPath(value, path, SLOT_BIND_PATH_PATTERN) };
-  return patterned(value, path, RECORD_ID_PATTERN, 64);
+  return patterned(value, path, RECORD_ID_PATTERN, LIMITS.maxRecordIdLength);
 }
 
 /** `{ collection, id }`, in a `record` data source and in a form's `saveRecord`. */
-function recordRef(value: unknown, path: string): RecordRef {
-  const raw = object(value, path, 'record reference');
+function recordLocator(value: unknown, path: string): RecordLocator {
+  const raw = object(value, path, 'record locator');
   keys(raw, path, ['collection', 'id'], []);
   return {
-    collection: patterned(raw['collection'], `${path}/collection`, COLLECTION_NAME_PATTERN, 32),
+    collection: patterned(
+      raw['collection'],
+      `${path}/collection`,
+      COLLECTION_NAME_PATTERN,
+      LIMITS.maxNameLength,
+    ),
     id: recordId(raw['id'], `${path}/id`),
   };
 }
 
+/** Canonical text of a record locator (both members are strings or a one-member object). */
+export function locatorKey(locator: RecordLocator): string {
+  return JSON.stringify([locator.collection, locator.id]);
+}
+
+/** An action input map (at `path`) whose values `check` validates. */
+function actionInput<T>(
+  value: unknown,
+  path: string,
+  check: (item: unknown, at: string) => T,
+): Record<string, T> {
+  const fields = boundedMap(value, path, 'input', LIMITS.maxInputFields, INPUT_FIELD_PATTERN);
+  const out: Record<string, T> = {};
+  for (const [field, item] of Object.entries(fields)) {
+    out[field] = check(item, `${path}/${field}`);
+  }
+  return out;
+}
+
+/** A button input value: a literal or a `data.*` / `slot.*` binding. */
+function buttonInputValue(value: unknown, path: string, scope: TreeScope): ButtonInputValue {
+  if (!isPlainObject(value)) return literal(value, path);
+  return binding(value, path, scope);
+}
+
 /**
- * An action input value: a literal, a `slot.*` or declared `data.*` binding, or (in a form's
- * `thenAction` only) a `form.<field>` binding. Never `item.*`: the server evaluates action input
- * from its own tree, outside any list item.
+ * A `thenAction` input value: a literal, a `slot.*` binding or a `form.<field>` binding naming
+ * one of the form's own `fields`. Never `data.*` or `item.*`: the server maps the input from the
+ * authoritative tree, the slot context and the submitted values only.
  */
-function actionInputValue(
+function thenActionValue(
+  value: unknown,
+  path: string,
+  fields: ReadonlySet<string>,
+): ThenActionValue {
+  if (!isPlainObject(value)) return literal(value, path);
+  const form = bindMatching(value, FORM_BIND_PATH_PATTERN);
+  if (form === null) return { bind: bindPath(value, path, SLOT_BIND_PATH_PATTERN) };
+  keys(value, path, ['bind'], []);
+  if (!fields.has(form.slice('form.'.length))) {
+    throw new Invalid('bad_scope', `${path}/bind`, "form.* binds name one of the form's fields");
+  }
+  return { bind: form };
+}
+
+/** A form's `submit`, after its children (so `form.*` binds can be checked against its fields). */
+function formSubmit(
   value: unknown,
   path: string,
   scope: TreeScope,
-  allowForm: boolean,
-): ActionInputValue {
-  if (isPlainObject(value) && bindMatching(value, FORM_BIND_PATH_PATTERN) !== null) {
-    keys(value, path, ['bind'], []);
-    if (!allowForm) {
-      throw new Invalid('bad_scope', `${path}/bind`, 'form.* binds are allowed only in thenAction');
-    }
-    return { bind: String(value['bind']) };
-  }
-  if (isPlainObject(value) && bindMatching(value, ITEM_BIND_PATH_PATTERN) !== null) {
-    throw new Invalid('bad_scope', `${path}/bind`, 'action input cannot bind item.*');
-  }
-  return expression(value, path, scope, TOP_LEVEL);
-}
-
-/** An action name (at `path/<nameKey>`) and its input map (at `path/input`). */
-function actionCall(
-  raw: PlainObject,
-  nameKey: string,
-  path: string,
-  scope: TreeScope,
-  allowForm: boolean,
-): ActionCall {
-  const action = patterned(
-    raw[nameKey],
-    `${path}/${nameKey}`,
-    PRIMITIVE_NAME_PATTERN,
-    LIMITS.maxPrimitiveNameLength,
-  );
-  const input = raw['input'];
-  const at = `${path}/input`;
-  const fields = boundedMap(input, at, 'input', LIMITS.maxInputFields, INPUT_FIELD_PATTERN);
-  const out: Record<string, ActionInputValue> = {};
-  for (const [field, item] of Object.entries(fields)) {
-    out[field] = actionInputValue(item, `${at}/${field}`, scope, allowForm);
-  }
-  return { name: action, input: out };
-}
-
-function formSubmit(value: unknown, path: string, scope: TreeScope): FormSubmit {
+  fields: ReadonlySet<string>,
+): FormSubmit {
   const raw = object(value, path, 'submit');
   keys(raw, path, [], ['saveRecord', 'thenAction']);
   if (raw['saveRecord'] === undefined && raw['thenAction'] === undefined) {
     throw new Invalid('missing_field', path, 'submit needs saveRecord, thenAction or both');
   }
-  let thenAction: ActionCall | undefined;
+  let saveRecord: RecordLocator | undefined;
+  if (raw['saveRecord'] !== undefined) {
+    const at = `${path}/saveRecord`;
+    saveRecord = recordLocator(raw['saveRecord'], at);
+    if (!scope.records.has(locatorKey(saveRecord))) {
+      throw new Invalid('bad_scope', at, "saveRecord must equal one of the tree's record sources");
+    }
+  }
+  let thenAction: ThenAction | undefined;
   if (raw['thenAction'] !== undefined) {
     const at = `${path}/thenAction`;
     const call = object(raw['thenAction'], at, 'thenAction');
     keys(call, at, ['name', 'input'], []);
-    thenAction = actionCall(call, 'name', at, scope, true);
+    thenAction = {
+      name: patterned(
+        call['name'],
+        `${at}/name`,
+        PRIMITIVE_NAME_PATTERN,
+        LIMITS.maxPrimitiveNameLength,
+      ),
+      input: actionInput(call['input'], `${at}/input`, (item, where) =>
+        thenActionValue(item, where, fields),
+      ),
+    };
   }
-  const saveRecord =
-    raw['saveRecord'] === undefined
-      ? undefined
-      : recordRef(raw['saveRecord'], `${path}/saveRecord`);
   return {
     ...(saveRecord === undefined ? {} : { saveRecord }),
     ...(thenAction === undefined ? {} : { thenAction }),
   };
 }
 
+/** Registers a form or button id: one namespace per tree. */
+function triggerId(value: unknown, path: string, scope: TreeScope): string {
+  const id = patterned(value, path, TRIGGER_ID_PATTERN, LIMITS.maxIdLength);
+  if (scope.triggers.has(id)) {
+    throw new Invalid('duplicate_id', path, 'form and button ids are unique in a tree');
+  }
+  scope.triggers.add(id);
+  return id;
+}
+
 /** Registers a field's name in its form: fields live only in forms, outside list items. */
 function fieldName(raw: PlainObject, path: string, ctx: NodeContext): string {
-  if (ctx.form === null) throw new Invalid('bad_scope', path, 'fields belong inside a form');
   if (ctx.inList) throw new Invalid('bad_scope', path, 'fields cannot be inside list items');
-  const name = patterned(raw['name'], `${path}/name`, FIELD_NAME_PATTERN, 32);
+  if (ctx.form === null) throw new Invalid('bad_scope', path, 'fields belong inside a form');
+  const name = patterned(raw['name'], `${path}/name`, FIELD_NAME_PATTERN, LIMITS.maxNameLength);
   if (ctx.form.has(name)) {
     throw new Invalid('duplicate_id', `${path}/name`, 'field names are unique in a form');
   }
   ctx.form.add(name);
-  if (ctx.form.size > DRAFT_LIMITS.maxFormFields) {
-    throw new Invalid(
-      'too_many_items',
-      path,
-      `forms have at most ${DRAFT_LIMITS.maxFormFields} fields`,
-    );
+  if (ctx.form.size > LIMITS.maxFormFields) {
+    throw new Invalid('too_many_items', path, `forms have at most ${LIMITS.maxFormFields} fields`);
   }
   return name;
 }
@@ -563,13 +606,44 @@ function finiteNumber(value: unknown, path: string): number {
   return value;
 }
 
+/** A select option value: 1 to 64 code points under the `message` character rules. */
+function optionValue(value: unknown, path: string): string {
+  const text = messageString(value, path);
+  const length = codePointLength(text);
+  if (length < 1 || length > LIMITS.maxOptionValueLength) {
+    throw new Invalid(
+      'bad_string',
+      path,
+      `option values have 1 to ${LIMITS.maxOptionValueLength} characters`,
+    );
+  }
+  return text;
+}
+
 function selectOption(value: unknown, path: string): SelectOption {
   const raw = object(value, path, 'option');
   keys(raw, path, ['value', 'label'], []);
   return {
-    value: messageString(raw['value'], `${path}/value`),
+    value: optionValue(raw['value'], `${path}/value`),
     label: messageString(raw['label'], `${path}/label`),
   };
+}
+
+/**
+ * A field's initial `value`: a `data.*` / `slot.*` binding, or a literal of the field's own kind
+ * (`literalOf` returns it or throws).
+ */
+function fieldValue<T>(
+  raw: PlainObject,
+  path: string,
+  scope: TreeScope,
+  literalOf: (value: unknown, at: string) => T,
+): { value?: T | { bind: string } } {
+  const value = raw['value'];
+  if (value === undefined) return {};
+  const at = `${path}/value`;
+  if (isPlainObject(value)) return { value: binding(value, at, scope) };
+  return { value: literalOf(value, at) };
 }
 
 function node(
@@ -647,24 +721,18 @@ function node(
       if (ctx.form !== null) throw new Invalid('bad_scope', path, 'forms cannot nest');
       if (ctx.inList) throw new Invalid('bad_scope', path, 'forms cannot be inside list items');
       keys(raw, path, ['type', 'id', 'submit', 'children'], ['submitLabel']);
-      const id = patterned(raw['id'], `${path}/id`, FORM_ID_PATTERN, LIMITS.maxIdLength);
-      if (scope.formIds.has(id)) {
-        throw new Invalid('duplicate_id', `${path}/id`, 'form ids are unique in a tree');
+      const id = triggerId(raw['id'], `${path}/id`, scope);
+      scope.forms += 1;
+      if (scope.forms > LIMITS.maxForms) {
+        throw new Invalid('too_many_items', path, `trees have at most ${LIMITS.maxForms} forms`);
       }
-      scope.formIds.add(id);
-      if (scope.formIds.size > DRAFT_LIMITS.maxForms) {
-        throw new Invalid(
-          'too_many_items',
-          path,
-          `trees have at most ${DRAFT_LIMITS.maxForms} forms`,
-        );
-      }
-      const submit = formSubmit(raw['submit'], `${path}/submit`, scope);
       const at = `${path}/children`;
-      const inner: NodeContext = { inList: false, form: new Set() };
-      const children = bounded(raw['children'], at, 'children', DRAFT_LIMITS.maxFormChildren).map(
+      const fields = new Set<string>();
+      const inner: NodeContext = { inList: false, form: fields };
+      const children = bounded(raw['children'], at, 'children', LIMITS.maxFormChildren).map(
         (item, i) => child(item, `${at}/${i}`, inner),
       );
+      const submit = formSubmit(raw['submit'], `${path}/submit`, scope, fields);
       return raw['submitLabel'] === undefined
         ? { type, id, submit, children }
         : {
@@ -679,35 +747,34 @@ function node(
       keys(raw, path, ['type', 'name', 'label'], ['value']);
       const name = fieldName(raw, path, ctx);
       const label = messageString(raw['label'], `${path}/label`);
-      return raw['value'] === undefined
-        ? { type, name, label }
-        : { type, name, label, value: expression(raw['value'], `${path}/value`, scope, ctx) };
+      const initial = fieldValue(raw, path, scope, (item, at) => {
+        if (typeof item !== 'boolean') throw new Invalid('bad_type', at, 'must be a boolean');
+        return item;
+      });
+      return { type, name, label, ...initial };
     }
     case 'input': {
       keys(raw, path, ['type', 'name', 'label', 'inputType'], ['maxLength', 'min', 'max', 'value']);
       const name = fieldName(raw, path, ctx);
       const label = messageString(raw['label'], `${path}/label`);
       const inputType = enumValue(raw['inputType'], `${path}/inputType`, INPUT_TYPES);
-      const initial =
-        raw['value'] === undefined
-          ? {}
-          : { value: expression(raw['value'], `${path}/value`, scope, ctx) };
       if (inputType === 'text') {
         if (raw['min'] !== undefined || raw['max'] !== undefined) {
           throw new Invalid('unknown_key', path, 'min and max apply to number inputs only');
         }
+        const initial = fieldValue(raw, path, scope, messageString);
         const maxLength = raw['maxLength'];
         if (maxLength === undefined) return { type, name, label, inputType, ...initial };
         if (
           typeof maxLength !== 'number' ||
           !Number.isInteger(maxLength) ||
           maxLength < 1 ||
-          maxLength > DRAFT_LIMITS.maxInputLength
+          maxLength > LIMITS.maxInputLength
         ) {
           throw new Invalid(
             'bad_number',
             `${path}/maxLength`,
-            `maxLength is an integer from 1 to ${DRAFT_LIMITS.maxInputLength}`,
+            `maxLength is an integer from 1 to ${LIMITS.maxInputLength}`,
           );
         }
         return { type, name, label, inputType, maxLength, ...initial };
@@ -715,6 +782,7 @@ function node(
       if (raw['maxLength'] !== undefined) {
         throw new Invalid('unknown_key', path, 'maxLength applies to text inputs only');
       }
+      const initial = fieldValue(raw, path, scope, finiteNumber);
       const min = raw['min'] === undefined ? undefined : finiteNumber(raw['min'], `${path}/min`);
       const max = raw['max'] === undefined ? undefined : finiteNumber(raw['max'], `${path}/max`);
       if (min !== undefined && max !== undefined && min > max) {
@@ -735,41 +803,62 @@ function node(
       const name = fieldName(raw, path, ctx);
       const label = messageString(raw['label'], `${path}/label`);
       const at = `${path}/options`;
-      const list = bounded(raw['options'], at, 'options', DRAFT_LIMITS.maxSelectOptions);
-      if (list.length === 0) throw new Invalid('bad_type', at, 'a select needs an option');
-      const options = list.map((option, i) => selectOption(option, `${at}/${i}`));
-      return raw['value'] === undefined
-        ? { type, name, label, options }
-        : {
-            type,
-            name,
-            label,
-            options,
-            value: expression(raw['value'], `${path}/value`, scope, ctx),
-          };
+      const list = bounded(raw['options'], at, 'options', LIMITS.maxSelectOptions);
+      const [first, ...rest] = list.map((option, i) => selectOption(option, `${at}/${i}`));
+      if (first === undefined) throw new Invalid('bad_type', at, 'a select needs an option');
+      const options: [SelectOption, ...SelectOption[]] = [first, ...rest];
+      const values = new Set<string>();
+      for (const option of options) {
+        if (values.has(option.value)) {
+          throw new Invalid('duplicate_id', at, 'option values are unique in a select');
+        }
+        values.add(option.value);
+      }
+      const initial = fieldValue(raw, path, scope, (item, where) => {
+        const text = optionValue(item, where);
+        if (!values.has(text)) throw new Invalid('bad_enum', where, 'value must be an option');
+        return text;
+      });
+      return { type, name, label, options, ...initial };
     }
     case 'list': {
+      if (ctx.inList) throw new Invalid('bad_scope', path, 'lists cannot nest');
       keys(raw, path, ['type', 'items', 'item'], []);
       const at = `${path}/items`;
-      if (!isPlainObject(raw['items'])) {
+      const items = raw['items'];
+      if (!isPlainObject(items)) {
         throw new Invalid('bad_bind', at, 'list items must bind an array');
       }
-      // The items binding is evaluated outside the item: `item.*` refers to an enclosing list.
-      const items = expression(raw['items'], at, scope, ctx);
-      if (items === null || typeof items !== 'object') {
-        throw new Invalid('bad_bind', at, 'list items must bind an array');
-      }
+      const bound = binding(items, at, scope);
       const item = child(raw['item'], `${path}/item`, { inList: true, form: ctx.form });
-      return { type, items, item };
+      return { type, items: bound, item };
     }
     case 'button': {
       if (ctx.form !== null) {
         throw new Invalid('bad_scope', path, 'buttons are action triggers outside forms');
       }
-      keys(raw, path, ['type', 'label', 'action', 'input'], ['confirm']);
+      if (ctx.inList) throw new Invalid('bad_scope', path, 'buttons cannot be inside list items');
+      keys(raw, path, ['type', 'id', 'label', 'action', 'input'], ['confirm']);
+      const id = triggerId(raw['id'], `${path}/id`, scope);
+      scope.buttons += 1;
+      if (scope.buttons > LIMITS.maxButtons) {
+        throw new Invalid(
+          'too_many_items',
+          path,
+          `trees have at most ${LIMITS.maxButtons} buttons`,
+        );
+      }
       const label = messageString(raw['label'], `${path}/label`);
-      const call = actionCall(raw, 'action', path, scope, false);
-      const button = { type, label, action: call.name, input: call.input };
+      const action = patterned(
+        raw['action'],
+        `${path}/action`,
+        PRIMITIVE_NAME_PATTERN,
+        LIMITS.maxPrimitiveNameLength,
+      );
+      const input = actionInput(raw['input'], `${path}/input`, (item, at) =>
+        buttonInputValue(item, at, scope),
+      );
+      const button = { type, id, label, action, input };
       return raw['confirm'] === undefined
         ? button
         : { ...button, confirm: messageString(raw['confirm'], `${path}/confirm`) };
@@ -808,11 +897,13 @@ function dataSource(value: unknown, path: string): DataSource {
   const entry = object(value, path, 'data source');
   if (!Object.hasOwn(entry, 'record')) return dataRequest(entry, path);
   keys(entry, path, ['record'], []);
-  return { record: recordRef(entry['record'], `${path}/record`) };
+  return { record: recordLocator(entry['record'], `${path}/record`) };
 }
 
-/** Whether a validated data source reads a record (its panel output may be `null`). */
-export function isRecordSource(source: DataSource | undefined): boolean {
+/** Whether a validated data source reads a record (its panel value is a record or `null`). */
+export function isRecordSource(
+  source: DataSource | undefined,
+): source is Extract<DataSource, { record: unknown }> {
   return source !== undefined && 'record' in source;
 }
 
@@ -824,11 +915,11 @@ function dataSources(value: unknown, path: string): UiTree['data'] {
     const source = dataSource(request, `${path}/${name}`);
     if (isRecordSource(source)) {
       records += 1;
-      if (records > DRAFT_LIMITS.maxRecordSources) {
+      if (records > LIMITS.maxRecordSources) {
         throw new Invalid(
           'too_many_items',
           `${path}/${name}`,
-          `trees have at most ${DRAFT_LIMITS.maxRecordSources} record sources`,
+          `trees have at most ${LIMITS.maxRecordSources} record sources`,
         );
       }
     }
@@ -859,9 +950,60 @@ function tree(value: unknown, path: string): UiTree {
     throw new Invalid('too_large', path, `trees are at most ${LIMITS.maxTreeBytes} bytes`);
   }
   const data = dataSources(raw['data'], `${path}/data`);
-  const scope: TreeScope = { declared: new Set(Object.keys(data)), formIds: new Set(), nodes: 0 };
+  const records = new Set<string>();
+  for (const source of Object.values(data)) {
+    if (isRecordSource(source)) records.add(locatorKey(source.record));
+  }
+  const scope: TreeScope = {
+    declared: new Set(Object.keys(data)),
+    records,
+    triggers: new Set(),
+    nodes: 0,
+    forms: 0,
+    buttons: 0,
+  };
   const root = node(raw['root'], `${path}/root`, 1, scope, TOP_LEVEL);
   return { protocol: UI_PROTOCOL_VERSION, data, root };
+}
+
+// --- Records ------------------------------------------------------------------------------------
+
+/** A safe integer of at least `min`. */
+function safeInteger(value: unknown, path: string, min: number): number {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < min ||
+    value > LIMITS.maxSafeInteger
+  ) {
+    throw new Invalid('bad_number', path, `must be an integer from ${min} to 2^53 - 1`);
+  }
+  return value;
+}
+
+/**
+ * A `feature-record`: `{ id, version, createdAt, updatedAt, updatedBy, body }`, closed, with
+ * `updatedAt` not before `createdAt` and a body of at most 64 KiB canonical JSON.
+ */
+function featureRecord(value: unknown, path: string): JsonObject {
+  const raw = object(value, path, 'record');
+  keys(raw, path, ['id', 'version', 'createdAt', 'updatedAt', 'updatedBy', 'body'], []);
+  patterned(raw['id'], `${path}/id`, RECORD_ID_PATTERN, LIMITS.maxRecordIdLength);
+  safeInteger(raw['version'], `${path}/version`, 1);
+  const created = patterned(raw['createdAt'], `${path}/createdAt`, TIMESTAMP_PATTERN, 24);
+  const updated = patterned(raw['updatedAt'], `${path}/updatedAt`, TIMESTAMP_PATTERN, 24);
+  if (updated < created) {
+    throw new Invalid('bad_string', `${path}/updatedAt`, 'updatedAt is before createdAt');
+  }
+  patterned(raw['updatedBy'], `${path}/updatedBy`, OPAQUE_ID_PATTERN, LIMITS.maxOpaqueIdLength);
+  if (!isJsonObject(raw['body'])) {
+    throw new Invalid('bad_type', `${path}/body`, 'body must be a JSON object');
+  }
+  if (serializedBytes(raw['body']) > LIMITS.maxRecordBodyBytes) {
+    throw new Invalid('too_large', `${path}/body`, 'record bodies are at most 64 KiB');
+  }
+  if (!isJsonObject(raw)) throw new Invalid('bad_type', path, 'record must be JSON');
+  return raw;
 }
 
 // --- Public entry points -----------------------------------------------------------------------
@@ -876,48 +1018,68 @@ export function validateTree(value: unknown): ValidationResult<UiTree> {
 }
 
 /**
- * Resolved data by data key: exactly the tree's keys, each a plain JSON object; a `record`
- * source may also be `null` (no such record).
+ * Panel data by data key: exactly the tree's keys; a resource key holds a plain JSON object, a
+ * record key a valid `feature-record` or `null` (no such record).
  */
 function panelData(
   value: unknown,
   declared: UiTree['data'],
+  path: string,
 ): Readonly<Record<string, JsonObject | null>> {
-  const data = object(value, '/data', 'data');
+  const data = object(value, `${path}/data`, 'data');
   const expected = Object.keys(declared);
   if (
     Object.keys(data).length !== expected.length ||
     !expected.every((key) => Object.hasOwn(data, key))
   ) {
-    throw new Invalid('data_mismatch', '/data', "data keys must equal the tree's data keys");
+    throw new Invalid('data_mismatch', `${path}/data`, "data keys must equal the tree's data keys");
   }
   const out: Record<string, JsonObject | null> = {};
   for (const key of expected) {
     const output = data[key];
-    if (output === null && isRecordSource(declared[key])) {
-      out[key] = null;
+    const at = `${path}/data/${key}`;
+    if (isRecordSource(declared[key])) {
+      out[key] = output === null ? null : featureRecord(output, at);
       continue;
     }
     if (!isJsonObject(output)) {
-      throw new Invalid('bad_type', `/data/${key}`, 'resource output must be a JSON object');
+      throw new Invalid('bad_type', at, 'resource output must be a JSON object');
     }
     out[key] = output;
   }
   return out;
 }
 
-/** Validates one panel of a slot response, including its tree and its data keys. */
+/** A slot-response panel (closed: no `forms`, `collections` or other members). */
+function panel(value: unknown, path: string): ValidPanel {
+  const raw = object(value, path, 'panel');
+  keys(raw, path, ['feature', 'panelId', 'diagnosticId', 'tree', 'data'], []);
+  const feature = patterned(
+    raw['feature'],
+    `${path}/feature`,
+    FEATURE_ID_PATTERN,
+    LIMITS.maxIdLength,
+  );
+  const panelId = patterned(
+    raw['panelId'],
+    `${path}/panelId`,
+    PANEL_ID_PATTERN,
+    LIMITS.maxIdLength,
+  );
+  const diagnosticId = patterned(
+    raw['diagnosticId'],
+    `${path}/diagnosticId`,
+    DIAGNOSTIC_ID_PATTERN,
+    32,
+  );
+  const validTree = tree(raw['tree'], `${path}/tree`);
+  const data = panelData(raw['data'], validTree.data, path);
+  return { feature, panelId, diagnosticId, tree: validTree, data };
+}
+
+/** Validates one panel of a slot response, including its tree and its data. */
 export function validatePanel(value: unknown): ValidationResult<ValidPanel> {
-  return run(() => {
-    const raw = object(value, '', 'panel');
-    keys(raw, '', ['feature', 'panelId', 'diagnosticId', 'tree', 'data'], []);
-    const feature = patterned(raw['feature'], '/feature', FEATURE_ID_PATTERN, LIMITS.maxIdLength);
-    const panelId = patterned(raw['panelId'], '/panelId', PANEL_ID_PATTERN, LIMITS.maxIdLength);
-    const diagnosticId = patterned(raw['diagnosticId'], '/diagnosticId', DIAGNOSTIC_ID_PATTERN, 32);
-    const validTree = tree(raw['tree'], '/tree');
-    const data = panelData(raw['data'], validTree.data);
-    return { feature, panelId, diagnosticId, tree: validTree, data };
-  });
+  return run(() => panel(value, ''));
 }
 
 /**
@@ -934,15 +1096,177 @@ export function validateSlotResponse(value: unknown): ValidationResult<SlotRespo
       throw new Invalid('too_many_panels', '/panels', `at most ${LIMITS.maxPanels} panels`);
     }
     const seen = new Set<string>();
-    for (const [index, panel] of panels.entries()) {
-      if (!isPlainObject(panel)) continue;
-      const id = JSON.stringify([panel['feature'], panel['panelId']]);
+    for (const [index, entry] of panels.entries()) {
+      if (!isPlainObject(entry)) continue;
+      const id = JSON.stringify([entry['feature'], entry['panelId']]);
       if (seen.has(id)) {
         throw new Invalid('duplicate_panel', `/panels/${index}`, 'duplicate (feature, panelId)');
       }
       seen.add(id);
     }
     return { panels };
+  });
+}
+
+/** A `panel` member of a submit answer: a valid slot-response panel or `null` (gone). */
+function optionalPanel(value: unknown, path: string): ValidPanel | null {
+  return value === null ? null : panel(value, path);
+}
+
+/** A valid `submit-response`: the refreshed panel, or `null` when it no longer renders. */
+export interface ValidSubmitResponse {
+  readonly panel: ValidPanel | null;
+}
+
+/** Validates the `200` answer of the submit route (`submit-response`). */
+export function validateSubmitResponse(value: unknown): ValidationResult<ValidSubmitResponse> {
+  return run(() => {
+    const raw = object(value, '', 'submit response');
+    keys(raw, '', ['panel'], []);
+    return { panel: optionalPanel(raw['panel'], '/panel') };
+  });
+}
+
+/** A valid `submit-problem`, with its panel validated as a slot-response panel. */
+export interface ValidSubmitProblem {
+  readonly type: string;
+  readonly title: string;
+  readonly status: number;
+  readonly detail: string;
+  readonly code: string;
+  readonly traceId: string;
+  readonly diagnosticId?: string;
+  /** The refreshed panel: absent when the server could not build one, `null` when it is gone. */
+  readonly panel?: ValidPanel | null;
+  /** With `version_conflict` only: the stored record's version and body, `null` if gone. */
+  readonly current?: CurrentRecord | null;
+  /** With `invalid_values` only. */
+  readonly errors?: readonly FieldError[];
+  /** With `action_blocked` only. */
+  readonly reasons?: readonly BlockReason[];
+}
+
+function currentRecord(value: unknown, path: string): CurrentRecord | null {
+  if (value === null) return null;
+  const raw = object(value, path, 'current');
+  keys(raw, path, ['version', 'value'], []);
+  const version = safeInteger(raw['version'], `${path}/version`, 1);
+  const body = raw['value'];
+  if (!isJsonObject(body)) throw new Invalid('bad_type', `${path}/value`, 'must be a JSON object');
+  return { version, value: body };
+}
+
+/** A non-empty array of at most `max` entries, each checked by `item`. */
+function nonEmpty<T>(
+  value: unknown,
+  path: string,
+  what: string,
+  max: number,
+  item: (entry: PlainObject, at: string) => T,
+): T[] {
+  const list = bounded(value, path, what, max);
+  if (list.length === 0) throw new Invalid('too_many_items', path, `at least one ${what}`);
+  return list.map((entry, index) =>
+    item(object(entry, `${path}/${index}`, what), `${path}/${index}`),
+  );
+}
+
+/**
+ * Validates a non-`200` answer of the submit route (`submit-problem`, RFC 9457): the closed
+ * member set, every pattern and bound, and the semantic rules (`current` exactly with
+ * `version_conflict` and status 409, `errors` only with `invalid_values` and 422, `reasons` only
+ * with `action_blocked`, a `panel` that passes the slot-response panel checks).
+ */
+export function validateSubmitProblem(value: unknown): ValidationResult<ValidSubmitProblem> {
+  return run(() => {
+    const raw = object(value, '', 'problem');
+    keys(
+      raw,
+      '',
+      ['type', 'title', 'status', 'detail', 'code', 'traceId'],
+      ['diagnosticId', 'panel', 'current', 'errors', 'reasons'],
+    );
+    const type = patterned(raw['type'], '/type', PROBLEM_TYPE_PATTERN, LIMITS.maxProblemTypeLength);
+    const title = messageString(raw['title'], '/title');
+    const status = raw['status'];
+    if (typeof status !== 'number' || !Number.isInteger(status) || status < 400 || status > 599) {
+      throw new Invalid('bad_number', '/status', 'status is an error status');
+    }
+    const detail = messageString(raw['detail'], '/detail');
+    const code = patterned(raw['code'], '/code', PROBLEM_CODE_PATTERN, 64);
+    const traceId = patterned(raw['traceId'], '/traceId', TRACE_ID_PATTERN, 32);
+    const problem: {
+      -readonly [K in keyof ValidSubmitProblem]: ValidSubmitProblem[K];
+    } = { type, title, status, detail, code, traceId };
+    if (raw['diagnosticId'] !== undefined) {
+      problem.diagnosticId = patterned(
+        raw['diagnosticId'],
+        '/diagnosticId',
+        DIAGNOSTIC_ID_PATTERN,
+        32,
+      );
+    }
+    if (Object.hasOwn(raw, 'panel')) problem.panel = optionalPanel(raw['panel'], '/panel');
+    const conflict = code === 'version_conflict';
+    if (conflict !== Object.hasOwn(raw, 'current')) {
+      throw new Invalid(
+        'bad_scope',
+        '/current',
+        'current is present exactly with version_conflict',
+      );
+    }
+    if (conflict) {
+      if (status !== 409) throw new Invalid('bad_number', '/status', 'version_conflict is a 409');
+      problem.current = currentRecord(raw['current'], '/current');
+    }
+    if (Object.hasOwn(raw, 'errors')) {
+      if (code !== 'invalid_values' || status !== 422) {
+        throw new Invalid('bad_scope', '/errors', 'errors only with invalid_values (422)');
+      }
+      problem.errors = nonEmpty(
+        raw['errors'],
+        '/errors',
+        'errors',
+        LIMITS.maxFieldErrors,
+        (entry, at) => {
+          keys(entry, at, ['field', 'message'], []);
+          return {
+            field: patterned(
+              entry['field'],
+              `${at}/field`,
+              FIELD_NAME_PATTERN,
+              LIMITS.maxNameLength,
+            ),
+            message: messageString(entry['message'], `${at}/message`),
+          };
+        },
+      );
+    }
+    if (Object.hasOwn(raw, 'reasons')) {
+      if (code !== 'action_blocked') {
+        throw new Invalid('bad_scope', '/reasons', 'reasons only with action_blocked');
+      }
+      problem.reasons = nonEmpty(
+        raw['reasons'],
+        '/reasons',
+        'reasons',
+        LIMITS.maxBlockReasons,
+        (entry, at) => {
+          keys(entry, at, ['feature', 'code', 'message'], []);
+          return {
+            feature: patterned(
+              entry['feature'],
+              `${at}/feature`,
+              FEATURE_ID_PATTERN,
+              LIMITS.maxIdLength,
+            ),
+            code: patterned(entry['code'], `${at}/code`, REASON_CODE_PATTERN, 64),
+            message: messageString(entry['message'], `${at}/message`),
+          };
+        },
+      );
+    }
+    return problem;
   });
 }
 

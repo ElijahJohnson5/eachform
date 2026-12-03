@@ -1,61 +1,83 @@
 /**
- * The protocol documents this package consumes (`ui-tree`, `slot-response`), typed by
+ * The protocol documents this package consumes and produces (`ui-tree`, `slot-response`,
+ * `feature-record`, `submit-request`, `submit-response`, `submit-problem`), typed by
  * `@adaptive/protocol` and the limits the browser validator enforces.
  *
  * Types are **type-only** re-exports: `@adaptive/protocol`'s runtime entry point pulls in Ajv
  * (which compiles validators with `new Function`, forbidden under a strict CSP) and its hashing
  * code, none of which belongs in a browser bundle. The constants below are therefore copies of
- * the canonical values; `protocol.test.ts` pins every one of them to `protocol/schemas` and
- * `protocol/documents.json`, so they cannot drift.
+ * the canonical values; `protocol.test.ts` pins every one of them to `protocol/schemas`,
+ * `protocol/documents.json` and the semantic `MAX_*` constants, so they cannot drift.
  */
 
-import type { StackNode, TextNode, BadgeNode, AlertNode } from '@adaptive/protocol';
+import type {
+  AlertNode,
+  BadgeNode,
+  CheckboxNode,
+  NumberInputNode,
+  SelectNode,
+  StackNode,
+  TextInputNode,
+  TextNode,
+  UiTree,
+} from '@adaptive/protocol';
 
-import type { UiTree } from './draft.ts';
 import type { JsonObject } from './json.ts';
 
 export type {
   AlertNode,
   BadgeNode,
+  BlockReason,
   Binding,
-  Condition,
-  DataRequestTemplate,
-  InputValue,
-  KeyValueItem,
-  KeyValueNode,
-  Literal,
-  SlotBinding,
-  SlotPanel,
-  SlotResponse,
-  TextNode,
-} from '@adaptive/protocol';
-
-// Phase 2 draft: the tree and node types extended with forms, lists, buttons and record sources.
-// Swap these for the canonical `@adaptive/protocol` types when P2-P lands (see draft.ts).
-export type {
-  ActionCall,
-  ActionInputValue,
+  ButtonInputValue,
   ButtonNode,
+  ButtonPress,
   CheckboxNode,
+  Condition,
+  CurrentRecord,
+  DataRequestTemplate,
   DataSource,
   Expression,
-  FieldNode,
+  FeatureRecord,
+  FieldError,
+  FormBinding,
   FormNode,
+  FormSubmission,
   FormSubmit,
-  InputNode,
-  InputType,
+  InputValue,
+  ItemBinding,
+  KeyValueItem,
+  KeyValueNode,
   ListNode,
+  Literal,
+  NumberInputNode,
   RecordIdValue,
-  RecordRef,
+  RecordLocator,
   RecordSource,
   SelectNode,
   SelectOption,
+  SlotBinding,
+  SlotPanel,
+  SlotResponse,
   StackNode,
+  SubmitRequest,
+  SubmitResponse,
+  TextInputNode,
+  TextNode,
+  ThenAction,
+  ThenActionValue,
   UiNode,
   UiTree,
   WhenNode,
-} from './draft.ts';
+} from '@adaptive/protocol';
+export type { SubmitProblem as SubmitProblemDocument } from '@adaptive/protocol';
 export type { JsonArray, JsonObject, JsonValue } from './json.ts';
+
+/** A text or number `input` node. */
+export type InputNode = TextInputNode | NumberInputNode;
+export type InputType = InputNode['inputType'];
+/** A form field node. */
+export type FieldNode = CheckboxNode | InputNode | SelectNode;
 
 /** Protocol major version the renderer understands (`ui-tree.protocol`). */
 export const UI_PROTOCOL_VERSION = 1 as const;
@@ -66,9 +88,9 @@ export type BadgeTone = NonNullable<BadgeNode['tone']>;
 export type AlertTone = AlertNode['tone'];
 
 /**
- * A panel that passed `validatePanel`: a protocol `SlotPanel` (with the Phase 2 tree) whose
- * resource outputs are known to be plain JSON objects, and whose bound records are JSON objects
- * or `null` (missing).
+ * A panel that passed `validatePanel`: a protocol `SlotPanel` whose resource outputs are known
+ * to be plain JSON objects, and whose record keys hold a valid `feature-record` (`{ id, version,
+ * createdAt, updatedAt, updatedBy, body }`) or `null` (no record).
  */
 export interface ValidPanel {
   readonly feature: string;
@@ -125,6 +147,48 @@ export const LIMITS: Readonly<{
   maxResponseBytes: number;
   /** Nesting depth of a slot response body, checked before parsing. */
   maxResponseDepth: number;
+  /** `record` data sources in one tree (semantic). */
+  maxRecordSources: number;
+  /** Forms in one tree (semantic). */
+  maxForms: number;
+  /** Field nodes (checkbox, input, select) in one form (semantic). */
+  maxFormFields: number;
+  /** Buttons in one tree (semantic). */
+  maxButtons: number;
+  /** Children of one `form`. */
+  maxFormChildren: number;
+  /** Options of one `select`. */
+  maxSelectOptions: number;
+  /** Code points of a select option value. */
+  maxOptionValueLength: number;
+  /** Upper bound of a text input's `maxLength`, and its default. */
+  maxInputLength: number;
+  /** Items of one `list` that are rendered; the rest are left out (renderer rule). */
+  maxListItems: number;
+  /** Canonical UTF-8 bytes of a record body (semantic). */
+  maxRecordBodyBytes: number;
+  /** Characters of a collection name, field name or record id. */
+  maxNameLength: number;
+  /** Characters of a record id. */
+  maxRecordIdLength: number;
+  /** UTF-8 bytes of a submit request body, checked before sending. */
+  maxSubmitBytes: number;
+  /** Nesting depth of a submit request body. */
+  maxSubmitDepth: number;
+  /** Values in one form submission. */
+  maxSubmittedValues: number;
+  /** Code points of a submitted string value. */
+  maxSubmittedStringLength: number;
+  /** Field errors in one problem response. */
+  maxFieldErrors: number;
+  /** Guard reasons in one problem response. */
+  maxBlockReasons: number;
+  /** Characters of a problem `type`. */
+  maxProblemTypeLength: number;
+  /** Characters of an opaque id (a record's `updatedBy`). */
+  maxOpaqueIdLength: number;
+  /** Largest protocol integer (2^53 − 1). */
+  maxSafeInteger: number;
 }> = {
   maxNodes: 200,
   maxDepth: 12,
@@ -142,6 +206,27 @@ export const LIMITS: Readonly<{
   maxPanels: 16,
   maxResponseBytes: 1024 * 1024,
   maxResponseDepth: 64,
+  maxRecordSources: 4,
+  maxForms: 4,
+  maxFormFields: 32,
+  maxButtons: 16,
+  maxFormChildren: 50,
+  maxSelectOptions: 32,
+  maxOptionValueLength: 64,
+  maxInputLength: 500,
+  maxListItems: 100,
+  maxRecordBodyBytes: 64 * 1024,
+  maxNameLength: 32,
+  maxRecordIdLength: 64,
+  maxSubmitBytes: 16 * 1024,
+  maxSubmitDepth: 16,
+  maxSubmittedValues: 32,
+  maxSubmittedStringLength: 500,
+  maxFieldErrors: 32,
+  maxBlockReasons: 16,
+  maxProblemTypeLength: 256,
+  maxOpaqueIdLength: 128,
+  maxSafeInteger: Number.MAX_SAFE_INTEGER,
 };
 
 // Patterns are the schemas' `pattern` strings verbatim (`.source` is compared in the tests).
@@ -174,3 +259,43 @@ export const DATA_KEY_PATTERN: RegExp = /^[a-z][A-Za-z0-9]*$/;
 
 /** `inputField` in `ui-tree.schema.json`: a top-level field of a resource input. */
 export const INPUT_FIELD_PATTERN: RegExp = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+/** `fieldName` in `common.schema.json`: form field names, also the keys of submitted `values`. */
+export const FIELD_NAME_PATTERN: RegExp = /^[a-z][a-zA-Z0-9]{0,31}$/;
+
+/** `collectionName` in `common.schema.json`. */
+export const COLLECTION_NAME_PATTERN: RegExp = /^[a-z][a-zA-Z0-9]{0,31}$/;
+
+/** `recordId` in `common.schema.json`. */
+export const RECORD_ID_PATTERN: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** `triggerId` in `common.schema.json`: form and button ids (kebab-case, one namespace). */
+export const TRIGGER_ID_PATTERN: RegExp = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+
+/** `itemBinding.bind` in `ui-tree.schema.json`: `item` or `item.<field>…`, only in list items. */
+export const ITEM_BIND_PATH_PATTERN: RegExp = /^item(\.[A-Za-z][A-Za-z0-9]*){0,6}$/;
+
+/** `formBinding.bind` in `ui-tree.schema.json`: only in a form's `thenAction.input`. */
+export const FORM_BIND_PATH_PATTERN: RegExp = /^form\.[a-z][a-zA-Z0-9]{0,31}$/;
+
+/** `idempotencyKey` in `common.schema.json`: 128 random bits as 32 lower-case hex characters. */
+export const IDEMPOTENCY_KEY_PATTERN: RegExp = /^[0-9a-f]{32}$/;
+
+/** `timestamp` in `common.schema.json`: `toISOString` output, UTC with milliseconds. */
+export const TIMESTAMP_PATTERN: RegExp =
+  /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\.[0-9]{3}Z$/;
+
+/** `opaqueId` in `common.schema.json` (a record's `updatedBy`). */
+export const OPAQUE_ID_PATTERN: RegExp = /^[A-Za-z0-9][A-Za-z0-9._:@|/+=-]*$/;
+
+/** `traceId` in `common.schema.json`. */
+export const TRACE_ID_PATTERN: RegExp = /^[0-9a-f]{32}$/;
+
+/** `reasonCode` in `common.schema.json` (guard reasons in a problem). */
+export const REASON_CODE_PATTERN: RegExp = /^[a-z0-9_.-]{1,64}$/;
+
+/** `problemCode` in `submit-problem.schema.json`. */
+export const PROBLEM_CODE_PATTERN: RegExp = /^[a-z][a-z0-9_]{0,63}$/;
+
+/** `type` in `submit-problem.schema.json`: printable ASCII, no spaces. */
+export const PROBLEM_TYPE_PATTERN: RegExp = /^[\x21-\x7E]+$/;

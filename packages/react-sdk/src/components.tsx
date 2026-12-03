@@ -94,7 +94,7 @@ export interface FieldProps {
   /** No input while the form submits. */
   readonly disabled: boolean;
   /**
-   * Whether the browser requires a value. The draft protocol has no per-field `required` flag, so
+   * Whether the browser requires a value. The protocol has no per-field `required` flag, so
    * this is `false` today; the server enforces the collection schema's required properties and
    * answers 422 per field.
    */

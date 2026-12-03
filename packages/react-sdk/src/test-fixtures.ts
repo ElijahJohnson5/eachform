@@ -116,16 +116,32 @@ export function manyNodes(count: number): unknown {
   return { type: 'stack', children: groups };
 }
 
-// --- Phase 2 draft nodes ------------------------------------------------------------------------
+// --- Phase 2 nodes and records ------------------------------------------------------------------
+
+/**
+ * A `feature-record` for job `job_1`: system fields plus `body`. Test shorthand: `fields` may
+ * carry `version` (default 3) and `id` next to the body fields; everything else is the body.
+ */
+export function asRecord(fields: Record<string, unknown>): Record<string, unknown> {
+  const { id = 'job_1', version = 3, ...body } = fields;
+  return {
+    id,
+    version,
+    createdAt: '2026-12-01T09:00:00.000Z',
+    updatedAt: '2026-12-02T10:30:00.000Z',
+    updatedBy: 'user_tech_1',
+    body,
+  };
+}
 
 /** A `record` data source for `inspections`, keyed by the slot's `jobId`. */
 export const INSPECTION_SOURCE: Record<string, unknown> = {
   record: { collection: 'inspections', id: { bind: 'slot.jobId' } },
 };
 
-/** A checkbox bound to `data.inspection.<name>`. */
+/** A checkbox bound to `data.inspection.body.<name>`. */
 export function checkboxNode(name: string, label: string): Record<string, unknown> {
-  return { type: 'checkbox', name, label, value: { bind: `data.inspection.${name}` } };
+  return { type: 'checkbox', name, label, value: { bind: `data.inspection.body.${name}` } };
 }
 
 /** A form `inspection` saving the `inspections` record of the slot's job. */
@@ -142,10 +158,11 @@ export function formNode(
   };
 }
 
-/** A button triggering `jobs.approve` for the slot's job. */
+/** A button `approve` triggering `jobs.approve` for the slot's job. */
 export function buttonNode(extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     type: 'button',
+    id: 'approve',
     label: 'Approve',
     action: 'jobs.approve',
     input: { jobId: { bind: 'slot.jobId' } },
@@ -168,10 +185,17 @@ export function inspectionTree(extraChildren: unknown[] = []): Record<string, un
   );
 }
 
-/** The inspection panel with `record` bound (`null`: no record yet). */
+/**
+ * The inspection panel with the record bound (`null`: no record yet). `record` is the
+ * {@link asRecord} shorthand.
+ */
 export function inspectionPanel(
   record: Record<string, unknown> | null,
   overrides: Record<string, unknown> = {},
 ): Record<string, unknown> {
-  return panel({ tree: inspectionTree(), data: { inspection: record }, ...overrides });
+  return panel({
+    tree: inspectionTree(),
+    data: { inspection: record === null ? null : asRecord(record) },
+    ...overrides,
+  });
 }

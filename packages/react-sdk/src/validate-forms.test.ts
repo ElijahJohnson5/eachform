@@ -1,24 +1,32 @@
-// Phase 2 draft nodes (form, fields, list, button) and record sources through the validator.
-// The per-rule cases live in `draft-fixtures/` (run by conformance.test.ts); this file covers
-// the limits, the normalized output and the scope rules with their codes.
+// Phase 2 nodes (form, fields, list, button) and record sources through the validator. The
+// per-rule cases live in `protocol/fixtures` (run by conformance.test.ts); this file covers the
+// limits, the normalized output and the scope rules with their codes.
 //
 // `then` is the wire name of a `when` node's branch; these objects are never awaited.
 /* oxlint-disable unicorn/no-thenable */
 import { describe, expect, it } from 'vitest';
 
-import { DRAFT_LIMITS } from './draft.ts';
+import { LIMITS } from './protocol.ts';
 import {
   INSPECTION_SOURCE,
   JOB_REQUEST,
+  asRecord,
   buttonNode,
   checkboxNode,
   formNode,
   inspectionPanel,
   inspectionTree,
   panel,
-  treeWith,
+  treeWith as baseTree,
 } from './test-fixtures.ts';
 import { validatePanel, validateTree } from './validate.ts';
+
+/**
+ * A tree whose root is `root`, declaring `data` and the `inspection` record source that
+ * {@link formNode}'s `saveRecord` must equal.
+ */
+const treeWith = (root: unknown, data: Record<string, unknown> = {}): Record<string, unknown> =>
+  baseTree(root, { inspection: INSPECTION_SOURCE, ...data });
 
 /** `"ok"` or `"<code> <path>"`. */
 function outcome(tree: unknown): string {
@@ -61,6 +69,25 @@ const select = (count: number): unknown =>
     ]),
   );
 
+/** `count` buttons with distinct ids. */
+const buttons = (count: number): unknown[] =>
+  Array.from({ length: count }, (_, i) => buttonNode({ id: `b-${String(i)}` }));
+
+/** A form `inspection` with a `photos` field whose `thenAction` has `input`. */
+const then = (input: Record<string, unknown>): unknown =>
+  treeWith(
+    formNode([checkbox('photos')], {
+      submit: { thenAction: { name: 'jobs.recordInspection', input } },
+    }),
+    { job: JOB_REQUEST },
+  );
+
+/** `"ok"` or `"<code> <path>"` for the inspection panel with `record` bound. */
+function rejectRecord(record: Record<string, unknown>): string {
+  const result = validatePanel(panel({ tree: inspectionTree(), data: { inspection: record } }));
+  return result.ok ? 'ok' : `${result.code} ${result.path}`;
+}
+
 describe('validateTree: Phase 2 nodes', () => {
   it('accepts the inspection checklist and returns a normalized copy', () => {
     const result = validateTree(inspectionTree());
@@ -77,13 +104,13 @@ describe('validateTree: Phase 2 nodes', () => {
             type: 'checkbox',
             name: 'photos',
             label: 'Photos uploaded',
-            value: { bind: 'data.inspection.photos' },
+            value: { bind: 'data.inspection.body.photos' },
           },
           {
             type: 'checkbox',
             name: 'wiring',
             label: 'Wiring checked',
-            value: { bind: 'data.inspection.wiring' },
+            value: { bind: 'data.inspection.body.wiring' },
           },
         ],
       },
@@ -133,9 +160,7 @@ describe('validateTree: Phase 2 nodes', () => {
   });
 
   it('counts fields per form, across stacks and condition branches', () => {
-    const many = Array.from({ length: DRAFT_LIMITS.maxFormFields }, (_, i) =>
-      checkbox(`f${String(i)}`),
-    );
+    const many = Array.from({ length: LIMITS.maxFormFields }, (_, i) => checkbox(`f${String(i)}`));
     expect(outcome(treeWith(form('a', many)))).toBe('ok');
     const nested = [
       { type: 'stack', children: many },
@@ -154,18 +179,18 @@ describe('validateTree: Phase 2 nodes', () => {
   });
 
   it('allows at most 4 forms per tree', () => {
-    expect(outcome(forms(DRAFT_LIMITS.maxForms))).toBe('ok');
-    expect(outcome(forms(DRAFT_LIMITS.maxForms + 1))).toBe('too_many_items /root/children/4');
+    expect(outcome(forms(LIMITS.maxForms))).toBe('ok');
+    expect(outcome(forms(LIMITS.maxForms + 1))).toBe('too_many_items /root/children/4');
   });
 
   it('allows at most 4 record sources per tree (resource calls do not count)', () => {
-    expect(outcome(treeWith(text('x'), { ...sources(4), job: JOB_REQUEST }))).toBe('ok');
-    expect(outcome(treeWith(text('x'), sources(5)))).toBe('too_many_items /data/r4');
+    expect(outcome(baseTree(text('x'), { ...sources(4), job: JOB_REQUEST }))).toBe('ok');
+    expect(outcome(baseTree(text('x'), sources(5)))).toBe('too_many_items /data/r4');
   });
 
   it('allows 1 to 32 select options', () => {
-    expect(outcome(select(DRAFT_LIMITS.maxSelectOptions))).toBe('ok');
-    expect(outcome(select(DRAFT_LIMITS.maxSelectOptions + 1))).toBe(
+    expect(outcome(select(LIMITS.maxSelectOptions))).toBe('ok');
+    expect(outcome(select(LIMITS.maxSelectOptions + 1))).toBe(
       'too_many_items /root/children/0/options',
     );
     expect(outcome(select(0))).toBe('bad_type /root/children/0/options');
@@ -176,20 +201,74 @@ describe('validateTree: Phase 2 nodes', () => {
     const tree = treeWith(list({ type: 'stack', children: [text('x')] }), { job: JOB_REQUEST });
     expect(outcome(tree)).toBe('ok');
     let deep: unknown = text('leaf');
-    for (let i = 0; i < 11; i += 1) deep = list(deep, i === 10 ? 'data.job.lines' : 'item.lines');
-    expect(outcome(treeWith(deep, { job: JOB_REQUEST }))).toBe('ok');
-    expect(outcome(treeWith(list(deep), { job: JOB_REQUEST }))).toMatch(/^too_deep /);
+    for (let i = 0; i < 10; i += 1) deep = { type: 'stack', children: [deep] };
+    expect(outcome(treeWith(list(deep), { job: JOB_REQUEST }))).toBe('ok');
+    expect(
+      outcome(treeWith(list({ type: 'stack', children: [deep] }), { job: JOB_REQUEST })),
+    ).toMatch(/^too_deep /);
+  });
+
+  it('allows at most 16 buttons, sharing one id namespace with forms', () => {
+    expect(outcome(treeWith({ type: 'stack', children: buttons(LIMITS.maxButtons) }))).toBe('ok');
+    expect(outcome(treeWith({ type: 'stack', children: buttons(LIMITS.maxButtons + 1) }))).toBe(
+      'too_many_items /root/children/16',
+    );
+    const clash = { type: 'stack', children: [form('approve'), buttonNode()] };
+    expect(outcome(treeWith(clash))).toBe('duplicate_id /root/children/1/id');
+    const { id: _id, ...anonymous } = buttonNode();
+    expect(outcome(treeWith(anonymous))).toBe('missing_field /root/id');
+  });
+
+  it("requires saveRecord to be one of the tree's record sources", () => {
+    const other = formNode([checkbox('photos')], {
+      submit: { saveRecord: { collection: 'inspections', id: 'job_1' } },
+    });
+    expect(outcome(treeWith(other, { inspection: INSPECTION_SOURCE }))).toBe(
+      'bad_scope /root/submit/saveRecord',
+    );
+  });
+
+  it('checks select values, option values and field value types', () => {
+    const field = (extra: Record<string, unknown>): unknown =>
+      treeWith(
+        formNode([
+          {
+            type: 'select',
+            name: 'pick',
+            label: 'Pick',
+            options: [
+              { value: 'a', label: 'A' },
+              { value: 'b', label: 'B' },
+            ],
+            ...extra,
+          },
+        ]),
+      );
+    expect(outcome(field({ value: 'b' }))).toBe('ok');
+    expect(outcome(field({ value: 'c' }))).toBe('bad_enum /root/children/0/value');
+    expect(
+      outcome(
+        field({
+          options: [
+            { value: 'a', label: 'A' },
+            { value: 'a', label: 'Again' },
+          ],
+        }),
+      ),
+    ).toBe('duplicate_id /root/children/0/options');
+    expect(outcome(treeWith(formNode([{ ...checkboxNode('x', 'X'), value: 'yes' }])))).toBe(
+      'bad_type /root/children/0/value',
+    );
   });
 });
 
 describe('validateTree: binding scopes', () => {
-  it('allows item.* only inside a list item, including nested lists', () => {
+  it('allows item.* (and item itself) only inside a list item; lists do not nest', () => {
     expect(outcome(treeWith(list(text({ bind: 'item.name' })), { job: JOB_REQUEST }))).toBe('ok');
-    expect(
-      outcome(
-        treeWith(list(list(text({ bind: 'item.name' }), 'item.parts')), { job: JOB_REQUEST }),
-      ),
-    ).toBe('ok');
+    expect(outcome(treeWith(list(text({ bind: 'item' })), { job: JOB_REQUEST }))).toBe('ok');
+    expect(outcome(treeWith(list(list(text('x'), 'data.job.parts')), { job: JOB_REQUEST }))).toBe(
+      'bad_scope /root/item',
+    );
     expect(outcome(treeWith(text({ bind: 'item.name' })))).toBe('bad_scope /root/value/bind');
     expect(outcome(treeWith(list(text('x'), 'item.lines')))).toBe('bad_scope /root/items/bind');
   });
@@ -217,11 +296,19 @@ describe('validateTree: binding scopes', () => {
     );
   });
 
-  it('rejects item.* in action input even inside a list', () => {
-    const tree = treeWith(list(buttonNode({ input: { id: { bind: 'item.id' } } })), {
-      job: JOB_REQUEST,
-    });
-    expect(outcome(tree)).toBe('bad_scope /root/item/input/id/bind');
+  it("allows form.* in a thenAction only for the form's own fields, and no data.*", () => {
+    expect(outcome(then({ p: { bind: 'form.photos' } }))).toBe('ok');
+    expect(outcome(then({ p: { bind: 'form.wiring' } }))).toBe(
+      'bad_scope /root/submit/thenAction/input/p/bind',
+    );
+    expect(outcome(then({ v: { bind: 'data.job.valueCents' } }))).toBe(
+      'bad_bind /root/submit/thenAction/input/v/bind',
+    );
+  });
+
+  it('rejects item.* in button input', () => {
+    const tree = treeWith(buttonNode({ input: { id: { bind: 'item.id' } } }));
+    expect(outcome(tree)).toBe('bad_scope /root/input/id/bind');
   });
 
   it('allows data.* only for declared keys in action input', () => {
@@ -247,19 +334,47 @@ describe('validateTree: binding scopes', () => {
     expect(outcome(treeWith(formNode([list(checkbox('photos'))]), { job: JOB_REQUEST }))).toBe(
       'bad_scope /root/children/0/item',
     );
-    // A list without fields is fine inside a form; a button is fine inside a list.
+    expect(outcome(treeWith(list(buttonNode()), { job: JOB_REQUEST }))).toBe(
+      'bad_scope /root/item',
+    );
+    // A list without fields is fine inside a form.
     expect(
       outcome(treeWith(formNode([list(text({ bind: 'item.x' }))]), { job: JOB_REQUEST })),
     ).toBe('ok');
-    expect(outcome(treeWith(list(buttonNode()), { job: JOB_REQUEST }))).toBe('ok');
   });
 });
 
 describe('validatePanel: record sources', () => {
-  it('accepts a missing record as null and an existing one as an object', () => {
+  it('accepts a missing record as null and an existing one as a feature-record', () => {
     expect(validatePanel(inspectionPanel(null)).ok).toBe(true);
     const result = validatePanel(inspectionPanel({ version: 2, photos: true }));
-    expect(result.ok && result.value.data).toEqual({ inspection: { version: 2, photos: true } });
+    expect(result.ok && result.value.data).toEqual({
+      inspection: asRecord({ version: 2, photos: true }),
+    });
+  });
+
+  it('rejects records that are not feature-records', () => {
+    const valid = asRecord({ photos: true });
+    expect(rejectRecord(valid)).toBe('ok');
+    const { body: _body, ...bare } = valid;
+    expect(rejectRecord({ ...bare, photos: true })).toBe('unknown_key /data/inspection');
+    expect(rejectRecord({ ...valid, tenantId: 't' })).toBe('unknown_key /data/inspection');
+    expect(rejectRecord({ ...valid, version: 0 })).toBe('bad_number /data/inspection/version');
+    expect(rejectRecord({ ...valid, updatedAt: '2026-11-01T00:00:00.000Z' })).toBe(
+      'bad_string /data/inspection/updatedAt',
+    );
+    expect(rejectRecord({ ...valid, createdAt: '2026-12-01T09:00:00Z' })).toBe(
+      'bad_string /data/inspection/createdAt',
+    );
+    expect(rejectRecord({ ...valid, body: [] })).toBe('bad_type /data/inspection/body');
+    expect(rejectRecord({ ...valid, body: { big: 'x'.repeat(64 * 1024) } })).toBe(
+      'too_large /data/inspection/body',
+    );
+  });
+
+  it("rejects a forms member: the expected version is the bound record's", () => {
+    const result = validatePanel({ ...inspectionPanel(null), forms: { inspection: {} } });
+    expect(result.ok ? 'ok' : `${result.code} ${result.path}`).toBe('unknown_key /');
   });
 
   it('rejects null for a resource source and non-objects for a record', () => {

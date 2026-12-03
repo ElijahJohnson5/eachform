@@ -35,8 +35,39 @@ export function json(body: unknown, status = 200, type = 'application/json'): Re
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': type } });
 }
 
-export function problem(status: number, body: Record<string, unknown>): Response {
-  return json({ type: 'about:blank', status, ...body }, status, 'application/problem+json');
+/** The problem code a {@link problem} gets by default for `status`. */
+function defaultCode(status: number): string {
+  if (status === 409) return 'version_conflict';
+  if (status === 422) return 'invalid_values';
+  if (status === 403) return 'action_denied';
+  return 'action_failed';
+}
+
+/**
+ * A canonical `submit-problem` answer: defaults for every required member (and `current: null`
+ * for a `version_conflict`), overridden by `body`.
+ */
+export function problem(status: number, body: Record<string, unknown> = {}): Response {
+  const code = typeof body['code'] === 'string' ? body['code'] : defaultCode(status);
+  return json(
+    {
+      type: 'about:blank',
+      title: 'Request refused',
+      status,
+      detail: 'The request was refused.',
+      code,
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      ...(code === 'version_conflict' ? { current: null } : {}),
+      ...body,
+    },
+    status,
+    'application/problem+json',
+  );
+}
+
+/** A canonical `submit-response` answer with the refreshed `panel` (or `null`). */
+export function refreshedAnswer(panel: unknown): Response {
+  return json({ panel });
 }
 
 /** A promise for a response, settled by the test. */

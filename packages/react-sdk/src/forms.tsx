@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * Interactive nodes: forms with their fields, and action buttons (Phase 2 draft §3, §4).
+ * Interactive nodes: forms with their fields, and action buttons (protocol/README.md, "UI trees"
+ * and "Submitting").
  *
  * Field values live in React state, initialised from the tree's `value` expressions (usually
  * bound to a feature-storage record). The browser checks them against the field constraints
@@ -14,20 +15,28 @@ import { createContext, use, useEffect, useId, useMemo, useRef, useState } from 
 import type { Context, ReactNode } from 'react';
 
 import type {
-  ActionTrigger,
   AdaptiveBrowserClient,
+  ButtonPressSubmission,
   FormSubmission,
   SubmitOutcome,
+  SubmitProblem,
 } from './client.ts';
 import { SubmitRequestError } from './client.ts';
 import type { HostComponents, SubmitState } from './components.tsx';
-import { DRAFT_LIMITS, recordVersion } from './draft.ts';
-import type { ButtonNode, FieldNode, FormNode, RecordRef, UiNode } from './draft.ts';
 import type { AdaptiveErrorEvent } from './events.ts';
 import { evaluate } from './expressions.ts';
 import type { Scope } from './expressions.ts';
-import type { JsonObject, JsonValue, ValidPanel } from './protocol.ts';
-import { validatePanel } from './validate.ts';
+import { LIMITS } from './protocol.ts';
+import type {
+  ButtonNode,
+  FieldNode,
+  FormNode,
+  JsonObject,
+  JsonValue,
+  UiNode,
+  ValidPanel,
+} from './protocol.ts';
+import { isRecordSource, locatorKey } from './validate.ts';
 
 // --- Panel runtime -----------------------------------------------------------------------------
 
@@ -69,7 +78,6 @@ const TEXT = {
   forbidden: 'You are not allowed to do this.',
   rejected: 'This could not be saved.',
   conflict: 'Someone else changed this record. Reload to see the latest version.',
-  notAccepted: 'This value was not accepted.',
   enterNumber: 'Enter a number.',
   chooseOption: 'Choose one of the options.',
   atLeast: (min: number): string => `Enter ${String(min)} or more.`,
@@ -112,12 +120,9 @@ function useFocusRequest(): (id: string | null) => void {
   };
 }
 
-/** A refreshed panel from a submit answer: valid, and the same feature and panel. */
-function refreshedPanel(value: unknown, current: ValidPanel): ValidPanel | null {
-  const result = validatePanel(value);
-  if (!result.ok) return null;
-  const { feature, panelId } = result.value;
-  return feature === current.feature && panelId === current.panelId ? result.value : null;
+/** A refreshed panel from a submit answer (already validated) for the same feature and panel. */
+function samePanel(value: ValidPanel, current: ValidPanel): boolean {
+  return value.feature === current.feature && value.panelId === current.panelId;
 }
 
 /** Message for a refusal without usable problem text. */
@@ -127,10 +132,16 @@ function refusalText(status: number): string {
   return TEXT.rejected;
 }
 
-/** Applies a successful outcome; returns false if the refreshed panel was unusable. */
-function applyRefreshed(runtime: PanelRuntime, panel: unknown): boolean {
-  const next = refreshedPanel(panel, runtime.panel);
-  if (next === null) {
+/**
+ * Shows the refreshed panel of a submit answer: `null` (the panel no longer renders) reloads the
+ * slot; an unusable answer (`undefined`, or another panel) is reported and reloads the slot.
+ */
+function applyRefreshed(runtime: PanelRuntime, panel: ValidPanel | null | undefined): void {
+  if (panel === null) {
+    runtime.reload();
+    return;
+  }
+  if (panel === undefined || !samePanel(panel, runtime.panel)) {
     runtime.onError({
       kind: 'invalid_panel',
       slot: runtime.slot,
@@ -140,10 +151,29 @@ function applyRefreshed(runtime: PanelRuntime, panel: unknown): boolean {
       diagnosticId: runtime.panel.diagnosticId,
     });
     runtime.reload();
-    return false;
+    return;
   }
-  runtime.replacePanel(next);
-  return true;
+  runtime.replacePanel(panel);
+}
+
+/**
+ * The text for a refusal (the renderer rules of protocol/README.md, "Submitting"): the guard
+ * reasons of `action_blocked`, otherwise the problem's `detail`, or the UI's own text when the
+ * answer was not a usable problem. `version_conflict` and `invalid_values` with field errors
+ * show the UI's own texts instead.
+ */
+function problemText(problem: SubmitProblem, fallback: string): string {
+  if (problem.reasons.length > 0) return problem.reasons.map((reason) => reason.message).join(' ');
+  return problem.detail ?? fallback;
+}
+
+/**
+ * After a refusal that is not about the submitted values: show the refreshed panel the problem
+ * carries (it shows what was saved, e.g. when the action failed after the record write).
+ */
+function applyProblemPanel(runtime: PanelRuntime, problem: SubmitProblem): void {
+  if (problem.panel === undefined || problem.code === 'invalid_values') return;
+  applyRefreshed(runtime, problem.panel);
 }
 
 function reportFailure(runtime: PanelRuntime, error: unknown): void {
@@ -206,9 +236,8 @@ export function initialValue(field: FieldNode, scope: Scope): RawValue {
         ? value
         : '';
     case 'input':
-      if (typeof value === 'number') return String(value);
-      if (field.inputType === 'number') return '';
-      return typeof value === 'string' ? value : typeof value === 'boolean' ? String(value) : '';
+      if (field.inputType === 'number') return typeof value === 'number' ? String(value) : '';
+      return typeof value === 'string' ? value : '';
     default:
       return '';
   }
@@ -256,7 +285,7 @@ export function checkValues(
       continue;
     }
     if (field.inputType === 'text') {
-      const max = field.maxLength ?? DRAFT_LIMITS.maxInputLength;
+      const max = field.maxLength ?? LIMITS.maxInputLength;
       if (codePoints(text) > max) errors[field.name] = TEXT.tooLong(max);
       else values[field.name] = text;
       continue;
@@ -273,42 +302,23 @@ export function checkValues(
   return { values, errors };
 }
 
-/** Same collection and the same id expression. */
-function sameRecord(left: RecordRef, right: RecordRef): boolean {
-  return (
-    left.collection === right.collection && JSON.stringify(left.id) === JSON.stringify(right.id)
-  );
-}
-
 /**
- * `expectedVersion` for a submission: the version of the record the form saves, read from the
- * panel's `record` source for the same collection and id; `null` when the form saves no record,
- * the record does not exist yet, or no source reads it.
+ * `expectedVersion` for a submission: the `version` of the record bound by the record source
+ * that the form's `saveRecord` equals, or `null` when it bound `null` (no record yet).
+ * `undefined` when the form saves no record (the request then has no `expectedVersion`).
  */
-export function expectedVersionFor(form: FormNode, panel: ValidPanel): number | null {
+export function expectedVersionFor(form: FormNode, panel: ValidPanel): number | null | undefined {
   const target = form.submit.saveRecord;
-  if (target === undefined) return null;
+  if (target === undefined) return undefined;
+  const wanted = locatorKey(target);
   for (const [key, source] of Object.entries(panel.tree.data)) {
-    if ('record' in source && sameRecord(source.record, target)) {
-      return recordVersion(panel.data[key]);
+    if (isRecordSource(source) && locatorKey(source.record) === wanted) {
+      const record = panel.data[key];
+      const version = record?.['version'];
+      return typeof version === 'number' ? version : null;
     }
   }
   return null;
-}
-
-/** The panel with `record` in every source that reads the form's record, or `null` if none. */
-function withRecord(panel: ValidPanel, target: RecordRef, record: JsonObject): ValidPanel | null {
-  const data: Record<string, JsonObject | null> = { ...panel.data };
-  let changed = false;
-  for (const [key, source] of Object.entries(panel.tree.data)) {
-    if ('record' in source && sameRecord(source.record, target)) {
-      data[key] = record;
-      changed = true;
-    }
-  }
-  if (!changed) return null;
-  const result = validatePanel({ ...panel, data });
-  return result.ok ? result.value : null;
 }
 
 interface FormState {
@@ -360,9 +370,14 @@ export function Field({
           inputType={field.inputType}
           value={typeof value === 'string' ? value : ''}
           onChange={setValue}
-          {...(field.maxLength === undefined ? {} : { maxLength: field.maxLength })}
-          {...(field.min === undefined ? {} : { min: field.min })}
-          {...(field.max === undefined ? {} : { max: field.max })}
+          {...(field.inputType === 'text'
+            ? field.maxLength === undefined
+              ? {}
+              : { maxLength: field.maxLength }
+            : {
+                ...(field.min === undefined ? {} : { min: field.min }),
+                ...(field.max === undefined ? {} : { max: field.max }),
+              })}
         />
       );
     }
@@ -409,7 +424,8 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
   const [values, setValues] = useState(() => initialValues(fields, scope));
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [status, setStatus] = useState<Status>(IDLE);
-  const [conflictRecord, setConflictRecord] = useState<JsonObject | null>(null);
+  /** The refreshed panel a conflict answer carried, shown on Reload. */
+  const [conflictPanel, setConflictPanel] = useState<ValidPanel | null>(null);
   if (basis !== scope.data) {
     setBasis(scope.data);
     setValues(initialValues(fields, scope));
@@ -436,23 +452,30 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
         setStatus({ state: 'success', message: TEXT.saved });
         requestFocus(returnFocus);
         return;
-      case 'conflict':
-        setConflictRecord(outcome.record);
-        setStatus({ state: 'conflict', message: outcome.problem.detail ?? TEXT.conflict });
+      case 'conflict': {
+        const { panel } = outcome.problem;
+        setConflictPanel(
+          panel !== undefined && panel !== null && samePanel(panel, active.panel) ? panel : null,
+        );
+        setStatus({ state: 'conflict', message: TEXT.conflict });
         requestFocus(returnFocus);
         return;
+      }
       case 'rejected': {
         const { problem } = outcome;
         const failed: Record<string, string> = {};
         for (const entry of problem.fieldErrors) {
           if (fields.some((field) => field.name === entry.field)) {
-            failed[entry.field] = entry.message ?? TEXT.notAccepted;
+            failed[entry.field] = entry.message;
           }
         }
         setErrors(failed);
-        const fallback =
-          Object.keys(failed).length > 0 ? TEXT.checkFields : refusalText(problem.status);
-        setStatus({ state: 'error', message: problem.detail ?? problem.title ?? fallback });
+        const message =
+          Object.keys(failed).length > 0
+            ? TEXT.checkFields
+            : problemText(problem, refusalText(problem.status));
+        setStatus({ state: 'error', message });
+        applyProblemPanel(active, problem);
         if (Object.keys(failed).length > 0) focusFirstError(failed);
         else requestFocus(returnFocus);
         return;
@@ -477,6 +500,7 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
       return;
     }
     const active = runtime;
+    const expectedVersion = expectedVersionFor(form, active.panel);
     const submission: FormSubmission = {
       slot: active.slot,
       slotContext: active.slotContext,
@@ -484,7 +508,7 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
       panelId: active.panel.panelId,
       formId: form.id,
       values: checked.values,
-      expectedVersion: expectedVersionFor(form, active.panel),
+      ...(expectedVersion === undefined ? {} : { expectedVersion }),
     };
     inFlight.current = true;
     const returnFocus = focusedIdWithin(domId);
@@ -502,12 +526,8 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
 
   const reload = (): void => {
     if (runtime === null) return;
-    const target = form.submit.saveRecord;
-    const patched =
-      target !== undefined && conflictRecord !== null
-        ? withRecord(runtime.panel, target, conflictRecord)
-        : null;
-    setConflictRecord(null);
+    const patched = conflictPanel;
+    setConflictPanel(null);
     setStatus(IDLE);
     const first = fields[0];
     requestFocus(first === undefined ? `${domId}-submit` : fieldId(domId, first.name));
@@ -561,13 +581,14 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
 
 export interface ActionButtonProps {
   readonly button: ButtonNode;
-  /** JSON pointer of the button in the tree; the server finds the button there. */
-  readonly path: string;
   readonly components: HostComponents;
 }
 
-/** An action trigger outside forms, with an optional confirmation step. */
-export function ActionButton({ button, path, components }: ActionButtonProps): ReactNode {
+/**
+ * An action trigger outside forms, with an optional confirmation step. A press sends the
+ * button's `id` only; the server takes the action and its input from its own tree.
+ */
+export function ActionButton({ button, components }: ActionButtonProps): ReactNode {
   const runtime = use(PanelRuntimeContext);
   const id = useDomId('adaptive-action', 'button');
   const statusId = `${id}-status`;
@@ -579,39 +600,36 @@ export function ActionButton({ button, path, components }: ActionButtonProps): R
 
   const run = async (): Promise<void> => {
     if (inFlight.current) return;
-    if (runtime === null || runtime.client.triggerAction === undefined) {
+    if (runtime === null || runtime.client.pressButton === undefined) {
       setStatus({ state: 'error', message: TEXT.notConnected });
       return;
     }
     const active = runtime;
-    const trigger: ActionTrigger = {
+    const press: ButtonPressSubmission = {
       slot: active.slot,
       slotContext: active.slotContext,
       feature: active.panel.feature,
       panelId: active.panel.panelId,
-      action: button.action,
-      trigger: path,
+      buttonId: button.id,
     };
     inFlight.current = true;
     setStatus({ state: 'pending', message: TEXT.working });
     try {
-      const outcome = await runtime.client.triggerAction(trigger);
+      const outcome = await runtime.client.pressButton(press);
       switch (outcome.kind) {
         case 'ok':
           applyRefreshed(active, outcome.panel);
           setStatus({ state: 'success', message: TEXT.done });
           break;
         case 'conflict':
-          setStatus({ state: 'conflict', message: outcome.problem.detail ?? TEXT.conflict });
+          setStatus({ state: 'conflict', message: TEXT.conflict });
           break;
         default:
           setStatus({
             state: 'error',
-            message:
-              outcome.problem.detail ??
-              outcome.problem.title ??
-              refusalText(outcome.problem.status),
+            message: problemText(outcome.problem, refusalText(outcome.problem.status)),
           });
+          applyProblemPanel(active, outcome.problem);
       }
     } catch (error) {
       reportFailure(active, error);

@@ -26,6 +26,7 @@ import type { FieldNode, FormNode, JsonObject, UiTree } from './protocol.ts';
 import {
   INSPECTION_SOURCE,
   JOB_REQUEST,
+  asRecord,
   buttonNode,
   checkboxNode,
   formNode,
@@ -34,7 +35,7 @@ import {
   panel,
   treeWith,
 } from './test-fixtures.ts';
-import { deferred, harness, json, problem, renderSlot } from './test-harness.ts';
+import { deferred, harness, json, problem, refreshedAnswer, renderSlot } from './test-harness.ts';
 import { validatePanel, validateTree } from './validate.ts';
 
 afterEach(cleanup);
@@ -57,7 +58,8 @@ const descriptionOf = (element: HTMLElement): string =>
     .join(' ')
     .trim();
 
-const RECORD = { id: 'job_1', version: 3, photos: false, wiring: true };
+/** The stored inspection ({@link asRecord} shorthand: version 3, body photos and wiring). */
+const RECORD = { version: 3, photos: false, wiring: true };
 
 /** A panel whose tree is `root` with the job resource and the inspection record. */
 function panelWith(
@@ -67,16 +69,21 @@ function panelWith(
 ): Record<string, unknown> {
   return panel({
     tree: treeWith(root, { job: JOB_REQUEST, inspection: INSPECTION_SOURCE }),
-    data: { job, inspection: record },
+    data: { job, inspection: record === null ? null : asRecord(record) },
   });
 }
 
 /** The inspection panel, refreshed after a save: the record is at `version`, with a note. */
 function refreshed(version: number, photos: boolean): Record<string, unknown> {
   return panel({
-    tree: inspectionTree([{ type: 'text', value: { bind: 'data.inspection.savedNote' } }]),
+    tree: inspectionTree([{ type: 'text', value: { bind: 'data.inspection.body.savedNote' } }]),
     data: {
-      inspection: { ...RECORD, version, photos, savedNote: `Saved as version ${String(version)}` },
+      inspection: asRecord({
+        ...RECORD,
+        version,
+        photos,
+        savedNote: `Saved as version ${String(version)}`,
+      }),
     },
   });
 }
@@ -106,7 +113,7 @@ describe('fields render through the default adapters', () => {
         label: 'Notes',
         inputType: 'text',
         maxLength: 20,
-        value: { bind: 'data.inspection.notes' },
+        value: { bind: 'data.inspection.body.notes' },
       },
       {
         type: 'input',
@@ -115,7 +122,7 @@ describe('fields render through the default adapters', () => {
         inputType: 'number',
         min: 0,
         max: 10,
-        value: { bind: 'data.inspection.reading' },
+        value: { bind: 'data.inspection.body.reading' },
       },
       {
         type: 'select',
@@ -125,7 +132,7 @@ describe('fields render through the default adapters', () => {
           { value: 'pass', label: 'Pass' },
           { value: 'fail', label: 'Fail' },
         ],
-        value: { bind: 'data.inspection.outcome' },
+        value: { bind: 'data.inspection.body.outcome' },
       },
     ]);
     renderSlot(
@@ -320,32 +327,32 @@ const recordScope = (record: JsonObject): Scope => ({ data: { inspection: record
 describe('form state helpers', () => {
   it('initialises values by field type from bound data, ignoring mismatched types', () => {
     const fields = fieldsOf([
-      { type: 'checkbox', name: 'a', label: 'a', value: { bind: 'data.inspection.a' } },
+      { type: 'checkbox', name: 'a', label: 'a', value: { bind: 'data.inspection.body.a' } },
       {
         type: 'input',
         name: 'b',
         label: 'b',
         inputType: 'text',
-        value: { bind: 'data.inspection.b' },
+        value: { bind: 'data.inspection.body.b' },
       },
       {
         type: 'input',
         name: 'c',
         label: 'c',
         inputType: 'number',
-        value: { bind: 'data.inspection.c' },
+        value: { bind: 'data.inspection.body.c' },
       },
       {
         type: 'select',
         name: 'd',
         label: 'd',
         options: [{ value: 'x', label: 'X' }],
-        value: { bind: 'data.inspection.d' },
+        value: { bind: 'data.inspection.body.d' },
       },
     ]);
-    const good = recordScope({ a: true, b: 'hi', c: 4, d: 'x' });
+    const good = recordScope({ body: { a: true, b: 'hi', c: 4, d: 'x' } });
     expect(fields.map((field) => initialValue(field, good))).toEqual([true, 'hi', '4', 'x']);
-    const odd = recordScope({ a: 'true', b: { x: 1 }, c: '4', d: 'not-an-option' });
+    const odd = recordScope({ body: { a: 'true', b: { x: 1 }, c: '4', d: 'not-an-option' } });
     expect(fields.map((field) => initialValue(field, odd))).toEqual([false, '', '', '']);
   });
 
@@ -385,8 +392,9 @@ describe('form state helpers', () => {
     expect(expectedVersionFor(form, missing.value)).toBeNull();
     const other: FormNode = { ...form, submit: { saveRecord: { collection: 'other', id: 'x' } } };
     expect(expectedVersionFor(other, valid.value)).toBeNull();
+    // A form that saves no record sends no expectedVersion at all.
     const actionOnly: FormNode = { ...form, submit: { thenAction: { name: 'jobs.x', input: {} } } };
-    expect(expectedVersionFor(actionOnly, valid.value)).toBeNull();
+    expect(expectedVersionFor(actionOnly, valid.value)).toBeUndefined();
   });
 
   it('never renders form.* (it resolves to nothing even if a tree had it)', () => {
@@ -399,7 +407,7 @@ describe('form state helpers', () => {
 describe('submitting', () => {
   it('sends the values with the record version and shows the refreshed panel', async () => {
     const h = harness([inspectionPanel(RECORD)]);
-    h.answer(json(refreshed(4, true)));
+    h.answer(refreshedAnswer(refreshed(4, true)));
     renderSlot(h);
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Photos uploaded' }));
     await userEvent.click(submitButton());
@@ -419,7 +427,7 @@ describe('submitting', () => {
       },
     ]);
     // The next save is a new attempt against the refreshed version.
-    h.answer(json(refreshed(5, false)));
+    h.answer(refreshedAnswer(refreshed(5, false)));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Photos uploaded' }));
     await userEvent.click(submitButton());
     expect(await screen.findByText('Saved as version 5')).toBeTruthy();
@@ -444,16 +452,21 @@ describe('submitting', () => {
     expect(textOf(screen.getByRole('status'))).toContain('Saving…');
     expect(h.submits()).toHaveLength(1);
 
-    await act(async () => answer.resolve(json(refreshed(4, false))));
+    await act(async () => answer.resolve(refreshedAnswer(refreshed(4, false))));
     expect(await screen.findByText('Saved as version 4')).toBeTruthy();
     expect(attr(submitButton(), 'aria-disabled')).toBeNull();
     expect(isDisabled(screen.getByRole('checkbox', { name: 'Photos uploaded' }))).toBe(false);
   });
 
-  it('shows "changed elsewhere" on 409 and reloads the current record from the answer', async () => {
+  it('shows "changed elsewhere" on 409 and reloads the panel from the answer', async () => {
     const h = harness([inspectionPanel(RECORD)]);
-    const current = { ...RECORD, version: 6, photos: true, wiring: false };
-    h.answer(problem(409, { title: 'Conflict', record: current }));
+    const stored = { version: 6, photos: true, wiring: false };
+    h.answer(
+      problem(409, {
+        current: { version: 6, value: { photos: true, wiring: false } },
+        panel: inspectionPanel(stored),
+      }),
+    );
     renderSlot(h);
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Photos uploaded' }));
     await userEvent.click(submitButton());
@@ -472,7 +485,7 @@ describe('submitting', () => {
     expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Photos uploaded' }));
     expect(h.slotRequests()).toBe(1);
 
-    h.answer(json(refreshed(7, true)));
+    h.answer(refreshedAnswer(refreshed(7, true)));
     await userEvent.click(submitButton());
     await screen.findByText('Saved as version 7');
     expect(h.submits()[1]).toMatchObject({
@@ -481,14 +494,14 @@ describe('submitting', () => {
     });
   });
 
-  it('refetches the slot on reload when the 409 carries no record', async () => {
+  it('refetches the slot on reload when the 409 carries no panel', async () => {
     const h = harness([inspectionPanel(RECORD)]);
     h.answer(problem(409, { detail: 'Changed by Sam a moment ago.' }));
     renderSlot(h);
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Photos uploaded' }));
     await userEvent.click(submitButton());
     const alert = await screen.findByRole('alert');
-    expect(textOf(alert)).toContain('Changed by Sam a moment ago.');
+    expect(textOf(alert)).toContain('Someone else changed this record.');
 
     h.setPanels([inspectionPanel({ ...RECORD, version: 9, photos: true, wiring: false })]);
     await userEvent.click(within(alert).getByRole('button', { name: 'Reload' }));
@@ -499,7 +512,7 @@ describe('submitting', () => {
     expect(isChecked(screen.getByRole('checkbox', { name: 'Photos uploaded' }))).toBe(true);
   });
 
-  it('shows 422 field errors on their fields and the detail as the form error', async () => {
+  it('shows invalid_values field errors on their fields', async () => {
     const h = harness([inspectionPanel(RECORD)]);
     h.answer(
       problem(422, {
@@ -507,7 +520,7 @@ describe('submitting', () => {
         detail: 'One answer needs attention.',
         errors: [
           { field: 'wiring', message: 'Wiring must be checked by an electrician.' },
-          { field: 'unknown' },
+          { field: 'unknown', message: 'Not a field of this form.' },
         ],
       }),
     );
@@ -515,7 +528,7 @@ describe('submitting', () => {
     await screen.findByRole('checkbox', { name: 'Photos uploaded' });
     await userEvent.click(submitButton());
 
-    expect(textOf(await screen.findByRole('alert'))).toContain('One answer needs attention.');
+    expect(textOf(await screen.findByRole('alert'))).toContain('Check the highlighted fields.');
     const wiring = screen.getByRole('checkbox', { name: 'Wiring checked' });
     expect(attr(wiring, 'aria-invalid')).toBe('true');
     expect(descriptionOf(wiring)).toBe('Wiring must be checked by an electrician.');
@@ -532,15 +545,47 @@ describe('submitting', () => {
   it('shows a refusal without field errors as a form error', async () => {
     const h = harness([inspectionPanel(RECORD)]);
     h.answer(
-      problem(403, {}),
-      problem(422, { code: 'guard_denied', detail: 'Photos are missing.' }),
+      json({ error: 'forbidden' }, 403),
+      problem(422, { detail: 'Photos are missing.' }),
+      problem(403, {
+        code: 'action_blocked',
+        detail: 'A guard blocked the action.',
+        reasons: [
+          { feature: 'installation-compliance', code: 'photos', message: '3 photos required.' },
+        ],
+      }),
     );
     renderSlot(h);
     await screen.findByRole('checkbox', { name: 'Photos uploaded' });
+    // Not a submit-problem: the UI's own text for the status.
     await userEvent.click(submitButton());
     expect(textOf(await screen.findByRole('alert'))).toContain('You are not allowed to do this.');
     await userEvent.click(submitButton());
     await waitFor(() => expect(textOf(screen.getByRole('alert'))).toContain('Photos are missing.'));
+    // action_blocked shows the guard's reasons.
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(textOf(screen.getByRole('alert'))).toContain('3 photos required.'));
+  });
+
+  it('shows the refreshed panel a refusal carries (the record was saved, the action failed)', async () => {
+    const h = harness([inspectionPanel(RECORD)]);
+    h.answer(problem(500, { detail: 'The action failed.', panel: refreshed(4, true) }));
+    renderSlot(h);
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Photos uploaded' }));
+    await userEvent.click(submitButton());
+    expect(await screen.findByText('Saved as version 4')).toBeTruthy();
+    expect(textOf(screen.getByRole('alert'))).toContain('The action failed.');
+  });
+
+  it('reloads the slot when the submit answer says the panel is gone', async () => {
+    const h = harness([inspectionPanel(RECORD)]);
+    h.answer(refreshedAnswer(null));
+    renderSlot(h);
+    await screen.findByRole('checkbox', { name: 'Photos uploaded' });
+    h.setPanels([]);
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(h.slotRequests()).toBe(2));
+    expect(h.events).toEqual([]);
   });
 
   it('keeps the values after a network failure and tries again with a new key', async () => {
@@ -569,7 +614,7 @@ describe('submitting', () => {
       /photos|job_1/,
     );
 
-    h.answer(json(refreshed(4, true)));
+    h.answer(refreshedAnswer(refreshed(4, true)));
     await userEvent.click(submitButton());
     await screen.findByText('Saved as version 4');
     const third = h.submits()[2];
@@ -596,7 +641,7 @@ describe('submitting', () => {
 
   it('reloads the slot when the refreshed panel is invalid', async () => {
     const h = harness([inspectionPanel(RECORD)]);
-    h.answer(json({ ...refreshed(4, true), panelId: 'some-other-panel' }));
+    h.answer(refreshedAnswer({ ...refreshed(4, true), panelId: 'some-other-panel' }));
     renderSlot(h);
     await screen.findByRole('checkbox', { name: 'Photos uploaded' });
     await userEvent.click(submitButton());
@@ -622,9 +667,9 @@ describe('submitting', () => {
 describe('action buttons', () => {
   const root = { type: 'stack', children: [{ type: 'text', value: 'Approval' }, buttonNode()] };
 
-  it('trigger the action by name and tree position and show the refreshed panel', async () => {
+  it('send the button id only and show the refreshed panel', async () => {
     const h = harness([panelWith(root)]);
-    h.answer(json(panelWith({ type: 'text', value: 'Approved' })));
+    h.answer(refreshedAnswer(panelWith({ type: 'text', value: 'Approved' })));
     renderSlot(h);
     await userEvent.click(await screen.findByRole('button', { name: 'Approve' }));
     expect(await screen.findByText('Approved')).toBeTruthy();
@@ -634,8 +679,7 @@ describe('action buttons', () => {
         slotContext: { jobId: 'job_1' },
         feature: 'installation-compliance',
         panelId: 'inspection-panel',
-        action: 'jobs.approve',
-        trigger: '/root/children/1',
+        buttonId: 'approve',
         idempotencyKey: expect.stringMatching(/^[0-9a-f]{32}$/),
       },
     ]);
@@ -673,7 +717,7 @@ describe('action buttons', () => {
     await userEvent.click(approve);
     expect(attr(approve, 'aria-disabled')).toBe('true');
     expect(h.submits()).toHaveLength(1);
-    await act(async () => answer.resolve(json(panelWith(root))));
+    await act(async () => answer.resolve(refreshedAnswer(panelWith(root))));
     await waitFor(() => expect(attr(approve, 'aria-disabled')).toBeNull());
     expect(textOf(screen.getByRole('status'))).toContain('Done.');
   });

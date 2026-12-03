@@ -21,11 +21,10 @@ export {
   createBrowserClient,
 } from './client.ts';
 export type {
-  ActionTrigger,
   AdaptiveBrowserClient,
   BrowserClientOptions,
+  ButtonPressSubmission,
   FetchSlotOptions,
-  FieldProblem,
   FormSubmission,
   SlotRequest,
   SlotRequestErrorCode,
@@ -76,7 +75,6 @@ export type {
   SubmitStatusProps,
   TextProps,
 } from './components.tsx';
-export { DRAFT_LIMITS } from './draft.ts';
 export type { Scalar, Scope } from './expressions.ts';
 export { FeatureSlot } from './feature-slot.tsx';
 export type { FeatureSlotProps } from './feature-slot.tsx';
@@ -91,17 +89,34 @@ export type {
 } from './provider.tsx';
 export { defaultFormatValue } from './render.tsx';
 export type { ValueFormatter, ValueSlot } from './render.tsx';
-export { validatePanel, validateSlotResponse, validateTree } from './validate.ts';
-export type { ValidationCode, ValidationFailure, ValidationResult } from './validate.ts';
+export {
+  validatePanel,
+  validateSlotResponse,
+  validateSubmitProblem,
+  validateSubmitResponse,
+  validateTree,
+} from './validate.ts';
+export type {
+  ValidSubmitProblem,
+  ValidSubmitResponse,
+  ValidationCode,
+  ValidationFailure,
+  ValidationResult,
+} from './validate.ts';
 export { LIMITS } from './protocol.ts';
 export type {
   AlertTone,
   BadgeTone,
+  BlockReason,
   ButtonNode,
   CheckboxNode,
   Condition,
+  CurrentRecord,
   DataSource,
   Expression,
+  FeatureRecord,
+  FieldError,
+  FieldNode,
   FormNode,
   InputNode,
   InputType,

@@ -45,10 +45,11 @@ custom client (`createBrowserClient({ fetch })` for instrumentation) can still b
 
 ## Protocol conformance
 
-The SDK consumes two canonical documents, `slot-response` and the `ui-tree`s inside it
-(`protocol/README.md`, "UI trees"). Their types are type-only imports from `@adaptive/protocol`:
-its runtime entry point carries Ajv (which compiles validators with `new Function`) and hashing
-code, so nothing from it is bundled. The limits and patterns the browser needs are copies in
+The SDK consumes `slot-response` (with the `ui-tree`s and `feature-record`s inside it),
+`submit-response` and `submit-problem`, and produces `submit-request` (`protocol/README.md`, "UI
+trees" and "Submitting"). Their types are type-only imports from `@adaptive/protocol`: its runtime
+entry point carries Ajv (which compiles validators with `new Function`) and hashing code, so
+nothing from it is bundled. The limits and patterns the browser needs are copies in
 `src/protocol.ts`, pinned to `protocol/schemas`, `documents.json` and the semantic `MAX_*`
 constants by `protocol.test.ts`.
 
@@ -57,44 +58,49 @@ semantic stages accept:
 
 - **`slot-response`**: at most 1 MiB and JSON depth 64 before parsing; closed envelope; at most
   16 panels; (feature, panelId) unique.
-- **Panel**: closed; `feature` and `panelId` kebab-case, at most 64 characters; `diagnosticId`
-  32 lower-case hex; `data` keys equal the tree's declared keys, each value a JSON object.
+- **Panel**: closed (no `forms`, `collections` or other member); `feature` and `panelId`
+  kebab-case, at most 64 characters; `diagnosticId` 32 lower-case hex; `data` keys equal the
+  tree's declared keys: a JSON object per resource key, and per record key a `feature-record`
+  (`{ id, version, createdAt, updatedAt, updatedBy, body }`, closed, `updatedAt` not before
+  `createdAt`, body at most 64 KiB) or `null`.
 - **`ui-tree`**: closed objects and enums; `protocol: 1`; `data` required (may be `{}`), at most
-  8 lowerCamelCase keys, each a call to a primitive-named resource whose `input` has at most 32
-  fields holding literals or `slot.*` bindings; at most 200 nodes, node depth 12, condition depth
-  4 and 16 KiB canonical; `stack.children` and `keyValue.items` at most 50; `all`/`any` take 1 to
-  16 conditions; `gt`/`lt` bounds are number literals; bind paths at most 256 characters, and
-  every `data.<key>` binding names a declared key.
+  8 lowerCamelCase keys, each a resource call whose `input` holds literals or `slot.*` bindings,
+  or a record read (`{ record: { collection, id } }`, the id a record id or a `slot.*` binding),
+  at most 4 record reads; at most 200 nodes, node depth 12, condition depth 4 and 16 KiB
+  canonical; `stack.children`, `form.children` and `keyValue.items` at most 50; `all`/`any`
+  take 1 to 16 conditions; `gt`/`lt` bounds are number literals; bind paths at most 256
+  characters, and every `data.<key>` binding names a declared key; forms, fields, lists and
+  buttons follow the placement and binding rules below.
+- **`submit-response`**: `{ panel }`, the panel valid as above or `null`.
+- **`submit-problem`**: the RFC 9457 members (`type`, `title`, `status` 400–599, `detail`,
+  `code`, `traceId`, optional `diagnosticId`), `current` exactly with `version_conflict` (409),
+  `errors` only with `invalid_values` (422), `reasons` only with `action_blocked`, and a `panel`
+  valid as above.
 
 Strings shown to people (literals, `alert.body` and `alert.title`, which are plain strings rather
-than expressions, and key-value labels) follow the protocol `message` rules: at most 500 code
-points, no controls, line separators, bidi overrides or invisible format characters, no lone
-surrogates. The 16 KiB tree limit is measured as `JSON.stringify` bytes, which equals the RFC 8785
-canonical size for parsed JSON (checked in the tests).
+than expressions, labels, option values, confirmations and problem texts) follow the protocol
+`message` rules: at most 500 code points, no controls, line separators, bidi overrides or
+invisible format characters, no lone surrogates. The 16 KiB tree limit is measured as
+`JSON.stringify` bytes, which equals the RFC 8785 canonical size for parsed JSON (checked in the
+tests).
 
-`conformance.test.ts` runs every fixture in `protocol/fixtures/{valid,invalid}/{ui-tree,slot-response}`
-through the browser path (slot responses through `createBrowserClient` with a stub `fetch`, then
-`validatePanel` per panel) and requires every valid one to be accepted and every invalid one
-rejected. There are no exclusions: the `limits`-stage fixtures are also caught by checks the
-browser runs (node depth, canonical size, the response depth limit). Two protocol rules the
-browser does not apply, because it never sees the input they concern: the standalone `ui-tree`
-pre-parse limits (16 KiB raw, JSON depth 32; trees arrive embedded in a slot response), and
-duplicate member names, which `JSON.parse` silently merges (the server SDK emits
-`JSON.stringify` output, which cannot contain them).
-
-**Phase 2 draft (tentative).** Forms, fields, lists, buttons and `record` data sources follow
-`docs/plans/phase2-shared-contracts.md` §3, §4 and §6 until P2-P publishes the canonical schemas.
-Their types, limits and patterns live in one module, `src/draft.ts`; at merge they become
-type-only re-exports from `@adaptive/protocol` plus pinned copies in `protocol.ts`. Until then
-`draft-fixtures/{valid,invalid}/{ui-tree,slot-response,submit-request}` holds the cases, and
-`conformance.test.ts` runs them through the same browser path as the shared fixtures (the
-canonical fixtures, once in `protocol/fixtures`, are picked up unchanged). Submit request
-documents run the other way round: the browser must emit every valid one and never an invalid
-one (`SUBMIT_DOCUMENTS` names the document directories to check).
+`conformance.test.ts` runs every fixture in `protocol/fixtures/{valid,invalid}/` for five
+documents through the browser path: `ui-tree` and `slot-response` (slot responses through
+`createBrowserClient` with a stub `fetch`, then `validatePanel` per panel) must be accepted when
+valid and rejected when invalid; `submit-request` runs the other way round (the client emits every
+valid one, given the same submission, and never an invalid one); `submit-response` and
+`submit-problem` answers are accepted when valid and treated as unusable when invalid (no panel,
+no problem members). There are no exclusions: the `limits`-stage fixtures are also caught by
+checks the browser runs (node depth, canonical size, the response depth limit, the submit size
+and depth checks before sending). Two protocol rules the browser does not apply, because it never
+sees the input they concern: the standalone `ui-tree` pre-parse limits (16 KiB raw, JSON depth
+32; trees arrive embedded in a slot response), and duplicate member names, which `JSON.parse`
+silently merges (the server SDK emits `JSON.stringify` output, which cannot contain them; no
+fixture in these five directories has one, the raw parse vectors cover them).
 
 `bundle.test.ts` bundles the client entry with esbuild (React external) and fails if it imports
 any runtime package but React or contains `node:`, Ajv, `new Function`, `eval(`, `innerHTML`,
-the signing module or the runtime's signature headers. The entry is about 42 KB minified (14 KB
+the signing module or the runtime's signature headers. The entry is about 47 KB minified (15 KB
 gzip) with the form runtime, up from 19 KB (7 KB gzip) in Phase 1.
 
 ## Forms, lists and action buttons
@@ -110,42 +116,49 @@ The Phase 2 catalog adds:
 | `list`     | `List` and one `ListItem` per element (`<ul>`/`<li>`), at most 100 items           |
 | `button`   | `Button` (`<button type="button">`), `ConfirmDialog` if it has `confirm`, a status |
 
-Binding scopes: `item.*` is allowed only inside a list's `item` node (the innermost list's
-element), never in a list's own `items` binding or in action input. `form.*` is allowed only in a
-form's `thenAction.input`; the server evaluates it, the browser never renders it. Fields live
-only in forms and never in list items; forms do not nest and are not in lists; buttons are
-action triggers outside forms. A `record` data source binds the stored record (an object) or
-`null` when there is none.
+Binding scopes: `item` and `item.*` are allowed only inside a list's `item` node, never in a
+list's own `items` binding or in action input; lists do not nest. `form.<field>` is allowed only
+in a form's `thenAction.input` and names one of that form's fields; the server evaluates it, the
+browser never renders it. `thenAction.input` holds literals, `slot.*` and `form.*`; a button's
+`input` literals, `slot.*` and declared `data.*`. Fields live only in forms and never in list
+items; forms do not nest and are not in lists; buttons are action triggers outside forms and
+list items, at most 16 per tree, and their `id`s share one namespace with form ids. A form's
+`saveRecord` equals one of the tree's record sources. A `record` data source binds the whole
+stored record (`data.<key>.version`, `data.<key>.updatedAt`, ...), so fields read
+`data.<key>.body.<field>`; it binds `null` when there is none.
 
 **Form state.** Field values are controlled React state, initialised from each field's `value`
-expression (usually `data.<record>.<field>`) and reset whenever the panel's data changes. Before
+(usually `data.<record>.body.<field>`) and reset whenever the panel's data changes. Before
 sending, the browser checks them against the field constraints (number syntax and `min`/`max`,
 `maxLength` or 500 characters, select values among the options) for quick feedback only; the
 server validates again against the form and the collection schema. Empty number inputs and
 unselected selects are left out of `values`.
 
-**Submitting** posts the draft §4 body to `/api/adaptive/submit` (`submitEndpoint` on
-`createBrowserClient`; same-origin path, `credentials: 'same-origin'`, the CSRF header):
-`slot`, `slotContext`, `feature`, `panelId`, `formId`, `values`, `expectedVersion` (the
-top-level `version` of the bound record, read from the `record` source with the same collection
-and id as `saveRecord`; `null` when there is none) and an `idempotencyKey`: 128 bits from
-`crypto.getRandomValues` as 32 lower-case hex, fresh for every submit attempt. The client
-retries a network failure or a 502/503/504 once, after 300 ms, with the **same** body and key;
-nothing else reuses a key. A button posts `{ slot, slotContext, feature, panelId, action,
-trigger, idempotencyKey }`, where `trigger` is the button's JSON pointer in the tree (a **P2-U
-proposal**: the draft does not define the button request yet). No identity, tree or action input
-is ever sent.
+**Submitting** posts a `submit-request` to `/api/adaptive/submit` (`submitEndpoint` on
+`createBrowserClient`; same-origin path, `credentials: 'same-origin'`, the CSRF header). A form
+sends `slot`, `slotContext`, `feature`, `panelId`, `formId`, `values` and, when it has
+`saveRecord`, `expectedVersion`: the `version` of the record bound by the record source equal to
+`saveRecord`, or `null` when it bound `null` (create). A button sends `slot`, `slotContext`,
+`feature`, `panelId` and its `buttonId` only: the server takes the action and its input from its
+own copy of the tree. Both carry an `idempotencyKey`: 128 bits from `crypto.getRandomValues` as
+32 lower-case hex, fresh for every attempt. The client refuses to send a body over 16 KiB or
+nested deeper than 16, or values that are not booleans, finite numbers or strings of at most 500
+characters. It retries a network failure or a 502/503/504 once, after 300 ms, with the **same**
+body and key; nothing else reuses a key. No identity, tree or action input is ever sent.
 
-| Outcome                       | What the user sees                                                                                                           |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| In flight                     | Fields disabled, submit button `aria-disabled`, form `aria-busy`, "Saving…"; further submits are ignored                     |
-| 200                           | The refreshed panel from the response replaces the panel (validated, same feature and panel id); "Saved."                    |
-| 409                           | "Changed elsewhere" alert with Reload; values kept. Reload shows the current record from the 409 body, or refetches the slot |
-| 422 / problem details         | `errors[].field` (or `pointer: "/values/<field>"`) on the fields, `detail` (or `title`) as the form error                    |
-| Network failure (after retry) | "Could not reach the server" alert; values kept; `onError({ kind: 'submit_failed' })`                                        |
-| Invalid refreshed panel       | The slot is fetched again; `onError({ kind: 'invalid_panel' })`                                                              |
+| Outcome                            | What the user sees                                                                                                    |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| In flight                          | Fields disabled, submit button `aria-disabled`, form `aria-busy`, "Saving…"; further submits are ignored              |
+| 200 `{ panel }`                    | The refreshed panel replaces the panel (same feature and panel id); "Saved." `panel: null` reloads the slot           |
+| 409 `version_conflict`             | "Changed elsewhere" alert with Reload; values kept. Reload shows the problem's `panel`, or refetches the slot         |
+| 422 `invalid_values`               | `errors[].field` messages on the fields, "Check the highlighted fields." as the form error (or `detail` if none fits) |
+| `action_blocked`                   | The guard reasons' messages                                                                                           |
+| Any other `submit-problem`         | Its `detail`; a `panel` it carries replaces the panel (e.g. the record saved but the action failed)                   |
+| Not a valid `submit-problem`       | The UI's own text for the status (forbidden, failed, refused); nothing from the body                                  |
+| Network failure (after retry)      | "Could not reach the server" alert; values kept; `onError({ kind: 'submit_failed' })`                                 |
+| Invalid `submit-response` or panel | The slot is fetched again; `onError({ kind: 'invalid_panel' })`                                                       |
 
-Problem-details text is shown only if it passes the protocol `message` rules, and always as text.
+Problem texts are protocol `message` strings and always shown as text.
 
 **Accessibility.** Every control has a `<label for>`; errors set `aria-invalid` and
 `aria-describedby` on the control. Failures are `role="alert"`, progress and success
@@ -189,8 +202,8 @@ Phase 2 adds `Form`, `Checkbox`, `Input`, `Select`, `List`, `ListItem`, `Button`
 `ConfirmDialog` and `SubmitStatus` (types `FormProps`, `CheckboxProps`, ... exported from the
 package). Fields get `{ id, name, label, disabled, required, error?, errorId }` plus `checked` or
 `value`, `onChange` and their constraints (`inputType`, `maxLength`, `min`, `max`, `options`,
-`placeholder`); `required` is `false` until the protocol gains a per-field flag (the server
-enforces required properties with a 422). Put each `id` on the focusable element: the SDK moves
+`placeholder`); `required` is `false` because the protocol has no per-field flag (the server
+enforces the collection's required properties with a 422). Put each `id` on the focusable element: the SDK moves
 focus by id. Render `error` with `id={errorId}` and reference it from `aria-describedby`. `Form`
 must call `onSubmit` and prevent the native submit; `Button` must ignore presses while
 `pending` (the SDK does too).
