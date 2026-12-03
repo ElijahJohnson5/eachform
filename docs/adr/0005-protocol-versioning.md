@@ -49,6 +49,12 @@ major, the rules are:
   or changing a meaning requires a new major with new `$id`s (`/v2/`). During a transition both
   majors are served side by side.
 
+A receiver-side tightening is allowed within v1 when the rejected input was never valid under a
+normative profile (I-JSON forbids duplicate member names), or before any producer is deployed.
+H3 used this rule to reject duplicates and control, bidi and invisible format characters in
+`message` and `description` without bumping `protocol`. After the first deployment, narrowing a
+pattern for producer-visible fields follows the major-version rule above.
+
 Whether to add a negotiated minor version (`protocolMinor`) for receiver-first rollout is left
 open until we have a second producer in the field.
 
@@ -71,8 +77,9 @@ is required, even when empty, so one logical document has exactly one canonical 
 1. `limits`: byte size and nesting depth on the raw bytes, before parsing. The limits are listed
    per document in `protocol/documents.json`. Examples: envelope 64 KiB / depth 32; guard result
    16 KiB / 4; contract bundle 1 MiB / 64.
-2. `parse`: strict I-JSON. This rejects invalid UTF-8, a BOM, lone surrogates and non-finite
-   numbers.
+2. `parse`: strict I-JSON. This rejects invalid UTF-8, a BOM, lone surrogates, non-finite
+   numbers, trailing data and duplicate member names. The full JSON profile is in
+   `protocol/README.md`.
 3. `schema`: JSON Schema 2020-12 validation.
 4. `semantic`: cross-references that schema cannot express, such as schema keys, declared
    permissions, and manifest `ui`/`logic` keys against `requires`.
@@ -103,16 +110,18 @@ enforced before parsing.
 - Rolling out a new optional field takes two deploys (receivers first). This is deliberate.
 - The `.invalid` host and the `protocol` / `protocolVersion` naming split are visible warts.
   Renaming either later is a major bump.
-- Duplicate JSON member names are not rejected yet. Both parsers keep the last value, and this is
-  pinned by a fixture. I-JSON forbids duplicates, and signing (Phase 3) needs this closed, probably
-  with a duplicate-rejecting parse step in both languages.
+- Duplicate JSON member names are rejected at `parse` in both languages (H3). Rust uses a
+  duplicate-checking `serde` visitor over `serde_json`'s parser. TS uses a small strict parser,
+  because `JSON.parse` cannot report duplicates. So signing (Phase 3) can rely on one byte
+  sequence having one meaning.
 - Embedded host schemas are checked against the 2020-12 meta-schema only. Remote `$ref`s inside
   them, and their own size and complexity, are not policed yet.
 
 ## Verification
 
 - `crates/protocol/tests/conformance.rs` and `packages/protocol/src/conformance.test.ts` run the
-  same 162 fixtures and 27 raw parse vectors. Digests are recorded by TS and reproduced by Rust,
+  same 189 fixtures and 44 raw parse vectors (162 and 27 before H3 added duplicate-name,
+  restricted-character and number-form cases). Digests are recorded by TS and reproduced by Rust,
   and 40 of 42 were also cross-checked with Python's `json` module during WP-C. Current result:
   all pass.
 - `protocol/fixtures/canonical/rfc8785.json` holds the RFC 8785 vectors and the Appendix B number
