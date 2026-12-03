@@ -42,7 +42,7 @@ import type { JsonObject, JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
 import type { AdaptiveLogger, LogFields } from './logger.ts';
 import type { RegisteredResource, RegisteredSlot } from './registry.ts';
-import { callRuntime } from './runtime-client.ts';
+import { awaitWarmUp, callRuntime } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
 
@@ -102,6 +102,8 @@ export interface SlotHandlerDependencies {
   readonly resources: ReadonlyMap<string, RegisteredResource>;
   readonly logger: Required<AdaptiveLogger>;
   readonly options: SlotRouteOptions;
+  /** The construction-time connection warm-up while it runs (see `GuardDependencies`). */
+  readonly pendingWarmUp?: () => Promise<unknown> | undefined;
 }
 
 const DEFAULT_RUNTIME_TIMEOUT_MS = 1000;
@@ -584,6 +586,8 @@ async function handle(
     throw new RouteError('internal', `slot-request invalid: ${describeError(error)}`, 'error');
   }
 
+  // One-time client setup is not part of the runtime call's deadline (F1).
+  await awaitWarmUp(deps.pendingWarmUp?.(), request.signal);
   const result = await callRuntime(deps.runtime, {
     method: 'POST',
     path: '/v1/resolve-slot',

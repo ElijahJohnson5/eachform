@@ -129,7 +129,7 @@ export async function startFakeRuntime(
         body: Buffer.concat(chunks),
       };
       if (
-        options.health === 'auto' &&
+        options.health !== 'handler' &&
         recorded.method === 'GET' &&
         recorded.path === '/v1/health'
       ) {

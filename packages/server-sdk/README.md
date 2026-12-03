@@ -106,6 +106,16 @@ else is `unavailable` and must block like a denial (`assertAllowed` throws `Guar
 `GuardUnavailableError`). The deadline covers validation and the runtime round trip and is capped
 at the hook's `deadlineMs` (≤ 100 ms).
 
+**No cold first call.** Node loads its HTTP client lazily, and a process's first connection (for
+example through a container's port mapping) can take longer than a whole hook budget. So
+`createAdaptiveServer` warms itself: it starts one unsigned `GET /v1/health` at construction
+(the client loads in that tick) and keeps the connection alive. It never blocks construction,
+never throws, and its answer decides nothing (`adaptive.runtime.connected` at `debug`, or
+`adaptive.runtime.unreachable_at_startup` at `warn`). A guard or slot request that arrives while
+the warm-up still runs waits for it first, at most 1 s and only once per process, and only then
+starts its own deadline: one-time client setup is excluded from the budget, evaluation is not.
+You need no warm-up code of your own; `runtime.warmUp: false` turns it off.
+
 Guard input is validated against the hook's input schema before anything is sent. Values that are
 not protocol JSON fail closed as `invalid_input`: **lone surrogates are rejected, never replaced**
 (silently rewriting data a guard decides on is worse than blocking), as are `Date`, `Map`,

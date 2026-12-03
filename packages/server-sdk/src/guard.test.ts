@@ -544,12 +544,13 @@ describe('logging', () => {
       { context: TENANT_A },
     );
 
-    expect(capture.events.map((event) => event.event)).toEqual([
+    const guardEvents = capture.events.filter((event) => event.event.startsWith('adaptive.guard.'));
+    expect(guardEvents.map((event) => event.event)).toEqual([
       'adaptive.guard.denied',
       'adaptive.guard.unavailable',
       'adaptive.guard.unavailable',
     ]);
-    expect(capture.events[1]?.fields).toMatchObject({
+    expect(guardEvents[1]?.fields).toMatchObject({
       kind: 'runtime_rejected',
       detail: 'HTTP 500 (authenticated)',
     });

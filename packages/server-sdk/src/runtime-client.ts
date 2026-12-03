@@ -51,6 +51,13 @@ export interface RuntimeConfig {
    * exchange (ADR-0010); a runtime that offers less is unreachable.
    */
   readonly tls?: SecureTlsInput;
+  /**
+   * Open a keep-alive connection to the runtime at construction (one unsigned `GET /v1/health`
+   * whose answer is ignored), so a fresh process's first guard does not pay for loading the HTTP
+   * client and connecting inside its 100 ms budget. Never blocks construction and never throws.
+   * Default `true`.
+   */
+  readonly warmUp?: boolean;
 }
 
 /** Why a runtime call produced no usable response body. */
@@ -93,6 +100,8 @@ export interface ResolvedRuntime {
   readonly responseKey: Uint8Array;
   /** Set for `https:` origins: enforces TLS 1.3 and post-quantum key exchange. */
   readonly httpsAgent?: Agent;
+  /** Warm the connection at construction ({@link RuntimeConfig.warmUp}). */
+  readonly warmUp: boolean;
 }
 
 /** Whether `hostname` (as `URL.hostname` spells it) is a loopback host. */
@@ -134,6 +143,9 @@ export function resolveRuntimeConfig(config: RuntimeConfig): ResolvedRuntime {
   if (!isKeyId(config.keyId)) {
     throw new TypeError('runtime.keyId must match ^[a-z0-9-]{1,32}$');
   }
+  if (config.warmUp !== undefined && typeof config.warmUp !== 'boolean') {
+    throw new TypeError('runtime.warmUp must be a boolean');
+  }
   if (config.tls && url.protocol !== 'https:') {
     throw new TypeError('runtime.tls needs an https runtime.url');
   }
@@ -143,6 +155,7 @@ export function resolveRuntimeConfig(config: RuntimeConfig): ResolvedRuntime {
     keyId: config.keyId,
     secret,
     responseKey: deriveResponseKey(secret),
+    warmUp: config.warmUp ?? true,
   };
   if (url.protocol === 'http:') return resolved;
   return {
@@ -354,4 +367,61 @@ export async function callRuntime(
     clearTimeout(timer);
     options.signal?.removeEventListener('abort', onAbort);
   }
+}
+
+/**
+ * Waits for a warm-up that is still running (bounded by its own timeout), or until `signal`
+ * fires. One-time client initialisation, not evaluation: callers wait before their deadline clock
+ * starts, at most once per process, and at most {@link WARM_UP_TIMEOUT_MS}. Never rejects.
+ */
+export async function awaitWarmUp(
+  pending: Promise<unknown> | undefined,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  if (pending === undefined || signal?.aborted) return;
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<void>((resolve) => {
+    onAbort = resolve;
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    await Promise.race([pending, aborted]);
+  } catch {
+    // A warm-up never rejects; if it did, the caller still evaluates (and fails closed itself).
+  } finally {
+    if (onAbort) signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+/** Upper bound for the warm-up probe; a guard waits for a pending warm-up at most this long. */
+export const WARM_UP_TIMEOUT_MS = 1000;
+
+/** How the warm-up probe ended (for a startup log line). */
+export interface WarmUpResult {
+  /** Something answered with HTTP (any status): the client is loaded and a connection is open. */
+  readonly connected: boolean;
+  readonly latencyMs: number;
+  readonly detail: string;
+}
+
+/**
+ * Loads the HTTP client and opens a keep-alive connection to the runtime: one unsigned
+ * `GET /v1/health` whose answer is ignored (it is not authenticated and decides nothing). The
+ * request starts synchronously, so the client module loads in the caller's tick (at construction,
+ * outside any guard deadline). Never rejects.
+ */
+export async function warmUpConnection(runtime: ResolvedRuntime): Promise<WarmUpResult> {
+  const started = Date.now();
+  const result = await callRuntime(runtime, {
+    method: 'GET',
+    path: '/v1/health',
+    signed: false,
+    deadline: started + WARM_UP_TIMEOUT_MS,
+    maxResponseBytes: 4096,
+  });
+  const latencyMs = Date.now() - started;
+  if (result.ok) return { connected: true, latencyMs, detail: 'HTTP 200' };
+  // Any HTTP answer means the client is loaded and a connection is open.
+  const connected = result.kind === 'http_status' || result.kind === 'response_too_large';
+  return { connected, latencyMs, detail: `${result.kind}: ${result.detail}` };
 }

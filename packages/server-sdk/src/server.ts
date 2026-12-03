@@ -22,7 +22,7 @@ import type {
   ResourceOptions,
   SlotOptions,
 } from './registry.ts';
-import { callRuntime, resolveRuntimeConfig } from './runtime-client.ts';
+import { callRuntime, resolveRuntimeConfig, warmUpConnection } from './runtime-client.ts';
 import type { ResolvedRuntime, RuntimeCallFailureKind, RuntimeConfig } from './runtime-client.ts';
 import { SchemaError, compileSchema } from './schema.ts';
 import type { CompiledSchema, InferValue, SchemaSource } from './schema.ts';
@@ -116,6 +116,8 @@ export class AdaptiveServer {
   readonly #slots = new Map<string, RegisteredSlot>();
   readonly #components = new Map<string, RegisteredComponent>();
   readonly #warnings: RegistrationWarning[] = [];
+  /** The construction-time connection warm-up while it runs. */
+  #warmUp: Promise<void> | undefined;
 
   constructor(options: AdaptiveServerOptions) {
     this.appId = options.appId;
@@ -165,6 +167,28 @@ export class AdaptiveServer {
     for (const [name, component] of Object.entries(options.components ?? {})) {
       this.#registerComponent(name, component);
     }
+    if (this.#runtime?.warmUp) this.#startWarmUp(this.#runtime);
+  }
+
+  /**
+   * Loads the HTTP client and opens a keep-alive connection to the runtime in the background, so
+   * the first guard of a fresh process does not fail closed on one-time setup (F1). Guards and
+   * slot requests that arrive while it runs wait for it (bounded) before their deadline starts.
+   */
+  #startWarmUp(runtime: ResolvedRuntime): void {
+    // warmUpConnection starts its request synchronously: the HTTP client loads right here.
+    const probe = warmUpConnection(runtime);
+    const warmUp = (async () => {
+      const result = await probe;
+      const fields = { latencyMs: result.latencyMs, detail: result.detail };
+      if (result.connected) this.#logger.debug('adaptive.runtime.connected', fields);
+      else this.#logger.warn('adaptive.runtime.unreachable_at_startup', fields);
+    })()
+      .catch(() => undefined)
+      .finally(() => {
+        this.#warmUp = undefined;
+      });
+    this.#warmUp = warmUp;
   }
 
   /** Registers a read-only resource that features can request data from. */
@@ -396,6 +420,7 @@ export class AdaptiveServer {
       runtime: this.#runtime,
       hooks: this.#hooks,
       logger: this.#logger,
+      pendingWarmUp: () => this.#warmUp,
     };
   }
 
@@ -409,6 +434,7 @@ export class AdaptiveServer {
       resources: this.#resources,
       logger: this.#logger,
       options: this.#slotRoute,
+      pendingWarmUp: () => this.#warmUp,
     };
   }
 
