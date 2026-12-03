@@ -1,7 +1,22 @@
 /**
  * Canonical wire types and validation for the adaptive protocol.
+ *
+ * The JSON Schemas in `/protocol/schemas` (draft 2020-12) are the source of truth; types and the
+ * schema registry in `./generated` are produced from them by `mise run protocol:generate`. Every
+ * inbound document goes through the same four stages as in the Rust crate `adaptive-protocol`:
+ * limits → parse → schema → semantic (see {@link Stage}).
  */
 
+import { DOCUMENTS } from './generated/schemas.ts';
+import type { DocumentName } from './generated/schemas.ts';
+import type { DocumentTypes } from './generated/types.ts';
+import { checkLimits, parseJson, toBytes } from './json.ts';
+import { checkSemantics } from './semantic.ts';
+import { validateSchema } from './validate.ts';
+
+export type * from './generated/types.ts';
+export type { DocumentName, DocumentSpec, SchemaDocument } from './generated/schemas.ts';
+export { DOCUMENT_NAMES, DOCUMENTS, SCHEMA_BASE_URI, SCHEMAS } from './generated/schemas.ts';
 export type { Digest } from './canonical.ts';
 export {
   DIGEST_PREFIX,
@@ -10,8 +25,43 @@ export {
   digestBytes,
   digestJson,
 } from './canonical.ts';
+export type { Stage } from './errors.ts';
+export { ProtocolError } from './errors.ts';
+export type { Limits } from './json.ts';
+export { checkLimits, parseJson } from './json.ts';
+export { checkSemantics } from './semantic.ts';
+export { validateSchema } from './validate.ts';
 
 /** Protocol major version spoken by this package. */
 export const PROTOCOL_VERSION = 1 as const;
 
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
+
+/**
+ * Runs schema and semantic validation on an already-parsed value.
+ *
+ * @throws {ProtocolError} stage `schema` or `semantic`
+ */
+export function validateValue<N extends DocumentName>(
+  name: N,
+  value: unknown,
+): asserts value is DocumentTypes[N] {
+  validateSchema(name, value);
+  checkSemantics(name, value);
+}
+
+/**
+ * Runs limits → parse → schema → semantic on raw wire input and returns the typed document.
+ *
+ * @throws {ProtocolError} whose `stage` says which check rejected the input
+ */
+export function parseDocument<N extends DocumentName>(
+  name: N,
+  input: Uint8Array | string,
+): DocumentTypes[N] {
+  const bytes = toBytes(input);
+  checkLimits(bytes, DOCUMENTS[name]);
+  const value = parseJson(bytes);
+  validateValue(name, value);
+  return value;
+}
