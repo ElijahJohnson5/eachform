@@ -1,14 +1,20 @@
 //! The isolation wrapper: one fresh, locked-down Docker container per build step.
 //!
-//! [`BuildSandbox::run`] starts the build image with `docker run` and these flags (each one is
-//! justified in `docs/phase3/build-worker.md`):
+//! [`BuildSandbox::run`] creates the container with `docker create` and these flags (each one is
+//! justified in `docs/phase3/build-worker.md`), then runs it with `docker start --attach`:
 //!
-//! - `--rm`, a unique `--name` (`adaptive-build-<random>`) and a `dev.adaptive.build-worker`
-//!   label; `--pull never` (only the pinned local image, by id);
+//! - a unique `--name` (`adaptive-build-<random>`) and a `dev.adaptive.build-worker` label whose
+//!   value identifies the worker ([`BuildSandbox::sweep`] removes its leftovers at start-up);
+//!   `--pull never` (only the pinned local image, by id);
 //! - `--network none`, `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges`,
 //!   Docker's default seccomp profile (never disabled), `--ipc none`;
 //! - `--pids-limit`, `--memory` equal to `--memory-swap` (no swap), `--cpus`;
-//! - `--ulimit core=0`, `nofile`, `fsize` (largest file any process may write);
+//! - `--ulimit core=0`, `nofile`, `fsize` (largest file any process may write), and `cpu`
+//!   (`RLIMIT_CPU`: CPU seconds per process, what the CPU limit allows over the in-container
+//!   wall clock);
+//! - the image's `bounded` wrapper as entrypoint: the step runs under `timeout --signal=KILL` as
+//!   the container's PID 1, so the container ends by itself [`IN_CONTAINER_GRACE`] after the
+//!   worker's own limit even if the worker died (a SIGKILL, an OOM kill, a crash);
 //! - a non-root `--user` (the worker's own uid/gid, or 65532 when the worker runs as root) with
 //!   a generated read-only `/etc/passwd` that gives it a home directory;
 //! - size-limited `noexec,nosuid,nodev` tmpfs mounts for `/tmp` and that home directory;
@@ -18,7 +24,9 @@
 //!   caps; nothing accumulates in the daemon), no environment from the worker.
 //!
 //! A wall-clock timeout kills the container (`docker kill`) and the worker then removes it
-//! (`docker rm -f`) and checks that it is gone, on every path. Output is collected afterwards by
+//! (`docker rm -f`) and checks that it is gone, on every path. A failure before the container
+//! ran is Docker's ([`Exit::Docker`]); once it ran, its exit code (`docker inspect`) is the
+//! build's, whatever it is. Output is collected afterwards by
 //! [`collect_output`]: regular files only (no symlinks, hard links or special files), only the
 //! expected names, within file-count and size caps.
 
@@ -49,6 +57,16 @@ const BUILD_HOME: &str = "/home/build";
 const MAX_STREAM_BYTES: usize = 64 * 1024;
 /// How long `docker kill`/`docker rm` may take before the worker gives up on them.
 const DOCKER_CONTROL_TIMEOUT: Duration = Duration::from_secs(30);
+/// The image's step wrapper (`infra/build-worker/bounded.sh`): runs the step under
+/// `timeout --signal=KILL` as the container's PID 1.
+const BOUNDED: &str = "/opt/adaptive/bin/bounded";
+/// The default step program (the image's Node.js).
+const NODE: &str = "/opt/adaptive/node/bin/node";
+/// Environment variable `bounded` turns into `LD_PRELOAD` for the step alone.
+const STEP_PRELOAD: &str = "ADAPTIVE_STEP_PRELOAD";
+/// How much longer than the worker's own wall-clock limit a step may run inside its container
+/// before the container kills it itself (the worker normally kills it first).
+pub const IN_CONTAINER_GRACE: Duration = Duration::from_secs(15);
 
 /// Resource limits and settings of the build container.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -177,7 +195,8 @@ pub struct Toolchain {
 pub enum Exit {
     /// The container's main process exited with this code (137: killed, e.g. out of memory).
     Code(i32),
-    /// Docker itself failed before the container ran (exit 125-127): an infrastructure error.
+    /// Docker itself failed and the container never ran (the client's exit code): an
+    /// infrastructure error.
     Docker(i32),
     /// The wall-clock limit expired and the container was killed.
     TimedOut,
@@ -358,20 +377,24 @@ impl BuildSandbox {
         }
 
         let name = format!("{CONTAINER_PREFIX}{}", random_hex(8)?);
-        let mut command = Command::new(&self.config.docker);
-        command.args(self.run_args(&name, &passwd, &seccomp, spec)?);
-        command.args(spec.args);
-        command
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
         let started = Instant::now();
         let mut guard = ContainerGuard {
             docker: &self.config.docker,
             name: &name,
             removed: false,
         };
-        let mut child = command
+        // `docker create`, then `docker start --attach` (P3X-10): a failure before the
+        // container runs is Docker's, and once it ran its own exit code is the build's, even
+        // 125-127, which `docker run` also uses for its own failures.
+        let mut create: Vec<String> = self.run_args(&name, &passwd, &seccomp, spec)?;
+        create.extend(spec.args.iter().map(|arg| (*arg).to_owned()));
+        let create: Vec<&str> = create.iter().map(String::as_str).collect();
+        docker_output(&self.config.docker, &create)?;
+        let mut child = Command::new(&self.config.docker)
+            .args(["start", "--attach", name.as_str()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| SandboxError::Docker(format!("cannot start docker: {e}")))?;
         let stdout = child
@@ -384,7 +407,13 @@ impl BuildSandbox {
             .map(|pipe| capture(pipe, MAX_STREAM_BYTES));
         let deadline = started + self.config.timeout;
         let exit = match wait_until(&mut child, deadline, spec.cancel) {
-            Waited::Exited(status) => classify(status),
+            Waited::Exited(status) => {
+                if status.code().is_none() {
+                    // The attached client died: the container may still run.
+                    guard.kill();
+                }
+                self.exit_of(&name, status)
+            }
             stopped @ (Waited::Deadline | Waited::Cancelled) => {
                 // Kill the container itself: killing the attached client would leave it running.
                 guard.kill();
@@ -409,6 +438,61 @@ impl BuildSandbox {
         })
     }
 
+    /// How a container that `docker start --attach` waited for ended: its own exit code if it
+    /// ran (`State.StartedAt` set), else a Docker failure with the client's code.
+    fn exit_of(&self, name: &str, client: ExitStatus) -> Exit {
+        let client_code = client.code().unwrap_or(-1);
+        let Ok(state) = docker_output(
+            &self.config.docker,
+            &[
+                "inspect",
+                "--format",
+                "{{.State.StartedAt}} {{.State.ExitCode}}",
+                name,
+            ],
+        ) else {
+            return Exit::Docker(client_code);
+        };
+        classify_state(&state).unwrap_or(Exit::Docker(client_code))
+    }
+
+    /// Removes every container this worker's label marks (running or exited): leftovers of a
+    /// previous run of the same worker that died without cleaning up (P3X-2). Call it at
+    /// start-up, before any build runs; returns how many were removed.
+    ///
+    /// # Errors
+    ///
+    /// The Docker CLI failed.
+    pub fn sweep(&self) -> Result<usize, SandboxError> {
+        let filter = format!("label={CONTAINER_LABEL}={}", self.config.label);
+        let listed = docker_output(&self.config.docker, &["ps", "-aq", "--filter", &filter])?;
+        let ids: Vec<&str> = listed.split_whitespace().collect();
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let mut remove = vec!["rm", "-f"];
+        remove.extend(ids.iter().copied());
+        docker_status(&self.config.docker, &remove)?;
+        Ok(ids.len())
+    }
+
+    /// The in-container wall-clock limit (`timeout --signal=KILL` as PID 1): the worker's own
+    /// limit plus [`IN_CONTAINER_GRACE`], so the worker's deadline normally fires first.
+    fn container_seconds(&self) -> u64 {
+        self.config
+            .timeout
+            .as_secs()
+            .saturating_add(u64::from(self.config.timeout.subsec_nanos() > 0))
+            .saturating_add(IN_CONTAINER_GRACE.as_secs())
+    }
+
+    /// `RLIMIT_CPU` (seconds of CPU time per process): what the CPU limit allows over the
+    /// in-container wall-clock limit.
+    fn cpu_seconds(&self) -> u64 {
+        let millis = u64::from(self.config.millicpus.max(1));
+        (self.container_seconds().saturating_mul(millis)).div_ceil(1000)
+    }
+
     fn run_args(
         &self,
         name: &str,
@@ -420,8 +504,7 @@ impl BuildSandbox {
         let (uid, gid) = self.user;
         let label = format!("{CONTAINER_LABEL}={}", c.label);
         let mut args: Vec<String> = [
-            "run",
-            "--rm",
+            "create",
             "--name",
             name,
             "--label",
@@ -460,6 +543,8 @@ impl BuildSandbox {
             "--ulimit".into(),
             "core=0:0".into(),
             "--ulimit".into(),
+            format!("cpu={0}:{0}", self.cpu_seconds()),
+            "--ulimit".into(),
             format!("nofile={0}:{0}", c.nofile),
             "--ulimit".into(),
             format!("fsize={0}:{0}", c.max_file_bytes),
@@ -492,7 +577,9 @@ impl BuildSandbox {
                 "--device".into(),
                 "/dev/zero:/dev/urandom:r".into(),
             ]);
-            env.extend([("LD_PRELOAD", FAKETIME_LIBRARY), ("FAKETIME", FAKETIME)]);
+            // `bounded` sets LD_PRELOAD for the step only: its own `timeout` must keep the
+            // real clock.
+            env.extend([(STEP_PRELOAD, FAKETIME_LIBRARY), ("FAKETIME", FAKETIME)]);
         }
         for (key, value) in env {
             if key.is_empty() || key.contains('=') || value.contains(['\0', '\n']) {
@@ -503,11 +590,15 @@ impl BuildSandbox {
             args.push("--env".into());
             args.push(format!("{key}={value}"));
         }
-        if let Some(entrypoint) = spec.entrypoint {
-            args.push("--entrypoint".into());
-            args.push(entrypoint.to_owned());
-        }
-        args.push(self.image_id.clone());
+        // Every step runs under the image's `bounded` wrapper (PID 1), which kills it from inside
+        // the container even when this worker is gone (P3X-2).
+        args.extend([
+            "--entrypoint".into(),
+            BOUNDED.into(),
+            self.image_id.clone(),
+            self.container_seconds().to_string(),
+            spec.entrypoint.unwrap_or(NODE).to_owned(),
+        ]);
         Ok(args)
     }
 }
@@ -586,14 +677,14 @@ fn build_user() -> (u32, u32) {
     (FALLBACK_UID, FALLBACK_UID)
 }
 
-fn classify(status: ExitStatus) -> Exit {
-    match status.code() {
-        // docker run: 125 = the daemon failed, 126 = cannot invoke, 127 = not found.
-        Some(code @ 125..=127) => Exit::Docker(code),
-        Some(code) => Exit::Code(code),
-        // The client was killed by a signal: report as killed.
-        None => Exit::Code(137),
+/// Parses `docker inspect --format '{{.State.StartedAt}} {{.State.ExitCode}}'`: `None` when the
+/// container never started (`StartedAt` is Go's zero time) or the text is not that.
+fn classify_state(state: &str) -> Option<Exit> {
+    let (started_at, code) = state.trim().split_once(' ')?;
+    if started_at.is_empty() || started_at.starts_with("0001-01-01") {
+        return None;
     }
+    code.parse().ok().map(Exit::Code)
 }
 
 /// How waiting for a child ended.
@@ -803,7 +894,7 @@ fn remove_tree_unix(path: &Path) -> std::io::Result<()> {
     let owner_only = Mode::RWXU;
     match rustix::fs::statat(CWD, path, AtFlags::SYMLINK_NOFOLLOW) {
         Ok(stat) if is_dir(&stat) => {}
-        Ok(_) => return Ok(std::fs::remove_file(path)?),
+        Ok(_) => return std::fs::remove_file(path),
         Err(rustix::io::Errno::NOENT) => return Ok(()),
         Err(error) => return Err(error.into()),
     }

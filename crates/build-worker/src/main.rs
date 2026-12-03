@@ -5,14 +5,17 @@
 //! adaptive-build-worker build --src <dir|source-bundle.json> --contract <contract.json> --out <dir>
 //!                             [--app <slug>] [--image <ref>] [--timeout-secs <n>] [--no-reproducibility-check]
 //! adaptive-build-worker run --control-plane <url> --credential-file <path> [--ca-file <pem>]
-//!                           [--worker-id <id>] [--image <ref>] [--timeout-secs <n>] [--no-reproducibility-check]
-//!                           [--allow-plain-http]
+//!                           [--worker-id <id>] [--image <ref>] [--timeout-secs <n>] [--drain-secs <n>]
+//!                           [--no-reproducibility-check] [--allow-plain-http]
 //! ```
 //!
 //! `build` writes `<out>/report.json` and, on success, `<out>/descriptor.json` and the artifact
 //! files under `<out>/artifact/`; it exits 0 when the build succeeded, 1 when it failed, 2 on a
 //! usage error and 3 when the build environment (Docker, the image) is broken. `run` leases builds
-//! from the control plane until SIGINT/SIGTERM.
+//! from the control plane until SIGINT/SIGTERM. It labels its containers with its worker id and
+//! first removes any container a previous run with the same `--worker-id` left behind; give each
+//! worker a stable id (for example its pod or host name). After the first SIGTERM it finishes
+//! the current build for at most `--drain-secs` (default 20), then cancels it.
 //!
 //! The hidden `__compile-probe` subcommand serves the runtime sandbox's compile-budget probe
 //! (`adaptive_runtime::sandbox::compile_probe_main`): the worker verifies built modules with the
@@ -38,8 +41,8 @@ const USAGE: &str = "usage:
   adaptive-build-worker build --src <dir|source-bundle.json> --contract <file> --out <dir>
                               [--app <slug>] [--image <ref>] [--timeout-secs <n>] [--no-reproducibility-check]
   adaptive-build-worker run --control-plane <url> --credential-file <path> [--ca-file <pem>]
-                            [--worker-id <id>] [--image <ref>] [--timeout-secs <n>] [--no-reproducibility-check]
-                            [--allow-plain-http]";
+                            [--worker-id <id>] [--image <ref>] [--timeout-secs <n>] [--drain-secs <n>]
+                            [--no-reproducibility-check] [--allow-plain-http]";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
@@ -141,8 +144,11 @@ impl Options {
             .ok_or_else(|| Failure::Usage(format!("--{name} is required")))
     }
 
-    fn sandbox(&self) -> Result<SandboxConfig, Failure> {
-        let mut config = SandboxConfig::default();
+    fn sandbox(&self, label: String) -> Result<SandboxConfig, Failure> {
+        let mut config = SandboxConfig {
+            label,
+            ..SandboxConfig::default()
+        };
         if let Some(image) = self.values.get("image") {
             config.image.clone_from(image);
         }
@@ -157,11 +163,11 @@ impl Options {
         Ok(config)
     }
 
-    fn builder(&self) -> Result<Builder, Failure> {
+    fn builder(&self, label: String) -> Result<Builder, Failure> {
         let probe = std::env::current_exe()
             .map_err(|e| Failure::Environment(format!("current executable: {e}")))?;
         Builder::new(BuilderConfig {
-            sandbox: self.sandbox()?,
+            sandbox: self.sandbox(label)?,
             probe_program: Some(probe),
             check_reproducibility: !self.switches.contains("no-reproducibility-check"),
         })
@@ -202,7 +208,12 @@ fn build(args: Vec<OsString>) -> Result<(), Failure> {
             .map_err(|d| Failure::Usage(format!("{}: {}", src.display(), d.message)))?
     };
     let contract = read_capped(&contract_path, Document::ContractBundle.limits().max_bytes)?;
-    let builder = options.builder()?;
+    // A one-off build: its own container label, nothing of an earlier run to sweep.
+    let label = format!(
+        "build-{}",
+        ids::uuid_v7().map_err(|e| Failure::Environment(format!("build id: {e}")))?
+    );
+    let builder = options.builder(label)?;
     let build_run_id =
         ids::uuid_v7().map_err(|e| Failure::Environment(format!("build id: {e}")))?;
     let result = builder.build(&BuildInput {
@@ -288,6 +299,7 @@ fn run(args: Vec<OsString>) -> Result<(), Failure> {
             "worker-id",
             "image",
             "timeout-secs",
+            "drain-secs",
         ],
         &["no-reproducibility-check", "allow-plain-http"],
     )?;
@@ -300,7 +312,9 @@ fn run(args: Vec<OsString>) -> Result<(), Failure> {
             ids::uuid_v7().map_err(|e| Failure::Environment(format!("build id: {e}")))?
         ),
     };
-    let builder = options.builder()?;
+    // The worker's containers carry its id, so a restarted worker (same --worker-id) removes
+    // what a previous run left behind before it leases anything (P3X-2).
+    let builder = options.builder(container_label(&worker_id))?;
     let mut config = LoopConfig::new(
         &control_plane,
         &credential_file,
@@ -309,8 +323,46 @@ fn run(args: Vec<OsString>) -> Result<(), Failure> {
     )
     .map_err(Failure::Usage)?;
     config.ca_file = options.values.get("ca-file").map(PathBuf::from);
+    if let Some(secs) = options.values.get("drain-secs") {
+        let secs: u64 = secs
+            .parse()
+            .ok()
+            .filter(|s| (1..=3600).contains(s))
+            .ok_or_else(|| Failure::Usage("--drain-secs must be 1..=3600".into()))?;
+        config.drain_timeout = Duration::from_secs(secs);
+    }
     control::init_logging();
+    match builder.sandbox().sweep() {
+        Ok(0) => {}
+        Ok(removed) => control::log_swept(removed),
+        Err(error) => {
+            return Err(Failure::Environment(format!(
+                "cannot remove leftover build containers: {error}"
+            )));
+        }
+    }
     control::run_until_signalled(builder, config).map_err(Failure::Environment)
+}
+
+/// The container label value for `worker_id`: `[A-Za-z0-9_.-]`, at most 64 characters (others
+/// become `-`; a longer id keeps its first 47 characters and a digest of the whole).
+fn container_label(worker_id: &str) -> String {
+    let clean: String = worker_id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "_.-".contains(c) {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    if clean.len() <= 64 && clean == worker_id {
+        return clean;
+    }
+    let digest = adaptive_protocol::digest_bytes(worker_id.as_bytes());
+    let hex = digest.as_str().trim_start_matches("sha256:");
+    format!("{}-{}", &clean[..clean.len().min(47)], &hex[..16])
 }
 
 fn read_capped(path: &Path, max: usize) -> Result<Vec<u8>, Failure> {

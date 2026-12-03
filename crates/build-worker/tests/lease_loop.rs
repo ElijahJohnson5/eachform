@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use adaptive_build_worker::control::{
-    Client, Job, Lease, LoopConfig, Processed, Runner, Shutdown, run_loop,
+    Client, Job, Lease, LoopConfig, Processed, Runner, Shutdown, drive_shutdown, run_loop,
 };
 use adaptive_build_worker::diag::Diagnostic;
 use adaptive_build_worker::pipeline::{Artifact, BuildResult, rejected};
@@ -623,4 +623,50 @@ async fn a_real_build_completes_through_the_loop() {
         completion["descriptor"]["build"]["report"],
         completion["report"]
     );
+}
+
+/// P3X-2: the drain after the first SIGTERM is bounded. Without a second signal, the running
+/// build is cancelled once the drain period is over; a second signal cancels it at once.
+#[tokio::test]
+async fn the_drain_after_a_signal_is_bounded() {
+    // Signals come from a channel; a closed channel is a signal that never comes.
+    let run = |drain: Duration| {
+        let (signal, signals) = tokio::sync::mpsc::unbounded_channel::<()>();
+        let signals = Arc::new(tokio::sync::Mutex::new(signals));
+        let next = move || {
+            let signals = Arc::clone(&signals);
+            async move {
+                match signals.lock().await.recv().await {
+                    Some(()) => Ok(()),
+                    None => std::future::pending().await,
+                }
+            }
+        };
+        let (shutdown, levels) = watch::channel(Shutdown::Running);
+        let task = tokio::spawn(drive_shutdown(next, shutdown, drain));
+        (signal, levels, task)
+    };
+
+    // One signal: drain, then cancel when the (short) drain period is over.
+    let (signal, mut levels, task) = run(Duration::from_millis(50));
+    signal.send(()).unwrap();
+    tokio::time::timeout(NOT_HUNG, levels.wait_for(|level| *level == Shutdown::Now))
+        .await
+        .expect("the drain was not bounded")
+        .unwrap();
+    tokio::time::timeout(NOT_HUNG, task).await.unwrap().unwrap();
+
+    // A second signal cancels long before a (here: hour-long) drain period ends.
+    let (signal, mut levels, task) = run(Duration::from_secs(3600));
+    signal.send(()).unwrap();
+    tokio::time::timeout(NOT_HUNG, levels.wait_for(|level| *level == Shutdown::Drain))
+        .await
+        .unwrap()
+        .unwrap();
+    signal.send(()).unwrap();
+    tokio::time::timeout(NOT_HUNG, levels.wait_for(|level| *level == Shutdown::Now))
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(NOT_HUNG, task).await.unwrap().unwrap();
 }

@@ -52,10 +52,13 @@ ADD --checksum=sha256:4ecb98d7f6149e4c297a5946c4fa231a1b794d203053962e295dd3a18a
 # The guest SDK: guest-side modules (bundled into every guard) and the build scripts that run
 # esbuild, extism-js and wasm-opt (packages/guest-sdk/src/build). Tests are not copied.
 COPY packages/guest-sdk/src/ /stage/opt/adaptive/guest-sdk/src/
+# The step wrapper every build container runs as its entrypoint (bounded.sh: an in-container
+# wall-clock limit that holds even when the worker is gone).
+COPY infra/build-worker/bounded.sh /stage/opt/adaptive/bin/bounded
 
 RUN set -eu; \
   A=/stage/opt/adaptive; \
-  mkdir -p "$A/node/bin" "$A/extism-js" "$A/binaryen/bin" \
+  mkdir -p "$A/node/bin" "$A/bin" "$A/extism-js" "$A/binaryen/bin" \
     "$A/node_modules/esbuild" "$A/node_modules/@esbuild/linux-x64" \
     /stage/usr/bin /stage/usr/lib/x86_64-linux-gnu /tmp/x; \
   tar -xzf /fetch/node.tar.gz -C /tmp/x node-v26.14.0-linux-x64/bin/node; \
@@ -71,6 +74,8 @@ RUN set -eu; \
   mkdir -p "$A/faketime"; \
   cp /tmp/x/faketime/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 "$A/faketime/"; \
   cp /usr/bin/dash /stage/usr/bin/sh; \
+  # GNU timeout (coreutils, links only libc) for bounded: PID 1 of every build container.
+  cp /usr/bin/timeout "$A/bin/timeout"; \
   # The extracted binaries must be exactly the ones toolchain.ts pins (it re-checks them at run time).
   printf '%s  %s\n' \
     bf15c04c89976431fd05f285e2d20c0f4de379308699be394097fac8321bc377 "$A/extism-js/extism-js" \
@@ -92,7 +97,8 @@ RUN set -eu; \
   find /stage -type d -exec chmod 0555 {} +; \
   find /stage -type f -exec chmod a-w,a+r {} +; \
   chmod 0555 "$A/node/bin/node" "$A/extism-js/extism-js" "$A/binaryen/bin/wasm-opt" \
-    "$A/binaryen/bin/wasm-merge" "$A/node_modules/@esbuild/linux-x64/bin/esbuild" /stage/usr/bin/sh; \
+    "$A/binaryen/bin/wasm-merge" "$A/node_modules/@esbuild/linux-x64/bin/esbuild" /stage/usr/bin/sh \
+    "$A/bin/timeout" "$A/bin/bounded"; \
   rm -rf /tmp/x
 
 # --- run: distroless, no package manager ----------------------------------------------------------
@@ -111,5 +117,7 @@ USER 65532:65532
 WORKDIR /tmp
 # The worker runs two steps per build, each in a fresh container: `node` bundles the guards with
 # the SDK (`bundleGuard`), then `sh` runs extism-js and wasm-opt on the bundles (with the clock
-# frozen and randomness fixed). `-p` prints /opt/adaptive/toolchain.json.
+# frozen and randomness fixed). `-p` prints /opt/adaptive/toolchain.json. The worker always
+# overrides the entrypoint with /opt/adaptive/bin/bounded SECONDS PROGRAM, which bounds the step
+# from inside the container.
 ENTRYPOINT ["/opt/adaptive/node/bin/node"]
