@@ -30,7 +30,11 @@ export class ControlPlaneProxy {
   readonly seen: string[] = [];
   private server: Server | undefined;
 
-  constructor(private readonly upstream: string) {}
+  private readonly upstream: string;
+
+  constructor(upstream: string) {
+    this.upstream = upstream;
+  }
 
   /** Starts listening on 127.0.0.1 (`port` 0: any free port); returns the base URL. */
   async start(port = 0): Promise<string> {

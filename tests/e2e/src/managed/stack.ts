@@ -130,11 +130,17 @@ class Service {
   private log: WriteStream | undefined;
   private exited: Promise<unknown> | undefined;
 
-  constructor(
-    readonly name: string,
-    private readonly logDir: string,
-    private readonly echo: boolean,
-  ) {}
+  readonly name: string;
+  private readonly logDir: string;
+  private readonly echo: boolean;
+
+  // Plain fields, no parameter properties: `stack:managed` runs this file with Node's type
+  // stripping, which does not support them.
+  constructor(name: string, logDir: string, echo: boolean) {
+    this.name = name;
+    this.logDir = logDir;
+    this.echo = echo;
+  }
 
   get running(): boolean {
     return this.child !== undefined;
@@ -192,7 +198,10 @@ export class ManagedStack {
   private readonly runtime: Service;
   private readonly app: Service;
 
-  constructor(readonly config: StackConfig) {
+  readonly config: StackConfig;
+
+  constructor(config: StackConfig) {
+    this.config = config;
     this.logs = `${config.dir}/logs`;
     this.secrets = `${config.dir}/secrets`;
     this.policyFile = `${config.dir}/adaptive.policy.json`;
