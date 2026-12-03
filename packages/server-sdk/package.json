@@ -12,6 +12,11 @@
       "@adaptive/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./tls": {
+      "@adaptive/source": "./src/tls.ts",
+      "types": "./dist/tls.d.ts",
+      "default": "./dist/tls.js"
     }
   },
   "dependencies": {

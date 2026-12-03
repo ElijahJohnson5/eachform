@@ -48,6 +48,8 @@ export type { InferValue, JsonSchemaObject, SchemaSource, TypedJsonSchema } from
 export type { SchemaWarning, SchemaWarningCode, ZodSchemaLike } from './zod.ts';
 export type { ExportedContract, WriteContractOptions } from './contract.ts';
 export type { RuntimeConfig } from './runtime-client.ts';
+// TLS helpers (ADR-0010) live in `@adaptive/server/tls`; the runtime config uses this type.
+export type { PostQuantumGroup, SecureTlsInput } from './tls.ts';
 export { CSRF_HEADER, CSRF_HEADER_VALUE } from './slot-handler.ts';
 export type { SlotRouteOptions } from './slot-handler.ts';
 export { consoleLogger } from './logger.ts';
