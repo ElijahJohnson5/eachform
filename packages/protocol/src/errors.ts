@@ -12,10 +12,25 @@ export type Stage = 'limits' | 'parse' | 'schema' | 'semantic';
 /** A wire document was rejected. `message` is diagnostic only; match on `stage`. */
 export class ProtocolError extends Error {
   readonly stage: Stage;
+  /** JSON Pointers of the rejected instances (schema stage), without their values. */
+  readonly locations: readonly string[];
 
-  constructor(stage: Stage, message: string) {
+  constructor(stage: Stage, message: string, locations: readonly string[] = []) {
     super(`${stage}: ${message}`);
     this.name = 'ProtocolError';
     this.stage = stage;
+    this.locations = locations;
+  }
+
+  /**
+   * The same rejection without any value from the document (stage and instance paths only),
+   * for documents that hold secrets such as private key files.
+   */
+  redacted(): ProtocolError {
+    const detail =
+      this.locations.length === 0
+        ? 'details withheld (the document holds secrets)'
+        : `invalid value at ${this.locations.join(', ')} (details withheld: the document holds secrets)`;
+    return new ProtocolError(this.stage, detail, this.locations);
   }
 }

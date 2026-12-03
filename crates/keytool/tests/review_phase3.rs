@@ -23,7 +23,6 @@ fn keytool(dir: &Path, args: &[&str]) -> Output {
 /// lands on stderr (terminal scrollback, CI logs). The same `KeyFileError::Invalid` text reaches
 /// any caller that displays it; management's signer avoids it with its own `describe`.
 #[test]
-#[ignore = "P3X-9: a malformed private key file's schema error prints the private key"]
 fn a_malformed_private_key_file_is_never_echoed() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();

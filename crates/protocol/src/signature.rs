@@ -753,7 +753,9 @@ impl FileSigner {
     /// Any [`KeyFileError`].
     pub fn read(path: &Path) -> Result<Self, KeyFileError> {
         let bytes = Zeroizing::new(read_limited(path, Document::SigningKey)?);
-        let file: SigningKeyFile = decode(&bytes).map_err(KeyFileError::Invalid)?;
+        // Schema and parse errors may quote the offending value: part of the private key.
+        let file: SigningKeyFile =
+            decode(&bytes).map_err(|err| KeyFileError::Invalid(err.redacted()))?;
         Self::from_key_file(&file)
     }
 

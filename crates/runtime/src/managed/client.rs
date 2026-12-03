@@ -349,7 +349,14 @@ where
 }
 
 fn read_credential(path: &Path) -> Result<String, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("credential file: {}", e.kind()))?;
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| {
+            file.take(MAX_CREDENTIAL_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|e| format!("credential file: {}", e.kind()))?;
     if bytes.len() > MAX_CREDENTIAL_BYTES {
         return Err("credential file is too large".into());
     }

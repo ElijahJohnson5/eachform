@@ -1147,6 +1147,34 @@ fn private_key_files_are_owner_only() {
     assert!(!format!("{:?}", signer.key_file()).contains(&signer.key_file().private_key));
 }
 
+/// P3X-9: a malformed private key file's error names the stage and the JSON Pointer, never the
+/// value (JSON Schema messages quote it).
+#[cfg(unix)]
+#[test]
+fn a_malformed_private_key_file_error_carries_no_key_material() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("root.key.json");
+    let signer = FileSigner::generate("root-test").unwrap();
+    let mut file = serde_json::to_value(signer.key_file()).unwrap();
+    let private = file["privateKey"].as_str().unwrap().to_owned();
+    file["privateKey"] = Value::String(format!("{private}=="));
+    {
+        use std::io::Write as _;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let mut out = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        out.write_all(&serde_json::to_vec(&file).unwrap()).unwrap();
+    }
+    let err = FileSigner::read(&path).unwrap_err();
+    let shown = format!("{err} {err:?}");
+    assert!(shown.contains("/privateKey"), "{shown}");
+    assert!(!shown.contains(&private[..16]), "{shown}");
+}
+
 #[test]
 fn inconsistent_key_files_are_refused() {
     let signer = key("root-2026a");

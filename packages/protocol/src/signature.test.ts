@@ -175,6 +175,18 @@ describe('TS signing', () => {
     ).toThrow(/do not match/u);
   });
 
+  it('never echoes a malformed private key (P3X-9)', () => {
+    const padded = { ...rootFile, privateKey: `${rootFile.privateKey}==` };
+    let message = '';
+    try {
+      signerFromKeyFile(padded);
+    } catch (error) {
+      message = String(error instanceof Error ? error.message : error);
+    }
+    expect(message).toContain('/privateKey');
+    expect(message).not.toContain(rootFile.privateKey.slice(0, 16));
+  });
+
   it('a tampered TS envelope fails in the right place', () => {
     const certified = certify(certificate(['snapshot']), root);
     const envelope: SignedEnvelope = signEnvelope(
