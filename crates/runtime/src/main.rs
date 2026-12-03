@@ -1,25 +1,48 @@
 //! `adaptive-runtime` binary.
 //!
 //! ```text
-//! adaptive-runtime serve [--config <adaptive.local.json>] [--listen <addr:port>]
+//! adaptive-runtime serve [--config <adaptive.local.json>] [--listen <addr:port>] [--policy-file <path>]
+//! adaptive-runtime serve --control-plane <url> --environment-id <uuid> --credential-file <path>
+//!                        --trust-root <path> --cache-dir <dir> [--policy-file <path>]
+//!                        [--poll-interval <s>] [--ca-file <pem>] [--allow-plain-http]
+//!                        [--listen <addr:port>]
 //! adaptive-runtime healthcheck [--listen <addr:port>]
 //! adaptive-runtime version
 //! ```
 //!
-//! | Variable                     | Meaning                                                    |
-//! | ---------------------------- | ---------------------------------------------------------- |
-//! | `ADAPTIVE_LOCAL_CONFIG`      | Config file when `--config` is not given                   |
-//! | `ADAPTIVE_RUNTIME_LISTEN`    | Listen address when `--listen` is not given (`127.0.0.1:7171`) |
-//! | `ADAPTIVE_RUNTIME_KEYS`      | Signing keys, `id:hexsecret[,id:hexsecret]` (required)     |
-//! | `ADAPTIVE_RUNTIME_LOG`       | `error`, `warn`, `info` (default), `debug` or `trace`      |
-//! | `ADAPTIVE_RUNTIME_LOG_FORMAT`| `text` (default) or `json`                                 |
-//! | `ADAPTIVE_RUNTIME_ALLOWED_HOSTS` | Extra `Host` names health accepts, comma-separated     |
+//! The first form is **local mode** (`adaptive.local.json`); `--control-plane` selects **managed
+//! mode** (signed snapshots, `adaptive_runtime::managed`). The two are exclusive.
 //!
-//! `serve` refuses to start on an invalid configuration. `SIGHUP` reloads the configuration; a
-//! failed reload, or one that does not finish within 60 s, makes the installation state unknown
-//! (guard requests answer 503) until a reload succeeds. A configuration whose generation is lower
-//! than one already activated (or equal with different content) is refused and the active state
-//! kept. `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests.
+//! | Variable                          | Meaning                                                    |
+//! | --------------------------------- | ---------------------------------------------------------- |
+//! | `ADAPTIVE_LOCAL_CONFIG`           | Config file when `--config` is not given                   |
+//! | `ADAPTIVE_RUNTIME_LISTEN`         | Listen address when `--listen` is not given (`127.0.0.1:7171`) |
+//! | `ADAPTIVE_RUNTIME_KEYS`           | Signing keys, `id:hexsecret[,id:hexsecret]` (required)     |
+//! | `ADAPTIVE_RUNTIME_LOG`            | `error`, `warn`, `info` (default), `debug` or `trace`      |
+//! | `ADAPTIVE_RUNTIME_LOG_FORMAT`     | `text` (default) or `json`                                 |
+//! | `ADAPTIVE_RUNTIME_ALLOWED_HOSTS`  | Extra `Host` names health accepts, comma-separated         |
+//! | `ADAPTIVE_POLICY_FILE`            | `--policy-file`: the local kill switch (both modes)        |
+//! | `ADAPTIVE_CONTROL_PLANE_URL`      | `--control-plane`                                          |
+//! | `ADAPTIVE_ENVIRONMENT_ID`         | `--environment-id`                                         |
+//! | `ADAPTIVE_RUNTIME_CREDENTIAL_FILE`| `--credential-file`                                        |
+//! | `ADAPTIVE_TRUST_ROOT`             | `--trust-root`                                             |
+//! | `ADAPTIVE_RUNTIME_CACHE_DIR`      | `--cache-dir`                                              |
+//! | `ADAPTIVE_POLL_INTERVAL`          | `--poll-interval` in seconds (default 30)                  |
+//! | `ADAPTIVE_CONTROL_PLANE_CA_FILE`  | `--ca-file`                                                |
+//! | `ADAPTIVE_ALLOW_PLAIN_HTTP`       | `1`: `--allow-plain-http`                                  |
+//!
+//! Local mode: `serve` refuses to start on an invalid configuration. `SIGHUP` reloads the
+//! configuration; a failed reload, or one that does not finish within 60 s, makes the
+//! installation state unknown (guard requests answer 503) until a reload succeeds. A
+//! configuration whose generation is lower than one already activated (or equal with different
+//! content) is refused and the active state kept.
+//!
+//! Managed mode: `serve` restores the cached state (re-verified), then polls the control plane;
+//! it starts in state `unknown` (guards `unavailable` `state_unknown`) when nothing valid is
+//! cached, and refuses to start only on invalid settings or an unsafe cache directory.
+//!
+//! Both modes: the kill switch file is re-read every 2 s when it changes. `SIGTERM`/`SIGINT` stop
+//! accepting and drain in-flight requests.
 //!
 //! The hidden [`PROBE_SUBCOMMAND`] runs the sandbox's compile-budget probe: the runtime starts
 //! this binary as a resource-limited child to find out whether an untrusted module compiles
@@ -34,6 +57,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use adaptive_runtime::api::{self, ApiOptions, Keys, Runtime};
+use adaptive_runtime::managed::{ManagedConfig, Syncer};
 use adaptive_runtime::sandbox::{
     EngineConfig, PROBE_SUBCOMMAND, SandboxEngine, compile_probe_main,
 };
@@ -45,10 +69,24 @@ const LISTEN_ENV: &str = "ADAPTIVE_RUNTIME_LISTEN";
 const LOG_ENV: &str = "ADAPTIVE_RUNTIME_LOG";
 const LOG_FORMAT_ENV: &str = "ADAPTIVE_RUNTIME_LOG_FORMAT";
 const ALLOWED_HOSTS_ENV: &str = "ADAPTIVE_RUNTIME_ALLOWED_HOSTS";
+const POLICY_ENV: &str = "ADAPTIVE_POLICY_FILE";
+const CONTROL_PLANE_ENV: &str = "ADAPTIVE_CONTROL_PLANE_URL";
+const ENVIRONMENT_ENV: &str = "ADAPTIVE_ENVIRONMENT_ID";
+const CREDENTIAL_ENV: &str = "ADAPTIVE_RUNTIME_CREDENTIAL_FILE";
+const TRUST_ROOT_ENV: &str = "ADAPTIVE_TRUST_ROOT";
+const CACHE_DIR_ENV: &str = "ADAPTIVE_RUNTIME_CACHE_DIR";
+const POLL_INTERVAL_ENV: &str = "ADAPTIVE_POLL_INTERVAL";
+const CA_FILE_ENV: &str = "ADAPTIVE_CONTROL_PLANE_CA_FILE";
+const ALLOW_PLAIN_HTTP_ENV: &str = "ADAPTIVE_ALLOW_PLAIN_HTTP";
+/// How often the kill switch file is checked for changes.
+const POLICY_POLL: Duration = Duration::from_secs(2);
 /// Blocking threads beyond the evaluation slots (configuration reloads, module compiles).
 const SPARE_BLOCKING_THREADS: usize = 4;
 const USAGE: &str =
-    "usage: adaptive-runtime serve [--config <adaptive.local.json>] [--listen <addr:port>]
+    "usage: adaptive-runtime serve [--config <adaptive.local.json>] [--listen <addr:port>] [--policy-file <path>]
+       adaptive-runtime serve --control-plane <url> --environment-id <uuid> --credential-file <path>
+                              --trust-root <path> --cache-dir <dir> [--policy-file <path>]
+                              [--poll-interval <s>] [--ca-file <pem>] [--allow-plain-http] [--listen <addr:port>]
        adaptive-runtime healthcheck [--listen <addr:port>]
        adaptive-runtime version";
 
@@ -58,7 +96,7 @@ fn main() -> ExitCode {
     match command.as_deref().and_then(OsStr::to_str) {
         Some(PROBE_SUBCOMMAND) => compile_probe_main(args),
         Some("serve") => match Flags::parse(args) {
-            Ok(flags) => serve(&flags),
+            Ok(flags) => serve(flags),
             Err(message) => usage_error(&message),
         },
         Some("healthcheck") => match Flags::parse(args) {
@@ -88,32 +126,105 @@ fn usage_error(message: &str) -> ExitCode {
     ExitCode::from(2)
 }
 
-/// `--config` and `--listen`, with their environment fallbacks.
+/// Command-line flags, with their environment fallbacks.
+#[derive(Debug, Default)]
 struct Flags {
     config: Option<PathBuf>,
     listen: String,
+    policy_file: Option<PathBuf>,
+    control_plane: Option<String>,
+    environment_id: Option<String>,
+    credential_file: Option<PathBuf>,
+    trust_root: Option<PathBuf>,
+    cache_dir: Option<PathBuf>,
+    poll_interval: Option<String>,
+    ca_file: Option<PathBuf>,
+    allow_plain_http: bool,
 }
 
 impl Flags {
     fn parse(args: impl Iterator<Item = OsString>) -> Result<Self, String> {
-        let mut config = std::env::var_os(CONFIG_ENV).map(PathBuf::from);
-        let mut listen = std::env::var(LISTEN_ENV).unwrap_or_else(|_| api::DEFAULT_LISTEN.into());
+        let path = |name: &str| std::env::var_os(name).map(PathBuf::from);
+        let text = |name: &str| std::env::var(name).ok();
+        let mut flags = Self {
+            config: path(CONFIG_ENV),
+            listen: text(LISTEN_ENV).unwrap_or_else(|| api::DEFAULT_LISTEN.into()),
+            policy_file: path(POLICY_ENV),
+            control_plane: text(CONTROL_PLANE_ENV),
+            environment_id: text(ENVIRONMENT_ENV),
+            credential_file: path(CREDENTIAL_ENV),
+            trust_root: path(TRUST_ROOT_ENV),
+            cache_dir: path(CACHE_DIR_ENV),
+            poll_interval: text(POLL_INTERVAL_ENV),
+            ca_file: path(CA_FILE_ENV),
+            allow_plain_http: text(ALLOW_PLAIN_HTTP_ENV).as_deref() == Some("1"),
+        };
         let mut args = args;
         while let Some(flag) = args.next() {
+            if flag.to_str() == Some("--allow-plain-http") {
+                flags.allow_plain_http = true;
+                continue;
+            }
             let value = args
                 .next()
                 .ok_or_else(|| format!("{} needs a value", flag.to_string_lossy()))?;
+            let utf8 = |value: OsString| {
+                value
+                    .into_string()
+                    .map_err(|_| format!("{} is not UTF-8", flag.to_string_lossy()))
+            };
             match flag.to_str() {
-                Some("--config") => config = Some(PathBuf::from(value)),
-                Some("--listen") => {
-                    listen = value
-                        .into_string()
-                        .map_err(|_| "--listen is not UTF-8".to_owned())?;
-                }
+                Some("--config") => flags.config = Some(PathBuf::from(value)),
+                Some("--listen") => flags.listen = utf8(value)?,
+                Some("--policy-file") => flags.policy_file = Some(PathBuf::from(value)),
+                Some("--control-plane") => flags.control_plane = Some(utf8(value)?),
+                Some("--environment-id") => flags.environment_id = Some(utf8(value)?),
+                Some("--credential-file") => flags.credential_file = Some(PathBuf::from(value)),
+                Some("--trust-root") => flags.trust_root = Some(PathBuf::from(value)),
+                Some("--cache-dir") => flags.cache_dir = Some(PathBuf::from(value)),
+                Some("--poll-interval") => flags.poll_interval = Some(utf8(value)?),
+                Some("--ca-file") => flags.ca_file = Some(PathBuf::from(value)),
                 _ => return Err(format!("unknown flag {}", flag.to_string_lossy())),
             }
         }
-        Ok(Self { config, listen })
+        Ok(flags)
+    }
+
+    /// The managed-mode settings, when `--control-plane` is set.
+    fn managed(&self) -> Result<Option<ManagedConfig>, String> {
+        let Some(control_plane) = &self.control_plane else {
+            return Ok(None);
+        };
+        if self.config.is_some() {
+            return Err(format!(
+                "--config (or {CONFIG_ENV}) and --control-plane are exclusive: local or managed mode"
+            ));
+        }
+        let required = |value: Option<&PathBuf>, flag: &str| {
+            value
+                .cloned()
+                .ok_or_else(|| format!("managed mode needs {flag}"))
+        };
+        let mut config = ManagedConfig::new(
+            control_plane.clone(),
+            self.environment_id
+                .clone()
+                .ok_or("managed mode needs --environment-id")?,
+            required(self.credential_file.as_ref(), "--credential-file")?,
+            required(self.trust_root.as_ref(), "--trust-root")?,
+            required(self.cache_dir.as_ref(), "--cache-dir")?,
+        );
+        if let Some(seconds) = &self.poll_interval {
+            let seconds: u64 = seconds
+                .parse()
+                .ok()
+                .filter(|seconds| (1..=3600).contains(seconds))
+                .ok_or("--poll-interval must be 1 to 3600 seconds")?;
+            config.poll_interval = Duration::from_secs(seconds);
+        }
+        config.allow_plain_http = self.allow_plain_http;
+        config.ca_file.clone_from(&self.ca_file);
+        Ok(Some(config))
     }
 }
 
@@ -133,12 +244,21 @@ fn init_logging() {
     }
 }
 
-fn serve(flags: &Flags) -> ExitCode {
+fn serve(flags: Flags) -> ExitCode {
     init_logging();
-    let Some(config) = &flags.config else {
-        error!("no configuration: pass --config <adaptive.local.json> or set {CONFIG_ENV}");
-        return ExitCode::FAILURE;
+    let managed = match flags.managed() {
+        Ok(managed) => managed,
+        Err(message) => {
+            error!(%message, "invalid managed-mode settings");
+            return ExitCode::FAILURE;
+        }
     };
+    if managed.is_none() && flags.config.is_none() {
+        error!(
+            "no configuration: pass --config <adaptive.local.json> (or set {CONFIG_ENV}) for local mode, or --control-plane for managed mode"
+        );
+        return ExitCode::FAILURE;
+    }
     let address: SocketAddr = match flags.listen.parse() {
         Ok(address) => address,
         Err(_) => {
@@ -177,22 +297,6 @@ fn serve(flags: &Flags) -> ExitCode {
         allowed_hosts,
         ..ApiOptions::default()
     };
-    info!(config = %config.display(), "loading installations");
-    let runtime = match Runtime::start(config, keys, engine, options.clone()) {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            error!(%error, "invalid configuration; refusing to start");
-            return ExitCode::FAILURE;
-        }
-    };
-    if let Some(installations) = runtime.installations() {
-        info!(
-            app_id = installations.app_id(),
-            environment = installations.environment(),
-            generation = installations.generation(),
-            "installations loaded"
-        );
-    }
     let tokio = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .max_blocking_threads(options.max_inflight_evaluations + SPARE_BLOCKING_THREADS)
@@ -206,16 +310,94 @@ fn serve(flags: &Flags) -> ExitCode {
         }
     };
     let result = tokio.block_on(async move {
+        let (runtime, syncer) = match managed {
+            Some(config) => {
+                let runtime = Runtime::start_managed(
+                    keys,
+                    engine,
+                    options,
+                    adaptive_runtime::clock::system(),
+                );
+                if let Some(policy) = &flags.policy_file {
+                    runtime.set_kill_switch_file(policy);
+                }
+                info!(
+                    control_plane = %config.control_plane,
+                    environment = %config.environment_id,
+                    cache_dir = %config.cache_dir.display(),
+                    "managed mode: restoring the cached state"
+                );
+                match Syncer::start(runtime.clone(), config).await {
+                    Ok(syncer) => (runtime, Some(syncer)),
+                    Err(error) => {
+                        error!(%error, "managed mode cannot start");
+                        return Err(std::io::Error::other("managed mode cannot start"));
+                    }
+                }
+            }
+            None => {
+                let Some(config) = flags.config.clone() else {
+                    return Err(std::io::Error::other("no configuration"));
+                };
+                info!(config = %config.display(), "loading installations");
+                let loaded = tokio::task::spawn_blocking(move || {
+                    Runtime::start(&config, keys, engine, options)
+                })
+                .await
+                .map_err(std::io::Error::other)?;
+                let runtime = match loaded {
+                    Ok(runtime) => runtime,
+                    Err(error) => {
+                        error!(%error, "invalid configuration; refusing to start");
+                        return Err(std::io::Error::other("invalid configuration"));
+                    }
+                };
+                if let Some(installations) = runtime.installations() {
+                    info!(
+                        app_id = installations.app_id(),
+                        environment = installations.environment(),
+                        generation = installations.generation(),
+                        "installations loaded"
+                    );
+                }
+                if let Some(policy) = &flags.policy_file {
+                    runtime.set_kill_switch_file(policy);
+                }
+                tokio::spawn(reload_on_hangup(runtime.clone()));
+                (runtime, None)
+            }
+        };
         let listener = tokio::net::TcpListener::bind(address).await?;
-        let reloader = runtime.clone();
-        tokio::spawn(reload_on_hangup(reloader));
-        api::serve(runtime, listener, shutdown_signal()).await
+        let (stop, stopped) = tokio::sync::watch::channel(false);
+        if flags.policy_file.is_some() {
+            tokio::spawn(watch_kill_switch(runtime.clone(), syncer.clone()));
+        }
+        if let Some(syncer) = syncer {
+            tokio::spawn(syncer.run(stopped));
+        }
+        let served = api::serve(runtime, listener, shutdown_signal()).await;
+        let _ = stop.send(true);
+        served
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             error!(%error, "server failed");
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// Re-reads the kill switch file when it changes; in managed mode a change is acknowledged.
+async fn watch_kill_switch(runtime: Runtime, syncer: Option<Syncer>) {
+    let mut interval = tokio::time::interval(POLICY_POLL);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        interval.tick().await;
+        if runtime.poll_kill_switch()
+            && let Some(syncer) = &syncer
+        {
+            syncer.spawn_ack();
         }
     }
 }
