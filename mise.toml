@@ -144,6 +144,7 @@ env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:Web
 description = "Build the installation-compliance feature bundle (manifest, UI tree, guard WASM) in target/features/"
 sources = [
   "examples/features/installation-compliance/feature.json",
+  "examples/features/installation-compliance/storage.json",
   "examples/features/installation-compliance/ui/**/*.json",
   "examples/features/installation-compliance/hooks/*.ts",
   "examples/features/installation-compliance/scripts/*.ts",
@@ -282,7 +283,7 @@ dir = "apps/reference-field-service"
 run = "pnpm run adaptive:contract --check"
 
 [tasks."refapp:runtime-config"]
-description = "Assemble the reference app's runtime config dir (target/refapp-runtime): local config, contract, feature bundle"
+description = "Assemble the reference app's runtime config dir (target/refapp-runtime): local config pinned to its contract and feature bundle"
 depends = ["feature:bundle"]
 # Contents are replaced in place: a running container bind-mounts this directory.
 run = [
@@ -292,6 +293,8 @@ run = [
   "cp apps/reference-field-service/adaptive/adaptive.local.json target/refapp-runtime/",
   "cp apps/reference-field-service/adaptive/contracts/fieldservice.contract.json target/refapp-runtime/contracts/",
   "cp -R target/features/installation-compliance target/refapp-runtime/features/",
+  # Pin the contract and the freshly built manifest by digest (contractDigest, manifestDigest).
+  "node --conditions=@adaptive/source apps/reference-field-service/src/scripts/pin-runtime-config.ts target/refapp-runtime/adaptive.local.json",
 ]
 
 [tasks."refapp:runtime:up"]
