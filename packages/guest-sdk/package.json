@@ -1,0 +1,20 @@
+{
+  "name": "@adaptive/guest",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Constrained TypeScript authoring API for sandboxed feature logic.",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "@adaptive/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@adaptive/protocol": "workspace:*"
+  }
+}

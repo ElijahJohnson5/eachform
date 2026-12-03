@@ -1,0 +1,20 @@
+{
+  "name": "@adaptive/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Node server integration: trusted context, contracts, guard evaluation.",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "@adaptive/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@adaptive/protocol": "workspace:*"
+  }
+}

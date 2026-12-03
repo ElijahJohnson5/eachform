@@ -1,0 +1,24 @@
+packages:
+  - apps/*
+  - packages/*
+  - examples/features/*
+  - tests/*
+
+# Shared dependency versions. Reference with "catalog:" in package.json.
+catalog:
+  '@types/node': 26.6.11
+  oxfmt: 0.81.0
+  oxlint: 1.96.0
+  oxlint-tsgolint: 7.0.2009
+  typescript: 7.0.2
+  vitest: 5.1.2
+
+# Supply-chain posture (spec §9, §11): no dependency install scripts unless
+# explicitly allowed here, no git/tarball subdependencies, cooldown on fresh releases.
+allowBuilds: {}
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
+minimumReleaseAge: 1440
+strictPeerDependencies: true
+engineStrict: true
+saveExact: true

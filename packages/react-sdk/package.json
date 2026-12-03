@@ -1,0 +1,20 @@
+{
+  "name": "@adaptive/react",
+  "version": "0.0.0",
+  "private": true,
+  "description": "React adapter: FeatureSlot, provider and host component renderer.",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "@adaptive/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@adaptive/protocol": "workspace:*"
+  }
+}

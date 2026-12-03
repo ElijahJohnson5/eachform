@@ -1,0 +1,17 @@
+{
+  "name": "@adaptive/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Wire types and validators generated from /protocol (canonical JSON Schema).",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "@adaptive/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  }
+}

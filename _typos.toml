@@ -1,0 +1,4 @@
+[files]
+extend-exclude = ["pnpm-lock.yaml", "Cargo.lock", "infra/data/", "**/generated/**"]
+
+[default.extend-words]

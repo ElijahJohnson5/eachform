@@ -1,0 +1,21 @@
+# dependencies / build output
+node_modules/
+dist/
+target/
+*.tsbuildinfo
+coverage/
+
+# env & local tool overrides
+.env
+.env.*
+!.env.example
+mise.local.toml
+.mise.local.toml
+
+# local infra data
+infra/data/
+
+# misc
+*.log
+.DS_Store
+/tmp/

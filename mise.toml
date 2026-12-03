@@ -1,0 +1,95 @@
+# Tool versions and top-level tasks. Rust itself is pinned in rust-toolchain.toml (rustup).
+min_version = "2026.12.1"
+
+[tools]
+node = "26.14.0"
+pnpm = "12.25.1"
+"cargo:cargo-nextest" = "0.9.152"
+"cargo:cargo-deny" = "0.22.2"
+taplo = "0.10.0"
+typos = "1.53.0"
+actionlint = "1.7.12"
+lefthook = "2.2.4"
+
+[settings]
+cargo.binstall = true
+
+[env]
+_.path = ["{{config_root}}/node_modules/.bin"]
+_.file = ".env"
+
+# ---------------------------------------------------------------------------
+# Tasks. `mise run check` is the single local/CI gate. `mise tasks` lists all.
+# ---------------------------------------------------------------------------
+
+[tasks.bootstrap]
+description = "Install dependencies and git hooks"
+run = ["test -f .env || cp .env.example .env", "pnpm install", "cargo fetch", "lefthook install"]
+
+[tasks.fmt]
+description = "Format everything in place"
+run = ["oxfmt --write .", "cargo fmt --all", "taplo fmt"]
+
+# --- TypeScript -------------------------------------------------------------
+[tasks."ts:fmt"]
+description = "Check TS/JSON/YAML/Markdown formatting (oxfmt)"
+run = "oxfmt --check ."
+
+[tasks."ts:lint"]
+description = "Lint TypeScript (oxlint, type-aware)"
+run = "oxlint --type-aware --deny-warnings"
+
+[tasks."ts:typecheck"]
+description = "Typecheck and build TS project references"
+run = "tsc -b"
+
+[tasks."ts:test"]
+description = "Run TS tests (vitest)"
+run = "vitest run"
+
+[tasks.ts]
+description = "All TypeScript checks"
+depends = ["ts:fmt", "ts:lint", "ts:typecheck", "ts:test"]
+
+# --- Rust -------------------------------------------------------------------
+[tasks."rust:fmt"]
+description = "Check Rust formatting"
+run = "cargo fmt --all --check"
+
+[tasks."rust:lint"]
+description = "Clippy with warnings denied"
+run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+[tasks."rust:test"]
+description = "Run Rust tests (nextest)"
+run = "cargo nextest run --workspace --locked --no-tests=warn"
+
+[tasks."rust:deny"]
+description = "Dependency advisories, licenses, bans and sources"
+run = "cargo deny --locked check"
+
+[tasks.rust]
+description = "All Rust checks"
+depends = ["rust:fmt", "rust:lint", "rust:test", "rust:deny"]
+
+# --- Repo-wide --------------------------------------------------------------
+[tasks."repo:lint"]
+description = "Spelling, TOML formatting and workflow lint"
+run = ["typos", "taplo fmt --check", "actionlint"]
+
+[tasks.check]
+description = "Everything CI runs"
+depends = ["ts", "rust", "repo:lint"]
+
+# --- Local infrastructure ---------------------------------------------------
+[tasks."infra:up"]
+description = "Start Postgres and the S3-compatible object store"
+run = "docker compose -f infra/compose.yml up -d --wait"
+
+[tasks."infra:down"]
+description = "Stop local infrastructure (data is kept in infra/data)"
+run = "docker compose -f infra/compose.yml down"
+
+[tasks."infra:reset"]
+description = "Stop local infrastructure and delete its data"
+run = ["docker compose -f infra/compose.yml down -v", "rm -rf infra/data"]

@@ -1,0 +1,53 @@
+# Adaptive (working name)
+
+Infrastructure for delivering customer-specific features into B2B SaaS apps without forks.
+Spec: `docs/spec/adaptive-software-implementation-plan.md`. Plan and work packages:
+`docs/plans/implementation-plan.md`. **Current phase: 0** (stop at the Phase 0 gate).
+
+## Repo map
+
+| Path                            | What                                                                               |
+| ------------------------------- | ---------------------------------------------------------------------------------- |
+| `apps/management/`              | Control plane: Laravel Rust + Inertia React (WP-A scaffolds)                       |
+| `apps/reference-field-service/` | Ordinary host app used as the integration testbed (Phase 1)                        |
+| `crates/protocol`               | Rust wire types, canonical JSON, verification                                      |
+| `crates/runtime`                | Customer-adjacent sidecar: sandbox, feature storage, snapshot sync                 |
+| `crates/build-worker`           | Disposable compiler/validator for untrusted feature source                         |
+| `packages/protocol`             | TS wire types/validators generated from `protocol/`                                |
+| `packages/server-sdk`           | Host **backend** SDK (`@adaptive/server`): contracts, trusted context, guard calls |
+| `packages/react-sdk`            | Host **frontend** SDK (`@adaptive/react`): `FeatureSlot`, renderer                 |
+| `packages/guest-sdk`            | API that **feature code** is written against; compiled to WASM, runs sandboxed     |
+| `packages/cli`                  | `adaptive` CLI: init, dev, contracts export/check                                  |
+| `protocol/`                     | Canonical JSON Schemas (2020-12) and shared Rust/TS conformance fixtures           |
+| `docs/adr/`                     | Architecture decision records (copy `0000-template.md`)                            |
+| `infra/`                        | Docker Compose: Postgres (control + runtime DBs) and SeaweedFS (S3)                |
+
+## Commands
+
+```sh
+mise install && mise run bootstrap   # tools, deps, git hooks, .env
+mise run check                       # the gate: ts + rust + repo lint (what CI runs)
+mise run fmt                         # format everything
+mise run infra:up | infra:down       # local Postgres :54320 + S3 :8333
+mise tasks                           # list all tasks
+```
+
+Tool versions are pinned in `mise.toml` and `rust-toolchain.toml`. Don't install global tools.
+
+## Rules
+
+- `mise run check` must pass before you report work as done. Report failures verbatim; don't paper over them.
+- **Never invent Laravel Rust APIs.** It is beta: verify against docs.rs / the framework's bundled
+  agent docs and prove it by compiling and running. If something is unusable, document it and stop.
+- Guest/feature code and build inputs are **untrusted**, even when we wrote them. No network, fs,
+  clock or randomness in guards. Fail closed.
+- Host owns identity, authorization and commits. Never derive tenant/actor from browser input.
+- Pin exact versions. New npm deps go through the `catalog:` in `pnpm-workspace.yaml`; new Rust deps
+  through `[workspace.dependencies]`. Dependency install scripts are blocked (`allowBuilds`).
+- TS: ESM only, named exports only, import sibling files with `.ts` extensions. Tests are `*.test.ts`
+  next to the source. Rust: no `unsafe`, no `unwrap`/`expect` outside tests.
+- Conventional Commits (`feat(runtime): …`, `spike(sandbox): …`). Work on a `wp/<id>-<slug>` branch.
+- Subagents edit only the paths their work package owns. Request root config changes in your
+  report instead of making them.
+- Record decisions as ADRs. Mark unverified choices `tentative`. Record exact commands, versions
+  and results in `docs/phase0/*.md`.

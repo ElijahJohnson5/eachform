@@ -1,0 +1,26 @@
+# Git hooks (installed by `mise run bootstrap`). Fast checks on staged files only;
+# CI runs the full `mise run check`. Commands go through `mise x` so hooks work
+# even when mise is not activated in the committing shell.
+
+pre-commit:
+  parallel: true
+  commands:
+    oxfmt:
+      glob: '*.{ts,tsx,js,mjs,cjs,json,jsonc,yml,yaml,md,css}'
+      run: mise x -- oxfmt --check --no-error-on-unmatched-pattern {staged_files}
+    oxlint:
+      glob: '*.{ts,tsx,js,mjs,cjs}'
+      run: mise x -- oxlint --deny-warnings {staged_files}
+    rustfmt:
+      glob: '*.rs'
+      run: mise x -- cargo fmt --all --check
+    taplo:
+      glob: '*.toml'
+      run: mise x -- taplo fmt --check {staged_files}
+    typos:
+      run: mise x -- typos {staged_files}
+
+commit-msg:
+  commands:
+    conventional-commit:
+      run: scripts/check-commit-msg.sh {1}

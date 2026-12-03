@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      cargo:
+        patterns: ['*']
+    ignore:
+      # Beta framework: upgrades are adopted manually after verification (spec §3).
+      - dependency-name: laravel-rust
+      - dependency-name: 'laravel-rust-*'
+
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      npm:
+        patterns: ['*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker-compose
+    directory: /infra
+    schedule: { interval: weekly }
