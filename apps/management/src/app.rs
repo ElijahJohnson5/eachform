@@ -1,9 +1,11 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
+use crate::config::registry::Registry;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
+use crate::services::signer;
 
 pub fn configure() -> ApplicationBuilder {
     crate::tls::install_crypto_provider();
@@ -11,6 +13,9 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(laravel::db::migrations!("database/migrations"))
         .with_schema(laravel::db::schema!("database/schema"))
+        .with_services(|app| {
+            app.singleton_as(async |app| signer::from_config(app.config().section::<Registry>()));
+        })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })
