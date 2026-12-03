@@ -1,4 +1,5 @@
 import 'server-only';
+import { postgresTlsConfig } from '@adaptive/server/tls';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 
@@ -26,7 +27,8 @@ function databaseUrl(): string {
 
 function state(): DbState {
   if (globalForDb.fieldServiceDb === undefined) {
-    const pool = new Pool({ connectionString: databaseUrl(), max: 10 });
+    // TLS 1.3 only, post-quantum key exchange, verified certificate (ADR-0010).
+    const pool = new Pool({ ...postgresTlsConfig(databaseUrl()), max: 10 });
     globalForDb.fieldServiceDb = { pool, db: drizzle(pool, { schema }) };
   }
   return globalForDb.fieldServiceDb;

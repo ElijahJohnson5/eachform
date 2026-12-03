@@ -1,3 +1,4 @@
+import { postgresTlsConfig } from '@adaptive/server/tls';
 import { Pool } from 'pg';
 
 import { migrate } from '../server/db/migrate.ts';
@@ -15,7 +16,7 @@ export async function setup(): Promise<void> {
   if (!database.endsWith('_test')) {
     throw new Error(`refusing to reset database "${database}": its name must end in _test`);
   }
-  const pool = new Pool({ connectionString: url, max: 1 });
+  const pool = new Pool({ ...postgresTlsConfig(url), max: 1 });
   try {
     await pool.query('DROP SCHEMA IF EXISTS public CASCADE');
     await pool.query('CREATE SCHEMA public');
