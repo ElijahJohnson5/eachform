@@ -337,13 +337,28 @@ organization / application / environment navigation, breadcrumbs, a skip link an
 | Installations: tenant × feature, desired vs acknowledged, generation that carried the change, install (artifact + subset of grants and collections), disable, roll back, each with a reason | `installations/Index`      | publishers                                   |
 | Audit log: filters (application, environment, action prefix, actor, trace id), pages                                                                                                        | `audit/Index`              | everyone reads                               |
 | CLI tokens (issue once, revoke; owners see everyone's)                                                                                                                                      | `tokens/Index`             | every member for their own                   |
-| Members and roles (add, change role, remove; last owner kept)                                                                                                                               | `members/Index`            | owners                                       |
+| Members and roles (invite, change role, remove; last owner kept)                                                                                                                            | `members/Index`            | owners                                       |
 
 Deferred: contract diff and compatibility (Phase 4: a placeholder on the contracts page),
 build-worker credentials in the UI (platform-wide, so console only: an organization owner must not
-mint a credential that leases every organization's builds), email invitations (adding an unknown
-email creates the user with a one-time password, outside production only), and a mobile
-navigation drawer (below `md` only the organization switcher shows in the header).
+mint a credential that leases every organization's builds; see `build-worker:*` below), and a
+mobile navigation drawer (below `md` only the organization switcher shows in the header).
+
+**Invitations (H7, security review P3X-1).** Owners no longer create accounts. Inviting an email
+with a role (`actions::invitations`) stores a single-use invitation (only the SHA-256 of its
+44-character token), valid 7 days, emails its link through the configured mailer (`log` in
+development) and answers the same whether or not an account has the email. The link
+(`/invitations/{token}`) offers both ways to accept, without saying which applies: signed in as
+the invited email's account (`POST …/acceptance`; another account is 403), or, as a guest,
+creating that account with the invitee's own name and password (`POST …/account`; at least 12
+characters; refused when the account exists). The membership is created only then. Invitations,
+acceptances, revocations and the memberships they create are audited. Owners see pending
+invitations on the members page and can revoke them; inviting the same email again replaces the
+pending one. `ADAPTIVE_SHOW_INVITE_LINKS=true` (not `APP_ENV`) also shows the link to the
+inviting owner, for development without a mailer: that owner can then create the account
+themselves, but another organization's invitation still reaches only its own link. Residual: the
+link page's "account exists" refusal tells a guest holding the link that the email has an
+account.
 
 ### Authorization
 
@@ -356,7 +371,7 @@ error page. Membership changes are owner-only in `actions::members` (not an `Abi
 P3-M's role table alone). Mutating routes are in the `web` group, so `PreventRequestForgery`
 applies (Inertia sends `X-XSRF-TOKEN`).
 
-Secrets are shown once: issuing a token, a runtime credential or a temporary password renders the
+Secrets are shown once: issuing a token, a runtime credential or a development invitation link renders the
 page from the `POST` itself, with history encryption, instead of flashing the secret through the
 session; reloading the URL is a plain `GET` without it. Approval signatures are shown as the
 envelope digest, key id, algorithm and certifying root, never the signature bytes.
@@ -433,7 +448,7 @@ cover them with the test signer).
 | M7  | Laravel shares the page head as the Inertia prop `head`; a page prop named `head` fails the response with a 500                                                 | The diff page's compared side is `compared`. Avoid `head` as a page prop name                                                                                                                                                      |
 | M8  | Inertia test prop paths cannot address keys that contain dots (`files.feature.json`, `slots.job.details.sidebar`)                                               | Assert those maps with `satisfies`                                                                                                                                                                                                 |
 | M9  | `TestResponse` has no public status getter                                                                                                                      | Table-driven authorization tests read `response.error().status()`                                                                                                                                                                  |
-| M10 | `inertia::flash` keeps the value in the session until the next request                                                                                          | Secrets shown once (tokens, runtime credentials, temporary passwords) are rendered from the `POST` response itself, with `encrypt_history(true)`, never flashed                                                                    |
+| M10 | `inertia::flash` keeps the value in the session until the next request                                                                                          | Secrets shown once (tokens, runtime credentials, development invitation links) are rendered from the `POST` response itself, with `encrypt_history(true)`, never flashed                                                           |
 
 ## Requests to other packages
 

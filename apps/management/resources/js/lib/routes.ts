@@ -8,6 +8,7 @@ export const routes = {
   applications: (org: string): string => `/orgs/${e(org)}/applications`,
   members: (org: string): string => `/orgs/${e(org)}/members`,
   member: (org: string, membership: number): string => `/orgs/${e(org)}/members/${membership}`,
+  invitation: (org: string, id: string): string => `/orgs/${e(org)}/invitations/${e(id)}`,
   tokens: (org: string): string => `/orgs/${e(org)}/tokens`,
   credential: (org: string, id: string): string => `/orgs/${e(org)}/credentials/${e(id)}`,
   audit: (org: string): string => `/orgs/${e(org)}/audit`,

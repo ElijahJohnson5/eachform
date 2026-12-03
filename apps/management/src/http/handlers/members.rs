@@ -4,7 +4,9 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::actions::access::{Member, Trace};
+use crate::actions::invitations::{self, PendingView};
 use crate::actions::members::{self, MemberView};
+use crate::config::registry::Registry;
 use crate::http::web::{self, OrgContext};
 use crate::models::{Organization, Role, User};
 
@@ -12,8 +14,7 @@ use crate::models::{Organization, Role, User};
 #[validate(authenticated)]
 #[derive(Debug)]
 pub struct NewMember {
-    #[validate(max_length(255))]
-    name: Option<String>,
+    #[transform(lowercase)]
     #[validate(required, email, max_length(255))]
     email: String,
     role: Role,
@@ -26,12 +27,13 @@ pub struct RoleChange {
     role: Role,
 }
 
-/// A user created by an owner, with the password shown once.
+/// An invitation just made, with its link when `ADAPTIVE_SHOW_INVITE_LINKS` is set.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Invited {
     pub email: String,
-    pub password: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -39,8 +41,8 @@ pub struct Invited {
 pub struct IndexProps {
     pub org: OrgContext,
     pub members: Vec<MemberView>,
+    pub invitations: Vec<PendingView>,
     pub current_user_id: i64,
-    pub can_create_users: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invited: Option<Invited>,
 }
@@ -51,8 +53,9 @@ pub async fn index(user: Authenticated<User>, Params(org): Params<String>) -> la
     page(&member, &organization, user.id, None).await
 }
 
-/// `POST /orgs/{org}/members` (owners). A user created here gets a random password, which this
-/// response shows once: it is rendered directly instead of flashed through the session, and
+/// `POST /orgs/{org}/members` (owners): invites the email with the role (P3X-1). The answer is
+/// the same whether or not an account has the email. The invitation's link is shown here only
+/// when `ADAPTIVE_SHOW_INVITE_LINKS` is set; it is rendered directly instead of flashed, and
 /// reloading the URL is a plain `GET` of the list.
 pub async fn store(
     user: Authenticated<User>,
@@ -60,25 +63,19 @@ pub async fn store(
     Valid(form): Valid<NewMember>,
 ) -> laravel::Result<Page> {
     let (member, organization) = web::member(&user, &org).await?;
-    let added = web::on_field(
-        members::add(
-            &member,
-            &Trace::new(),
-            form.name.as_deref().unwrap_or_default(),
-            &form.email,
-            form.role,
-        )
-        .await,
+    let invited = web::on_field(
+        invitations::invite(&member, &Trace::new(), &form.email, form.role).await,
         "email",
     )?;
-    let invited = added.password.map(|password| Invited {
-        email: added.user.email.clone(),
-        password,
-    });
+    let show_link = laravel::config().section::<Registry>().show_invite_links;
+    let shown = Invited {
+        email: invited.invitation.email.clone(),
+        link: show_link.then(|| invited.link()),
+    };
 
-    Ok(page(&member, &organization, user.id, invited)
+    Ok(page(&member, &organization, user.id, Some(shown))
         .await?
-        .flash("toast", format!("{} added.", added.user.email))
+        .flash("toast", format!("Invitation sent to {}.", invited.invitation.email))
         .encrypt_history(true))
 }
 
@@ -119,8 +116,12 @@ async fn page(
         IndexProps {
             org: web::context(member, organization),
             members: members::list(member).await?,
+            invitations: if member.role == Role::Owner {
+                invitations::pending(member).await?
+            } else {
+                Vec::new()
+            },
             current_user_id,
-            can_create_users: !laravel::config().app.env.is_production(),
             invited,
         },
     ))

@@ -118,6 +118,14 @@ impl Actor {
         }
     }
 
+    /// A signed-in user acting for themselves, outside any membership (accepting an invitation).
+    pub fn user(id: i64) -> Self {
+        Self {
+            kind: "user",
+            id: id.to_string(),
+        }
+    }
+
     /// A person running a console command, by the name they gave (`--operator`).
     pub fn operator(name: &str) -> Self {
         Self {

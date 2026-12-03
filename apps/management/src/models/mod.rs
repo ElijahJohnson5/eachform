@@ -9,6 +9,7 @@ mod environment;
 mod external_tenant;
 mod feature;
 mod installation;
+mod invitation;
 mod membership;
 mod organization;
 mod runtime_instance;
@@ -28,6 +29,7 @@ pub use environment::{
 pub use external_tenant::{ExternalTenant, ExternalTenantFactory};
 pub use feature::{Feature, FeatureDraft, FeatureFactory};
 pub use installation::{DesiredState, Installation};
+pub use invitation::Invitation;
 pub use membership::{Ability, Membership, MembershipFactory, Role};
 pub use organization::{Organization, OrganizationFactory, OrganizationPolicy};
 pub use runtime_instance::{RuntimeInstance, RuntimeState};

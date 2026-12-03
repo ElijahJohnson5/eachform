@@ -118,6 +118,7 @@ fn partial_configuration_is_reported_as_configured_but_unavailable() {
         signing_key_file: None,
         signing_cert_file: None,
         trust_root_file: None,
+        show_invite_links: false,
     };
     assert!(!signer::is_configured(&registry));
     registry.signing_key_file = Some("/nonexistent/online.key.json".to_owned());

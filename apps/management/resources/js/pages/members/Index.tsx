@@ -27,12 +27,19 @@ interface MemberView {
   role: Role;
 }
 
+interface PendingInvitation {
+  id: string;
+  email: string;
+  role: Role;
+  expiresAt: string;
+}
+
 interface Props {
   org: OrgContext;
   members: MemberView[];
+  invitations: PendingInvitation[];
   currentUserId: number;
-  canCreateUsers: boolean;
-  invited?: { email: string; password: string };
+  invited?: { email: string; link?: string };
 }
 
 const ROLES: { value: Role; description: string }[] = [
@@ -42,7 +49,7 @@ const ROLES: { value: Role; description: string }[] = [
   { value: 'viewer', description: 'read only' },
 ];
 
-export default function Index({ org, members, currentUserId, canCreateUsers, invited }: Props) {
+export default function Index({ org, members, invitations, currentUserId, invited }: Props) {
   const owners = members.filter((member) => member.role === 'owner').length;
   return (
     <AppLayout org={org} title="Members" crumbs={[{ label: 'Members' }]}>
@@ -50,11 +57,11 @@ export default function Index({ org, members, currentUserId, canCreateUsers, inv
         title="Members"
         description="Roles decide what each member may do; the server enforces them on every request."
       />
-      {invited !== undefined && (
+      {invited?.link !== undefined && (
         <IssuedSecret
-          title={`User ${invited.email} created`}
-          label="temporary password"
-          secret={invited.password}
+          title={`Invitation link for ${invited.email} (development: ADAPTIVE_SHOW_INVITE_LINKS)`}
+          label="invitation link"
+          secret={invited.link}
         />
       )}
       <Section title={`${members.length} members`}>
@@ -154,14 +161,45 @@ export default function Index({ org, members, currentUserId, canCreateUsers, inv
         )}
       </Section>
 
+      {org.can.manageMembers && invitations.length > 0 && (
+        <Section title={`${invitations.length} pending invitations`}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Email</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Expires</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {invitations.map((invitation) => (
+                <TableRow key={invitation.id}>
+                  <TableCell>{invitation.email}</TableCell>
+                  <TableCell>
+                    <Badge variant="outline">{invitation.role}</Badge>
+                  </TableCell>
+                  <TableCell>{invitation.expiresAt}</TableCell>
+                  <TableCell className="text-right">
+                    <Form action={routes.invitation(org.slug, invitation.id)} method="delete">
+                      {({ processing }) => (
+                        <Button type="submit" size="xs" variant="outline" disabled={processing}>
+                          Revoke
+                        </Button>
+                      )}
+                    </Form>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
+      )}
+
       {org.can.manageMembers && (
         <Section
-          title="Add a member"
-          description={
-            canCreateUsers
-              ? 'An unknown email creates the user with a temporary password shown once (development: no email is sent).'
-              : 'The user must already have an account.'
-          }
+          title="Invite a member"
+          description="The invitation is emailed. The invitee accepts with their own account or creates one with their own password; they become a member only then. Links are single use and expire after 7 days."
         >
           <Form
             action={routes.members(org.slug)}
@@ -176,13 +214,6 @@ export default function Index({ org, members, currentUserId, canCreateUsers, inv
                   <Input id="member-email" name="email" type="email" required maxLength={255} />
                   <FieldError message={errors['email']} />
                 </div>
-                {canCreateUsers && (
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="member-name">Name (for a new user)</Label>
-                    <Input id="member-name" name="name" maxLength={255} />
-                    <FieldError message={errors['name']} />
-                  </div>
-                )}
                 <fieldset className="grid gap-1">
                   <legend className="mb-1 text-sm font-medium">Role</legend>
                   {ROLES.map((role) => (
@@ -203,7 +234,7 @@ export default function Index({ org, members, currentUserId, canCreateUsers, inv
                   <FieldError message={errors['role']} />
                 </fieldset>
                 <Button type="submit" className="w-fit" disabled={processing}>
-                  Add member
+                  Send invitation
                 </Button>
               </>
             )}

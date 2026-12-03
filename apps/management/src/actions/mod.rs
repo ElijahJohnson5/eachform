@@ -7,6 +7,7 @@ pub mod credentials;
 pub mod drafts;
 pub mod environments;
 pub mod installations;
+pub mod invitations;
 pub mod members;
 pub mod previews;
 pub mod releases;

@@ -1,9 +1,8 @@
 //! P3-X security review of Phase 3: the management control plane. See
 //! `docs/phase3/security-review.md`.
 //!
-//! `#[ignore]`d tests assert the property the review expected and fail today; each names its
-//! finding (`P3X-n`). Run them with
-//! `mise run management:test -- --test review_phase3 --run-ignored only`.
+//! Each test asserts the property the review expected and names its finding (`P3X-n`); they
+//! failed before H7 fixed the findings and are regression tests now.
 
 mod support;
 
@@ -23,40 +22,62 @@ fn text_prop(page: &AssertablePage, path: &str) -> laravel::Result<String> {
         .ok_or_else(|| laravel::Error::msg(format!("no text prop {path}")))
 }
 
-/// P3X-1: outside `APP_ENV=production` (exactly), adding an unknown email creates a
-/// platform-wide user and shows its password to the inviting owner. Accounts are global and
-/// `members::add` attaches any existing account without consent, so when another organization
-/// later adds the same person, the first owner already holds a working password for them and
-/// acts in the other organization with the role it granted. Staging, demo and "prod"-named
-/// deployments are all "not production".
-#[laravel::test]
-#[ignore = "P3X-1: an owner who created an account outside production keeps its password"]
+fn showing_invite_links() -> Application {
+    app::testing::configure()
+        .with_env("ADAPTIVE_SHOW_INVITE_LINKS", "true")
+        .create()
+}
+
+/// P3X-1: outside `APP_ENV=production` (exactly), adding an unknown email created a
+/// platform-wide user and showed its password to the inviting owner. Accounts are global and
+/// `members::add` attached any existing account without consent, so when another organization
+/// later added the same person, the first owner already held a working password for them and
+/// acted in the other organization with the role it granted. Now owners only invite; a
+/// membership exists only after the invitee accepts that organization's own invitation. Even
+/// with the development flag that shows the inviting owner the link (the worst case: the owner
+/// can create the account with a password of their choosing), another organization's invitation
+/// gives that owner nothing.
+#[laravel::test(app = showing_invite_links)]
 async fn an_inviting_owner_cannot_sign_in_as_the_invitee_elsewhere(app: Application) -> laravel::Result<()> {
+    let _mail = laravel::mail::fake();
     let acme = fixture_named("acme", "fieldservice").await;
     let globex = fixture_named("globex", "billing").await;
 
-    // Acme's owner adds the victim (unknown so far) and reads the generated password.
+    // Acme's owner invites the victim and, holding the link, creates the account with a
+    // password of their own.
     let page = app
         .post("/orgs/acme/members")
         .acting_as(&acme.owner)
-        .form([("email", "victim@corp.test"), ("name", "Victim"), ("role", "viewer")])
+        .form([("email", "victim@corp.test"), ("role", "viewer")])
         .await;
     page.assert_ok();
-    let password = text_prop(&page.assert_inertia(), "invited.password")?;
+    let shown = page.assert_inertia();
+    shown.missing("invited.password");
+    let link = text_prop(&shown, "invited.link")?;
+    let path = &link[link.find("/invitations/").unwrap_or(0)..];
+    let password = "chosen by the acme owner";
+    app.post(format!("{path}/account"))
+        .form([
+            ("name", "Victim"),
+            ("password", password),
+            ("password_confirmation", password),
+        ])
+        .await
+        .assert_redirect();
 
-    // Later Globex adds the same person as a publisher: the existing account is attached.
+    // Later Globex invites the same person as a publisher: no membership until the invitee
+    // accepts Globex's own invitation (sent to them, not to Acme's owner).
     let page = app
         .post("/orgs/globex/members")
         .acting_as(&globex.owner)
         .form([("email", "victim@corp.test"), ("role", "publisher")])
         .await;
     page.assert_ok();
-    page.assert_inertia().missing("invited");
 
-    // Acme's owner signs in as the victim and reaches Globex.
+    // Acme's owner signs in as the account they created, and cannot reach Globex.
     let login = app
         .post("/login")
-        .form([("email", "victim@corp.test"), ("password", password.as_str())])
+        .form([("email", "victim@corp.test"), ("password", password)])
         .await;
     let globex_page = app.get("/orgs/globex/members").with_cookies_from(&login).await;
     assert!(
