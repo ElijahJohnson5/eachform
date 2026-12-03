@@ -36,6 +36,10 @@
       "plugins": ["react", "jsx-a11y"],
       "env": {
         "browser": true
+      },
+      "rules": {
+        // React 17+ automatic JSX runtime ("jsx": "react-jsx"): no `React` import needed.
+        "react/react-in-jsx-scope": "off"
       }
     },
     {
