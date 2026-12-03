@@ -18,6 +18,7 @@ import {
 } from '@adaptive/protocol';
 import type { GuardEnvelope } from '@adaptive/protocol';
 
+import { deadlineClock } from './clock.ts';
 import { buildHostContext, isTraceId, newTraceId } from './context.ts';
 import type { TrustedContext } from './context.ts';
 import type { GuardDecision, SdkUnavailableDecision, SdkUnavailableKind } from './errors.ts';
@@ -180,7 +181,9 @@ async function evaluate(
       'evaluation-outcome traceId does not match the request',
     );
   }
-  if (Date.now() > deadline) throw new Unavailable('timeout', 'deadline elapsed while parsing');
+  if (deadlineClock().now() > deadline) {
+    throw new Unavailable('timeout', 'deadline elapsed while parsing');
+  }
 
   switch (outcome.outcome) {
     case 'allowed':
@@ -222,7 +225,8 @@ export async function evaluateGuard(
   // A fresh process's first call must not spend its budget loading the HTTP client and
   // connecting (integration report F1): let the construction-time warm-up finish first.
   await awaitWarmUp(deps.pendingWarmUp?.(), options?.signal);
-  const started = Date.now();
+  const clock = deadlineClock();
+  const started = clock.now();
   const traceId = isTraceId(options?.traceId) ? options.traceId : newTraceId();
   let decision: GuardDecision;
   try {
@@ -240,7 +244,7 @@ export async function evaluateGuard(
     outcome: decision.outcome,
     source: decision.source,
     generation: decision.generation,
-    durationMs: Date.now() - started,
+    durationMs: clock.now() - started,
   };
   if (decision.outcome === 'unavailable') {
     // An unauthenticated answer means something other than the runtime is on its address.
