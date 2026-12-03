@@ -1,0 +1,554 @@
+/**
+ * The control-plane commands. Each validates its arguments locally, calls the management API
+ * (`/api/v1`, `docs/phase3/management.md`), validates the answer as its protocol document and
+ * prints a summary (or the JSON with `--json`). Text from the server or from build output is
+ * cleaned of control characters before it reaches the terminal.
+ */
+
+import { readFileSync } from 'node:fs';
+
+import {
+  DOCUMENTS,
+  ProtocolError,
+  canonicalBytes,
+  digestJson,
+  parseDocument,
+} from '@adaptive/protocol';
+import type {
+  BuildReport,
+  BuildStatus,
+  DocumentName,
+  InstallationState,
+  SignedEnvelope,
+} from '@adaptive/protocol';
+import { SignatureError, parseTrustRoot, verifyEnvelopeValue } from '@adaptive/protocol/signature';
+
+import { ApiError, CliError, UsageError, printable } from './errors.ts';
+import type { ManagementClient } from './http.ts';
+import { buildSourceBundle } from './source-bundle.ts';
+
+/** Output and timing, injected so tests need no real terminal or clock. */
+export interface CommandIo {
+  readonly stdout: (line: string) => void;
+  readonly stderr: (line: string) => void;
+  readonly sleep: (ms: number) => Promise<void>;
+  /** Milliseconds, for `--wait` timeouts. */
+  readonly now: () => number;
+}
+
+export interface CommandContext extends CommandIo {
+  readonly client: ManagementClient;
+  /** Print the API's JSON instead of a summary. */
+  readonly json: boolean;
+}
+
+const APP = /^[a-z][a-z0-9-]{0,62}$/u;
+const FEATURE = /^[a-z][a-z0-9-]{0,62}$/u;
+const DIGEST = /^sha256:[0-9a-f]{64}$/u;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+/** Protocol `opaqueId`: printable ASCII without space, 1–128 characters. */
+const TENANT = /^[!-~]{1,128}$/u;
+const NAME = /^[a-z][a-z0-9_.-]{0,127}$/u;
+const TERMINAL_BUILD_STATES = new Set(['succeeded', 'failed', 'cancelled', 'expired']);
+
+export function requireMatch(value: string, pattern: RegExp, what: string): string {
+  if (!pattern.test(value)) throw new UsageError(`invalid ${what}: ${printable(value, 100)}`);
+  return value;
+}
+
+export const check = {
+  app: (value: string): string => requireMatch(value, APP, '--app (an app slug)'),
+  environment: (value: string): string => requireMatch(value, APP, '--env (an environment name)'),
+  feature: (value: string): string => requireMatch(value, FEATURE, 'feature id'),
+  digest: (value: string, what = 'digest'): string =>
+    requireMatch(value, DIGEST, `${what} (sha256:<64 hex>)`),
+  uuid: (value: string, what: string): string => requireMatch(value, UUID, `${what} (a UUID)`),
+  tenant: (value: string): string => requireMatch(value, TENANT, 'tenant id'),
+  name: (value: string, what: string): string => requireMatch(value, NAME, what),
+};
+
+const segment = (value: string): string => encodeURIComponent(value);
+
+/** Validates an API answer as its protocol document. */
+function expectDocument<N extends DocumentName>(name: N, value: unknown, traceId: string) {
+  try {
+    return parseDocument(name, canonicalBytes(value));
+  } catch (error) {
+    const detail = error instanceof ProtocolError ? `${error.stage}: ${error.message}` : 'invalid';
+    throw new CliError(
+      `unexpected answer from the management API (not a valid ${name}: ${printable(detail, 300)})`,
+      { traceId: traceId },
+    );
+  }
+}
+
+function emitJson(context: CommandContext, value: unknown): void {
+  context.stdout(JSON.stringify(value, null, 2));
+}
+
+/** Reads a local file of at most `max` bytes. */
+function readLocal(path: string, max: number, what: string): Uint8Array {
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(path);
+  } catch {
+    throw new CliError(`cannot read ${what} ${path}`);
+  }
+  if (bytes.length > max) throw new CliError(`${what} ${path} is larger than ${max} bytes`);
+  return Uint8Array.from(bytes);
+}
+
+// --- contracts ------------------------------------------------------------------------------
+
+export async function contractsPush(
+  context: CommandContext,
+  file: string,
+  app: string,
+  environment: string,
+): Promise<void> {
+  const bytes = readLocal(file, DOCUMENTS['contract-bundle'].maxBytes, 'the contract');
+  let bundle;
+  try {
+    bundle = parseDocument('contract-bundle', bytes);
+  } catch (error) {
+    if (!(error instanceof ProtocolError)) throw error;
+    throw new CliError(`${file} is not a valid contract bundle (${error.stage}): ${error.message}`);
+  }
+  if (bundle.appId !== app || bundle.environment !== environment) {
+    throw new CliError(
+      `${file} is for app ${bundle.appId}, environment ${bundle.environment}; this pushes to ${app}/${environment}. Export the contract for that environment`,
+    );
+  }
+  const local = digestJson(bundle);
+  const response = await context.client.request(
+    'POST',
+    `/apps/${segment(app)}/environments/${segment(environment)}/contracts`,
+    { body: canonicalBytes(bundle), expect: [200, 201] },
+  );
+  const registration = expectDocument('contract-registration', response.body, response.traceId);
+  if (registration.digest !== local) {
+    throw new CliError(
+      `the control plane registered digest ${registration.digest}, but the file's digest is ${local}`,
+      { traceId: response.traceId },
+    );
+  }
+  if (context.json) return emitJson(context, registration);
+  context.stdout(
+    `${response.status === 201 ? 'registered' : 'already registered'} contract ${registration.digest}`,
+  );
+  context.stdout(`  id: ${registration.id}`);
+  context.stdout(
+    `  activate it with: adaptive contracts activate ${registration.digest} --app ${app} --env ${environment}`,
+  );
+}
+
+export async function contractsActivate(
+  context: CommandContext,
+  digest: string,
+  app: string,
+  environment: string,
+): Promise<void> {
+  const response = await context.client.request(
+    'POST',
+    // A validated digest (`sha256:<hex>`) is a valid path segment as is.
+    `/apps/${segment(app)}/environments/${segment(environment)}/contracts/${digest}/activate`,
+    { expect: [204] },
+  );
+  if (context.json) return emitJson(context, { activated: digest, traceId: response.traceId });
+  context.stdout(`activated contract ${digest} for ${app}/${environment}`);
+}
+
+// --- features -------------------------------------------------------------------------------
+
+export async function featurePush(
+  context: CommandContext,
+  directory: string,
+  app: string,
+  feature: string | undefined,
+): Promise<void> {
+  const built = buildSourceBundle(directory, feature);
+  const id = built.bundle.feature;
+  const response = await context.client.request(
+    'POST',
+    `/apps/${segment(app)}/features/${segment(id)}/drafts`,
+    { body: built.bytes, expect: [200, 201] },
+  );
+  const draft = expectDocument('draft-created', response.body, response.traceId);
+  if (draft.sourceDigest !== built.sourceDigest) {
+    throw new CliError(
+      `the control plane recorded source digest ${draft.sourceDigest}, but the local bundle's is ${built.sourceDigest}`,
+      { traceId: response.traceId },
+    );
+  }
+  if (context.json)
+    return emitJson(context, { feature: id, ...draft, created: response.status === 201 });
+  context.stdout(
+    response.status === 201
+      ? `pushed ${id} revision ${draft.revision}`
+      : `unchanged: ${id} revision ${draft.revision} has the same source`,
+  );
+  context.stdout(`  source: ${draft.sourceDigest}`);
+  context.stdout(`  files: ${Object.keys(built.bundle.files).length}`);
+  if (built.skipped.length > 0) {
+    const shown = built.skipped.slice(0, 12).join(', ');
+    const more = built.skipped.length > 12 ? `, … (${built.skipped.length - 12} more)` : '';
+    context.stderr(`note: not packed (off the source layout): ${shown}${more}`);
+  }
+  context.stdout(
+    `  build it with: adaptive build start --app ${app} --feature ${id} --revision ${draft.revision} --env <env> --wait`,
+  );
+}
+
+// --- builds ---------------------------------------------------------------------------------
+
+function printReport(context: CommandContext, report: BuildReport): void {
+  context.stdout(
+    `  stages: ${report.stages.map((stage) => `${stage.name} ${stage.outcome} (${stage.durationMs} ms)`).join(', ') || 'none'}`,
+  );
+  if (report.diagnostics.length > 0) {
+    context.stdout('  diagnostics:');
+    for (const diagnostic of report.diagnostics) {
+      const where = diagnostic.file
+        ? `${diagnostic.file}${diagnostic.line === undefined ? '' : `:${diagnostic.line}`}${diagnostic.column === undefined ? '' : `:${diagnostic.column}`} `
+        : '';
+      context.stdout(
+        `    ${diagnostic.severity} ${printable(where)}${printable(diagnostic.code, 80)}: ${printable(diagnostic.message)}`,
+      );
+    }
+  }
+  const failed = report.tests.filter((test) => test.outcome === 'failed');
+  context.stdout(`  tests: ${report.tests.length - failed.length} passed, ${failed.length} failed`);
+  for (const test of failed) {
+    const detail =
+      test.expected === undefined && test.actual === undefined
+        ? ''
+        : ` (expected ${printable(JSON.stringify(test.expected ?? null), 200)}, actual ${printable(JSON.stringify(test.actual ?? null), 200)})`;
+    context.stdout(`    failed: ${printable(test.name, 128)}${detail}`);
+  }
+  context.stdout(
+    `  reproducible: ${report.reproducible === null ? 'not checked' : String(report.reproducible)}`,
+  );
+}
+
+function printBuild(context: CommandContext, status: BuildStatus): void {
+  context.stdout(`build ${status.id}: ${status.state} (attempts: ${status.attempts})`);
+  if (status.report) printReport(context, status.report);
+  if (status.artifactDigest) context.stdout(`  artifact: ${status.artifactDigest}`);
+}
+
+async function fetchBuild(context: CommandContext, id: string): Promise<BuildStatus> {
+  const response = await context.client.request('GET', `/builds/${segment(id)}`, { expect: [200] });
+  return expectDocument('build-status', response.body, response.traceId);
+}
+
+/** Polls a build until it ends (or the timeout passes), reporting each state change. */
+async function waitForBuild(
+  context: CommandContext,
+  id: string,
+  timeoutSeconds: number,
+  intervalMs: number,
+): Promise<BuildStatus> {
+  const deadline = context.now() + timeoutSeconds * 1000;
+  let last = '';
+  for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- polling is sequential by nature
+    const status = await fetchBuild(context, id);
+    if (status.state !== last && !context.json) {
+      context.stderr(`build ${id}: ${status.state}`);
+      last = status.state;
+    }
+    if (TERMINAL_BUILD_STATES.has(status.state)) return status;
+    if (context.now() >= deadline) {
+      throw new CliError(
+        `build ${id} is still ${status.state} after ${timeoutSeconds} s; check again with: adaptive build status ${id} --wait`,
+      );
+    }
+    // oxlint-disable-next-line no-await-in-loop -- see above
+    await context.sleep(intervalMs);
+  }
+}
+
+/** Prints a build and fails (exit 1) unless it succeeded or, without waiting, is still going. */
+function finishBuild(context: CommandContext, status: BuildStatus, waited: boolean): void {
+  if (context.json) emitJson(context, status);
+  else printBuild(context, status);
+  const done = TERMINAL_BUILD_STATES.has(status.state);
+  if (status.state !== 'succeeded' && (done || waited)) {
+    throw new CliError(`build ${status.id} ${status.state}`);
+  }
+  if (status.state === 'succeeded' && status.artifactDigest && !context.json) {
+    context.stdout(
+      `  approve it with: adaptive release approve ${status.id} --digest ${status.artifactDigest}`,
+    );
+  }
+}
+
+export interface WaitOptions {
+  readonly wait: boolean;
+  readonly timeoutSeconds: number;
+  readonly intervalMs: number;
+}
+
+export async function buildStart(
+  context: CommandContext,
+  args: {
+    readonly app: string;
+    readonly feature: string;
+    readonly revision: number;
+    readonly environment: string;
+  },
+  wait: WaitOptions,
+): Promise<void> {
+  const response = await context.client.request(
+    'POST',
+    `/apps/${segment(args.app)}/features/${segment(args.feature)}/drafts/${args.revision}/builds`,
+    {
+      body: canonicalBytes({ environment: args.environment }),
+      expect: [200, 201],
+    },
+  );
+  const created = expectDocument('build-created', response.body, response.traceId);
+  if (!wait.wait) {
+    if (context.json) return emitJson(context, created);
+    context.stdout(
+      `${response.status === 201 ? 'queued' : 'existing'} build ${created.buildRunId}: ${created.state}`,
+    );
+    context.stdout(`  follow it with: adaptive build status ${created.buildRunId} --wait`);
+    return;
+  }
+  if (!context.json) context.stderr(`build ${created.buildRunId} started`);
+  const status = await waitForBuild(
+    context,
+    created.buildRunId,
+    wait.timeoutSeconds,
+    wait.intervalMs,
+  );
+  finishBuild(context, status, true);
+}
+
+export async function buildStatus(
+  context: CommandContext,
+  id: string,
+  wait: WaitOptions,
+): Promise<void> {
+  const status = wait.wait
+    ? await waitForBuild(context, id, wait.timeoutSeconds, wait.intervalMs)
+    : await fetchBuild(context, id);
+  finishBuild(context, status, wait.wait);
+}
+
+// --- releases -------------------------------------------------------------------------------
+
+export async function releaseApprove(
+  context: CommandContext,
+  buildId: string,
+  digest: string,
+  trustRootFile: string | undefined,
+): Promise<void> {
+  const trust =
+    trustRootFile === undefined
+      ? undefined
+      : (() => {
+          try {
+            return parseTrustRoot(readLocal(trustRootFile, 64 * 1024, 'the trust root'));
+          } catch (error) {
+            if (error instanceof CliError) throw error;
+            throw new CliError(`${trustRootFile} is not a valid trust root`);
+          }
+        })();
+  // Approval is bound to the digest: check it against the build before asking to sign.
+  const status = await fetchBuild(context, buildId);
+  if (status.state !== 'succeeded') {
+    throw new CliError(
+      `build ${buildId} is ${status.state}; only a succeeded build can be approved`,
+    );
+  }
+  if (status.artifactDigest !== digest) {
+    throw new CliError(
+      `digest mismatch: build ${buildId} produced ${status.artifactDigest ?? 'no artifact'}, not ${digest}. Nothing was approved`,
+    );
+  }
+  const response = await context.client.request('POST', `/builds/${segment(buildId)}/approve`, {
+    body: canonicalBytes({ artifactDigest: digest }),
+    expect: [200, 201],
+  });
+  const envelope: SignedEnvelope = expectDocument(
+    'signed-envelope',
+    response.body,
+    response.traceId,
+  );
+  if (envelope.payloadType !== 'adaptive/artifact' || digestJson(envelope.payload) !== digest) {
+    throw new CliError(
+      `the control plane returned an envelope that does not sign artifact ${digest}`,
+      { traceId: response.traceId },
+    );
+  }
+  let verifiedBy: string | undefined;
+  if (trust) {
+    try {
+      verifiedBy = verifyEnvelopeValue(
+        'adaptive/artifact',
+        envelope,
+        trust,
+        Math.floor(context.now() / 1000),
+      ).rootKeyId;
+    } catch (error) {
+      const code = error instanceof SignatureError ? error.code : 'invalid';
+      throw new CliError(`the approved envelope does not verify under ${trustRootFile}: ${code}`, {
+        traceId: response.traceId,
+      });
+    }
+  }
+  const envelopeDigest = digestJson(envelope);
+  if (context.json) {
+    return emitJson(context, { artifactDigest: digest, envelopeDigest, envelope });
+  }
+  context.stdout(`approved artifact ${digest}`);
+  context.stdout(`  signed envelope: ${envelopeDigest}`);
+  context.stdout(`  signed by key: ${envelope.signature.keyId}`);
+  if (verifiedBy) context.stdout(`  verified under root: ${verifiedBy}`);
+}
+
+// --- installations --------------------------------------------------------------------------
+
+function printInstallation(context: CommandContext, state: InstallationState): void {
+  context.stdout(`${state.tenant} ${state.feature}: ${state.state}`);
+  context.stdout(`  desired: ${state.artifact} (${state.version})`);
+  context.stdout(`  grants: ${state.grants.join(', ') || 'none'}`);
+  context.stdout(`  collections: ${state.collections.join(', ') || 'none'}`);
+  context.stdout(`  rollback target: ${state.previousArtifact ?? 'none'}`);
+  const { observed } = state;
+  context.stdout(
+    observed.generation === null
+      ? '  observed: not acknowledged by a runtime yet'
+      : `  observed: generation ${observed.generation}, ${observed.artifact ?? 'nothing installed'}${observed.at ? ` at ${observed.at}` : ''}${observed.artifact === state.artifact ? '' : ' (not in sync yet)'}`,
+  );
+}
+
+/** Sorted and without duplicates (the API wants canonical lists). */
+function unique(values: readonly string[]): string[] {
+  return [...new Set(values)].toSorted();
+}
+
+function installationPath(
+  app: string,
+  environment: string,
+  tenant: string,
+  feature: string,
+): string {
+  return `/apps/${segment(app)}/environments/${segment(environment)}/installations/${segment(tenant)}/${segment(feature)}`;
+}
+
+export interface InstallArgs {
+  readonly app: string;
+  readonly environment: string;
+  readonly tenant: string;
+  readonly feature: string;
+}
+
+export async function install(
+  context: CommandContext,
+  target: InstallArgs,
+  artifact: string,
+  grants: readonly string[],
+  collections: readonly string[],
+): Promise<void> {
+  const response = await context.client.request(
+    'PUT',
+    installationPath(target.app, target.environment, target.tenant, target.feature),
+    {
+      body: canonicalBytes({
+        artifactDigest: artifact,
+        grants: unique(grants),
+        collections: unique(collections),
+      }),
+      expect: [200, 201],
+    },
+  );
+  const state = expectDocument('installation-state', response.body, response.traceId);
+  if (context.json) return emitJson(context, state);
+  printInstallation(context, state);
+}
+
+export async function changeInstallation(
+  context: CommandContext,
+  action: 'disable' | 'rollback',
+  target: InstallArgs,
+  reason: string,
+): Promise<void> {
+  const response = await context.client.request(
+    'POST',
+    `${installationPath(target.app, target.environment, target.tenant, target.feature)}/${action}`,
+    { body: canonicalBytes({ reason }), expect: [200] },
+  );
+  const state = expectDocument('installation-state', response.body, response.traceId);
+  if (context.json) return emitJson(context, state);
+  printInstallation(context, state);
+}
+
+/**
+ * `GET …/installations`: desired vs observed state for every installation of an environment.
+ * The response is `{ installations: installation-state[] }`.
+ */
+export async function installationsList(
+  context: CommandContext,
+  app: string,
+  environment: string,
+): Promise<void> {
+  let response;
+  try {
+    response = await context.client.request(
+      'GET',
+      `/apps/${segment(app)}/environments/${segment(environment)}/installations`,
+      { expect: [200] },
+    );
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      (error.status === 404 || error.status === 405) &&
+      !error.serverMessage
+    ) {
+      throw new CliError(
+        `the management API at ${context.client.baseUrl} does not list installations (GET …/installations answered ${error.status}); it may predate this command`,
+        { traceId: error.traceId },
+      );
+    }
+    throw error;
+  }
+  const body = response.body;
+  const items: unknown =
+    typeof body === 'object' && body !== null ? Reflect.get(body, 'installations') : undefined;
+  if (!Array.isArray(items)) {
+    throw new CliError(`unexpected answer from the management API (no installations list)`, {
+      traceId: response.traceId,
+    });
+  }
+  const states = items.map((item) => expectDocument('installation-state', item, response.traceId));
+  if (context.json) return emitJson(context, { installations: states });
+  if (states.length === 0) {
+    context.stdout(`no installations in ${app}/${environment}`);
+    return;
+  }
+  context.stdout('TENANT  FEATURE  DESIRED  ARTIFACT  VERSION  OBSERVED  IN SYNC');
+  for (const state of states) {
+    const observed =
+      state.observed.generation === null
+        ? 'none'
+        : `g${state.observed.generation} ${state.observed.artifact ?? '-'}`;
+    const inSync =
+      state.state === 'enabled'
+        ? state.observed.artifact === state.artifact
+        : state.observed.generation !== null && state.observed.artifact === null;
+    context.stdout(
+      [
+        state.tenant,
+        state.feature,
+        state.state,
+        state.artifact,
+        state.version,
+        observed,
+        inSync ? 'yes' : 'no',
+      ].join('  '),
+    );
+  }
+}
