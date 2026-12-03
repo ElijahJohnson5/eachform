@@ -4,7 +4,8 @@
 //! document goes through the same four stages as in `@adaptive/protocol`:
 //!
 //! 1. **limits**: raw byte size and nesting depth ([`check_limits`]), before parsing;
-//! 2. **parse**: strict UTF-8 I-JSON parsing (`serde_json`);
+//! 2. **parse**: strict I-JSON parsing ([`parse_strict`]): valid UTF-8, no BOM, no lone
+//!    surrogates, finite numbers, no trailing data and no duplicate member names;
 //! 3. **schema**: JSON Schema validation ([`validate_schema`]);
 //! 4. **semantic**: cross-references JSON Schema cannot express ([`check_semantics`]).
 //!
@@ -14,6 +15,7 @@
 mod canonical;
 mod documents;
 mod error;
+mod json;
 mod limits;
 mod semantic;
 mod types;
@@ -24,6 +26,7 @@ pub use canonical::{
 };
 pub use documents::{Document, SCHEMA_BASE_URI, embedded_schema_files};
 pub use error::{ProtocolError, Stage};
+pub use json::parse_strict;
 pub use limits::{Limits, check_limits};
 pub use semantic::check_semantics;
 pub use types::*;
@@ -44,8 +47,7 @@ pub const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 /// A [`ProtocolError`] whose [`Stage`] says which check rejected the input.
 pub fn parse_document(doc: Document, bytes: &[u8]) -> Result<Value, ProtocolError> {
     check_limits(bytes, doc.limits())?;
-    let value: Value = serde_json::from_slice(bytes)
-        .map_err(|err| ProtocolError::new(Stage::Parse, err.to_string()))?;
+    let value = parse_strict(bytes)?;
     validate_value(doc, &value)?;
     Ok(value)
 }
@@ -116,6 +118,7 @@ mod tests {
         let stage = |bytes: &[u8]| decode::<GuardResult>(bytes).unwrap_err().stage();
         assert_eq!(stage(&[b' '; 16 * 1024 + 1]), Stage::Limits);
         assert_eq!(stage(b"{\"allowed\":}"), Stage::Parse);
+        assert_eq!(stage(br#"{"allowed":true,"allowed":true}"#), Stage::Parse);
         assert_eq!(stage(br#"{"allowed":true,"extra":1}"#), Stage::Schema);
     }
 

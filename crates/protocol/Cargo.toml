@@ -12,6 +12,9 @@ workspace = true
 [dependencies]
 jsonschema = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
+# float_roundtrip: correctly rounded number parsing, so a decimal parses to the same double as
+# ECMAScript's JSON.parse (already enabled transitively by jsonschema; stated here because the
+# digests depend on it).
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 serde_json_canonicalizer = { workspace = true }
 sha2 = { workspace = true }
