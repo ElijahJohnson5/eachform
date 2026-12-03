@@ -637,7 +637,17 @@ describe('installations', () => {
     on(`GET /apps/${APP}/environments/${ENV}/installations`, { status: 405 });
     const result = await authed(['installations', 'list', '--app', APP, '--env', ENV]);
     expect(result.code).toBe(1);
-    expect(result.stderr).toMatch(/may not have that route yet/);
+    expect(result.stderr).toMatch(/does not have that route yet/);
+  });
+
+  it('names both causes of the 404 the web fallback and an unknown environment share', async () => {
+    on(`GET /apps/${APP}/environments/${ENV}/installations`, {
+      status: 404,
+      body: { message: 'Not Found' },
+    });
+    const result = await authed(['installations', 'list', '--app', APP, '--env', ENV]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/Check the app and environment; if they are right/);
   });
 
   it('explains the web fallback error the management app answers today', async () => {
@@ -647,7 +657,7 @@ describe('installations', () => {
     });
     const result = await authed(['installations', 'list', '--app', APP, '--env', ENV]);
     expect(result.code).toBe(1);
-    expect(result.stderr).toMatch(/answered HTTP 500 .*may not have that route yet/);
+    expect(result.stderr).toMatch(/answered HTTP 500 .*does not have that route yet/);
     expect(result.stderr).toMatch(/trace id: /);
   });
 });

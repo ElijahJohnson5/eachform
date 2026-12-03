@@ -503,16 +503,12 @@ export async function installationsList(
       { expect: [200] },
     );
   } catch (error) {
-    // Without the route, the management app's web fallback answers: a bare 404 or 405, or a 500
-    // when it has no session key. Say what is missing instead of a bare status; a 404 with the
-    // API's own message (an unknown app or environment) is passed through unchanged.
-    if (
-      error instanceof ApiError &&
-      (error.status === 500 ||
-        ((error.status === 404 || error.status === 405) && !error.serverMessage))
-    ) {
+    // Without the route, the request falls through to the management app's web fallback: 404
+    // `{"message":"Not Found"}` (the same body the API gives an unknown app or environment), 405,
+    // or 500 when the app has no APP_KEY. Name both causes instead of a bare status.
+    if (error instanceof ApiError && [404, 405, 500].includes(error.status)) {
       throw new CliError(
-        `could not list installations: the management API at ${context.client.baseUrl} answered HTTP ${error.status} to GET …/environments/{env}/installations. This control plane may not have that route yet; the installations screen of the management UI shows the same data`,
+        `could not list installations: the management API at ${context.client.baseUrl} answered HTTP ${error.status} to GET …/apps/${app}/environments/${environment}/installations. Check the app and environment; if they are right, this control plane does not have that route yet (the management UI's installations page shows the same data)`,
         { traceId: error.traceId },
       );
     }
