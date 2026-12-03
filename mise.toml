@@ -94,6 +94,7 @@ depends = [
   "ts:management",
   "ts:refapp",
   "protocol:check",
+  "refapp:contract-check",
 ]
 
 # --- Rust -------------------------------------------------------------------
@@ -228,6 +229,19 @@ description = "Batch-complete jobs: mise run refapp:complete-jobs --tenant tenan
 dir = "apps/reference-field-service"
 run = "pnpm run complete-jobs"
 env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
+
+[tasks."refapp:contract"]
+description = "Export the reference app's Adaptive contract (src/server/adaptive.ts) to adaptive/contracts/"
+dir = "apps/reference-field-service"
+run = [
+  "pnpm run adaptive:contract",
+  "pnpm exec oxfmt --write adaptive/contracts/fieldservice.contract.json",
+]
+
+[tasks."refapp:contract-check"]
+description = "Fail if the committed reference app contract differs from src/server/adaptive.ts (drift check)"
+dir = "apps/reference-field-service"
+run = "pnpm run adaptive:contract --check"
 
 [tasks."refapp:test"]
 description = "Reference app tests, including the Postgres ones (resets the fieldservice_test database)"
