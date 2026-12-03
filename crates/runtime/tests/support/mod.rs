@@ -245,13 +245,14 @@ fn copy_dir(from: &Path, to: &Path) {
 }
 
 /// Options for tests: the production defaults, but sandbox wall clocks generous enough for a
-/// loaded CI machine (fuel still bounds the work; see `docs/phase0/sandbox.md` §6).
+/// saturated CI machine (fuel still bounds the work; see `docs/phase0/sandbox.md` §6 and
+/// `docs/testing.md`).
 #[must_use]
 pub fn test_options() -> ApiOptions {
     ApiOptions {
         limits: Limits {
-            timeout: Duration::from_secs(2),
-            total_timeout: Duration::from_secs(4),
+            timeout: Duration::from_secs(10),
+            total_timeout: Duration::from_secs(20),
             ..Limits::default()
         },
         contract_deadlines: false,

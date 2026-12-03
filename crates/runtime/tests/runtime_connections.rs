@@ -9,6 +9,7 @@
 )]
 
 mod support;
+mod timing;
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -18,7 +19,13 @@ use support::{Fixture, Server, Signing, denied_input, envelope, sign_headers, te
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+use timing::NOT_HUNG;
+
 const EVALUATE: &str = "/v1/evaluate-guard";
+
+/// A header read timeout beyond [`NOT_HUNG`]: a connection closed within `NOT_HUNG` was closed by
+/// something else (eviction, the idle timeout), however slowly a loaded machine gets there.
+const HEADER_TIMEOUT: Duration = Duration::from_secs(NOT_HUNG.as_secs() * 2);
 
 /// One response read off a keep-alive connection.
 #[derive(Debug)]
@@ -72,9 +79,9 @@ impl Client {
     /// Sends `request` and reads one response; `None` if the connection is closed first.
     async fn exchange(&mut self, request: Vec<u8>) -> Option<Response> {
         self.stream.write_all(&request).await.ok()?;
-        tokio::time::timeout(Duration::from_secs(20), self.read_response())
+        tokio::time::timeout(NOT_HUNG, self.read_response())
             .await
-            .expect("no response within 20 s")
+            .expect("no response within NOT_HUNG")
     }
 
     async fn read_response(&mut self) -> Option<Response> {
@@ -128,7 +135,7 @@ async fn only_authenticated_connections_are_kept_alive() {
     let health = anonymous.health().await.unwrap();
     assert_eq!(health.status, 200);
     assert!(health.closes(), "{}", health.head);
-    assert!(anonymous.closed_within(Duration::from_secs(2)).await);
+    assert!(anonymous.closed_within(NOT_HUNG).await);
 
     let mut host = Client::connect(server.addr).await;
     for _ in 0..3 {
@@ -147,10 +154,12 @@ async fn only_authenticated_connections_are_kept_alive() {
 /// still served.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_oldest_unauthenticated_connection_makes_room() {
+    // The header timeout would also close the slow connections, but only after HEADER_TIMEOUT
+    // (beyond NOT_HUNG): a close seen before that is the eviction.
     let options = ApiOptions {
         max_connections: 8,
         max_unauthenticated_connections: 2,
-        header_read_timeout: Duration::from_secs(10),
+        header_read_timeout: HEADER_TIMEOUT,
         ..test_options()
     };
     let server = Server::start_with(Fixture::new(), options).await;
@@ -163,15 +172,15 @@ async fn the_oldest_unauthenticated_connection_makes_room() {
             .write_all(b"GET /v1/health HTTP/1.1\r\n")
             .await
             .unwrap();
+        // Accept order decides who is oldest: the server accepts in handshake order, and
+        // `connect` returns once the handshake is done, so this order is the accept order.
         slow.push(client);
-        // Accept order decides who is oldest.
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let mut host = Client::connect(server.addr).await;
     let reply = host.evaluate().await.unwrap();
     assert_eq!(reply.status, 200);
     assert!(
-        slow[0].closed_within(Duration::from_secs(2)).await,
+        slow[0].closed_within(NOT_HUNG).await,
         "the oldest unauthenticated connection was not closed"
     );
     assert!(
@@ -191,10 +200,12 @@ async fn the_oldest_unauthenticated_connection_makes_room() {
 /// waiting behind it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_full_server_makes_room_by_closing_an_unauthenticated_connection() {
+    // Waiting behind the anonymous connection would mean waiting for its header timeout,
+    // HEADER_TIMEOUT, beyond the NOT_HUNG the new connection gets.
     let options = ApiOptions {
         max_connections: 3,
         max_unauthenticated_connections: 1,
-        header_read_timeout: Duration::from_secs(10),
+        header_read_timeout: HEADER_TIMEOUT,
         ..test_options()
     };
     let server = Server::start_with(Fixture::new(), options).await;
@@ -207,15 +218,14 @@ async fn a_full_server_makes_room_by_closing_an_unauthenticated_connection() {
     }
     let mut slow = Client::connect(server.addr).await;
     slow.stream.write_all(b"GET /v1/he").await.unwrap();
-    tokio::time::sleep(Duration::from_millis(50)).await;
 
     let mut host = Client::connect(server.addr).await;
-    let reply = tokio::time::timeout(Duration::from_secs(5), host.evaluate())
+    let reply = tokio::time::timeout(NOT_HUNG, host.evaluate())
         .await
         .expect("the new connection waited behind the anonymous one")
         .unwrap();
     assert_eq!(reply.status, 200);
-    assert!(slow.closed_within(Duration::from_secs(2)).await);
+    assert!(slow.closed_within(NOT_HUNG).await);
     for host in &mut hosts {
         assert_eq!(host.evaluate().await.unwrap().status, 200);
     }
@@ -238,7 +248,7 @@ async fn keep_alive_connections_have_a_request_cap() {
     let last = host.evaluate().await.unwrap();
     assert_eq!(last.status, 200);
     assert!(last.closes(), "{}", last.head);
-    assert!(host.closed_within(Duration::from_secs(2)).await);
+    assert!(host.closed_within(NOT_HUNG).await);
     server.stop().await;
 }
 
@@ -246,19 +256,18 @@ async fn keep_alive_connections_have_a_request_cap() {
 /// (longer) header read timeout.
 #[tokio::test(flavor = "multi_thread")]
 async fn idle_keep_alive_connections_are_closed() {
+    // Closed within NOT_HUNG means the idle timeout closed it: the header timeout is longer.
     let options = ApiOptions {
         keep_alive_idle_timeout: Duration::from_millis(300),
-        header_read_timeout: Duration::from_secs(30),
+        header_read_timeout: HEADER_TIMEOUT,
         ..test_options()
     };
     let server = Server::start_with(Fixture::new(), options).await;
     let mut host = Client::connect(server.addr).await;
     assert_eq!(host.evaluate().await.unwrap().status, 200);
-    let started = tokio::time::Instant::now();
-    assert!(host.closed_within(Duration::from_secs(10)).await);
     assert!(
-        started.elapsed() < Duration::from_secs(10),
-        "closed by the header timeout, not the idle timeout"
+        host.closed_within(NOT_HUNG).await,
+        "not closed by the idle timeout"
     );
     server.stop().await;
 }

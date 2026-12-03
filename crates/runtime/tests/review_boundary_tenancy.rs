@@ -12,6 +12,7 @@
 )]
 
 mod support;
+mod timing;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -24,6 +25,7 @@ use support::{
     BUNDLE, Fixture, Server, Signing, denied_input, envelope, keys, repo_root, send, sign_headers,
     slot_request, test_options,
 };
+use timing::NOT_HUNG;
 
 const EVALUATE: &str = "/v1/evaluate-guard";
 const RESOLVE: &str = "/v1/resolve-slot";
@@ -204,7 +206,9 @@ async fn a_special_file_in_the_config_tree_fails_the_reload_promptly() {
         .unwrap();
     assert!(made.success());
 
-    let reload = tokio::time::timeout(Duration::from_secs(3), server.reload()).await;
+    // Before H4b the reload blocked forever, so any finite bound tells the two apart; NOT_HUNG
+    // rather than a few seconds, so that a reload on a saturated machine cannot fail it.
+    let reload = tokio::time::timeout(NOT_HUNG, server.reload()).await;
     // While stuck, health still reports the old generation as known: nothing signals the hang.
     let health = send(server.addr, "GET", "/v1/health", &[], b"")
         .await
@@ -215,7 +219,7 @@ async fn a_special_file_in_the_config_tree_fails_the_reload_promptly() {
     }
     assert!(
         reload.is_ok(),
-        "reload still blocked after 3 s; health meanwhile reports {health}"
+        "reload still blocked after {NOT_HUNG:?}; health meanwhile reports {health}"
     );
     server.stop().await;
 }
