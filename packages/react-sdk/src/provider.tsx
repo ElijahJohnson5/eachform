@@ -7,36 +7,14 @@ import { createBrowserClient } from './client.ts';
 import type { AdaptiveBrowserClient } from './client.ts';
 import { defaultComponents } from './components.tsx';
 import type { HostComponents } from './components.tsx';
+import type { AdaptiveErrorEvent } from './events.ts';
 import { defaultFormatValue } from './render.tsx';
 import type { ValueFormatter } from './render.tsx';
 
+export type { AdaptiveErrorEvent, AdaptiveErrorKind } from './events.ts';
+
 /** What to show in place of a panel that is invalid or failed to render. */
 export type PanelErrorDisplay = 'fallback' | 'hide';
-
-export type AdaptiveErrorKind =
-  /** The slot request failed (network, HTTP status, bad JSON, invalid envelope). */
-  | 'request_failed'
-  /** The slot context passed to `FeatureSlot` is not plain JSON. */
-  | 'invalid_context'
-  /** A panel or its tree failed client-side validation. */
-  | 'invalid_panel'
-  /** A panel threw while rendering (e.g. inside a host component). */
-  | 'render_failed';
-
-/**
- * A diagnostic event for host logging. Contains identifiers, codes and validation paths only,
- * never panel data or slot context values.
- */
-export interface AdaptiveErrorEvent {
-  readonly kind: AdaptiveErrorKind;
-  readonly slot: string;
-  readonly message: string;
-  readonly diagnosticId?: string;
-  readonly feature?: string;
-  readonly panelId?: string;
-  /** The underlying error, for `request_failed` and `render_failed`. */
-  readonly error?: unknown;
-}
 
 export interface AdaptiveProviderProps {
   /**
@@ -88,6 +66,15 @@ function mergeComponents(overrides: Partial<HostComponents> | undefined): HostCo
     KeyValue: overrides.KeyValue ?? defaultComponents.KeyValue,
     PanelFallback: overrides.PanelFallback ?? defaultComponents.PanelFallback,
     Panel: overrides.Panel ?? defaultComponents.Panel,
+    Form: overrides.Form ?? defaultComponents.Form,
+    Checkbox: overrides.Checkbox ?? defaultComponents.Checkbox,
+    Input: overrides.Input ?? defaultComponents.Input,
+    Select: overrides.Select ?? defaultComponents.Select,
+    List: overrides.List ?? defaultComponents.List,
+    ListItem: overrides.ListItem ?? defaultComponents.ListItem,
+    Button: overrides.Button ?? defaultComponents.Button,
+    ConfirmDialog: overrides.ConfirmDialog ?? defaultComponents.ConfirmDialog,
+    SubmitStatus: overrides.SubmitStatus ?? defaultComponents.SubmitStatus,
   };
 }
 
