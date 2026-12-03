@@ -1,0 +1,18 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo",
+    // Guards run in QuickJS-ng (ES2020) with no Node or DOM globals.
+    "lib": ["es2020"],
+    "target": "es2020",
+    "types": []
+  },
+  "include": ["*.ts", "test-guests/*.ts"],
+  "references": [
+    {
+      "path": "../../../../packages/guest-sdk"
+    }
+  ]
+}
