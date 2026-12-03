@@ -54,7 +54,12 @@ impl Runtime {
         let response = match (path.as_str(), &method) {
             (HEALTH_PATH, &Method::GET) => self.health(),
             (EVALUATE_GUARD_PATH | RESOLVE_SLOT_PATH, &Method::POST) => {
-                self.authenticated(request).await
+                let mut seal = None;
+                let response = self.authenticated(request, &mut seal).await;
+                match seal {
+                    Some(seal) => seal.apply(&self.inner.keys, response).await,
+                    None => response,
+                }
             }
             (HEALTH_PATH | EVALUATE_GUARD_PATH | RESOLVE_SLOT_PATH, _) => {
                 error(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed")
@@ -73,7 +78,14 @@ impl Runtime {
         response
     }
 
-    async fn authenticated<B>(&self, request: Request<B>) -> Response<ResponseBody>
+    /// Authenticates and serves a signed route. Sets `seal` once the request signature has
+    /// verified: from then on, every response is MACed (`protocol/README.md`, "Signed
+    /// responses").
+    async fn authenticated<B>(
+        &self,
+        request: Request<B>,
+        seal: &mut Option<ResponseSeal>,
+    ) -> Response<ResponseBody>
     where
         B: Body<Data = Bytes> + Send + 'static,
         B::Error: std::error::Error + Send + Sync + 'static,
@@ -101,12 +113,13 @@ impl Runtime {
             Ok(body) => body,
             Err(response) => return response,
         };
+        let body_sha256 = signing::body_sha256_hex(&body);
         let signing_string = signing::signing_string(
             parts.method.as_str(),
             parts.uri.path(),
             &headers.timestamp,
             &headers.nonce,
-            &signing::body_sha256_hex(&body),
+            &body_sha256,
         );
         let Ok(signing_string) = signing_string else {
             return unauthorized("unsignable request", Some(&headers.key_id));
@@ -118,6 +131,14 @@ impl Runtime {
         {
             return unauthorized("signature mismatch", Some(&headers.key_id));
         }
+        *seal = Some(ResponseSeal {
+            key_id: headers.key_id.clone(),
+            method: parts.method.as_str().to_owned(),
+            path: parts.uri.path().to_owned(),
+            timestamp: headers.timestamp.clone(),
+            nonce: headers.nonce.clone(),
+            request_body_sha256: body_sha256,
+        });
         // Recorded only after a valid signature, so unsigned traffic cannot fill the cache.
         let now = now_ms();
         let check = self
@@ -534,6 +555,60 @@ impl SignatureHeaders {
             nonce: nonce.to_owned(),
             signature: signature.to_owned(),
         })
+    }
+}
+
+/// The verified request a response answers, for the response MAC (`protocol/README.md`,
+/// "Signed responses"). Exists only once the request signature has verified.
+struct ResponseSeal {
+    key_id: String,
+    method: String,
+    path: String,
+    timestamp: String,
+    nonce: String,
+    request_body_sha256: String,
+}
+
+impl ResponseSeal {
+    /// Adds `x-adaptive-key-id` and `x-adaptive-response-signature` over the status and the exact
+    /// body bytes that are sent. A 401 (a replayed nonce) is never MACed. If the MAC cannot be
+    /// computed (impossible for fields that verified), the response goes out without it and the
+    /// SDK fails closed.
+    async fn apply(self, keys: &Keys, response: Response<ResponseBody>) -> Response<ResponseBody> {
+        if response.status() == StatusCode::UNAUTHORIZED {
+            return response;
+        }
+        let (mut parts, body) = response.into_parts();
+        let bytes = match body.collect().await {
+            Ok(collected) => collected.to_bytes(),
+            Err(never) => match never {},
+        };
+        let response_body_sha256 = signing::body_sha256_hex(&bytes);
+        let input = signing::ResponseSigningInput {
+            key_id: &self.key_id,
+            status: parts.status.as_u16(),
+            method: &self.method,
+            path: &self.path,
+            timestamp: &self.timestamp,
+            nonce: &self.nonce,
+            request_body_sha256: &self.request_body_sha256,
+            response_body_sha256: &response_body_sha256,
+        };
+        let signature = input
+            .signing_string()
+            .ok()
+            .and_then(|input| keys.sign_response(&self.key_id, &input))
+            .and_then(|signature| HeaderValue::from_str(&signature).ok());
+        match (signature, HeaderValue::from_str(&self.key_id)) {
+            (Some(signature), Ok(key_id)) => {
+                parts.headers.insert(signing::HEADER_KEY_ID, key_id);
+                parts
+                    .headers
+                    .insert(signing::HEADER_RESPONSE_SIGNATURE, signature);
+            }
+            _ => tracing::error!("response could not be signed; sending it without a MAC"),
+        }
+        Response::from_parts(parts, Full::new(bytes))
     }
 }
 

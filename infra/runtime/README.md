@@ -78,6 +78,11 @@ installed" (spec §10).
   match the slot's schema.
 - **503:** the installation state is unknown, or the bounded nonce cache is full of live nonces
   (fail closed, nothing is evicted).
+- **Response MAC:** every response to a request whose signature verified (200, the 400s found
+  after verification, 503) carries `x-adaptive-key-id` and `x-adaptive-response-signature`, an
+  HMAC-SHA256 under a key derived from the request's secret (`protocol/README.md`, "Signed
+  responses"). The SDK rejects a 200 without a valid one. 401s, the 400s sent before the
+  signature is checked, 404, 405 and health never carry it, so health is advisory only.
 - Guard evaluation failures are **200** `unavailable` outcomes. These include context from
   another app or environment, an unknown hook or hook version, input that doesn't match the
   hook's schema (`invalid_input`), sandbox failures, and no evaluation slot within the hook
