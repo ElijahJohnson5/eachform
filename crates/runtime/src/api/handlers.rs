@@ -1,0 +1,607 @@
+//! Request handling: routing, authentication, the three endpoints.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use adaptive_protocol::{GuardEnvelope, HookDefinition, PROTOCOL_VERSION, Stage, decode};
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::body::{Body, Bytes};
+use hyper::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, HeaderMap, HeaderValue};
+use hyper::{Method, Request, Response, StatusCode};
+use serde::Serialize;
+use serde_json::Value;
+use tracing::{debug, info, warn};
+
+use super::auth::{self, SignedParts};
+use super::replay::NonceCheck;
+use super::wire_draft::{
+    self, InstallationStateName, Panel, ResourceCall, RuntimeHealth, SlotRequest, SlotResolution,
+};
+use super::{ApiOptions, Runtime};
+use crate::installations::{Installation, Installations, semver};
+use crate::sandbox::{CancelToken, GuardOutcome, Limits, UnavailableKind, evaluate_hook};
+
+/// Health route.
+pub(crate) const HEALTH_PATH: &str = "/v1/health";
+/// Guard evaluation route.
+pub(crate) const EVALUATE_GUARD_PATH: &str = "/v1/evaluate-guard";
+/// Slot resolution route.
+pub(crate) const RESOLVE_SLOT_PATH: &str = "/v1/resolve-slot";
+
+/// A response body.
+pub(crate) type ResponseBody = Full<Bytes>;
+
+impl Runtime {
+    /// Handles one request. Never panics and never echoes request content.
+    pub async fn handle<B>(&self, request: Request<B>) -> Response<ResponseBody>
+    where
+        B: Body<Data = Bytes> + Send + 'static,
+        B::Error: std::error::Error + Send + Sync + 'static,
+    {
+        let started = Instant::now();
+        let path = request.uri().path().to_owned();
+        let method = request.method().clone();
+        let response = match (path.as_str(), &method) {
+            (HEALTH_PATH, &Method::GET) => self.health(),
+            (EVALUATE_GUARD_PATH | RESOLVE_SLOT_PATH, &Method::POST) => {
+                self.authenticated(request).await
+            }
+            (HEALTH_PATH | EVALUATE_GUARD_PATH | RESOLVE_SLOT_PATH, _) => {
+                error(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed")
+            }
+            _ => error(StatusCode::NOT_FOUND, "not_found"),
+        };
+        if path != HEALTH_PATH {
+            info!(
+                %method,
+                path = %route_label(&path),
+                status = response.status().as_u16(),
+                elapsed_ms = elapsed_ms(started),
+                "request"
+            );
+        }
+        response
+    }
+
+    async fn authenticated<B>(&self, request: Request<B>) -> Response<ResponseBody>
+    where
+        B: Body<Data = Bytes> + Send + 'static,
+        B::Error: std::error::Error + Send + Sync + 'static,
+    {
+        let options = &self.inner.options;
+        let (parts, body) = request.into_parts();
+        let headers = match SignatureHeaders::from(&parts.headers, &self.inner.keys, options) {
+            Ok(headers) => headers,
+            Err(reason) => return unauthorized(reason, None),
+        };
+        let body = match read_body(&parts.headers, body, options).await {
+            Ok(body) => body,
+            Err(response) => return response,
+        };
+        let signed = SignedParts {
+            method: parts.method.as_str(),
+            path: parts.uri.path(),
+            timestamp: &headers.timestamp,
+            nonce: &headers.nonce,
+            body: &body,
+        };
+        if !self
+            .inner
+            .keys
+            .verify(&headers.key_id, &headers.signature, &signed)
+        {
+            return unauthorized("signature mismatch", Some(&headers.key_id));
+        }
+        let skew_ms = duration_ms(options.max_clock_skew);
+        let check = self
+            .inner
+            .replay
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .check_and_insert(
+                &headers.key_id,
+                &headers.nonce,
+                headers.timestamp_ms.saturating_add(skew_ms),
+                now_ms(),
+            );
+        match check {
+            NonceCheck::Fresh => {}
+            NonceCheck::Replayed => return unauthorized("nonce replayed", Some(&headers.key_id)),
+            NonceCheck::Full => {
+                return unauthorized("replay cache full", Some(&headers.key_id));
+            }
+        }
+
+        let Some(installations) = self.installations() else {
+            warn!("installation state unknown; refusing request");
+            return error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "installation_state_unknown",
+            );
+        };
+        let path = parts.uri.path();
+        let handled = async {
+            if path == EVALUATE_GUARD_PATH {
+                self.evaluate_guard(&installations, body).await
+            } else {
+                self.resolve_slot(&installations, &body)
+            }
+        };
+        match tokio::time::timeout(options.request_timeout, handled).await {
+            Ok(response) => response,
+            Err(_) => {
+                warn!(path, "request timed out");
+                error(StatusCode::SERVICE_UNAVAILABLE, "timeout")
+            }
+        }
+    }
+
+    fn health(&self) -> Response<ResponseBody> {
+        let installations = self.installations();
+        let health = RuntimeHealth {
+            status: "ok".into(),
+            protocol: PROTOCOL_VERSION,
+            installation_state: if installations.is_some() {
+                InstallationStateName::Known
+            } else {
+                InstallationStateName::Unknown
+            },
+            generation: installations.map(|i| i.generation()),
+            runtime_version: env!("CARGO_PKG_VERSION").into(),
+        };
+        json(StatusCode::OK, &health)
+    }
+
+    async fn evaluate_guard(
+        &self,
+        installations: &Arc<Installations>,
+        body: Bytes,
+    ) -> Response<ResponseBody> {
+        let started = Instant::now();
+        let envelope: GuardEnvelope = match decode(&body) {
+            Ok(envelope) => envelope,
+            Err(error) => {
+                debug!(stage = %error.stage(), "guard envelope rejected");
+                let code = if error.stage() == Stage::Limits {
+                    "body_too_large"
+                } else {
+                    "invalid_envelope"
+                };
+                return self::error(StatusCode::BAD_REQUEST, code);
+            }
+        };
+        let generation = installations.generation();
+        let outcome = self.evaluate(installations, &envelope, body).await;
+        let wire = outcome.to_evaluation_outcome(generation, envelope.context.trace_id.as_str());
+        let (kind, unavailable) = match &outcome {
+            GuardOutcome::Allowed => ("allowed", None),
+            GuardOutcome::Denied { .. } => ("denied", None),
+            GuardOutcome::Unavailable(u) => ("unavailable", Some(u)),
+        };
+        info!(
+            trace_id = %envelope.context.trace_id,
+            hook = %envelope.hook,
+            generation,
+            outcome = kind,
+            unavailable_kind = unavailable.map(|u| wire_name(&u.unavailability.kind)),
+            unavailable_feature = unavailable.and_then(|u| u.unavailability.feature.clone()),
+            reasons = match &wire {
+                adaptive_protocol::EvaluationOutcome::Allowed { reasons, .. }
+                | adaptive_protocol::EvaluationOutcome::Denied { reasons, .. }
+                | adaptive_protocol::EvaluationOutcome::Unavailable { reasons, .. } => reasons.len(),
+            },
+            elapsed_ms = elapsed_ms(started),
+            "guard evaluated"
+        );
+        if let Some(unavailable) = unavailable {
+            // Sanitized host-side diagnostic; may quote guest text, never the input.
+            debug!(trace_id = %envelope.context.trace_id, detail = %unavailable.detail, "guard unavailable");
+        }
+        json(StatusCode::OK, &wire)
+    }
+
+    async fn evaluate(
+        &self,
+        installations: &Installations,
+        envelope: &GuardEnvelope,
+        body: Bytes,
+    ) -> GuardOutcome {
+        let invalid =
+            |detail: &str| GuardOutcome::call_unavailable(UnavailableKind::InvalidInput, detail);
+        let context = &envelope.context;
+        if context.app_id != installations.app_id()
+            || context.environment != installations.environment()
+        {
+            return invalid("context is for another app or environment");
+        }
+        let Some(hook) = installations.hook(&envelope.hook) else {
+            return invalid("hook is not in the contract");
+        };
+        if hook.version != envelope.hook_version {
+            return invalid("hook version does not match the contract");
+        }
+        let input = Value::Object(envelope.input.clone());
+        if let Err(detail) = installations.validate(&hook.input, &input) {
+            return invalid(&format!("input does not match the hook schema: {detail}"));
+        }
+        let guards = installations.guards(&context.tenant_id, &envelope.hook, &hook.version);
+        let limits = hook_limits(&self.inner.options, hook);
+
+        let permit = match tokio::time::timeout(
+            limits.total_timeout,
+            self.inner.evaluations.acquire(),
+        )
+        .await
+        {
+            Ok(Ok(permit)) => permit,
+            Ok(Err(_)) | Err(_) => {
+                return GuardOutcome::call_unavailable(
+                    UnavailableKind::Timeout,
+                    "no evaluation slot within the hook budget",
+                );
+            }
+        };
+        let cancel = CancelToken::new();
+        let _cancel_on_drop = CancelOnDrop(cancel.clone());
+        let task =
+            tokio::task::spawn_blocking(move || evaluate_hook(&guards, &body, &limits, &cancel));
+        let outcome = task.await;
+        drop(permit);
+        outcome.unwrap_or_else(|_| {
+            GuardOutcome::call_unavailable(UnavailableKind::Trap, "evaluation task failed")
+        })
+    }
+
+    fn resolve_slot(&self, installations: &Installations, body: &[u8]) -> Response<ResponseBody> {
+        let started = Instant::now();
+        let request = match wire_draft::decode_slot_request(body) {
+            Ok(request) => request,
+            Err(detail) => {
+                debug!(%detail, "slot request rejected");
+                return error(StatusCode::BAD_REQUEST, "invalid_slot_request");
+            }
+        };
+        let trace_id = request.context.trace_id.clone();
+        let rejected = |code: &'static str| {
+            info!(%trace_id, slot = %request.slot, reason = code, "slot request rejected");
+            error(StatusCode::BAD_REQUEST, code)
+        };
+        if request.context.app_id != installations.app_id()
+            || request.context.environment != installations.environment()
+        {
+            return rejected("context_mismatch");
+        }
+        let Some(slot) = installations.slot(&request.slot) else {
+            return rejected("unknown_slot");
+        };
+        if slot.version != request.slot_version {
+            return rejected("slot_version_mismatch");
+        }
+        let slot_context = Value::Object(request.slot_context.clone());
+        if installations
+            .validate(&slot.context, &slot_context)
+            .is_err()
+        {
+            return rejected("invalid_slot_context");
+        }
+
+        let panels: Vec<Panel> = installations
+            .installations(&request.context.tenant_id)
+            .iter()
+            .filter_map(|install| panel_for(installations, install, &request, &slot.permissions))
+            .collect();
+        info!(
+            %trace_id,
+            slot = %request.slot,
+            generation = installations.generation(),
+            panels = panels.len(),
+            elapsed_ms = elapsed_ms(started),
+            "slot resolved"
+        );
+        let resolution = SlotResolution {
+            generation: installations.generation(),
+            trace_id,
+            panels,
+        };
+        json(StatusCode::OK, &resolution)
+    }
+}
+
+/// The sandbox budget for one hook: the configured limits, capped by the contract's
+/// `deadlineMs` (ADR-0006: 100 ms per hook, 50 ms per guard, at most 8 guards).
+fn hook_limits(options: &ApiOptions, hook: &HookDefinition) -> Limits {
+    let mut limits = options.limits.clone();
+    if options.contract_deadlines {
+        let deadline = Duration::from_millis(u64::from(hook.deadline_ms));
+        limits.total_timeout = limits.total_timeout.min(deadline);
+        limits.timeout = limits.timeout.min(limits.total_timeout);
+    }
+    limits
+}
+
+/// The feature's panel for the requested slot, or `None` if it has none or must be withheld:
+/// its manifest's slot range does not admit the version, the installation lacks a permission the
+/// slot or a data resource needs, a resource is not in `requires.resources`, or a substituted
+/// resource input does not match the resource's input schema.
+fn panel_for(
+    installations: &Installations,
+    install: &Installation,
+    request: &SlotRequest,
+    slot_permissions: &[String],
+) -> Option<Panel> {
+    let panel = install.panel(&request.slot)?;
+    let feature = install.feature_id();
+    let withheld = |reason: &str| {
+        warn!(
+            trace_id = %request.context.trace_id,
+            slot = %request.slot,
+            feature,
+            reason,
+            "panel withheld"
+        );
+        None
+    };
+    let manifest = install.manifest();
+    let admits = manifest
+        .requires
+        .slots
+        .get(&request.slot)
+        .is_some_and(|range| semver::satisfies(range, &request.slot_version));
+    if !admits {
+        return withheld("slot version not admitted by the manifest");
+    }
+    if !slot_permissions
+        .iter()
+        .all(|p| install.grants().contains(p))
+    {
+        return withheld("slot permission not granted");
+    }
+    let mut data = BTreeMap::new();
+    for (key, call) in &panel.tree.data {
+        if !manifest.requires.resources.contains_key(&call.resource) {
+            return withheld("resource not in requires.resources");
+        }
+        let Some(resource) = installations.resource(&call.resource) else {
+            return withheld("resource not in the contract");
+        };
+        if !resource
+            .permissions
+            .iter()
+            .all(|p| install.grants().contains(p))
+        {
+            return withheld("resource permission not granted");
+        }
+        let input = wire_draft::substitute_slot_bindings(&call.input, &request.slot_context);
+        if installations.validate(&resource.input, &input).is_err() {
+            return withheld("resource input does not match its schema");
+        }
+        data.insert(
+            key.clone(),
+            ResourceCall {
+                resource: call.resource.clone(),
+                input,
+            },
+        );
+    }
+    Some(Panel {
+        feature: feature.to_owned(),
+        panel_id: panel.panel_id.clone(),
+        tree: panel.tree.document.clone(),
+        data,
+    })
+}
+
+/// Cancels the sandbox evaluation when the request future is dropped (client went away).
+struct CancelOnDrop(CancelToken);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
+/// The four signature headers, checked for shape, key, and clock skew (no body needed).
+struct SignatureHeaders {
+    key_id: String,
+    timestamp: String,
+    timestamp_ms: u64,
+    nonce: String,
+    signature: String,
+}
+
+impl SignatureHeaders {
+    fn from(
+        headers: &HeaderMap,
+        keys: &auth::Keys,
+        options: &ApiOptions,
+    ) -> Result<Self, &'static str> {
+        let key_id = single(headers, auth::HEADER_KEY_ID)?;
+        let timestamp = single(headers, auth::HEADER_TIMESTAMP)?;
+        let nonce = single(headers, auth::HEADER_NONCE)?;
+        let signature = single(headers, auth::HEADER_SIGNATURE)?;
+        if !auth::is_key_id(key_id) || !keys.contains(key_id) {
+            return Err("unknown key");
+        }
+        if !auth::is_nonce(nonce) {
+            return Err("malformed nonce");
+        }
+        let timestamp_ms = auth::parse_timestamp(timestamp).ok_or("malformed timestamp")?;
+        if now_ms().abs_diff(timestamp_ms) > duration_ms(options.max_clock_skew) {
+            return Err("timestamp outside the allowed skew");
+        }
+        Ok(Self {
+            key_id: key_id.to_owned(),
+            timestamp: timestamp.to_owned(),
+            timestamp_ms,
+            nonce: nonce.to_owned(),
+            signature: signature.to_owned(),
+        })
+    }
+}
+
+/// Exactly one visible-ASCII value of `name`.
+fn single<'a>(headers: &'a HeaderMap, name: &str) -> Result<&'a str, &'static str> {
+    let mut values = headers.get_all(name).iter();
+    match (values.next(), values.next()) {
+        (Some(value), None) => value.to_str().map_err(|_| "malformed signature header"),
+        (None, _) => Err("missing signature header"),
+        (Some(_), Some(_)) => Err("repeated signature header"),
+    }
+}
+
+/// Reads the body: `content-length` is checked first, then the stream is cut at the limit and
+/// bounded in time. Every failure is a 400.
+async fn read_body<B>(
+    headers: &HeaderMap,
+    body: B,
+    options: &ApiOptions,
+) -> Result<Bytes, Response<ResponseBody>>
+where
+    B: Body<Data = Bytes> + Send + 'static,
+    B::Error: std::error::Error + Send + Sync + 'static,
+{
+    let max = options.max_body_bytes;
+    if let Some(length) = headers.get(CONTENT_LENGTH) {
+        let length = length.to_str().ok().and_then(|v| v.parse::<u64>().ok());
+        match length {
+            Some(length) if length <= max as u64 => {}
+            Some(_) => return Err(error(StatusCode::BAD_REQUEST, "body_too_large")),
+            None => return Err(error(StatusCode::BAD_REQUEST, "invalid_content_length")),
+        }
+    }
+    let collected =
+        tokio::time::timeout(options.body_read_timeout, Limited::new(body, max).collect()).await;
+    match collected {
+        Ok(Ok(collected)) => Ok(collected.to_bytes()),
+        Ok(Err(cause)) => {
+            let too_large = cause
+                .downcast_ref::<http_body_util::LengthLimitError>()
+                .is_some();
+            Err(error(
+                StatusCode::BAD_REQUEST,
+                if too_large {
+                    "body_too_large"
+                } else {
+                    "body_unreadable"
+                },
+            ))
+        }
+        Err(_) => Err(error(StatusCode::BAD_REQUEST, "body_timeout")),
+    }
+}
+
+/// 401 with an empty body. The reason is logged, never returned.
+fn unauthorized(reason: &'static str, key_id: Option<&str>) -> Response<ResponseBody> {
+    warn!(reason, key_id, "request rejected: unauthorized");
+    let mut response = Response::new(Full::new(Bytes::new()));
+    *response.status_mut() = StatusCode::UNAUTHORIZED;
+    no_store(response)
+}
+
+/// `{"error": code}` with `status`.
+fn error(status: StatusCode, code: &'static str) -> Response<ResponseBody> {
+    json(status, &serde_json::json!({ "error": code }))
+}
+
+fn json<T: Serialize>(status: StatusCode, value: &T) -> Response<ResponseBody> {
+    let (status, bytes) = match serde_json::to_vec(value) {
+        Ok(bytes) => (status, bytes),
+        Err(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            br#"{"error":"internal"}"#.to_vec(),
+        ),
+    };
+    let mut response = Response::new(Full::new(Bytes::from(bytes)));
+    *response.status_mut() = status;
+    response
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    no_store(response)
+}
+
+fn no_store(mut response: Response<ResponseBody>) -> Response<ResponseBody> {
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// Known routes are logged as is; anything else as `other`, so probes cannot fill logs with
+/// arbitrary text.
+fn route_label(path: &str) -> &'static str {
+    match path {
+        HEALTH_PATH => HEALTH_PATH,
+        EVALUATE_GUARD_PATH => EVALUATE_GUARD_PATH,
+        RESOLVE_SLOT_PATH => RESOLVE_SLOT_PATH,
+        _ => "other",
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, duration_ms)
+}
+
+fn duration_ms(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Milliseconds since `started`, to the microsecond.
+fn elapsed_ms(started: Instant) -> f64 {
+    (started.elapsed().as_secs_f64() * 1_000_000.0).round() / 1000.0
+}
+
+/// The protocol's name for an unavailable kind, e.g. `invalid_input`.
+fn wire_name(kind: &UnavailableKind) -> String {
+    serde_json::to_value(kind)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use adaptive_protocol::{FailurePolicy, HookMode};
+
+    use super::*;
+
+    fn hook(deadline_ms: u32) -> HookDefinition {
+        HookDefinition {
+            version: "1.0.0".into(),
+            description: "test".into(),
+            mode: HookMode::Guard,
+            input: "Input".into(),
+            failure_policy: FailurePolicy::Deny,
+            deadline_ms,
+        }
+    }
+
+    #[test]
+    fn hook_budget_is_capped_by_the_contract_deadline() {
+        let options = ApiOptions::default();
+        let limits = hook_limits(&options, &hook(100));
+        assert_eq!(limits.total_timeout, Duration::from_millis(100));
+        assert_eq!(limits.timeout, Duration::from_millis(50));
+        assert_eq!(limits.max_guards, 8);
+        let limits = hook_limits(&options, &hook(30));
+        assert_eq!(limits.total_timeout, Duration::from_millis(30));
+        assert_eq!(limits.timeout, Duration::from_millis(30));
+        let relaxed = ApiOptions {
+            contract_deadlines: false,
+            ..ApiOptions::default()
+        };
+        assert_eq!(
+            hook_limits(&relaxed, &hook(30)).total_timeout,
+            Duration::from_millis(100)
+        );
+    }
+
+    #[test]
+    fn unknown_paths_are_logged_as_other() {
+        assert_eq!(route_label("/v1/health"), HEALTH_PATH);
+        assert_eq!(route_label("/\u{1b}[31mx"), "other");
+        assert_eq!(wire_name(&UnavailableKind::InvalidInput), "invalid_input");
+    }
+}

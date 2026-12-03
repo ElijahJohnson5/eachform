@@ -1,7 +1,216 @@
 //! The runtime's private HTTP API (draft `docs/plans/phase1-shared-contracts.md` §1).
+//!
+//! | Route                     | Auth   | Success                       | Other statuses               |
+//! | ------------------------- | ------ | ----------------------------- | ---------------------------- |
+//! | `GET /v1/health`          | none   | 200 `runtime-health`          | 405                          |
+//! | `POST /v1/evaluate-guard` | signed | 200 `evaluation-outcome`      | 400, 401, 405, 503           |
+//! | `POST /v1/resolve-slot`   | signed | 200 `slot-resolution`         | 400, 401, 405, 503           |
+//! | anything else             | none   | —                             | 404                          |
+//!
+//! - **401** (empty body): any authentication failure ([`auth`]): missing or malformed header,
+//!   unknown key, timestamp more than 30 s off, bad signature, replayed nonce, or a full replay
+//!   cache (fail closed).
+//! - **400**: the body is larger than [`ApiOptions::max_body_bytes`] (checked against
+//!   `content-length` before reading and while reading), could not be read in time, or does not
+//!   decode as the route's document. For `resolve-slot` also: context for another app or
+//!   environment, unknown slot or slot version, `slotContext` not matching the slot's schema.
+//! - **503**: the installation state is unknown (configuration failed to reload). Never mapped to
+//!   "nothing installed".
+//! - Evaluation failures are **200** `unavailable` outcomes: context for another app or
+//!   environment, unknown hook or hook version, input not matching the hook's schema
+//!   (`invalid_input`), sandbox failures, and an evaluation that could not be admitted within the
+//!   hook budget (`timeout`).
+//!
+//! Error bodies other than 401 are `{"error": "<code>"}` and never echo request content.
 
 pub mod auth;
+mod handlers;
 pub mod replay;
+mod server;
 pub mod wire_draft;
 
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::Duration;
+
+use tokio::sync::Semaphore;
+
+use crate::installations::{ConfigError, Installations};
+use crate::sandbox::{Limits, SandboxEngine};
 pub use auth::{Keys, KeysError};
+pub use server::serve;
+
+/// Default listen address: loopback only.
+pub const DEFAULT_LISTEN: &str = "127.0.0.1:7171";
+
+/// Transport and admission settings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApiOptions {
+    /// Largest request body (both routes): the protocol's 64 KiB envelope limit.
+    pub max_body_bytes: usize,
+    /// Connections served at once; further connections wait in the listen backlog.
+    pub max_connections: usize,
+    /// Guard evaluations in flight at once (each holds one blocking thread while the sandbox's
+    /// own admission queues and runs it). A request that cannot start within its hook budget is
+    /// `unavailable` (`timeout`).
+    pub max_inflight_evaluations: usize,
+    /// Time to receive a request's headers (also bounds idle keep-alive connections).
+    pub header_read_timeout: Duration,
+    /// Time to receive a request's body.
+    pub body_read_timeout: Duration,
+    /// Backstop for handling one request after its body is read.
+    pub request_timeout: Duration,
+    /// Allowed distance between a request's timestamp and the runtime clock.
+    pub max_clock_skew: Duration,
+    /// Unexpired nonces remembered for replay protection.
+    pub replay_capacity: usize,
+    /// Sandbox budgets. `total_timeout` and `timeout` are further capped by each hook's contract
+    /// `deadlineMs` when [`Self::contract_deadlines`] is set.
+    pub limits: Limits,
+    /// Cap the per-hook budget at the contract's `deadlineMs` (production: always). Tests on a
+    /// loaded machine may turn it off to use [`Self::limits`] alone.
+    pub contract_deadlines: bool,
+    /// Time in-flight requests get to finish after shutdown starts.
+    pub shutdown_grace: Duration,
+}
+
+impl Default for ApiOptions {
+    fn default() -> Self {
+        Self {
+            max_body_bytes: adaptive_protocol::Document::GuardEnvelope
+                .limits()
+                .max_bytes,
+            max_connections: 256,
+            max_inflight_evaluations: 64,
+            header_read_timeout: Duration::from_secs(5),
+            body_read_timeout: Duration::from_secs(5),
+            request_timeout: Duration::from_secs(10),
+            max_clock_skew: auth::MAX_CLOCK_SKEW,
+            replay_capacity: replay::DEFAULT_CAPACITY,
+            limits: Limits::default(),
+            contract_deadlines: true,
+            shutdown_grace: Duration::from_secs(10),
+        }
+    }
+}
+
+/// Installation state as the API sees it.
+#[derive(Debug, Clone)]
+enum State {
+    /// Fully loaded and verified.
+    Known(Arc<Installations>),
+    /// Loading failed; guards answer 503 until a reload succeeds.
+    Unknown,
+}
+
+/// The runtime service: keys, sandbox engine, installation state, replay cache. Cheap to clone.
+#[derive(Debug, Clone)]
+pub struct Runtime {
+    inner: Arc<Inner>,
+}
+
+#[derive(Debug)]
+struct Inner {
+    options: ApiOptions,
+    keys: Keys,
+    engine: SandboxEngine,
+    config_path: PathBuf,
+    state: RwLock<State>,
+    replay: Mutex<replay::ReplayCache>,
+    evaluations: Semaphore,
+}
+
+impl Runtime {
+    /// Loads `config_path` (see [`Installations::load`]) and returns a runtime with a known
+    /// installation state. Blocking: reads files and compiles guards.
+    ///
+    /// # Errors
+    ///
+    /// The configuration is invalid; the runtime must not start.
+    pub fn start(
+        config_path: &Path,
+        keys: Keys,
+        engine: SandboxEngine,
+        options: ApiOptions,
+    ) -> Result<Self, ConfigError> {
+        let installations = Installations::load(config_path, &engine)?;
+        Ok(Self::with_state(
+            config_path,
+            keys,
+            engine,
+            options,
+            State::Known(Arc::new(installations)),
+        ))
+    }
+
+    fn with_state(
+        config_path: &Path,
+        keys: Keys,
+        engine: SandboxEngine,
+        options: ApiOptions,
+        state: State,
+    ) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                replay: Mutex::new(replay::ReplayCache::new(options.replay_capacity)),
+                evaluations: Semaphore::new(options.max_inflight_evaluations.max(1)),
+                options,
+                keys,
+                engine,
+                config_path: config_path.to_path_buf(),
+                state: RwLock::new(state),
+            }),
+        }
+    }
+
+    /// Reloads the configuration file. On success the new generation becomes active for new
+    /// requests (in-flight requests keep the one they pinned); on failure the state becomes
+    /// **unknown** (guards answer 503) until a later reload succeeds. Blocking.
+    ///
+    /// # Errors
+    ///
+    /// The configuration is invalid.
+    pub fn reload(&self) -> Result<u64, ConfigError> {
+        match Installations::load(&self.inner.config_path, &self.inner.engine) {
+            Ok(installations) => {
+                let generation = installations.generation();
+                self.set_state(State::Known(Arc::new(installations)));
+                tracing::info!(generation, "installations reloaded");
+                Ok(generation)
+            }
+            Err(error) => {
+                self.set_state(State::Unknown);
+                tracing::error!(%error, "installation reload failed; installation state is unknown");
+                Err(error)
+            }
+        }
+    }
+
+    /// The active installations, or `None` while the state is unknown.
+    #[must_use]
+    pub fn installations(&self) -> Option<Arc<Installations>> {
+        match &*self
+            .inner
+            .state
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            State::Known(installations) => Some(Arc::clone(installations)),
+            State::Unknown => None,
+        }
+    }
+
+    /// Transport and admission settings.
+    #[must_use]
+    pub fn options(&self) -> &ApiOptions {
+        &self.inner.options
+    }
+
+    fn set_state(&self, state: State) {
+        *self
+            .inner
+            .state
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = state;
+    }
+}
