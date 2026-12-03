@@ -19,7 +19,7 @@ export async function seed(db: Database): Promise<void> {
 
   await db.transaction(async (tx) => {
     await tx.execute(
-      sql`TRUNCATE job_photos, jobs, api_tokens, sessions, memberships, users, tenants CASCADE`,
+      sql`TRUNCATE job_approvals, job_checklists, job_photos, jobs, api_tokens, sessions, memberships, users, tenants CASCADE`,
     );
     await tx.insert(tenants).values(Object.values(TENANTS));
     const seedUsers = Object.values(USERS);

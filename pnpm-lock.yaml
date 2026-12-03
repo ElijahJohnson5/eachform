@@ -270,6 +270,9 @@ catalogs:
     pg:
       specifier: 8.23.1
       version: 8.23.1
+    playwright:
+      specifier: 1.65.1
+      version: 1.65.1
     radix-ui:
       specifier: 1.8.1
       version: 1.8.1
@@ -399,6 +402,15 @@ importers:
 
   apps/reference-field-service:
     dependencies:
+      '@adaptive/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@adaptive/react':
+        specifier: workspace:*
+        version: link:../../packages/react-sdk
+      '@adaptive/server':
+        specifier: workspace:*
+        version: link:../../packages/server-sdk
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -442,6 +454,19 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0))
+
+  examples/features/installation-compliance:
+    dependencies:
+      '@adaptive/guest':
+        specifier: workspace:*
+        version: link:../../../packages/guest-sdk
+      '@adaptive/protocol':
+        specifier: workspace:*
+        version: link:../../../packages/protocol
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
 
   examples/features/installation-compliance/hooks:
     dependencies:
@@ -529,6 +554,21 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+
+  tests/e2e:
+    devDependencies:
+      '@adaptive/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      playwright:
+        specifier: 'catalog:'
+        version: 1.65.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0))
 
 packages:
 
@@ -3494,6 +3534,16 @@ packages:
   pkg-up@3.1.0:
     resolution: {integrity: sha512-nDywThFk1i4BQK4twPQ6TA4RT8bDY96yeuCVBWL3ePARCiEKDRSrNGbFIgUJpLp+XeIR65v8ra7WuJOFUBtkMA==}
     engines: {node: '>=8'}
+
+  playwright-core@1.65.1:
+    resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.65.1:
+    resolution: {integrity: sha512-vJ1FuoOrNwOKHUIVEvSt3jT1L+wjjDpwhwIstKtfvTh8XIG4FG4bIFuvNdMxi81LGfAhUgUZleVFaOLY4RIUUw==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   postcss-selector-parser@7.2.1:
     resolution: {integrity: sha512-GwxlMgTTXwIom+ebC7an3k6RaJDwklRQQnfiXsLPGicu8FYV/k/+1/9YY2OU2+r938H2t4X0TDxoif+HP2rjzQ==}
@@ -6619,6 +6669,12 @@ snapshots:
   pkg-up@3.1.0:
     dependencies:
       find-up: 3.0.0
+
+  playwright-core@1.65.1: {}
+
+  playwright@1.65.1:
+    dependencies:
+      playwright-core: 1.65.1
 
   postcss-selector-parser@7.2.1:
     dependencies:

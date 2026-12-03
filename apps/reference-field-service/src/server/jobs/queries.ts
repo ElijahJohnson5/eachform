@@ -4,7 +4,16 @@ import { alias } from 'drizzle-orm/pg-core';
 
 import type { Actor } from '../auth/actor.ts';
 import type { Database } from '../db/client.ts';
-import { jobPhotos, jobs, tenants, users, type Job, type Tenant } from '../db/schema.ts';
+import {
+  jobApprovals,
+  jobChecklists,
+  jobPhotos,
+  jobs,
+  tenants,
+  users,
+  type Job,
+  type Tenant,
+} from '../db/schema.ts';
 import { canAccessJob, seesAllTenantJobs } from './permissions.ts';
 
 export interface JobSummary {
@@ -29,6 +38,12 @@ export interface JobPhotoView {
   readonly verifiedAt: Date | null;
 }
 
+/** A recorded piece of inspection evidence: who recorded it and when. */
+export interface EvidenceRecordView {
+  readonly by: { readonly id: string; readonly name: string };
+  readonly at: Date;
+}
+
 export interface JobDetails {
   readonly job: Job;
   readonly technician: {
@@ -38,6 +53,10 @@ export interface JobDetails {
   } | null;
   readonly completedByName: string | null;
   readonly photos: readonly JobPhotoView[];
+  /** The completed inspection checklist, or null if it isn't complete yet. */
+  readonly checklist: EvidenceRecordView | null;
+  /** The supervisor approval, or null if nobody approved the job yet. */
+  readonly approval: EvidenceRecordView | null;
 }
 
 const technician = alias(users, 'technician');
@@ -93,6 +112,22 @@ export async function getJobForActor(
     .where(and(eq(jobPhotos.tenantId, actor.tenantId), eq(jobPhotos.jobId, jobId)))
     .orderBy(asc(jobPhotos.uploadedAt), asc(jobPhotos.id));
 
+  const checklistUser = alias(users, 'checklist_user');
+  const [checklist] = await db
+    .select({
+      by: { id: checklistUser.id, name: checklistUser.name },
+      at: jobChecklists.completedAt,
+    })
+    .from(jobChecklists)
+    .innerJoin(checklistUser, eq(checklistUser.id, jobChecklists.completedBy))
+    .where(and(eq(jobChecklists.tenantId, actor.tenantId), eq(jobChecklists.jobId, jobId)));
+  const approver = alias(users, 'approver');
+  const [approval] = await db
+    .select({ by: { id: approver.id, name: approver.name }, at: jobApprovals.approvedAt })
+    .from(jobApprovals)
+    .innerJoin(approver, eq(approver.id, jobApprovals.approvedBy))
+    .where(and(eq(jobApprovals.tenantId, actor.tenantId), eq(jobApprovals.jobId, jobId)));
+
   return {
     job: row.job,
     technician:
@@ -111,6 +146,8 @@ export async function getJobForActor(
         photo.verifiedBy === null ? null : { id: photo.verifiedBy, name: verifierName ?? '' },
       verifiedAt: photo.verifiedAt,
     })),
+    checklist: checklist ?? null,
+    approval: approval ?? null,
   };
 }
 

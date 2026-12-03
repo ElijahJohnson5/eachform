@@ -52,6 +52,8 @@ catalog:
   next: 16.4.6
   pg: 8.23.1
   server-only: 0.0.1
+  # tests/e2e (real-browser check of the reference app; browsers installed by `mise run e2e:browsers`)
+  playwright: 1.65.1
 
 # Supply-chain posture (spec §9, §11): no dependency install scripts unless
 # explicitly allowed here, no git/tarball subdependencies, cooldown on fresh releases.

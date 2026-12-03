@@ -115,6 +115,34 @@ export const jobPhotos = pgTable('job_photos', {
   verifiedAt: timestamp('verified_at', { withTimezone: true }),
 });
 
+export const jobChecklists = pgTable('job_checklists', {
+  jobId: text('job_id')
+    .primaryKey()
+    .references(() => jobs.id),
+  tenantId: text('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  completedBy: text('completed_by')
+    .notNull()
+    .references(() => users.id),
+  completedAt: timestamp('completed_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const jobApprovals = pgTable('job_approvals', {
+  jobId: text('job_id')
+    .primaryKey()
+    .references(() => jobs.id),
+  tenantId: text('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  approvedBy: text('approved_by')
+    .notNull()
+    .references(() => users.id),
+  approvedAt: timestamp('approved_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type Job = typeof jobs.$inferSelect;
+export type JobChecklist = typeof jobChecklists.$inferSelect;
+export type JobApproval = typeof jobApprovals.$inferSelect;
 export type JobPhoto = typeof jobPhotos.$inferSelect;
 export type Tenant = typeof tenants.$inferSelect;

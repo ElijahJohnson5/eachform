@@ -1,0 +1,16 @@
+{
+  "protocol": 1,
+  "id": "installation-compliance",
+  "version": "1.0.0",
+  "description": "Commercial jobs over $5,000 need 3 verified photos, a complete inspection checklist and supervisor approval before they can be completed. Shows the evidence status in the job sidebar.",
+  "requires": {
+    "slots": { "job.details.sidebar": "^1.0.0" },
+    "resources": { "jobs.get": "^1.0.0" },
+    "actions": {},
+    "hooks": { "job.beforeComplete": "^1.0.0" },
+    "components": {}
+  },
+  "permissions": ["jobs.read"],
+  "ui": { "job.details.sidebar": "ui/inspection-panel.json" },
+  "logic": { "job.beforeComplete": "hooks/before-complete.ts" }
+}

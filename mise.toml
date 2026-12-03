@@ -59,6 +59,10 @@ run = "pnpm exec oxlint --type-aware --deny-warnings"
 description = "Typecheck and build TS project references"
 run = "pnpm exec tsc -b"
 
+[tasks."sdk:build"]
+description = "Build the @adaptive/* packages the reference app imports (their dist/)"
+run = "pnpm exec tsc -b packages/server-sdk packages/react-sdk/tsconfig.lib.json"
+
 [tasks."ts:test"]
 description = "Run TS tests (vitest)"
 run = "pnpm exec vitest run"
@@ -73,6 +77,9 @@ run = ["pnpm run types:check", "pnpm run build"]
 
 [tasks."ts:refapp"]
 description = "Build the reference field-service app (Next.js; its build also type-checks with tsc)"
+# Next.js (Turbopack) can't resolve the `@adaptive/source` condition, so the app imports the
+# @adaptive/* packages' built `dist/` like a published package; `tsc -b` emits it.
+depends = ["ts:typecheck"]
 dir = "apps/reference-field-service"
 run = "pnpm run build"
 env.NEXT_TELEMETRY_DISABLED = "1"
@@ -87,6 +94,7 @@ depends = [
   "ts:management",
   "ts:refapp",
   "protocol:check",
+  "refapp:contract-check",
 ]
 
 # --- Rust -------------------------------------------------------------------
@@ -125,6 +133,22 @@ run = [
 ]
 # The build resolves the guest toolchain from these install dirs (never PATH) and checks each
 # binary against the sha256 pinned in packages/guest-sdk/src/build/toolchain.ts.
+env.ADAPTIVE_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
+env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
+
+[tasks."feature:bundle"]
+description = "Build the installation-compliance feature bundle (manifest, UI tree, guard WASM) in target/features/"
+sources = [
+  "examples/features/installation-compliance/feature.json",
+  "examples/features/installation-compliance/ui/**/*.json",
+  "examples/features/installation-compliance/hooks/*.ts",
+  "examples/features/installation-compliance/scripts/*.ts",
+  "packages/guest-sdk/src/**/*.ts",
+  "mise.lock",
+]
+outputs = ["target/features/installation-compliance/manifest.json"]
+run = "pnpm -C examples/features/installation-compliance run bundle"
+# Same pinned guest toolchain as guests:build (hash-checked, never looked up on PATH).
 env.ADAPTIVE_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
 env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
 
@@ -210,23 +234,86 @@ env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | def
 
 [tasks."refapp:dev"]
 description = "Run the reference app (next dev) on http://localhost:3000"
-depends = ["refapp:migrate"]
+depends = ["refapp:migrate", "sdk:build"]
 dir = "apps/reference-field-service"
 run = "pnpm run dev"
 env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
 env.NEXT_TELEMETRY_DISABLED = "1"
+# The app signs runtime requests with the first key of ADAPTIVE_RUNTIME_KEYS (the runtime's key list).
+env.ADAPTIVE_RUNTIME_URL = "http://127.0.0.1:{{env.RUNTIME_PORT | default(value='7171')}}"
+env.ADAPTIVE_RUNTIME_KEY_ID = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | first}}"
+env.ADAPTIVE_RUNTIME_SECRET = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | last}}"
 
 [tasks."refapp:complete-jobs"]
 description = "Batch-complete jobs: mise run refapp:complete-jobs --tenant tenant-a --user <email> <job-id>..."
 dir = "apps/reference-field-service"
 run = "pnpm run complete-jobs"
 env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
+# The app signs runtime requests with the first key of ADAPTIVE_RUNTIME_KEYS (the runtime's key list).
+env.ADAPTIVE_RUNTIME_URL = "http://127.0.0.1:{{env.RUNTIME_PORT | default(value='7171')}}"
+env.ADAPTIVE_RUNTIME_KEY_ID = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | first}}"
+env.ADAPTIVE_RUNTIME_SECRET = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | last}}"
+
+[tasks."refapp:contract"]
+description = "Export the reference app's Adaptive contract (src/server/adaptive.ts) to adaptive/contracts/"
+dir = "apps/reference-field-service"
+run = [
+  "pnpm run adaptive:contract",
+  "pnpm exec oxfmt --write adaptive/contracts/fieldservice.contract.json",
+]
+
+[tasks."refapp:contract-check"]
+description = "Fail if the committed reference app contract differs from src/server/adaptive.ts (drift check)"
+dir = "apps/reference-field-service"
+run = "pnpm run adaptive:contract --check"
+
+[tasks."refapp:runtime-config"]
+description = "Assemble the reference app's runtime config dir (target/refapp-runtime): local config, contract, feature bundle"
+depends = ["feature:bundle"]
+# Contents are replaced in place: a running container bind-mounts this directory.
+run = [
+  "mkdir -p target/refapp-runtime",
+  "find target/refapp-runtime -mindepth 1 -delete",
+  "mkdir -p target/refapp-runtime/contracts target/refapp-runtime/features",
+  "cp apps/reference-field-service/adaptive/adaptive.local.json target/refapp-runtime/",
+  "cp apps/reference-field-service/adaptive/contracts/fieldservice.contract.json target/refapp-runtime/contracts/",
+  "cp -R target/features/installation-compliance target/refapp-runtime/features/",
+]
+
+[tasks."refapp:runtime:up"]
+description = "Start (or restart) the runtime sidecar for the reference app in compose, on 127.0.0.1:$RUNTIME_PORT"
+depends = ["refapp:runtime-config"]
+run = "docker compose -f infra/compose.yml -f infra/compose.runtime.yml up -d --wait --force-recreate runtime"
+# Relative to infra/ (the first compose file's directory). Mounted read-only at /etc/adaptive.
+env.ADAPTIVE_RUNTIME_CONFIG_DIR = "../target/refapp-runtime"
+
+[tasks."refapp:runtime:down"]
+description = "Stop the runtime sidecar (guarded completions then fail closed for every tenant)"
+run = "docker compose -f infra/compose.yml -f infra/compose.runtime.yml stop runtime"
+env.ADAPTIVE_RUNTIME_CONFIG_DIR = "../target/refapp-runtime"
 
 [tasks."refapp:test"]
 description = "Reference app tests, including the Postgres ones (resets the fieldservice_test database)"
 dir = "apps/reference-field-service"
 run = "pnpm exec vitest run"
 env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice_test"
+
+# --- End-to-end (Phase 1 exit gate, tests/e2e) -----------------------------------
+[tasks."e2e:browsers"]
+description = "Download the Chromium build Playwright needs for tests/e2e (explicit, never an install script)"
+run = "pnpm -C tests/e2e exec playwright install chromium"
+
+[tasks.e2e]
+description = "Phase 1 exit-gate tests: built reference app + real runtime + Postgres + Chromium (needs infra:up, e2e:browsers)"
+depends = ["ts:refapp", "refapp:runtime-config"]
+# E2E_RUNTIME=compose runs the adaptive-runtime:dev image instead of target/debug/adaptive-runtime.
+run = [
+  "test \"${E2E_RUNTIME:-process}\" = compose || cargo build -q -p adaptive-runtime --bin adaptive-runtime --locked",
+  "pnpm -C tests/e2e exec vitest run",
+]
+# The reference app's test database (reset by the run; don't run it alongside refapp:test).
+env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice_test"
+env.NEXT_TELEMETRY_DISABLED = "1"
 
 # --- Protocol ---------------------------------------------------------------
 [tasks."protocol:generate"]

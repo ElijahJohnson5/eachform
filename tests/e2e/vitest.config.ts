@@ -1,0 +1,25 @@
+import { fileURLToPath } from 'node:url';
+
+import { defineConfig } from 'vitest/config';
+
+// Exit-gate tests. Run them with `mise run e2e` (Postgres up; builds the app, the feature bundle
+// and the runtime first). Files are `*.e2e.ts` so the root config (`mise run check`) skips them.
+export default defineConfig({
+  resolve: {
+    conditions: ['@adaptive/source'],
+    alias: {
+      // The tests import the app's seed/login helpers, which are marked server-only.
+      'server-only': fileURLToPath(
+        new URL('../../apps/reference-field-service/src/test/server-only.ts', import.meta.url),
+      ),
+    },
+  },
+  test: {
+    include: ['src/**/*.e2e.ts'],
+    globalSetup: ['src/global-setup.ts'],
+    // One shared database, runtime and app: test files run one after another.
+    fileParallelism: false,
+    testTimeout: 60_000,
+    hookTimeout: 180_000,
+  },
+});

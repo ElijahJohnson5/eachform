@@ -1,9 +1,10 @@
 # FieldOps: reference field-service app
 
 A deliberately ordinary multi-tenant field-service SaaS (spec §12): organizations, technicians,
-supervisors, jobs and job photos, with a web UI, a REST API and a batch script. It has no
-extension points. The Phase 1 integration starts from the `ref-app-baseline` tag so the
-integration effort can be measured against it.
+supervisors, jobs and job photos, with a web UI, a REST API and a batch script. It was built without
+extension points and tagged `ref-app-baseline`; the Phase 1 integration of Adaptive (one slot,
+one read resource, one guard hook) sits on top of that tag so its effort can be measured
+(`docs/phase1/integration-report.md`).
 
 **Stack:** Next.js 16.4 (App Router, server actions, route handlers), React 19.3, TypeScript 7,
 Postgres 18 through Drizzle ORM 0.45 on node-postgres 8.23, Tailwind CSS 4.3, Vitest 5. Exact
@@ -12,23 +13,36 @@ versions are pinned in the `catalog:` in `pnpm-workspace.yaml`.
 ## Run it
 
 ```sh
-mise run infra:up        # shared Postgres (creates the fieldservice and fieldservice_test DBs)
-mise run refapp:seed     # apply migrations, then replace all data with the demo data below
-mise run refapp:dev      # applies pending migrations, then next dev on http://localhost:3000
+mise run infra:up            # Postgres (creates the fieldservice and fieldservice_test DBs)
+mise run refapp:seed         # apply migrations, then replace all data with the demo data below
+mise run runtime:image       # once: build the runtime sidecar image (adaptive-runtime:dev)
+mise run refapp:runtime:up   # bundle the feature, assemble the runtime config, start the sidecar
+mise run refapp:dev          # next dev on http://localhost:3000
 ```
+
+`.env` needs `ADAPTIVE_RUNTIME_KEYS` (`echo "dev-1:$(openssl rand -hex 32)"`): the runtime accepts
+that key and the app signs with its first entry. Open the app at **`http://localhost:3000`**, not
+`127.0.0.1`: the slot route compares the browser's `Origin` with the URL Next.js gives the route
+(`localhost` in `next dev`) and answers 403 otherwise, so the panel silently doesn't render.
+
+Without the runtime the app still runs, but every job completion fails closed with 503
+`completion_unavailable` (see "Adaptive integration").
 
 The tasks set `DATABASE_URL` from the repo-root `.env` (`FIELDSERVICE_DB_PASSWORD`,
 `POSTGRES_PORT`). To run the package scripts by hand, export
 `DATABASE_URL=postgres://fieldservice:fieldservice@127.0.0.1:54320/fieldservice` first.
 
-| Task                                                                            | What                                                               |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `mise run refapp:dev`                                                           | Development server (`PORT` to change the port)                     |
-| `mise run refapp:migrate`                                                       | Apply pending `migrations/*.sql`                                   |
-| `mise run refapp:seed`                                                          | Migrate, then reset the development data to the demo data          |
-| `mise run refapp:complete-jobs -- --tenant tenant-a --user <email> <job-id>...` | Batch completion                                                   |
-| `mise run refapp:test`                                                          | All tests, including Postgres ones (resets `fieldservice_test`)    |
-| `mise run ts:refapp`                                                            | Production build (`next build`, also type-checks); part of `check` |
+| Task                                                                            | What                                                                |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `mise run refapp:dev`                                                           | Development server (`PORT` to change the port)                      |
+| `mise run refapp:runtime:up` / `refapp:runtime:down`                            | Start (recreate) / stop the runtime sidecar for the app             |
+| `mise run refapp:contract`                                                      | Re-export `adaptive/contracts/fieldservice.contract.json`           |
+| `mise run e2e`                                                                  | Exit-gate tests against the real runtime and Chromium (`tests/e2e`) |
+| `mise run refapp:migrate`                                                       | Apply pending `migrations/*.sql`                                    |
+| `mise run refapp:seed`                                                          | Migrate, then reset the development data to the demo data           |
+| `mise run refapp:complete-jobs -- --tenant tenant-a --user <email> <job-id>...` | Batch completion                                                    |
+| `mise run refapp:test`                                                          | All tests, including Postgres ones (resets `fieldservice_test`)     |
+| `mise run ts:refapp`                                                            | Production build (`next build`, also type-checks); part of `check`  |
 
 ## Demo data
 
@@ -71,7 +85,59 @@ supervisor) and `_3` (not verified). All ids are in `src/server/db/seed-data.ts`
 - Everything is scoped to the actor's organization. Jobs of other organizations, and jobs a
   technician isn't assigned to, are reported as not found (404).
 - Completed jobs can't be completed again (409).
+- Inspection evidence: whoever can work on a job (its technician, a supervisor or an admin) can
+  mark its inspection checklist complete; only supervisors and admins can approve it. Both are
+  insert-only records (`job_checklists`, `job_approvals`) written under the job row lock, and
+  can't be added to completed jobs. The job page shows them in its "Inspection" card.
 - The organization and user always come from the session or API token, never from the request.
+
+## Adaptive integration
+
+Tenant `tenant-a` (Acme) has the `installation-compliance` feature installed
+(`adaptive/adaptive.local.json`); `tenant-b` (Birch) has nothing. The feature adds a read-only
+inspection panel to the job sidebar and a guard on job completion: a commercial job over
+$5,000.00 needs 3 verified photos, a complete checklist and a supervisor approval.
+
+| File                                            | What                                                                                                                                                             |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/server/adaptive.ts`                        | `createAdaptiveServer` (app `app_fieldservice`, env `development`), `resolveContext`, resource `jobs.get`, hook `job.beforeComplete`, slot `job.details.sidebar` |
+| `src/server/adaptive/completion-guard.ts`       | Builds the snapshot from host records and calls the guard inside `completeJob`                                                                                   |
+| `src/server/adaptive/protocol-schema.ts`        | Makes the protocol's reference hook schema self-contained for the contract                                                                                       |
+| `app/api/adaptive/slots/route.ts`               | Same-origin slot route (`adaptive.handleSlotRequest`)                                                                                                            |
+| `src/ui/job-sidebar-slot.tsx`                   | `AdaptiveProvider` + `FeatureSlot`, rendered in the job page's sidebar                                                                                           |
+| `src/ui/adaptive-components.tsx`                | Panels render with the app's Tailwind styles                                                                                                                     |
+| `instrumentation.ts`                            | Warms up the runtime client at server start                                                                                                                      |
+| `adaptive/contracts/fieldservice.contract.json` | The exported contract (committed; `refapp:contract-check` in `check` fails on drift)                                                                             |
+| `adaptive/adaptive.local.json`                  | The runtime's local installation config (Phase 1)                                                                                                                |
+
+**Identity.** The trusted context is built from the same authentication as the REST API
+(`authenticateRequest`: bearer token, or session cookie plus same-origin check): tenant = the
+organization's external id, actor = `{ id: userId, roles: [role] }`. Nothing in a request body,
+query or slot context is used for identity.
+
+**Guard on the authoritative path.** `completeJob` locks the job row, runs the app's own checks,
+then (still in the transaction) reads the evidence (verified photo ids, checklist record,
+approval record) and calls `job.beforeComplete`. Checklist and approval writers take the same
+row lock and the records are insert-only, so the snapshot is exactly what gets committed. Every
+entry point goes through it:
+
+| Outcome                                             | Server action (job page)         | REST `POST /api/jobs/{id}/complete`                                                       | Batch                                                 |
+| --------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Allowed (or no guard installed, state known)        | completes                        | 200 `{ job }`                                                                             | `<id>\tcompleted`                                     |
+| Denied                                              | message plus one line per reason | **422** `{ error: "completion_blocked", message, reasons: [{ feature, code, message }] }` | `<id>\tfailed\tcompletion_blocked\t<reasons>`, exit 1 |
+| Unavailable (runtime down, bad key, timeout, trap…) | "rules are unavailable" + trace  | **503** `{ error: "completion_unavailable", message, traceId }`                           | `<id>\tfailed\tcompletion_unavailable\t…`, exit 1     |
+
+422 rather than 409: 409 already means "the job's state conflicts" (already completed), and
+clients should be able to tell "fix the evidence" from "reload the job".
+
+**Fail closed for everyone.** While the runtime is unreachable the app can't know whether a
+tenant has guards, so completions fail for tenant B too (Phase 1 default, open question in
+`docs/plans/phase1-plan.md`).
+
+**Slots.** The browser posts `{ slot, slotContext: { jobId } }` to `/api/adaptive/slots` with the
+`x-adaptive-request: 1` header. The SDK asks the runtime which panels apply to the session's
+tenant, then resolves `jobs.get` with the app's `getJobForActor`, so a job the user can't see
+yields no panel (logged with a diagnostic id). The browser never talks to the runtime.
 
 ## How it fits together
 
@@ -83,18 +149,25 @@ app/                         Next.js routes
   (app)/jobs/[id]/page.tsx   job details: main column + <aside> sidebar, photos, Complete button
   (app)/jobs/[id]/actions.ts completeJobAction (server action)
   api/jobs/...               REST route handlers (thin wrappers over src/server/api)
+  api/adaptive/slots/        same-origin slot route for feature panels
 src/server/                  server-only code (`import 'server-only'`)
+  adaptive.ts, adaptive/     Adaptive contract, guard call, schema helper
   auth/                      sessions, API tokens, password hashing, request authentication
   db/                        Drizzle schema, pool, migration runner, seed
   jobs/complete-job.ts       completeJob(actor, jobId): the only way a job gets completed
+  jobs/evidence.ts           checklist and approval records, evidence reads
   jobs/complete-jobs-batch.ts  the batch command
   jobs/queries.ts            list/detail reads scoped to the actor
-src/scripts/                 CLI entry points (migrate, seed, complete-jobs, create-api-token)
+src/ui/                      formatting, status badge, feature slot and its host components
+src/scripts/                 CLI entry points (migrate, seed, complete-jobs, create-api-token,
+                             export-contract)
+adaptive/                    exported contract + the runtime's local installation config
 migrations/                  SQL migrations, applied in order and recorded in schema_migrations
 ```
 
 `completeJob` opens a transaction, loads the job `FOR UPDATE` scoped to the actor's
-organization, checks access and status, and marks it completed. Concurrent completions of one
+organization, checks access and status, runs the `job.beforeComplete` guard, and marks it
+completed. Concurrent completions of one
 job serialize on the row lock; the loser gets "already completed". All three entry points call it:
 
 1. **Web UI:** the Complete button posts `completeJobAction`, which resolves the actor from the
@@ -110,11 +183,13 @@ job serialize on the row lock; the loser gets "already completed". All three ent
 Authenticate with `Authorization: Bearer <token>`. Browser requests can use the session cookie
 instead; for `POST` they must then send an `Origin` matching the host (CSRF protection).
 
-| Method and path                | Response                                                                     |
-| ------------------------------ | ---------------------------------------------------------------------------- |
-| `GET /api/jobs`                | `{ jobs: [...] }`: jobs visible to the caller                                |
-| `GET /api/jobs/{id}`           | `{ job: { ..., photos: [...] } }`, 404 if not visible                        |
-| `POST /api/jobs/{id}/complete` | `{ job }`; 404 `job_not_found`, 409 `job_already_completed`, 401, 403 (CSRF) |
+| Method and path                 | Response                                                                                                                                            |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/jobs`                 | `{ jobs: [...] }`: jobs visible to the caller                                                                                                       |
+| `GET /api/jobs/{id}`            | `{ job: { ..., photos: [...] } }`, 404 if not visible                                                                                               |
+| `POST /api/jobs/{id}/complete`  | `{ job }`; 404 `job_not_found`, 409 `job_already_completed`, 422 `completion_blocked` with `reasons`, 503 `completion_unavailable`, 401, 403 (CSRF) |
+| `POST /api/jobs/{id}/checklist` | `{ checklist: { by, at } }`: marks the inspection checklist complete; 404, 409                                                                      |
+| `POST /api/jobs/{id}/approval`  | `{ approval: { by, at } }`: supervisor approval; 403 `approval_forbidden` for technicians, 404, 409                                                 |
 
 ```sh
 curl -X POST -H 'Authorization: Bearer fst_dev_acme_tech1' \
@@ -137,7 +212,12 @@ rely on Next.js's built-in Origin/Host check.
   `*.db.test.ts` (completion permissions, cross-tenant access, state transitions, row-lock
   races, REST auth/RBAC/CSRF, sessions and tokens, the batch command and script). It drops and
   re-migrates the `fieldservice_test` schema once per run and reseeds before each test, and
-  refuses to touch a database whose name doesn't end in `_test`.
+  refuses to touch a database whose name doesn't end in `_test`. Guard calls go to a fake
+  runtime (`src/test/fake-runtime.ts`, checks signatures) that each test can make allow, deny,
+  fail or answer 401/503; `adaptive.db.test.ts` also checks the contract file and that the hook
+  schema accepts and rejects every protocol fixture like the reference schema.
+- `mise run e2e` (`tests/e2e`) runs the exit-gate tests against the real runtime, the built app
+  and Chromium.
 
 ## Tooling notes
 
@@ -148,5 +228,9 @@ rely on Next.js's built-in Origin/Host check.
 - **Node type stripping:** the scripts run `.ts` files directly with Node
   (`node --conditions=react-server …`; the condition makes `server-only` importable outside
   Next.js). `erasableSyntaxOnly` keeps the code compatible with that.
+- **@adaptive packages:** Next.js 16 builds with Turbopack, which can't use the workspace's
+  `@adaptive/source` export condition, so the app imports the packages' built `dist/` (`mise run
+  sdk:build`; `ts:refapp` depends on `ts:typecheck`). Scripts and tests load the TS sources with
+  `--conditions=@adaptive/source`.
 - **No sharp:** `next/image` optimization is off, and pnpm skips Next.js's optional `sharp`
   dependency (`ignoredOptionalDependencies`).
