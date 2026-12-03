@@ -1,0 +1,34 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "form",
+    "id": "inspection",
+    "submit": {
+      "saveRecord": {
+        "collection": "inspections",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "children": [
+      {
+        "type": "when",
+        "test": {
+          "truthy": true
+        },
+        "then": {
+          "type": "checkbox",
+          "name": "photos",
+          "label": "Photos uploaded"
+        },
+        "else": {
+          "type": "checkbox",
+          "name": "photos",
+          "label": "Photos uploaded"
+        }
+      }
+    ]
+  }
+}

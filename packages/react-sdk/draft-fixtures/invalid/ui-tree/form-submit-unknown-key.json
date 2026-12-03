@@ -1,0 +1,15 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "form",
+    "id": "inspection",
+    "submit": {
+      "deleteRecord": {
+        "collection": "inspections",
+        "id": "x"
+      }
+    },
+    "children": []
+  }
+}

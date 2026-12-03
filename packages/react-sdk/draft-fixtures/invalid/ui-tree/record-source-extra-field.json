@@ -1,0 +1,18 @@
+{
+  "protocol": 1,
+  "data": {
+    "inspection": {
+      "record": {
+        "collection": "inspections",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      },
+      "resource": "jobs.get"
+    }
+  },
+  "root": {
+    "type": "text",
+    "value": "x"
+  }
+}

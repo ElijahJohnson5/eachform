@@ -1,0 +1,24 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "form",
+    "id": "inspection",
+    "submit": {
+      "saveRecord": {
+        "collection": "inspections",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "children": [
+      {
+        "type": "input",
+        "name": "email",
+        "label": "Email",
+        "inputType": "email"
+      }
+    ]
+  }
+}

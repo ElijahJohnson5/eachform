@@ -1,0 +1,17 @@
+{
+  "protocol": 1,
+  "data": {
+    "settings": {
+      "record": {
+        "collection": "settings",
+        "id": "default_1"
+      }
+    }
+  },
+  "root": {
+    "type": "text",
+    "value": {
+      "bind": "data.settings.mode"
+    }
+  }
+}

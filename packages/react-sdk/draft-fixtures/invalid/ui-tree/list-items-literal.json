@@ -1,0 +1,12 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "list",
+    "items": "not a binding",
+    "item": {
+      "type": "text",
+      "value": "x"
+    }
+  }
+}

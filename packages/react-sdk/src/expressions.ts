@@ -6,10 +6,29 @@
 
 import type { Condition, Expression, JsonObject, JsonValue } from './protocol.ts';
 
-/** What `{ bind }` paths resolve against: `data.*` (resource outputs) and `slot.*` (slot context). */
+/**
+ * What `{ bind }` paths resolve against: `data.*` (resource outputs and records), `slot.*` (slot
+ * context) and, inside a list item, `item.*` (the current element of the list's array).
+ */
 export interface Scope {
   readonly data: JsonObject;
   readonly slot: JsonObject;
+  /** The current list item; absent outside lists. */
+  readonly item?: JsonValue;
+}
+
+function rootOf(name: string | undefined, scope: Scope): JsonValue {
+  switch (name) {
+    case 'data':
+      return scope.data;
+    case 'slot':
+      return scope.slot;
+    case 'item':
+      return scope.item ?? null;
+    default:
+      // `form.*` (submitted values, server-side only) and anything else: never rendered.
+      return null;
+  }
 }
 
 /** A value that can be displayed. Objects and arrays display as nothing, like `null`. */
@@ -27,7 +46,7 @@ function isObject(value: JsonValue): value is JsonObject {
  */
 export function resolveBinding(path: string, scope: Scope): JsonValue {
   const [root, ...segments] = path.split('.');
-  let current: JsonValue = root === 'data' ? scope.data : root === 'slot' ? scope.slot : null;
+  let current: JsonValue = rootOf(root, scope);
   for (const segment of segments) {
     if (!isObject(current) || !Object.hasOwn(current, segment)) return null;
     current = current[segment] ?? null;

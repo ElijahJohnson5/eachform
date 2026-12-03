@@ -1,0 +1,15 @@
+{
+  "protocol": 1,
+  "data": {
+    "inspection": {
+      "record": {
+        "collection": "inspections",
+        "id": "job/1"
+      }
+    }
+  },
+  "root": {
+    "type": "text",
+    "value": "x"
+  }
+}

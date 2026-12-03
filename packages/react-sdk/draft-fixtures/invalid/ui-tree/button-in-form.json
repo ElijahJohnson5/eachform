@@ -1,0 +1,28 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "form",
+    "id": "inspection",
+    "submit": {
+      "saveRecord": {
+        "collection": "inspections",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "children": [
+      {
+        "type": "button",
+        "label": "Approve",
+        "action": "jobs.approve",
+        "input": {
+          "jobId": {
+            "bind": "slot.jobId"
+          }
+        }
+      }
+    ]
+  }
+}

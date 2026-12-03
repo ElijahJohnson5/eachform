@@ -1,0 +1,94 @@
+{
+  "protocol": 1,
+  "data": {
+    "job": {
+      "resource": "jobs.get",
+      "input": {
+        "jobId": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "inspection": {
+      "record": {
+        "collection": "inspections",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "form",
+    "id": "inspection",
+    "submit": {
+      "saveRecord": {
+        "collection": "inspections",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "children": [
+      {
+        "type": "input",
+        "name": "notes",
+        "label": "Notes",
+        "inputType": "text",
+        "maxLength": 500,
+        "value": {
+          "bind": "data.inspection.notes"
+        }
+      },
+      {
+        "type": "input",
+        "name": "meterReading",
+        "label": "Meter reading",
+        "inputType": "number",
+        "min": 0,
+        "max": 99999.5
+      },
+      {
+        "type": "select",
+        "name": "outcome",
+        "label": "Outcome",
+        "options": [
+          {
+            "value": "pass",
+            "label": "Pass"
+          },
+          {
+            "value": "fail",
+            "label": "Fail"
+          }
+        ],
+        "value": "pass"
+      },
+      {
+        "type": "when",
+        "test": {
+          "gt": [
+            {
+              "bind": "data.job.valueCents"
+            },
+            500000
+          ]
+        },
+        "then": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "checkbox",
+              "name": "supervisor",
+              "label": "Supervisor approved"
+            }
+          ]
+        },
+        "else": {
+          "type": "text",
+          "value": "No approval needed"
+        }
+      }
+    ]
+  }
+}

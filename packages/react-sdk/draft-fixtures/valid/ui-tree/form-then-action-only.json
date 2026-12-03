@@ -1,0 +1,19 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "form",
+    "id": "complete-job",
+    "submit": {
+      "thenAction": {
+        "name": "jobs.complete",
+        "input": {
+          "jobId": {
+            "bind": "slot.jobId"
+          }
+        }
+      }
+    },
+    "children": []
+  }
+}

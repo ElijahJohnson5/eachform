@@ -1,0 +1,76 @@
+{
+  "protocol": 1,
+  "data": {
+    "job": {
+      "resource": "jobs.get",
+      "input": {
+        "jobId": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "inspection": {
+      "record": {
+        "collection": "inspections",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "text",
+        "value": "Inspection checklist",
+        "tone": "strong"
+      },
+      {
+        "type": "form",
+        "id": "inspection",
+        "submitLabel": "Save checklist",
+        "submit": {
+          "saveRecord": {
+            "collection": "inspections",
+            "id": {
+              "bind": "slot.jobId"
+            }
+          },
+          "thenAction": {
+            "name": "jobs.recordInspection",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              },
+              "photos": {
+                "bind": "form.photos"
+              },
+              "wiring": {
+                "bind": "form.wiring"
+              }
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "checkbox",
+            "name": "photos",
+            "label": "Photos uploaded",
+            "value": {
+              "bind": "data.inspection.photos"
+            }
+          },
+          {
+            "type": "checkbox",
+            "name": "wiring",
+            "label": "Wiring checked",
+            "value": {
+              "bind": "data.inspection.wiring"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

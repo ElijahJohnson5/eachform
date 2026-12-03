@@ -115,3 +115,63 @@ export function manyNodes(count: number): unknown {
   }
   return { type: 'stack', children: groups };
 }
+
+// --- Phase 2 draft nodes ------------------------------------------------------------------------
+
+/** A `record` data source for `inspections`, keyed by the slot's `jobId`. */
+export const INSPECTION_SOURCE: Record<string, unknown> = {
+  record: { collection: 'inspections', id: { bind: 'slot.jobId' } },
+};
+
+/** A checkbox bound to `data.inspection.<name>`. */
+export function checkboxNode(name: string, label: string): Record<string, unknown> {
+  return { type: 'checkbox', name, label, value: { bind: `data.inspection.${name}` } };
+}
+
+/** A form `inspection` saving the `inspections` record of the slot's job. */
+export function formNode(
+  children: unknown[],
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    type: 'form',
+    id: 'inspection',
+    submit: { saveRecord: { collection: 'inspections', id: { bind: 'slot.jobId' } } },
+    children,
+    ...extra,
+  };
+}
+
+/** A button triggering `jobs.approve` for the slot's job. */
+export function buttonNode(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    type: 'button',
+    label: 'Approve',
+    action: 'jobs.approve',
+    input: { jobId: { bind: 'slot.jobId' } },
+    ...extra,
+  };
+}
+
+/** The inspection checklist tree: two checkboxes bound to the `inspection` record. */
+export function inspectionTree(extraChildren: unknown[] = []): Record<string, unknown> {
+  return treeWith(
+    formNode(
+      [
+        checkboxNode('photos', 'Photos uploaded'),
+        checkboxNode('wiring', 'Wiring checked'),
+        ...extraChildren,
+      ],
+      { submitLabel: 'Save checklist' },
+    ),
+    { inspection: INSPECTION_SOURCE },
+  );
+}
+
+/** The inspection panel with `record` bound (`null`: no record yet). */
+export function inspectionPanel(
+  record: Record<string, unknown> | null,
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return panel({ tree: inspectionTree(), data: { inspection: record }, ...overrides });
+}

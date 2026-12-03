@@ -1,0 +1,14 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "button",
+    "label": "Approve",
+    "action": "jobs.approve",
+    "input": {
+      "photos": {
+        "bind": "form.photos"
+      }
+    }
+  }
+}
