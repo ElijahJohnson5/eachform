@@ -65,8 +65,8 @@ pub fn parse_envelope(bytes: &[u8], max_bytes: usize) -> Result<GuardEnvelope, E
 /// Validates the envelope and returns the bytes the guest receives: the validated envelope in
 /// RFC 8785 canonical form, not the caller's bytes.
 ///
-/// The protocol parser accepts some inputs a JavaScript guest could read differently (duplicate
-/// member names, last one wins; integral floats such as `5.0e5`, normalized to integers).
+/// The protocol parser accepts some inputs a JavaScript guest could read differently (integral
+/// floats such as `5.0e5`, normalized to integers; duplicate member names are rejected).
 /// Re-serializing means the guest sees exactly what the host validated, so there is no parser
 /// differential between host and guest, and the guest input's digest is the envelope's protocol
 /// digest.
@@ -286,9 +286,9 @@ mod tests {
 
     #[test]
     fn guest_receives_the_rfc8785_form_of_the_validated_envelope() {
-        // Members out of order, whitespace, an integral float and a duplicate (last wins).
+        // Members out of order, whitespace and an integral float.
         let raw = format!(
-            r#"{{ "input": {{"v": 5.0e5, "w": 1, "w": 2}}, "protocol": 1, "hook": "job.beforeComplete",
+            r#"{{ "input": {{"v": 5.0e5, "w": 2}}, "protocol": 1, "hook": "job.beforeComplete",
                 "hookVersion": "1.0.0", "context": {{"traceId": "{TRACE}", "appId": "app",
                 "environment": "development", "tenantId": "t", "actor": {{"id": "u", "roles": []}}}} }}"#
         );
