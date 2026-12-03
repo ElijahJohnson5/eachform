@@ -1,0 +1,84 @@
+# ADR-0010: Cryptography policy: post-quantum where possible, no RSA/ECC in our protocols
+
+- **Status:** accepted (2026-12-02). Verification is pending for the TLS and signature items
+- **Date:** 2026-12-02
+- **Spec refs:** §2 (signed, locally cached artifacts), §8 (private API auth), §10 (signed
+  snapshots, key rotation), §11
+
+## Context
+
+The product owner asked to avoid RSA and elliptic-curve cryptography and to move to
+post-quantum cryptography where possible. At the time of this decision:
+
+- **Our own code** uses only symmetric primitives: SHA-256 digests, HMAC-SHA256 for SDK-to-runtime
+  request signing, scrypt for passwords in the reference app, and (in progress, H4a) an
+  HKDF-derived HMAC response MAC.
+- **RSA and elliptic curves appear only through dependencies:** the management app's Laravel Rust
+  S3 client uses rustls with the `ring` provider for TLS and `p256` for AWS SigV4a. SigV4a is
+  unused; ordinary SigV4 is HMAC-SHA256.
+- **Node 26.14** ships OpenSSL 3.5.9, which provides ML-KEM, ML-DSA and SLH-DSA. Its default
+  minimum TLS version is still 1.2.
+- **rustls 0.23** offers X25519MLKEM768 key exchange with the `aws-lc-rs` provider but not with
+  `ring`.
+- **Phase 3** needs signatures for artifacts and installation snapshots (spec §10). The usual
+  choice, Ed25519, is elliptic-curve.
+
+## Decision
+
+1. **Symmetric cryptography for our own protocols.** Use SHA-256, HMAC-SHA256 with secrets of at
+   least 256 bits, HKDF-SHA256 for key separation, and AES-256-GCM or ChaCha20-Poly1305 if a
+   private link ever needs confidentiality. These primitives keep adequate security against
+   quantum attackers (Grover's algorithm halves the effective strength, and 256-bit keys leave
+   128 bits). The SDK-to-runtime link is authenticated in both directions by MACs, not by
+   mTLS.
+2. **Post-quantum signatures for artifacts and snapshots (Phase 3).** The default is
+   **SLH-DSA (FIPS 205)**, which is hash-based. Its security rests only on the hash function,
+   making it the most conservative choice. Its signatures are large (about 8–17 KB for the
+   SHA2-128/192 "small" parameter sets), which is acceptable because artifacts and snapshots are
+   signed rarely and verified once per activation. **ML-DSA (FIPS 204)** is the fallback where
+   signature size or signing rate matters. Ed25519, ECDSA and RSA are not used for anything we
+   sign.
+3. **TLS 1.3 only, with post-quantum key exchange, wherever TLS is unavoidable.** This covers
+   links to Postgres, S3, a hosted control plane, and browsers to hosted pages.
+   - **Version:** the minimum and maximum protocol version is TLS 1.3, with no 1.2 fallback.
+   - **Key exchange:** X25519MLKEM768 (hybrid). Where both ends are ours and both stacks support
+     it, pure ML-KEM (MLKEM768 or MLKEM1024) may be used. The hybrid group is the transition
+     default because it stays secure as long as either component is unbroken.
+   - **Certificates:** RSA or ECDSA from public CAs remain unavoidable for third-party endpoints
+     until post-quantum certificates are generally available. For endpoints we operate, a
+     private CA with ML-DSA certificates should be evaluated.
+   - **Rust TLS:** use rustls with the `aws-lc-rs` provider, not `ring`, so post-quantum key
+     exchange is available. The provider is installed explicitly at startup.
+   - **Node TLS:** set `minVersion: 'TLSv1.3'` and a group list that prefers X25519MLKEM768.
+4. **No new dependency** may add RSA or elliptic-curve use to our protocols. Transitive TLS
+   stacks are allowed under item 3. `cargo deny` and review watch for new asymmetric
+   cryptography crates.
+
+## Alternatives considered
+
+- **mTLS on the SDK-to-runtime link.** Rejected: it brings elliptic-curve key exchange and
+  RSA/ECDSA certificates. A symmetric response MAC gives the needed integrity and freshness
+  (boundary review finding 1).
+- **Ed25519 for artifact signing.** Rejected: elliptic-curve, and not quantum-safe.
+- **HMAC for artifact signing.** Rejected: every verifier could forge.
+- **Pure ML-KEM for all TLS now.** Not yet: third-party services and common clients negotiate
+  the hybrid group, and a pure group would break interoperability.
+
+## Consequences
+
+- Artifact signatures are kilobytes rather than 64 bytes. Snapshot manifests and caches must
+  allow for this.
+- The management app must switch its rustls provider to aws-lc-rs, which adds a C build
+  dependency (aws-lc-sys), with license review under `cargo deny`. Laravel Rust's beta controls
+  part of its TLS setup, so some settings may need upstream support. Any gaps are recorded,
+  not hidden.
+- TLS 1.2-only services cannot be used.
+
+## Verification
+
+| Claim                                                                                       | Confirmed or refuted by                                                              | Status    |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------- |
+| Our own code uses no RSA/ECC                                                                | Source search plus `cargo tree` on 2026-12-02; dependency watch                      | confirmed |
+| SDK-to-runtime responses authenticated without asymmetric crypto                            | H4a response MAC with shared vectors                                                 | planned   |
+| Node and Rust clients negotiate TLS 1.3 with X25519MLKEM768 against local Postgres (and S3) | TLS hardening work package with a test that asserts the negotiated version and group | planned   |
+| SLH-DSA sign and verify available in Node (OpenSSL 3.5) and a vetted Rust crate             | Phase 3 signing spike                                                                | planned   |

@@ -15,5 +15,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0007](0007-declarative-ui-protocol.md)              | Declarative UI tree rendered through host component mappings; no feature DOM/JS                       | tentative           |
 | [0008](0008-versioning-revocation-offline-policy.md) | Digest-addressed artifacts, monotonic generations, rollback as new generation, 24h lease, kill switch | tentative           |
 | [0009](0009-monorepo-tooling.md)                     | mise + pnpm + Cargo tooling, SeaweedFS instead of MinIO, new `packages/protocol`                      | tentative (per row) |
+| [0010](0010-cryptography-policy.md)                  | Cryptography policy: post-quantum where possible, no RSA/ECC in our protocols                         | accepted            |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).
