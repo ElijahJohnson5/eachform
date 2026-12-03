@@ -67,7 +67,38 @@ run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
 
 [tasks."rust:test"]
 description = "Run Rust tests (nextest)"
+depends = ["guests:build"]
 run = "cargo nextest run --workspace --locked --no-tests=warn"
+
+# --- Guard sandbox (WP-B) ---------------------------------------------------
+[tasks."guests:build"]
+description = "Compile TypeScript guard guests to WASM in target/guests (needed by runtime tests)"
+sources = [
+  "packages/guest-sdk/src/**/*.ts",
+  "examples/features/*/hooks/**/*.ts",
+  "mise.toml",
+  "mise.lock",
+]
+outputs = [
+  "target/guests/before-complete.wasm",
+  "target/guests/allow-all.wasm",
+  "target/guests/deny-all.wasm",
+  "target/guests/hostile.wasm",
+]
+run = [
+  "node packages/guest-sdk/src/build/cli.ts --out-dir target/guests examples/features/installation-compliance/hooks/before-complete.ts examples/features/installation-compliance/hooks/test-guests/allow-all.ts examples/features/installation-compliance/hooks/test-guests/deny-all.ts",
+  "node packages/guest-sdk/src/build/cli.ts --raw --out-dir target/guests examples/features/installation-compliance/hooks/test-guests/hostile.ts",
+]
+
+[tasks."bench:sandbox"]
+description = "Guard evaluation benchmark: cold start, warm p50/p95/p99 at 50 rps, 1 and 3 guards"
+depends = ["guests:build"]
+run = "cargo bench -p adaptive-runtime --bench guard_eval --locked"
+
+[tasks."sandbox:extism-comparison"]
+description = "Re-run the sandbox matrix against the Extism host SDK (spike evidence)"
+depends = ["guests:build"]
+run = "cargo nextest run -p adaptive-runtime --features extism-comparison --test extism_comparison --locked"
 
 [tasks."rust:deny"]
 description = "Dependency advisories, licenses, bans and sources"
