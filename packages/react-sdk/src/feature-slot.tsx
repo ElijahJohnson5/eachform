@@ -4,6 +4,8 @@ import { Component, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 
 import type { HostComponents } from './components.tsx';
+import { PanelRuntimeContext } from './forms.tsx';
+import type { PanelRuntime } from './forms.tsx';
 import type { JsonObject, ValidPanel } from './protocol.ts';
 import type { AdaptiveConfig, AdaptiveErrorEvent, PanelErrorDisplay } from './provider.tsx';
 import { useAdaptiveConfig } from './provider.tsx';
@@ -75,6 +77,8 @@ type SlotState =
       readonly status: 'ready';
       readonly panels: readonly unknown[];
       readonly slotContext: JsonObject;
+      /** The reload generation the response belongs to (0 for the first load). */
+      readonly generation: number;
     }
   | { readonly key: string; readonly status: 'error' };
 
@@ -92,6 +96,9 @@ export function FeatureSlot({
 }: FeatureSlotProps): ReactNode {
   const config = useAdaptiveConfig();
   const [state, setState] = useState<SlotState | null>(null);
+  // Bumped to fetch the slot again (a form whose record changed elsewhere asks for it). The
+  // current panels stay up until the new response lands.
+  const [generation, setGeneration] = useState(0);
 
   let key: string | null = null;
   try {
@@ -124,7 +131,13 @@ export function FeatureSlot({
           { signal: controller.signal },
         );
         if (controller.signal.aborted) return;
-        setState({ key: requestKey, status: 'ready', panels: response.panels, slotContext });
+        setState({
+          key: requestKey,
+          status: 'ready',
+          panels: response.panels,
+          slotContext,
+          generation,
+        });
       } catch (error) {
         if (controller.signal.aborted) return;
         report({
@@ -133,12 +146,17 @@ export function FeatureSlot({
           message: error instanceof Error ? error.message : 'slot request failed',
           error,
         });
-        setState({ key: requestKey, status: 'error' });
+        // A failed reload keeps the panels already shown for the same slot and context.
+        setState((current) =>
+          current?.key === requestKey && current.status === 'ready'
+            ? current
+            : { key: requestKey, status: 'error' },
+        );
       }
     };
     void load();
     return () => controller.abort();
-  }, [client, name, key, requestKey]);
+  }, [client, name, key, requestKey, generation]);
 
   if (!config || requestKey === null) return null;
   // State from a previous name/context is stale: show the loading state until the new one lands.
@@ -146,6 +164,7 @@ export function FeatureSlot({
   if (state.status === 'error' || state.panels.length === 0) return null;
 
   const display = panelErrors ?? config.panelErrors;
+  const reload = (): void => setGeneration((current) => current + 1);
   return (
     <Boundary
       resetKey={state}
@@ -169,6 +188,7 @@ export function FeatureSlot({
           slotContext={state.slotContext}
           config={config}
           display={display}
+          reload={reload}
         />
       ))}
     </Boundary>
@@ -181,10 +201,19 @@ interface PanelProps {
   readonly slotContext: JsonObject;
   readonly config: AdaptiveConfig;
   readonly display: PanelErrorDisplay;
+  readonly reload: () => void;
 }
 
-function Panel({ panel, slot, slotContext, config, display }: PanelProps): ReactNode {
+/** A panel shown in place of the slot response's one, after a submit refreshed it. */
+interface Replacement {
+  /** The response's panel it replaces; a new response drops the replacement. */
+  readonly source: unknown;
+  readonly panel: ValidPanel;
+}
+
+function Panel({ panel, slot, slotContext, config, display, reload }: PanelProps): ReactNode {
   const result = useMemo(() => validatePanel(panel), [panel]);
+  const [replacement, setReplacement] = useState<Replacement | null>(null);
   const report = useEffectEvent((event: AdaptiveErrorEvent) => config.onError(event));
 
   useEffect(() => {
@@ -211,7 +240,8 @@ function Panel({ panel, slot, slotContext, config, display }: PanelProps): React
       </Wrapper>
     );
   }
-  const value = result.value;
+  const value =
+    replacement !== null && replacement.source === panel ? replacement.panel : result.value;
   return (
     <Boundary
       resetKey={value}
@@ -235,7 +265,14 @@ function Panel({ panel, slot, slotContext, config, display }: PanelProps): React
       }}
     >
       <Wrapper feature={value.feature} panelId={value.panelId}>
-        <PanelTree panel={value} slotContext={slotContext} options={config} />
+        <PanelTree
+          panel={value}
+          slot={slot}
+          slotContext={slotContext}
+          config={config}
+          replacePanel={(next) => setReplacement({ source: panel, panel: next })}
+          reload={reload}
+        />
       </Wrapper>
     </Boundary>
   );
@@ -243,14 +280,36 @@ function Panel({ panel, slot, slotContext, config, display }: PanelProps): React
 
 function PanelTree({
   panel,
+  slot,
   slotContext,
-  options,
+  config,
+  replacePanel,
+  reload,
 }: {
   readonly panel: ValidPanel;
+  readonly slot: string;
   readonly slotContext: JsonObject;
-  readonly options: RenderOptions;
+  readonly config: AdaptiveConfig;
+  readonly replacePanel: (panel: ValidPanel) => void;
+  readonly reload: () => void;
 }): ReactNode {
-  return renderTree(panel.tree, { data: panel.data, slot: slotContext }, options);
+  // What forms and buttons in this panel submit through: this slot, this panel, and a way to
+  // show the refreshed panel the submit route answers with.
+  const runtime: PanelRuntime = {
+    client: config.client,
+    slot,
+    slotContext,
+    panel,
+    replacePanel,
+    reload,
+    onError: config.onError,
+  };
+  const options: RenderOptions = config;
+  return (
+    <PanelRuntimeContext value={runtime}>
+      {renderTree(panel.tree, { data: panel.data, slot: slotContext }, options)}
+    </PanelRuntimeContext>
+  );
 }
 
 function Fallback({

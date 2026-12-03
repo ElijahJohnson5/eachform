@@ -1,0 +1,19 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "form",
+    "id": "inspection",
+    "submit": {
+      "thenAction": {
+        "name": "jobs.complete",
+        "input": {
+          "v": {
+            "bind": "data.job.valueCents"
+          }
+        }
+      }
+    },
+    "children": []
+  }
+}

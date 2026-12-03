@@ -1,14 +1,17 @@
 /**
  * Renders a **validated** UI tree through the host component mapping. Every value that reaches a
  * host component is a string produced by the value formatter, passed as a text child or a plain
- * string prop: nothing from the tree becomes markup, a URL, a style or an event handler.
+ * string prop: nothing from the tree becomes markup, a URL, a style or an event handler. Event
+ * handlers on forms, fields and buttons are the SDK's own (`forms.tsx`).
  */
 
 import type { ReactNode } from 'react';
 
 import type { HostComponents } from './components.tsx';
+import { DRAFT_LIMITS } from './draft.ts';
 import { evaluate, test, toScalar } from './expressions.ts';
 import type { Scalar, Scope } from './expressions.ts';
+import { ActionButton, Field, FormView } from './forms.tsx';
 import type { UiNode, UiTree } from './protocol.ts';
 
 /** Where a value is displayed, so a formatter can, e.g., show a placeholder in key-value rows. */
@@ -40,13 +43,26 @@ function display(options: RenderOptions, value: Scalar, slot: ValueSlot): string
   return typeof text === 'string' ? text : '';
 }
 
-function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: number): ReactNode {
-  const { Stack, Text, Badge, Alert, KeyValue } = options.components;
+/**
+ * Renders one node. `path` is the node's JSON pointer in the tree (`/root/children/2`); a button
+ * sends it so the server can find the button in its own copy of the tree.
+ */
+function renderNode(
+  node: UiNode,
+  scope: Scope,
+  options: RenderOptions,
+  path: string,
+  key?: number,
+): ReactNode {
+  const { components } = options;
+  const { Stack, Text, Badge, Alert, KeyValue, List, ListItem } = components;
   switch (node.type) {
     case 'stack':
       return (
         <Stack key={key} gap={node.gap ?? 'md'}>
-          {node.children.map((child, index) => renderNode(child, scope, options, index))}
+          {node.children.map((child, index) =>
+            renderNode(child, scope, options, `${path}/children/${index}`, index),
+          )}
         </Stack>
       );
     case 'text':
@@ -84,8 +100,39 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
       );
     case 'when': {
       const branch = test(node.test, scope) ? node.then : node.else;
-      return branch === undefined ? null : renderNode(branch, scope, options, key);
+      const at = branch === node.then ? `${path}/then` : `${path}/else`;
+      return branch === undefined ? null : renderNode(branch, scope, options, at, key);
     }
+    case 'list': {
+      // Anything but an array renders as an empty list; long arrays are cut at the limit.
+      const value = evaluate(node.items, scope);
+      const items = Array.isArray(value) ? value.slice(0, DRAFT_LIMITS.maxListItems) : [];
+      return (
+        <List key={key} count={items.length}>
+          {items.map((item, index) => (
+            // Items have no identity beyond their position in the bound array.
+            // oxlint-disable-next-line react/no-array-index-key
+            <ListItem key={index}>
+              {renderNode(node.item, { ...scope, item }, options, `${path}/item`)}
+            </ListItem>
+          ))}
+        </List>
+      );
+    }
+    case 'form':
+      return (
+        <FormView key={key} form={node} scope={scope} components={components}>
+          {node.children.map((child, index) =>
+            renderNode(child, scope, options, `${path}/children/${index}`, index),
+          )}
+        </FormView>
+      );
+    case 'checkbox':
+    case 'input':
+    case 'select':
+      return <Field key={key} field={node} components={components} />;
+    case 'button':
+      return <ActionButton key={key} button={node} path={path} components={components} />;
     default:
       // Unreachable for validated trees; render nothing rather than guess.
       return null;
@@ -94,5 +141,5 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
 
 /** Renders a tree that `validateTree` accepted. Never call this with unvalidated input. */
 export function renderTree(tree: UiTree, scope: Scope, options: RenderOptions): ReactNode {
-  return renderNode(tree.root, scope, options);
+  return renderNode(tree.root, scope, options, '/root');
 }

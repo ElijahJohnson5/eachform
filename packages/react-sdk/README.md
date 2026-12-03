@@ -82,9 +82,79 @@ pre-parse limits (16 KiB raw, JSON depth 32; trees arrive embedded in a slot res
 duplicate member names, which `JSON.parse` silently merges (the server SDK emits
 `JSON.stringify` output, which cannot contain them).
 
+**Phase 2 draft (tentative).** Forms, fields, lists, buttons and `record` data sources follow
+`docs/plans/phase2-shared-contracts.md` §3, §4 and §6 until P2-P publishes the canonical schemas.
+Their types, limits and patterns live in one module, `src/draft.ts`; at merge they become
+type-only re-exports from `@adaptive/protocol` plus pinned copies in `protocol.ts`. Until then
+`draft-fixtures/{valid,invalid}/{ui-tree,slot-response,submit-request}` holds the cases, and
+`conformance.test.ts` runs them through the same browser path as the shared fixtures (the
+canonical fixtures, once in `protocol/fixtures`, are picked up unchanged). Submit request
+documents run the other way round: the browser must emit every valid one and never an invalid
+one (`SUBMIT_DOCUMENTS` names the document directories to check).
+
 `bundle.test.ts` bundles the client entry with esbuild (React external) and fails if it imports
 any runtime package but React or contains `node:`, Ajv, `new Function`, `eval(`, `innerHTML`,
-the signing module or the runtime's signature headers.
+the signing module or the runtime's signature headers. The entry is about 42 KB minified (14 KB
+gzip) with the form runtime, up from 19 KB (7 KB gzip) in Phase 1.
+
+## Forms, lists and action buttons
+
+The Phase 2 catalog adds:
+
+| Node       | Renders as (default adapter)                                                       |
+| ---------- | ---------------------------------------------------------------------------------- |
+| `form`     | `Form` (`<form noValidate>`), its children, a `SubmitStatus` and a submit `Button` |
+| `checkbox` | `Checkbox` (`<input type="checkbox">` with `<label for>`)                          |
+| `input`    | `Input` (`<input type="text">` or `type="number"`, `maxLength`/`min`/`max`)        |
+| `select`   | `Select` (`<select>` with an empty "Select…" choice and the tree's options)        |
+| `list`     | `List` and one `ListItem` per element (`<ul>`/`<li>`), at most 100 items           |
+| `button`   | `Button` (`<button type="button">`), `ConfirmDialog` if it has `confirm`, a status |
+
+Binding scopes: `item.*` is allowed only inside a list's `item` node (the innermost list's
+element), never in a list's own `items` binding or in action input. `form.*` is allowed only in a
+form's `thenAction.input`; the server evaluates it, the browser never renders it. Fields live
+only in forms and never in list items; forms do not nest and are not in lists; buttons are
+action triggers outside forms. A `record` data source binds the stored record (an object) or
+`null` when there is none.
+
+**Form state.** Field values are controlled React state, initialised from each field's `value`
+expression (usually `data.<record>.<field>`) and reset whenever the panel's data changes. Before
+sending, the browser checks them against the field constraints (number syntax and `min`/`max`,
+`maxLength` or 500 characters, select values among the options) for quick feedback only; the
+server validates again against the form and the collection schema. Empty number inputs and
+unselected selects are left out of `values`.
+
+**Submitting** posts the draft §4 body to `/api/adaptive/submit` (`submitEndpoint` on
+`createBrowserClient`; same-origin path, `credentials: 'same-origin'`, the CSRF header):
+`slot`, `slotContext`, `feature`, `panelId`, `formId`, `values`, `expectedVersion` (the
+top-level `version` of the bound record, read from the `record` source with the same collection
+and id as `saveRecord`; `null` when there is none) and an `idempotencyKey`: 128 bits from
+`crypto.getRandomValues` as 32 lower-case hex, fresh for every submit attempt. The client
+retries a network failure or a 502/503/504 once, after 300 ms, with the **same** body and key;
+nothing else reuses a key. A button posts `{ slot, slotContext, feature, panelId, action,
+trigger, idempotencyKey }`, where `trigger` is the button's JSON pointer in the tree (a **P2-U
+proposal**: the draft does not define the button request yet). No identity, tree or action input
+is ever sent.
+
+| Outcome                       | What the user sees                                                                                                           |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| In flight                     | Fields disabled, submit button `aria-disabled`, form `aria-busy`, "Saving…"; further submits are ignored                     |
+| 200                           | The refreshed panel from the response replaces the panel (validated, same feature and panel id); "Saved."                    |
+| 409                           | "Changed elsewhere" alert with Reload; values kept. Reload shows the current record from the 409 body, or refetches the slot |
+| 422 / problem details         | `errors[].field` (or `pointer: "/values/<field>"`) on the fields, `detail` (or `title`) as the form error                    |
+| Network failure (after retry) | "Could not reach the server" alert; values kept; `onError({ kind: 'submit_failed' })`                                        |
+| Invalid refreshed panel       | The slot is fetched again; `onError({ kind: 'invalid_panel' })`                                                              |
+
+Problem-details text is shown only if it passes the protocol `message` rules, and always as text.
+
+**Accessibility.** Every control has a `<label for>`; errors set `aria-invalid` and
+`aria-describedby` on the control. Failures are `role="alert"`, progress and success
+`role="status"`, and the form is `aria-describedby` its status. After a failed check or a 422
+with field errors, focus moves to the first invalid field in tree order; after any other
+outcome it returns to where it was (pending buttons stay focusable through `aria-disabled`).
+Enter in a text field submits (native implicit submission). The confirmation is an inline,
+non-modal `alertdialog` labelled by its question, with focus on Cancel and Escape to cancel;
+focus returns to the button. `forms-a11y.test.tsx` checks all of this with user-event.
 
 ## Rendering rules
 
@@ -115,6 +185,16 @@ must render string props as text and should isolate direction (`dir="auto"` or `
 defaults are unstyled semantic HTML with `adaptive-*` class names: alerts use `role="status"`
 (`role="alert"` for `danger`), key-value rows a `<dl>`.
 
+Phase 2 adds `Form`, `Checkbox`, `Input`, `Select`, `List`, `ListItem`, `Button`,
+`ConfirmDialog` and `SubmitStatus` (types `FormProps`, `CheckboxProps`, ... exported from the
+package). Fields get `{ id, name, label, disabled, required, error?, errorId }` plus `checked` or
+`value`, `onChange` and their constraints (`inputType`, `maxLength`, `min`, `max`, `options`,
+`placeholder`); `required` is `false` until the protocol gains a per-field flag (the server
+enforces required properties with a 422). Put each `id` on the focusable element: the SDK moves
+focus by id. Render `error` with `id={errorId}` and reference it from `aria-describedby`. `Form`
+must call `onSubmit` and prevent the native submit; `Button` must ignore presses while
+`pending` (the SDK does too).
+
 ## Failure behaviour
 
 - Loading: the `loading` prop (default nothing).
@@ -125,9 +205,11 @@ defaults are unstyled semantic HTML with `adaptive-*` class names: alerts use `r
   `panelErrors="hide"`), and `onError({ kind: 'invalid_panel' })`.
 - A panel throws while rendering: the same, through a per-panel error boundary
   (`render_failed`).
+- A submission gets no usable answer: the form or button shows the failure, and
+  `onError({ kind: 'submit_failed' })`. A failed reload keeps the panels already shown.
 
 The host page and the slot's other panels keep working in every case. `onError` events carry
-ids, codes and validation paths, never panel data or context values.
+ids, codes and validation paths, never panel data, context or form values.
 
 ## Development
 

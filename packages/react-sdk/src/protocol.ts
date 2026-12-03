@@ -9,7 +9,10 @@
  * `protocol/documents.json`, so they cannot drift.
  */
 
-import type { SlotPanel, StackNode, TextNode, BadgeNode, AlertNode } from '@adaptive/protocol';
+import type { StackNode, TextNode, BadgeNode, AlertNode } from '@adaptive/protocol';
+
+import type { UiTree } from './draft.ts';
+import type { JsonObject } from './json.ts';
 
 export type {
   AlertNode,
@@ -17,7 +20,6 @@ export type {
   Binding,
   Condition,
   DataRequestTemplate,
-  Expression,
   InputValue,
   KeyValueItem,
   KeyValueNode,
@@ -25,12 +27,35 @@ export type {
   SlotBinding,
   SlotPanel,
   SlotResponse,
-  StackNode,
   TextNode,
+} from '@adaptive/protocol';
+
+// Phase 2 draft: the tree and node types extended with forms, lists, buttons and record sources.
+// Swap these for the canonical `@adaptive/protocol` types when P2-P lands (see draft.ts).
+export type {
+  ActionCall,
+  ActionInputValue,
+  ButtonNode,
+  CheckboxNode,
+  DataSource,
+  Expression,
+  FieldNode,
+  FormNode,
+  FormSubmit,
+  InputNode,
+  InputType,
+  ListNode,
+  RecordIdValue,
+  RecordRef,
+  RecordSource,
+  SelectNode,
+  SelectOption,
+  StackNode,
   UiNode,
   UiTree,
   WhenNode,
-} from '@adaptive/protocol';
+} from './draft.ts';
+export type { JsonArray, JsonObject, JsonValue } from './json.ts';
 
 /** Protocol major version the renderer understands (`ui-tree.protocol`). */
 export const UI_PROTOCOL_VERSION = 1 as const;
@@ -40,21 +65,17 @@ export type TextTone = NonNullable<TextNode['tone']>;
 export type BadgeTone = NonNullable<BadgeNode['tone']>;
 export type AlertTone = AlertNode['tone'];
 
-// --- Plain JSON ---------------------------------------------------------------------------------
-
-/** JSON value as delivered by the host route (resource outputs, slot context). */
-export type JsonValue = string | number | boolean | null | JsonArray | JsonObject;
-export interface JsonObject {
-  readonly [key: string]: JsonValue;
-}
-export type JsonArray = readonly JsonValue[];
-
 /**
- * A panel that passed `validatePanel`: a protocol {@link SlotPanel} whose resource outputs are
- * known to be plain JSON objects.
+ * A panel that passed `validatePanel`: a protocol `SlotPanel` (with the Phase 2 tree) whose
+ * resource outputs are known to be plain JSON objects, and whose bound records are JSON objects
+ * or `null` (missing).
  */
-export interface ValidPanel extends SlotPanel {
-  readonly data: Readonly<Record<string, JsonObject>>;
+export interface ValidPanel {
+  readonly feature: string;
+  readonly panelId: string;
+  readonly diagnosticId: string;
+  readonly tree: UiTree;
+  readonly data: Readonly<Record<string, JsonObject | null>>;
 }
 
 /**

@@ -1,0 +1,9 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "checkbox",
+    "name": "photos",
+    "label": "Photos uploaded"
+  }
+}

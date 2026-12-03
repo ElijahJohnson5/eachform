@@ -1,0 +1,38 @@
+{
+  "protocol": 1,
+  "data": {
+    "job": {
+      "resource": "jobs.get",
+      "input": {
+        "jobId": {
+          "bind": "slot.jobId"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "form",
+    "id": "inspection",
+    "submit": {
+      "saveRecord": {
+        "collection": "inspections",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "children": [
+      {
+        "type": "list",
+        "items": {
+          "bind": "data.job.lines"
+        },
+        "item": {
+          "type": "checkbox",
+          "name": "photos",
+          "label": "Photos uploaded"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "button",
+    "label": "Approve",
+    "action": "jobs.approve",
+    "input": {
+      "jobId": {
+        "bind": "slot.jobId"
+      }
+    },
+    "confirm": "Approve‮evil"
+  }
+}

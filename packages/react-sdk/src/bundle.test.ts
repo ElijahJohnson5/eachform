@@ -106,7 +106,8 @@ describe('client bundle', () => {
   });
 
   it('stays small', () => {
-    // About 21 KB minified at the time of writing; the bound catches a pulled-in dependency.
-    expect(minified.minifiedBytes).toBeLessThan(40 * 1024);
+    // About 42 KB minified (14 KB gzip) with the Phase 2 form runtime, 19 KB before it. The
+    // bound catches a pulled-in dependency (Ajv alone is several times this size).
+    expect(minified.minifiedBytes).toBeLessThan(48 * 1024);
   });
 });

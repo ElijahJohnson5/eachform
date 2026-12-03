@@ -1,0 +1,14 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "list",
+    "items": {
+      "bind": "item.lines"
+    },
+    "item": {
+      "type": "text",
+      "value": "x"
+    }
+  }
+}
