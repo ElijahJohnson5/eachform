@@ -14,10 +14,10 @@
       "digest": "sha256:2b1bb5e34e0aae9f9fd338b4a9696c617bc6d1ef17d608ec23c7dc9b439f6ad6"
     },
     "valid/artifact-descriptor/installation-compliance.json": {
-      "digest": "sha256:107e1ed8e9a7f165c4934f7cdb663fe70828d38bd1d9bba6216b4f45f7143fa1"
+      "digest": "sha256:311b649c5b629ee6a7ee5fa68f347bde0154a6a2b50210de9064ed029c0e2d2c"
     },
     "valid/artifact-descriptor/minimal.json": {
-      "digest": "sha256:92aee71049162e044503f6947cff76d21f1046ff23b57c7f557031c44e32950b"
+      "digest": "sha256:366b297190d1f462e6b4c359de7a1e635c1e42e83261ba736564560c2e1a3021"
     },
     "valid/build-report/failed.json": {
       "digest": "sha256:c775e28910ec39d7b36f8e4242f7eebf17de1dde0786a98997d21fd7d297703d"
@@ -182,19 +182,19 @@
       "digest": "sha256:7f820c830ea3ffab9cad49c22925bf7263fcdc657f6bd74acce632443552695c"
     },
     "valid/installation-index/no-guards.json": {
-      "digest": "sha256:155a0b09818c5a799c06492952813edced108855aed6668012445665a902a337"
+      "digest": "sha256:f13844af6922790d0ac2f74aff13e5cc354c1e4c0ed05e853b6062ccff140615"
     },
     "valid/installation-index/two-tenants.json": {
-      "digest": "sha256:4ee27c671a68061abf2e0af5111ab09d727ddfbbe886e4d21c6d2bd5d2f18470"
+      "digest": "sha256:ec2d2759f478c4bdd644551a00fc9edc4dc1a30d43016c524a82f5f430555c1e"
     },
     "valid/installation-snapshot/generation-max-safe.json": {
-      "digest": "sha256:729e011919c318e711f5320ee0b2a8f8db4423548900f8dd7ce48ea09e1a52c3"
+      "digest": "sha256:318c168ab0149d85900ae1ab6733de7682ea1c38fe58e74abfb29216a5a67029"
     },
     "valid/installation-snapshot/no-installations.json": {
-      "digest": "sha256:e6a40373916111a2010dbf5e9929ff0128747e4f810651e18fc68ab5c450d488"
+      "digest": "sha256:f5e456a3b05bdf0f52668fc51fa39853bd6504d7aacdfcb8b3131510199346f5"
     },
     "valid/installation-snapshot/two-tenants.json": {
-      "digest": "sha256:9ae1cd977bc9a01b3552287d8cef995a0257c5c7154e0d258a52f5860b9d1202"
+      "digest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
     },
     "valid/job.beforeComplete@1.0.0.input/approval-null.json": {
       "digest": "sha256:521add551121cf9ac0e6d58aaf687f4cec5a5537e0e6bd76f2b0c4e13922014a"
@@ -278,13 +278,13 @@
       "digest": "sha256:ee4f13bcdf565cf9b6f575e1c917a27e73651f1af6cbc31dce825f8de288e644"
     },
     "valid/runtime-sync-response/latest.json": {
-      "digest": "sha256:af09f1b912dc920e8dd2d211ec236820fc7ce29caede3a7651412af84f75d6f3"
+      "digest": "sha256:d90d2688d7e559cdf29d374148459a072cb57cc649db8ad5681f83d79ef9496f"
     },
     "valid/signed-envelope/key-certificate.json": {
       "digest": "sha256:cd8bd702aa54a4cce2fef9d8881d55146d210e2ea03f76466bdd9ddf957cfa0a"
     },
     "valid/signed-envelope/snapshot.json": {
-      "digest": "sha256:96441bb67fc10353d42c8bd7192925f81be4d65dae176b31c7933e8845abf85c"
+      "digest": "sha256:520f1b77e35142393b25a91ea723881230d9800aa991ec5466603c357c347920"
     },
     "valid/signing-key/test-root.json": {
       "digest": "sha256:773d304b3e0b0872352d2148469a7d3627ea8ee27740070a331c8abf34774a52"
@@ -2632,7 +2632,7 @@
     },
     "invalid/artifact-descriptor/manifest-not-in-files.json": {
       "stage": "semantic",
-      "reason": "manifest.path is not in files"
+      "reason": "manifest.json is not in files"
     },
     "invalid/artifact-descriptor/manifest-digest-mismatch.json": {
       "stage": "semantic",
@@ -2647,7 +2647,7 @@
       "reason": "paths differ only in case"
     },
     "invalid/artifact-descriptor/path-five-segments.json": {
-      "stage": "semantic",
+      "stage": "schema",
       "reason": "more than 4 segments"
     },
     "invalid/artifact-descriptor/path-file-and-directory.json": {
@@ -3021,6 +3021,22 @@
     "invalid/runtime-sync-response/index-without-certificate.json": {
       "stage": "semantic",
       "reason": "signed-envelope checks"
+    },
+    "invalid/artifact-descriptor/manifest-path-other.json": {
+      "stage": "schema",
+      "reason": "the manifest is manifest.json"
+    },
+    "invalid/artifact-descriptor/path-extension-ts.json": {
+      "stage": "schema",
+      "reason": "only .json and .wasm"
+    },
+    "invalid/artifact-descriptor/build-run-id-ulid.json": {
+      "stage": "schema",
+      "reason": "build run ids are UUIDv7"
+    },
+    "invalid/installation-snapshot/environment-id-not-uuid7.json": {
+      "stage": "schema",
+      "reason": "environment ids are UUIDv7"
     }
   }
 }

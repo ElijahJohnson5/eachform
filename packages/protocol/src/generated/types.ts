@@ -272,6 +272,10 @@ export type Base64File = string;
  */
 export type AppSlug = string;
 /**
+ * A control-plane record id (environments, build runs, installations): a UUIDv7 in lower-case hyphenated form, e.g. 0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.
+ */
+export type Uuid = string;
+/**
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
 export type Message1 = string;
@@ -1387,7 +1391,7 @@ export interface SourceBundle {
   };
 }
 /**
- * Describes one immutable built feature artifact (payload type `adaptive/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. `manifest` names the built `feature-manifest` among `files`, whose file references are relative to the artifact root. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files[manifest.path]` equals `manifest`'s digest and size; paths have at most 4 segments; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.
+ * Describes one immutable built feature artifact (payload type `adaptive/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. File digests are the sha256 of each file's exact uploaded bytes, JSON files included. `manifest` is the built `feature-manifest`, always `manifest.json`, whose file references are relative to the artifact root. File paths are 1-4 segments ending in .json or .wasm. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files["manifest.json"]` exists with `manifest`'s digest and size; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.
  */
 export interface ArtifactDescriptor {
   protocol: ProtocolMajor;
@@ -1398,7 +1402,7 @@ export interface ArtifactDescriptor {
    * The built `feature-manifest` file.
    */
   manifest: {
-    path: BundlePath;
+    path: 'manifest.json';
     digest: Digest;
     size: number;
   };
@@ -1411,7 +1415,7 @@ export interface ArtifactDescriptor {
   source: DigestRef;
   contract: DigestRef1;
   build: {
-    buildRunId: OpaqueId;
+    buildRunId: Uuid;
     report: BlobRef1;
     /**
      * Tool name to version or digest, e.g. extism-js, binaryen, guest-sdk, image.
@@ -1422,7 +1426,7 @@ export interface ArtifactDescriptor {
   };
 }
 /**
- * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its raw bytes and its size in bytes (at most 64 MiB).
+ * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 64 MiB).
  */
 export interface BlobRef {
   digest: Digest;
@@ -1441,7 +1445,7 @@ export interface DigestRef1 {
   digest: Digest;
 }
 /**
- * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its raw bytes and its size in bytes (at most 64 MiB).
+ * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 64 MiB).
  */
 export interface BlobRef1 {
   digest: Digest;
@@ -1516,10 +1520,10 @@ export interface InstallationSnapshot {
   installations: SnapshotInstallation[];
 }
 /**
- * The environment a managed document is bound to: its control-plane id and its name. The runtime compares both with its own configuration.
+ * The environment a managed document is bound to: its control-plane id (UUIDv7) and its name. The runtime compares both with its own configuration.
  */
 export interface EnvironmentRef {
-  id: OpaqueId;
+  id: Uuid;
   name: EnvironmentName;
 }
 /**

@@ -377,7 +377,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/artifact-descriptor.schema.json",
     "title": "ArtifactDescriptor",
-    "description": "Describes one immutable built feature artifact (payload type `adaptive/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. `manifest` names the built `feature-manifest` among `files`, whose file references are relative to the artifact root. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files[manifest.path]` equals `manifest`'s digest and size; paths have at most 4 segments; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.",
+    "description": "Describes one immutable built feature artifact (payload type `adaptive/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. File digests are the sha256 of each file's exact uploaded bytes, JSON files included. `manifest` is the built `feature-manifest`, always `manifest.json`, whose file references are relative to the artifact root. File paths are 1-4 segments ending in .json or .wasm. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files[\"manifest.json\"]` exists with `manifest`'s digest and size; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -415,7 +415,8 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         ],
         "properties": {
           "path": {
-            "$ref": "common.schema.json#/$defs/bundlePath"
+            "type": "string",
+            "const": "manifest.json"
           },
           "digest": {
             "$ref": "common.schema.json#/$defs/digest"
@@ -433,7 +434,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "minProperties": 1,
         "maxProperties": 64,
         "propertyNames": {
-          "$ref": "common.schema.json#/$defs/bundlePath"
+          "$ref": "#/$defs/artifactPath"
         },
         "additionalProperties": {
           "$ref": "common.schema.json#/$defs/blobRef"
@@ -457,10 +458,10 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         ],
         "properties": {
           "buildRunId": {
-            "$ref": "common.schema.json#/$defs/opaqueId"
+            "$ref": "common.schema.json#/$defs/uuid"
           },
           "report": {
-            "description": "The `build-report` blob: its RFC 8785 canonical bytes, so the digest equals the report's digest.",
+            "description": "The `build-report` blob the worker uploaded (sha256 of its exact bytes).",
             "$ref": "common.schema.json#/$defs/blobRef"
           },
           "toolchain": {
@@ -477,6 +478,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             }
           }
         }
+      }
+    },
+    "$defs": {
+      "artifactPath": {
+        "title": "ArtifactPath",
+        "description": "Relative path of an artifact file: 1-4 segments of [A-Za-z0-9_-] runs joined by single dots, separated by '/', ending in .json or .wasm.",
+        "type": "string",
+        "maxLength": 256,
+        "pattern": "^([A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*/){0,3}[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*\\.(json|wasm)$"
       }
     }
   },
@@ -897,9 +907,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "minimum": 1,
         "maximum": 9007199254740991
       },
+      "uuid": {
+        "title": "Uuid",
+        "description": "A control-plane record id (environments, build runs, installations): a UUIDv7 in lower-case hyphenated form, e.g. 0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.",
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      },
       "environmentRef": {
         "title": "EnvironmentRef",
-        "description": "The environment a managed document is bound to: its control-plane id and its name. The runtime compares both with its own configuration.",
+        "description": "The environment a managed document is bound to: its control-plane id (UUIDv7) and its name. The runtime compares both with its own configuration.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -908,7 +924,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         ],
         "properties": {
           "id": {
-            "$ref": "#/$defs/opaqueId"
+            "$ref": "#/$defs/uuid"
           },
           "name": {
             "$ref": "#/$defs/environmentName"
@@ -931,7 +947,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "blobRef": {
         "title": "BlobRef",
-        "description": "A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its raw bytes and its size in bytes (at most 64 MiB).",
+        "description": "A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 64 MiB).",
         "type": "object",
         "additionalProperties": false,
         "required": [

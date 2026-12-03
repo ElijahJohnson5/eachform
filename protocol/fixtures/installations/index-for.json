@@ -7,7 +7,7 @@
         "protocol": 1,
         "app": "fieldservice",
         "environment": {
-          "id": "01JEXAMPLEENVPRODUCTION00",
+          "id": "0193a1b2-0000-7000-8000-00000000e2a1",
           "name": "production"
         },
         "generation": 42,
@@ -106,11 +106,11 @@
         "protocol": 1,
         "app": "fieldservice",
         "environment": {
-          "id": "01JEXAMPLEENVPRODUCTION00",
+          "id": "0193a1b2-0000-7000-8000-00000000e2a1",
           "name": "production"
         },
         "generation": 42,
-        "snapshot": "sha256:9ae1cd977bc9a01b3552287d8cef995a0257c5c7154e0d258a52f5860b9d1202",
+        "snapshot": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e",
         "issuedAt": "2026-12-03T10:00:00Z",
         "notAfter": "2026-12-04T10:00:00Z",
         "tenants": {
@@ -129,7 +129,7 @@
         "protocol": 1,
         "app": "fieldservice",
         "environment": {
-          "id": "01JEXAMPLEENVPRODUCTION00",
+          "id": "0193a1b2-0000-7000-8000-00000000e2a1",
           "name": "production"
         },
         "generation": 42,
@@ -177,11 +177,11 @@
         "protocol": 1,
         "app": "fieldservice",
         "environment": {
-          "id": "01JEXAMPLEENVPRODUCTION00",
+          "id": "0193a1b2-0000-7000-8000-00000000e2a1",
           "name": "production"
         },
         "generation": 42,
-        "snapshot": "sha256:8254946bdae0ec52696411de9c00851b91b5733a46309c698fa7848a785c4c4a",
+        "snapshot": "sha256:66cd12cf4e40cbfd05638d55ad667a3823a7550f60028e7cdd79163cce60b7f5",
         "issuedAt": "2026-12-03T10:00:00Z",
         "notAfter": "2026-12-04T10:00:00Z",
         "tenants": {}

@@ -8,9 +8,9 @@
       "payloadType": "adaptive/installation-snapshot",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:96441bb67fc10353d42c8bd7192925f81be4d65dae176b31c7933e8845abf85c",
+        "envelopeDigest": "sha256:520f1b77e35142393b25a91ea723881230d9800aa991ec5466603c357c347920",
         "keyId": "online-2026-12a",
-        "objectDigest": "sha256:9ae1cd977bc9a01b3552287d8cef995a0257c5c7154e0d258a52f5860b9d1202"
+        "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
       }
     },
     {
@@ -20,9 +20,9 @@
       "payloadType": "adaptive/installation-index",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:a238a5f7d734bf9afa4ca7ef5419a92f7dffb750ba48d9c331b14ed7f54c0f50",
+        "envelopeDigest": "sha256:5fb0782d65f0a29757dd03e0f7ba86f3b57950b5f64fa353d27dbd64fe211574",
         "keyId": "online-2026-12a",
-        "objectDigest": "sha256:4ee27c671a68061abf2e0af5111ab09d727ddfbbe886e4d21c6d2bd5d2f18470"
+        "objectDigest": "sha256:ec2d2759f478c4bdd644551a00fc9edc4dc1a30d43016c524a82f5f430555c1e"
       }
     },
     {
@@ -32,9 +32,9 @@
       "payloadType": "adaptive/artifact",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:29bd7f3d2d6a94de3cf10503048d3239b3589735d459a025a58d3578e8e80f34",
+        "envelopeDigest": "sha256:368f8835572c434b48796abbb50f8a1f35e44d6ffc5289bbebf1428e8ff28f48",
         "keyId": "online-2026-12a",
-        "objectDigest": "sha256:107e1ed8e9a7f165c4934f7cdb663fe70828d38bd1d9bba6216b4f45f7143fa1"
+        "objectDigest": "sha256:311b649c5b629ee6a7ee5fa68f347bde0154a6a2b50210de9064ed029c0e2d2c"
       }
     },
     {
@@ -56,9 +56,9 @@
       "payloadType": "adaptive/installation-snapshot",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:0ce9a24361ce3a03ff005e3548a7688da228b3bcb3004906bb9ed9a12ae71f3f",
+        "envelopeDigest": "sha256:1170aa034dd1a62c72a6c934fa61d09e38a08bfbd0f1262704b9835aa7cdd1f1",
         "keyId": "online-2026-12b",
-        "objectDigest": "sha256:9ae1cd977bc9a01b3552287d8cef995a0257c5c7154e0d258a52f5860b9d1202"
+        "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
       }
     },
     {
@@ -69,9 +69,9 @@
       "payloadType": "adaptive/installation-snapshot",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:96441bb67fc10353d42c8bd7192925f81be4d65dae176b31c7933e8845abf85c",
+        "envelopeDigest": "sha256:520f1b77e35142393b25a91ea723881230d9800aa991ec5466603c357c347920",
         "keyId": "online-2026-12a",
-        "objectDigest": "sha256:9ae1cd977bc9a01b3552287d8cef995a0257c5c7154e0d258a52f5860b9d1202"
+        "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
       }
     },
     {
@@ -380,8 +380,8 @@
       "payloadType": "adaptive/installation-snapshot",
       "trustRoot": "default",
       "valid": {
-        "objectDigest": "sha256:9ae1cd977bc9a01b3552287d8cef995a0257c5c7154e0d258a52f5860b9d1202",
-        "envelopeDigest": "sha256:1a291f4c54bfc3a44074a2a2cd777e98ab0e2e8418efc745a3130a62954bbd0b",
+        "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e",
+        "envelopeDigest": "sha256:36a001bd2880b5a71b04d88e2d596865dcbe14bae5ff4f7d3d82b008af58c2ad",
         "keyId": "online-node"
       },
       "signedBy": "node"

@@ -115,7 +115,8 @@ Name patterns (`schemas/common.schema.json`):
   hidden files and empty segments cannot be written.
 - Reason codes: `^[a-z0-9_.-]{1,64}$`.
 - Versions: SemVer 2.0.0 without build metadata.
-- Ranges: `1.2.3`, `^1.2.3`, `~1.2.3` or `>=1.2.3 <2.0.0`.
+- Ranges: `1.2.3`, `^1.2.3`, `~1.2.3` or `>=1.2.3 <2.0.0`, with npm semantics (a pre-release
+  satisfies no range): `adaptive_protocol::semver::{satisfies, Range, Version}`.
 - Integers: at most 2^53 − 1.
 
 ## JSON profile
@@ -476,15 +477,16 @@ again returns the existing revision.
 
 **Artifact descriptor** (`artifact-descriptor`, payload type `adaptive/artifact`). Its object
 digest (the digest of the document) is the **artifact digest**: approvals and installations
-reference it, never a version label. `files` lists every file of the artifact (paths as in
-feature manifests, at most 4 segments, with the same case and directory rules) with the sha256 of
-its raw bytes and its size; every file, the build report and the source bundle are stored
-content-addressed as `blobs/sha256/<hex>`. `manifest` names the built `feature-manifest` among
-`files` (equal digest and size), whose file references are relative to the artifact root.
-`source` is the source digest, `contract` the digest of the contract snapshot (a
-`contract-bundle`) it was built against, and `build` the run id, the report blob and the
-toolchain (name to version or digest). Before approval the descriptor exists unsigned; approval
-signs it (Signatures).
+reference it, never a version label. `files` lists every file of the artifact (1–4 segments of
+`[A-Za-z0-9_-]` runs joined by single dots, ending in `.json` or `.wasm`; no two equal ignoring
+ASCII case; no path that is also a directory) with the sha256 of its **exact uploaded bytes**
+(also for JSON files: never re-canonicalized) and its size; every file, the build report and the
+source bundle are stored content-addressed as `blobs/sha256/<hex>`. `manifest` is the built
+`feature-manifest`, always `manifest.json`, with the digest and size of that file, and its file
+references are relative to the artifact root. `source` is the source digest, `contract` the
+digest of the contract snapshot (a `contract-bundle`) it was built against, and `build` the run
+id (UUIDv7), the report blob and the toolchain (name to version or digest). Before approval the
+descriptor exists unsigned; approval signs it (Signatures).
 
 **Build report** (`build-report`). Stages (`validate`, `compile`, `test`; each `succeeded`,
 `failed` or `skipped`, with a duration), diagnostics (`error`, `warning` or `info`, an optional
@@ -492,8 +494,12 @@ file, line and column, a reason code and a `message`), acceptance tests (`passed
 with optional `expected` and `actual` JSON) and `reproducible` (`true` or `false` when the worker
 rebuilt and compared, `null` when it did not). Messages follow the `message` rules, so the worker
 sanitizes compiler output. A `succeeded` report has no failed stage or test and no error. The
-report blob is the report's RFC 8785 canonical bytes, so the descriptor's `build.report.digest`
-equals `digest_json` of the report.
+worker uploads it as a blob before it completes the build; the descriptor's `build.report` and the
+completion's `report` reference that blob by the digest and size of its exact bytes.
+
+**Ids.** Control-plane record ids (environments in snapshots and indexes, build runs) are UUIDv7
+in lower-case hyphenated form (`common.schema.json#/$defs/uuid`). Tenant ids stay host-defined
+(`opaqueId`).
 
 The Rust crate exposes `encoding::{base64_encode, base64_decode, base64url_encode,
 base64url_decode}` (strict, canonical) and the TS package `base64Encode`, `base64Decode`,
@@ -524,7 +530,9 @@ listed has nothing installed, and that state is known.
 
 Sorting is by code point; every sorted value is ASCII. The runtime's acceptance rules (ADR-0008
 1–4, and `docs/plans/phase3-shared-contracts.md` section 6) need other inputs (its environment,
-its active generation, the clock, the artifacts) and are the runtime's.
+its active generation, the clock, the artifacts) and are the runtime's. The control plane serves artifacts and blobs only for
+the environment's newest 10 generations (`GET /api/v1/runtime/artifacts/{digest}` and
+`/blobs/{digest}`), so a runtime more than 10 generations behind syncs the latest snapshot.
 
 **Installation index** (`installation-index`, payload type `adaptive/installation-index`).
 Exactly one per snapshot generation, with the same app, environment, generation, `issuedAt` and

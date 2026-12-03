@@ -4,15 +4,11 @@
   "feature": "installation-compliance",
   "version": "1.1.0",
   "manifest": {
-    "path": "other.json",
+    "path": "manifest.json",
     "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
     "size": 1234
   },
   "files": {
-    "manifest.json": {
-      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-      "size": 1234
-    },
     "ui/inspection-panel.json": {
       "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
       "size": 999
@@ -33,7 +29,7 @@
     "digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666"
   },
   "build": {
-    "buildRunId": "01JEXAMPLEBUILDRUN0000000",
+    "buildRunId": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
     "report": {
       "digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
       "size": 2048

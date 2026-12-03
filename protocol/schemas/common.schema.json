@@ -255,14 +255,20 @@
       "minimum": 1,
       "maximum": 9007199254740991
     },
+    "uuid": {
+      "title": "Uuid",
+      "description": "A control-plane record id (environments, build runs, installations): a UUIDv7 in lower-case hyphenated form, e.g. 0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
     "environmentRef": {
       "title": "EnvironmentRef",
-      "description": "The environment a managed document is bound to: its control-plane id and its name. The runtime compares both with its own configuration.",
+      "description": "The environment a managed document is bound to: its control-plane id (UUIDv7) and its name. The runtime compares both with its own configuration.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "name"],
       "properties": {
-        "id": { "$ref": "#/$defs/opaqueId" },
+        "id": { "$ref": "#/$defs/uuid" },
         "name": { "$ref": "#/$defs/environmentName" }
       }
     },
@@ -278,7 +284,7 @@
     },
     "blobRef": {
       "title": "BlobRef",
-      "description": "A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its raw bytes and its size in bytes (at most 64 MiB).",
+      "description": "A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 64 MiB).",
       "type": "object",
       "additionalProperties": false,
       "required": ["digest", "size"],
