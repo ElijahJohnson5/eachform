@@ -106,6 +106,9 @@
     "valid/evaluation-outcome/unavailable-invalid-output.json": {
       "digest": "sha256:d2ea4d78bf365e9edb60b28f4c73bd662a76e606c81ae10bec28bb8d84b8f591"
     },
+    "valid/evaluation-outcome/unavailable-kill-switch-no-feature.json": {
+      "digest": "sha256:09c7e44cf3a0b86fdb7ac40bc0524235da4b1996e8506fa496f4a79cadd5f2fa"
+    },
     "valid/evaluation-outcome/unavailable-limit-exceeded.json": {
       "digest": "sha256:6ab08153668f938f6aa3d2cc85f21e42fdcb3f71bd45ffc7ca1d9c3592af248d"
     },

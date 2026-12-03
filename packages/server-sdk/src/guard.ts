@@ -127,6 +127,9 @@ const STATE_DIAGNOSTICS: Readonly<Partial<Record<string, string>>> = {
   state_unknown:
     'the runtime has no valid installation snapshot (a cold start that has not synced yet, or a ' +
     'cache it could not verify); every guarded operation is blocked until it activates one',
+  kill_switch:
+    "the runtime's local kill switch denies everything (its policy file was missing or invalid " +
+    'at start); every guarded operation is blocked until the operator fixes adaptive.policy.json',
 };
 
 class Unavailable extends Error {

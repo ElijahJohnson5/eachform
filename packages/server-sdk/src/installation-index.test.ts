@@ -520,6 +520,21 @@ describe('runtime states (Phase 3) deny', () => {
     },
   );
 
+  it('the kill switch denying everything blocks a tenant without features (kill_switch)', async () => {
+    const { adaptive } = await primed();
+    runtime.decide = () => decisions.unavailable('kill_switch');
+    expect(await adaptive.evaluateAs(GUARDLESS)).toMatchObject({
+      allowed: false,
+      outcome: 'unavailable',
+      source: 'runtime',
+      unavailable: { kind: 'kill_switch' },
+    });
+    expect(bypasses()).toEqual([]);
+    const line = log.events.find((e) => e.event === 'adaptive.guard.unavailable');
+    expect(line?.fields).toMatchObject({ kind: 'kill_switch' });
+    expect(String(line?.fields['detail'])).toMatch(/kill switch denies everything/);
+  });
+
   it('health reports mode, state, generation and lease end', async () => {
     const adaptive = server(null);
     runtime.health = { mode: 'managed', state: 'active', notAfter: LEASE_END };

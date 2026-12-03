@@ -1681,7 +1681,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "unavailableKind": {
         "title": "UnavailableKind",
-        "description": "Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. snapshot_expired (Phase 3, managed mode): the active snapshot's lease ended, so no guard runs. state_unknown (Phase 3): the runtime has no valid snapshot (cold start). input_too_large, invalid_input, not_verified, cancelled, snapshot_expired and state_unknown may apply to the whole invocation rather than to one feature.",
+        "description": "Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. snapshot_expired (Phase 3, managed mode): the active snapshot's lease ended, so no guard runs. state_unknown (Phase 3): the runtime has no valid snapshot (cold start). kill_switch (Phase 3): the host-local kill switch denies everything and the tenant has no installed feature a `kill_switch` denial reason could name. input_too_large, invalid_input, not_verified, cancelled, snapshot_expired, state_unknown and kill_switch may apply to the whole invocation rather than to one feature.",
         "type": "string",
         "enum": [
           "timeout",
@@ -1693,7 +1693,8 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "invalid_input",
           "cancelled",
           "snapshot_expired",
-          "state_unknown"
+          "state_unknown",
+          "kill_switch"
         ]
       },
       "allowed": {

@@ -17,8 +17,8 @@
 //!   that becomes invalid later keeps the previous policy and reports the error.
 //!
 //! "Deny everything" denies every guard evaluation (one `kill_switch` reason per feature the
-//! tenant has installed; a tenant with none gets `unavailable` `not_verified`, because a denial
-//! must name a feature) and withholds every panel.
+//! tenant has installed; a tenant with none gets `unavailable` with kind `kill_switch`, because
+//! a denial reason must name a feature) and withholds every panel.
 
 use std::fs::File;
 use std::io::Read;

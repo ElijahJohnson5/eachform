@@ -327,8 +327,9 @@ impl Runtime {
             return GuardOutcome::Denied { reasons: denied };
         }
         if kill_switch.denies_everything() {
+            // A tenant without installed features: no feature for a denial reason to name.
             return GuardOutcome::call_unavailable(
-                UnavailableKind::NotVerified,
+                UnavailableKind::KillSwitch,
                 "the kill switch policy was invalid at start: everything is denied",
             );
         }

@@ -136,12 +136,13 @@ async fn an_invalid_file_at_start_denies_everything() {
         .await;
     assert_eq!(outcome["outcome"], "denied", "{outcome}");
     assert_eq!(outcome["reasons"][0]["reasonCode"], "kill_switch");
-    // A tenant without features cannot be denied by feature: unavailable (fails closed).
+    // A tenant without features cannot be denied by feature: the typed `kill_switch`
+    // unavailable kind (fails closed; the SDK never bypasses a MACed answer).
     let outcome = server
         .post_ok(EVALUATE_PATH, &envelope("tenant-b", &allowed_input()))
         .await;
     assert_eq!(outcome["outcome"], "unavailable", "{outcome}");
-    assert_eq!(outcome["unavailable"]["kind"], "not_verified");
+    assert_eq!(outcome["unavailable"]["kind"], "kill_switch");
     let slot = server
         .post_ok(
             RESOLVE_PATH,

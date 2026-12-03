@@ -148,9 +148,10 @@ tests run a fake control plane (raw TCP) that signs with real SLH-DSA keys
 - **Protocol (done here, `fix(protocol)`):** the kill-switch reason code is `kill_switch`; the
   drafts' `killSwitch` cannot match the `reasonCode` pattern. Also listed
   `GET /v1/installation-index` in the runtime API table.
-- **Protocol:** "deny everything" cannot be expressed as `denied` for a tenant without installed
-  features (a denial must name a feature), so the runtime answers `unavailable` `not_verified`.
-  A feature-less denial reason (or a dedicated `kill_switch` unavailable kind) would be clearer.
+- **Protocol (done in H7):** "deny everything" cannot be expressed as `denied` for a tenant
+  without installed features (a denial reason must name a feature), so the runtime answers
+  `unavailable` with the dedicated kind `kill_switch` (was `not_verified`). The SDK fails closed
+  on it and logs why.
 - **Protocol / management:** artifact envelopes are verified at `now`, on sync and on restart.
   An artifact approved under an online certificate that has since expired can no longer be
   installed or restored. Management clamps snapshot leases to the certificate but not artifacts;
