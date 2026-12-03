@@ -5,10 +5,12 @@ import type { ReactNode } from 'react';
 
 import { requireActor } from '../../../../src/server/auth/current-actor.ts';
 import { getDb } from '../../../../src/server/db/client.ts';
-import { getJobForActor } from '../../../../src/server/jobs/queries.ts';
+import { canApproveJobs } from '../../../../src/server/jobs/permissions.ts';
+import { getJobForActor, type EvidenceRecordView } from '../../../../src/server/jobs/queries.ts';
 import { formatCents, formatDay, formatTimestamp, kindLabel } from '../../../../src/ui/format.ts';
 import { StatusBadge } from '../../../../src/ui/status-badge.tsx';
 import { CompleteJobForm } from './complete-job-form.tsx';
+import { EvidenceForm } from './evidence-form.tsx';
 
 interface JobPageProps {
   readonly params: Promise<{ id: string }>;
@@ -21,7 +23,8 @@ export default async function JobPage({ params }: JobPageProps) {
   const actor = await requireActor();
   const details = await getJobForActor(getDb(), actor, id);
   if (details === null) notFound();
-  const { job, technician, photos, completedByName } = details;
+  const { job, technician, photos, completedByName, checklist, approval } = details;
+  const open = job.status !== 'completed';
 
   return (
     <>
@@ -93,6 +96,21 @@ export default async function JobPage({ params }: JobPageProps) {
               </ul>
             )}
           </Card>
+
+          <Card title="Inspection">
+            <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <Field label="Checklist">
+                <EvidenceStatus record={checklist} done="Complete" missing="Not complete" />
+                {open && checklist === null && <EvidenceForm jobId={job.id} kind="checklist" />}
+              </Field>
+              <Field label="Supervisor approval">
+                <EvidenceStatus record={approval} done="Approved" missing="Not approved" />
+                {open && approval === null && canApproveJobs(actor.role) && (
+                  <EvidenceForm jobId={job.id} kind="approval" />
+                )}
+              </Field>
+            </dl>
+          </Card>
         </div>
 
         <aside className="space-y-6" aria-label="Job information">
@@ -122,6 +140,20 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="mb-3 text-sm font-semibold tracking-wide text-slate-500 uppercase">{title}</h2>
       {children}
     </section>
+  );
+}
+
+function EvidenceStatus(props: {
+  record: EvidenceRecordView | null;
+  done: string;
+  missing: string;
+}) {
+  const { record, done, missing } = props;
+  if (record === null) return <span className="text-slate-500">{missing}</span>;
+  return (
+    <span className="text-emerald-800">
+      {done} by {record.by.name} · {formatTimestamp(record.at)}
+    </span>
   );
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { canAccessJob } from './permissions.ts';
+import { canAccessJob, canApproveJobs } from './permissions.ts';
 
 const job = { tenantId: 'org_a', assignedTechnicianId: 'usr_tech' };
 
@@ -30,5 +30,13 @@ describe('canAccessJob', () => {
     for (const role of ['technician', 'supervisor', 'admin'] as const) {
       expect(canAccessJob({ userId: 'usr_tech', tenantId: 'org_b', role }, job)).toBe(false);
     }
+  });
+});
+
+describe('canApproveJobs', () => {
+  it('lets supervisors and admins approve, never technicians', () => {
+    expect(canApproveJobs('supervisor')).toBe(true);
+    expect(canApproveJobs('admin')).toBe(true);
+    expect(canApproveJobs('technician')).toBe(false);
   });
 });

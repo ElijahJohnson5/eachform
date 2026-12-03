@@ -22,6 +22,17 @@ export class JobStateError extends Error {
   }
 }
 
+/** The actor's role doesn't allow the operation (e.g. a technician approving a job). */
+export class JobForbiddenError extends Error {
+  readonly code = 'approval_forbidden';
+  readonly jobId: string;
+  constructor(jobId: string) {
+    super(`only supervisors and admins can approve job ${jobId}`);
+    this.name = 'JobForbiddenError';
+    this.jobId = jobId;
+  }
+}
+
 export type JobError = JobNotFoundError | JobStateError;
 
 export function isJobError(error: unknown): error is JobError {

@@ -71,6 +71,10 @@ supervisor) and `_3` (not verified). All ids are in `src/server/db/seed-data.ts`
 - Everything is scoped to the actor's organization. Jobs of other organizations, and jobs a
   technician isn't assigned to, are reported as not found (404).
 - Completed jobs can't be completed again (409).
+- Inspection evidence: whoever can work on a job (its technician, a supervisor or an admin) can
+  mark its inspection checklist complete; only supervisors and admins can approve it. Both are
+  insert-only records (`job_checklists`, `job_approvals`) written under the job row lock, and
+  can't be added to completed jobs. The job page shows them in its "Inspection" card.
 - The organization and user always come from the session or API token, never from the request.
 
 ## How it fits together
@@ -110,11 +114,13 @@ job serialize on the row lock; the loser gets "already completed". All three ent
 Authenticate with `Authorization: Bearer <token>`. Browser requests can use the session cookie
 instead; for `POST` they must then send an `Origin` matching the host (CSRF protection).
 
-| Method and path                | Response                                                                     |
-| ------------------------------ | ---------------------------------------------------------------------------- |
-| `GET /api/jobs`                | `{ jobs: [...] }`: jobs visible to the caller                                |
-| `GET /api/jobs/{id}`           | `{ job: { ..., photos: [...] } }`, 404 if not visible                        |
-| `POST /api/jobs/{id}/complete` | `{ job }`; 404 `job_not_found`, 409 `job_already_completed`, 401, 403 (CSRF) |
+| Method and path                 | Response                                                                                            |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `GET /api/jobs`                 | `{ jobs: [...] }`: jobs visible to the caller                                                       |
+| `GET /api/jobs/{id}`            | `{ job: { ..., photos: [...] } }`, 404 if not visible                                               |
+| `POST /api/jobs/{id}/complete`  | `{ job }`; 404 `job_not_found`, 409 `job_already_completed`, 401, 403 (CSRF)                        |
+| `POST /api/jobs/{id}/checklist` | `{ checklist: { by, at } }`: marks the inspection checklist complete; 404, 409                      |
+| `POST /api/jobs/{id}/approval`  | `{ approval: { by, at } }`: supervisor approval; 403 `approval_forbidden` for technicians, 404, 409 |
 
 ```sh
 curl -X POST -H 'Authorization: Bearer fst_dev_acme_tech1' \

@@ -24,3 +24,8 @@ export function canAccessJob(actor: ActorLike, job: JobLike): boolean {
   if (job.tenantId !== actor.tenantId) return false;
   return seesAllTenantJobs(actor.role) || job.assignedTechnicianId === actor.userId;
 }
+
+/** Supervisors and admins approve jobs. Technicians can't, not even their own. */
+export function canApproveJobs(role: Role): boolean {
+  return role === 'supervisor' || role === 'admin';
+}
