@@ -593,6 +593,12 @@ importers:
       '@adaptive/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@adaptive/react':
+        specifier: workspace:*
+        version: link:../../packages/react-sdk
+      '@adaptive/server':
+        specifier: workspace:*
+        version: link:../../packages/server-sdk
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
