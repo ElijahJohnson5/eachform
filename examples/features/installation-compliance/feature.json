@@ -1,16 +1,29 @@
 {
   "protocol": 1,
   "id": "installation-compliance",
-  "version": "1.0.0",
-  "description": "Commercial jobs over $5,000 need 3 verified photos, a complete inspection checklist and supervisor approval before they can be completed. Shows the evidence status in the job sidebar.",
+  "version": "1.1.0",
+  "description": "Commercial jobs over $5,000 need 3 verified photos, a complete inspection checklist and supervisor approval before they can be completed. Shows the evidence status in the job sidebar, with an inspection checklist form: the feature stores the answers, and submitting records the checklist through the host's jobs.recordInspection action.",
   "requires": {
-    "slots": { "job.details.sidebar": "^1.0.0" },
-    "resources": { "jobs.get": "^1.0.0" },
-    "actions": {},
-    "hooks": { "job.beforeComplete": "^1.0.0" },
+    "slots": {
+      "job.details.sidebar": "^1.0.0"
+    },
+    "resources": {
+      "jobs.get": "^1.0.0"
+    },
+    "actions": {
+      "jobs.recordInspection": "^1.0.0"
+    },
+    "hooks": {
+      "job.beforeComplete": "^1.0.0"
+    },
     "components": {}
   },
-  "permissions": ["jobs.read"],
-  "ui": { "job.details.sidebar": "ui/inspection-panel.json" },
-  "logic": { "job.beforeComplete": "hooks/before-complete.ts" }
+  "permissions": ["jobs.read", "inspections.write"],
+  "ui": {
+    "job.details.sidebar": "ui/inspection-panel.json"
+  },
+  "logic": {
+    "job.beforeComplete": "hooks/before-complete.ts"
+  },
+  "storage": "storage.json"
 }
