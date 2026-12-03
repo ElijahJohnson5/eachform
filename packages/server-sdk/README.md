@@ -33,17 +33,16 @@ for readiness and dashboards only, never to decide whether an operation may proc
 
 ```ts
 // adaptive.ts — server-only
-import { createAdaptiveServer } from '@adaptive/server';
+import { authorized, createAdaptiveServer, runtimeFromEnv } from '@adaptive/server';
 import { z } from 'zod';
 
 export const adaptive = createAdaptiveServer({
   appId: 'app_fieldservice',
   environment: 'development',
-  runtime: {
-    url: process.env.ADAPTIVE_RUNTIME_URL!,
-    keyId: 'host-1',
-    secret: process.env.ADAPTIVE_RUNTIME_SECRET!,
-  },
+  // ADAPTIVE_RUNTIME_URL, ADAPTIVE_RUNTIME_KEY_ID, ADAPTIVE_RUNTIME_SECRET; undefined if none is
+  // set (a build, a contract export). Nothing is logged at import; without a runtime the SDK
+  // warns once, at the first guard or slot request, and those fail closed.
+  runtime: runtimeFromEnv(),
   // Tenant and actor from YOUR verified session, plus (optionally) your own user object as
   // `host` for your resolvers. Return null when there is no session.
   resolveContext: async (request) => {

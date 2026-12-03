@@ -45,7 +45,7 @@ export interface AdaptiveServerOptions<THost = undefined> {
    * Runtime connection. Optional so that scripts which only export the contract need no
    * credentials; without it every guard is `unavailable` / `not_configured` (fail closed).
    */
-  readonly runtime?: RuntimeConfig;
+  readonly runtime?: RuntimeConfig | undefined;
   /**
    * Derives tenant and actor from the host's verified session for browser requests (the slot
    * route). Return `null`/`undefined` when there is no authenticated session. Never read tenant
@@ -123,6 +123,7 @@ export class AdaptiveServer<THost = undefined> {
   readonly #slots = new Map<string, RegisteredSlot>();
   readonly #components = new Map<string, RegisteredComponent>();
   readonly #warnings: RegistrationWarning[] = [];
+  #warnedNoRuntime = false;
   /** Rejected browser origins already explained in the log. */
   readonly #rejectedOrigins = new Set<string>();
   /** The construction-time connection warm-up while it runs. */
@@ -350,7 +351,22 @@ export class AdaptiveServer<THost = undefined> {
    * `unavailable` decision, which must block the operation like a denial.
    */
   evaluateGuard(hook: string, input: unknown, options: GuardCallOptions): Promise<GuardDecision> {
+    this.#warnIfNoRuntime();
     return evaluateGuard(this.#guardDependencies(), hook, input, options);
+  }
+
+  /**
+   * Without a runtime every guard fails closed and slots render nothing. Said once per server,
+   * at the first call that needs the runtime, not at import (a `next build` imports the module
+   * in many worker processes and makes no such call).
+   */
+  #warnIfNoRuntime(): void {
+    if (this.#runtime || this.#warnedNoRuntime) return;
+    this.#warnedNoRuntime = true;
+    this.#logger.warn('adaptive.runtime.not_configured', {
+      detail:
+        'no runtime is configured (e.g. ADAPTIVE_RUNTIME_URL, ADAPTIVE_RUNTIME_KEY_ID and ADAPTIVE_RUNTIME_SECRET for runtimeFromEnv()); every guard fails closed and slots render nothing',
+    });
   }
 
   /**
@@ -377,6 +393,7 @@ export class AdaptiveServer<THost = undefined> {
    * Never throws: failures are JSON error responses without internal details.
    */
   handleSlotRequest(request: Request): Promise<Response> {
+    this.#warnIfNoRuntime();
     return handleSlotRequest(this.#slotDependencies(), request);
   }
 
