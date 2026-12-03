@@ -11,6 +11,7 @@ import {
 import type { ContractBundle, Digest } from '@adaptive/protocol';
 
 import type {
+  RegisteredAction,
   RegisteredComponent,
   RegisteredHook,
   RegisteredResource,
@@ -24,6 +25,7 @@ export interface ContractSources {
   readonly environment: string;
   readonly permissions: ReadonlyMap<string, { readonly description: string }>;
   readonly resources: ReadonlyMap<string, RegisteredResource>;
+  readonly actions: ReadonlyMap<string, RegisteredAction>;
   readonly hooks: ReadonlyMap<string, RegisteredHook>;
   readonly slots: ReadonlyMap<string, RegisteredSlot>;
   readonly components: ReadonlyMap<string, RegisteredComponent>;
@@ -55,6 +57,7 @@ export function buildBundle(sources: ContractSources): ContractBundle {
   const permissions: ContractBundle['permissions'] = {};
   const slots: ContractBundle['slots'] = {};
   const resources: ContractBundle['resources'] = {};
+  const actions: ContractBundle['actions'] = {};
   const hooks: ContractBundle['hooks'] = {};
   const components: ContractBundle['components'] = {};
 
@@ -72,6 +75,19 @@ export function buildBundle(sources: ContractSources): ContractBundle {
       input,
       output,
       permissions: [...resource.permissions],
+    };
+  }
+  for (const action of sources.actions.values()) {
+    const input = schemaKey('action', action.name, 'input');
+    const output = schemaKey('action', action.name, 'output');
+    schemas[input] = action.input.json;
+    schemas[output] = action.output.json;
+    actions[action.name] = {
+      version: action.version,
+      description: action.description,
+      input,
+      output,
+      permissions: [...action.permissions],
     };
   }
   for (const hook of sources.hooks.values()) {
@@ -114,7 +130,7 @@ export function buildBundle(sources: ContractSources): ContractBundle {
     permissions,
     slots,
     resources,
-    actions: {},
+    actions,
     hooks,
     components,
   };

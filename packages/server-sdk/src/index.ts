@@ -16,17 +16,28 @@ import type { ProtocolVersion } from '@adaptive/protocol';
 export const SUPPORTED_PROTOCOL_VERSION: ProtocolVersion = PROTOCOL_VERSION;
 
 export { AdaptiveServer, createAdaptiveServer } from './server.ts';
-export type { AdaptiveServerOptions, GuardHook, RuntimeHealthReport } from './server.ts';
+export type {
+  ActionHandle,
+  ActionInvokeOptions,
+  AdaptiveServerOptions,
+  GuardHook,
+  RuntimeHealthReport,
+} from './server.ts';
+export type { ActionAuditEvent, ActionOutcome, AuditSink } from './actions.ts';
 export type { ResolvedContext, TrustedContext } from './context.ts';
 export { Authorized, authorized } from './authorized.ts';
 export type { GuardCallOptions } from './guard.ts';
 export {
+  ActionError,
   AdaptiveConfigError,
   GuardBlockedError,
   GuardDeniedError,
   GuardUnavailableError,
+  problemResponse,
 } from './errors.ts';
 export type {
+  ActionErrorCode,
+  ProblemDetails,
   BlockReason,
   GuardErrorCodes,
   GuardProblemDetails,
@@ -40,6 +51,9 @@ export type {
   UnavailableDecision,
 } from './errors.ts';
 export type {
+  ActionCallArgs,
+  ActionOptions,
+  ActionRunArgs,
   ComponentOptions,
   HookOptions,
   RegistrationWarning,
@@ -68,6 +82,8 @@ export type { SlotRouteOptions } from './slot-handler.ts';
 export { consoleLogger } from './logger.ts';
 export type { AdaptiveLogger, LogFields } from './logger.ts';
 export type { JsonObject, JsonValue } from './json-data.ts';
+// Phase 2 draft contracts (docs/plans/phase2-shared-contracts.md); canonical types replace them.
+export type { StorageAdapter } from './phase2-draft.ts';
 // Protocol documents the host sees (slot route responses, health probes), re-exported for
 // convenience; `@adaptive/protocol` is the source of truth.
 export type { RuntimeHealth, SlotPanel, SlotResponse, UiNode, UiTree } from '@adaptive/protocol';

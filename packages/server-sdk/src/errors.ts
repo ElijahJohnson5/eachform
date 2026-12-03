@@ -248,3 +248,151 @@ export class AdaptiveConfigError extends Error {
     this.name = 'AdaptiveConfigError';
   }
 }
+
+/**
+ * RFC 9457 problem details as the SDK's routes and {@link ActionError} produce them: the stable
+ * `code`, the request's `traceId` and, for server-side failures, a `diagnosticId` to quote to
+ * support. Never contains runtime URLs, credentials, stack traces, raw input or validation
+ * messages (those stay in server logs).
+ */
+export interface ProblemDetails {
+  readonly type: string;
+  readonly title: string;
+  readonly status: number;
+  readonly detail: string;
+  readonly code: string;
+  readonly traceId: string;
+  readonly diagnosticId?: string;
+}
+
+/** `details` (plus `extra` members) as an `application/problem+json`, `no-store` response. */
+export function problemResponse(
+  details: ProblemDetails,
+  extra: Readonly<Record<string, unknown>> = {},
+  headers: Readonly<Record<string, string>> = {},
+): Response {
+  return new Response(JSON.stringify({ ...details, ...extra }), {
+    status: details.status,
+    headers: {
+      'content-type': 'application/problem+json',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      ...headers,
+    },
+  });
+}
+
+/**
+ * Why a host action call did not succeed. Stable codes; the matching HTTP status is `status`.
+ *
+ * - `unknown_action` (404): no action of that name is registered
+ * - `invalid_action_input` (422): the input is not JSON or fails the input schema, or the
+ *   idempotency key is malformed
+ * - `action_denied` (403): the host's `authorize` did not return exactly `true` or `authorized(…)`
+ * - `idempotency_conflict` (409): the key was already used with other input or by another actor
+ * - `action_in_progress` (409): a call with the same key is still running (retry later)
+ * - `action_failed` (500): `authorize` or `run` threw, or `run` returned output that fails the
+ *   output schema
+ * - `action_timeout` (504): `run` did not finish within the action's `timeoutMs`; whether its
+ *   effect happened is unknown, so the key stays locked until its lease expires
+ * - `action_unavailable` (503): no `onAudit` or `storage` is configured, or storage failed
+ */
+export type ActionErrorCode =
+  | 'unknown_action'
+  | 'invalid_action_input'
+  | 'action_denied'
+  | 'idempotency_conflict'
+  | 'action_in_progress'
+  | 'action_failed'
+  | 'action_timeout'
+  | 'action_unavailable';
+
+const ACTION_ERRORS: Readonly<
+  Record<ActionErrorCode, { status: number; title: string; detail: string }>
+> = {
+  unknown_action: { status: 404, title: 'Unknown action', detail: 'This action does not exist.' },
+  invalid_action_input: {
+    status: 422,
+    title: 'Invalid action input',
+    detail: 'The action input is not valid.',
+  },
+  action_denied: {
+    status: 403,
+    title: 'Action not allowed',
+    detail: 'You are not allowed to do this.',
+  },
+  idempotency_conflict: {
+    status: 409,
+    title: 'Request key reused',
+    detail: 'This request key was already used for a different request.',
+  },
+  action_in_progress: {
+    status: 409,
+    title: 'Action in progress',
+    detail: 'The same request is still being processed. Try again shortly.',
+  },
+  action_failed: {
+    status: 500,
+    title: 'Action failed',
+    detail: 'The action could not be completed.',
+  },
+  action_timeout: {
+    status: 504,
+    title: 'Action timed out',
+    detail: 'The action did not finish in time. It may still complete; check before retrying.',
+  },
+  action_unavailable: {
+    status: 503,
+    title: 'Action unavailable',
+    detail: 'The action cannot run right now. Try again later.',
+  },
+};
+
+/** A host action call that did not succeed. Map it with `toResponse()` (problem+json). */
+export class ActionError extends Error {
+  readonly action: string;
+  readonly code: ActionErrorCode;
+  readonly status: number;
+  readonly traceId: string;
+  /** Present for server-side failures (`action_failed`, `action_timeout`, `action_unavailable`). */
+  readonly diagnosticId: string | undefined;
+
+  constructor(
+    action: string,
+    code: ActionErrorCode,
+    traceId: string,
+    message: string,
+    diagnosticId?: string,
+  ) {
+    super(message);
+    this.name = 'ActionError';
+    this.action = action;
+    this.code = code;
+    this.status = ACTION_ERRORS[code].status;
+    this.traceId = traceId;
+    this.diagnosticId = diagnosticId;
+  }
+
+  /** Problem details (RFC 9457); `overrides` replace title, detail or type. */
+  toProblemDetails(
+    overrides: { readonly title?: string; readonly detail?: string; readonly type?: string } = {},
+  ): ProblemDetails {
+    const known = ACTION_ERRORS[this.code];
+    return {
+      type: overrides.type ?? 'about:blank',
+      title: overrides.title ?? known.title,
+      status: this.status,
+      detail: overrides.detail ?? known.detail,
+      code: this.code,
+      traceId: this.traceId,
+      ...(this.diagnosticId === undefined ? {} : { diagnosticId: this.diagnosticId }),
+    };
+  }
+
+  /** {@link toProblemDetails} as a Web `Response` (`application/problem+json`, `no-store`). */
+  toResponse(
+    overrides: { readonly title?: string; readonly detail?: string; readonly type?: string } = {},
+  ): Response {
+    return problemResponse(this.toProblemDetails(overrides));
+  }
+}

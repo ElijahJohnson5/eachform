@@ -1,0 +1,404 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
+import { z } from 'zod';
+
+import type { ActionAuditEvent } from './actions.ts';
+import { authorized } from './authorized.ts';
+import { ActionError, AdaptiveConfigError } from './errors.ts';
+import type { ActionCallArgs, ActionRunArgs } from './registry.ts';
+import { createAdaptiveServer } from './server.ts';
+import type { AdaptiveServerOptions } from './server.ts';
+import { memoryStorage } from './test-memory-storage.ts';
+import type { MemoryStorage } from './test-memory-storage.ts';
+import { captureLogger } from './testing.ts';
+import type { CapturingLogger } from './testing.ts';
+
+const TENANT_A = { tenantId: 'tenant-a', actor: { id: 'user-1', roles: ['technician'] } };
+const TENANT_B = { tenantId: 'tenant-b', actor: { id: 'user-9', roles: ['technician'] } };
+const KEY = '0123456789abcdef0123456789abcdef';
+const SECRET_NOTE = 'confidential-note-7f3a';
+
+const Input = z.strictObject({ jobId: z.string().max(64), note: z.string().max(200) });
+const Output = z.strictObject({ recorded: z.boolean(), jobId: z.string() });
+type In = z.infer<typeof Input>;
+
+let storage: MemoryStorage;
+let audits: ActionAuditEvent[];
+let capture: CapturingLogger;
+type AuthorizeFn = (args: ActionCallArgs<In>) => unknown;
+type RunFn = (args: ActionRunArgs<In, undefined, unknown>) => unknown;
+let authorize: Mock<AuthorizeFn>;
+let run: Mock<RunFn>;
+
+/** The ActionError a refused or failed call rejects with. */
+async function refused(call: Promise<unknown>): Promise<ActionError> {
+  try {
+    await call;
+  } catch (error) {
+    if (error instanceof ActionError) return error;
+    throw error;
+  }
+  throw new Error('expected an ActionError');
+}
+
+function build(options: Partial<AdaptiveServerOptions> = {}) {
+  const server = createAdaptiveServer({
+    appId: 'app_fieldservice',
+    environment: 'development',
+    permissions: { 'inspections.write': { description: 'Record inspections' } },
+    storage,
+    onAudit: (event) => {
+      audits.push(event);
+    },
+    logger: capture.logger,
+    ...options,
+  });
+  const handle = server.action('jobs.recordInspection', {
+    version: '1.0.0',
+    description: 'Records a verified inspection for a job.',
+    input: Input,
+    output: Output,
+    permissions: ['inspections.write'],
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test double
+    authorize: (args) => authorize(args) as boolean,
+    run: (args) => run(args),
+    timeoutMs: 200,
+  });
+  return { server, handle };
+}
+
+beforeEach(() => {
+  storage = memoryStorage();
+  audits = [];
+  capture = captureLogger();
+  authorize = vi.fn<AuthorizeFn>(() => true);
+  run = vi.fn<RunFn>(({ input }) => ({ recorded: true, jobId: input.jobId }));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const input = { jobId: 'job_1', note: SECRET_NOTE };
+
+describe('registration', () => {
+  it('exports the action in the contract with its schemas and permissions', () => {
+    const { server } = build();
+    const { bundle } = server.exportContract();
+    expect(bundle.actions['jobs.recordInspection']).toEqual({
+      version: '1.0.0',
+      description: 'Records a verified inspection for a job.',
+      input: 'action.jobs.recordInspection.input',
+      output: 'action.jobs.recordInspection.output',
+      permissions: ['inspections.write'],
+    });
+    expect(bundle.schemas['action.jobs.recordInspection.input']).toMatchObject({ type: 'object' });
+  });
+
+  it('rejects duplicates, missing functions, undeclared permissions and bad timeouts', () => {
+    const { server } = build();
+    const base = {
+      version: '1.0.0',
+      description: 'x',
+      input: Input,
+      output: Output,
+      authorize: () => true,
+      run: () => ({ recorded: true, jobId: 'x' }),
+    };
+    expect(() => server.action('jobs.recordInspection', base)).toThrow(AdaptiveConfigError);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- misuse on purpose
+    expect(() => server.action('jobs.other', { ...base, run: undefined as never })).toThrow(
+      /authorize and run/,
+    );
+    expect(() => server.action('jobs.other', { ...base, permissions: ['nope.write'] })).toThrow(
+      AdaptiveConfigError,
+    );
+    expect(() => server.action('jobs.other', { ...base, timeoutMs: 0 })).toThrow(/timeoutMs/);
+    expect(() => server.action('jobs.other', { ...base, timeoutMs: 60_001 })).toThrow(/timeoutMs/);
+  });
+
+  it('warns once when actions cannot be called (no onAudit or storage)', () => {
+    build({ onAudit: undefined });
+    expect(capture.events.filter((e) => e.event === 'adaptive.action.not_callable')).toHaveLength(
+      1,
+    );
+  });
+});
+
+describe('a call', () => {
+  it('runs authorize first with the trusted context, then run with the grant and key', async () => {
+    authorize.mockImplementation(() => authorized({ job: 'loaded' }));
+    const { handle } = build();
+    const output = await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY });
+    expect(output).toEqual({ recorded: true, jobId: 'job_1' });
+    expect(authorize).toHaveBeenCalledTimes(1);
+    const authArgs = authorize.mock.calls[0]?.[0];
+    expect(authArgs?.tenantId).toBe('tenant-a');
+    expect(authArgs?.actor).toEqual(TENANT_A.actor);
+    expect(authArgs?.input).toEqual(input);
+    const runArgs = run.mock.calls[0]?.[0];
+    expect(runArgs?.authorized).toEqual({ job: 'loaded' });
+    expect(runArgs?.idempotencyKey).toBe(KEY);
+    expect(runArgs?.feature).toBeUndefined();
+    expect(authorize.mock.invocationCallOrder[0]).toBeLessThan(
+      run.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('validates input before authorize', async () => {
+    const { handle } = build();
+    const invalid: unknown = { jobId: 'job_1', note: 3 };
+    const error = await refused(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- invalid on purpose
+      handle.invoke(invalid as In, { context: TENANT_A, idempotencyKey: KEY }),
+    );
+    expect(error).toBeInstanceOf(ActionError);
+    expect(error.code).toBe('invalid_action_input');
+    expect(error.status).toBe(422);
+    expect(authorize).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    expect(audits.map((a) => a.outcome)).toEqual(['invalid_input']);
+  });
+
+  it.each([
+    ['false', () => false],
+    ['a truthy record', () => ({ value: 'record' })],
+    ['a look-alike grant', () => ({ value: 1, ok: true })],
+  ])('refuses when authorize returns %s, before run and before any write', async (_, result) => {
+    authorize.mockImplementation(result);
+    const { handle } = build();
+    const error = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(error.code).toBe('action_denied');
+    expect(error.status).toBe(403);
+    expect(run).not.toHaveBeenCalled();
+    expect(storage.commits).toBe(0);
+    expect(audits.map((a) => a.outcome)).toEqual(['denied']);
+  });
+
+  it('fails closed when authorize throws', async () => {
+    authorize.mockImplementation(() => {
+      throw new Error('db down');
+    });
+    const { handle } = build();
+    const error = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(error.code).toBe('action_failed');
+    expect(error.diagnosticId).toMatch(/^[0-9a-f]{32}$/);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('rejects output that fails the output schema', async () => {
+    run.mockImplementation(() => ({ recorded: 'yes' }));
+    const { handle } = build();
+    const error = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(error.code).toBe('action_failed');
+  });
+
+  it.each([['onAudit'], ['storage']])('fails closed without %s', async (missing) => {
+    const { handle } = build({ [missing]: undefined });
+    const error = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(error.code).toBe('action_unavailable');
+    expect(error.status).toBe(503);
+    expect(authorize).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('maps errors to problem details without internals', async () => {
+    authorize.mockImplementation(() => false);
+    const { handle } = build();
+    const error = await refused(
+      handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY, traceId: 'a'.repeat(32) }),
+    );
+    const response = error.toResponse();
+    expect(response.status).toBe(403);
+    expect(response.headers.get('content-type')).toBe('application/problem+json');
+    expect(await response.json()).toEqual({
+      type: 'about:blank',
+      title: 'Action not allowed',
+      status: 403,
+      detail: 'You are not allowed to do this.',
+      code: 'action_denied',
+      traceId: 'a'.repeat(32),
+    });
+  });
+});
+
+describe('idempotency', () => {
+  it('replays the stored result for the same key: run is called once', async () => {
+    let count = 0;
+    run.mockImplementation(({ input: value }) => {
+      count += 1;
+      return { recorded: count === 1, jobId: value.jobId };
+    });
+    const { handle } = build();
+    const first = await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY });
+    const second = await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY });
+    expect(second).toEqual(first);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(audits.map((a) => a.outcome)).toEqual(['succeeded', 'replayed']);
+    // authorize still runs on a replay: a revoked user does not get stored results.
+    expect(authorize).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps tenants independent: the same key in another tenant runs again', async () => {
+    const { handle } = build();
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY });
+    await handle.invoke(input, { context: TENANT_B, idempotencyKey: KEY });
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls.map((call) => call[0].tenantId)).toEqual(['tenant-a', 'tenant-b']);
+    const keys = [...storage.dump().keys()];
+    expect(keys.some((key) => key.includes('/tenant-a/'))).toBe(true);
+    expect(keys.some((key) => key.includes('/tenant-b/'))).toBe(true);
+  });
+
+  it('refuses a key reused with other input or by another actor', async () => {
+    const { handle } = build();
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY });
+    const other = await refused(
+      handle.invoke({ ...input, note: 'different' }, { context: TENANT_A, idempotencyKey: KEY }),
+    );
+    expect(other.code).toBe('idempotency_conflict');
+    expect(other.status).toBe(409);
+    const otherActor = await refused(
+      handle.invoke(input, {
+        context: { tenantId: 'tenant-a', actor: { id: 'user-2', roles: [] } },
+        idempotencyKey: KEY,
+      }),
+    );
+    expect(otherActor.code).toBe('idempotency_conflict');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs once for concurrent calls with one key', async () => {
+    let release: (() => void) | undefined;
+    run.mockImplementation(
+      ({ input: value }) =>
+        new Promise((resolve) => {
+          release = () => resolve({ recorded: true, jobId: value.jobId });
+        }),
+    );
+    const { handle } = build();
+    const first = handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY });
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    const second = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(second.code).toBe('action_in_progress');
+    release?.();
+    await expect(first).resolves.toEqual({ recorded: true, jobId: 'job_1' });
+    await expect(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY })).resolves.toEqual(
+      { recorded: true, jobId: 'job_1' },
+    );
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the key when run throws, so a retry runs again', async () => {
+    run.mockImplementationOnce(() => {
+      throw new Error('host db down');
+    });
+    const { handle } = build();
+    const error = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(error.code).toBe('action_failed');
+    await expect(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY })).resolves.toEqual(
+      { recorded: true, jobId: 'job_1' },
+    );
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the key locked after a timeout (the effect is unknown)', async () => {
+    run.mockImplementationOnce(() => new Promise(() => undefined));
+    const { handle } = build();
+    const error = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(error.code).toBe('action_timeout');
+    expect(error.status).toBe(504);
+    const retry = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(retry.code).toBe('action_in_progress');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets a result after 24 hours', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
+    const { handle } = build();
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY });
+    vi.setSystemTime(new Date('2026-12-01T23:59:00Z'));
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY });
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(new Date('2026-12-02T00:00:01Z'));
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY });
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('is unavailable when storage fails, and never runs', async () => {
+    const { handle } = build();
+    storage.failNext = 'get';
+    const error = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(error.code).toBe('action_unavailable');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed key', async () => {
+    const { handle } = build();
+    const error = await refused(
+      handle.invoke(input, { context: TENANT_A, idempotencyKey: 'short' }),
+    );
+    expect(error.code).toBe('invalid_action_input');
+  });
+});
+
+describe('audit', () => {
+  it('records actor, action, scope, input digest, outcome and trace id, never raw input', async () => {
+    const { handle } = build();
+    await handle.invoke(input, {
+      context: TENANT_A,
+      idempotencyKey: KEY,
+      traceId: 'b'.repeat(32),
+    });
+    expect(audits).toHaveLength(1);
+    const [event] = audits;
+    expect(event).toMatchObject({
+      type: 'adaptive.action',
+      action: 'jobs.recordInspection',
+      actionVersion: '1.0.0',
+      outcome: 'succeeded',
+      actor: TENANT_A.actor,
+      scope: {
+        appId: 'app_fieldservice',
+        environment: 'development',
+        tenantId: 'tenant-a',
+        feature: null,
+        slot: null,
+        panelId: null,
+      },
+      idempotencyKey: KEY,
+      traceId: 'b'.repeat(32),
+    });
+    expect(event?.inputDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(JSON.stringify(audits)).not.toContain(SECRET_NOTE);
+    expect(JSON.stringify(capture.events)).not.toContain(SECRET_NOTE);
+  });
+
+  it('audits refusals and failures too', async () => {
+    authorize.mockImplementationOnce(() => false);
+    run.mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    const { handle } = build();
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }).catch(() => undefined);
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }).catch(() => undefined);
+    expect(audits.map((a) => [a.outcome, a.code])).toEqual([
+      ['denied', 'action_denied'],
+      ['failed', 'action_failed'],
+    ]);
+    expect(audits[1]?.diagnosticId).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('logs an onAudit failure without undoing the call', async () => {
+    const { handle } = build({
+      onAudit: () => {
+        throw new Error('audit sink down');
+      },
+    });
+    await expect(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY })).resolves.toEqual(
+      { recorded: true, jobId: 'job_1' },
+    );
+    expect(capture.events.some((e) => e.event === 'adaptive.action.audit_failed')).toBe(true);
+  });
+});
