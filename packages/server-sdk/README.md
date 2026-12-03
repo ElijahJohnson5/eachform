@@ -245,7 +245,11 @@ The host must additionally:
   `request.url` by default: frameworks build that from the `Host` header, which a DNS-rebinding
   page controls. `slotRoute.trustHostHeader: true` restores that behaviour for setups whose
   session is cookie-bound to the real origin (local development); it cannot be combined with
-  `allowedOrigins`.
+  `allowedOrigins`. A rejected origin is a bare `403` for the browser (panels simply don't
+  render), so the SDK explains it to you instead: one `adaptive.slot.origin_rejected` warning per
+  distinct origin (at most 32 per process) with `receivedOrigin`, `expectedOrigins` and a hint.
+  The usual cause in development is opening the app at `http://127.0.0.1:3000` while
+  `APP_ORIGIN` is `http://localhost:3000`: those are different origins.
 - Enforce authorization in each resource's `authorize` (exactly `true` or `authorized(value)` allows) and scope
   `resolve` to `tenantId`.
 - Rate-limit the route like any other authenticated endpoint, and keep runtime credentials in

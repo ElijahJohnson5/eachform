@@ -102,6 +102,8 @@ export interface SlotHandlerDependencies {
   readonly options: SlotRouteOptions;
   /** The construction-time connection warm-up while it runs (see `GuardDependencies`). */
   readonly pendingWarmUp?: () => Promise<unknown> | undefined;
+  /** Origins already explained in an `adaptive.slot.origin_rejected` log line (per server). */
+  readonly rejectedOrigins?: Set<string>;
 }
 
 const DEFAULT_RUNTIME_TIMEOUT_MS = 1000;
@@ -207,7 +209,40 @@ export function validateSlotRouteOptions(options: SlotRouteOptions): void {
   }
 }
 
-function checkSameOrigin(request: Request, options: SlotRouteOptions): void {
+/** At most this many distinct rejected origins get the detailed diagnostic, per process. */
+const MAX_ORIGIN_DIAGNOSTICS = 32;
+
+/** A browser-supplied origin made safe for a log line (printable ASCII, bounded). */
+function loggableOrigin(origin: string): string {
+  return /^[\x21-\x7e]{1,128}$/.test(origin) ? origin : '(not printable or too long)';
+}
+
+/**
+ * Explains a rejected `Origin` to the operator, once per distinct origin (bounded, so a flood of
+ * foreign origins cannot flood the log): what was received, what is allowed, how to fix it. The
+ * browser still gets a bare 403.
+ */
+function diagnoseOrigin(
+  deps: SlotHandlerDependencies,
+  origin: string,
+  expected: readonly string[],
+) {
+  const received = loggableOrigin(origin);
+  const seen = deps.rejectedOrigins;
+  if (seen === undefined || seen.has(received) || seen.size >= MAX_ORIGIN_DIAGNOSTICS) return;
+  seen.add(received);
+  const configured = deps.options.allowedOrigins !== undefined;
+  deps.logger.warn('adaptive.slot.origin_rejected', {
+    receivedOrigin: received,
+    expectedOrigins: configured ? expected.join(' ') : '(slotRoute.allowedOrigins not set)',
+    hint: configured
+      ? 'The slot route only accepts these exact origins. If this is your app (e.g. opened at 127.0.0.1 instead of localhost, another port or scheme), add it to slotRoute.allowedOrigins, e.g. via APP_ORIGIN, or open the app at an allowed origin. Panels do not render until then.'
+      : 'Set slotRoute.allowedOrigins to the app public origin(s) exactly as browsers send Origin, e.g. [process.env.APP_ORIGIN]. Panels do not render until then.',
+  });
+}
+
+function checkSameOrigin(request: Request, deps: SlotHandlerDependencies): void {
+  const { options } = deps;
   if (request.headers.get(CSRF_HEADER) !== CSRF_HEADER_VALUE) {
     throw new RouteError('forbidden', `missing ${CSRF_HEADER} header`);
   }
@@ -228,13 +263,17 @@ function checkSameOrigin(request: Request, options: SlotRouteOptions): void {
     }
   } else {
     // Never derive the expected origin from the request (Host header) by default.
+    diagnoseOrigin(deps, origin, []);
     throw new RouteError(
       'forbidden',
       'slotRoute.allowedOrigins is not configured; refusing a browser request',
       'error',
     );
   }
-  if (!expected.includes(origin)) throw new RouteError('forbidden', 'origin not allowed');
+  if (!expected.includes(origin)) {
+    diagnoseOrigin(deps, origin, expected);
+    throw new RouteError('forbidden', 'origin not allowed');
+  }
 }
 
 function isJsonContentType(value: string | null): boolean {
@@ -571,7 +610,7 @@ async function handle(
   if (request.method !== 'POST') {
     return json(405, { error: 'method_not_allowed' }, { allow: 'POST' });
   }
-  checkSameOrigin(request, deps.options);
+  checkSameOrigin(request, deps);
   if (!isJsonContentType(request.headers.get('content-type'))) {
     throw new RouteError('unsupported_media_type', 'content-type is not application/json');
   }

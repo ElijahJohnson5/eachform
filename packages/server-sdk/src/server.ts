@@ -123,6 +123,8 @@ export class AdaptiveServer<THost = undefined> {
   readonly #slots = new Map<string, RegisteredSlot>();
   readonly #components = new Map<string, RegisteredComponent>();
   readonly #warnings: RegistrationWarning[] = [];
+  /** Rejected browser origins already explained in the log. */
+  readonly #rejectedOrigins = new Set<string>();
   /** The construction-time connection warm-up while it runs. */
   #warmUp: Promise<void> | undefined;
 
@@ -455,6 +457,7 @@ export class AdaptiveServer<THost = undefined> {
       logger: this.#logger,
       options: this.#slotRoute,
       pendingWarmUp: () => this.#warmUp,
+      rejectedOrigins: this.#rejectedOrigins,
     };
   }
 
