@@ -14,6 +14,7 @@ extism-comparison = ["dep:extism"]
 [dependencies]
 adaptive-protocol.workspace = true
 extism = { workspace = true, optional = true }
+jsonschema.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
