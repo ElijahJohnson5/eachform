@@ -105,6 +105,11 @@ run = [
   "node packages/guest-sdk/src/build/cli.ts --raw --out-dir target/guests examples/features/installation-compliance/hooks/test-guests/hostile.ts",
 ]
 
+[tasks."demo:phase0"]
+description = "Phase 0 demo: compiled TS compliance guard in the Rust sandbox (fixtures, tenants, deny-wins, hostile guests)"
+depends = ["guests:build"]
+run = "cargo run -q -p adaptive-runtime --example phase0_demo --locked"
+
 [tasks."bench:sandbox"]
 description = "Guard evaluation benchmark: cold start, warm p50/p95/p99 at 50 rps, 1 and 3 guards"
 depends = ["guests:build"]
