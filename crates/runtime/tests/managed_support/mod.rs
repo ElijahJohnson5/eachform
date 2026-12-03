@@ -412,8 +412,11 @@ pub struct PlaneState {
     /// Received ack bodies.
     pub acks: Vec<Value>,
     /// Received requests: (method, path, headers).
-    pub requests: Vec<(String, String, Vec<(String, String)>)>,
+    pub requests: Vec<Request>,
 }
+
+/// A received request: method, path and headers (lower-case names).
+pub type Request = (String, String, Vec<(String, String)>);
 
 /// A fake control plane on loopback.
 pub struct ControlPlane {
@@ -489,7 +492,7 @@ impl ControlPlane {
 
     /// The requests received so far.
     #[must_use]
-    pub fn requests(&self) -> Vec<(String, String, Vec<(String, String)>)> {
+    pub fn requests(&self) -> Vec<Request> {
         self.state.lock().unwrap().requests.clone()
     }
 }

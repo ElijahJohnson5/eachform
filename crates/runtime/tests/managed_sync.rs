@@ -173,7 +173,7 @@ async fn an_invalid_signature_is_refused() {
     assert_unknown(&runtime).await;
 
     let ack = runtime.syncer.ack().await.unwrap();
-    assert_eq!(serde_json::to_value(&ack.state).unwrap(), json!("error"));
+    assert_eq!(serde_json::to_value(ack.state).unwrap(), json!("error"));
     let error = ack.last_error.unwrap();
     assert_eq!(error.code, "signature_invalid");
     assert!(ack.active_generation.is_none());
