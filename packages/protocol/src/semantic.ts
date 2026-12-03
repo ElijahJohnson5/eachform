@@ -4,9 +4,14 @@ import {
   checkBuildReport,
   checkInstallationIndex,
   checkInstallationSnapshot,
+  checkKeyCertificate,
   checkRuntimeAck,
   checkRuntimeHealth,
+  checkRuntimeSyncResponse,
+  checkSignedEnvelope,
+  checkSigningKey,
   checkSourceBundle,
+  checkTrustRoot,
 } from './checks.ts';
 import { checkTreeStorage } from './compat.ts';
 import { ProtocolError } from './errors.ts';
@@ -605,6 +610,11 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'installation-index') checkInstallationIndex(value);
     else if (name === 'runtime-ack') checkRuntimeAck(value);
     else if (name === 'runtime-health') checkRuntimeHealth(value);
+    else if (name === 'signed-envelope') checkSignedEnvelope(value);
+    else if (name === 'key-certificate') checkKeyCertificate(value);
+    else if (name === 'trust-root') checkTrustRoot(value);
+    else if (name === 'signing-key') checkSigningKey(value);
+    else if (name === 'runtime-sync-response') checkRuntimeSyncResponse(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

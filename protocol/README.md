@@ -36,6 +36,12 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/installation-index.schema.json`                       | Tenants with guards per hook (payload `adaptive/installation-index`)               |
 | `schemas/kill-switch-policy.schema.json`                       | `adaptive.policy.json`, the host-local kill switch                                 |
 | `schemas/runtime-ack.schema.json`                              | `POST /api/v1/runtime/ack` body, runtime → control plane                           |
+| `schemas/signed-envelope.schema.json`                          | A signed payload with its key certificate (Signatures)                             |
+| `schemas/key-certificate.schema.json`                          | Root-signed online key (payload `adaptive/key-certificate`)                        |
+| `schemas/trust-root.schema.json`                               | Root public keys a runtime or SDK trusts                                           |
+| `schemas/public-key.schema.json`                               | One public key file                                                                |
+| `schemas/signing-key.schema.json`                              | One private key file (dev and tests)                                               |
+| `schemas/runtime-sync-response.schema.json`                    | `GET /api/v1/runtime/snapshots/latest` body                                        |
 | `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name                            |
 | `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one                  |
 | `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture                    |
@@ -45,6 +51,8 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `fixtures/compatibility/collections.json`                      | Collection compatibility cases (see Feature storage)                               |
 | `fixtures/compatibility/ui-tree-storage.json`                  | Tree against storage cases (see UI trees)                                          |
 | `fixtures/installations/index-for.json`                        | `installation_index_for` / `installationIndexFor` cases (Installations)            |
+| `fixtures/signatures/vectors.json`                             | Signed envelope vectors and their envelopes (`envelopes/`), see Signatures         |
+| `fixtures/signatures/acvp-slh-dsa-sha2-128s.json`              | NIST ACVP SLH-DSA-SHA2-128s subset (keyGen, sigGen, sigVer)                        |
 
 ## Validation stages and limits
 
@@ -86,6 +94,12 @@ stage name.
 | `installation-index`             | 1 MiB     | 6         | Lease; each tenant's `hooks` sorted unique                                                                                                                              |
 | `kill-switch-policy`             | 64 KiB    | 4         |                                                                                                                                                                         |
 | `runtime-ack`                    | 8 KiB     | 4         | `activeGeneration` with `activeSnapshot`, exactly when `active`/`expired`; `previousGeneration` < `activeGeneration`; `observedAt` exists                               |
+| `signed-envelope`                | 2112 KiB  | 12        | `certificate` exactly when the payload is not a key certificate                                                                                                         |
+| `key-certificate`                | 4 KiB     | 4         | `notBefore` < `notAfter` (real instants); `keyId` ≠ `issuer`                                                                                                            |
+| `trust-root`                     | 8 KiB     | 4         | Key ids unique                                                                                                                                                          |
+| `public-key`                     | 1 KiB     | 2         |                                                                                                                                                                         |
+| `signing-key`                    | 1 KiB     | 2         | `privateKey` ends with `publicKey`                                                                                                                                      |
+| `runtime-sync-response`          | 3200 KiB  | 13        | Both envelopes' checks; the index names the snapshot's object digest, generation, app and environment                                                                   |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -548,6 +562,97 @@ when known, `notAfter`. When `state` is `expired` or `unknown`, guard evaluation
 resolve to nothing; the SDK treats both as denials. In Rust, `RuntimeHealthReport` carries the new
 members; `RuntimeHealth` keeps the Phase 1/2 shape for the local-mode runtime until P3-R
 switches.
+
+## Signatures
+
+Artifacts, installation snapshots and installation indexes are signed with **SLH-DSA-SHA2-128s**
+(FIPS 205, ADR-0010; the choice and its evidence are in `docs/phase3/signing.md`). An offline
+**root** key signs short-lived **key certificates** for online keys; an online key signs the
+objects. Runtimes and SDKs trust only root public keys (a `trust-root`, with several roots for
+rotation).
+
+**Envelope** (`signed-envelope`): `protocol`, `payloadType`, `payload` (the document, embedded as
+JSON), `signature` (`keyId`, `alg`, `value`) and `certificate`, the root-signed key certificate
+envelope of the signing key. A key certificate envelope is signed directly by a root and has no
+`certificate`; every other envelope has exactly one (the chain is one level deep).
+
+| Payload type                     | Payload document        | Certificate purpose |
+| -------------------------------- | ----------------------- | ------------------- |
+| `adaptive/key-certificate`       | `key-certificate`       | (signed by a root)  |
+| `adaptive/artifact`              | `artifact-descriptor`   | `artifact`          |
+| `adaptive/installation-snapshot` | `installation-snapshot` | `snapshot`          |
+| `adaptive/installation-index`    | `installation-index`    | `index`             |
+
+**What is signed.** The message is the bytes `adaptive-signature-v1\n<payloadType>\n` followed by
+the RFC 8785 canonical payload, signed with SLH-DSA-SHA2-128s (pure, not pre-hashed) with the
+payload type's ASCII bytes as the FIPS 205 context string. The payload type is therefore bound
+twice: a signature never verifies for another type. Signatures are 7,856 bytes and public keys 32,
+both in canonical unpadded base64url (10,475 and 43 characters; the schema pins the length and
+the zero trailing bits). `alg` is `slh-dsa-sha2-128s`, the only v1 value. Production signing is
+hedged (fresh randomness); fixtures are signed deterministically so they are reproducible.
+
+**Digests.** The **object digest** is `digest_json(payload)`: an artifact's digest, a snapshot's
+digest. Re-signing never changes it. The **envelope digest** is `digest_json(envelope)` (the sync
+`ETag`).
+
+**Key certificate** (`key-certificate`): `keyId`, `alg`, `publicKey`, `purposes` (1–3 of
+`artifact`, `snapshot`, `index`), `notBefore` (inclusive) and `notAfter` (exclusive) in
+`utcSeconds`, and `issuer`, the root's key id. Key ids are `^[a-z0-9][a-z0-9-]{0,63}$`.
+
+**Verification** (`verify_envelope` / `verifyEnvelope`, at a caller-supplied `now`), in this
+order; the first failure is the error:
+
+| Step | Check                                                                                                      | Error code                                                              |
+| ---- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| 1    | The envelope passes the `signed-envelope` stages (limits, parse, schema, semantic)                         | `invalid_envelope` (with the stage)                                     |
+| 2    | `payloadType` is the one the caller expects                                                                | `wrong_payload_type`                                                    |
+| 3    | The certificate's signer is a trusted root with the same `alg`                                             | `unknown_root`, `alg_mismatch`                                          |
+| 4    | The certificate payload is within the `key-certificate` limits, and the root's signature verifies          | `invalid_certificate` (stage `limits`), `certificate_signature_invalid` |
+| 5    | The certificate payload is a valid `key-certificate` whose `issuer` is that root                           | `invalid_certificate`, `issuer_mismatch`                                |
+| 6    | `notBefore` ≤ now < `notAfter`                                                                             | `certificate_not_yet_valid`, `certificate_expired`                      |
+| 7    | The certificate's purposes include the payload type's                                                      | `wrong_purpose`                                                         |
+| 8    | The envelope is signed by the certified key id with its `alg`                                              | `key_mismatch`, `alg_mismatch`                                          |
+| 9    | The payload is within its document's limits, and the signature verifies under the certificate's public key | `invalid_payload` (stage `limits`), `signature_invalid`                 |
+| 10   | The payload passes its document's schema and semantic stages                                               | `invalid_payload` (with the stage)                                      |
+
+A key certificate envelope verified on its own runs steps 1–6 against the envelope itself. The
+codes are the same in both languages (`SignatureError::code` / `SignatureError.code`).
+`fixtures/signatures/vectors.json` covers every row: valid envelopes (each payload type, a
+rotated root, the `notBefore` boundary, one envelope signed by Node), a wrong or untrusted root,
+expired and not-yet-valid certificates (including the `notAfter` boundary), a wrong purpose, a
+relabelled key, tampered payloads, signatures and certificates, a signature moved between
+payloads or types, an unknown `alg`, wrong-length and non-canonical signatures, an oversize
+certificate, extra members at every level, a two-level chain and a missing certificate. The
+vectors are generated by `crates/protocol/tests/signatures.rs` from fixed test seeds (these keys
+are public: never trust them outside tests), which also checks they are reproducible.
+
+**Signing refuses** what a verifier would reject: a payload that is not a valid document of its
+type, a key certificate not signed by the root it names (or with a certificate), and any other
+payload without a certificate that certifies this signer's key id, public key and algorithm for
+the payload's purpose. Times are the verifier's to check.
+
+**Key files.** A private key file (`signing-key`) holds `privateKey` (64 bytes: `SK.seed ||
+SK.prf || PK.seed || PK.root`) and `publicKey`. It is written with mode 0600 and never over an
+existing file, and a loader refuses one that group or others can access (Unix). Loaders re-derive
+the key from its seeds (Rust) or sign and verify a probe (Node, which accepts a mismatched
+`PK.root`) and refuse a file whose keys do not belong together. `Debug` never prints a private key.
+A `public-key` file is what a root or online key exports.
+
+**API.**
+
+| Rust (`adaptive_protocol::signature`)                                                                            | TypeScript (`@adaptive/protocol/signature`, Node only)                     |
+| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `verify_envelope::<T>(bytes, &trust, now)`, `verify_envelope_value::<T>(&envelope, &trust, now)` → `Verified<T>` | `verifyEnvelope(payloadType, input, trust, now)`, `verifyEnvelopeValue(…)` |
+| `verify_sync_response(bytes, &trust, now)`                                                                       | `verifySyncResponse(input, trust, now)`                                    |
+| `Signer` trait; `FileSigner::{generate, read, write, from_key_file, key_file, public_key_file}`                  | `Signer`; `generateSigningKey`, `signerFromKeyFile`, `publicKeyOf`         |
+| `EnvelopeSigner::{from_files, new, check, sign_value, sign}` (online key + certificate)                          |                                                                            |
+| `sign_value`, `sign_payload`, `certify`                                                                          | `signEnvelope`, `certify`                                                  |
+| `TrustRoot::read(path)`, `decode::<TrustRoot>`                                                                   | `parseTrustRoot`                                                           |
+| `SignatureError::code()`, `SignedEnvelope::{object_digest, envelope_digest}`                                     | `SignatureError.code`, `Verified.{objectDigest, envelopeDigest}`           |
+| `signing_message`, `verify_signature`, `verify_fips205`                                                          | `signingMessage`, `verifySignature`, `verifyFips205`                       |
+
+`now` is Unix seconds (`utc::now_unix_seconds()` / `nowUnixSeconds()`). The Rust module is the only
+code that names the `slh-dsa` crate; TS uses `node:crypto` (OpenSSL 3.5) and no npm dependency.
 
 ## Local installation config
 

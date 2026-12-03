@@ -7,6 +7,9 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use adaptive_protocol::signature::{
+    KeyCertificate, PublicKeyFile, RuntimeSyncResponse, SignedEnvelope, SigningKeyFile, TrustRoot,
+};
 use adaptive_protocol::{
     ActionAuditEvent, ArtifactDescriptor, BuildReport, ContractBundle, Digest, Document,
     EvaluationOutcome, FeatureManifest, FeatureRecord, FeatureStorage, GuardEnvelope, GuardResult,
@@ -87,6 +90,12 @@ fn typed_round_trip(doc: Document, bytes: &[u8]) -> Digest {
         Document::InstallationIndex => typed_digest::<InstallationIndex>(bytes),
         Document::KillSwitchPolicy => typed_digest::<KillSwitchPolicy>(bytes),
         Document::RuntimeAck => typed_digest::<RuntimeAck>(bytes),
+        Document::SignedEnvelope => typed_digest::<SignedEnvelope>(bytes),
+        Document::KeyCertificate => typed_digest::<KeyCertificate>(bytes),
+        Document::TrustRoot => typed_digest::<TrustRoot>(bytes),
+        Document::PublicKey => typed_digest::<PublicKeyFile>(bytes),
+        Document::SigningKey => typed_digest::<SigningKeyFile>(bytes),
+        Document::RuntimeSyncResponse => typed_digest::<RuntimeSyncResponse>(bytes),
     }
 }
 

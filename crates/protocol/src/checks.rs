@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
 
-use crate::encoding::base64_decode;
+use crate::canonical::digest_json;
+use crate::encoding::{base64_decode, base64url_decode};
 use crate::utc::{UnixSeconds, parse_utc_seconds};
 
 /// Largest decoded source file.
@@ -250,6 +251,75 @@ pub(crate) fn check_runtime_ack(ack: &Value) -> Check {
 pub(crate) fn check_runtime_health(health: &Value) -> Check {
     if health.get("notAfter").is_some() {
         time_of(health, "notAfter")?;
+    }
+    Ok(())
+}
+
+/// Checks a schema-valid `signed-envelope`: a certificate exactly when the payload is not one.
+pub(crate) fn check_signed_envelope(envelope: &Value) -> Check {
+    let is_certificate = str_of(envelope, "payloadType") == "adaptive/key-certificate";
+    if is_certificate == envelope.get("certificate").is_some() {
+        return Err(if is_certificate {
+            "a key certificate envelope has no certificate".to_owned()
+        } else {
+            "the envelope needs its signing key's certificate".to_owned()
+        });
+    }
+    Ok(())
+}
+
+/// Checks a schema-valid `key-certificate`.
+pub(crate) fn check_key_certificate(certificate: &Value) -> Check {
+    if time_of(certificate, "notAfter")? <= time_of(certificate, "notBefore")? {
+        return Err("notAfter is not later than notBefore".to_owned());
+    }
+    if str_of(certificate, "keyId") == str_of(certificate, "issuer") {
+        return Err("a key cannot certify itself".to_owned());
+    }
+    Ok(())
+}
+
+/// Checks a schema-valid `trust-root`: key ids are unique.
+pub(crate) fn check_trust_root(trust: &Value) -> Check {
+    let mut seen = BTreeSet::new();
+    for root in array_of(trust, "roots") {
+        let key_id = str_of(root, "keyId");
+        if !seen.insert(key_id) {
+            return Err(format!("root `{key_id}` is listed twice"));
+        }
+    }
+    Ok(())
+}
+
+/// Checks a schema-valid `signing-key`: the private key ends with the public key.
+pub(crate) fn check_signing_key(file: &Value) -> Check {
+    let private = base64url_decode(str_of(file, "privateKey"));
+    let public = base64url_decode(str_of(file, "publicKey"));
+    match (private, public) {
+        (Some(private), Some(public)) if private.ends_with(&public) => Ok(()),
+        _ => Err("publicKey is not the public part of privateKey".to_owned()),
+    }
+}
+
+/// Checks a schema-valid `runtime-sync-response`: both envelopes are well formed and the index
+/// belongs to the snapshot (object digest, generation, app, environment).
+pub(crate) fn check_runtime_sync_response(response: &Value) -> Check {
+    let snapshot = response.get("snapshot").unwrap_or(&Value::Null);
+    let index = response.get("index").unwrap_or(&Value::Null);
+    check_signed_envelope(snapshot).map_err(|err| format!("snapshot: {err}"))?;
+    check_signed_envelope(index).map_err(|err| format!("index: {err}"))?;
+    let (snapshot, index) = (
+        snapshot.get("payload").unwrap_or(&Value::Null),
+        index.get("payload").unwrap_or(&Value::Null),
+    );
+    let digest = digest_json(snapshot).map_err(|err| err.to_string())?;
+    if str_of(index, "snapshot") != digest.as_str() {
+        return Err("the index does not name the snapshot's object digest".to_owned());
+    }
+    for key in ["generation", "app", "environment"] {
+        if index.get(key) != snapshot.get(key) {
+            return Err(format!("the index and the snapshot differ in `{key}`"));
+        }
     }
     Ok(())
 }

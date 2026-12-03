@@ -2,7 +2,8 @@
 // crates/protocol/src/checks.rs. Errors are plain `Error`s; `checkSemantics` wraps them as stage
 // `semantic`.
 
-import { base64Decode } from './encoding.ts';
+import { canonicalize, digestJson } from './canonical.ts';
+import { base64Decode, base64urlDecode } from './encoding.ts';
 import { parseUtcSeconds } from './utc.ts';
 
 /** Largest decoded source file. */
@@ -217,4 +218,87 @@ export function checkRuntimeAck(ack: unknown): void {
 /** Checks a schema-valid `runtime-health`: a `notAfter` is a real instant. */
 export function checkRuntimeHealth(health: unknown): void {
   if (member(health, 'notAfter') !== undefined) timeOf(health, 'notAfter');
+}
+
+/** Checks a schema-valid `signed-envelope`: a certificate exactly when the payload is not one. */
+export function checkSignedEnvelope(envelope: unknown): void {
+  const isCertificate = strOf(envelope, 'payloadType') === 'adaptive/key-certificate';
+  if (isCertificate === (member(envelope, 'certificate') !== undefined)) {
+    throw new Error(
+      isCertificate
+        ? 'a key certificate envelope has no certificate'
+        : "the envelope needs its signing key's certificate",
+    );
+  }
+}
+
+/** Checks a schema-valid `key-certificate`. */
+export function checkKeyCertificate(certificate: unknown): void {
+  if (timeOf(certificate, 'notAfter') <= timeOf(certificate, 'notBefore')) {
+    throw new Error('notAfter is not later than notBefore');
+  }
+  if (strOf(certificate, 'keyId') === strOf(certificate, 'issuer')) {
+    throw new Error('a key cannot certify itself');
+  }
+}
+
+/** Checks a schema-valid `trust-root`: key ids are unique. */
+export function checkTrustRoot(trust: unknown): void {
+  const seen = new Set<string>();
+  for (const root of arrayOf(trust, 'roots')) {
+    const keyId = strOf(root, 'keyId');
+    if (seen.has(keyId)) throw new Error(`root \`${keyId}\` is listed twice`);
+    seen.add(keyId);
+  }
+}
+
+/** Checks a schema-valid `signing-key`: the private key ends with the public key. */
+export function checkSigningKey(file: unknown): void {
+  const privateKey = base64urlDecode(strOf(file, 'privateKey'));
+  const publicKey = base64urlDecode(strOf(file, 'publicKey'));
+  const tail = privateKey?.subarray(privateKey.length - (publicKey?.length ?? 0));
+  if (
+    privateKey === undefined ||
+    publicKey === undefined ||
+    tail === undefined ||
+    tail.length !== publicKey.length ||
+    !tail.every((byte, i) => byte === publicKey[i])
+  ) {
+    throw new Error('publicKey is not the public part of privateKey');
+  }
+}
+
+/**
+ * Checks a schema-valid `runtime-sync-response`: both envelopes are well formed and the index
+ * belongs to the snapshot (object digest, generation, app, environment).
+ */
+export function checkRuntimeSyncResponse(response: unknown): void {
+  const snapshot = member(response, 'snapshot');
+  const index = member(response, 'index');
+  try {
+    checkSignedEnvelope(snapshot);
+  } catch (error) {
+    throw new Error(`snapshot: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    });
+  }
+  try {
+    checkSignedEnvelope(index);
+  } catch (error) {
+    throw new Error(`index: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    });
+  }
+  const snapshotPayload = member(snapshot, 'payload');
+  const indexPayload = member(index, 'payload');
+  if (strOf(indexPayload, 'snapshot') !== digestJson(snapshotPayload)) {
+    throw new Error("the index does not name the snapshot's object digest");
+  }
+  for (const key of ['generation', 'app', 'environment']) {
+    const [a, b] = [member(indexPayload, key), member(snapshotPayload, key)];
+    const same = a === undefined || b === undefined ? a === b : canonicalize(a) === canonicalize(b);
+    if (!same) {
+      throw new Error(`the index and the snapshot differ in \`${key}\``);
+    }
+  }
 }

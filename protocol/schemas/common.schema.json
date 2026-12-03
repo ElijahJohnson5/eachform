@@ -287,6 +287,36 @@
         "size": { "type": "integer", "minimum": 0, "maximum": 67108864 }
       }
     },
+    "keyId": {
+      "title": "KeyId",
+      "description": "Id of a signing key (root or online), e.g. root-2026a or online-2026-12a: lower-case letters, digits and hyphens, at most 64 characters.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "signatureAlg": {
+      "title": "SignatureAlg",
+      "description": "Signature algorithm (ADR-0010). v1 has exactly one: SLH-DSA-SHA2-128s (FIPS 205), pure, with the payload type as context string.",
+      "type": "string",
+      "const": "slh-dsa-sha2-128s"
+    },
+    "publicKeyValue": {
+      "title": "PublicKeyValue",
+      "description": "SLH-DSA-SHA2-128s public key (32 bytes: PK.seed || PK.root) in canonical unpadded base64url: 43 characters, the last with zero trailing bits.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "privateKeyValue": {
+      "title": "PrivateKeyValue",
+      "description": "SLH-DSA-SHA2-128s private key (64 bytes: SK.seed || SK.prf || PK.seed || PK.root) in canonical unpadded base64url: 86 characters, the last with zero trailing bits.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$"
+    },
+    "signatureValue": {
+      "title": "SignatureValue",
+      "description": "SLH-DSA-SHA2-128s signature (7,856 bytes) in canonical unpadded base64url: 10,475 characters, the last with zero trailing bits.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{10474}[AEIMQUYcgkosw048]$"
+    },
     "jsonSchemaDocument": {
       "title": "JsonSchemaDocument",
       "description": "A host-supplied JSON Schema (draft 2020-12) embedded in a contract bundle. Must be an object schema valid against the 2020-12 meta-schema. If $schema is present it must name 2020-12. Size and depth are bounded by the enclosing document's pre-parse limits.",

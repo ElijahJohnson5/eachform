@@ -23,6 +23,7 @@ mod installations;
 mod json;
 mod limits;
 mod semantic;
+pub mod signature;
 pub mod signing;
 mod types;
 pub mod utc;

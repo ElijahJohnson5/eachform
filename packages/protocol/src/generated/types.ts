@@ -295,6 +295,31 @@ export type OpaqueId2 = string;
  * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
  */
 export type Digest4 = string;
+export type PayloadType =
+  | 'adaptive/key-certificate'
+  | 'adaptive/artifact'
+  | 'adaptive/installation-snapshot'
+  | 'adaptive/installation-index';
+/**
+ * Id of a signing key (root or online), e.g. root-2026a or online-2026-12a: lower-case letters, digits and hyphens, at most 64 characters.
+ */
+export type KeyId = string;
+/**
+ * Signature algorithm (ADR-0010). v1 has exactly one: SLH-DSA-SHA2-128s (FIPS 205), pure, with the payload type as context string.
+ */
+export type SignatureAlg = 'slh-dsa-sha2-128s';
+/**
+ * SLH-DSA-SHA2-128s signature (7,856 bytes) in canonical unpadded base64url: 10,475 characters, the last with zero trailing bits.
+ */
+export type SignatureValue = string;
+/**
+ * SLH-DSA-SHA2-128s public key (32 bytes: PK.seed || PK.root) in canonical unpadded base64url: 43 characters, the last with zero trailing bits.
+ */
+export type PublicKeyValue = string;
+/**
+ * SLH-DSA-SHA2-128s private key (64 bytes: SK.seed || SK.prf || PK.seed || PK.root) in canonical unpadded base64url: 86 characters, the last with zero trailing bits.
+ */
+export type PrivateKeyValue = string;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -326,6 +351,12 @@ export interface DocumentTypes {
   'installation-index': InstallationIndex;
   'kill-switch-policy': KillSwitchPolicy;
   'runtime-ack': RuntimeAck;
+  'signed-envelope': SignedEnvelope;
+  'key-certificate': KeyCertificate;
+  'trust-root': TrustRoot;
+  'public-key': PublicKey;
+  'signing-key': SigningKey;
+  'runtime-sync-response': RuntimeSyncResponse;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -1587,4 +1618,91 @@ export interface RuntimeAck {
     entries: number;
   };
   observedAt: UtcSeconds;
+}
+/**
+ * A signed payload (ADR-0010; protocol/README.md, Signatures). The signature is SLH-DSA-SHA2-128s over `adaptive-signature-v1\n<payloadType>\n<RFC 8785 canonical payload>` with the payload type as FIPS 205 context. A key certificate (`adaptive/key-certificate`) is signed by a trusted root and has no `certificate`; every other envelope carries exactly one, the root-signed certificate of its signing key (one level). The payload is any object here; verification decodes it strictly as its type's document after checking the signature. The object digest is the digest of `payload`; the envelope digest the digest of the whole envelope. After schema validation (stage `semantic`): `certificate` is present exactly when `payloadType` is not `adaptive/key-certificate`. Pre-parse limits: 2112 KiB (the largest payload, a 2 MiB snapshot, plus signatures), depth 12.
+ */
+export interface SignedEnvelope {
+  protocol: ProtocolMajor;
+  payloadType: PayloadType;
+  payload: {};
+  signature: SignatureBlock;
+  certificate?: CertificateEnvelope;
+}
+export interface SignatureBlock {
+  keyId: KeyId;
+  alg: SignatureAlg;
+  value: SignatureValue;
+}
+/**
+ * A key certificate envelope, signed by a root.
+ */
+export interface CertificateEnvelope {
+  protocol: ProtocolMajor;
+  payloadType: 'adaptive/key-certificate';
+  payload: {};
+  signature: SignatureBlock;
+}
+/**
+ * An online signing key, certified by an offline root (payload type `adaptive/key-certificate`, signed directly by the root named in `issuer`). `purposes` says what the key may sign: `artifact` (`adaptive/artifact`), `snapshot` (`adaptive/installation-snapshot`), `index` (`adaptive/installation-index`). Valid from `notBefore` (inclusive) to `notAfter` (exclusive) at the verifier's clock. After schema validation (stage `semantic`): both times are real instants and `notAfter` is later than `notBefore`; `keyId` differs from `issuer`. Pre-parse limits: 4 KiB, depth 4.
+ */
+export interface KeyCertificate {
+  protocol: ProtocolMajor;
+  keyId: KeyId;
+  alg: SignatureAlg;
+  publicKey: PublicKeyValue;
+  /**
+   * @minItems 1
+   * @maxItems 3
+   */
+  purposes: ['artifact' | 'snapshot' | 'index', ...('artifact' | 'snapshot' | 'index')[]];
+  notBefore: UtcSeconds;
+  notAfter: UtcSeconds;
+  issuer: KeyId;
+}
+/**
+ * The root public keys a runtime or host SDK trusts for signed envelopes. Several roots allow rotation: add the new root everywhere, certify online keys under it, then remove the old one. After schema validation (stage `semantic`): key ids are unique. Pre-parse limits: 8 KiB, depth 4.
+ */
+export interface TrustRoot {
+  protocol: ProtocolMajor;
+  /**
+   * @minItems 1
+   * @maxItems 16
+   */
+  roots: [RootKey, ...RootKey[]];
+}
+export interface RootKey {
+  keyId: KeyId;
+  alg: SignatureAlg;
+  publicKey: PublicKeyValue;
+}
+/**
+ * One public key file, as `adaptive-keytool` exports it for a root (to build a trust root) or an online key (to certify it). Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface PublicKey {
+  protocol: ProtocolMajor;
+  keyId: KeyId;
+  alg: SignatureAlg;
+  publicKey: PublicKeyValue;
+}
+/**
+ * One private key file (a root or an online key in dev and tests; production online keys belong in a KMS or HSM). Written with mode 0600 and refused when group or others can access it (Unix). Never log it. After schema validation (stage `semantic`): the last 32 bytes of `privateKey` (PK.seed || PK.root) equal `publicKey`; loaders also re-derive the key from its seeds. Pre-parse limits: 1 KiB, depth 2.
+ */
+export interface SigningKey {
+  protocol: ProtocolMajor;
+  keyId: KeyId;
+  alg: SignatureAlg;
+  privateKey: PrivateKeyValue;
+  publicKey: PublicKeyValue;
+}
+/**
+ * `200` body of `GET /api/v1/runtime/snapshots/latest` (control plane -> runtime): the environment's latest snapshot envelope and its index envelope, sent with `ETag: "<snapshot envelope digest>"`. Like the other API bodies it has no `protocol` member (the path is versioned). Integrity comes from the signatures, which the runtime verifies before anything else. After schema validation (stage `semantic`): both envelopes pass the `signed-envelope` checks, and the index's payload names the snapshot payload's object digest, generation, app and environment. Pre-parse limits: 3200 KiB, depth 13.
+ */
+export interface RuntimeSyncResponse {
+  snapshot: SignedEnvelope & {
+    payloadType?: 'adaptive/installation-snapshot';
+  };
+  index: SignedEnvelope & {
+    payloadType?: 'adaptive/installation-index';
+  };
 }

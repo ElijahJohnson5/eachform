@@ -130,6 +130,36 @@
       "schema": "runtime-ack.schema.json",
       "maxBytes": 8192,
       "maxDepth": 4
+    },
+    "signed-envelope": {
+      "schema": "signed-envelope.schema.json",
+      "maxBytes": 2162688,
+      "maxDepth": 12
+    },
+    "key-certificate": {
+      "schema": "key-certificate.schema.json",
+      "maxBytes": 4096,
+      "maxDepth": 4
+    },
+    "trust-root": {
+      "schema": "trust-root.schema.json",
+      "maxBytes": 8192,
+      "maxDepth": 4
+    },
+    "public-key": {
+      "schema": "public-key.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "signing-key": {
+      "schema": "signing-key.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "runtime-sync-response": {
+      "schema": "runtime-sync-response.schema.json",
+      "maxBytes": 3276800,
+      "maxDepth": 13
     }
   }
 }

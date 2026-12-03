@@ -60,11 +60,23 @@ pub enum Document {
     KillSwitchPolicy,
     /// Runtime acknowledgement, runtime → control plane (`runtime-ack`).
     RuntimeAck,
+    /// A signed payload with its key certificate (`signed-envelope`).
+    SignedEnvelope,
+    /// Root-signed online key, payload `adaptive/key-certificate` (`key-certificate`).
+    KeyCertificate,
+    /// Trusted root public keys (`trust-root`).
+    TrustRoot,
+    /// One public key file (`public-key`).
+    PublicKey,
+    /// One private key file (`signing-key`).
+    SigningKey,
+    /// `GET /api/v1/runtime/snapshots/latest` body (`runtime-sync-response`).
+    RuntimeSyncResponse,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 32] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -91,6 +103,12 @@ impl Document {
         Self::InstallationIndex,
         Self::KillSwitchPolicy,
         Self::RuntimeAck,
+        Self::SignedEnvelope,
+        Self::KeyCertificate,
+        Self::TrustRoot,
+        Self::PublicKey,
+        Self::SigningKey,
+        Self::RuntimeSyncResponse,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -123,6 +141,12 @@ impl Document {
             Self::InstallationIndex => "installation-index",
             Self::KillSwitchPolicy => "kill-switch-policy",
             Self::RuntimeAck => "runtime-ack",
+            Self::SignedEnvelope => "signed-envelope",
+            Self::KeyCertificate => "key-certificate",
+            Self::TrustRoot => "trust-root",
+            Self::PublicKey => "public-key",
+            Self::SigningKey => "signing-key",
+            Self::RuntimeSyncResponse => "runtime-sync-response",
         }
     }
 
@@ -164,6 +188,12 @@ impl Document {
             Self::InstallationIndex => "installation-index.schema.json",
             Self::KillSwitchPolicy => "kill-switch-policy.schema.json",
             Self::RuntimeAck => "runtime-ack.schema.json",
+            Self::SignedEnvelope => "signed-envelope.schema.json",
+            Self::KeyCertificate => "key-certificate.schema.json",
+            Self::TrustRoot => "trust-root.schema.json",
+            Self::PublicKey => "public-key.schema.json",
+            Self::SigningKey => "signing-key.schema.json",
+            Self::RuntimeSyncResponse => "runtime-sync-response.schema.json",
         }
     }
 
@@ -204,6 +234,12 @@ impl Document {
             Self::InstallationIndex => (1024 * KIB, 6),
             Self::KillSwitchPolicy => (64 * KIB, 4),
             Self::RuntimeAck => (8 * KIB, 4),
+            Self::SignedEnvelope => (2112 * KIB, 12),
+            Self::KeyCertificate => (4 * KIB, 4),
+            Self::TrustRoot => (8 * KIB, 4),
+            Self::PublicKey => (KIB, 2),
+            Self::SigningKey => (KIB, 2),
+            Self::RuntimeSyncResponse => (3200 * KIB, 13),
         };
         Limits {
             max_bytes,
@@ -216,7 +252,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 27] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 33] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -326,6 +362,30 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 27] = [
     (
         "runtime-ack.schema.json",
         include_str!("../../../protocol/schemas/runtime-ack.schema.json"),
+    ),
+    (
+        "signed-envelope.schema.json",
+        include_str!("../../../protocol/schemas/signed-envelope.schema.json"),
+    ),
+    (
+        "key-certificate.schema.json",
+        include_str!("../../../protocol/schemas/key-certificate.schema.json"),
+    ),
+    (
+        "trust-root.schema.json",
+        include_str!("../../../protocol/schemas/trust-root.schema.json"),
+    ),
+    (
+        "public-key.schema.json",
+        include_str!("../../../protocol/schemas/public-key.schema.json"),
+    ),
+    (
+        "signing-key.schema.json",
+        include_str!("../../../protocol/schemas/signing-key.schema.json"),
+    ),
+    (
+        "runtime-sync-response.schema.json",
+        include_str!("../../../protocol/schemas/runtime-sync-response.schema.json"),
     ),
 ];
 

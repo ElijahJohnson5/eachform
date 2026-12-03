@@ -60,6 +60,11 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::InstallationIndex => checks::check_installation_index(value),
         Document::RuntimeAck => checks::check_runtime_ack(value),
         Document::RuntimeHealth => checks::check_runtime_health(value),
+        Document::SignedEnvelope => checks::check_signed_envelope(value),
+        Document::KeyCertificate => checks::check_key_certificate(value),
+        Document::TrustRoot => checks::check_trust_root(value),
+        Document::SigningKey => checks::check_signing_key(value),
+        Document::RuntimeSyncResponse => checks::check_runtime_sync_response(value),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome
@@ -68,7 +73,8 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         | Document::SubmitRequest
         | Document::ActionAuditEvent
         | Document::SubmitAuditEvent
-        | Document::KillSwitchPolicy => Ok(()),
+        | Document::KillSwitchPolicy
+        | Document::PublicKey => Ok(()),
     };
     result.map_err(|message| ProtocolError::new(Stage::Semantic, message))
 }

@@ -211,6 +211,12 @@
     "valid/job.beforeComplete@1.0.0.input/value-max-safe-integer.json": {
       "digest": "sha256:891e28f73afa23a1bc8825620c49a9b0dfe228d79083c915fef999723cc08920"
     },
+    "valid/key-certificate/index-only.json": {
+      "digest": "sha256:6c49c3498ee53d4a190b518730962b9827b2b6fffda1b84fcd21cdab0538f6ea"
+    },
+    "valid/key-certificate/online.json": {
+      "digest": "sha256:44ab021ccc81fc84cc1c5e1e1c835136c0bcf62fec8e12585f522675c1a095cb"
+    },
     "valid/kill-switch-policy/deny-and-disable.json": {
       "digest": "sha256:0032b0baa76ca1a172d374f2efb2383ee9927d4d890ec240cc7cefe03f8c7bf8"
     },
@@ -234,6 +240,9 @@
     },
     "valid/local-installation-config/two-tenants-two-features.json": {
       "digest": "sha256:63cd614f2a6f59e8a95487fe597229bde1b7238e9f3e5bfb56192fd19b54d91e"
+    },
+    "valid/public-key/root.json": {
+      "digest": "sha256:7de92aef643543c2a6112c2b323119ad03478c13c07e11eba655c10738948eea"
     },
     "valid/runtime-ack/active.json": {
       "digest": "sha256:b54b65dc0e13acac8c694529bddbc65c0dd7aac14b419a2c8281a56c5e3ecd08"
@@ -267,6 +276,18 @@
     },
     "valid/runtime-health/unknown.json": {
       "digest": "sha256:ee4f13bcdf565cf9b6f575e1c917a27e73651f1af6cbc31dce825f8de288e644"
+    },
+    "valid/runtime-sync-response/latest.json": {
+      "digest": "sha256:af09f1b912dc920e8dd2d211ec236820fc7ce29caede3a7651412af84f75d6f3"
+    },
+    "valid/signed-envelope/key-certificate.json": {
+      "digest": "sha256:cd8bd702aa54a4cce2fef9d8881d55146d210e2ea03f76466bdd9ddf957cfa0a"
+    },
+    "valid/signed-envelope/snapshot.json": {
+      "digest": "sha256:96441bb67fc10353d42c8bd7192925f81be4d65dae176b31c7933e8845abf85c"
+    },
+    "valid/signing-key/test-root.json": {
+      "digest": "sha256:773d304b3e0b0872352d2148469a7d3627ea8ee27740070a331c8abf34774a52"
     },
     "valid/slot-request/empty-slot-context.json": {
       "digest": "sha256:616481313ddc1d26b29db0e5f39f87a773ec9cd69eade31a81d2124b097ea0b4"
@@ -366,6 +387,9 @@
     },
     "valid/submit-response/refreshed-panel.json": {
       "digest": "sha256:bf8acbe741f5c7a71d6145a52dfb7da083c9842d66897d1eba68d82b81d07a49"
+    },
+    "valid/trust-root/two-roots.json": {
+      "digest": "sha256:1349b29c1f1e4c021b78929738018ccb4d95ac4b74401ac1f722e0d78be1d370"
     },
     "valid/ui-tree/all-node-types.json": {
       "digest": "sha256:5a5a6fb4e6ad8c7945359b614586022fd3cc6184d5ca51393581f1e32339dd73"
@@ -2865,6 +2889,138 @@
     "invalid/runtime-health/not-after-february-30.json": {
       "stage": "semantic",
       "reason": "date does not exist"
+    },
+    "invalid/signed-envelope/payload-type-unknown.json": {
+      "stage": "schema",
+      "reason": "payload type enum"
+    },
+    "invalid/signed-envelope/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/signed-envelope/alg-unknown.json": {
+      "stage": "schema",
+      "reason": "slh-dsa-sha2-128s only"
+    },
+    "invalid/signed-envelope/signature-short.json": {
+      "stage": "schema",
+      "reason": "fixed signature length"
+    },
+    "invalid/signed-envelope/key-id-uppercase.json": {
+      "stage": "schema",
+      "reason": "key id pattern"
+    },
+    "invalid/signed-envelope/payload-not-object.json": {
+      "stage": "schema",
+      "reason": "payload is an object"
+    },
+    "invalid/signed-envelope/certificate-wrong-payload-type.json": {
+      "stage": "schema",
+      "reason": "certificate envelope is a key certificate"
+    },
+    "invalid/signed-envelope/certificate-missing.json": {
+      "stage": "semantic",
+      "reason": "non-certificate envelopes carry a certificate"
+    },
+    "invalid/signed-envelope/key-certificate-with-certificate.json": {
+      "stage": "semantic",
+      "reason": "a key certificate has no certificate"
+    },
+    "invalid/key-certificate/purposes-empty.json": {
+      "stage": "schema",
+      "reason": "at least one purpose"
+    },
+    "invalid/key-certificate/purpose-unknown.json": {
+      "stage": "schema",
+      "reason": "purpose enum"
+    },
+    "invalid/key-certificate/purposes-duplicate.json": {
+      "stage": "schema",
+      "reason": "unique purposes"
+    },
+    "invalid/key-certificate/public-key-non-canonical.json": {
+      "stage": "schema",
+      "reason": "canonical base64url"
+    },
+    "invalid/key-certificate/public-key-short.json": {
+      "stage": "schema",
+      "reason": "32-byte key"
+    },
+    "invalid/key-certificate/not-before-millis.json": {
+      "stage": "schema",
+      "reason": "second precision"
+    },
+    "invalid/key-certificate/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/key-certificate/not-after-equals-not-before.json": {
+      "stage": "semantic",
+      "reason": "notAfter later than notBefore"
+    },
+    "invalid/key-certificate/self-certified.json": {
+      "stage": "semantic",
+      "reason": "keyId differs from issuer"
+    },
+    "invalid/key-certificate/not-after-february-30.json": {
+      "stage": "semantic",
+      "reason": "date does not exist"
+    },
+    "invalid/trust-root/no-roots.json": {
+      "stage": "schema",
+      "reason": "at least one root"
+    },
+    "invalid/trust-root/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/trust-root/root-extra-member.json": {
+      "stage": "schema",
+      "reason": "closed root entry"
+    },
+    "invalid/trust-root/duplicate-key-id.json": {
+      "stage": "semantic",
+      "reason": "key ids unique"
+    },
+    "invalid/public-key/public-key-long.json": {
+      "stage": "schema",
+      "reason": "32-byte key"
+    },
+    "invalid/public-key/alg-unknown.json": {
+      "stage": "schema",
+      "reason": "slh-dsa-sha2-128s only"
+    },
+    "invalid/signing-key/private-key-short.json": {
+      "stage": "schema",
+      "reason": "64-byte key"
+    },
+    "invalid/signing-key/public-key-mismatch.json": {
+      "stage": "semantic",
+      "reason": "public key is the private key's public half"
+    },
+    "invalid/runtime-sync-response/swapped.json": {
+      "stage": "schema",
+      "reason": "payload types fixed per member"
+    },
+    "invalid/runtime-sync-response/index-missing.json": {
+      "stage": "schema",
+      "reason": "both envelopes"
+    },
+    "invalid/runtime-sync-response/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/runtime-sync-response/index-of-other-snapshot.json": {
+      "stage": "semantic",
+      "reason": "index names the snapshot digest"
+    },
+    "invalid/runtime-sync-response/generation-mismatch.json": {
+      "stage": "semantic",
+      "reason": "index belongs to the snapshot"
+    },
+    "invalid/runtime-sync-response/index-without-certificate.json": {
+      "stage": "semantic",
+      "reason": "signed-envelope checks"
     }
   }
 }

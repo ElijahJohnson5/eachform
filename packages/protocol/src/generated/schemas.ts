@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report" | "installation-snapshot" | "installation-index" | "kill-switch-policy" | "runtime-ack";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report" | "installation-snapshot" | "installation-index" | "kill-switch-policy" | "runtime-ack" | "signed-envelope" | "key-certificate" | "trust-root" | "public-key" | "signing-key" | "runtime-sync-response";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -48,7 +48,13 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "installation-snapshot",
   "installation-index",
   "kill-switch-policy",
-  "runtime-ack"
+  "runtime-ack",
+  "signed-envelope",
+  "key-certificate",
+  "trust-root",
+  "public-key",
+  "signing-key",
+  "runtime-sync-response"
 ];
 
 /** Registry of validatable documents. */
@@ -208,6 +214,42 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "schemaId": "https://adaptive.invalid/protocol/v1/runtime-ack.schema.json",
     "maxBytes": 8192,
     "maxDepth": 4
+  },
+  "signed-envelope": {
+    "schema": "signed-envelope.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/signed-envelope.schema.json",
+    "maxBytes": 2162688,
+    "maxDepth": 12
+  },
+  "key-certificate": {
+    "schema": "key-certificate.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/key-certificate.schema.json",
+    "maxBytes": 4096,
+    "maxDepth": 4
+  },
+  "trust-root": {
+    "schema": "trust-root.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/trust-root.schema.json",
+    "maxBytes": 8192,
+    "maxDepth": 4
+  },
+  "public-key": {
+    "schema": "public-key.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/public-key.schema.json",
+    "maxBytes": 1024,
+    "maxDepth": 2
+  },
+  "signing-key": {
+    "schema": "signing-key.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/signing-key.schema.json",
+    "maxBytes": 1024,
+    "maxDepth": 2
+  },
+  "runtime-sync-response": {
+    "schema": "runtime-sync-response.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/runtime-sync-response.schema.json",
+    "maxBytes": 3276800,
+    "maxDepth": 13
   }
 };
 
@@ -906,6 +948,36 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "maximum": 67108864
           }
         }
+      },
+      "keyId": {
+        "title": "KeyId",
+        "description": "Id of a signing key (root or online), e.g. root-2026a or online-2026-12a: lower-case letters, digits and hyphens, at most 64 characters.",
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+      },
+      "signatureAlg": {
+        "title": "SignatureAlg",
+        "description": "Signature algorithm (ADR-0010). v1 has exactly one: SLH-DSA-SHA2-128s (FIPS 205), pure, with the payload type as context string.",
+        "type": "string",
+        "const": "slh-dsa-sha2-128s"
+      },
+      "publicKeyValue": {
+        "title": "PublicKeyValue",
+        "description": "SLH-DSA-SHA2-128s public key (32 bytes: PK.seed || PK.root) in canonical unpadded base64url: 43 characters, the last with zero trailing bits.",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+      },
+      "privateKeyValue": {
+        "title": "PrivateKeyValue",
+        "description": "SLH-DSA-SHA2-128s private key (64 bytes: SK.seed || SK.prf || PK.seed || PK.root) in canonical unpadded base64url: 86 characters, the last with zero trailing bits.",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$"
+      },
+      "signatureValue": {
+        "title": "SignatureValue",
+        "description": "SLH-DSA-SHA2-128s signature (7,856 bytes) in canonical unpadded base64url: 10,475 characters, the last with zero trailing bits.",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{10474}[AEIMQUYcgkosw048]$"
       },
       "jsonSchemaDocument": {
         "title": "JsonSchemaDocument",
@@ -2104,6 +2176,61 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/key-certificate.schema.json",
+    "title": "KeyCertificate",
+    "description": "An online signing key, certified by an offline root (payload type `adaptive/key-certificate`, signed directly by the root named in `issuer`). `purposes` says what the key may sign: `artifact` (`adaptive/artifact`), `snapshot` (`adaptive/installation-snapshot`), `index` (`adaptive/installation-index`). Valid from `notBefore` (inclusive) to `notAfter` (exclusive) at the verifier's clock. After schema validation (stage `semantic`): both times are real instants and `notAfter` is later than `notBefore`; `keyId` differs from `issuer`. Pre-parse limits: 4 KiB, depth 4.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "keyId",
+      "alg",
+      "publicKey",
+      "purposes",
+      "notBefore",
+      "notAfter",
+      "issuer"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "keyId": {
+        "$ref": "common.schema.json#/$defs/keyId"
+      },
+      "alg": {
+        "$ref": "common.schema.json#/$defs/signatureAlg"
+      },
+      "publicKey": {
+        "$ref": "common.schema.json#/$defs/publicKeyValue"
+      },
+      "purposes": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 3,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "enum": [
+            "artifact",
+            "snapshot",
+            "index"
+          ]
+        }
+      },
+      "notBefore": {
+        "$ref": "common.schema.json#/$defs/utcSeconds"
+      },
+      "notAfter": {
+        "$ref": "common.schema.json#/$defs/utcSeconds"
+      },
+      "issuer": {
+        "$ref": "common.schema.json#/$defs/keyId"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/kill-switch-policy.schema.json",
     "title": "KillSwitchPolicy",
     "description": "Host-local kill switch (`adaptive.policy.json`), written by the host operator and read by the runtime without the control plane (ADR-0008). A `deny` entry forces `denied` with reason code `killSwitch` for the matching guard invocations; it is always allowed, being the safe direction. A `disable` entry hides the feature's UI and removes its guards; because every guard is required (ADR-0006), disabling a feature that has guards needs `overrideRequired: true`, and the runtime logs it as a privileged action. An absent `tenant` or `hook` matches all. The runtime reads the file at start and on change and reports its digest and entry count in the ack; an invalid file keeps the previous policy and reports an error, and at start an invalid file denies everything. Pre-parse limits: 64 KiB, depth 4.",
@@ -2290,6 +2417,34 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             }
           }
         }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/public-key.schema.json",
+    "title": "PublicKey",
+    "description": "One public key file, as `adaptive-keytool` exports it for a root (to build a trust root) or an online key (to certify it). Pre-parse limits: 1 KiB, depth 2.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "keyId",
+      "alg",
+      "publicKey"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "keyId": {
+        "$ref": "common.schema.json#/$defs/keyId"
+      },
+      "alg": {
+        "$ref": "common.schema.json#/$defs/signatureAlg"
+      },
+      "publicKey": {
+        "$ref": "common.schema.json#/$defs/publicKeyValue"
       }
     }
   },
@@ -2585,6 +2740,175 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "const": "unknown"
           }
         }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/runtime-sync-response.schema.json",
+    "title": "RuntimeSyncResponse",
+    "description": "`200` body of `GET /api/v1/runtime/snapshots/latest` (control plane -> runtime): the environment's latest snapshot envelope and its index envelope, sent with `ETag: \"<snapshot envelope digest>\"`. Like the other API bodies it has no `protocol` member (the path is versioned). Integrity comes from the signatures, which the runtime verifies before anything else. After schema validation (stage `semantic`): both envelopes pass the `signed-envelope` checks, and the index's payload names the snapshot payload's object digest, generation, app and environment. Pre-parse limits: 3200 KiB, depth 13.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "snapshot",
+      "index"
+    ],
+    "properties": {
+      "snapshot": {
+        "allOf": [
+          {
+            "$ref": "signed-envelope.schema.json"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "payloadType": {
+                "type": "string",
+                "const": "adaptive/installation-snapshot"
+              }
+            }
+          }
+        ]
+      },
+      "index": {
+        "allOf": [
+          {
+            "$ref": "signed-envelope.schema.json"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "payloadType": {
+                "type": "string",
+                "const": "adaptive/installation-index"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/signed-envelope.schema.json",
+    "title": "SignedEnvelope",
+    "description": "A signed payload (ADR-0010; protocol/README.md, Signatures). The signature is SLH-DSA-SHA2-128s over `adaptive-signature-v1\\n<payloadType>\\n<RFC 8785 canonical payload>` with the payload type as FIPS 205 context. A key certificate (`adaptive/key-certificate`) is signed by a trusted root and has no `certificate`; every other envelope carries exactly one, the root-signed certificate of its signing key (one level). The payload is any object here; verification decodes it strictly as its type's document after checking the signature. The object digest is the digest of `payload`; the envelope digest the digest of the whole envelope. After schema validation (stage `semantic`): `certificate` is present exactly when `payloadType` is not `adaptive/key-certificate`. Pre-parse limits: 2112 KiB (the largest payload, a 2 MiB snapshot, plus signatures), depth 12.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "payloadType",
+      "payload",
+      "signature"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "payloadType": {
+        "$ref": "#/$defs/payloadType"
+      },
+      "payload": {
+        "type": "object"
+      },
+      "signature": {
+        "$ref": "#/$defs/signature"
+      },
+      "certificate": {
+        "$ref": "#/$defs/certificateEnvelope"
+      }
+    },
+    "$defs": {
+      "payloadType": {
+        "title": "PayloadType",
+        "type": "string",
+        "enum": [
+          "adaptive/key-certificate",
+          "adaptive/artifact",
+          "adaptive/installation-snapshot",
+          "adaptive/installation-index"
+        ]
+      },
+      "signature": {
+        "title": "SignatureBlock",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "keyId",
+          "alg",
+          "value"
+        ],
+        "properties": {
+          "keyId": {
+            "$ref": "common.schema.json#/$defs/keyId"
+          },
+          "alg": {
+            "$ref": "common.schema.json#/$defs/signatureAlg"
+          },
+          "value": {
+            "$ref": "common.schema.json#/$defs/signatureValue"
+          }
+        }
+      },
+      "certificateEnvelope": {
+        "title": "CertificateEnvelope",
+        "description": "A key certificate envelope, signed by a root.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "protocol",
+          "payloadType",
+          "payload",
+          "signature"
+        ],
+        "properties": {
+          "protocol": {
+            "$ref": "common.schema.json#/$defs/protocolMajor"
+          },
+          "payloadType": {
+            "type": "string",
+            "const": "adaptive/key-certificate"
+          },
+          "payload": {
+            "type": "object"
+          },
+          "signature": {
+            "$ref": "#/$defs/signature"
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/signing-key.schema.json",
+    "title": "SigningKey",
+    "description": "One private key file (a root or an online key in dev and tests; production online keys belong in a KMS or HSM). Written with mode 0600 and refused when group or others can access it (Unix). Never log it. After schema validation (stage `semantic`): the last 32 bytes of `privateKey` (PK.seed || PK.root) equal `publicKey`; loaders also re-derive the key from its seeds. Pre-parse limits: 1 KiB, depth 2.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "keyId",
+      "alg",
+      "privateKey",
+      "publicKey"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "keyId": {
+        "$ref": "common.schema.json#/$defs/keyId"
+      },
+      "alg": {
+        "$ref": "common.schema.json#/$defs/signatureAlg"
+      },
+      "privateKey": {
+        "$ref": "common.schema.json#/$defs/privateKeyValue"
+      },
+      "publicKey": {
+        "$ref": "common.schema.json#/$defs/publicKeyValue"
       }
     }
   },
@@ -3348,6 +3672,49 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "null"
           }
         ]
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/trust-root.schema.json",
+    "title": "TrustRoot",
+    "description": "The root public keys a runtime or host SDK trusts for signed envelopes. Several roots allow rotation: add the new root everywhere, certify online keys under it, then remove the old one. After schema validation (stage `semantic`): key ids are unique. Pre-parse limits: 8 KiB, depth 4.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "roots"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "roots": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 16,
+        "items": {
+          "title": "RootKey",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "keyId",
+            "alg",
+            "publicKey"
+          ],
+          "properties": {
+            "keyId": {
+              "$ref": "common.schema.json#/$defs/keyId"
+            },
+            "alg": {
+              "$ref": "common.schema.json#/$defs/signatureAlg"
+            },
+            "publicKey": {
+              "$ref": "common.schema.json#/$defs/publicKeyValue"
+            }
+          }
+        }
       }
     }
   },
