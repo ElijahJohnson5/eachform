@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use adaptive_runtime::sandbox::{
     CancelToken, EngineConfig, GuardOutcome, Limits, LimitsError, SandboxEngine, UnavailableKind,
-    evaluate_guard, evaluate_guard_with, evaluate_hook,
+    evaluate_guard, evaluate_guard_with, evaluate_hook, hook_order,
     imports::{HOST_BYTE_FUEL, HOST_CALL_FUEL},
 };
 use common::*;
@@ -213,6 +213,62 @@ fn relaxed() -> Limits {
         total_timeout: Duration::from_secs(10),
         ..Limits::default()
     }
+}
+
+// --- F9: total hook order -----------------------------------------------------------------------
+
+#[test]
+fn equal_feature_ids_are_ordered_by_module_digest() {
+    let deny = |code: &str| {
+        let output = format!(r#"{{"allowed":false,"reasonCode":"{code}"}}"#);
+        load_wat(
+            "same-feature",
+            &format!(
+                r#"(module {KERNEL_PRELUDE} (memory (export "memory") 1)
+                  (data (i32.const 0) "{data}")
+                  {KERNEL_HELPERS}
+                  (func (export "evaluate") (result i32)
+                    (call $out (i32.const 0) (i32.const {len})) (i32.const 0)))"#,
+                data = output.replace('"', "\\\""),
+                len = output.len()
+            ),
+        )
+    };
+    let guards = [
+        deny("x"),
+        deny("y"),
+        deny("z"),
+        load_wat("a-first", &wat_guard("", "")),
+    ];
+    let mut expected: Vec<_> = guards[..3].iter().collect();
+    expected.sort_by(|a, b| a.digest().cmp(b.digest()));
+    let expected: Vec<_> = expected
+        .iter()
+        .map(|g| {
+            guards
+                .iter()
+                .position(|h| h.digest() == g.digest())
+                .unwrap()
+        })
+        .map(|i| ["x", "y", "z"][i].to_owned())
+        .collect();
+    for rotation in 0..guards.len() {
+        let mut given = guards.to_vec();
+        given.rotate_left(rotation);
+        let GuardOutcome::Denied { reasons } =
+            evaluate_hook(&given, &mode("x"), &relaxed(), &CancelToken::new())
+        else {
+            panic!("expected denied");
+        };
+        let codes: Vec<_> = reasons
+            .iter()
+            .map(|r| r.reason_code.clone().unwrap())
+            .collect();
+        assert_eq!(codes, expected, "rotation {rotation}");
+    }
+    let mut sorted = guards.to_vec();
+    sorted.sort_by(hook_order);
+    assert_eq!(sorted[0].feature(), "a-first");
 }
 
 // --- F10: limits and engine configuration are validated -----------------------------------------

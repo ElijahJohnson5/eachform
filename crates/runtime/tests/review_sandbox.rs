@@ -407,7 +407,6 @@ fn review_f7_fuel_is_a_faithful_cpu_bound_for_host_call_loops() {
 // =============================================================================================
 
 #[test]
-#[ignore = "WP-B-R finding 9: guards sharing a feature id are ordered by input order, not stably"]
 fn review_f9_hook_order_is_independent_of_input_order_for_equal_feature_ids() {
     let first = load_wat(
         "dup",

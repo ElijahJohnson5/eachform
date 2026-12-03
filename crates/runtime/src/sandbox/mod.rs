@@ -189,13 +189,25 @@ fn decide(
     }
 }
 
+/// The order [`evaluate_hook`] runs guards in, and so the order of its deny reasons: feature id,
+/// then module digest (`sha256:<hex>`, compared as a string). Total and independent of the input
+/// order, so two guards that share a feature id are not ordered by accident of the caller.
+#[must_use]
+pub fn hook_order(a: &GuardModule, b: &GuardModule) -> std::cmp::Ordering {
+    a.feature()
+        .cmp(b.feature())
+        .then_with(|| a.digest().cmp(b.digest()))
+}
+
 /// Evaluates every guard installed for a hook (spec §5.2).
 ///
 /// - Limits outside their accepted ranges ([`Limits::validate`]) or more than
 ///   [`Limits::max_guards`] guards is a call-level `limit_exceeded` (nothing runs).
 /// - The envelope is validated once, before any guard runs; a rejected envelope is a call-level
 ///   `input_too_large` or `invalid_input`, also when no guard is installed.
-/// - Guards run in stable feature-id order, regardless of the order given.
+/// - Guards run in a total, stable order regardless of the order given: by feature id, then by
+///   module digest ([`hook_order`]). Guards with the same feature id and digest are the same
+///   deterministic code, so their relative order cannot change the outcome.
 /// - All guards share [`Limits::total_timeout`], which starts once the envelope is validated
 ///   (validation has a budget of the same length); each guard also has its own [`Limits::timeout`].
 /// - The first unavailable guard makes the hook unavailable and stops evaluation (fail closed;
@@ -236,7 +248,7 @@ pub fn evaluate_hook(
         Err(outcome) => return outcome,
     };
     let mut ordered: Vec<&GuardModule> = guards.iter().collect();
-    ordered.sort_by(|a, b| a.feature().cmp(b.feature()));
+    ordered.sort_by(|a, b| hook_order(a, b));
     let mut reasons = Vec::new();
     for guard in ordered {
         let guard_deadline = match budget(limits, limits.timeout, Some(deadline)) {

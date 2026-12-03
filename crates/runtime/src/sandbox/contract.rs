@@ -137,7 +137,8 @@ pub struct Unavailable {
 pub enum GuardOutcome {
     /// Every evaluated guard allowed.
     Allowed,
-    /// At least one guard denied (deny wins). Reasons are in stable feature-id order.
+    /// At least one guard denied (deny wins). Reasons are in hook order (feature id, then module
+    /// digest; see [`hook_order`](super::hook_order)).
     Denied {
         /// Bounded list of reasons.
         reasons: Vec<DenialReason>,
