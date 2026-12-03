@@ -17,6 +17,7 @@ use super::admission::{Admission, Refused};
 use super::imports::{self, ALLOWED_IMPORTS};
 use super::kernel::Kernel;
 use super::limits::Limits;
+use super::precheck::{ShapeError, ShapeLimits, check_shape};
 use super::state::{CancelToken, Fault, Limiter, StoreState};
 
 /// Export the host calls: `evaluate() -> i32` (0 = success).
@@ -36,6 +37,8 @@ pub struct EngineConfig {
     /// Maximum guest executions running at once; more queue (queue time counts against the
     /// deadline). Defaults to the available parallelism.
     pub max_concurrent: usize,
+    /// Structural limits checked before compiling (H1a).
+    pub shape: ShapeLimits,
 }
 
 impl Default for EngineConfig {
@@ -44,6 +47,7 @@ impl Default for EngineConfig {
             fuel: true,
             epoch_tick: Duration::from_millis(1),
             max_concurrent: thread::available_parallelism().map_or(4, NonZeroUsize::get),
+            shape: ShapeLimits::default(),
         }
     }
 }
@@ -71,6 +75,9 @@ pub enum VerifyError {
     /// Missing `memory` or `evaluate: () -> i32` export.
     #[error("module does not export {0}")]
     MissingExport(&'static str),
+    /// The module's structure exceeds [`EngineConfig::shape`]; nothing was compiled.
+    #[error(transparent)]
+    Shape(#[from] ShapeError),
 }
 
 struct EngineInner {
@@ -206,6 +213,7 @@ impl SandboxEngine {
         if wasm.len() > MAX_MODULE_BYTES {
             return Err(VerifyError::TooLarge(wasm.len()));
         }
+        check_shape(wasm, &self.inner.config.shape)?;
         let module = Module::from_binary(&self.inner.engine, wasm)
             .map_err(|e| VerifyError::Compile(format!("{e:#}")))?;
         for import in module.imports() {

@@ -19,6 +19,7 @@ pub mod extism_comparison;
 pub mod imports;
 mod kernel;
 pub mod limits;
+pub mod precheck;
 mod state;
 
 use std::time::Instant;
@@ -33,6 +34,7 @@ pub use engine::{
     RunStats, SandboxEngine, VerifyError, digest,
 };
 pub use limits::Limits;
+pub use precheck::{ShapeError, ShapeLimit, ShapeLimits};
 pub use state::CancelToken;
 
 /// Evaluates one guard against a serialized envelope.
