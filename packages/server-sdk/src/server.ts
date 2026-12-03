@@ -444,7 +444,20 @@ export class AdaptiveServer<THost = undefined> {
     this.#assertNew(this.#slots, name, label);
     const context = this.#schema(options.context, 'input', 'slot', name, 'context');
     const permissions = [...(options.permissions ?? [])];
-    const resources = this.#slotResources(label, options.resources, permissions);
+    const resources = this.#slotAllowlist(
+      label,
+      'resource',
+      options.resources,
+      this.#resources,
+      permissions,
+    );
+    const actions = this.#slotAllowlist(
+      label,
+      'action',
+      options.actions,
+      this.#actions,
+      permissions,
+    );
     const record: RegisteredSlot = {
       name,
       version: options.version,
@@ -452,6 +465,7 @@ export class AdaptiveServer<THost = undefined> {
       context: context.compiled,
       permissions,
       resources,
+      actions,
     };
     this.#commit(
       label,
@@ -644,36 +658,39 @@ export class AdaptiveServer<THost = undefined> {
   }
 
   /**
-   * Validates a slot's resource allowlist: an array of distinct names of resources registered
-   * already, each needing only permissions the slot itself requires.
+   * Validates a slot's resource or action allowlist: an array of distinct names of primitives
+   * registered already, each needing only permissions the slot itself requires.
    */
-  #slotResources(
+  #slotAllowlist(
     label: string,
-    resources: readonly string[] | undefined,
+    kind: 'resource' | 'action',
+    names: readonly string[] | undefined,
+    registered: ReadonlyMap<string, { readonly permissions: readonly string[] }>,
     slotPermissions: readonly string[],
   ): ReadonlySet<string> {
-    if (resources === undefined) return new Set();
-    if (!Array.isArray(resources)) {
-      throw new AdaptiveConfigError(`${label}: resources must be an array of resource names`);
+    if (names === undefined) return new Set();
+    const plural = `${kind}s`;
+    if (!Array.isArray(names)) {
+      throw new AdaptiveConfigError(`${label}: ${plural} must be an array of ${kind} names`);
     }
     const allowed = new Set<string>();
-    for (const name of resources) {
+    for (const name of names) {
       if (typeof name !== 'string') {
-        throw new AdaptiveConfigError(`${label}: resources must be an array of resource names`);
+        throw new AdaptiveConfigError(`${label}: ${plural} must be an array of ${kind} names`);
       }
       if (allowed.has(name)) {
-        throw new AdaptiveConfigError(`${label}: resource ${name} is listed twice`);
+        throw new AdaptiveConfigError(`${label}: ${kind} ${name} is listed twice`);
       }
-      const resource = this.#resources.get(name);
-      if (!resource) {
+      const primitive = registered.get(name);
+      if (!primitive) {
         throw new AdaptiveConfigError(
-          `${label}: resource ${name} is not registered (register resources before the slots that use them)`,
+          `${label}: ${kind} ${name} is not registered (register ${plural} before the slots that use them)`,
         );
       }
-      const missing = resource.permissions.filter((p) => !slotPermissions.includes(p));
+      const missing = primitive.permissions.filter((p) => !slotPermissions.includes(p));
       if (missing.length > 0) {
         throw new AdaptiveConfigError(
-          `${label}: resource ${name} needs permissions the slot does not require (${missing.join(', ')}); add them to the slot's permissions`,
+          `${label}: ${kind} ${name} needs permissions the slot does not require (${missing.join(', ')}); add them to the slot's permissions`,
         );
       }
       allowed.add(name);

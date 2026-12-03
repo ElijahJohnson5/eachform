@@ -402,3 +402,48 @@ describe('audit', () => {
     expect(capture.events.some((e) => e.event === 'adaptive.action.audit_failed')).toBe(true);
   });
 });
+
+describe('slot allowlist', () => {
+  const slot = {
+    version: '1.0.0',
+    description: 'Sidebar of the job details page.',
+    context: z.strictObject({ jobId: z.string() }),
+  };
+
+  it('accepts registered actions whose permissions the slot requires', () => {
+    const { server } = build();
+    expect(() =>
+      server.slot('job.details.sidebar', {
+        ...slot,
+        permissions: ['inspections.write'],
+        actions: ['jobs.recordInspection'],
+      }),
+    ).not.toThrow();
+    // Host configuration only: the contract does not mention the allowlist.
+    expect(JSON.stringify(server.exportContract().bundle.slots)).not.toContain(
+      'jobs.recordInspection',
+    );
+  });
+
+  it('rejects unknown, duplicate or over-privileged actions', () => {
+    const { server } = build();
+    expect(() => server.slot('job.a', { ...slot, actions: ['jobs.unknown'] })).toThrow(
+      /action jobs.unknown is not registered/,
+    );
+    expect(() =>
+      server.slot('job.b', {
+        ...slot,
+        permissions: ['inspections.write'],
+        actions: ['jobs.recordInspection', 'jobs.recordInspection'],
+      }),
+    ).toThrow(/listed twice/);
+    expect(() => server.slot('job.c', { ...slot, actions: ['jobs.recordInspection'] })).toThrow(
+      /needs permissions the slot does not require \(inspections.write\)/,
+    );
+    const notAnArray: unknown = 'jobs.x';
+    expect(() =>
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- misuse on purpose
+      server.slot('job.d', { ...slot, actions: notAnArray as string[] }),
+    ).toThrow(/actions must be an array/);
+  });
+});

@@ -196,6 +196,14 @@ export interface SlotOptions<C extends SchemaSource> {
    * show). Default: none, so only panels without data render. Not part of the contract.
    */
   readonly resources?: readonly string[];
+  /**
+   * Host allowlist: the registered actions that panels in this slot may trigger (a form's
+   * `thenAction`, a `button`). Same rules as {@link resources}: each registered before the
+   * slot, its permissions a subset of the slot's, default none. A panel that references any
+   * other action is dropped, and the submit route refuses it, whatever the runtime says. Not
+   * part of the contract.
+   */
+  readonly actions?: readonly string[];
 }
 
 /** A component in the host catalog (spec §5.5). */
@@ -245,6 +253,8 @@ export interface RegisteredSlot {
   readonly permissions: readonly string[];
   /** Resources panels in this slot may request (host-side allowlist, not exported). */
   readonly resources: ReadonlySet<string>;
+  /** Actions panels in this slot may trigger (host-side allowlist, not exported). */
+  readonly actions: ReadonlySet<string>;
 }
 
 export interface RegisteredComponent {
