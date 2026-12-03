@@ -194,6 +194,21 @@ run = "cargo run -q -p adaptive-runtime --bin adaptive-runtime --locked -- serve
 description = "Build the runtime sidecar container image (adaptive-runtime:dev)"
 run = "docker build -f infra/runtime/Dockerfile -t adaptive-runtime:dev ."
 
+# --- Build worker (P3-B) ------------------------------------------------------
+[tasks."build-worker:image"]
+description = "Build the build-worker image (adaptive-build-worker:dev): the pinned, offline guest toolchain each build runs in"
+# Downloads are checksum-pinned in the Dockerfile. SOURCE_DATE_EPOCH, no provenance attestation
+# and rewritten layer timestamps make the image itself reproducible: two --no-cache builds give a
+# bit-identical tarball and the same image id. Prints the id the worker records as
+# `toolchain.image`.
+run = [
+  "mkdir -p target/build-worker",
+  "docker buildx build --provenance=false --platform linux/amd64 -f infra/build-worker/Dockerfile --output type=docker,name=adaptive-build-worker:dev,dest=target/build-worker/image.tar,rewrite-timestamp=true .",
+  "docker load --quiet -i target/build-worker/image.tar",
+  "docker images --no-trunc --quiet adaptive-build-worker:dev",
+]
+env.SOURCE_DATE_EPOCH = "0"
+
 [tasks."sandbox:extism-comparison"]
 description = "Re-run the sandbox matrix against the Extism host SDK (spike evidence)"
 depends = ["guests:build"]
