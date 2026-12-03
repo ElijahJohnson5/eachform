@@ -124,8 +124,25 @@ installed" (spec §10).
 - Panels: a feature's panel is returned only if its manifest admits the slot version, the
   installation is granted every permission the slot and each data resource need, and each
   substituted resource input matches the resource's input schema. Otherwise it is withheld and
-  logged. At most 16 panels per resolution (by feature id). The runtime never calls host
-  resources.
+  logged. At most 16 panels per resolution (by feature id), and only as many as fit in the
+  protocol's 512 KiB `slot-resolution` limit. The runtime never calls host resources.
+- Phase 2 panels (see "Phase 2 bundles" below) are also withheld when a record source's or
+  `saveRecord`'s collection is not granted, a substituted record id does not match
+  `^[A-Za-z0-9_-]{1,64}$`, or an action a form or button triggers is not admitted by
+  `requires.actions` or needs a permission the installation lacks. A served Phase 2 panel
+  adds three members, each omitted when empty, so Phase 1 panels keep exactly the Phase 1
+  shape:
+  - `data.<key>` is `{"record": {"collection", "id"}}` for a record source, with the id
+    substituted from the slot context like a resource input. The SDK reads the record, and a
+    missing record binds as `null`.
+  - `collections`: the declarations (from the feature's storage) of every collection the panel
+    reads or writes, so the SDK validates records without reading the bundle.
+  - `forms`: per form id, the `saveRecord` with its id substituted and the `thenAction` name.
+  - `actions`: every action the panel may trigger, with the contract version, all granted.
+
+  The tree itself is served as loaded: bindings, including `form.*` in `thenAction.input`, stay
+  for the SDK and the renderer. The runtime stays stateless and never reads or writes records.
+
 - Logs carry the trace id, hook or slot, outcome kind, reason count and timing. They never carry
   request bodies, hook input, slot context or key material.
 
@@ -192,6 +209,44 @@ The runtime refuses to start if any of these fails (`Installations::load`):
   the panel built from each one is a valid `slot-resolution` panel: the UI file's name (the
   panel id) is kebab-case and the tree is at most 16 KiB in canonical form.
 - Grants are a subset of the manifest's `permissions` and of the contract's permissions.
+
+### Phase 2 bundles
+
+Feature storage lives in the host's server SDK (ADR-0011); the runtime only checks the
+declarations and tells the SDK what a panel may read, write and trigger. Until P2-P makes the
+documents canonical, the runtime reads them with its own draft types and schemas
+(`crates/runtime/src/drafts/`, from `docs/plans/phase2-shared-contracts.md`). On top of the rules
+above, the runtime refuses to start or reload when:
+
+- the manifest's `storage` file does not match its digest or is not a valid `feature-storage`
+  document: at most 16 collections named `^[a-z][a-zA-Z0-9]{0,31}$`, each with a version ≥ 1, a
+  record schema that is an object schema with `additionalProperties: false` and compiles
+  offline, `required` entries that are declared properties, at most 4 indexes on top-level
+  string, integer or boolean properties, and `maxRecordBytes` ≤ 64 KiB;
+- a UI tree that uses a Phase 2 construct (a record data source, or a `form`, `checkbox`,
+  `input`, `select`, `list` or `button` node) breaks the draft tree rules: at most 4 record
+  sources and 4 forms, form ids unique, at most 32 fields per form with unique names, fields
+  only inside forms and never inside lists, no nested forms, no forms in lists, no buttons in
+  forms, `item.*` bindings only inside a list item, and `form.<name>` only in a form's
+  `thenAction.input` and naming one of its fields. Trees without Phase 2 constructs are checked
+  by the protocol's `ui-tree` rules exactly as in Phase 1;
+- a record source or `saveRecord` names a collection the feature's storage does not declare
+  (or the manifest has no storage);
+- a form's fields do not fit the collection it saves to: every field must be a record property
+  of a matching `type` (checkbox: `boolean`; text input: `string`, not an enumeration, and no
+  longer than the property's `maxLength`; number input: `number` or `integer`; select: `string`
+  with every option in the property's `enum`), and every required property needs a field;
+- an action triggered by a form's `thenAction` or a `button` is not in `requires.actions` or the
+  contract, needs a permission the manifest does not request (so no installation could be
+  granted it), or its input names a field outside the action's closed input schema or misses a
+  required one.
+
+Whether a particular installation's grants cover an action is decided per request
+(`resolve-slot` withholds the panel), like resources in Phase 1. The local config has no field
+for collection grants yet, so an installation is granted the collections its feature's storage
+declares (`Installation::collection_granted` is the one place to change when explicit grants
+arrive). The slot's action allowlist (`slot(name, { actions })`) is not in the contract
+bundle yet, so the runtime cannot check it; the SDK does.
 
 On reload, generations only move forward (spec §10; WP-P1R finding 13). A configuration whose
 `generation` is lower than the highest one this process has activated is refused, and so is a
