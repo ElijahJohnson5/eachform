@@ -21,6 +21,7 @@ mise run build-worker:image   # builds adaptive-build-worker:dev and prints its 
 | `/opt/adaptive/toolchain.json`             | Versions and the guest SDK digest; the worker records them in each artifact          |
 | `/usr/bin/sh`                              | Debian's `dash`: the SDK's build applies `ulimit` through `/bin/sh`                  |
 | `/usr/lib/x86_64-linux-gnu/libatomic.so.1` | libatomic1 14.2.0-19, which the Node binary links                                    |
+| `/opt/adaptive/faketime/libfaketime.so.1`  | libfaketime 0.9.10: freezes the clock of the compile step (reproducible modules)     |
 
 The base is `gcr.io/distroless/cc-debian13:nonroot` (glibc, libgcc, libstdc++; no package
 manager), pinned by digest like `infra/runtime`. A `debian:trixie-slim` stage, also pinned by
@@ -38,18 +39,31 @@ digest, only unpacks the downloads.
   again before every build (`ADAPTIVE_GUEST_*_DIR` point at `/opt/adaptive`).
 - **The image itself is reproducible:** the task builds with `SOURCE_DATE_EPOCH=0`, no provenance
   attestation and rewritten layer timestamps. Two `--no-cache` builds on 2026-12-03 gave the
-  bit-identical tarball and image id `sha256:91a93a891b43facb050ccd7c8ade95aabba86ba3eabff95d74000b9079f0935d`.
+  bit-identical tarball and image id
+  `sha256:c1e26a3d2b61cbf26e2a85960e000f92a0668a258b879ab1682bf5e3e1b894fe`.
 - **No `# syntax=` directive:** it would fetch an unpinned Dockerfile frontend; the frontend
   built into Docker Engine 25+ supports `ADD --checksum`.
 
 Updating a tool means updating `mise.toml`/`mise.lock` (or the pnpm catalog), `toolchain.ts`,
 this Dockerfile and `toolchain.json` together. Only linux/amd64 is built for now; arm64 needs its
-own archive and libatomic1 checksums.
+own archive, libatomic1 and libfaketime checksums.
 
 ## Run-time contract
 
-The worker runs the image's entrypoint (`node`) with either the SDK's build CLI,
-`/opt/adaptive/guest-sdk/src/build/cli.ts --root /src --out-dir /out/hooks <guards>`, or `-p` to
-print `toolchain.json`. The source is mounted read-only at `/src`; `/out` is the only writable
-bind mount. `/tmp` and the user's home are size-limited `tmpfs` mounts (extism-js keeps a
-Wasmtime cache in `$HOME/.cache`).
+Each build runs two fresh containers of this image (`crates/build-worker/src/pipeline.rs`):
+
+1. **Bundle:** the entrypoint (`node`) runs a short module that calls the SDK's `bundleGuard`
+   (`/opt/adaptive/guest-sdk/src/build/build-guard.ts`) for each guard: imports are confined to
+   `@adaptive/guest` and relative `.ts` files under `/src`, and esbuild runs in its own limited
+   subprocess. It writes `/out/<name>.js`.
+2. **Compile:** `/usr/bin/sh` runs extism-js (QuickJS + Wizer, which executes the guard's
+   top-level code) and wasm-opt on the bundles exactly as the SDK's `buildGuard` does, writing
+   `/out/<name>.wasm`. This step preloads libfaketime with a frozen clock, runs under
+   [seccomp-compile.json](seccomp-compile.json) (Docker's default profile from moby/profiles
+   `9ee3204`, Apache-2.0, with `getrandom` failing with `ENOSYS`) and gets `/dev/zero` as
+   `/dev/urandom`, so the Wizer snapshot does not capture the time or entropy and the module is
+   bit-for-bit reproducible.
+
+`-p` prints `toolchain.json`. The input is mounted read-only at `/src`; `/out` is the only
+writable bind mount. `/tmp` and the build user's home are size-limited `tmpfs` mounts (extism-js
+keeps a Wasmtime cache in `$HOME/.cache`).

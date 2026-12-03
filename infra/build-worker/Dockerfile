@@ -42,6 +42,12 @@ ADD --checksum=sha256:9573bb2233aab0f9ea7647d5cca9726113cc1768de61d66b17267f4db8
 # signed trixie Packages index (`apt-cache show libatomic1`, version 14.2.0-19).
 ADD --checksum=sha256:212b399aae2f7299203d261a57e49372e09565a9a5ea971905f94a3960366c05 \
   https://deb.debian.org/debian/pool/main/g/gcc-14/libatomic1_14.2.0-19_amd64.deb /fetch/libatomic1.deb
+# libfaketime (0.9.10+2024-06-05+gba9ed5b2-0.6, same index): the compile step preloads it into
+# extism-js to freeze the clock Wizer exposes to the guest engine during pre-initialization, which
+# (with deterministic randomness) makes guard modules bit-for-bit reproducible
+# (docs/phase3/build-worker.md, "Reproducibility").
+ADD --checksum=sha256:4ecb98d7f6149e4c297a5946c4fa231a1b794d203053962e295dd3a18a47f269 \
+  https://deb.debian.org/debian/pool/main/f/faketime/libfaketime_0.9.10+2024-06-05+gba9ed5b2-0.6_amd64.deb /fetch/libfaketime.deb
 
 # The guest SDK: guest-side modules (bundled into every guard) and the build scripts that run
 # esbuild, extism-js and wasm-opt (packages/guest-sdk/src/build). Tests are not copied.
@@ -61,6 +67,9 @@ RUN set -eu; \
   tar -xzf /fetch/esbuild-linux-x64.tgz -C "$A/node_modules/@esbuild/linux-x64" --strip-components=1; \
   dpkg-deb -x /fetch/libatomic1.deb /tmp/x/libatomic; \
   cp -P /tmp/x/libatomic/usr/lib/x86_64-linux-gnu/libatomic.so.1* /stage/usr/lib/x86_64-linux-gnu/; \
+  dpkg-deb -x /fetch/libfaketime.deb /tmp/x/faketime; \
+  mkdir -p "$A/faketime"; \
+  cp /tmp/x/faketime/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 "$A/faketime/"; \
   cp /usr/bin/dash /stage/usr/bin/sh; \
   # The extracted binaries must be exactly the ones toolchain.ts pins (it re-checks them at run time).
   printf '%s  %s\n' \
@@ -75,7 +84,7 @@ RUN set -eu; \
   printf '{"type":"module"}\n' > "$A/guest-sdk/package.json"; \
   # guest-sdk digest: sha256 of the `sha256sum` listing of every SDK file, sorted by path.
   sdk=$(cd "$A/guest-sdk" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1); \
-  printf '{"protocol":1,"node":"26.14.0","extism-js":"1.7.0","binaryen":"133","esbuild":"0.28.2","guest-sdk":"sha256:%s"}\n' "$sdk" \
+  printf '{"protocol":1,"node":"26.14.0","extism-js":"1.7.0","binaryen":"133","esbuild":"0.28.2","libfaketime":"0.9.10","guest-sdk":"sha256:%s"}\n' "$sdk" \
     > "$A/toolchain.json"; \
   # Read-only for everyone; nothing in the image is writable at run time (and the root is
   # mounted read-only anyway).
@@ -100,6 +109,7 @@ LABEL org.opencontainers.image.title="adaptive-build-worker" \
   dev.adaptive.toolchain="/opt/adaptive/toolchain.json"
 USER 65532:65532
 WORKDIR /tmp
-# The worker passes the arguments: the SDK's build CLI (packages/guest-sdk/src/build/cli.ts) with
-# `--root /src --out-dir /out/hooks <guards>`, or `-p` to print /opt/adaptive/toolchain.json.
+# The worker runs two steps per build, each in a fresh container: `node` bundles the guards with
+# the SDK (`bundleGuard`), then `sh` runs extism-js and wasm-opt on the bundles (with the clock
+# frozen and randomness fixed). `-p` prints /opt/adaptive/toolchain.json.
 ENTRYPOINT ["/opt/adaptive/node/bin/node"]
