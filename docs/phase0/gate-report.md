@@ -2,14 +2,14 @@
 
 **Date:** 2026-12-02 · **Commit:** `main` at the `phase0-gate` tag · **Spec:** §14 Phase 0, §17
 
-**Recommendation: pass the Phase 0 gate, with conditions.** Both exit criteria are met: the
+**Outcome (2026-12-02): passed with conditions.** The decisions are in §7. Both exit criteria are met: the
 framework smoke tests pass, and the sandbox compiles TypeScript and enforces its limits and
 isolation. The independent security review found two **high** findings outside the sandbox's
 isolation core: unbounded compilation of untrusted modules, and build-time file and environment
 exfiltration. Fix them, plus the two medium ones, before any feature code that we did not write
 ourselves runs anywhere other than a developer machine. Phase 1 uses handwritten features, so the
-hardening can run as the first Phase 1 work package without blocking the reference app. The
-decision is yours (§8).
+hardening can run as the first Phase 1 work package without blocking the reference app. The security
+findings are being fixed now, before Phase 1.
 
 ## 1. Exit criteria (§14 Phase 0)
 
@@ -87,7 +87,7 @@ and 5 at the end. **These are WSL2 numbers.** A native Linux run is still owed f
 | Declarative UI protocol                                                                                      | ADR-0007                           | tentative                       |
 | Versioning, revocation, 24h lease, kill switch                                                               | ADR-0008                           | tentative                       |
 | Monorepo tooling; **SeaweedFS replaces MinIO** (no published images); new `packages/protocol`                | ADR-0009                           | tentative; S3 smoke test passed |
-| Management frontend on plain Vite, not Vite Plus (pnpm trust policy rejects its pinned `tsrs` prerelease)    | laravel-rust.md G1                 | pending your call               |
+| Management frontend on plain Vite, not Vite Plus (pnpm trust policy rejects its pinned `tsrs` prerelease)    | laravel-rust.md G1                 | decided                         |
 | Management tests use a scoped `adaptive_control_test` role (CREATEDB, not superuser)                         | `infra/postgres/init-databases.sh` | done                            |
 | Unavailable takes precedence over denied when aggregating guards                                             | protocol README, sandbox           | tentative                       |
 
@@ -119,33 +119,32 @@ sandbox should have. When a finding is fixed, its test is re-enabled as a regres
   scripts during scaffolding.
 - `jsonschema` pulls in about 80 crates; `cargo deny` warns about duplicate versions.
 
-## 7. Open questions for you
+## 7. Decisions made at the gate review (2026-12-02)
 
-These are collected from the work packages. The first five affect Phase 1 design.
+| Question                | Decision                                                                                                                                                    | Recorded in                   |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| Phase 0 gate            | Passed with conditions. Security findings are being fixed now (hardening H1a, H1b, H2, H3), before Phase 1                                                  | this report                   |
+| $5,000 rule             | All three evidence items required; strictly over $5,000.00 (`valueCents > 500000`)                                                                          | ADR-0006                      |
+| Required guards         | Every guard is required in v1: no valid decision means blocked. No fail-open mode (`failurePolicy: "deny"` only); an audited "advisory" mode may come later | ADR-0006                      |
+| Guard budget            | Per hook: 100 ms total including host→runtime, 50 ms per guard within it, ≤ 8 guards                                                                        | ADR-0006                      |
+| Actor                   | The envelope `context` is authoritative; hook input carries business data only                                                                              | ADR-0006                      |
+| Hook input validation   | Both sides: server SDK before sending, runtime against the snapshot's contract (Phase 1)                                                                    | ADR-0006                      |
+| Management frontend     | Stay on plain Vite; no pnpm trust-policy exception for Vite Plus                                                                                            | ADR-0002 / laravel-rust.md G1 |
+| Management test DB role | Separate `adaptive_control_test` role (done); management tests run in CI (done)                                                                             | `infra/`, CI                  |
 
-1. **$5,000 rule (§12):** do all three evidence items have to be present, or any one of them?
-   Is exactly $5,000.00 over the threshold? Current reading: all three, and the threshold is
-   exclusive.
-2. **Required guards:** what makes a guard "required" (fail closed)? The hook contract
-   (`failurePolicy`), the installation or the feature? v1 only allows `failurePolicy: "deny"`.
-3. **Guard budget:** does the 100 ms limit apply per guard or per hook evaluation?
-4. **Duplicate actor in §4.3:** the actor appears in both the guard input and the context. Which
-   one is authoritative? Current answer: the context.
-5. **Hook input validation:** should the runtime validate `input` against the hook's own schema
-   from the contract bundle?
-6. **Lease:** does the 24h lease run from issuance or from the last sync? Is it renewed by issuing
+### Still open (not blocking Phase 1)
+
+1. **Lease:** does the 24h lease run from issuance or from the last sync? Is it renewed by issuing
    a new generation (tentative) or by a separate signed lease document?
-7. **Kill switch:** who may disable a required guard locally while offline, and how is that
+2. **Kill switch:** who may disable a required guard locally while offline, and how is that
    audited?
-8. **Protocol versioning:** do we need a negotiated minor version? The real `$id` domain? The
+3. **Protocol versioning:** do we need a negotiated minor version? The real `$id` domain? The
    naming split between `protocol` and `protocolVersion`?
-9. **Ownership:** may one person both author and publish a feature (§6)? Who operates and backs
+4. **Ownership:** may one person both author and publish a feature (§6)? Who operates and backs
    up the runtime database at customer sites?
 
-## 8. Decision requested
+## 8. Next
 
-1. Accept the Phase 0 gate as passed, with conditions?
-2. Run a **hardening work package first in Phase 1** for F1, F2, F3, F4 and F15, before or
-   alongside the reference field-service app? Recommended: in parallel, since the reference app
-   does not depend on it.
-3. Answers to §7 items 1–5, which shape the Phase 1 plan.
+1. Merge the four hardening work packages, re-enable the review's proof-of-concept tests as
+   regression tests, and re-run the benchmark.
+2. Plan Phase 1 with the decisions above.
