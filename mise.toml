@@ -40,6 +40,8 @@ PGSSLROOTCERT = "{{config_root}}/infra/data/tls/postgres/ca.crt"
 description = "Install dependencies and git hooks"
 run = [
   "test -f .env || cp .env.example .env",
+  # The management app's session and cookie key: random per checkout, only in the local .env.
+  "grep -q '^APP_KEY=.' .env || node -e \"process.stdout.write('\\nAPP_KEY=base64:' + require('node:crypto').randomBytes(32).toString('base64') + '\\n')\" >> .env",
   "pnpm install",
   "node packages/protocol/scripts/generate.ts",
   "cargo fetch",
@@ -256,8 +258,10 @@ AWS_USE_PATH_STYLE_ENDPOINT = "true"
 
 # Local control plane (P3-M): the `adaptive_control` database as its scoped role, the compose
 # S3 bucket, and the database queue and cache (the scheduler's overlap locks need a shared store).
-# Signing needs ADAPTIVE_SIGNING_KEY_FILE/ADAPTIVE_SIGNING_CERT_FILE; without them approvals and
-# snapshot publication fail closed (docs/phase3/management.md).
+# Signing needs ADAPTIVE_SIGNING_KEY_FILE, ADAPTIVE_SIGNING_CERT_FILE and ADAPTIVE_TRUST_ROOT_FILE;
+# without them approvals and snapshot publication fail closed (docs/phase3/management.md).
+# management:serve and management:work default them to the dev keys in target/dev-keys
+# (`keys:dev`, which they depend on); set the variables to use other keys.
 [tasks."management:migrate"]
 description = "Apply apps/management migrations to the local adaptive_control database (needs infra:up)"
 dir = "apps/management"
@@ -273,15 +277,17 @@ env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootc
 
 [tasks."management:serve"]
 description = "Serve the management app on 127.0.0.1:${MANAGEMENT_PORT:-8000}"
+depends = ["keys:dev"]
 dir = "apps/management"
 run = "cargo run -q -p management --locked -- serve --port \"${MANAGEMENT_PORT:-8000}\""
-env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database" }
+env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database", ADAPTIVE_SIGNING_KEY_FILE = "{{ env.ADAPTIVE_SIGNING_KEY_FILE | default(value=config_root ~ '/target/dev-keys/online.key.json') }}", ADAPTIVE_SIGNING_CERT_FILE = "{{ env.ADAPTIVE_SIGNING_CERT_FILE | default(value=config_root ~ '/target/dev-keys/online.cert.json') }}", ADAPTIVE_TRUST_ROOT_FILE = "{{ env.ADAPTIVE_TRUST_ROOT_FILE | default(value=config_root ~ '/target/dev-keys/trust-root.json') }}" }
 
 [tasks."management:work"]
 description = "Run the management queue worker and scheduler (snapshot publisher, reissue, lease expiry)"
+depends = ["keys:dev"]
 dir = "apps/management"
 run = "cargo build -q -p management --locked && (../../target/debug/management schedule:work & ../../target/debug/management queue:work; wait)"
-env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database" }
+env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database", ADAPTIVE_SIGNING_KEY_FILE = "{{ env.ADAPTIVE_SIGNING_KEY_FILE | default(value=config_root ~ '/target/dev-keys/online.key.json') }}", ADAPTIVE_SIGNING_CERT_FILE = "{{ env.ADAPTIVE_SIGNING_CERT_FILE | default(value=config_root ~ '/target/dev-keys/online.cert.json') }}", ADAPTIVE_TRUST_ROOT_FILE = "{{ env.ADAPTIVE_TRUST_ROOT_FILE | default(value=config_root ~ '/target/dev-keys/trust-root.json') }}" }
 
 # --- Reference field-service app (apps/reference-field-service) --------------
 # All need `mise run infra:up`. The app reads DATABASE_URL: the `fieldservice` database for

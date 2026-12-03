@@ -1,202 +1,90 @@
-//! The build's outputs on the wire (phase 3 shared contracts §3, tentative until P3-P's canonical
-//! types land): the build report and the unsigned artifact descriptor.
+//! The build's outputs on the wire: the protocol's `build-report` and unsigned
+//! `artifact-descriptor` (`protocol/README.md`, Builds and artifacts), re-exported from
+//! `adaptive_protocol`, and the helpers the worker builds them with.
+//!
+//! - A blob reference is the sha256 and size of the **exact bytes** uploaded ([`blob_ref`]). The
+//!   worker writes JSON files and the report in canonical form, so those bytes are also the
+//!   documents' canonical JSON, but nothing relies on that.
+//! - Before a report or descriptor leaves the worker, [`check_report`] and
+//!   [`check_descriptor`] run the protocol's four stages on its bytes, so the control plane is
+//!   never sent a document it would refuse.
 
 use std::collections::BTreeMap;
 
-use adaptive_protocol::{canonical_json, digest_bytes};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use adaptive_protocol::{canonical_json, decode, digest_bytes};
 
-use crate::diag::Diagnostic;
+pub use adaptive_protocol::{
+    ArtifactDescriptor, BlobRef, BuildOutcome as Outcome, BuildProvenance, BuildReport,
+    BuildStage as Stage, DigestRef, ManifestRef, StageName, StageOutcome, TestOutcome, TestResult,
+};
 
-/// `succeeded` or `failed`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Outcome {
-    /// Every stage passed.
-    Succeeded,
-    /// A stage failed; there is no artifact.
-    Failed,
-}
-
-/// The outcome of one stage (`skipped` when an earlier stage failed).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum StageOutcome {
-    /// Passed.
-    Succeeded,
-    /// Failed.
-    Failed,
-    /// Not run.
-    Skipped,
-}
-
-/// One pipeline stage: `validate` (source, template, contract), `compile` (container build,
-/// WASM verification, reproducibility rebuild) or `test` (acceptance fixtures).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Stage {
-    /// Stage name.
-    pub name: String,
-    /// How it ended.
-    pub outcome: StageOutcome,
-    /// Wall-clock time in milliseconds.
-    pub duration_ms: u64,
-}
-
-/// `passed` or `failed`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum TestOutcome {
-    /// Matched the expectation.
-    Passed,
-    /// Did not.
-    Failed,
-}
-
-/// One acceptance case.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TestResult {
-    /// The case's name (sanitized).
-    pub name: String,
-    /// Whether it passed.
-    pub outcome: TestOutcome,
-    /// What the fixture expected.
-    pub expected: Value,
-    /// What happened.
-    pub actual: Value,
-}
-
-/// The build report (a blob, not signed separately).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BuildReport {
-    /// Protocol major version (1).
-    pub protocol: u32,
-    /// Overall outcome.
-    pub outcome: Outcome,
-    /// Stages in order.
-    pub stages: Vec<Stage>,
-    /// Bounded, sanitized diagnostics.
-    pub diagnostics: Vec<Diagnostic>,
-    /// Acceptance results.
-    pub tests: Vec<TestResult>,
-    /// Whether a second build in a fresh container gave identical modules; `None` (`null`) when
-    /// not checked.
-    pub reproducible: Option<bool>,
-}
-
-/// `{ digest, size }` of a blob.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BlobRef {
-    /// `sha256:<hex>` of the raw bytes.
-    pub digest: String,
-    /// Size in bytes.
-    pub size: u64,
-}
-
-impl BlobRef {
-    /// The ref of `bytes`.
-    #[must_use]
-    pub fn of(bytes: &[u8]) -> Self {
-        Self {
-            digest: digest_bytes(bytes).as_str().to_owned(),
-            size: bytes.len() as u64,
-        }
+/// The `{ digest, size }` of exactly these bytes.
+#[must_use]
+pub fn blob_ref(bytes: &[u8]) -> BlobRef {
+    BlobRef {
+        digest: digest_bytes(bytes).as_str().to_owned(),
+        size: bytes.len() as u64,
     }
 }
 
-/// The manifest's entry in the descriptor.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ManifestRef {
-    /// `manifest.json`.
-    pub path: String,
-    /// Digest of the manifest bytes (canonical JSON, so also its object digest).
-    pub digest: String,
-    /// Size in bytes.
-    pub size: u64,
+/// The toolchain a build used, as the descriptor's `build.toolchain` map.
+#[must_use]
+pub fn toolchain(
+    extism_js: &str,
+    binaryen: &str,
+    guest_sdk: &str,
+    image: &str,
+) -> BTreeMap<String, String> {
+    [
+        ("extism-js", extism_js),
+        ("binaryen", binaryen),
+        ("guest-sdk", guest_sdk),
+        ("image", image),
+    ]
+    .into_iter()
+    .map(|(name, version)| (name.to_owned(), version.to_owned()))
+    .collect()
 }
 
-/// `{ digest }`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DigestRef {
-    /// `sha256:<hex>`.
-    pub digest: String,
+/// The descriptor's canonical JSON (what is signed; its digest is the artifact digest).
+///
+/// # Errors
+///
+/// Only if canonicalization fails (it cannot for this type).
+pub fn descriptor_json(descriptor: &ArtifactDescriptor) -> Result<Vec<u8>, String> {
+    canonical_json(descriptor).map_err(|e| e.to_string())
 }
 
-/// The toolchain a build used.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ToolchainRef {
-    /// extism-js version.
-    #[serde(rename = "extism-js")]
-    pub extism_js: String,
-    /// Binaryen version.
-    pub binaryen: String,
-    /// Digest of the guest SDK baked into the image.
-    #[serde(rename = "guest-sdk")]
-    pub guest_sdk: String,
-    /// Build image id.
-    pub image: String,
+/// The artifact digest: the object digest of the descriptor.
+///
+/// # Errors
+///
+/// See [`descriptor_json`].
+pub fn artifact_digest(descriptor: &ArtifactDescriptor) -> Result<String, String> {
+    Ok(digest_bytes(&descriptor_json(descriptor)?)
+        .as_str()
+        .to_owned())
 }
 
-/// Provenance of the build.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BuildRef {
-    /// The build run (a UUIDv7).
-    pub build_run_id: String,
-    /// The build report blob.
-    pub report: BlobRef,
-    /// Toolchain versions and the image id.
-    pub toolchain: ToolchainRef,
+/// Runs the protocol's `build-report` stages on the report blob's bytes.
+///
+/// # Errors
+///
+/// The protocol error, as text.
+pub fn check_report(bytes: &[u8]) -> Result<(), String> {
+    decode::<BuildReport>(bytes)
+        .map(drop)
+        .map_err(|e| e.to_string())
 }
 
-/// The artifact descriptor (`adaptive/artifact` payload). Its object digest (sha256 of its
-/// canonical JSON) is the artifact digest installations reference.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactDescriptor {
-    /// Protocol major version (1).
-    pub protocol: u32,
-    /// App slug.
-    pub app: String,
-    /// Feature id.
-    pub feature: String,
-    /// Feature version (from the manifest).
-    pub version: String,
-    /// The manifest.
-    pub manifest: ManifestRef,
-    /// Every artifact file (including `manifest.json`), by path.
-    pub files: BTreeMap<String, BlobRef>,
-    /// The source bundle built.
-    pub source: DigestRef,
-    /// The contract snapshot built against.
-    pub contract: DigestRef,
-    /// Provenance.
-    pub build: BuildRef,
-}
-
-impl ArtifactDescriptor {
-    /// Canonical JSON bytes.
-    ///
-    /// # Errors
-    ///
-    /// Only if canonicalization fails (it cannot for this type).
-    pub fn canonical(&self) -> Result<Vec<u8>, String> {
-        canonical_json(self).map_err(|e| e.to_string())
-    }
-
-    /// The artifact digest: the object digest of the descriptor.
-    ///
-    /// # Errors
-    ///
-    /// See [`ArtifactDescriptor::canonical`].
-    pub fn digest(&self) -> Result<String, String> {
-        Ok(digest_bytes(&self.canonical()?).as_str().to_owned())
-    }
+/// Runs the protocol's `artifact-descriptor` stages (closed shape, 1–4 segment `.json`/`.wasm`
+/// paths, the manifest entry, UUIDv7 build run id, toolchain bounds) on the descriptor.
+///
+/// # Errors
+///
+/// The protocol error, as text.
+pub fn check_descriptor(descriptor: &ArtifactDescriptor) -> Result<(), String> {
+    decode::<ArtifactDescriptor>(&descriptor_json(descriptor)?)
+        .map(drop)
+        .map_err(|e| e.to_string())
 }

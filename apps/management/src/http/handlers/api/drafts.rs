@@ -1,5 +1,5 @@
+use adaptive_protocol::DraftCreated;
 use laravel::prelude::*;
-use serde_json::json;
 
 use crate::actions::drafts;
 use crate::http::api;
@@ -11,9 +11,9 @@ pub async fn store(Params((app, feature)): Params<(String, String)>, request: Re
     let (draft, created) = drafts::push(&member, &trace, &app, &feature, api::body(&request)).await?;
 
     let status = if created { StatusCode::CREATED } else { StatusCode::OK };
-    Ok((
-        status,
-        Json(json!({ "revision": draft.revision, "sourceDigest": draft.source_digest })),
-    )
-        .into_response())
+    let created = DraftCreated {
+        revision: u64::try_from(draft.revision)?,
+        source_digest: draft.source_digest,
+    };
+    Ok((status, Json(created)).into_response())
 }

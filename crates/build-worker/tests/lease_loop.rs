@@ -24,8 +24,7 @@ use adaptive_build_worker::control::{
 use adaptive_build_worker::diag::Diagnostic;
 use adaptive_build_worker::pipeline::{Artifact, BuildResult, rejected};
 use adaptive_build_worker::report::{
-    ArtifactDescriptor, BlobRef, BuildRef, BuildReport, DigestRef, ManifestRef, Outcome,
-    ToolchainRef,
+    self, ArtifactDescriptor, BuildProvenance, BuildReport, DigestRef, ManifestRef, Outcome,
 };
 use adaptive_protocol::{canonical_json, digest_bytes};
 use http_body_util::{BodyExt as _, Full};
@@ -36,6 +35,11 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 const CREDENTIAL: &str = "test-build-credential";
+
+/// A build run id (UUIDv7, as the control plane issues them).
+fn id(n: u32) -> String {
+    format!("0193a1b2-c3d4-7e5f-8a9b-{n:012x}")
+}
 
 /// What the fake control plane saw and will answer.
 #[derive(Default)]
@@ -230,7 +234,7 @@ fn succeeded() -> BuildResult {
         },
         files: files
             .iter()
-            .map(|(p, b)| (p.clone(), BlobRef::of(b)))
+            .map(|(p, b)| (p.clone(), report::blob_ref(b)))
             .collect(),
         source: DigestRef {
             digest: digest_bytes(b"source").as_str().to_owned(),
@@ -238,18 +242,19 @@ fn succeeded() -> BuildResult {
         contract: DigestRef {
             digest: digest_bytes(b"contract").as_str().to_owned(),
         },
-        build: BuildRef {
-            build_run_id: "01JTEST0000000000000000001".into(),
-            report: BlobRef::of(&report_json),
-            toolchain: ToolchainRef {
-                extism_js: "1.7.0".into(),
-                binaryen: "133".into(),
-                guest_sdk: digest_bytes(b"sdk").as_str().to_owned(),
-                image: digest_bytes(b"image").as_str().to_owned(),
-            },
+        build: BuildProvenance {
+            build_run_id: id(99),
+            report: report::blob_ref(&report_json),
+            toolchain: report::toolchain(
+                "1.7.0",
+                "133",
+                digest_bytes(b"sdk").as_str(),
+                digest_bytes(b"image").as_str(),
+            ),
         },
     };
-    let descriptor_json = descriptor.canonical().unwrap();
+    report::check_descriptor(&descriptor).unwrap();
+    let descriptor_json = report::descriptor_json(&descriptor).unwrap();
     BuildResult {
         report,
         report_json,
@@ -276,12 +281,12 @@ fn lease(id: &str, source: &Value, contract: &Value) -> Value {
     })
 }
 
+/// A valid lease of the example feature (the stub runners never build it).
 fn stub_lease(id: &str) -> Value {
-    lease(
-        id,
-        &json!({ "protocol": 1, "feature": "installation-compliance", "files": {} }),
-        &json!({}),
-    )
+    let source = support::example();
+    let source: Value = serde_json::from_slice(&source.to_canonical_json().unwrap()).unwrap();
+    let contract: Value = serde_json::from_slice(&support::contract()).unwrap();
+    lease(id, &source, &contract)
 }
 
 fn config(addr: SocketAddr, dir: &tempfile::TempDir) -> LoopConfig {
@@ -341,21 +346,11 @@ fn stub(result: BuildResult, delay: Duration) -> Arc<Stub> {
 #[tokio::test]
 async fn a_leased_build_is_uploaded_and_completed() {
     let state: Shared = Arc::default();
-    state
-        .lock()
-        .unwrap()
-        .leases
-        .push_back(stub_lease("01JBUILD000000000000000001"));
+    state.lock().unwrap().leases.push_back(stub_lease(&id(1)));
     let result = succeeded();
     let runner = stub(result.clone(), Duration::from_millis(200));
     let seen = run(&state, Arc::clone(&runner), 1, Duration::from_secs(20)).await;
-    assert_eq!(
-        seen,
-        [(
-            "01JBUILD000000000000000001".to_owned(),
-            Processed::Completed(Outcome::Succeeded)
-        )]
-    );
+    assert_eq!(seen, [(id(1), Processed::Completed(Outcome::Succeeded))]);
     let state = state.lock().unwrap();
     assert_eq!(state.unauthorized, 0);
     assert!(state.heartbeats >= 1, "no heartbeat during a 200 ms build");
@@ -370,9 +365,9 @@ async fn a_leased_build_is_uploaded_and_completed() {
     for bytes in artifact.files.values().chain([&result.report_json]) {
         assert_eq!(state.blobs.get(digest_bytes(bytes).as_str()), Some(bytes));
     }
-    let (id, completion) = &state.completions[0];
-    assert_eq!(id, "01JBUILD000000000000000001");
-    assert_eq!(completion["leaseToken"], "token-01JBUILD000000000000000001");
+    let (run_id, completion) = &state.completions[0];
+    assert_eq!(run_id, &id(1));
+    assert_eq!(completion["leaseToken"], format!("token-{}", id(1)));
     assert_eq!(completion["outcome"], "succeeded");
     assert_eq!(
         completion["descriptor"],
@@ -380,7 +375,7 @@ async fn a_leased_build_is_uploaded_and_completed() {
     );
     assert_eq!(
         completion["report"],
-        json!(BlobRef::of(&result.report_json))
+        json!(report::blob_ref(&result.report_json))
     );
 }
 
@@ -389,9 +384,7 @@ async fn transient_errors_are_retried() {
     let state: Shared = Arc::default();
     {
         let mut state = state.lock().unwrap();
-        state
-            .leases
-            .push_back(stub_lease("01JBUILD000000000000000002"));
+        state.leases.push_back(stub_lease(&id(2)));
         state.blob_failures = 2;
         state.complete_failures = 1;
     }
@@ -406,9 +399,7 @@ async fn a_lost_lease_cancels_the_build_and_completes_nothing() {
     let state: Shared = Arc::default();
     {
         let mut state = state.lock().unwrap();
-        state
-            .leases
-            .push_back(stub_lease("01JBUILD000000000000000003"));
+        state.leases.push_back(stub_lease(&id(3)));
         state.heartbeat_status = Some(409);
     }
     let runner = stub(succeeded(), Duration::from_secs(30));
@@ -422,11 +413,7 @@ async fn a_lost_lease_cancels_the_build_and_completes_nothing() {
 #[tokio::test]
 async fn environment_failures_are_left_to_expire() {
     let state: Shared = Arc::default();
-    state
-        .lock()
-        .unwrap()
-        .leases
-        .push_back(stub_lease("01JBUILD000000000000000004"));
+    state.lock().unwrap().leases.push_back(stub_lease(&id(4)));
     let mut failed = rejected(vec![Diagnostic::error(
         "internal.sandbox",
         "docker is down",
@@ -446,11 +433,7 @@ async fn environment_failures_are_left_to_expire() {
 #[tokio::test]
 async fn failed_builds_complete_with_their_report_only() {
     let state: Shared = Arc::default();
-    state
-        .lock()
-        .unwrap()
-        .leases
-        .push_back(stub_lease("01JBUILD000000000000000005"));
+    state.lock().unwrap().leases.push_back(stub_lease(&id(5)));
     let failed = rejected(vec![Diagnostic::error("source.invalid", "bad source")]);
     let seen = run(
         &state,
@@ -477,25 +460,17 @@ async fn malformed_leases_are_skipped_and_the_loop_goes_on() {
         let mut state = state.lock().unwrap();
         let mut bad_id = stub_lease("x");
         bad_id["buildRunId"] = json!("../../admin");
-        let mut extra = stub_lease("01JBUILD000000000000000006");
+        let mut extra = stub_lease(&id(6));
         extra["unexpected"] = json!(true);
         state.leases.push_back(bad_id);
         state.leases.push_back(extra);
         state.leases.push_back(json!([1, 2, 3]));
-        state
-            .leases
-            .push_back(stub_lease("01JBUILD000000000000000007"));
+        state.leases.push_back(stub_lease(&id(7)));
     }
     let runner = stub(succeeded(), Duration::ZERO);
     let seen = run(&state, Arc::clone(&runner), 1, Duration::from_secs(20)).await;
-    assert_eq!(
-        seen,
-        [(
-            "01JBUILD000000000000000007".to_owned(),
-            Processed::Completed(Outcome::Succeeded)
-        )]
-    );
-    assert_eq!(*runner.jobs.lock().unwrap(), ["01JBUILD000000000000000007"]);
+    assert_eq!(seen, [(id(7), Processed::Completed(Outcome::Succeeded))]);
+    assert_eq!(*runner.jobs.lock().unwrap(), [id(7)]);
 }
 
 #[tokio::test]
@@ -504,12 +479,8 @@ async fn shutdown_drains_then_cancels() {
     let state: Shared = Arc::default();
     {
         let mut state = state.lock().unwrap();
-        state
-            .leases
-            .push_back(stub_lease("01JBUILD000000000000000008"));
-        state
-            .leases
-            .push_back(stub_lease("01JBUILD000000000000000009"));
+        state.leases.push_back(stub_lease(&id(8)));
+        state.leases.push_back(stub_lease(&id(9)));
     }
     let addr = serve(Arc::clone(&state)).await;
     let dir = tempfile::tempdir().unwrap();
@@ -555,10 +526,11 @@ async fn shutdown_drains_then_cancels() {
 
 #[test]
 fn a_source_for_another_feature_is_refused() {
+    let contract: Value = serde_json::from_slice(&support::contract()).unwrap();
     let lease: Lease = serde_json::from_value(lease(
-        "01JBUILD000000000000000010",
+        &id(10),
         &json!({ "protocol": 1, "feature": "other-feature", "files": {} }),
-        &json!({}),
+        &contract,
     ))
     .unwrap();
     let job = Job::from_lease(&lease);
@@ -599,7 +571,7 @@ async fn a_real_build_completes_through_the_loop() {
         .lock()
         .unwrap()
         .leases
-        .push_back(lease("01JBUILD000000000000000011", &source, &contract));
+        .push_back(lease(&id(11), &source, &contract));
     let addr = serve(Arc::clone(&state)).await;
     let dir = tempfile::tempdir().unwrap();
     let config = config(addr, &dir);
@@ -637,10 +609,7 @@ async fn a_real_build_completes_through_the_loop() {
     );
     let completion = &state.completions[0].1;
     assert_eq!(completion["descriptor"]["app"], "fieldservice");
-    assert_eq!(
-        completion["descriptor"]["build"]["buildRunId"],
-        "01JBUILD000000000000000011"
-    );
+    assert_eq!(completion["descriptor"]["build"]["buildRunId"], id(11));
     assert_eq!(
         completion["descriptor"]["build"]["report"],
         completion["report"]

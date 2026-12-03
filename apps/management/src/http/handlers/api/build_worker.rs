@@ -1,10 +1,9 @@
 //! `/api/v1/build-worker/*` (contracts §9), for the platform build-worker credential only.
 
+use adaptive_protocol::{BuildHeartbeatRequest, BuildHeartbeatResponse, BuildLeaseRequest};
 use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde::Deserialize;
-use serde_json::json;
 
 use crate::actions::build_worker;
 use crate::http::api;
@@ -14,22 +13,10 @@ use crate::support::json;
 /// The lease token travels in this header on blob uploads, whose body is the blob itself.
 pub const LEASE_TOKEN_HEADER: &str = "x-adaptive-lease-token";
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct LeaseRequest {
-    worker_id: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Heartbeat {
-    lease_token: String,
-}
-
 /// `POST /lease`: the next queued build, or 204 when there is none.
 pub async fn lease(request: Request) -> laravel::Result<Response> {
     let credential = api::build_worker(&request).await?;
-    let body: LeaseRequest = json::decode(api::body(&request), 1024)?;
+    let body: BuildLeaseRequest = json::document(api::body(&request), 1024)?;
 
     Ok(match build_worker::lease(credential.id, &body.worker_id).await? {
         Some(lease) => Json(lease).into_response(),
@@ -40,10 +27,13 @@ pub async fn lease(request: Request) -> laravel::Result<Response> {
 /// `POST /builds/{id}/heartbeat`: extends the lease, or 409 if it was lost.
 pub async fn heartbeat(Params(id): Params<Uuid>, request: Request) -> laravel::Result<Response> {
     api::build_worker(&request).await?;
-    let body: Heartbeat = json::decode(api::body(&request), 1024)?;
+    let body: BuildHeartbeatRequest = json::document(api::body(&request), 1024)?;
     let expires = build_worker::heartbeat(id, &body.lease_token).await?;
 
-    Ok(Json(json!({ "leaseExpiresAt": expires })).into_response())
+    Ok(Json(BuildHeartbeatResponse {
+        lease_expires_at: expires.to_string(),
+    })
+    .into_response())
 }
 
 /// `PUT /builds/{id}/blobs/{digest}`: the raw bytes, checked against the digest.

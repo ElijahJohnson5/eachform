@@ -11,7 +11,6 @@ adaptive-protocol.workspace = true
 # Artifact verification (`installations::verify_feature_bundle`) and acceptance runs
 # (`sandbox::evaluate_hook`) use the runtime's own code.
 adaptive-runtime.workspace = true
-base64.workspace = true
 http-body-util.workspace = true
 # The control-plane client: HTTP/1.1 client connections over tokio.
 hyper = { workspace = true, features = ["client"] }

@@ -8,7 +8,6 @@ version = "0.0.0"
 dependencies = [
  "adaptive-protocol",
  "adaptive-runtime",
- "base64 0.23.1",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -3824,6 +3823,7 @@ version = "0.0.0"
 dependencies = [
  "adaptive-protocol",
  "base64 0.23.1",
+ "jsonschema",
  "laravel-rust",
  "mimalloc",
  "rustls",

@@ -13,7 +13,7 @@ mod support;
 
 use std::time::Duration;
 
-use adaptive_build_worker::report::{Outcome, StageOutcome, TestOutcome};
+use adaptive_build_worker::report::{Outcome, StageName, StageOutcome, TestOutcome};
 use adaptive_protocol::{FeatureManifest, decode, digest_bytes};
 use support::{build, builder, codes, containers, docker_tests, example, label, sandbox_config};
 
@@ -36,14 +36,14 @@ fn the_example_builds_reproducibly_into_a_verified_artifact() {
         .report
         .stages
         .iter()
-        .map(|s| (s.name.as_str(), s.outcome))
+        .map(|s| (s.name, s.outcome))
         .collect();
     assert_eq!(
         stages,
         [
-            ("validate", StageOutcome::Succeeded),
-            ("compile", StageOutcome::Succeeded),
-            ("test", StageOutcome::Succeeded)
+            (StageName::Validate, StageOutcome::Succeeded),
+            (StageName::Compile, StageOutcome::Succeeded),
+            (StageName::Test, StageOutcome::Succeeded)
         ]
     );
     // Two fresh containers built bit-identical modules.
@@ -68,9 +68,9 @@ fn the_example_builds_reproducibly_into_a_verified_artifact() {
     assert_eq!(descriptor.feature, "installation-compliance");
     assert_eq!(descriptor.version, "1.1.0");
     assert_eq!(descriptor.source.digest, example().digest().unwrap());
-    assert_eq!(descriptor.build.toolchain.extism_js, "1.7.0");
-    assert_eq!(descriptor.build.toolchain.binaryen, "133");
-    assert!(descriptor.build.toolchain.image.starts_with("sha256:"));
+    assert_eq!(descriptor.build.toolchain["extism-js"], "1.7.0");
+    assert_eq!(descriptor.build.toolchain["binaryen"], "133");
+    assert!(descriptor.build.toolchain["image"].starts_with("sha256:"));
     assert_eq!(
         descriptor.build.report.digest,
         digest_bytes(&result.report_json).as_str()
@@ -145,9 +145,12 @@ fn failing_acceptance_cases_fail_the_build() {
             .iter()
             .all(|t| t.outcome == TestOutcome::Failed)
     );
-    assert_eq!(result.report.tests[0].actual["allowed"], true);
+    assert_eq!(
+        result.report.tests[0].actual.as_ref().unwrap()["allowed"],
+        true
+    );
     assert!(
-        result.report.tests[1].actual["error"]
+        result.report.tests[1].actual.as_ref().unwrap()["error"]
             .as_str()
             .unwrap()
             .contains("input schema")

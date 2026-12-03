@@ -4,4 +4,3 @@ pub mod errors;
 pub mod json;
 pub mod names;
 pub mod paths;
-pub mod semver;

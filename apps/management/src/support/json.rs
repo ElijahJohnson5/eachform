@@ -30,3 +30,16 @@ pub fn protocol_document(doc: adaptive_protocol::Document, bytes: &[u8]) -> lara
     adaptive_protocol::normalize_integers(&mut value);
     Ok(value)
 }
+
+/// A protocol document decoded through all four checks into its canonical type. A body over
+/// `max_bytes` (the route's cap) or over the document's own limit is 413; any other document
+/// the protocol rejects is 422.
+pub fn document<T: adaptive_protocol::WireDocument>(bytes: &[u8], max_bytes: usize) -> laravel::Result<T> {
+    if bytes.len() > max_bytes {
+        return Err(RegistryError::TooLarge(format!("The body is limited to {max_bytes} bytes.")).into());
+    }
+    adaptive_protocol::decode::<T>(bytes).map_err(|error| match error.stage() {
+        adaptive_protocol::Stage::Limits => RegistryError::TooLarge(error.to_string()).into(),
+        _ => RegistryError::invalid(error.to_string()),
+    })
+}
