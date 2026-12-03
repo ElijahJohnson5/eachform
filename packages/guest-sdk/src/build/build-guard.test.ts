@@ -1,11 +1,27 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { bundleGuard, GuardBuildError } from './build-guard.ts';
+import { buildGuard, bundleGuard, GuardBuildError, WASM_OPT_FLAGS } from './build-guard.ts';
 import { MAX_SOURCE_FILE_BYTES } from './bundle.ts';
+import {
+  currentToolchainPlatform,
+  resolveGuestToolchain,
+  type GuestToolchain,
+  type ToolchainManifest,
+} from './toolchain.ts';
 
 const SECRET = 'build-guard-test-secret-canary';
 
@@ -62,6 +78,61 @@ async function rejection(file: string, options: { root?: string } = {}): Promise
     throw outcome.error;
   }
   return outcome.error.message;
+}
+
+/**
+ * Fake compilers, pinned by their own hashes: extism-js records its arguments, environment and
+ * working directory as the "module"; wasm-opt copies it and appends its own.
+ */
+async function fakeToolchain(): Promise<{ binaryenBin: string; toolchain: GuestToolchain }> {
+  const base = join(await realpath(dir), `toolchain-${(counter += 1)}`);
+  const extismDir = join(base, 'extism');
+  const binaryenBin = join(base, 'binaryen', 'bin');
+  await mkdir(extismDir, { recursive: true });
+  await mkdir(binaryenBin, { recursive: true });
+  const scripts: Record<string, string> = {
+    // argv: guard.js -i interface.d.ts -o merged.wasm --skip-opt
+    'extism-js': '#!/bin/sh\n{ echo "extism-js $*"; export -p; echo "cwd=$PWD"; } > "$5"\n',
+    'bin/wasm-merge': '#!/bin/sh\nexit 1\n',
+    // argv: <flags...> merged.wasm -o guard.wasm
+    'bin/wasm-opt': `#!/bin/sh\n{ cat "$${WASM_OPT_FLAGS.length + 1}"; echo "wasm-opt $*"; export -p; } > "$${WASM_OPT_FLAGS.length + 3}"\n`,
+  };
+  const hashes: Record<string, string> = {};
+  for (const [rel, script] of Object.entries(scripts)) {
+    const file = rel === 'extism-js' ? join(extismDir, rel) : join(base, 'binaryen', rel);
+    // oxlint-disable-next-line no-await-in-loop -- three fixture files
+    await writeFile(file, script);
+    // oxlint-disable-next-line no-await-in-loop -- see above
+    await chmod(file, 0o755);
+    hashes[rel] = createHash('sha256').update(script).digest('hex');
+  }
+  const platform = currentToolchainPlatform();
+  if (platform === undefined) {
+    throw new Error('no guest toolchain is pinned for this platform');
+  }
+  const manifest: ToolchainManifest = {
+    extismJs: {
+      version: 'fake extism-js',
+      dirEnv: 'UNUSED',
+      files: { [platform]: { 'extism-js': hashes['extism-js'] } },
+    },
+    binaryen: {
+      version: 'fake binaryen',
+      dirEnv: 'UNUSED',
+      files: {
+        [platform]: {
+          'bin/wasm-merge': hashes['bin/wasm-merge'] ?? '',
+          'bin/wasm-opt': hashes['bin/wasm-opt'] ?? '',
+        },
+      },
+    },
+  };
+  const toolchain = await resolveGuestToolchain({
+    extismJsDir: extismDir,
+    binaryenDir: join(base, 'binaryen'),
+    manifest,
+  });
+  return { binaryenBin, toolchain };
 }
 
 describe('bundleGuard', () => {
@@ -247,5 +318,52 @@ describe('bundleGuard', () => {
   ])('rejects %s', async (_name, body, expected) => {
     const file = await source(guardWith(body()));
     expect(await rejection(file)).toMatch(expected);
+  });
+});
+
+describe('buildGuard', () => {
+  const canaryName = 'ADAPTIVE_BUILD_GUARD_TEST_CANARY';
+  const canary = 'build-guard-test-env-canary';
+
+  it('runs the compilers with an empty environment and a private temp working directory', async () => {
+    process.env[canaryName] = canary;
+    try {
+      const { binaryenBin, toolchain } = await fakeToolchain();
+      const file = await source(guardWith(''));
+      const outFile = join(dir, 'out', 'env.wasm');
+      await buildGuard({ source: file, root, outFile, toolchain });
+      const seen = await readFile(outFile, 'utf8');
+      expect(seen).toContain('extism-js guard.js -i interface.d.ts -o merged.wasm --skip-opt');
+      expect(seen).toContain(`wasm-opt ${WASM_OPT_FLAGS.join(' ')} merged.wasm -o guard.wasm`);
+      // The canary from the parent environment reaches neither compiler.
+      expect(seen).not.toContain(canary);
+      expect(seen).not.toContain(canaryName);
+      // extism-js sees only the pinned Binaryen dir on PATH and a private TMPDIR (plus what sh
+      // itself exports); nothing else from the parent (HOME, NODE_OPTIONS, .env values, ...).
+      const exported = new Set([...seen.matchAll(/^export (\w+)/gm)].map((match) => match[1]));
+      expect(
+        [...exported].filter((name) => !['PATH', 'TMPDIR', 'PWD', 'OLDPWD'].includes(name ?? '')),
+      ).toEqual([]);
+      expect(seen).toContain(`PATH='${binaryenBin}'`);
+      const cwd = /^cwd=(.*)$/m.exec(seen)?.[1] ?? '';
+      expect(cwd.startsWith(await realpath(tmpdir()))).toBe(true);
+      expect(cwd).toMatch(/adaptive-guard-/);
+    } finally {
+      delete process.env[canaryName];
+    }
+  });
+
+  it('fails the build when the compiler fails', async () => {
+    const { binaryenBin, toolchain } = await fakeToolchain();
+    const failing = { ...toolchain, extismJs: join(binaryenBin, 'wasm-merge') };
+    const file = await source(guardWith(''));
+    await expect(
+      buildGuard({
+        source: file,
+        root,
+        outFile: join(dir, 'out', 'fail.wasm'),
+        toolchain: failing,
+      }),
+    ).rejects.toThrow(/guard compiler \(extism-js\) for .* exited with code 1/);
   });
 });

@@ -1,5 +1,6 @@
 /**
- * The guard bundler proper.
+ * The guard bundler proper. It runs inside the isolated bundle worker (`bundle-worker.ts`), never
+ * in the caller's process: see `build-guard.ts`.
  *
  * Import confinement (security review finding 2). A guard may import only:
  *
