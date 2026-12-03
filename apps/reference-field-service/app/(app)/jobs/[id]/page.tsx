@@ -8,6 +8,7 @@ import { getDb } from '../../../../src/server/db/client.ts';
 import { canApproveJobs } from '../../../../src/server/jobs/permissions.ts';
 import { getJobForActor, type EvidenceRecordView } from '../../../../src/server/jobs/queries.ts';
 import { formatCents, formatDay, formatTimestamp, kindLabel } from '../../../../src/ui/format.ts';
+import { JobSidebarSlot } from '../../../../src/ui/job-sidebar-slot.tsx';
 import { StatusBadge } from '../../../../src/ui/status-badge.tsx';
 import { CompleteJobForm } from './complete-job-form.tsx';
 import { EvidenceForm } from './evidence-form.tsx';
@@ -128,6 +129,7 @@ export default async function JobPage({ params }: JobPageProps) {
               </>
             )}
           </Card>
+          <JobSidebarSlot jobId={job.id} />
         </aside>
       </div>
     </>
