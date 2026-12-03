@@ -143,8 +143,31 @@ sandbox should have. When a finding is fixed, its test is re-enabled as a regres
 4. **Ownership:** may one person both author and publish a feature (§6)? Who operates and backs
    up the runtime database at customer sites?
 
-## 8. Next
+## 8. Hardening outcome (conditions met)
 
-1. Merge the four hardening work packages, re-enable the review's proof-of-concept tests as
-   regression tests, and re-run the benchmark.
-2. Plan Phase 1 with the decisions above.
+The review's findings were fixed in four work packages merged on 2026-12-02 (H1a `b525e28`,
+H3 `2955c58`, H2 `1671eec`, H1b `1ba75b1`). The review's proof-of-concept tests now run as
+regression tests in `mise run check`.
+
+| Finding                                  | Status                                                                                                                                                                                                                                                    |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1, F8 compile cost, cache               | Fixed (H1a): shape pre-check; budget-probe compile in a confined child (rlimits, empty env, wall-clock kill); bounded compile slots; single-flight loads; LRU cache. Full controls on Linux; macOS lacks RLIMIT_AS; Windows gets the wall-clock kill only |
+| F2 build file/env exfiltration           | Fixed (H2): imports confined to the feature root and SDK; no loaders or attributes; compilers run isolated with empty env and limits                                                                                                                      |
+| F3 host abort on small stacks            | Fixed (H1b): guests run on engine-owned 4 MiB-stack workers                                                                                                                                                                                               |
+| F4 tenant starvation                     | Fixed (H1b): per-tenant caps (app + tenant) with round-robin queues; fairness counts jobs, not CPU                                                                                                                                                        |
+| F5 reproducible builds / build-time code | Mitigated (H2): limits, clock/random denied at build time, reproducible bundle input. ~150 bytes of Wizer snapshot state still differ between builds (extism-js 1.7.0 limitation); bit-for-bit builds deferred to the Phase 3 build worker                |
+| F6, F7 kernel/host-call accounting       | Fixed (H1b)                                                                                                                                                                                                                                               |
+| F9, F10, F11                             | Fixed (H1b)                                                                                                                                                                                                                                               |
+| F12 toolchain shadowing                  | Fixed (H2): pinned paths plus sha256 verification of upstream binaries; `node_modules/.bin` off PATH                                                                                                                                                      |
+| F13 unsafe text                          | Fixed: schema patterns for `message`/`description` (H3); diagnostics escaped (H1b). Rendering escaping is the renderer's job                                                                                                                              |
+| F14 JSON profile                         | Documented (H3); the host SDK must reject or replace lone surrogates (Phase 1)                                                                                                                                                                            |
+| F15 duplicate keys                       | Fixed (H3) in Rust and TS                                                                                                                                                                                                                                 |
+
+Benchmark on the hardened tree (same machine, quiet, `mise run bench:sandbox`): 1 guard p50/p95/p99
+0.92 / 1.31 / 1.52 ms; 3 guards 2.23 / 2.79 / 3.47 ms; 16 threads 4,448 evaluations/s with 0
+unavailable. The first load of a new module costs about 1.55 s because of the budget probe
+(previously 0.19 s). Warm evaluation is not affected.
+
+## 9. Next
+
+Plan Phase 1 using the decisions in §7.
