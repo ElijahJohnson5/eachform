@@ -166,6 +166,116 @@ activate 204 (publication job queued, then retried with "Signing keys are not co
 draft 201, build 201, lease returned the run with the source bundle, runtime `latest` 404, a
 runtime token on the lease endpoint 403. Audit rows carried the `x-trace-id` sent.
 
+## Management UI (P3-U)
+
+**Branch:** `wp/p3u-management-ui`. The spec §6 screens as Inertia React pages on the domain
+services above, for an engineering-led design partner (not an IDE).
+
+### Screens
+
+All under `/orgs/{org}` (`src/routes/web.rs`), in an organization layout with a switcher,
+organization / application / environment navigation, breadcrumbs, a skip link and flash toasts.
+
+| Screen                                                                                                                                                                                      | Page component             | Who acts                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | -------------------------------------------- |
+| Applications (register)                                                                                                                                                                     | `organizations/Show`       | owners register                              |
+| Application: environments (create), features                                                                                                                                                | `applications/Show`        | owners create environments; engineers upload |
+| Environment status: desired generation, runtimes (active vs desired, state, last error, last ack, kill switch), pending publications, lease, tenant mappings                                | `environments/Show`        | owners set the lease; publishers map tenants |
+| Runtime credentials (issue once, revoke)                                                                                                                                                    | `environments/Credentials` | owners                                       |
+| Integration guide (env vars, runtime flags, SDK snippet, trust root; no secrets)                                                                                                            | `environments/Guide`       | everyone reads                               |
+| Contracts: versions, active marker, register (paste or file), activate                                                                                                                      | `contracts/Index`          | engineers register, publishers activate      |
+| Contract: slots, resources, actions, hooks, components, permissions with schemas and examples                                                                                               | `contracts/Show`           | —                                            |
+| Feature: drafts, builds, releases with test evidence, approval, upload                                                                                                                      | `features/Show`            | engineers upload, publishers approve         |
+| Draft: source viewer, manifest template, start a build                                                                                                                                      | `drafts/Show`              | engineers build                              |
+| Diff between two revisions (line diff in the browser, bounded)                                                                                                                              | `drafts/Diff`              | —                                            |
+| Preview of a draft or artifact                                                                                                                                                              | `previews/Show`            | everyone (simulated only)                    |
+| Build: stages, diagnostics, acceptance tests, artifact files and digests, reproducibility, approval signature (key ids)                                                                     | `builds/Show`              | publishers approve                           |
+| Installations: tenant × feature, desired vs acknowledged, generation that carried the change, install (artifact + subset of grants and collections), disable, roll back, each with a reason | `installations/Index`      | publishers                                   |
+| Audit log: filters (application, environment, action prefix, actor, trace id), pages                                                                                                        | `audit/Index`              | everyone reads                               |
+| CLI tokens (issue once, revoke; owners see everyone's)                                                                                                                                      | `tokens/Index`             | every member for their own                   |
+| Members and roles (add, change role, remove; last owner kept)                                                                                                                               | `members/Index`            | owners                                       |
+
+Deferred: contract diff and compatibility (Phase 4: a placeholder on the contracts page),
+build-worker credentials in the UI (platform-wide, so console only: an organization owner must not
+mint a credential that leases every organization's builds), email invitations (adding an unknown
+email creates the user with a one-time password, outside production only), and a mobile
+navigation drawer (below `md` only the organization switcher shows in the header).
+
+### Authorization
+
+Handlers resolve the organization from the path slug through `Member::of` (`src/http/web.rs`):
+a non-member gets 404 whether or not the organization exists. Each handler then calls a domain
+service, which authorizes by role (`Member::authorize`); the abilities sent with every page
+(`org.can`) only decide which controls show. Refusals of the input (409, 413, 422, and 503 while
+signing is not configured) become form errors on a field (`web::on_field`); 403 and 404 render the
+error page. Membership changes are owner-only in `actions::members` (not an `Ability`, to leave
+P3-M's role table alone). Mutating routes are in the `web` group, so `PreventRequestForgery`
+applies (Inertia sends `X-XSRF-TOKEN`).
+
+Secrets are shown once: issuing a token, a runtime credential or a temporary password renders the
+page from the `POST` itself, with history encryption, instead of flashing the secret through the
+session; reloading the URL is a plain `GET` without it. Approval signatures are shown as the
+envelope digest, key id, algorithm and certifying root, never the signature bytes.
+
+### Preview isolation
+
+The preview uses the production renderer (`@adaptive/react`'s `AdaptiveProvider` and
+`FeatureSlot`) with a **simulated browser client** (`resources/js/lib/preview.ts`):
+
+- `fetchSlot` answers from fixture data; there is no endpoint and the client never calls `fetch`
+  (tested with `fetch`, `XMLHttpRequest` and `sendBeacon` spies).
+- Form submits and button presses become a log of what the host SDK would do: the record write
+  (collection, id, expected version, values) and the action with its input resolved from literals,
+  `slot.*`, `form.*` and `data.*` the way the SDK resolves them. A simulated save updates the
+  in-memory fixture record only.
+- Panels render in their **own React root inside a shadow root**
+  (`components/preview/preview-surface.tsx`): feature content is declarative (no code runs), and
+  the separate root keeps it out of the management app's React tree, context (Inertia router, page
+  props) and styles. The only client it can reach is the simulated one, so nothing in a preview can
+  call the management API or a host with the session cookie. A sandboxed cross-origin iframe would
+  add a process boundary; it was not needed for a declarative renderer and is the next step if
+  previews ever run feature code.
+- Fixtures: defaults from the active contract's slot context and resource output schemas (records
+  start as `null`), or the slot context of a `tests/acceptance.json` UI case (the build worker's
+  format: `{name, slot, slotContext, expect: {panel}}`); editable as JSON and checked server-side
+  against the contract (`POST …/fixture-checks`, `actions::previews`: jsonschema with the
+  linear-time `regex` engine, bounded, messages masked).
+
+### Web upload
+
+`<input type="file" webkitdirectory>`: the browser reads the picked directory and posts the same
+JSON source bundle the CLI pushes to `POST …/features/{feature}/drafts` (raw body, 2 MiB
+`LimitBody`, CSRF), which calls `drafts::push`. Client pre-checks (`lib/source-bundle.ts`) mirror
+the protocol's container rules (paths, extensions, 64 files, 256 KiB each, 1 MiB total, UTF-8,
+`feature.json` and its id, case-insensitive clashes, file-vs-directory clashes) and skip
+dependencies, build output, hidden and package/tsconfig files; the server validates
+authoritatively.
+
+### Frontend
+
+React 19 + TypeScript + Tailwind v4 with shadcn-style components (copied source on `radix-ui`).
+`@adaptive/react` is a workspace dependency resolved from its TypeScript source through the
+`@adaptive/source` condition (Vite and tsc), so no prebuilt `dist/` is needed. UI tests run with
+vitest in jsdom with Testing Library (`apps/management/vitest.config.ts`, a project of the root
+config): upload pre-checks, the bounded diff and its view, preview rendering and that simulated
+actions never touch the network, the approval dialog's digest, and secrets shown once.
+
+### Smoke (2026-12-03, `adaptive-p3u` stack)
+
+`mise run management:seed`, then `APP_URL=http://localhost:8491 mise run management:serve`, then a
+Playwright script (Chromium from `mise run e2e:browsers`) through the main flow: an engineer
+signs in, picks the organization, registers the reference contract by pasting it; a publisher
+activates it; the engineer uploads `examples/features/installation-compliance` with the directory
+picker (pre-checks passed, 11 files, 35 KiB), lands on revision 1 (source viewer, manifest), opens
+the preview (default fixture from the contract, slot context from `tests/acceptance.json`),
+ticks a checkbox and saves: the simulated-calls log showed the `inspections/job-1` write and the
+`jobs.recordInspection` input, and **no network request** was made during the save; the fixture
+check round trip flashed its result; "Start build" queued a build. The feature, installations,
+environment status (1 change awaiting publication: no worker or signer ran), guide and audit pages
+rendered; a viewer saw no Register or Activate controls. No page errors. Not exercised in the
+browser: approval and installs (no build worker and no signing keys on this stack; the Rust tests
+cover them with the test signer).
+
 ## Framework gaps and adapters
 
 | ID  | Gap (laravel-rust 0.1.4)                                                                                                                                        | What we did                                                                                                                                                                                                                        |
@@ -176,6 +286,10 @@ runtime token on the lease endpoint 403. Audit rows carried the `x-trace-id` sen
 | M4  | The schema builder has no triggers or multi-column conditional check constraints                                                                                | Raw SQL through `db::query!(tx, …)` inside the migrations (credential kind CHECK, lease CHECK, immutability triggers)                                                                                                              |
 | M5  | Test isolation is one uncommitted transaction (Phase 0 G5): concurrent publishes in a test share its connection                                                 | The concurrency test runs three publishes with `tokio::join!` and checks one wins plus the unique backstop; cross-process lock contention is covered by `FOR UPDATE` and the constraint, not by a multi-process test               |
 | M6  | `without_overlapping` needs a shared cache; the default in a missing `.env` is `memory`                                                                         | `schedule.use_cache("database")`                                                                                                                                                                                                   |
+| M7  | Laravel shares the page head as the Inertia prop `head`; a page prop named `head` fails the response with a 500                                                 | The diff page's compared side is `compared`. Avoid `head` as a page prop name                                                                                                                                                      |
+| M8  | Inertia test prop paths cannot address keys that contain dots (`files.feature.json`, `slots.job.details.sidebar`)                                               | Assert those maps with `satisfies`                                                                                                                                                                                                 |
+| M9  | `TestResponse` has no public status getter                                                                                                                      | Table-driven authorization tests read `response.error().status()`                                                                                                                                                                  |
+| M10 | `inertia::flash` keeps the value in the session until the next request                                                                                          | Secrets shown once (tokens, runtime credentials, temporary passwords) are rendered from the `POST` response itself, with `encrypt_history(true)`, never flashed                                                                    |
 
 ## Requests to other packages
 
@@ -185,8 +299,22 @@ runtime token on the lease endpoint 403. Audit rows carried the `x-trace-id` sen
   matcher in `adaptive-protocol` (management carries a copy of the runtime's in
   `support/semver.rs`); whether ids are UUID or ULID.
 - **Root:** none beyond the two commits here (`base64` workspace dependency; `management:*` tasks).
+- **P3-U (UI) to P3-R/P3-S:** the integration guide shows the runtime's managed-mode flags
+  (`--control-plane`, `--credential-env`, `--trust-root`, `--cache-dir`) and
+  `ADAPTIVE_CONTROL_PLANE_URL` / `ADAPTIVE_RUNTIME_CREDENTIAL` / `ADAPTIVE_TRUST_ROOT_FILE` as
+  _tentative_; adjust `resources/js/pages/environments/Guide.tsx` to the names you ship.
+- **P3-U to P3-B:** the preview reads `tests/acceptance.json` UI cases (`slot`, `slotContext`,
+  `expect.panel`); a case-level `data` object (resource outputs and records for the preview) would
+  let authors pin preview fixtures next to the acceptance tests.
+- **P3-U, root:** `vitest.config.ts` lists `apps/management/vitest.config.ts` as a project;
+  `mise run bootstrap` writes a random `APP_KEY` into the local `.env` when it has none.
 
 ## Gates
 
 - `mise run check`: see the final report of this work package.
 - `mise run management:test` on the `adaptive-p3m` stack: 82 tests.
+- P3-U, `mise run management:test` on the `adaptive-p3u` stack after merging main (98ea8ed):
+  110 tests, all passing (28 new: `ui_access` 6, `ui_pages` 11, `ui_actions` 11). The management
+  UI's vitest project: 40 tests. `mise run check`: see the P3-U final report (its only failures
+  were timing assertions in `adaptive-runtime` and `@adaptive/server` tests under a shared
+  machine load average above 100 on 16 cores; they pass when run alone).

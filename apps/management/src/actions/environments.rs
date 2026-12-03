@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::actions::access::{Member, Trace};
 use crate::actions::audit;
-use crate::models::{Ability, Environment, ExternalTenant, HostApplication};
+use crate::models::{Ability, Environment, ExternalTenant, HostApplication, RuntimeInstance};
 use crate::support::errors::RegistryError;
 
 /// Registers an application in the member's organization (owners).
@@ -183,4 +183,41 @@ fn require_lease(lease_seconds: i64, is_test: bool) -> laravel::Result<()> {
     } else {
         Err(RegistryError::invalid("The lease is outside the allowed range."))
     }
+}
+
+/// The member's applications, by slug.
+pub async fn applications(member: &Member) -> laravel::Result<Vec<HostApplication>> {
+    HostApplication::query()
+        .filter(HostApplication::organization_id.eq(member.organization_id))
+        .order_by(HostApplication::slug.asc())
+        .get()
+        .await
+}
+
+/// An application's environments, by name.
+pub async fn list(application: &HostApplication) -> laravel::Result<Vec<Environment>> {
+    Environment::query()
+        .filter(Environment::application_id.eq(application.id))
+        .order_by(Environment::name.asc())
+        .get()
+        .await
+}
+
+/// The tenants mapped into an environment, by external id.
+pub async fn tenants(environment: &Environment) -> laravel::Result<Vec<ExternalTenant>> {
+    ExternalTenant::query()
+        .filter(ExternalTenant::environment_id.eq(environment.id))
+        .order_by(ExternalTenant::external_id.asc())
+        .get()
+        .await
+}
+
+/// The runtime instances that acknowledged for an environment, most recently seen first.
+pub async fn runtime_instances(environment: &Environment) -> laravel::Result<Vec<RuntimeInstance>> {
+    RuntimeInstance::query()
+        .filter(RuntimeInstance::environment_id.eq(environment.id))
+        .order_by(RuntimeInstance::last_seen_at.desc())
+        .limit(100)
+        .get()
+        .await
 }

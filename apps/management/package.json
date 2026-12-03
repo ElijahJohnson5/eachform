@@ -10,9 +10,11 @@
     "build": "vite build",
     "build:ssr": "vite build && vite build --ssr",
     "ssr": "node bootstrap/ssr/app.js",
+    "test": "vitest run",
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
+    "@adaptive/react": "workspace:*",
     "@fontsource-variable/geist": "catalog:",
     "@inertiajs/react": "catalog:",
     "@inertiajs/vite": "catalog:",
@@ -32,11 +34,16 @@
     "vite": "catalog:"
   },
   "devDependencies": {
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
     "@types/node": "catalog:",
     "concurrently": "catalog:",
+    "jsdom": "catalog:",
     "laravel-vite-plugin": "catalog:",
     "nodemon": "catalog:",
-    "shadcn": "catalog:"
+    "shadcn": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=26.14.0 <27"
