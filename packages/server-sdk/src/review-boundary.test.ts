@@ -1,8 +1,9 @@
 /**
  * WP-P1R boundary review: host SDK side (docs/phase1/boundary-review.md).
  *
- * `it.skip('WP-P1R finding N: …')` tests assert the property the review expected and fail today
- * (switch to `it` to reproduce). The other tests pin properties that held under attack.
+ * `WP-P1R finding N: …` tests assert the property the review expected. They failed on the
+ * reviewed revision and were re-enabled with the H4a fixes (findings 1, 2, 9 and 10). The other
+ * tests pin properties that held under attack.
  *
  * The "attacker" here is anything that can answer HTTP on the runtime's configured address
  * without knowing the signing key: a process that bound the port first, a DNS/hosts entry
