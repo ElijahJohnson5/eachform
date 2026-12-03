@@ -181,6 +181,9 @@ pub enum UnavailableKind {
     SnapshotExpired,
     /// Managed mode: no valid snapshot, e.g. a cold start (Phase 3).
     StateUnknown,
+    /// The host-local kill switch denies everything, and the tenant has no installed feature a
+    /// `kill_switch` denial reason could name (Phase 3).
+    KillSwitch,
 }
 
 // ---------------------------------------------------------------------------

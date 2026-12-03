@@ -384,6 +384,20 @@ export interface Signer {
   sign(message: Uint8Array, context: Uint8Array): Uint8Array;
 }
 
+/**
+ * Validates a document that holds secrets: a rejection never carries a value from it (stage and
+ * instance paths only), so printing the error cannot leak key material.
+ */
+function validateSecret(name: 'signing-key', value: unknown): asserts value is SigningKey {
+  try {
+    validateValue(name, value);
+  } catch (error) {
+    if (error instanceof ProtocolError) throw error.redacted();
+    // oxlint-disable-next-line preserve-caught-error -- the cause could quote key material
+    throw new Error(`invalid ${name} document`);
+  }
+}
+
 /** A new `signing-key` document from Node's RNG. */
 export function generateSigningKey(keyId: string): SigningKey {
   const { privateKey, publicKey } = generateKeyPairSync(NODE_KEY_TYPE);
@@ -394,7 +408,7 @@ export function generateSigningKey(keyId: string): SigningKey {
     privateKey: base64urlEncode(privateKey.export({ format: 'raw-private' })),
     publicKey: base64urlEncode(publicKey.export({ format: 'raw-public' })),
   };
-  validateValue('signing-key', file);
+  validateSecret('signing-key', file);
   return file;
 }
 
@@ -406,7 +420,7 @@ export function generateSigningKey(keyId: string): SigningKey {
  * @throws {Error} when the keys do not belong together
  */
 export function signerFromKeyFile(file: SigningKey): Signer {
-  validateValue('signing-key', file);
+  validateSecret('signing-key', file);
   const raw = base64urlDecode(file.privateKey);
   const publicKey = base64urlDecode(file.publicKey);
   if (raw === undefined || publicKey === undefined) throw new Error('invalid key encoding');

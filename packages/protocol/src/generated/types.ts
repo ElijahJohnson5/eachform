@@ -89,7 +89,7 @@ export type EvaluationOutcome = AllowedOutcome | DeniedOutcome | UnavailableOutc
  */
 export type SafeUint = number;
 /**
- * Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. snapshot_expired (Phase 3, managed mode): the active snapshot's lease ended, so no guard runs. state_unknown (Phase 3): the runtime has no valid snapshot (cold start). input_too_large, invalid_input, not_verified, cancelled, snapshot_expired and state_unknown may apply to the whole invocation rather than to one feature.
+ * Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. snapshot_expired (Phase 3, managed mode): the active snapshot's lease ended, so no guard runs. state_unknown (Phase 3): the runtime has no valid snapshot (cold start). kill_switch (Phase 3): the host-local kill switch denies everything and the tenant has no installed feature a `kill_switch` denial reason could name. input_too_large, invalid_input, not_verified, cancelled, snapshot_expired, state_unknown and kill_switch may apply to the whole invocation rather than to one feature.
  */
 export type UnavailableKind =
   | 'timeout'
@@ -101,7 +101,8 @@ export type UnavailableKind =
   | 'invalid_input'
   | 'cancelled'
   | 'snapshot_expired'
-  | 'state_unknown';
+  | 'state_unknown'
+  | 'kill_switch';
 /**
  * A resource call or a record read.
  */
@@ -1450,7 +1451,7 @@ export interface ArtifactDescriptor {
   };
 }
 /**
- * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 64 MiB).
+ * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 32 MiB, `MAX_BLOB_BYTES`: the same for every file, report, bundle and envelope).
  */
 export interface BlobRef {
   digest: Digest;
@@ -1469,7 +1470,7 @@ export interface DigestRef1 {
   digest: Digest;
 }
 /**
- * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 64 MiB).
+ * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 32 MiB, `MAX_BLOB_BYTES`: the same for every file, report, bundle and envelope).
  */
 export interface BlobRef1 {
   digest: Digest;

@@ -8,6 +8,7 @@ use app::models::{
     Installation, Membership, Role, User,
 };
 use laravel::inertia::AssertablePage;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 use support::{FEATURE, Fixture, approved_artifact, build_artifact, contract_bundle, fixture, source_bundle};
 
@@ -473,28 +474,37 @@ async fn fixture_checks_report_schema_problems_without_changing_anything(app: Ap
 async fn owners_manage_members_and_keep_an_owner(app: Application) -> laravel::Result<()> {
     let fx = fixture().await;
 
-    // A new email creates the user; the temporary password is in this response only.
-    let shown = app
-        .post(org(&fx, "/members"))
+    // Owners invite (tests/invitations.rs); here the invitee is already a user elsewhere.
+    let mail = laravel::mail::fake();
+    let user = create!(User::factory() { email: "new@acme.test" }).await?;
+    app.post(org(&fx, "/members"))
         .acting_as(&fx.owner)
-        .form([("email", "new@acme.test"), ("name", "New Person"), ("role", "engineer")])
-        .await
-        .assert_inertia();
-    shown
-        .component("members/Index")
-        .equals("invited.email", "new@acme.test");
-    let password = text_prop(&shown, "invited.password")?;
-    assert!(password.len() >= 20);
-    let user = User::first_where(User::email.eq("new@acme.test")).await?.unwrap();
-    let membership = Membership::first_where(Membership::user_id.eq(user.id)).await?.unwrap();
-    assert_eq!(membership.role, Role::Engineer);
-    app.get(org(&fx, "/members"))
-        .acting_as(&fx.owner)
+        .form([("email", "new@acme.test"), ("role", "engineer")])
         .await
         .assert_inertia()
-        .missing("invited");
+        .component("members/Index")
+        .equals("invited.email", "new@acme.test")
+        .missing("invited.link");
+    assert!(
+        Membership::first_where(Membership::user_id.eq(user.id))
+            .await?
+            .is_none()
+    );
+    let text = mail
+        .sent::<laravel::mail::Message>()
+        .last()
+        .and_then(|email| email.text().map(str::to_owned))
+        .unwrap_or_default();
+    let link = &text[text.find("/invitations/").unwrap_or(0)..];
+    let link = link.split_whitespace().next().unwrap_or_default();
+    app.post(format!("{link}/acceptance"))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+    let membership = Membership::first_where(Membership::user_id.eq(user.id)).await?.unwrap();
+    assert_eq!(membership.role, Role::Engineer);
 
-    // An existing user is added without a password.
+    // An existing member cannot be invited again.
     app.post(org(&fx, "/members"))
         .acting_as(&fx.owner)
         .form([("email", fx.viewer.email.as_str()), ("role", "viewer")])

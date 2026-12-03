@@ -25,6 +25,19 @@ pub struct BuildRunBlob {
     pub updated_at: Timestamp,
 }
 
+/// A re-signature of an approved artifact under a newer online certificate (append-only). The
+/// newest one is the envelope runtimes are served; the approval envelope stays on the artifact.
+#[model]
+pub struct ArtifactSignature {
+    pub id: i64,
+    pub artifact_id: Uuid,
+    pub envelope_digest: String,
+    pub key_id: String,
+    pub not_after: i64,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
 /// A built feature revision, identified by the digest of its descriptor. Immutable apart from
 /// its one-time approval, which binds the publisher to exactly this digest.
 #[model]

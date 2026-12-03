@@ -89,7 +89,7 @@ pub async fn activate(
     member.authorize(Ability::ActivateContracts)?;
     digest::require_digest(contract_digest)?;
     let (application, environment) = member.environment(app, environment).await?;
-    let snapshot = find(&environment, contract_digest).await?.or_not_found()?;
+    let snapshot = find(&environment, contract_digest).await?.or_missing("contract")?;
 
     db::transaction(async |_| {
         let mut environment = lock_environment(&environment).await?;

@@ -236,13 +236,14 @@ blocks like a denial; none maps to allowed.
 | `cancelled`        | The host or deadline owner cancelled the evaluation                            |
 | `snapshot_expired` | Managed mode: the active snapshot's lease ended (Phase 3)                      |
 | `state_unknown`    | Managed mode: no valid snapshot, e.g. a cold start (Phase 3)                   |
+| `kill_switch`      | The local kill switch denies everything; the tenant has no feature to name     |
 
 `invalid_input` and `cancelled` were added during Phase 0 integration (WP-B2), before any
 deployment, because the sandbox produces them. `snapshot_expired` and `state_unknown` were added
 in Phase 3 (an additive enum change: older SDKs treat an unknown kind as unavailable, which
-fails closed). `input_too_large`, `invalid_input`, `not_verified`, `cancelled`,
-`snapshot_expired` and `state_unknown` may omit `unavailable.feature` when they concern the whole
-invocation.
+fails closed), and `kill_switch` with them (H7). `input_too_large`, `invalid_input`,
+`not_verified`, `cancelled`, `snapshot_expired`, `state_unknown` and `kill_switch` may omit
+`unavailable.feature` when they concern the whole invocation.
 
 ## UI trees
 
@@ -544,7 +545,8 @@ representable.
 **Installation snapshot** (`installation-snapshot`, payload type `adaptive/installation-snapshot`).
 The desired state of one environment at one `generation` (1 to 2^53 − 1, strictly increasing per
 environment), bound to the app slug and the environment (`{id, name}`), with `issuedAt`,
-`notAfter` (= `issuedAt` + the environment's lease, ADR-0008) and the digest of the active
+`notAfter` (at most `issuedAt` + the environment's lease, ADR-0008, and never later than the
+signing certificate's `notAfter`: management clamps the lease to it) and the digest of the active
 contract snapshot. Each installation is the managed equivalent of an `adaptive.local.json`
 installation with an artifact digest instead of a bundle path. A tenant or feature that is not
 listed has nothing installed, and that state is known.
@@ -583,7 +585,9 @@ entries (`feature`, optional `tenant`, `hook` and `reason`) force `denied` with 
 (ADR-0006), so the runtime refuses to disable a feature that has guards unless
 `overrideRequired` is `true`, and logs it as a privileged action. An absent `tenant` or `hook`
 matches all. The runtime reads the file at start and when it changes; an invalid file keeps the
-previous policy and reports an error, and an invalid file at start denies everything.
+previous policy and reports an error, and an invalid file at start denies everything: one
+`kill_switch` denial reason per feature the tenant has installed, or, for a tenant without any
+(a denial reason must name a feature), `unavailable` with kind `kill_switch`.
 
 **Runtime ack** (`runtime-ack`, `POST /api/v1/runtime/ack`). The runtime's `instanceId`
 (persisted in its cache directory), `runtimeVersion`, `state` (`active`, `expired`, `unknown`

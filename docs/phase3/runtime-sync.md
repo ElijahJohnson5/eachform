@@ -32,7 +32,7 @@ adaptive-runtime serve [--config <adaptive.local.json>] [--policy-file <path>] [
 | `--allow-plain-http` | `ADAPTIVE_ALLOW_PLAIN_HTTP=1`      | off; `http://` is always allowed to loopback addresses |
 
 Fixed: request timeout 30 s, blob download 300 s, heartbeat ack every 300 s, backoff 1 s doubling
-to 300 s (×[0.5, 1) jitter), blob cap 64 MiB.
+to 300 s (×[0.5, 1) jitter), blob cap 32 MiB (`adaptive_protocol::MAX_BLOB_BYTES`).
 
 ## Sync and acceptance
 
@@ -152,14 +152,16 @@ tests run a fake control plane (raw TCP) that signs with real SLH-DSA keys
 - **Protocol (done here, `fix(protocol)`):** the kill-switch reason code is `kill_switch`; the
   drafts' `killSwitch` cannot match the `reasonCode` pattern. Also listed
   `GET /v1/installation-index` in the runtime API table.
-- **Protocol:** "deny everything" cannot be expressed as `denied` for a tenant without installed
-  features (a denial must name a feature), so the runtime answers `unavailable` `not_verified`.
-  A feature-less denial reason (or a dedicated `kill_switch` unavailable kind) would be clearer.
-- **Protocol / management:** artifact envelopes are verified at `now`, on sync and on restart.
-  An artifact approved under an online certificate that has since expired can no longer be
-  installed or restored. Management clamps snapshot leases to the certificate but not artifacts;
-  either re-sign artifacts on certificate rotation or verify artifact envelopes at the snapshot's
-  `issuedAt`.
+- **Protocol (done in H7):** "deny everything" cannot be expressed as `denied` for a tenant
+  without installed features (a denial reason must name a feature), so the runtime answers
+  `unavailable` with the dedicated kind `kill_switch` (was `not_verified`). The SDK fails closed
+  on it and logs why.
+- **Protocol / management (done in H7):** artifact envelopes are verified at `now`, on sync and
+  on restart. An artifact approved under an online certificate that has since expired could no
+  longer be installed or restored. Management now re-signs installed and retained artifacts
+  under each new certificate (`artifacts:resign`, hourly); the runtime fetches a cached envelope
+  again when it no longer verifies or its certificate ends within 14 days, and keeps the one
+  that ends later (ADR-0008, "Artifact envelopes outlive certificates").
 - **Management UI:** the integration guide (`environments/Guide.tsx`) now shows the shipped
   flags, but the environment id is not in its props, so it shows a placeholder.
 

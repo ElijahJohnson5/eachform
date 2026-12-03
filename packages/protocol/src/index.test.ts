@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { SCHEMAS } from './generated/schemas.ts';
 import {
   DOCUMENT_NAMES,
+  MAX_BLOB_BYTES,
   PROTOCOL_VERSION,
   ProtocolError,
   parseDocument,
@@ -13,6 +15,15 @@ import { stageOf } from './testing.ts';
 describe('protocol', () => {
   it('exposes protocol major version 1', () => {
     expect(PROTOCOL_VERSION).toBe(1);
+  });
+
+  it('uses MAX_BLOB_BYTES (32 MiB) as every blob size maximum', () => {
+    expect(MAX_BLOB_BYTES).toBe(32 * 1024 * 1024);
+    const maximums = JSON.stringify(SCHEMAS).match(/"size":\{[^{}]*"maximum":\d+/g) ?? [];
+    expect(maximums.length).toBeGreaterThanOrEqual(2);
+    for (const found of maximums) {
+      expect(found.endsWith(`:${MAX_BLOB_BYTES}`)).toBe(true);
+    }
   });
 
   it('compiles a validator for every document', () => {

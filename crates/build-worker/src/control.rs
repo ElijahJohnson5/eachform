@@ -26,7 +26,8 @@
 //! and the control plane can retry it.
 //!
 //! **Shutdown.** The first SIGINT/SIGTERM stops leasing and lets the current build finish and
-//! complete; a second one cancels it (its lease then expires) and exits.
+//! complete for at most [`LoopConfig::drain_timeout`]; after that, or on a second signal, the
+//! build is cancelled (its containers killed; its lease then expires) and the worker exits.
 //!
 //! **Transport.** `http://` only to a loopback host (or with `allow_plain_http`, for a private
 //! network in development); `https://` uses rustls with aws-lc-rs, TLS 1.3 only and the
@@ -81,6 +82,10 @@ pub struct LoopConfig {
     pub max_attempts: u32,
     /// PEM CA bundle to trust for `https` instead of the system roots.
     pub ca_file: Option<PathBuf>,
+    /// After the first SIGINT/SIGTERM, how long the current build may still run before it is
+    /// cancelled (its containers killed). Orchestrators send SIGKILL after their stop grace
+    /// period; keep this below it.
+    pub drain_timeout: Duration,
 }
 
 /// The bearer credential (never printed).
@@ -138,12 +143,20 @@ impl LoopConfig {
             request_timeout: Duration::from_secs(30),
             max_attempts: 5,
             ca_file: None,
+            drain_timeout: DEFAULT_DRAIN_TIMEOUT,
         })
     }
 }
 
 fn read_credential(path: &Path) -> Result<String, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("credential file: {}", e.kind()))?;
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| {
+            file.take(MAX_CREDENTIAL_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|e| format!("credential file: {}", e.kind()))?;
     if bytes.len() > MAX_CREDENTIAL_BYTES {
         return Err("credential file is too large".into());
     }
@@ -572,6 +585,9 @@ fn trace_id() -> String {
 /// The `complete` body (`build-complete-request`).
 pub type Completion = BuildCompleteRequest;
 
+/// Default [`LoopConfig::drain_timeout`].
+pub const DEFAULT_DRAIN_TIMEOUT: Duration = Duration::from_secs(20);
+
 /// Shutdown requests: stop leasing, then also cancel the running build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Shutdown {
@@ -832,7 +848,47 @@ pub fn init_logging() {
         .try_init();
 }
 
-/// Runs the lease loop until SIGINT/SIGTERM (first: drain, second: cancel the running build).
+/// Turns shutdown signals into [`Shutdown`] levels: the first signal drains, and the drain ends
+/// (the running build is cancelled) at the next signal or after `drain_timeout`, whichever comes
+/// first. The drain is bounded because a build may take minutes while an orchestrator's stop
+/// grace period is often shorter, and a SIGKILLed worker cannot clean up (P3X-2).
+pub async fn drive_shutdown<S, F>(
+    mut next_signal: S,
+    shutdown: watch::Sender<Shutdown>,
+    drain_timeout: Duration,
+) where
+    S: FnMut() -> F,
+    F: Future<Output = std::io::Result<()>>,
+{
+    if next_signal().await.is_err() {
+        return;
+    }
+    info!(
+        drain_secs = drain_timeout.as_secs(),
+        "shutting down after the current build (signal again to cancel it)"
+    );
+    if shutdown.send(Shutdown::Drain).is_err() {
+        return;
+    }
+    tokio::select! {
+        _ = next_signal() => info!("cancelling the current build"),
+        () = tokio::time::sleep(drain_timeout) => {
+            info!("drain period over; cancelling the current build");
+        }
+    }
+    let _ignored = shutdown.send(Shutdown::Now);
+}
+
+/// Logs how many leftover build containers the start-up sweep removed.
+pub fn log_swept(removed: usize) {
+    warn!(
+        removed,
+        "removed build containers a previous run of this worker left behind"
+    );
+}
+
+/// Runs the lease loop until SIGINT/SIGTERM (first: drain for at most
+/// [`LoopConfig::drain_timeout`], then or on a second signal: cancel the running build).
 ///
 /// # Errors
 ///
@@ -845,24 +901,11 @@ pub fn run_until_signalled(builder: Builder, config: LoopConfig) -> Result<(), S
     runtime.block_on(async move {
         let client = Client::new(&config)?;
         let (shutdown, receiver) = watch::channel(Shutdown::Running);
-        let signals = tokio::spawn(async move {
-            let mut level = Shutdown::Running;
-            loop {
-                if wait_for_signal().await.is_err() {
-                    return;
-                }
-                level = if level == Shutdown::Running {
-                    info!("shutting down after the current build (signal again to cancel it)");
-                    Shutdown::Drain
-                } else {
-                    info!("cancelling the current build");
-                    Shutdown::Now
-                };
-                if shutdown.send(level).is_err() || level == Shutdown::Now {
-                    return;
-                }
-            }
-        });
+        let signals = tokio::spawn(drive_shutdown(
+            wait_for_signal,
+            shutdown,
+            config.drain_timeout,
+        ));
         info!(worker_id = %config.worker_id, "build worker started");
         run_loop(Arc::new(builder), client, config, receiver, |_, _| {}).await;
         signals.abort();

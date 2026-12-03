@@ -32,6 +32,8 @@ export {
   digestJson,
 } from './canonical.ts';
 export {
+  MAX_CERTIFICATE_LIFETIME_DAYS,
+  MAX_CERTIFICATE_LIFETIME_SECONDS,
   MAX_PATH_SEGMENTS,
   MAX_SOURCE_BUNDLE_BYTES,
   MAX_SOURCE_FILE_BYTES,
@@ -63,6 +65,12 @@ export { validateSchema } from './validate.ts';
 export const PROTOCOL_VERSION = 1 as const;
 
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
+
+/**
+ * Largest single content-addressed blob, in bytes (32 MiB): an artifact file, a build report, a
+ * source bundle or an envelope. The schemas' `blobRef.size` maximum is this number.
+ */
+export const MAX_BLOB_BYTES = 33_554_432 as const;
 
 /**
  * Runs schema and semantic validation on an already-parsed value.

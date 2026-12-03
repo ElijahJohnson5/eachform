@@ -11,19 +11,19 @@
 //!   (ADR-0006), so an entry for a feature that has guards takes effect only with
 //!   `overrideRequired: true`; otherwise it is ignored and reported ([`KillSwitch::issues`]).
 //!   An effective disable that removes guards is logged as a privileged action.
-//! - **Reading:** at start and whenever the file changes (size, modification time, digest). A
+//! - **Reading:** at start and on every poll; a new digest of the bytes is a change (size and
+//!   modification time are not trusted: timestamp-preserving copies hide an edit). A
 //!   file that is missing or invalid at start denies everything ([`KillSwitch::deny_all`]); one
 //!   that becomes invalid later keeps the previous policy and reports the error.
 //!
 //! "Deny everything" denies every guard evaluation (one `kill_switch` reason per feature the
-//! tenant has installed; a tenant with none gets `unavailable` `not_verified`, because a denial
-//! must name a feature) and withholds every panel.
+//! tenant has installed; a tenant with none gets `unavailable` with kind `kill_switch`, because
+//! a denial reason must name a feature) and withholds every panel.
 
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use adaptive_protocol::{
     DenialReason, Document, KillSwitchPolicy, KillSwitchStatus, decode, digest_bytes, digest_json,
@@ -191,10 +191,11 @@ pub struct KillSwitchFile {
     error: Option<String>,
 }
 
+/// The digest of the policy bytes in force. Size and modification time are not used: copies
+/// that preserve timestamps (`cp -p`, `rsync -t`, `tar x`) and coarse-mtime file systems would
+/// hide a same-length edit (P3X-8).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Fingerprint {
-    modified: Option<SystemTime>,
-    len: u64,
     digest: String,
 }
 
@@ -224,20 +225,24 @@ impl KillSwitchFile {
         file
     }
 
-    /// Re-reads the file if it changed. `true` when something an ack reports changed: a new
-    /// policy is in force, the file turned invalid (the previous policy stays, the error is
-    /// recorded) or a recorded error cleared.
+    /// Reads the file and compares its digest with the policy in force, on every poll (the file
+    /// is a few KiB at most). `true` when something an ack reports changed: a new policy is in
+    /// force, the file turned invalid (the previous policy stays, the error is recorded) or a
+    /// recorded error cleared.
     pub fn poll(&mut self) -> bool {
-        let Ok(metadata) = std::fs::metadata(&self.path) else {
-            return self.fail("the policy file is missing".to_owned());
+        let bytes = match read_bytes(&self.path) {
+            Ok(bytes) => bytes,
+            Err(message) => return self.fail(message),
         };
-        let unchanged = self.fingerprint.as_ref().is_some_and(|known| {
-            known.len == metadata.len() && known.modified == metadata.modified().ok()
-        });
-        if unchanged {
+        let digest = digest_bytes(&bytes);
+        if self
+            .fingerprint
+            .as_ref()
+            .is_some_and(|known| known.digest == digest.as_str())
+        {
             return false;
         }
-        match read_policy(&self.path) {
+        match parse_policy(&bytes) {
             Ok((policy, fingerprint)) => {
                 let same = self
                     .fingerprint
@@ -282,10 +287,13 @@ impl KillSwitchFile {
     }
 }
 
-/// Reads and parses the policy file (a regular file within the protocol's byte limit).
-fn read_policy(path: &Path) -> Result<(KillSwitch, Fingerprint), String> {
+/// Reads the policy file: a regular file within the protocol's byte limit.
+fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
     let max = Document::KillSwitchPolicy.limits().max_bytes as u64;
-    let file = File::open(path).map_err(|e| e.kind().to_string())?;
+    let file = File::open(path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => "the policy file is missing".to_owned(),
+        kind => kind.to_string(),
+    })?;
     let metadata = file.metadata().map_err(|e| e.kind().to_string())?;
     if !metadata.is_file() {
         return Err("not a regular file".into());
@@ -297,15 +305,22 @@ fn read_policy(path: &Path) -> Result<(KillSwitch, Fingerprint), String> {
     if bytes.len() as u64 > max {
         return Err(format!("larger than {max} bytes"));
     }
-    let policy = KillSwitch::parse(&bytes)?;
+    Ok(bytes)
+}
+
+fn parse_policy(bytes: &[u8]) -> Result<(KillSwitch, Fingerprint), String> {
+    let policy = KillSwitch::parse(bytes)?;
     Ok((
         policy,
         Fingerprint {
-            modified: metadata.modified().ok(),
-            len: metadata.len(),
-            digest: digest_bytes(&bytes).as_str().to_owned(),
+            digest: digest_bytes(bytes).as_str().to_owned(),
         },
     ))
+}
+
+/// Reads and parses the policy file.
+fn read_policy(path: &Path) -> Result<(KillSwitch, Fingerprint), String> {
+    parse_policy(&read_bytes(path)?)
 }
 
 #[cfg(test)]

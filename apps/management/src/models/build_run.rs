@@ -55,6 +55,12 @@ pub struct BuildRun {
     pub requested_by: Option<i64>,
     pub started_at: Option<Timestamp>,
     pub finished_at: Option<Timestamp>,
+    /// Blobs uploaded (or being uploaded) under this run's leases, for the upload quota.
+    #[default]
+    pub upload_count: i64,
+    /// Their bytes.
+    #[default]
+    pub upload_bytes: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

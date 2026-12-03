@@ -70,14 +70,23 @@ pub fn validate_schema(doc: Document, value: &Value) -> Result<(), ProtocolError
     let validator = validators()?
         .get(&doc)
         .ok_or_else(|| ProtocolError::new(Stage::Schema, "no validator for document"))?;
-    let errors: Vec<String> = validator
-        .iter_errors(value)
-        .take(MAX_REPORTED_ERRORS)
-        .map(|err| format!("{}: {err}", err.instance_path()))
-        .collect();
+    let mut errors = Vec::new();
+    let mut locations = Vec::new();
+    for err in validator.iter_errors(value).take(MAX_REPORTED_ERRORS) {
+        let location = err.instance_path().to_string();
+        errors.push(format!("{location}: {err}"));
+        let location = if location.is_empty() {
+            "/".to_owned()
+        } else {
+            location
+        };
+        if !locations.contains(&location) {
+            locations.push(location);
+        }
+    }
     if errors.is_empty() {
         Ok(())
     } else {
-        Err(ProtocolError::new(Stage::Schema, errors.join("; ")))
+        Err(ProtocolError::new(Stage::Schema, errors.join("; ")).with_locations(locations))
     }
 }

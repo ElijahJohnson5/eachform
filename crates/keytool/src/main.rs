@@ -5,14 +5,15 @@
 //! adaptive-keytool gen-root   --key-id ID --out ROOT.key.json --public ROOT.pub.json
 //! adaptive-keytool gen-key    --key-id ID --out KEY.key.json --public KEY.pub.json
 //! adaptive-keytool certify    --root ROOT.key.json --key KEY.pub.json --purposes artifact,snapshot,index
-//!                             [--not-before T] (--not-after T | --days N) --out KEY.cert.json
+//!                             [--not-before T] [--not-after T | --days N] --out KEY.cert.json
 //! adaptive-keytool trust-root --root ROOT.pub.json [--root ...] --out TRUST.json
 //! adaptive-keytool sign       --key KEY.key.json [--certificate KEY.cert.json] --type TYPE
 //!                             --payload PAYLOAD.json --out ENVELOPE.json
 //! adaptive-keytool verify     --trust TRUST.json --type TYPE [--now T] ENVELOPE.json
 //! ```
 //!
-//! `TYPE` is `artifact`, `snapshot`, `index` or `key-certificate`; times are
+//! `TYPE` is `artifact`, `snapshot`, `index` or `key-certificate` (`verify` also takes
+//! `sync-response`: a whole runtime sync response, both envelopes); times are
 //! `2026-12-03T10:00:00Z`. Private key files are written with mode 0600, never over an existing
 //! file, and refused when group or others can read them. Nothing secret is ever printed.
 
@@ -21,9 +22,10 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use adaptive_protocol::signature::{
-    EnvelopeSigner, FileSigner, KeyCertificate, PayloadType, PublicKeyFile, Purpose, RootKey,
-    SignatureAlg, SignedEnvelope, Signer, TrustRoot, Verified, certify, sign_value,
-    verify_envelope,
+    EnvelopeSigner, FileSigner, KeyCertificate, MAX_CERTIFICATE_LIFETIME_DAYS,
+    MAX_CERTIFICATE_LIFETIME_SECONDS, PayloadType, PublicKeyFile, Purpose, RootKey, SignatureAlg,
+    SignedEnvelope, Signer, TrustRoot, Verified, certify, sign_value, verify_envelope,
+    verify_sync_response,
 };
 use adaptive_protocol::utc::{format_utc_seconds, now_unix_seconds, parse_utc_seconds};
 use adaptive_protocol::{
@@ -32,16 +34,20 @@ use adaptive_protocol::{
 };
 use serde::Serialize;
 
+/// Validity of a certificate when neither `--days` nor `--not-after` is given.
+const DEFAULT_CERTIFICATE_DAYS: i64 = 90;
+
 const USAGE: &str =
     "usage: adaptive-keytool <gen-root|gen-key|certify|trust-root|sign|verify> [options]
   gen-root   --key-id ID --out ROOT.key.json --public ROOT.pub.json
   gen-key    --key-id ID --out KEY.key.json --public KEY.pub.json
   certify    --root ROOT.key.json --key KEY.pub.json --purposes artifact,snapshot,index
-             [--not-before T] (--not-after T | --days N) --out KEY.cert.json
+             [--not-before T] [--not-after T | --days N] --out KEY.cert.json
   trust-root --root ROOT.pub.json [--root ...] --out TRUST.json
   sign       --key KEY.key.json [--certificate KEY.cert.json] --type TYPE --payload FILE --out FILE
   verify     --trust TRUST.json --type TYPE [--now T] ENVELOPE.json
-TYPE: artifact, snapshot, index or key-certificate. Times: 2026-12-03T10:00:00Z.";
+TYPE: artifact, snapshot, index or key-certificate; verify also takes sync-response. Times: 2026-12-03T10:00:00Z.
+Certificates last 90 days by default and at most 400 (ADR-0010).";
 
 /// A failure: what to print and the exit code.
 struct Failure {
@@ -252,12 +258,20 @@ fn certify_key(args: &Args) -> Outcome {
             let days: i64 = days
                 .parse()
                 .ok()
-                .filter(|days| (1..=3650).contains(days))
-                .ok_or_else(|| Failure::usage("--days: 1 to 3650"))?;
+                .filter(|days| (1..=MAX_CERTIFICATE_LIFETIME_DAYS).contains(days))
+                .ok_or_else(|| {
+                    Failure::usage(format!("--days: 1 to {MAX_CERTIFICATE_LIFETIME_DAYS}"))
+                })?;
             not_before + days * 86_400
         }
-        _ => return Err(Failure::usage("give exactly one of --not-after and --days")),
+        (None, None) => not_before + DEFAULT_CERTIFICATE_DAYS * 86_400,
+        _ => return Err(Failure::usage("give at most one of --not-after and --days")),
     };
+    if not_after - not_before > MAX_CERTIFICATE_LIFETIME_SECONDS {
+        return Err(Failure::usage(format!(
+            "a certificate may be valid for at most {MAX_CERTIFICATE_LIFETIME_DAYS} days (ADR-0010)"
+        )));
+    }
     let certificate = KeyCertificate {
         protocol: 1,
         key_id: key.key_id.clone(),
@@ -363,13 +377,27 @@ fn summary<T>(verified: &Verified<T>, kind: PayloadType) -> String {
 fn verify(args: &Args) -> Outcome {
     args.check(&["trust", "type", "now"], 1)?;
     let trust: TrustRoot = read_document(args.required("trust")?)?;
-    let kind = payload_type(args.required("type")?)?;
+    let kind = args.required("type")?;
     let now = match args.get("now") {
         Some(text) => parse_time("now", text)?,
         None => now_unix_seconds(),
     };
     let path = &args.positional[0];
     let bytes = std::fs::read(path).map_err(|err| Failure::error(format!("{path}: {err}")))?;
+    if kind == "sync-response" {
+        // A whole `GET /api/v1/runtime/snapshots/latest` body: both envelopes, and the index
+        // bound to the snapshot (semantic stage).
+        return verify_sync_response(&bytes, &trust, now)
+            .map(|(snapshot, index)| {
+                format!(
+                    "{}\n{}",
+                    summary(&snapshot, PayloadType::InstallationSnapshot),
+                    summary(&index, PayloadType::InstallationIndex)
+                )
+            })
+            .map_err(|err| Failure::error(format!("invalid: {err}")));
+    }
+    let kind = payload_type(kind)?;
     let result = match kind {
         PayloadType::Artifact => {
             verify_envelope::<ArtifactDescriptor>(&bytes, &trust, now).map(|v| summary(&v, kind))

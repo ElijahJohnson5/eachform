@@ -313,3 +313,191 @@ fn usage_errors_exit_2() {
     let output = keytool(dir.path(), &["frobnicate"]);
     assert_eq!(output.status.code(), Some(2));
 }
+
+fn fixture(path: &str) -> String {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../protocol/fixtures")
+        .join(path)
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn keys_and_trust(dir: &Path) {
+    ok(
+        dir,
+        &[
+            "gen-root",
+            "--key-id",
+            "root-test",
+            "--out",
+            "root.key.json",
+            "--public",
+            "root.pub.json",
+        ],
+    );
+    ok(
+        dir,
+        &[
+            "gen-key",
+            "--key-id",
+            "online-test",
+            "--out",
+            "online.key.json",
+            "--public",
+            "online.pub.json",
+        ],
+    );
+    ok(
+        dir,
+        &[
+            "trust-root",
+            "--root",
+            "root.pub.json",
+            "--out",
+            "trust.json",
+        ],
+    );
+}
+
+/// P3X-13: online certificates last at most 400 days; `certify` refuses more and defaults to
+/// 90 days.
+#[test]
+fn certificates_last_at_most_400_days() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    keys_and_trust(dir);
+    let certify = |extra: &[&str], out: &str| {
+        let mut args = vec![
+            "certify",
+            "--root",
+            "root.key.json",
+            "--key",
+            "online.pub.json",
+            "--purposes",
+            "index",
+            "--not-before",
+            "2026-12-01T00:00:00Z",
+            "--out",
+            out,
+        ];
+        args.extend_from_slice(extra);
+        keytool(dir, &args)
+    };
+    for extra in [
+        &["--days", "401"][..],
+        &["--days", "3650"][..],
+        &["--not-after", "2028-01-05T00:00:01Z"][..],
+    ] {
+        let output = certify(extra, "long.cert.json");
+        assert_eq!(output.status.code(), Some(2), "{extra:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("400"),
+            "{extra:?}"
+        );
+        assert!(!dir.join("long.cert.json").exists());
+    }
+    assert!(
+        certify(&["--days", "400"], "max.cert.json")
+            .status
+            .success()
+    );
+    assert!(certify(&[], "default.cert.json").status.success());
+    let default: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("default.cert.json")).unwrap())
+            .unwrap();
+    assert_eq!(default["payload"]["notAfter"], "2027-03-01T00:00:00Z");
+}
+
+/// `verify --type sync-response` checks a whole sync response: both envelopes, and the index
+/// bound to the snapshot.
+#[test]
+fn verifies_a_whole_sync_response() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    keys_and_trust(dir);
+    ok(
+        dir,
+        &[
+            "certify",
+            "--root",
+            "root.key.json",
+            "--key",
+            "online.pub.json",
+            "--purposes",
+            "snapshot,index",
+            "--not-before",
+            "2026-12-01T00:00:00Z",
+            "--days",
+            "90",
+            "--out",
+            "online.cert.json",
+        ],
+    );
+    for (kind, payload, out) in [
+        (
+            "snapshot",
+            "valid/installation-snapshot/two-tenants.json",
+            "snapshot.json",
+        ),
+        (
+            "index",
+            "valid/installation-index/two-tenants.json",
+            "index.json",
+        ),
+        (
+            "index",
+            "valid/installation-index/no-guards.json",
+            "other-index.json",
+        ),
+    ] {
+        let payload = fixture(payload);
+        ok(
+            dir,
+            &[
+                "sign",
+                "--key",
+                "online.key.json",
+                "--certificate",
+                "online.cert.json",
+                "--type",
+                kind,
+                "--payload",
+                &payload,
+                "--out",
+                out,
+            ],
+        );
+    }
+    let read = |file: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(dir.join(file)).unwrap()).unwrap()
+    };
+    let write = |file: &str, index: &str| {
+        let response =
+            serde_json::json!({ "snapshot": read("snapshot.json"), "index": read(index) });
+        std::fs::write(dir.join(file), serde_json::to_vec(&response).unwrap()).unwrap();
+    };
+    let verify = |file: &'static str| {
+        [
+            "verify",
+            "--trust",
+            "trust.json",
+            "--type",
+            "sync-response",
+            "--now",
+            "2026-12-03T10:00:00Z",
+            file,
+        ]
+    };
+    write("response.json", "index.json");
+    let verified = ok(dir, &verify("response.json"));
+    assert!(
+        verified.contains("valid adaptive/installation-snapshot")
+            && verified.contains("valid adaptive/installation-index"),
+        "{verified}"
+    );
+    // An index of another snapshot is refused at the semantic stage.
+    write("mismatch.json", "other-index.json");
+    let refused = fails(dir, &verify("mismatch.json"));
+    assert!(refused.contains("semantic"), "{refused}");
+}

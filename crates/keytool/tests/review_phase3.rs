@@ -1,8 +1,7 @@
 //! P3-X security review (`docs/phase3/security-review.md`): `adaptive-keytool` key file handling.
 //!
-//! `#[ignore]`d tests assert the property the review expected and fail today; each names its
-//! finding (`P3X-n`). Run them with
-//! `cargo nextest run -p adaptive-keytool --test review_phase3 --run-ignored only`.
+//! Each test asserts the property the review expected and names its finding (`P3X-n`); they
+//! failed before H7 fixed the findings and are regression tests now.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -23,7 +22,6 @@ fn keytool(dir: &Path, args: &[&str]) -> Output {
 /// lands on stderr (terminal scrollback, CI logs). The same `KeyFileError::Invalid` text reaches
 /// any caller that displays it; management's signer avoids it with its own `describe`.
 #[test]
-#[ignore = "P3X-9: a malformed private key file's schema error prints the private key"]
 fn a_malformed_private_key_file_is_never_echoed() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();

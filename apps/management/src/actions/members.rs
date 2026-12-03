@@ -1,8 +1,8 @@
-//! Organization membership (spec §6 roles): owners add members, change roles and remove them.
-//! An organization always keeps at least one owner.
+//! Organization membership (spec §6 roles): owners invite members (`actions::invitations`),
+//! change roles and remove them. An organization always keeps at least one owner.
 
 use laravel::db;
-use laravel::model::{create, update};
+use laravel::model::update;
 use serde::Serialize;
 use serde_json::json;
 
@@ -20,15 +20,6 @@ pub struct MemberView {
     pub name: String,
     pub email: String,
     pub role: Role,
-}
-
-/// A member added by [`add`]. `password` is set only when the user was created here; it is shown
-/// once and never stored in plain text.
-#[derive(Debug)]
-pub struct Added {
-    pub membership: Membership,
-    pub user: User,
-    pub password: Option<String>,
 }
 
 /// The organization's members, by name.
@@ -57,77 +48,6 @@ pub async fn list(member: &Member) -> laravel::Result<Vec<MemberView>> {
         .collect();
     views.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
     Ok(views)
-}
-
-/// Adds a user to the organization with `role`. An unknown email creates the user with a random
-/// password (development only: there is no email delivery); in production only existing users
-/// can be added.
-pub async fn add(member: &Member, trace: &Trace, name: &str, email: &str, role: Role) -> laravel::Result<Added> {
-    require_owner(member)?;
-    let email = email.trim().to_lowercase();
-    let name = name.trim();
-    if email.is_empty() || email.len() > 255 || !email.contains('@') || name.len() > 255 {
-        return Err(RegistryError::invalid("Enter a name and a valid email address."));
-    }
-
-    db::transaction(async |_| {
-        let (user, password) = match User::first_where(User::email.eq(email.as_str())).await? {
-            Some(user) => (user, None),
-            None => {
-                if laravel::config().app.env.is_production() {
-                    return Err(RegistryError::invalid(
-                        "No user has this email. Users sign up before they can be added.",
-                    ));
-                }
-                if name.is_empty() {
-                    return Err(RegistryError::invalid("A new user needs a name."));
-                }
-                let password = laravel::str::random(24);
-                let user = create!(User {
-                    name,
-                    email: email.as_str(),
-                    password: password.as_str(),
-                })
-                .await?;
-                (user, Some(password))
-            }
-        };
-
-        let existing = Membership::query()
-            .filter(Membership::organization_id.eq(member.organization_id) & Membership::user_id.eq(user.id))
-            .exists()
-            .await?;
-        if existing {
-            return Err(RegistryError::invalid("This user is already a member."));
-        }
-
-        let membership = create!(Membership {
-            organization_id: member.organization_id,
-            user_id: user.id,
-            role,
-        })
-        .await?;
-        audit::record(
-            &member.actor(),
-            trace,
-            audit::Change {
-                action: "membership.created",
-                subject_type: "membership",
-                subject_id: membership.id.to_string(),
-                organization_id: Some(member.organization_id),
-                current: Some(json!({ "userId": user.id, "role": role, "createdUser": password.is_some() })),
-                ..Default::default()
-            },
-        )
-        .await?;
-
-        Ok(Added {
-            membership,
-            user,
-            password,
-        })
-    })
-    .await
 }
 
 /// Changes a member's role. The last owner cannot stop being one.

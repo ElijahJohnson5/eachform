@@ -61,26 +61,31 @@ Bodies are read raw and decoded strictly (I-JSON via `adaptive_protocol::parse_s
 `deny_unknown_fields` types or the protocol's four-stage document check), with per-route size caps.
 `x-trace-id` (32 lower-case hex) is recorded in audit events; a missing or malformed one is replaced.
 Errors are JSON `{ "message" }`: 401 unauthenticated, 403 wrong kind/scope/role, 404 outside the
-caller's scope, 409 state conflict, 413 too large, 422 invalid, 503 signer unavailable.
+caller's scope, 409 state conflict, 413 too large, 422 invalid, 503 signer unavailable. A 404 also
+carries `"error": "not_found"` and, when known, `"resource"` (`app`, `environment`, `feature`,
+`draft`, `build`, `contract`, `installation`; H7). Lookups resolve the caller's organization first,
+so another organization's app is `"resource": "app"` exactly like an app nobody has.
 
-| Method and path                                                       | Credential, scope, role                            | Result                                                                     |
-| --------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------- |
-| `POST /apps/{app}/environments/{env}/contracts`                       | user token, `contracts:write`, engineer/owner      | 201 `{id, digest}`; 200 for a known digest                                 |
-| `POST /apps/{app}/environments/{env}/contracts/{digest}/activate`     | user token, `contracts:write`, publisher/owner     | 204; publishes a generation                                                |
-| `POST /apps/{app}/features/{feature}/drafts` (≤ 2 MiB)                | user token, `drafts:write`, engineer/owner         | 201 `{revision, sourceDigest}`; 200 for identical source                   |
-| `POST /apps/{app}/features/{feature}/drafts/{revision}/builds`        | user token, `builds:write`, engineer/owner         | 201 `{buildRunId, state}`; same run for the same draft + contract          |
-| `GET /builds/{id}`                                                    | user token, any member                             | `{id, state, attempts, artifactDigest?, report?}`                          |
-| `POST /builds/{id}/approve`                                           | user token, `releases:approve`, publisher/owner    | signed artifact envelope; idempotent                                       |
-| `PUT /apps/{app}/environments/{env}/installations/{tenant}/{feature}` | user token, `installations:write`, publisher/owner | installation view                                                          |
-| `POST …/installations/{tenant}/{feature}/disable` and `/rollback`     | user token, `installations:write`, publisher/owner | installation view; `{reason}` required                                     |
-| `POST /build-worker/lease`                                            | build worker, `build:lease`                        | lease (contracts §9) or 204                                                |
-| `POST /build-worker/builds/{id}/heartbeat`                            | build worker, `build:lease`                        | `{leaseExpiresAt}`; 409 if the lease is lost                               |
-| `PUT /build-worker/builds/{id}/blobs/{digest}` (≤ 32 MiB)             | build worker + `x-adaptive-lease-token` header     | 204                                                                        |
-| `POST /build-worker/builds/{id}/complete`                             | build worker, `build:lease`                        | 204; repeated identical completion 204, contradicting one 409              |
-| `GET /runtime/snapshots/latest`                                       | runtime, `runtime:sync`, own environment           | `{snapshot, index}` + `ETag`; 304 on `If-None-Match`; 404 if none          |
-| `GET /runtime/artifacts/{digest}`                                     | runtime, own environment                           | envelope, only if one of the newest 10 generations installs it             |
-| `GET /runtime/blobs/{digest}`                                         | runtime, own environment                           | bytes of a file/report of such an artifact or such a generation's contract |
-| `POST /runtime/ack`                                                   | runtime, own environment                           | 204; upserts the instance, records observed state per installation         |
+| Method and path                                                       | Credential, scope, role                            | Result                                                                                                                                                       |
+| --------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /me` (H7)                                                        | any credential                                     | `{kind, credential{id,name,prefix,scopes,expiresAt}}`, plus `user`, `organization`, `role` for a user token and `environment` for a runtime; never the token |
+| `GET /apps/{app}/environments/{env}/installations` (H7)               | user token, any member                             | `{app, environment, generation, installations: [installation-state]}`, desired vs observed                                                                   |
+| `POST /apps/{app}/environments/{env}/contracts`                       | user token, `contracts:write`, engineer/owner      | 201 `{id, digest}`; 200 for a known digest                                                                                                                   |
+| `POST /apps/{app}/environments/{env}/contracts/{digest}/activate`     | user token, `contracts:write`, publisher/owner     | 204; publishes a generation                                                                                                                                  |
+| `POST /apps/{app}/features/{feature}/drafts` (≤ 2 MiB)                | user token, `drafts:write`, engineer/owner         | 201 `{revision, sourceDigest}`; 200 for identical source                                                                                                     |
+| `POST /apps/{app}/features/{feature}/drafts/{revision}/builds`        | user token, `builds:write`, engineer/owner         | 201 `{buildRunId, state}`; same run for the same draft + contract                                                                                            |
+| `GET /builds/{id}`                                                    | user token, any member                             | `{id, state, attempts, artifactDigest?, report?}`                                                                                                            |
+| `POST /builds/{id}/approve`                                           | user token, `releases:approve`, publisher/owner    | signed artifact envelope; idempotent                                                                                                                         |
+| `PUT /apps/{app}/environments/{env}/installations/{tenant}/{feature}` | user token, `installations:write`, publisher/owner | installation view                                                                                                                                            |
+| `POST …/installations/{tenant}/{feature}/disable` and `/rollback`     | user token, `installations:write`, publisher/owner | installation view; `{reason}` required                                                                                                                       |
+| `POST /build-worker/lease`                                            | build worker, `build:lease`                        | lease (contracts §9) or 204                                                                                                                                  |
+| `POST /build-worker/builds/{id}/heartbeat`                            | build worker, `build:lease`                        | `{leaseExpiresAt}`; 409 if the lease is lost                                                                                                                 |
+| `PUT /build-worker/builds/{id}/blobs/{digest}` (≤ 32 MiB)             | build worker + `x-adaptive-lease-token` header     | 204                                                                                                                                                          |
+| `POST /build-worker/builds/{id}/complete`                             | build worker, `build:lease`                        | 204; repeated identical completion 204, contradicting one 409                                                                                                |
+| `GET /runtime/snapshots/latest`                                       | runtime, `runtime:sync`, own environment           | `{snapshot, index}` + `ETag`; 304 on `If-None-Match`; 404 if none                                                                                            |
+| `GET /runtime/artifacts/{digest}`                                     | runtime, own environment                           | envelope, only if one of the newest 10 generations installs it                                                                                               |
+| `GET /runtime/blobs/{digest}`                                         | runtime, own environment                           | bytes of a file/report of such an artifact or such a generation's contract                                                                                   |
+| `POST /runtime/ack`                                                   | runtime, own environment                           | 204; upserts the instance, records observed state per installation; 409 for another usable credential's instance or past 16 live instances (P3X-7)           |
 
 Every body in this table is the protocol document of the same name (`build-lease`,
 `build-complete-request`, `runtime-ack`, `runtime-sync-response`, …; see below). Management checks
@@ -145,9 +150,9 @@ as `#[policy]` abilities (`view`, `register_contracts`, `activate_contracts`, `p
    at the previous artifact.
 4. The framework scheduler exists in 0.1.4 (`#[schedule::tasks]`), so `src/console/mod.rs`
    schedules every minute, with `without_overlapping` on the database cache:
-   `snapshots-reissue`, `snapshots-deliver` (outbox sweep) and `builds-expire-leases`. The same
-   logic runs as console commands `snapshots:reissue`, `snapshots:deliver` and
-   `builds:expire-leases`. Run the scheduler with `schedule:work` locally (or `schedule:run`
+   `snapshots-reissue`, `snapshots-deliver` (outbox sweep) and `builds-expire-leases`, and
+   hourly `artifacts-resign` (H7). The same logic runs as console commands `snapshots:reissue`,
+   `snapshots:deliver`, `builds:expire-leases` and `artifacts:resign`. Run the scheduler with `schedule:work` locally (or `schedule:run`
    from cron every minute) next to `queue:work`: `mise run management:work` does both.
 
 ## Signing and protocol documents (P3-W)
@@ -186,6 +191,14 @@ container singleton built from three settings, all paths to files written by `ad
   valid and brings the next reissue (at half the lease) sooner. Once the certificate has expired,
   signing returns 503 and runtimes keep the last generation until its own `notAfter` (ADR-0008).
   `issuedAt`/`notAfter` are whole UTC seconds.
+- **Rotation and re-signing (H7).** Certificates last at most 400 days (ADR-0010). After the
+  online key or certificate changes, `artifacts:resign` (hourly, or run it right after a
+  rotation) signs every approved artifact that an installation names (current or previous) or
+  a retained generation contains again under the new certificate. The approval envelope stays
+  on the artifact; each re-signature is an append-only `artifact_signatures` row (audited
+  `artifact.resigned`), and `GET /runtime/artifacts/{digest}` serves the newest. Rotate at least
+  14 days before `notAfter`: runtimes fetch an envelope again within 14 days of its certificate's
+  end (ADR-0008, "Artifact envelopes outlive certificates").
 
 `mise run management:serve` and `management:work` depend on `keys:dev` and default the three
 variables to `target/dev-keys/{online.key,online.cert,trust-root}.json` unless they are set. Tests
@@ -222,8 +235,9 @@ typed protocol values (`BuildLease`, `BuildHeartbeatResponse`, `BuildCreated`, `
 - Environment ids are lower-case UUIDv7; the semver range matcher is `adaptive_protocol::semver`
   (`support/semver.rs` is gone).
 
-**Blob cap.** One uploaded blob is at most 32 MiB (`support::blobs::MAX_BLOB_BYTES`), the
-runtime's per-module limit (`MAX_MODULE_BYTES`), and one build's uploads at most 64 MiB. The build
+**Blob cap.** One uploaded blob is at most 32 MiB (`support::blobs::MAX_BLOB_BYTES`, which is
+`adaptive_protocol::MAX_BLOB_BYTES`, the schemas' `blobRef.size` maximum and the runtime's
+per-module limit), and one build's uploads at most 64 MiB. The build
 worker uses the same caps (it used 32 MiB, management 16 MiB).
 
 ### Smoke (2026-12-03, `adaptive-p3w` stack)
@@ -336,13 +350,28 @@ organization / application / environment navigation, breadcrumbs, a skip link an
 | Installations: tenant × feature, desired vs acknowledged, generation that carried the change, install (artifact + subset of grants and collections), disable, roll back, each with a reason | `installations/Index`      | publishers                                   |
 | Audit log: filters (application, environment, action prefix, actor, trace id), pages                                                                                                        | `audit/Index`              | everyone reads                               |
 | CLI tokens (issue once, revoke; owners see everyone's)                                                                                                                                      | `tokens/Index`             | every member for their own                   |
-| Members and roles (add, change role, remove; last owner kept)                                                                                                                               | `members/Index`            | owners                                       |
+| Members and roles (invite, change role, remove; last owner kept)                                                                                                                            | `members/Index`            | owners                                       |
 
 Deferred: contract diff and compatibility (Phase 4: a placeholder on the contracts page),
 build-worker credentials in the UI (platform-wide, so console only: an organization owner must not
-mint a credential that leases every organization's builds), email invitations (adding an unknown
-email creates the user with a one-time password, outside production only), and a mobile
-navigation drawer (below `md` only the organization switcher shows in the header).
+mint a credential that leases every organization's builds; see `build-worker:*` below), and a
+mobile navigation drawer (below `md` only the organization switcher shows in the header).
+
+**Invitations (H7, security review P3X-1).** Owners no longer create accounts. Inviting an email
+with a role (`actions::invitations`) stores a single-use invitation (only the SHA-256 of its
+44-character token), valid 7 days, emails its link through the configured mailer (`log` in
+development) and answers the same whether or not an account has the email. The link
+(`/invitations/{token}`) offers both ways to accept, without saying which applies: signed in as
+the invited email's account (`POST …/acceptance`; another account is 403), or, as a guest,
+creating that account with the invitee's own name and password (`POST …/account`; at least 12
+characters; refused when the account exists). The membership is created only then. Invitations,
+acceptances, revocations and the memberships they create are audited. Owners see pending
+invitations on the members page and can revoke them; inviting the same email again replaces the
+pending one. `ADAPTIVE_SHOW_INVITE_LINKS=true` (not `APP_ENV`) also shows the link to the
+inviting owner, for development without a mailer: that owner can then create the account
+themselves, but another organization's invitation still reaches only its own link. Residual: the
+link page's "account exists" refusal tells a guest holding the link that the email has an
+account.
 
 ### Authorization
 
@@ -355,7 +384,15 @@ error page. Membership changes are owner-only in `actions::members` (not an `Abi
 P3-M's role table alone). Mutating routes are in the `web` group, so `PreventRequestForgery`
 applies (Inertia sends `X-XSRF-TOKEN`).
 
-Secrets are shown once: issuing a token, a runtime credential or a temporary password renders the
+**Sign-in hardening (H7, P3X-3).** Failed `POST /login` attempts are throttled, known and
+unknown emails alike (429): 5 a minute per email and client address, 30 an hour per email from
+anywhere (distributed guessing) and 100 an hour per address for any email (spraying). A success
+clears the first two. **Follow-up, not done:** multi-factor authentication for owners and
+publishers, who approve (sign) artifacts and change installations; a stolen password is still
+enough for those roles. Laravel Rust 0.1.4 has no MFA support, so it needs our own second
+factor. TOTP (HMAC) fits ADR-0010; WebAuthn passkeys are ECDSA and would need an ADR exception.
+
+Secrets are shown once: issuing a token, a runtime credential or a development invitation link renders the
 page from the `POST` itself, with history encryption, instead of flashing the secret through the
 session; reloading the URL is a plain `GET` without it. Approval signatures are shown as the
 envelope digest, key id, algorithm and certifying root, never the signature bytes.
@@ -432,17 +469,15 @@ cover them with the test signer).
 | M7  | Laravel shares the page head as the Inertia prop `head`; a page prop named `head` fails the response with a 500                                                 | The diff page's compared side is `compared`. Avoid `head` as a page prop name                                                                                                                                                      |
 | M8  | Inertia test prop paths cannot address keys that contain dots (`files.feature.json`, `slots.job.details.sidebar`)                                               | Assert those maps with `satisfies`                                                                                                                                                                                                 |
 | M9  | `TestResponse` has no public status getter                                                                                                                      | Table-driven authorization tests read `response.error().status()`                                                                                                                                                                  |
-| M10 | `inertia::flash` keeps the value in the session until the next request                                                                                          | Secrets shown once (tokens, runtime credentials, temporary passwords) are rendered from the `POST` response itself, with `encrypt_history(true)`, never flashed                                                                    |
+| M10 | `inertia::flash` keeps the value in the session until the next request                                                                                          | Secrets shown once (tokens, runtime credentials, development invitation links) are rendered from the `POST` response itself, with `encrypt_history(true)`, never flashed                                                           |
 
 ## Requests to other packages
 
 - **P3-P (done, used by P3-W):** the Rust `EnvelopeSigner`, envelope and sync verification,
   canonical schemas for every body and the semver matcher.
 - **Protocol (P3-W requests):**
-  - `blobRef.size` and the descriptor's file sizes allow 64 MiB, but no module above the runtime's
-    32 MiB (`sandbox::MAX_MODULE_BYTES`) can load. A shared per-file constant in
-    `adaptive-protocol` (and the schema maximum) at 32 MiB would let management, the worker and
-    the runtime use one number instead of three copies.
+  - Done in H7: `adaptive_protocol::MAX_BLOB_BYTES` (32 MiB) is the schemas' `blobRef.size`
+    and descriptor file-size maximum, and management, the worker and the runtime all use it.
   - README §snapshot says `notAfter` (= `issuedAt` + lease). Management clamps it to the signing
     certificate's `notAfter`, so it should read "≤ `issuedAt` + lease, and ≤ the signing
     certificate's `notAfter`".

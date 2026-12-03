@@ -32,6 +32,12 @@ pub async fn build_worker(request: &Request) -> laravel::Result<Credential> {
     Ok(credential)
 }
 
+/// Any live credential, whatever its kind (`GET /api/v1/me`).
+pub async fn any_credential(request: &Request) -> laravel::Result<Credential> {
+    let token = request.bearer_token().ok_or(RegistryError::Unauthenticated)?;
+    credentials::authenticate(token).await
+}
+
 /// The raw request body (the bytes digests are computed over).
 pub fn body(request: &Request) -> &[u8] {
     request.content().map_or(&[], |bytes| bytes.as_ref())

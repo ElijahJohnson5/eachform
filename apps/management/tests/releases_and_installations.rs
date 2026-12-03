@@ -232,6 +232,35 @@ async fn rollback_is_a_new_generation_with_the_previous_artifact(app: Applicatio
     Ok(())
 }
 
+/// P3X-12: rollback keeps the desired state. A feature disabled during an incident does not come
+/// back on because someone rolls it back.
+#[laravel::test]
+async fn rollback_keeps_a_disabled_installation_disabled(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("s3")?;
+    let fx = fixture().await;
+    let (contract, _, first) = approved_artifact(&app, &fx, "1.1.0").await;
+    let (run, second) = build_artifact(&app, &fx, &contract, "1.2.0").await;
+    approve(&app, &fx, run, &second).await;
+    install(&app, &fx, "tenant-a", &first).await.assert_ok();
+    install(&app, &fx, "tenant-a", &second).await.assert_ok();
+
+    app.post(fx.installation_url("tenant-a", "/disable"))
+        .token(&fx.publisher_token)
+        .json(json!({ "reason": "incident" }))
+        .await
+        .assert_ok();
+    app.post(fx.installation_url("tenant-a", "/rollback"))
+        .token(&fx.publisher_token)
+        .json(json!({ "reason": "1.2.0 is the suspect" }))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "artifact": first, "previousArtifact": second, "state": "disabled" }));
+
+    let rolled_back = latest_snapshot().await?;
+    assert_eq!(rolled_back.payload["installations"], json!([]));
+    Ok(())
+}
+
 #[laravel::test]
 async fn every_desired_state_change_writes_an_outbox_message_in_its_transaction(
     app: Application,

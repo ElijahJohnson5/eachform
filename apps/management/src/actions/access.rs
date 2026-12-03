@@ -66,7 +66,7 @@ impl Member {
             .filter(HostApplication::organization_id.eq(self.organization_id) & HostApplication::slug.eq(slug))
             .first()
             .await?
-            .or_not_found()
+            .or_missing("app")
     }
 
     /// An application by id, only if it belongs to the member's organization.
@@ -84,7 +84,7 @@ impl Member {
             .filter(Environment::application_id.eq(application.id) & Environment::name.eq(name))
             .first()
             .await?
-            .or_not_found()?;
+            .or_missing("environment")?;
 
         Ok((application, environment))
     }
@@ -115,6 +115,22 @@ impl Actor {
         Self {
             kind: "credential",
             id: id.to_string(),
+        }
+    }
+
+    /// A signed-in user acting for themselves, outside any membership (accepting an invitation).
+    pub fn user(id: i64) -> Self {
+        Self {
+            kind: "user",
+            id: id.to_string(),
+        }
+    }
+
+    /// A person running a console command, by the name they gave (`--operator`).
+    pub fn operator(name: &str) -> Self {
+        Self {
+            kind: "operator",
+            id: name.to_owned(),
         }
     }
 

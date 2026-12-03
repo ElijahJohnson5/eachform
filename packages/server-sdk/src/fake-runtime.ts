@@ -41,12 +41,16 @@ import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } fro
 import type { AddressInfo, Socket } from 'node:net';
 
 import {
+  MAX_CERTIFICATE_LIFETIME_DAYS,
   PROTOCOL_VERSION,
   ProtocolError,
   base64urlDecode,
   canonicalize,
   digestJson,
+  formatUtcSeconds,
+  nowUnixSeconds,
   parseDocument,
+  parseUtcSeconds,
   validateValue,
 } from '@adaptive/protocol';
 import type {
@@ -349,11 +353,41 @@ export interface TestSigningOptions {
   readonly rootKeyId?: string;
   /** Default `test-online`. */
   readonly onlineKeyId?: string;
-  /** Online key certificate validity (`utcSeconds`). Default 2000-01-01 to 2100-01-01. */
+  /**
+   * Online key certificate validity (`utcSeconds`), at most 400 days (ADR-0010). Default: 200
+   * days either side of now; with only one bound given, the other is 400 days away from it.
+   */
   readonly notBefore?: string;
   readonly notAfter?: string;
   /** Default all three (`artifact`, `snapshot`, `index`). */
   readonly purposes?: KeyCertificate['purposes'];
+}
+
+const DAY_SECONDS = 86_400;
+
+function testSeconds(text: string): number {
+  const value = parseUtcSeconds(text);
+  if (value === undefined) throw new Error(`invalid test certificate time ${text}`);
+  return value;
+}
+
+function testTime(seconds: number): string {
+  const text = formatUtcSeconds(seconds);
+  if (text === undefined) throw new Error(`invalid test certificate time ${seconds}`);
+  return text;
+}
+
+function certificateWindow(options: TestSigningOptions): { notBefore: string; notAfter: string } {
+  const span = MAX_CERTIFICATE_LIFETIME_DAYS * DAY_SECONDS;
+  const notBefore =
+    options.notBefore === undefined
+      ? options.notAfter === undefined
+        ? nowUnixSeconds() - span / 2
+        : testSeconds(options.notAfter) - span
+      : testSeconds(options.notBefore);
+  const notAfter =
+    options.notAfter === undefined ? notBefore + span : testSeconds(options.notAfter);
+  return { notBefore: testTime(notBefore), notAfter: testTime(notAfter) };
 }
 
 /** A signer over a test key file, without the probe signature `signerFromKeyFile` spends. */
@@ -391,8 +425,7 @@ export function createTestSigningAuthority(options: TestSigningOptions = {}): Te
       alg: SIGNATURE_ALG,
       publicKey: onlineFile.publicKey,
       purposes: options.purposes ?? ['artifact', 'snapshot', 'index'],
-      notBefore: options.notBefore ?? '2000-01-01T00:00:00Z',
-      notAfter: options.notAfter ?? '2100-01-01T00:00:00Z',
+      ...certificateWindow(options),
       issuer: root.keyId,
     },
     root,

@@ -106,6 +106,9 @@
     "valid/evaluation-outcome/unavailable-invalid-output.json": {
       "digest": "sha256:d2ea4d78bf365e9edb60b28f4c73bd662a76e606c81ae10bec28bb8d84b8f591"
     },
+    "valid/evaluation-outcome/unavailable-kill-switch-no-feature.json": {
+      "digest": "sha256:09c7e44cf3a0b86fdb7ac40bc0524235da4b1996e8506fa496f4a79cadd5f2fa"
+    },
     "valid/evaluation-outcome/unavailable-limit-exceeded.json": {
       "digest": "sha256:6ab08153668f938f6aa3d2cc85f21e42fdcb3f71bd45ffc7ca1d9c3592af248d"
     },
@@ -270,6 +273,9 @@
     },
     "valid/key-certificate/index-only.json": {
       "digest": "sha256:6c49c3498ee53d4a190b518730962b9827b2b6fffda1b84fcd21cdab0538f6ea"
+    },
+    "valid/key-certificate/lifetime-400-days.json": {
+      "digest": "sha256:ddbbfe45d09e1542b96e99d40315e48d6655dd006ffe3f657c8e5deef824812f"
     },
     "valid/key-certificate/online.json": {
       "digest": "sha256:44ab021ccc81fc84cc1c5e1e1c835136c0bcf62fec8e12585f522675c1a095cb"
@@ -2675,9 +2681,9 @@
       "stage": "schema",
       "reason": "size >= 0"
     },
-    "invalid/artifact-descriptor/size-over-64mib.json": {
+    "invalid/artifact-descriptor/size-over-32mib.json": {
       "stage": "schema",
-      "reason": "size <= 64 MiB"
+      "reason": "size <= 32 MiB (MAX_BLOB_BYTES)"
     },
     "invalid/artifact-descriptor/path-dotdot.json": {
       "stage": "schema",
@@ -3014,6 +3020,10 @@
     "invalid/key-certificate/not-after-equals-not-before.json": {
       "stage": "semantic",
       "reason": "notAfter later than notBefore"
+    },
+    "invalid/key-certificate/lifetime-over-400-days.json": {
+      "stage": "semantic",
+      "reason": "validity window at most 400 days"
     },
     "invalid/key-certificate/self-certified.json": {
       "stage": "semantic",

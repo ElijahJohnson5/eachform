@@ -43,6 +43,12 @@ pub const PRIVATE_KEY_BYTES: usize = 64;
 pub const SIGNATURE_BYTES: usize = 7856;
 /// Bytes drawn from the OS RNG to generate a key (`SK.seed || SK.prf || PK.seed`).
 pub const KEY_SEED_BYTES: usize = 48;
+/// Longest validity window of a key certificate, in days (ADR-0010). There is no revocation
+/// list, so a leaked online key stays usable until its certificate expires; verifiers refuse a
+/// longer window (`invalid_certificate`, semantic stage) even when the root signed it.
+pub const MAX_CERTIFICATE_LIFETIME_DAYS: i64 = 400;
+/// [`MAX_CERTIFICATE_LIFETIME_DAYS`] in seconds: `notAfter - notBefore` may not exceed it.
+pub const MAX_CERTIFICATE_LIFETIME_SECONDS: i64 = MAX_CERTIFICATE_LIFETIME_DAYS * 86_400;
 
 /// Signature algorithm. v1 has exactly one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -753,7 +759,9 @@ impl FileSigner {
     /// Any [`KeyFileError`].
     pub fn read(path: &Path) -> Result<Self, KeyFileError> {
         let bytes = Zeroizing::new(read_limited(path, Document::SigningKey)?);
-        let file: SigningKeyFile = decode(&bytes).map_err(KeyFileError::Invalid)?;
+        // Schema and parse errors may quote the offending value: part of the private key.
+        let file: SigningKeyFile =
+            decode(&bytes).map_err(|err| KeyFileError::Invalid(err.redacted()))?;
         Self::from_key_file(&file)
     }
 

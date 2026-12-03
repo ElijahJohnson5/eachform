@@ -37,8 +37,10 @@ function validator(name: DocumentName): ValidateFunction {
 export function validateSchema(name: DocumentName, value: unknown): void {
   const validate = validator(name);
   if (validate(value)) return;
-  const errors = (validate.errors ?? [])
-    .slice(0, MAX_REPORTED_ERRORS)
-    .map((error) => `${error.instancePath || '/'}: ${error.message ?? error.keyword}`);
-  throw new ProtocolError('schema', errors.join('; ') || 'invalid');
+  const reported = (validate.errors ?? []).slice(0, MAX_REPORTED_ERRORS);
+  const errors = reported.map(
+    (error) => `${error.instancePath || '/'}: ${error.message ?? error.keyword}`,
+  );
+  const locations = [...new Set(reported.map((error) => error.instancePath || '/'))];
+  throw new ProtocolError('schema', errors.join('; ') || 'invalid', locations);
 }

@@ -549,3 +549,107 @@ async fn an_unreachable_control_plane_changes_nothing() {
     drop(ControlPlane::start().await);
     runtime.stop().await;
 }
+
+/// Keys under `world`'s root whose online certificate ends in `days` days.
+fn keys_ending_in(world: &World, days: i64) -> Keys {
+    let online = certified(
+        &world.keys.root,
+        FileSigner::generate("short-online").unwrap(),
+        world.now - 3600,
+        world.now + days * 86_400,
+        &[Purpose::Artifact, Purpose::Snapshot, Purpose::Index],
+    );
+    let unused = FileSigner::generate("unused").unwrap();
+    Keys {
+        online_key: unused.key_file(),
+        root: unused,
+        online,
+        trust: world.keys.trust.clone(),
+    }
+}
+
+/// Requests for the artifact envelope `digest`.
+fn artifact_fetches(world: &World, digest: &str) -> usize {
+    let path = format!("/artifacts/{digest}");
+    world
+        .plane
+        .requests()
+        .iter()
+        .filter(|(_, at, _)| at.ends_with(&path))
+        .count()
+}
+
+/// The cached envelope of `digest`.
+fn cached_envelope(world: &World, digest: &str) -> Vec<u8> {
+    let hex = digest.trim_start_matches("sha256:");
+    std::fs::read(
+        world
+            .cache_dir()
+            .join("artifacts")
+            .join(format!("{hex}.json")),
+    )
+    .unwrap()
+}
+
+/// The control plane re-signs installed artifacts under each new online certificate
+/// (ADR-0008). A cached envelope whose certificate ends within 14 days is fetched again and the
+/// newer envelope replaces it; one that ends later is never fetched again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cached_artifact_envelope_near_its_certificate_end_is_renewed() {
+    let world = World::new().await;
+    let digest = world.guarded.digest();
+    let short = keys_ending_in(&world, 10);
+    world.plane.publish_artifact(&short, &world.guarded);
+    world.publish(1, &world.guarded);
+    let runtime = world.runtime().await;
+    assert_eq!(runtime.syncer.sync_once().await, SyncOutcome::Activated(1));
+    assert_eq!(artifact_fetches(&world, &digest), 1);
+
+    // Re-signed under the 30-day certificate: the next generation picks it up.
+    world.plane.publish_artifact(&world.keys, &world.guarded);
+    let resigned = world.plane.state.lock().unwrap().artifacts[&digest].clone();
+    world.publish(2, &world.guarded);
+    assert_eq!(runtime.syncer.sync_once().await, SyncOutcome::Activated(2));
+    assert_eq!(artifact_fetches(&world, &digest), 2);
+    assert_eq!(cached_envelope(&world, &digest), resigned);
+    assert_serves_guarded(&runtime, 2).await;
+
+    // Now far from its end: not fetched again.
+    world.publish(3, &world.guarded);
+    assert_eq!(runtime.syncer.sync_once().await, SyncOutcome::Activated(3));
+    assert_eq!(artifact_fetches(&world, &digest), 2);
+    runtime.stop().await;
+}
+
+/// A soon-ending envelope that still verifies keeps serving when the control plane has nothing
+/// newer, or cannot serve it at all: renewal never makes a sync fail.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_soon_ending_artifact_envelope_still_serves_without_a_newer_one() {
+    let world = World::new().await;
+    let digest = world.guarded.digest();
+    let short = keys_ending_in(&world, 10);
+    world.plane.publish_artifact(&short, &world.guarded);
+    world.publish(1, &world.guarded);
+    let runtime = world.runtime().await;
+    assert_eq!(runtime.syncer.sync_once().await, SyncOutcome::Activated(1));
+    let held = cached_envelope(&world, &digest);
+
+    // The same envelope again: kept.
+    world.publish(2, &world.guarded);
+    assert_eq!(runtime.syncer.sync_once().await, SyncOutcome::Activated(2));
+    assert_eq!(cached_envelope(&world, &digest), held);
+
+    // An older envelope (a certificate ending sooner) never replaces it.
+    let older = keys_ending_in(&world, 5);
+    world.plane.publish_artifact(&older, &world.guarded);
+    world.publish(3, &world.guarded);
+    assert_eq!(runtime.syncer.sync_once().await, SyncOutcome::Activated(3));
+    assert_eq!(cached_envelope(&world, &digest), held);
+
+    // Gone from the control plane: the cached one still serves.
+    world.plane.state.lock().unwrap().artifacts.remove(&digest);
+    world.publish(4, &world.guarded);
+    assert_eq!(runtime.syncer.sync_once().await, SyncOutcome::Activated(4));
+    assert_serves_guarded(&runtime, 4).await;
+    runtime.stop().await;
+}

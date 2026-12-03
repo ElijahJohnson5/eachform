@@ -11,7 +11,7 @@ use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
 use crate::actions::access::{Actor, Trace};
-use crate::actions::{audit, contracts, snapshots};
+use crate::actions::{artifact_signatures, audit, contracts, snapshots};
 use crate::config::registry::Registry;
 use crate::models::{
     Artifact, Credential, CredentialKind, DeploymentSnapshot, Environment, RuntimeInstance, RuntimeState,
@@ -21,6 +21,16 @@ use crate::support::{blobs, digest, json};
 
 pub const MAX_ACK_BYTES: usize = 16 * 1024;
 const MAX_INSTANCE_ID: usize = 128;
+
+/// Runtime instances one credential may register (security review P3X-7). A credential usually
+/// serves one deployment of a few replicas; 16 leaves room for rolling deploys and scaling, and
+/// bounds how many rows (and audit events) a leaked or misused credential can create.
+pub const MAX_INSTANCES_PER_CREDENTIAL: usize = 16;
+
+/// An instance not seen for this long is gone: runtimes ack at least every 300 s, so three
+/// missed heartbeats. When a credential is at its cap, a new instance replaces the stalest
+/// instance only if that one is stale; a live instance is never pushed out.
+pub const STALE_INSTANCE_SECONDS: i64 = 900;
 
 /// The newest signed generation: snapshot and index envelopes (the `runtime-sync-response`
 /// members), and the ETag (the snapshot envelope's digest).
@@ -64,7 +74,8 @@ pub async fn latest(environment: &Environment) -> laravel::Result<Option<Latest>
     }))
 }
 
-/// A signed artifact envelope, only if a retained generation of this environment installs it.
+/// A signed artifact envelope (its newest re-signature, else the approval envelope), only if a
+/// retained generation of this environment installs it.
 pub async fn artifact(environment: &Environment, artifact_digest: &str) -> laravel::Result<Value> {
     digest::require_digest(artifact_digest)?;
     let retained = retained(environment).await?;
@@ -80,7 +91,7 @@ pub async fn artifact(environment: &Environment, artifact_digest: &str) -> larav
     .next()
     .or_not_found()?;
     let artifact = Artifact::find(artifact).await?.or_not_found()?;
-    blobs::get_json(&artifact.envelope_digest.or_not_found()?).await
+    blobs::get_json(&artifact_signatures::current_envelope(&artifact).await?.or_not_found()?).await
 }
 
 /// Blob bytes, only if a retained generation's artifacts or contract reference them.
@@ -113,6 +124,11 @@ pub async fn ack(environment: &Environment, credential: &Credential, bytes: &[u8
     let kill_switch = ack.kill_switch.clone();
 
     db::transaction(async |_| {
+        // One credential's acks are serialized, so its instance cap holds under concurrency.
+        let credential_id = credential.id;
+        db::query!("SELECT id FROM credentials WHERE id = {credential_id} FOR UPDATE")
+            .select()
+            .await?;
         let existing = RuntimeInstance::query()
             .filter(
                 RuntimeInstance::environment_id.eq(environment.id)
@@ -120,6 +136,10 @@ pub async fn ack(environment: &Environment, credential: &Credential, bytes: &[u8
             )
             .first()
             .await?;
+        match &existing {
+            Some(instance) => require_owner(instance, credential).await?,
+            None => make_room(environment, credential).await?,
+        }
         let changed = existing.as_ref().is_none_or(|i| {
             i.state != ack.state
                 || i.active_generation != ack.active_generation
@@ -197,6 +217,67 @@ pub async fn ack(environment: &Environment, credential: &Credential, bytes: &[u8
         Ok(instance)
     })
     .await
+}
+
+/// An instance row belongs to the credential that created it: another credential may not
+/// overwrite what it reports (P3X-7) while the owner is still usable. When the owner was revoked,
+/// expired or deleted (a rotation), the instance moves to the credential acking now.
+async fn require_owner(instance: &RuntimeInstance, credential: &Credential) -> laravel::Result<()> {
+    let Some(owner) = instance.credential_id.filter(|owner| *owner != credential.id) else {
+        return Ok(());
+    };
+    let owner_usable = Credential::find(owner).await?.is_some_and(|owner| owner.is_usable());
+    if owner_usable {
+        return Err(RegistryError::conflict(
+            "This instance id is registered by another runtime credential.",
+        ));
+    }
+    Ok(())
+}
+
+/// Keeps a credential under [`MAX_INSTANCES_PER_CREDENTIAL`] before it registers a new
+/// instance: the stalest of its instances is removed if it has not been seen for
+/// [`STALE_INSTANCE_SECONDS`], otherwise the new instance is refused (409).
+async fn make_room(environment: &Environment, credential: &Credential) -> laravel::Result<()> {
+    let mine = RuntimeInstance::query()
+        .filter(RuntimeInstance::credential_id.eq(credential.id))
+        .order_by(RuntimeInstance::last_seen_at.asc())
+        .get()
+        .await?;
+    if mine.len() < MAX_INSTANCES_PER_CREDENTIAL {
+        return Ok(());
+    }
+    let stale_before = laravel::now().timestamp().as_second() - STALE_INSTANCE_SECONDS;
+    let Some(stalest) = mine
+        .into_iter()
+        .next()
+        .filter(|i| i.last_seen_at.as_second() < stale_before)
+    else {
+        return Err(RegistryError::conflict(format!(
+            "This runtime credential already has {MAX_INSTANCES_PER_CREDENTIAL} live instances."
+        )));
+    };
+
+    let application = contracts::application_of(environment).await?;
+    let (id, instance_id, last_seen_at) = (stalest.id, stalest.instance_id.clone(), stalest.last_seen_at);
+    stalest.delete().await?;
+    audit::record(
+        &Actor::credential(credential.id),
+        &Trace::new(),
+        audit::Change {
+            action: "runtime.pruned",
+            subject_type: "runtime_instance",
+            subject_id: id.to_string(),
+            organization_id: Some(application.organization_id),
+            application_id: Some(application.id),
+            environment_id: Some(environment.id),
+            previous: Some(json!({ "instanceId": instance_id, "lastSeenAt": last_seen_at })),
+            reason: Some("the credential reached its instance limit".to_owned()),
+            ..Default::default()
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 /// Ids of the environment's newest generations that runtimes may still sync from.

@@ -174,6 +174,15 @@
       "trustRoot": "default"
     },
     {
+      "comment": "The root signed a certificate valid for 400 days and one second (ADR-0010 caps it at 400 days).",
+      "envelope": "envelopes/certificate-lifetime-over-400-days.json",
+      "error": "invalid_certificate",
+      "name": "certificate-lifetime-over-400-days",
+      "payloadType": "adaptive/installation-snapshot",
+      "stage": "semantic",
+      "trustRoot": "default"
+    },
+    {
       "comment": "The root signed a certificate whose base64url public key has non-zero trailing bits.",
       "envelope": "envelopes/certificate-public-key-non-canonical.json",
       "error": "invalid_certificate",
@@ -374,17 +383,17 @@
       "trustRoot": "default"
     },
     {
-      "name": "node-snapshot",
       "comment": "Signed by Node 26 (OpenSSL 3.5, hedged): root-2026a certifies a Node-generated online key for snapshots.",
       "envelope": "envelopes/node-snapshot.json",
+      "name": "node-snapshot",
       "payloadType": "adaptive/installation-snapshot",
+      "signedBy": "node",
       "trustRoot": "default",
       "valid": {
-        "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e",
         "envelopeDigest": "sha256:36a001bd2880b5a71b04d88e2d596865dcbe14bae5ff4f7d3d82b008af58c2ad",
-        "keyId": "online-node"
-      },
-      "signedBy": "node"
+        "keyId": "online-node",
+        "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
+      }
     }
   ],
   "now": "2026-12-03T10:00:00Z",

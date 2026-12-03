@@ -69,8 +69,12 @@ const signed: Record<string, SignedEnvelope> = {};
 // SLH-DSA-SHA2-128s signatures take a few hundred ms each (more on a loaded machine), so every
 // envelope is signed once here.
 beforeAll(() => {
-  authority = createTestSigningAuthority();
-  const untrusted = createTestSigningAuthority({ rootKeyId: 'other-root' });
+  // The tests run on a fixed clock (2026-12-03), so the certificates are pinned around it.
+  authority = createTestSigningAuthority({ notBefore: '2026-12-01T00:00:00Z' });
+  const untrusted = createTestSigningAuthority({
+    rootKeyId: 'other-root',
+    notBefore: '2026-12-01T00:00:00Z',
+  });
   const shortCertificate = createTestSigningAuthority({
     rootKeyId: 'short-root',
     notAfter: '2026-12-03T18:00:00Z',
@@ -515,6 +519,21 @@ describe('runtime states (Phase 3) deny', () => {
       expect(String(line?.fields['detail'])).toMatch(text);
     },
   );
+
+  it('the kill switch denying everything blocks a tenant without features (kill_switch)', async () => {
+    const { adaptive } = await primed();
+    runtime.decide = () => decisions.unavailable('kill_switch');
+    expect(await adaptive.evaluateAs(GUARDLESS)).toMatchObject({
+      allowed: false,
+      outcome: 'unavailable',
+      source: 'runtime',
+      unavailable: { kind: 'kill_switch' },
+    });
+    expect(bypasses()).toEqual([]);
+    const line = log.events.find((e) => e.event === 'adaptive.guard.unavailable');
+    expect(line?.fields).toMatchObject({ kind: 'kill_switch' });
+    expect(String(line?.fields['detail'])).toMatch(/kill switch denies everything/);
+  });
 
   it('health reports mode, state, generation and lease end', async () => {
     const adaptive = server(null);

@@ -1,9 +1,8 @@
 //! P3-X security review of Phase 3: runtime managed mode and the kill switch. See
 //! `docs/phase3/security-review.md`.
 //!
-//! `#[ignore]`d tests assert the property the review expected and fail today; each names its
-//! finding (`P3X-n`). Run them with
-//! `cargo nextest run -p adaptive-runtime --test review_phase3 --run-ignored only`.
+//! Each test asserts the property the review expected and names its finding (`P3X-n`); they
+//! failed before H7 fixed the findings and are regression tests now.
 #![allow(
     clippy::expect_used,
     clippy::panic,
@@ -28,7 +27,6 @@ use serde_json::{Value, json};
 /// guarded operation through. The runtime holds every manifest after the build and could derive
 /// the index itself (`installation_index_for`) and compare.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "P3X-4: the runtime does not check the index's tenants and hooks against the snapshot"]
 async fn an_index_that_omits_a_guarded_tenant_is_refused() {
     let world = World::new().await;
     let genuine: Value =
@@ -66,7 +64,6 @@ async fn an_index_that_omits_a_guarded_tenant_is_refused() {
 /// `tar x`, `install -p`, config managers that set mtime) or a coarse-mtime file system make an
 /// emergency deny that only changes a tenant or feature id silently not take effect.
 #[test]
-#[ignore = "P3X-8: a same-size edit with a preserved mtime is not detected"]
 fn a_policy_edit_with_the_same_size_and_mtime_takes_effect() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("adaptive.policy.json");

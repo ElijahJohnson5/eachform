@@ -181,7 +181,7 @@ pub async fn disable(
 
     db::transaction(async |_| {
         let environment = contracts::lock_environment(&target.environment).await?;
-        let mut installation = find(&target).await?.or_not_found()?;
+        let mut installation = find(&target).await?.or_missing("installation")?;
         if installation.desired_state == DesiredState::Disabled {
             return Ok(installation);
         }
@@ -207,6 +207,9 @@ pub async fn disable(
 }
 
 /// Rolls back to the previously installed artifact, published as a new, higher generation.
+/// Rolls an installation back to its previous artifact. The desired state is kept (security
+/// review P3X-12): an installation disabled during an incident stays disabled until someone
+/// installs or enables it on purpose.
 pub async fn rollback(
     member: &Member,
     trace: &Trace,
@@ -219,7 +222,7 @@ pub async fn rollback(
 
     db::transaction(async |_| {
         let environment = contracts::lock_environment(&target.environment).await?;
-        let mut installation = find(&target).await?.or_not_found()?;
+        let mut installation = find(&target).await?.or_missing("installation")?;
         let previous_id = installation
             .previous_artifact_id
             .ok_or_else(|| RegistryError::conflict("There is no previous artifact to roll back to."))?;
@@ -251,7 +254,6 @@ pub async fn rollback(
             previous_artifact_id: Some(installation.artifact_id),
             grants,
             collections,
-            desired_state: DesiredState::Enabled,
         })
         .await?;
         record(
@@ -346,7 +348,9 @@ pub async fn require_compatible(environment: &Environment, artifact: &Artifact) 
 
 async fn target(member: &Member, app: &str, environment: &str, tenant: &str, feature: &str) -> laravel::Result<Target> {
     let (application, environment) = member.environment(app, environment).await?;
-    let feature = drafts::find_feature(&application, feature).await?.or_not_found()?;
+    let feature = drafts::find_feature(&application, feature)
+        .await?
+        .or_missing("feature")?;
     let tenant = ExternalTenant::query()
         .filter(ExternalTenant::environment_id.eq(environment.id) & ExternalTenant::external_id.eq(tenant))
         .first()

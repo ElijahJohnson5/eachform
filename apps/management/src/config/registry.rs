@@ -28,6 +28,11 @@ pub struct Registry {
     #[env("ADAPTIVE_SIGNING_CERT_FILE")]
     pub signing_cert_file: Option<String>,
 
+    /// Show an invitation's link to the owner who made it (development without a mailer). Never
+    /// a password: the invitee still sets their own. Off unless set, whatever `APP_ENV` is.
+    #[env("ADAPTIVE_SHOW_INVITE_LINKS", default = false)]
+    pub show_invite_links: bool,
+
     /// The root public keys runtimes trust (`trust-root`). The certificate must verify under
     /// it, so the control plane never signs what its runtimes would reject.
     #[env("ADAPTIVE_TRUST_ROOT_FILE")]

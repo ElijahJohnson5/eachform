@@ -478,6 +478,22 @@ fn generate() -> BTreeMap<String, Value> {
         Some("semantic"),
         "A root certified itself as an online key (keyId equals issuer).",
     ));
+    let mut long_cert = serde_json::to_value(&online_cert).unwrap();
+    long_cert["notAfter"] = json!("2028-01-05T00:00:01Z");
+    let long_certified = raw_envelope(&root_a, PayloadType::KeyCertificate, &long_cert, None);
+    cases.push(Case::invalid(
+        "certificate-lifetime-over-400-days",
+        to_value(&raw_envelope(
+            &online,
+            PayloadType::InstallationSnapshot,
+            &snapshot,
+            Some(&long_certified),
+        )),
+        PayloadType::InstallationSnapshot,
+        "invalid_certificate",
+        Some("semantic"),
+        "The root signed a certificate valid for 400 days and one second (ADR-0010 caps it at 400 days).",
+    ));
     let mut bad_key = serde_json::to_value(&online_cert).unwrap();
     let mut public = bad_key["publicKey"].as_str().unwrap().to_owned();
     public.pop();
@@ -1145,6 +1161,34 @@ fn private_key_files_are_owner_only() {
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o400)).unwrap();
     FileSigner::read(&path).unwrap();
     assert!(!format!("{:?}", signer.key_file()).contains(&signer.key_file().private_key));
+}
+
+/// P3X-9: a malformed private key file's error names the stage and the JSON Pointer, never the
+/// value (JSON Schema messages quote it).
+#[cfg(unix)]
+#[test]
+fn a_malformed_private_key_file_error_carries_no_key_material() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("root.key.json");
+    let signer = FileSigner::generate("root-test").unwrap();
+    let mut file = serde_json::to_value(signer.key_file()).unwrap();
+    let private = file["privateKey"].as_str().unwrap().to_owned();
+    file["privateKey"] = Value::String(format!("{private}=="));
+    {
+        use std::io::Write as _;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let mut out = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        out.write_all(&serde_json::to_vec(&file).unwrap()).unwrap();
+    }
+    let err = FileSigner::read(&path).unwrap_err();
+    let shown = format!("{err} {err:?}");
+    assert!(shown.contains("/privateKey"), "{shown}");
+    assert!(!shown.contains(&private[..16]), "{shown}");
 }
 
 #[test]

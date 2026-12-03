@@ -26,7 +26,7 @@ use crate::support::{blobs, digest, json, paths};
 pub const MAX_BLOBS_PER_BUILD: i64 = 256;
 /// What one build may upload in total: twice the per-blob cap, the same total the build worker
 /// collects from a build's output.
-pub const MAX_BYTES_PER_BUILD: i64 = 64 * 1024 * 1024;
+pub const MAX_BYTES_PER_BUILD: i64 = 2 * adaptive_protocol::MAX_BLOB_BYTES as i64;
 pub const MAX_ARTIFACT_FILES: usize = 128;
 pub const ARTIFACT_EXTENSIONS: &[&str] = &[".json", ".wasm"];
 pub const MAX_COMPLETION_BYTES: usize = 256 * 1024;
@@ -112,29 +112,32 @@ pub async fn heartbeat(id: Uuid, lease_token: &str) -> laravel::Result<Timestamp
 }
 
 /// Stores one output blob under a live lease, checking its digest and the build's quotas.
+///
+/// The quota is reserved before the blob is written, with one conditional `UPDATE` of the run's
+/// counters (security review P3X-6): parallel uploads under one lease each take their share
+/// atomically, and the ones that would exceed it are refused. A blob already recorded for the
+/// run (a retry) takes no new share. A write that fails gives its share back; one that dies
+/// half-way keeps it, which only ever errs towards refusing.
 pub async fn upload(id: Uuid, lease_token: &str, blob_digest: &str, bytes: &[u8]) -> laravel::Result<()> {
     digest::require_digest(blob_digest)?;
-    {
-        let run = BuildRun::find(id).await?.or_not_found()?;
-        require_live_lease(&run, lease_token)?;
-        let uploaded = BuildRunBlob::query()
-            .filter(BuildRunBlob::build_run_id.eq(id))
-            .count()
-            .await?;
-        let total = BuildRunBlob::query()
-            .filter(BuildRunBlob::build_run_id.eq(id))
-            .sum(BuildRunBlob::size)
-            .await?
-            .unwrap_or(0);
-        if i64::try_from(uploaded)? >= MAX_BLOBS_PER_BUILD || total + i64::try_from(bytes.len())? > MAX_BYTES_PER_BUILD
-        {
-            return Err(RegistryError::TooLarge("The build's upload quota is used up.".to_owned()).into());
+    let size = i64::try_from(bytes.len())?;
+    let run = BuildRun::find(id).await?.or_not_found()?;
+    require_live_lease(&run, lease_token)?;
+
+    let recorded = BuildRunBlob::query()
+        .filter(BuildRunBlob::build_run_id.eq(id) & BuildRunBlob::digest.eq(blob_digest))
+        .exists()
+        .await?;
+    if !recorded {
+        reserve_upload(id, size).await?;
+    }
+    if let Err(error) = blobs::put_expected(blob_digest, bytes).await {
+        if !recorded {
+            release_upload(id, size).await?;
         }
+        return Err(error);
     }
 
-    blobs::put_expected(blob_digest, bytes).await?;
-
-    let size = i64::try_from(bytes.len())?;
     let now = laravel::now().timestamp();
     db::transaction(async |_| {
         let mut run = locked_run(id).await?;
@@ -148,6 +151,37 @@ pub async fn upload(id: Uuid, lease_token: &str, blob_digest: &str, bytes: &[u8]
         mark_running(&mut run).await
     })
     .await
+}
+
+/// Takes one blob of `size` bytes from the run's upload quota, or refuses (413) when the count
+/// or the byte total would exceed it.
+async fn reserve_upload(id: Uuid, size: i64) -> laravel::Result<()> {
+    let now = laravel::now().timestamp();
+    let reserved = db::query!(
+        "UPDATE build_runs
+         SET upload_count = upload_count + 1, upload_bytes = upload_bytes + {size}, updated_at = {now}
+         WHERE id = {id} AND upload_count < {MAX_BLOBS_PER_BUILD}
+           AND upload_bytes + {size} <= {MAX_BYTES_PER_BUILD}
+         RETURNING id"
+    )
+    .update_returning_all_as::<Uuid>()
+    .await?;
+    if reserved.is_empty() {
+        return Err(RegistryError::TooLarge("The build's upload quota is used up.".to_owned()).into());
+    }
+    Ok(())
+}
+
+/// Gives back what [`reserve_upload`] took when the blob was not stored.
+async fn release_upload(id: Uuid, size: i64) -> laravel::Result<()> {
+    db::query!(
+        "UPDATE build_runs
+         SET upload_count = greatest(upload_count - 1, 0), upload_bytes = greatest(upload_bytes - {size}, 0)
+         WHERE id = {id}"
+    )
+    .update()
+    .await?;
+    Ok(())
 }
 
 /// Completes a build. Succeeded builds become an (unapproved) artifact once the descriptor and

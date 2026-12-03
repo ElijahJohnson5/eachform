@@ -45,6 +45,8 @@ impl fmt::Display for Stage {
 pub struct ProtocolError {
     stage: Stage,
     message: String,
+    /// JSON Pointers of the rejected instances (schema stage), without their values.
+    locations: Vec<String>,
 }
 
 impl ProtocolError {
@@ -52,6 +54,32 @@ impl ProtocolError {
         Self {
             stage,
             message: message.into(),
+            locations: Vec::new(),
+        }
+    }
+
+    pub(crate) fn with_locations(mut self, locations: Vec<String>) -> Self {
+        self.locations = locations;
+        self
+    }
+
+    /// The same rejection without any value from the document: the stage and, for the schema
+    /// stage, the JSON Pointers of the rejected instances. Use it for documents that hold
+    /// secrets (private key files): schema and parse messages may quote the offending value.
+    #[must_use]
+    pub fn redacted(&self) -> Self {
+        let message = if self.locations.is_empty() {
+            "details withheld (the document holds secrets)".to_owned()
+        } else {
+            format!(
+                "invalid value at {} (details withheld: the document holds secrets)",
+                self.locations.join(", ")
+            )
+        };
+        Self {
+            stage: self.stage,
+            message,
+            locations: self.locations.clone(),
         }
     }
 

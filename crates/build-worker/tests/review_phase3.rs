@@ -1,9 +1,9 @@
 //! P3-X security review of Phase 3: the build worker. See `docs/phase3/security-review.md`.
 //!
-//! `#[ignore]`d tests assert the property the review expected and fail today; each names its
-//! finding (`P3X-n`). The Docker-backed ones also need `ADAPTIVE_BUILD_WORKER_DOCKER_TESTS=1` and
-//! the build image (`mise run build-worker:image`), like `hostile.rs`. Run them with
-//! `ADAPTIVE_BUILD_WORKER_DOCKER_TESTS=1 cargo nextest run -p adaptive-build-worker --test review_phase3 --run-ignored only`.
+//! Each test asserts the property the review expected and names its finding (`P3X-n`); they
+//! failed before H7 fixed the findings and are regression tests now. The Docker-backed ones
+//! also need `ADAPTIVE_BUILD_WORKER_DOCKER_TESTS=1` and the build image
+//! (`mise run build-worker:image`), like `hostile.rs`; `mise run build-worker:test` runs them.
 #![allow(
     clippy::expect_used,
     clippy::panic,
@@ -17,7 +17,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use adaptive_build_worker::sandbox::{
-    BuildSandbox, CONTAINER_LABEL, Exit, OutputDir, RunSpec, SandboxConfig,
+    BuildSandbox, CONTAINER_LABEL, Exit, IN_CONTAINER_GRACE, OutputDir, RunSpec, SandboxConfig,
 };
 use support::{docker_tests, label, repo, sandbox_config};
 
@@ -28,7 +28,6 @@ use support::{docker_tests, label, repo, sandbox_config};
 /// bytes on the worker's disk, for good.
 #[cfg(unix)]
 #[test]
-#[ignore = "P3X-5: make_removable stops at depth 8, so a locked deep directory survives"]
 fn an_output_dir_with_a_locked_deep_directory_is_removed() {
     use std::os::unix::fs::PermissionsExt as _;
     if rustix::process::getuid().is_root() {
@@ -83,13 +82,13 @@ fn remove_all(label: &str) {
 }
 
 /// P3X-2: a guard with a top-level `while (true) {}` runs in the compile container until the
-/// worker's own wall clock kills it. If the worker process dies first (SIGKILL after a deploy's
-/// stop grace period, OOM kill, crash), nothing bounds the container: it keeps burning 2 CPUs and
-/// 1.5 GiB, and no worker removes `dev.adaptive.build-worker` containers it did not start in
-/// this process. The CLI always uses label `1`; this test rewrites it to a unique value through
-/// a `docker` wrapper on `PATH`, so it only ever touches its own containers.
+/// worker's own wall clock kills it. When the worker process dies first (SIGKILL after a deploy's
+/// stop grace period, OOM kill, crash), the container must still end by itself: every step runs
+/// under the image's `bounded` wrapper (`timeout --signal=KILL` as PID 1, the worker's limit plus
+/// `IN_CONTAINER_GRACE`) with `RLIMIT_CPU`. The CLI's `build` labels its containers
+/// `build-<uuid>`; this test rewrites every label value to its own through a `docker` wrapper on
+/// `PATH`, so it only ever touches its own containers.
 #[test]
-#[ignore = "P3X-2: a killed worker leaves its build container running with no limit"]
 fn a_killed_worker_leaves_no_build_container_running() {
     if !docker_tests() {
         return;
@@ -97,7 +96,7 @@ fn a_killed_worker_leaves_no_build_container_running() {
     let label = label("p3x-orphan");
     let work = tempfile::tempdir().unwrap();
 
-    // A `docker` that rewrites the worker's fixed label value to ours.
+    // A `docker` that rewrites the worker's label value to ours.
     let real = Command::new("sh")
         .args(["-c", "command -v docker"])
         .output()
@@ -109,7 +108,7 @@ fn a_killed_worker_leaves_no_build_container_running() {
     std::fs::write(
         &wrapper,
         format!(
-            "#!/bin/sh\nfor a do\n  shift\n  if [ \"$a\" = \"{CONTAINER_LABEL}=1\" ]; then a=\"{CONTAINER_LABEL}={label}\"; fi\n  set -- \"$@\" \"$a\"\ndone\nexec {real} \"$@\"\n"
+            "#!/bin/sh\nfor a do\n  shift\n  case \"$a\" in {CONTAINER_LABEL}=*) a=\"{CONTAINER_LABEL}={label}\";; esac\n  set -- \"$@\" \"$a\"\ndone\nexec {real} \"$@\"\n"
         ),
     )
     .unwrap();
@@ -132,6 +131,8 @@ fn a_killed_worker_leaves_no_build_container_running() {
         bin.display(),
         std::env::var("PATH").unwrap_or_default()
     );
+    // The worker's own limit; the container's is this plus IN_CONTAINER_GRACE.
+    let timeout = Duration::from_secs(20);
     let mut worker = Command::new(env!("CARGO_BIN_EXE_adaptive-build-worker"))
         .arg("build")
         .arg("--src")
@@ -140,7 +141,8 @@ fn a_killed_worker_leaves_no_build_container_running() {
         .arg(&contract)
         .arg("--out")
         .arg(work.path().join("out"))
-        .args(["--timeout-secs", "3600", "--no-reproducibility-check"])
+        .args(["--timeout-secs", &timeout.as_secs().to_string()])
+        .arg("--no-reproducibility-check")
         .env("PATH", path)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -171,11 +173,16 @@ fn a_killed_worker_leaves_no_build_container_running() {
         std::thread::sleep(Duration::from_millis(500));
     }
 
-    // The worker dies without running its destructors.
+    // The worker dies without running its destructors. The container must end by itself
+    // within its own limit (a ceiling for "not hung", not a latency claim).
     worker.kill().unwrap();
     worker.wait().unwrap();
-    std::thread::sleep(Duration::from_secs(10));
-    let left = running(&label);
+    let ceiling = Instant::now() + timeout + IN_CONTAINER_GRACE + support::NOT_HUNG;
+    let mut left = running(&label);
+    while !left.is_empty() && Instant::now() < ceiling {
+        std::thread::sleep(Duration::from_millis(500));
+        left = running(&label);
+    }
     remove_all(&label);
     assert!(
         left.is_empty(),
@@ -183,12 +190,54 @@ fn a_killed_worker_leaves_no_build_container_running() {
     );
 }
 
-/// P3X-10: `classify` maps exit codes 125-127 to `Exit::Docker` (infrastructure), but
-/// attached `docker run` passes the container's own exit code through. A build process that
+/// P3X-2: a worker removes its own leftover containers (running or not) at start-up, and only
+/// those: containers of other labels are untouched.
+#[test]
+fn a_restarted_worker_sweeps_its_leftover_containers() {
+    if !docker_tests() {
+        return;
+    }
+    let ours = label("p3x-sweep");
+    let other = label("p3x-sweep-other");
+    let create = |label: &str| {
+        let output = Command::new("docker")
+            .args(["create", "--label"])
+            .arg(format!("{CONTAINER_LABEL}={label}"))
+            .args(["--network", "none", "adaptive-build-worker:dev", "-e", "0"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    create(&ours);
+    create(&ours);
+    create(&other);
+    let all = |label: &str| {
+        let output = Command::new("docker")
+            .args(["ps", "-aq", "--filter"])
+            .arg(format!("label={CONTAINER_LABEL}={label}"))
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .split_whitespace()
+            .count()
+    };
+    let sandbox = BuildSandbox::new(sandbox_config(&ours, Duration::from_secs(60))).unwrap();
+    let removed = sandbox.sweep();
+    let (left, other_left) = (all(&ours), all(&other));
+    remove_all(&ours);
+    remove_all(&other);
+    assert_eq!(removed.unwrap(), 2);
+    assert_eq!((left, other_left), (0, 1));
+}
+
+/// P3X-10: `classify` mapped exit codes 125-127 to `Exit::Docker` (infrastructure), but
+/// attached `docker run` passes the container's own exit code through. The sandbox now creates
+/// the container and starts it attached, and takes a started container's code from
+/// `docker inspect`. A build process that
 /// exits 126 is therefore an infrastructure error: the lease loop abandons the build without a
 /// report and management re-leases it until `max_attempts`, burning worker time each round.
 #[test]
-#[ignore = "P3X-10: a container exiting 125-127 is reported as a Docker failure"]
 fn a_container_exit_code_of_126_is_the_builds_own() {
     if !docker_tests() {
         return;
@@ -198,12 +247,71 @@ fn a_container_exit_code_of_126_is_the_builds_own() {
         ..sandbox_config(&label, Duration::from_secs(60))
     })
     .unwrap();
-    let output = sandbox
-        .run(&RunSpec {
-            args: &["-e", "process.exit(126)"],
-            ..RunSpec::default()
+    let exits: Vec<Exit> = ["125", "126", "127"]
+        .iter()
+        .map(|code| {
+            let script = format!("process.exit({code})");
+            sandbox
+                .run(&RunSpec {
+                    args: &["-e", &script],
+                    ..RunSpec::default()
+                })
+                .unwrap()
+                .exit
         })
-        .unwrap();
+        .collect();
     remove_all(&label);
-    assert_eq!(output.exit, Exit::Code(126));
+    assert_eq!(exits, [Exit::Code(125), Exit::Code(126), Exit::Code(127)]);
+}
+
+/// P3X-10, the other side: a container that never ran (here: `docker start` fails, through a
+/// `docker` wrapper) is Docker's failure, not the build's.
+#[test]
+fn a_container_that_never_ran_is_a_docker_failure() {
+    if !docker_tests() {
+        return;
+    }
+    let label = label("p3x-never-ran");
+    let work = tempfile::tempdir().unwrap();
+    let real = Command::new("sh")
+        .args(["-c", "command -v docker"])
+        .output()
+        .unwrap();
+    let real = String::from_utf8(real.stdout).unwrap().trim().to_owned();
+    // `docker start` fails while the marker file exists.
+    let marker = work.path().join("fail-start");
+    let wrapper = work.path().join("docker");
+    std::fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = start ] && [ -e '{}' ]; then echo 'Error response from daemon: refused' >&2; exit 1; fi\nexec {real} \"$@\"\n",
+            marker.display()
+        ),
+    )
+    .unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let sandbox = BuildSandbox::new(SandboxConfig {
+        docker: wrapper,
+        ..sandbox_config(&label, Duration::from_secs(60))
+    })
+    .unwrap();
+    let run = |code: &str| {
+        let script = format!("process.exit({code})");
+        sandbox
+            .run(&RunSpec {
+                args: &["-e", &script],
+                ..RunSpec::default()
+            })
+            .unwrap()
+            .exit
+    };
+    let ran = run("1");
+    std::fs::write(&marker, b"").unwrap();
+    let never_ran = run("0");
+    remove_all(&label);
+    assert_eq!(ran, Exit::Code(1), "a started container's own code");
+    assert_eq!(never_ran, Exit::Docker(1), "a container that never started");
 }

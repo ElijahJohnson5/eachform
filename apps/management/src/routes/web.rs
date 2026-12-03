@@ -6,8 +6,9 @@ use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::http::handlers::{
     applications, artifact_previews, audit_events, build_approvals, builds, contract_activations, contracts,
     credentials, dashboard, draft_diffs, draft_previews, drafts, environment_leases, environments, features,
-    fixture_checks, installation_disables, installation_rollbacks, installations, integration_guides, members,
-    organizations, runtime_credentials, sessions, tenants, tokens, welcome,
+    fixture_checks, installation_disables, installation_rollbacks, installations, integration_guides,
+    invitation_acceptances, invitation_sign_ins, invitations, member_invitations, members, organizations,
+    runtime_credentials, sessions, tenants, tokens, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -16,10 +17,16 @@ pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", sessions::create);
         route.post("/login", sessions::store);
+        route.post("/invitations/{token}/account", invitation_acceptances::create);
     });
+
+    // An invitation's link works signed in or not (security review P3X-1).
+    route.get("/invitations/{token}", invitations::show);
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", sessions::destroy);
+        route.get("/invitations/{token}/sign-in", invitation_sign_ins::show);
+        route.post("/invitations/{token}/acceptance", invitation_acceptances::store);
         route.get("/dashboard", dashboard::show);
         route.get("/organizations/{organization}", organizations::show_by_id);
 
@@ -32,6 +39,7 @@ pub fn routes(route: &mut Router) {
             route.post("/members", members::store);
             route.put("/members/{membership}", members::update);
             route.delete("/members/{membership}", members::destroy);
+            route.delete("/invitations/{invitation}", member_invitations::destroy);
             route.get("/tokens", tokens::index);
             route.post("/tokens", tokens::store);
             route.delete("/credentials/{credential}", credentials::destroy);
