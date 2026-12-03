@@ -241,6 +241,13 @@ fn json_files_may_be_pinned_by_their_canonical_digest() {
     Installations::load(&fixture.config_path(), engine()).unwrap();
 }
 
+#[test]
+fn the_container_example_config_loads() {
+    let config = support::repo_root().join("infra/runtime/example/adaptive.local.json");
+    let installations = Installations::load(&config, engine()).unwrap();
+    assert_eq!(installations.installations("tenant-a").len(), 1);
+}
+
 fn runtime_binary() -> Command {
     Command::new(env!("CARGO_BIN_EXE_adaptive-runtime"))
 }

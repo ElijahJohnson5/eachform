@@ -1,0 +1,25 @@
+{
+  "protocol": 1,
+  "id": "inspection-panel-demo",
+  "version": "0.1.0",
+  "description": "Example UI-only bundle so the runtime container starts with a known installation state. Replace this directory with real bundles (P1-E).",
+  "requires": {
+    "slots": {
+      "job.details.sidebar": "^1.0.0"
+    },
+    "resources": {
+      "jobs.get": "^1.0.0"
+    },
+    "actions": {},
+    "hooks": {},
+    "components": {}
+  },
+  "permissions": ["jobs.read"],
+  "ui": {
+    "job.details.sidebar": {
+      "path": "ui/inspection-panel.json",
+      "digest": "sha256:d6879e89403252715a1b5ce9d8dfa1b13f5a76cb82f862c5dcadfb5c34d8dc65"
+    }
+  },
+  "logic": {}
+}

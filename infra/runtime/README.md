@@ -1,0 +1,108 @@
+# Runtime sidecar
+
+`adaptive-runtime` (`crates/runtime`) is the customer-adjacent sidecar (ADR-0003). In Phase 1 it
+serves the private API from `docs/plans/phase1-shared-contracts.md` §1 and reads its
+installations from a local file (§2). Only the host backend may call it. It has no public
+endpoint, and the browser never talks to it.
+
+## Run it
+
+With compose (from the repository root):
+
+```sh
+export ADAPTIVE_RUNTIME_KEYS="local:$(openssl rand -hex 32)"   # or put it in .env
+docker compose -f infra/compose.yml -f infra/compose.runtime.yml up -d --wait runtime
+curl -s http://127.0.0.1:7171/v1/health
+```
+
+`infra/compose.runtime.yml` builds `infra/runtime/Dockerfile` and mounts
+`${ADAPTIVE_RUNTIME_CONFIG_DIR:-./runtime/example}` read-only at `/etc/adaptive`. The example is
+a UI-only bundle that lets the container start with a known state. Point
+`ADAPTIVE_RUNTIME_CONFIG_DIR` (relative to `infra/`, or absolute) at a directory holding a real
+`adaptive.local.json` and its bundles. The host backend uses the same key id and secret to sign
+its requests.
+
+Without Docker:
+
+```sh
+cargo build -p adaptive-runtime
+ADAPTIVE_RUNTIME_KEYS=local:<64 hex> target/debug/adaptive-runtime serve --config path/to/adaptive.local.json
+```
+
+| Variable                      | Default                                      | Meaning                                                                   |
+| ----------------------------- | -------------------------------------------- | ------------------------------------------------------------------------- |
+| `ADAPTIVE_RUNTIME_KEYS`       | (required)                                   | `id:hexsecret[,id:hexsecret]`; id `^[a-z0-9-]{1,32}$`, secret 32–64 bytes |
+| `ADAPTIVE_LOCAL_CONFIG`       | (image: `/etc/adaptive/adaptive.local.json`) | Config file when `--config` is not given                                  |
+| `ADAPTIVE_RUNTIME_LISTEN`     | `127.0.0.1:7171` (image: `0.0.0.0:7171`)     | Listen address when `--listen` is not given                               |
+| `ADAPTIVE_RUNTIME_LOG`        | `info`                                       | `error`, `warn`, `info`, `debug` or `trace`                               |
+| `ADAPTIVE_RUNTIME_LOG_FORMAT` | `text` (image: `json`)                       | Structured logs on stderr                                                 |
+
+Signals: `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests (10 s grace). `SIGHUP`
+reloads the configuration. If the reload fails, the installation state becomes `unknown` and
+guard and slot requests answer 503 until a reload succeeds. There is no fallback to "nothing
+installed" (spec §10).
+
+## Image
+
+- Multi-stage: `rust:1.100.1-slim-trixie` builds `cargo build --release --locked -p adaptive-runtime`,
+  and the result runs on `gcr.io/distroless/cc-debian13:nonroot` (glibc and libgcc only, no
+  shell). Both are pinned by digest.
+- It runs as UID 65532. The compose service also sets `read_only`, `cap_drop: [ALL]` and
+  `no-new-privileges`, and limits pids and memory.
+- `/usr/local/bin/adaptive-runtime` is the server, the health check (`adaptive-runtime
+  healthcheck`) and the sandbox's compile-budget probe (`__compile-probe`). The runtime starts
+  that probe as a resource-limited child of its own executable, so the binary must keep its path
+  and name.
+- Inside the container the API listens on `0.0.0.0:7171` so services on the compose network can
+  reach `http://runtime:7171`. Compose publishes it on `127.0.0.1` only, for a host backend
+  running outside compose. Never publish it on a public interface.
+
+## API
+
+| Route                     | Auth   | 200 body             | Other statuses     |
+| ------------------------- | ------ | -------------------- | ------------------ |
+| `GET /v1/health`          | none   | `runtime-health`     | 405                |
+| `POST /v1/evaluate-guard` | signed | `evaluation-outcome` | 400, 401, 405, 503 |
+| `POST /v1/resolve-slot`   | signed | `slot-resolution`    | 400, 401, 405, 503 |
+
+- **401, empty body:** a signature header is missing, malformed or repeated, the key is unknown,
+  the timestamp is more than 30 s off, the signature doesn't match, the nonce was already used,
+  or the replay cache is full (fail closed). The reason is logged, never returned.
+- **400 `{"error": …}`:** the body is over 64 KiB (checked against `content-length` before
+  reading and again while reading) or doesn't decode. For slots it is also returned for a context
+  from another app or environment, an unknown slot or slot version, or a `slotContext` that
+  doesn't match the slot's schema.
+- **503:** the installation state is unknown.
+- Guard evaluation failures are **200** `unavailable` outcomes. These include context from
+  another app or environment, an unknown hook or hook version, input that doesn't match the
+  hook's schema (`invalid_input`), sandbox failures, and no evaluation slot within the hook
+  budget (`timeout`). An empty install set is `allowed`.
+- Per hook: `min(100 ms, contract deadlineMs)` in total and 50 ms per guard, at most 8 guards
+  (ADR-0006). At most 64 evaluations are in flight; the sandbox's own per-tenant admission
+  queues them.
+- Panels: a feature's panel is returned only if its manifest admits the slot version, the
+  installation is granted every permission the slot and each data resource need, and each
+  substituted resource input matches the resource's input schema. Otherwise it is withheld and
+  logged. The runtime never calls host resources.
+- Logs carry the trace id, hook or slot, outcome kind, reason count and timing. They never carry
+  request bodies, hook input, slot context or key material.
+
+## Configuration rules
+
+The runtime refuses to start if any of these fails (`Installations::load`):
+
+- `adaptive.local.json` matches the draft shape: no unknown members or duplicate keys, protocol
+  1, generation from 1 to 2^53 − 1, valid ids, no tenant/feature or grant listed twice, and every
+  installed feature configured.
+- Paths are relative, with no `..`, `.` or empty segments. After symlinks resolve they must stay
+  inside the config directory, and bundle files inside their bundle. Files are size-capped before
+  they are read.
+- The contract is a valid `contract-bundle` for the same app and environment, and every embedded
+  schema compiles offline.
+- Each `manifest.json` is a valid `feature-manifest` whose `id` is its key. Every `ui`, `logic`,
+  `storage` and `tests` file matches its sha256 digest: over the raw bytes, or over the RFC 8785
+  canonical form for JSON files. Every `requires` entry names a contract primitive whose version
+  is in range. Every requested permission is declared by the contract.
+- Guard modules load through the sandbox (shape pre-check and compile-budget probe). UI trees
+  validate against the draft subset (§3), and their data resources are in `requires.resources`.
+- Grants are a subset of the manifest's `permissions` and of the contract's permissions.

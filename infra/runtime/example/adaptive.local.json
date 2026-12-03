@@ -1,0 +1,19 @@
+{
+  "protocol": 1,
+  "appId": "app_fieldservice",
+  "environment": "development",
+  "generation": 1,
+  "contract": "contract.json",
+  "features": {
+    "inspection-panel-demo": {
+      "bundle": "features/inspection-panel-demo"
+    }
+  },
+  "installations": [
+    {
+      "tenantId": "tenant-a",
+      "feature": "inspection-panel-demo",
+      "grants": ["jobs.read"]
+    }
+  ]
+}
