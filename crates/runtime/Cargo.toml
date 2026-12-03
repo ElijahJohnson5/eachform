@@ -6,8 +6,30 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# Re-runs the guard sandbox evaluation against the Extism host SDK (spike evidence, see
+# docs/phase0/sandbox.md). Not part of the default build or `mise run check`.
+extism-comparison = ["dep:extism"]
+
 [dependencies]
 adaptive-protocol.workspace = true
+extism = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+wasmtime.workspace = true
+
+[dev-dependencies]
+wat.workspace = true
+
+[[test]]
+name = "extism_comparison"
+required-features = ["extism-comparison"]
+
+[[bench]]
+name = "guard_eval"
+harness = false
 
 [lints]
 workspace = true

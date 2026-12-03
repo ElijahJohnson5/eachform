@@ -6,7 +6,11 @@ export default defineConfig({
     conditions: ['@adaptive/source'],
   },
   test: {
-    include: ['packages/*/src/**/*.test.{ts,tsx}', 'tests/*/src/**/*.test.ts'],
+    include: [
+      'packages/*/src/**/*.test.{ts,tsx}',
+      'examples/features/*/hooks/**/*.test.ts',
+      'tests/*/src/**/*.test.ts',
+    ],
     // When a package needs a different environment (e.g. jsdom for react-sdk),
     // switch to `test.projects` with `extends: true` rather than adding per-file pragmas.
   },

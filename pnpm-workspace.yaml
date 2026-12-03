@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/*
   - examples/features/*
+  - examples/features/*/hooks
   - tests/*
 
 # Shared dependency versions. Reference with "catalog:" in package.json.
@@ -9,6 +10,7 @@ catalog:
   '@noble/hashes': 2.4.0
   '@types/node': 26.6.11
   ajv: 8.20.0
+  esbuild: 0.28.2
   json-schema-to-typescript: 16.0.0
   oxfmt: 0.81.0
   oxlint: 1.96.0
@@ -40,7 +42,10 @@ catalog:
 
 # Supply-chain posture (spec §9, §11): no dependency install scripts unless
 # explicitly allowed here, no git/tarball subdependencies, cooldown on fresh releases.
-allowBuilds: {}
+allowBuilds:
+  # Explicitly denied: esbuild's postinstall only re-verifies the platform binary that
+  # pnpm already installs from the integrity-checked @esbuild/<platform> optional dependency.
+  esbuild: false
 blockExoticSubdeps: true
 trustPolicy: no-downgrade
 minimumReleaseAge: 1440

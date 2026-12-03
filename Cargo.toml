@@ -23,9 +23,21 @@ sha2 = "=0.11.3"
 # by hand only after re-running the Phase 0 smoke tests (spec §3: no untested beta upgrades).
 laravel-rust = { version = "=0.1.4", default-features = false }
 mimalloc = "0.1.52"
-thiserror = "2.0.21"
 tokio = "1.54.1"
 tracing = "0.1.44"
+
+# Guard sandbox (WP-B). Wasmtime with only what the host needs: no WASI crate, no component
+# model, no WAT parser, no on-disk cache. Extism is only used behind the runtime's
+# `extism-comparison` feature to reproduce the engine evaluation.
+extism = { version = "=1.41.0", default-features = false }
+thiserror = "=2.0.21" # shared with apps/management
+wasmtime = { version = "=51.0.0", default-features = false, features = [
+  "cranelift",
+  "parallel-compilation",
+  "runtime",
+  "std",
+] }
+wat = "=1.264.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -46,6 +58,25 @@ print_stderr = "warn"
 large_futures = "warn"
 needless_pass_by_value = "warn"
 redundant_clone = "warn"
+
+# Debug builds of the guard sandbox's compiler are ~10x slower to compile a 2.4 MB QuickJS guest,
+# which made every sandbox test process spend seconds in Cranelift. Optimize just those crates.
+[profile.dev.package.cranelift-codegen]
+opt-level = 2
+[profile.dev.package.cranelift-assembler-x64]
+opt-level = 2
+[profile.dev.package.cranelift-frontend]
+opt-level = 2
+[profile.dev.package.regalloc2]
+opt-level = 2
+[profile.dev.package.wasmparser]
+opt-level = 2
+[profile.dev.package.wasmtime]
+opt-level = 2
+[profile.dev.package.wasmtime-environ]
+opt-level = 2
+[profile.dev.package.wasmtime-internal-cranelift]
+opt-level = 2
 
 [profile.release]
 lto = "thin"
