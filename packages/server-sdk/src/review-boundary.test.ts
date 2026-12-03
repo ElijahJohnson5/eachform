@@ -325,10 +325,9 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
     expect(response.status).toBe(403);
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P1R finding 10, open
-  it.skip('WP-P1R finding 10: an unauthenticated caller cannot tell registered slots from unknown ones', async () => {
+  it('WP-P1R finding 10: an unauthenticated caller cannot tell registered slots from unknown ones', async () => {
     session = null;
-    const adaptive = build(runtime.url);
+    const adaptive = build(runtime.url, { allowedOrigins: [ORIGIN] });
     const registered = await adaptive.handleSlotRequest(
       post({ slot: 'job.details.sidebar', slotContext: {} }),
     );

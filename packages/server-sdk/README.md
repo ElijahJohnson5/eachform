@@ -119,7 +119,9 @@ The handler accepts only `POST` with `content-type: application/json`, a body â‰
 header without a CORS preflight, which the route never answers. It also rejects requests whose
 `Sec-Fetch-Site` is anything but `same-origin`, or whose `Origin` is not one of
 `slotRoute.allowedOrigins`. Tenant and actor always come from `resolveContext`; the body
-only names the slot and a context hint validated against the slot schema. Browsers receive
+only names the slot and a context hint validated against the slot schema. `resolveContext` runs before
+the slot name is looked up, so an anonymous caller gets the same `401` for registered and unknown
+slots. Browsers receive
 `{ panels }` or `{ error, diagnosticId? }`, never runtime URLs, credentials or raw errors.
 
 The request body `{ slot, slotContext }` is **not a protocol document**: its schema and limits

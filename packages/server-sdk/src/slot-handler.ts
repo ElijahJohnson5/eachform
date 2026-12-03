@@ -3,7 +3,7 @@
  * Fetch API, so any framework that speaks `Request`/`Response` can mount it.
  *
  * Request flow: method → CSRF header → same-origin (Sec-Fetch-Site, Origin) → content type →
- * size → strict JSON parse → known slot → trusted context from `resolveContext` (never the body)
+ * size → strict JSON parse → trusted context from `resolveContext` (never the body) → known slot
  * → slot context schema → signed `resolve-slot` call → response MAC and validation → per panel:
  * only resources the slot allows (host-side allowlist) and that are registered, `authorize` then
  * `resolve` in-process, output schema check. A panel
@@ -428,9 +428,8 @@ async function handle(
     throw error;
   }
 
-  const slot = deps.slots.get(body.slot);
-  if (!slot) throw new RouteError('unknown_slot', `slot ${body.slot} is not registered`);
-
+  // Authenticate before the slot lookup, so an anonymous caller gets the same 401 for registered
+  // and unknown slots and cannot enumerate the integration surface.
   if (!deps.resolveContext) {
     throw new RouteError('internal', 'resolveContext is not configured', 'error');
   }
@@ -443,6 +442,9 @@ async function handle(
   if (trusted === null || trusted === undefined) {
     throw new RouteError('unauthenticated', 'resolveContext returned no context');
   }
+
+  const slot = deps.slots.get(body.slot);
+  if (!slot) throw new RouteError('unknown_slot', `slot ${body.slot} is not registered`);
 
   const problems = slot.context.check(body.slotContext);
   if (problems) throw new RouteError('bad_request', `slotContext ${problems.join('; ')}`);

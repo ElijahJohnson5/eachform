@@ -678,6 +678,17 @@ describe('handleSlotRequest: trusted context and runtime failures', () => {
     expect(runtime.requests).toHaveLength(0);
   });
 
+  it('authenticates before the slot lookup: the same 401 for unknown slots', async () => {
+    session = null;
+    const unknown = await call(post({ slot: 'billing.invoice.sidebar', slotContext: {} }));
+    expect(unknown.status).toBe(401);
+    expect(unknown.body).toEqual({ error: 'unauthenticated' });
+    session = TENANT_A;
+    expect((await call(post({ slot: 'billing.invoice.sidebar', slotContext: {} }))).status).toBe(
+      404,
+    );
+  });
+
   it('returns 500 with only a diagnosticId when resolveContext throws', async () => {
     adaptive = build({
       resolveContext: () => {
