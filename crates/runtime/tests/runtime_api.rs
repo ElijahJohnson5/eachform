@@ -16,7 +16,10 @@
 
 mod support;
 
+use std::time::{Duration, SystemTime};
+
 use adaptive_protocol::RuntimeHealth;
+use adaptive_runtime::api::ApiOptions;
 use serde_json::{Value, json};
 use support::{
     APP_ID, BUNDLE, Fixture, GENERATION, Server, Signing, TRACE_ID, denied_input, envelope,
@@ -76,7 +79,13 @@ async fn health_is_public_and_routes_are_strict() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn authentication_failures_are_401_with_an_empty_body() {
-    let server = Server::start(Fixture::new()).await;
+    // A runtime that has been up for longer than the skew window, so the window's old edge is
+    // not cut off by the start-up floor (tested separately below).
+    let options = ApiOptions {
+        accept_timestamps_from: Some(SystemTime::now() - Duration::from_secs(120)),
+        ..support::test_options()
+    };
+    let server = Server::start_with(Fixture::new(), options).await;
     let body = envelope("tenant-b", &denied_input());
 
     // The valid request works (and proves the cases below fail for the stated reason only).
@@ -223,6 +232,50 @@ async fn authentication_failures_are_401_with_an_empty_body() {
     )
     .await;
     assert_eq!(reply.status, 200, "{}", reply.text());
+    server.stop().await;
+}
+
+/// The runtime accepts nothing stamped before it started (WP-P1R finding 6: a restart must not
+/// reopen the replay window), and an operator may tighten the protocol's 30 s skew.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_timestamp_window_starts_at_startup_and_can_be_tightened() {
+    let options = ApiOptions {
+        max_clock_skew: Duration::from_secs(5),
+        accept_timestamps_from: Some(SystemTime::now() - Duration::from_secs(120)),
+        ..support::test_options()
+    };
+    let server = Server::start_with(Fixture::new(), options).await;
+    let body = envelope("tenant-b", &denied_input());
+    for (offset, status) in [(-3_000_i64, 200), (-8_000, 401), (8_000, 401)] {
+        let mut signing = Signing::now(EVALUATE, &body);
+        signing.timestamp = support::now_ms().saturating_add_signed(offset).to_string();
+        let reply = send(
+            server.addr,
+            "POST",
+            EVALUATE,
+            &sign_headers(&signing),
+            &body,
+        )
+        .await;
+        assert_eq!(reply.status, status, "{offset} ms: {}", reply.text());
+    }
+    server.stop().await;
+
+    // Stamped one second before this runtime started: within the skew, still refused.
+    let stamped = support::now_ms() - 1_000;
+    let server = Server::start(Fixture::new()).await;
+    let mut signing = Signing::now(EVALUATE, &body);
+    signing.timestamp = stamped.to_string();
+    let reply = send(
+        server.addr,
+        "POST",
+        EVALUATE,
+        &sign_headers(&signing),
+        &body,
+    )
+    .await;
+    assert_eq!(reply.status, 401, "{}", reply.text());
+    assert!(reply.body.is_empty());
     server.stop().await;
 }
 

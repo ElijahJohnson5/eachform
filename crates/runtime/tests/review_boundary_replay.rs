@@ -53,9 +53,9 @@ async fn unauthenticated_traffic_cannot_fill_the_replay_cache() {
 /// traffic on behalf of one tenant (e.g. any signed-in user of tenant B hammering the host's
 /// same-origin slot route, which signs one runtime request per browser request) therefore turns
 /// tenant A's guards into `unavailable` for up to 60 s. Fail-closed is right; the shared blast
-/// radius is not.
+/// radius is not. Fixed in H4b: the cache is partitioned by key id and tenant (`api::replay`), so
+/// `replay_capacity` (8 here) bounds each tenant's partition, not every tenant's together.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "WP-P1R finding 5: one tenant's signed traffic fills the global nonce cache and every tenant's guards answer 503"]
 async fn one_tenants_traffic_cannot_exhaust_replay_protection_for_others() {
     let server = Server::start_with(Fixture::new(), ApiOptionsExt::with_replay_capacity(8)).await;
     // Tenant B's users load the job page eight times (production: ~100k within 60 s).
@@ -80,9 +80,10 @@ async fn one_tenants_traffic_cannot_exhaust_replay_protection_for_others() {
 /// headers, body) is accepted again by a second replica that shares the key, or by the same
 /// runtime after a restart, as long as its timestamp is within ±30 s. Today every signed route
 /// is pure, so a replay only recomputes an answer the attacker already saw; it becomes a real
-/// integrity problem for the planned `write-record` route (spec §8).
+/// integrity problem for the planned `write-record` route (spec §8). Fixed in H4b for restarts:
+/// a runtime refuses timestamps from before it started. Replicas sharing a key remain exposed by
+/// design (each has its own cache); `infra/runtime/README.md` recommends a key id per replica.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "WP-P1R finding 6: a captured signed request is replayable against another replica or after a restart"]
 async fn a_captured_request_is_not_accepted_by_a_second_runtime_instance() {
     let first = Server::start(Fixture::new()).await;
     let body = envelope("tenant-a", &denied_input());
@@ -138,8 +139,9 @@ fn a_replay_inside_the_window_is_rejected() {
 /// by an attacker) is remembered until `first_seen + 60 000`, and at that very millisecond its
 /// timestamp is still fresh, so the replay is accepted. A one-millisecond window, but the
 /// invariant "a nonce is remembered for as long as its timestamp is acceptable" does not hold.
+/// Fixed in H4b: an entry is dropped only once its expiry is strictly in the past, and the
+/// runtime sets the expiry to `timestamp + skew`.
 #[test]
-#[ignore = "WP-P1R finding 7: a replay at exactly first_seen + 60 s of a request stamped +30 s is accepted"]
 fn a_replay_at_the_window_edge_is_rejected() {
     let first_seen = 1_000_000_000_u64;
     let timestamp = first_seen + MAX_CLOCK_SKEW_MS;

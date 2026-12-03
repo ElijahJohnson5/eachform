@@ -68,16 +68,17 @@ installed" (spec §10).
 | `POST /v1/resolve-slot`   | signed | `slot-resolution`    | 400, 401, 405, 503 |
 
 - **401, empty body:** checked in the canonical order headers (missing, malformed or repeated) →
-  key (unknown) → timestamp (more than 30 s off; the bound is inclusive) → signature (constant
-  time) → nonce (already used in the last 60 s). Nonces are recorded only after a valid
-  signature. The reason is logged, never returned.
+  key (unknown) → timestamp (more than 30 s off, the bound is inclusive, or older than the
+  runtime's start) → signature (constant time) → nonce (already used while its timestamp is
+  still acceptable). Nonces are recorded only after a valid signature. The reason is logged,
+  never returned. See "Replay protection" below.
 - **400 `{"error": …}`:** a query string (the signed path never has one), a `content-encoding`
   header, a body over 64 KiB (checked against `content-length` before reading and again while
   reading), or a body that doesn't decode. For slots it is also returned for a context from
   another app or environment, an unknown slot or slot version, or a `slotContext` that doesn't
   match the slot's schema.
-- **503:** the installation state is unknown, or the bounded nonce cache is full of live nonces
-  (fail closed, nothing is evicted).
+- **503:** the installation state is unknown, or the nonce cache partition of the request's
+  tenant or key id is full of live nonces (fail closed, nothing is evicted).
 - **Response MAC:** every response to a request whose signature verified (200, the 400s found
   after verification, 503) carries `x-adaptive-key-id` and `x-adaptive-response-signature`, an
   HMAC-SHA256 under a key derived from the request's secret (`protocol/README.md`, "Signed
@@ -112,6 +113,40 @@ installed" (spec §10).
 - Logs carry the trace id, hook or slot, outcome kind, reason count and timing. They never carry
   request bodies, hook input, slot context or key material.
 
+## Replay protection
+
+Each signed request carries a timestamp and a 128-bit nonce. The runtime accepts a timestamp
+within 30 s of its own clock (inclusive) and remembers the nonce until **timestamp + 30 s**, the
+last millisecond at which the timestamp is still accepted. After that the timestamp check alone
+refuses a replay. A nonce is held for about 30 s on average and 60 s at most.
+
+- **Partitions.** Nonces are counted per key id (at most 200,000 live nonces, the memory bound,
+  about 30 MB at worst) and, within a key, per tenant (at most 25,000, about 800 signed
+  requests per second for one tenant sustained). The nonce check runs before the body is
+  decoded. The tenant comes from a minimal probe of the signed body's `context.appId` and
+  `context.tenantId`, and bodies without them share one partition per key. A replay is the same
+  signed bytes, so it always meets its original in the same partition. When a partition is full,
+  its requests answer 503 `replay_cache_full` until nonces expire, and other tenants and keys
+  are unaffected. One tenant's users therefore cannot make every tenant's guards unavailable by
+  driving the host's slot route (WP-P1R finding 5). Eight tenants at their limit together still
+  fill a key's partition. Hosts should rate-limit the slot route per user, and operators should
+  alert on `replay cache full` warnings.
+- **Restarts.** A runtime refuses timestamps older than its own start, even within the skew,
+  because a previous process may already have accepted them and its nonces are gone. For up to
+  30 s after a start, a host whose clock runs behind the runtime's may see some 401s (fail
+  closed).
+- **Skew.** The protocol fixes ±30 s. `ApiOptions::max_clock_skew` can only tighten it, for
+  example to 5 s where both clocks are NTP-disciplined, which cuts nonce retention and memory
+  proportionally. The default stays at the protocol's value. Changing the protocol's bound is a
+  protocol decision; see "Open protocol items".
+- **Multiple replicas (limitation).** Nonces live in each process's memory. Replicas that share
+  a key id do not see each other's nonces, so a request captured on the network can be replayed
+  to another replica within its 30 s window. Today every signed route is pure (a replay only
+  recomputes an answer the attacker already saw), but this must be fixed before any write
+  route exists. **Give each replica its own key id and secret**, and have each host instance
+  sign only for the replica it calls. A replica then refuses requests made for another
+  (`unknown key`). A shared nonce store is the alternative if replicas must share a key.
+
 ## Configuration rules
 
 The runtime refuses to start if any of these fails (`Installations::load`):
@@ -134,3 +169,17 @@ The runtime refuses to start if any of these fails (`Installations::load`):
   the panel built from each one is a valid `slot-resolution` panel: the UI file's name (the
   panel id) is kebab-case and the tree is at most 16 KiB in canonical form.
 - Grants are a subset of the manifest's `permissions` and of the contract's permissions.
+
+## Open protocol items
+
+Runtime-side fixes for the WP-P1R boundary review (H4b) that touch the protocol are recorded here
+for the protocol owner. The runtime keeps to the current protocol until they are decided.
+
+- **Clock skew.** ±30 s is fixed by `adaptive_protocol::signing::MAX_CLOCK_SKEW_MS`. A smaller
+  bound, for example ±5 s with NTP, would give six times the replay-cache capacity. The runtime
+  can already tighten it locally (`max_clock_skew`).
+- **Start-up floor.** The runtime now refuses timestamps older than its own start (finding 6).
+  `protocol/README.md` step 3 should say so.
+- **Nonce retention.** Step 5 of `protocol/README.md` says "not seen in the last 60 s". The
+  runtime now remembers a nonce until `timestamp + skew`, which is equivalent for every request
+  the timestamp check accepts, and partitions the cache by key id and tenant.

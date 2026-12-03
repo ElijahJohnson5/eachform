@@ -106,6 +106,7 @@ impl Runtime {
             parts.uri.path(),
             &parts.headers,
             &self.inner.keys,
+            &self.inner.freshness,
         ) {
             Ok(headers) => headers,
             Err(reason) => return unauthorized(reason, None),
@@ -140,18 +141,20 @@ impl Runtime {
             nonce: headers.nonce.clone(),
             request_body_sha256: body_sha256,
         });
-        // Recorded only after a valid signature, so unsigned traffic cannot fill the cache.
-        let now = now_ms();
+        // Recorded only after a valid signature, so unsigned traffic cannot fill the cache;
+        // remembered while the timestamp is acceptable, in the key's and tenant's partition.
+        let tenant = replay::tenant_of(&body);
         let check = self
             .inner
             .replay
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .check_and_insert(
+            .check_and_insert_for(
                 &headers.key_id,
+                tenant.as_deref(),
                 &headers.nonce,
-                now.saturating_add(replay::NONCE_RETENTION_MS),
-                now,
+                self.inner.freshness.expiry(headers.timestamp_ms),
+                now_ms(),
             );
         match check {
             NonceCheck::Fresh => {
@@ -162,7 +165,11 @@ impl Runtime {
             }
             NonceCheck::Replayed => return unauthorized("nonce replayed", Some(&headers.key_id)),
             NonceCheck::Full => {
-                warn!("replay cache full; refusing request");
+                warn!(key_id = %headers.key_id, "replay cache full for this tenant; refusing request");
+                return error(StatusCode::SERVICE_UNAVAILABLE, "replay_cache_full");
+            }
+            NonceCheck::KeyFull => {
+                warn!(key_id = %headers.key_id, "replay cache full for this key; refusing request");
                 return error(StatusCode::SERVICE_UNAVAILABLE, "replay_cache_full");
             }
         }
@@ -521,13 +528,14 @@ impl Drop for CancelOnDrop {
 struct SignatureHeaders {
     key_id: String,
     timestamp: String,
+    timestamp_ms: u64,
     nonce: String,
     signature: String,
 }
 
 impl SignatureHeaders {
     /// Step 1 to 3 of the canonical order: every header present once and matching its pattern,
-    /// a known key, a fresh timestamp. The field patterns are the protocol's: the method, path,
+    /// a known key, a fresh timestamp (within the skew and not before the runtime started). The field patterns are the protocol's: the method, path,
     /// timestamp and nonce are checked by building a string to sign with the empty body's hash,
     /// before the body is read (the signature header's own shape is checked by
     /// [`signing::verify`]).
@@ -536,6 +544,7 @@ impl SignatureHeaders {
         path: &str,
         headers: &HeaderMap,
         keys: &Keys,
+        freshness: &replay::Freshness,
     ) -> Result<Self, &'static str> {
         let key_id = single(headers, signing::HEADER_KEY_ID)?;
         let timestamp = single(headers, signing::HEADER_TIMESTAMP)?;
@@ -553,12 +562,11 @@ impl SignatureHeaders {
         }
         let timestamp_ms =
             signing::parse_timestamp(timestamp).map_err(|_| "malformed timestamp")?;
-        if !signing::is_timestamp_fresh(timestamp_ms, now_ms()) {
-            return Err("timestamp outside the allowed skew");
-        }
+        freshness.check(timestamp_ms, now_ms())?;
         Ok(Self {
             key_id: key_id.to_owned(),
             timestamp: timestamp.to_owned(),
+            timestamp_ms,
             nonce: nonce.to_owned(),
             signature: signature.to_owned(),
         })
