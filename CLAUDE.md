@@ -30,6 +30,9 @@ mise run check                       # the gate: ts + rust + repo lint (what CI 
 mise run fmt                         # format everything
 mise run infra:up | infra:down       # local Postgres :54320 + S3 :8333
 mise run management:test             # Laravel Rust DB/S3 smoke tests (needs infra:up)
+mise run refapp:test                 # reference app DB tests (needs infra:up)
+mise run tls:check                   # Postgres TLS 1.3 + X25519MLKEM768 assertions (needs infra:up)
+mise run e2e                         # Phase 1 exit gate: real runtime + Next app + Chromium (needs infra:up, e2e:browsers)
 mise tasks                           # list all tasks
 ```
 
@@ -42,6 +45,8 @@ Tool versions are pinned in `mise.toml` and `rust-toolchain.toml`. Don't install
   `apps/management/.agents/skills/` (version-matched docs path: run
   `apps/management/.agents/skills/writing-laravel-rust-apps/scripts/docs-path.sh`) and prove it by
   compiling and running. If something is unusable, document it and stop.
+- Cryptography follows ADR-0010: no RSA/ECC in our protocols (symmetric MACs; SLH-DSA/ML-DSA for
+  signatures); TLS 1.3 only with ML-KEM hybrid key exchange where TLS is unavoidable.
 - Guest/feature code and build inputs are **untrusted**, even when we wrote them. No network, fs,
   clock or randomness in guards. Fail closed.
 - Host owns identity, authorization and commits. Never derive tenant/actor from browser input.
