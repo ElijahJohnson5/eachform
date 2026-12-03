@@ -17,6 +17,8 @@ catalog:
   oxlint-tsgolint: 7.0.2009
   typescript: 7.0.2
   vitest: 5.1.2
+  # Optional peer of packages/server-sdk (Zod 4 schema conversion); dev dependency for its tests
+  zod: 4.6.7
   # apps/management (Laravel Rust starter frontend: Inertia v3 + React + Tailwind v4 + Vite)
   '@inertiajs/react': 3.8.0
   '@inertiajs/vite': 3.8.0
