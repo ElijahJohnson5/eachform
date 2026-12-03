@@ -734,12 +734,16 @@ describe('isolation and hostile content', () => {
     expect(await screen.findByRole('checkbox', { name: 'Photos uploaded' })).toBeTruthy();
     expect(screen.getByText(/This section could not be displayed/)).toBeTruthy();
     expect(screen.queryByText('Loose field')).toBeNull();
-    expect(h.events).toContainEqual(
-      expect.objectContaining({
-        kind: 'invalid_panel',
-        panelId: 'bad-panel',
-        message: expect.stringMatching(/^bad_scope/),
-      }),
+    // Reported from an effect after the commit, which a loaded machine can run after the DOM
+    // query above resolved: wait for it instead of racing it.
+    await waitFor(() =>
+      expect(h.events).toContainEqual(
+        expect.objectContaining({
+          kind: 'invalid_panel',
+          panelId: 'bad-panel',
+          message: expect.stringMatching(/^bad_scope/),
+        }),
+      ),
     );
   });
 

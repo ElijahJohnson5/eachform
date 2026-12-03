@@ -1,7 +1,7 @@
 // WP-P2R security review of Phase 2: React SDK side (docs/phase2/security-review.md). These pin
 // properties that held: stored and submitted values only ever render as text, a submit answer
 // for one panel never shows up in another, and every attempt carries its own CSPRNG key.
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -86,8 +86,12 @@ describe('held: one panel’s answers stay in that panel', () => {
     h.answer(refreshedAnswer(notesPanel('other feature data', { feature: 'payroll-notes' })));
     renderSlot(h);
     await userEvent.click(await screen.findByRole('button', { name: 'Save checklist' }));
+    // The answer is handled asynchronously after the click: wait until it was refused, so the
+    // check that its data is absent is not vacuous.
+    await waitFor(() =>
+      expect(h.events.some((event) => event.kind === 'invalid_panel')).toBe(true),
+    );
     expect(screen.queryByText('other feature data')).toBeNull();
-    expect(h.events.some((event) => event.kind === 'invalid_panel')).toBe(true);
   });
 
   it('a submit in one panel names only that panel and leaves the other untouched', async () => {

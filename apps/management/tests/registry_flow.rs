@@ -36,6 +36,10 @@ async fn an_installed_artifact_reaches_the_runtime_as_a_signed_snapshot(app: App
         .token(&fx.runtime_token)
         .await;
     latest.assert_ok().assert_header_present("etag");
+    let (verified_snapshot, verified_index) = verify_sync(latest.text().as_bytes());
+    assert_eq!(verified_snapshot.payload.generation, 2);
+    assert!(verified_index.payload.has_guard("tenant-a", "job.beforeComplete"));
+    assert!(!verified_index.payload.has_guard("tenant-b", "job.beforeComplete"));
     let body = latest.json();
     let snapshot = &body["snapshot"]["payload"];
     assert_eq!(body["snapshot"]["payloadType"], "adaptive/installation-snapshot");
@@ -70,6 +74,7 @@ async fn an_installed_artifact_reaches_the_runtime_as_a_signed_snapshot(app: App
         .token(&fx.runtime_token)
         .await;
     envelope.assert_ok();
+    assert_eq!(verify_artifact(&envelope.json()).object_digest.as_str(), artifact);
     assert_eq!(digest(&canonical(&envelope.json()["payload"])), artifact);
     assert_eq!(envelope.json()["payload"]["build"]["buildRunId"], run.to_string());
 
@@ -112,6 +117,8 @@ async fn an_installed_artifact_reaches_the_runtime_as_a_signed_snapshot(app: App
         json!({ "instance_id": "runtime-1", "state": "active", "active_generation": 2 }),
     )
     .await;
+
+    assert_eq!(verify_all_generations().await, 2);
 
     for action in [
         "contract.registered",

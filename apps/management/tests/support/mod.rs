@@ -1,11 +1,16 @@
 //! Shared fixtures for the registry tests: an organization with one user per role, the
 //! `fieldservice` app with a test environment and two mapped tenants, credentials, and helpers
 //! that drive the API through a whole build → approve → install flow.
-#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, unreachable_pub)]
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic, unreachable_pub)]
 
+use adaptive_protocol::signature::{Verified, verify_envelope, verify_sync_response};
+use adaptive_protocol::{ArtifactDescriptor, InstallationIndex, InstallationSnapshot};
 use app::actions::access::{Member, Trace};
 use app::actions::credentials;
-use app::models::{Environment, ExternalTenant, HostApplication, Membership, Organization, Role, User};
+use app::models::{
+    DeploymentSnapshot, Environment, ExternalTenant, HostApplication, Membership, Organization, Role, User,
+};
+use app::support::blobs;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use laravel::model::create;
@@ -362,7 +367,10 @@ pub async fn approve(app: &Application, fx: &Fixture, run: Uuid, artifact: &str)
         .json(json!({ "artifactDigest": artifact }))
         .await;
     response.assert_ok();
-    response.json()
+    let envelope = response.json();
+    let verified = verify_artifact(&envelope);
+    assert_eq!(verified.object_digest.as_str(), artifact);
+    envelope
 }
 
 pub async fn install(app: &Application, fx: &Fixture, tenant: &str, artifact: &str) -> TestResponse {
@@ -378,4 +386,50 @@ pub async fn approved_artifact(app: &Application, fx: &Fixture, version: &str) -
     let (run, artifact) = build_artifact(app, fx, &contract, version).await;
     approve(app, fx, run, &artifact).await;
     (contract, run, artifact)
+}
+
+/// The app's clock (tests travel in time) in Unix seconds, for verifying envelopes.
+pub fn now() -> i64 {
+    laravel::now().timestamp().as_second()
+}
+
+/// Verifies an artifact envelope the API returned against the test trust root.
+pub fn verify_artifact(envelope: &Value) -> Verified<ArtifactDescriptor> {
+    let bytes = serde_json::to_vec(envelope).unwrap();
+    verify_envelope::<ArtifactDescriptor>(&bytes, &app::testing::trust_root(), now())
+        .unwrap_or_else(|error| panic!("the artifact envelope does not verify: {error}"))
+}
+
+/// Verifies a `snapshots/latest` body exactly as a runtime would.
+pub fn verify_sync(body: &[u8]) -> (Verified<InstallationSnapshot>, Verified<InstallationIndex>) {
+    verify_sync_response(body, &app::testing::trust_root(), now())
+        .unwrap_or_else(|error| panic!("the sync response does not verify: {error}"))
+}
+
+/// Verifies the stored snapshot and index envelopes of every published generation, and that
+/// each index is the protocol's index of its snapshot.
+pub async fn verify_all_generations() -> usize {
+    let generations = DeploymentSnapshot::query()
+        .order_by(DeploymentSnapshot::generation.asc())
+        .get()
+        .await
+        .unwrap();
+    let trust = app::testing::trust_root();
+    for generation in &generations {
+        let snapshot = blobs::get(&generation.snapshot_envelope_digest).await.unwrap();
+        let index = blobs::get(&generation.index_envelope_digest).await.unwrap();
+        let snapshot = verify_envelope::<InstallationSnapshot>(&snapshot, &trust, now())
+            .unwrap_or_else(|error| panic!("generation {}: {error}", generation.generation));
+        let index = verify_envelope::<InstallationIndex>(&index, &trust, now())
+            .unwrap_or_else(|error| panic!("generation {} index: {error}", generation.generation));
+        assert_eq!(snapshot.object_digest.as_str(), generation.snapshot_digest);
+        assert_eq!(index.payload.snapshot, generation.snapshot_digest);
+        assert_eq!(
+            snapshot.payload.generation,
+            u64::try_from(generation.generation).unwrap()
+        );
+        let stored: InstallationSnapshot = adaptive_protocol::decode(&canonical(&generation.payload)).unwrap();
+        assert_eq!(stored, snapshot.payload);
+    }
+    generations.len()
 }

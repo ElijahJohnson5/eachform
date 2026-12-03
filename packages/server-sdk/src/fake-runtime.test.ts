@@ -11,6 +11,7 @@ import type { FakeRuntime } from './fake-runtime.ts';
 import { createAdaptiveServer } from './server.ts';
 import type { AdaptiveServer, GuardHook } from './server.ts';
 import { decodeSecret, generateNonce, signedHeaders } from './signing.ts';
+import { deadlines, deferred } from './test-clock.ts';
 import { FEATURE, INSPECTIONS, INSTALLED, PANEL_ID, TREE, formPanel } from './test-phase2.ts';
 import { COMPLETION_INPUT_SCHEMA, TENANT_A, captureLogger, completionInput } from './testing.ts';
 
@@ -116,8 +117,17 @@ describe('guard decisions', () => {
       unavailable: { kind: 'runtime_rejected' },
       detail: 'HTTP 503 (authenticated: installation_state_unknown)',
     });
-    runtime.decide = () => ({ ...decisions.allowed(), delayMs: 300 });
-    expect(await guard.evaluate(completionInput(), { context: TENANT_A })).toMatchObject({
+    // `delayMs` holds the answer (1 s of real time); the SDK's 100 ms deadline passes on the
+    // manual clock while it is held, so the timeout never depends on machine speed.
+    const reached = deferred();
+    runtime.decide = () => {
+      reached.resolve();
+      return { ...decisions.allowed(), delayMs: 1000 };
+    };
+    const slow = guard.evaluate(completionInput(), { context: TENANT_A });
+    await reached.promise;
+    deadlines().advance(100);
+    expect(await slow).toMatchObject({
       unavailable: { kind: 'timeout' },
     });
   });

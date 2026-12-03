@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 import { AdaptiveConfigError } from './errors.ts';
 import { createAdaptiveServer } from './server.ts';
+import { deadlines, deferred, untilPending } from './test-clock.ts';
 import {
   FEATURE,
   FORM,
@@ -165,10 +166,20 @@ describe('records.authorize', () => {
       throw new Error('directory down');
     });
     expect(await slotPanels(fx)).toEqual([]);
-    fx.authorizeRecords.mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve(true), 500)),
-    );
-    expect(await slotPanels(fx)).toEqual([]);
+    // Held until after the 50 ms resource deadline has passed on the manual clock.
+    const reached = deferred();
+    const answer = deferred<boolean>();
+    fx.authorizeRecords.mockImplementation(() => {
+      reached.resolve();
+      return answer.promise;
+    });
+    const panels = slotPanels(fx);
+    await reached.promise;
+    // Let the panel's other loads (its resource) finish first: only the hook's timer expires.
+    await untilPending(1);
+    deadlines().advance(50);
+    expect(await panels).toEqual([]);
+    answer.resolve(true);
     expect(dropReasons(fx)).toEqual(['record_authorize_failed', 'record_authorize_timeout']);
   });
 

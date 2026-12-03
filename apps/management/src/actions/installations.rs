@@ -16,7 +16,7 @@ use crate::models::{
 };
 use crate::support::errors::{OrNotFound, RegistryError};
 use crate::support::names::Names;
-use crate::support::{digest, json, semver};
+use crate::support::{digest, json};
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
 const MAX_NAMES: usize = 64;
@@ -51,8 +51,20 @@ struct Target {
 pub async fn put(
     member: &Member,
     trace: &Trace,
+    scope: (&str, &str, &str, &str),
+    desired: DesiredInstallation,
+) -> laravel::Result<Installation> {
+    put_with_reason(member, trace, scope, desired, None).await
+}
+
+/// [`put`], with an optional reason (at most 1000 characters) for the audit log. The signed-in
+/// UI asks for one; the API body (`installation-request`) has none.
+pub async fn put_with_reason(
+    member: &Member,
+    trace: &Trace,
     (app, environment, tenant, feature): (&str, &str, &str, &str),
     desired: DesiredInstallation,
+    reason: Option<&str>,
 ) -> laravel::Result<Installation> {
     member.authorize(Ability::Install)?;
     let target = target(member, app, environment, tenant, feature).await?;
@@ -72,6 +84,7 @@ pub async fn put(
     }
     let grants = names(&desired.grants, "grants")?;
     let collections = names(&desired.collections, "collections")?;
+    let reason = optional_reason(reason)?;
     if !grants.is_subset_of(&artifact.requested_permissions()) {
         return Err(RegistryError::invalid(
             "Grants must be permissions the manifest requests.",
@@ -131,7 +144,7 @@ pub async fn put(
                     &installation,
                     "installation.updated",
                     Some(before),
-                    None,
+                    reason.clone(),
                 )
                 .await?;
                 snapshots::enqueue(&environment, "installation.updated").await?;
@@ -146,7 +159,7 @@ pub async fn put(
             &installation,
             "installation.created",
             None,
-            None,
+            reason.clone(),
         )
         .await?;
         snapshots::enqueue(&environment, "installation.created").await?;
@@ -303,7 +316,7 @@ pub async fn require_compatible(environment: &Environment, artifact: &Artifact) 
         required.iter().all(|(name, range)| {
             declared
                 .get(name)
-                .is_some_and(|version| semver::satisfies(range, version))
+                .is_some_and(|version| adaptive_protocol::semver::satisfies(range, version))
         })
     };
     let compatible = versions(
@@ -406,6 +419,16 @@ fn names(names: &[String], field: &str) -> laravel::Result<Names> {
     }
 }
 
+fn optional_reason(reason: Option<&str>) -> laravel::Result<Option<String>> {
+    match reason.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(reason) if reason.len() <= MAX_REASON => Ok(Some(reason.to_owned())),
+        Some(_) => Err(RegistryError::invalid(format!(
+            "A reason is at most {MAX_REASON} characters."
+        ))),
+    }
+}
+
 fn require_reason(reason: &Reason) -> laravel::Result<String> {
     let reason = reason.reason.trim().to_owned();
     if reason.is_empty() || reason.len() > MAX_REASON {
@@ -414,4 +437,12 @@ fn require_reason(reason: &Reason) -> laravel::Result<String> {
         )));
     }
     Ok(reason)
+}
+
+/// Every installation of an environment.
+pub async fn for_environment(environment: &Environment) -> laravel::Result<Vec<Installation>> {
+    Installation::query()
+        .filter(Installation::environment_id.eq(environment.id))
+        .get()
+        .await
 }

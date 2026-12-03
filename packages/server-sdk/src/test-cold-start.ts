@@ -2,14 +2,21 @@
  * Child-process half of `warm-up.test.ts`: the first guard call of a fresh Node process, made
  * in the same tick as `createAdaptiveServer` (like a lazily imported module in Next.js, or a
  * batch script). Prints one JSON line with the decision and how long the call took. Run with
- * `node --conditions=@adaptive/source`. Test-only; not exported.
+ * `node --conditions=@adaptive/source`. With `ADAPTIVE_TEST_MANUAL_DEADLINES=1` the SDK's
+ * deadlines use a clock that never moves (`test-clock.ts`), so the result does not depend on
+ * machine load. Test-only; not exported.
  */
 
+import { setDeadlineClockForTesting } from './clock.ts';
 import { createAdaptiveServer } from './server.ts';
+import { manualClock } from './test-clock.ts';
 import { COMPLETION_INPUT_SCHEMA, TENANT_A, completionInput } from './testing.ts';
 
 const [url, keyId, secret, warmUp] = process.argv.slice(2);
 if (!url || !keyId || !secret) throw new Error('usage: test-cold-start.ts <url> <keyId> <secret>');
+
+if (process.env['ADAPTIVE_TEST_MANUAL_DEADLINES'] === '1')
+  setDeadlineClockForTesting(manualClock());
 
 const started = performance.now();
 const adaptive = createAdaptiveServer({

@@ -1,11 +1,13 @@
 //! What runtimes pull and report (contracts §6). A runtime credential reaches only its own
 //! environment, and only objects that environment's retained snapshots reference.
 
+use adaptive_protocol::signature::SignedEnvelope;
+use adaptive_protocol::utc::parse_utc_seconds;
+use adaptive_protocol::{RuntimeAck, RuntimeState as AckState};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::actions::access::{Actor, Trace};
@@ -18,51 +20,29 @@ use crate::support::errors::{OrNotFound, RegistryError};
 use crate::support::{blobs, digest, json};
 
 pub const MAX_ACK_BYTES: usize = 16 * 1024;
+const MAX_INSTANCE_ID: usize = 128;
 
-/// The newest signed generation: snapshot and index envelopes, and the ETag (the snapshot
-/// envelope's digest).
+/// The newest signed generation: snapshot and index envelopes (the `runtime-sync-response`
+/// members), and the ETag (the snapshot envelope's digest).
 #[derive(Debug)]
 pub struct Latest {
     pub etag: String,
-    pub snapshot: Value,
-    pub index: Value,
+    pub snapshot: SignedEnvelope,
+    pub index: SignedEnvelope,
 }
 
-/// `POST /runtime/ack` (contracts §6).
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Ack {
-    pub protocol: u32,
-    pub instance_id: String,
-    pub runtime_version: String,
-    pub state: RuntimeState,
-    #[serde(default)]
-    pub active_generation: Option<i64>,
-    #[serde(default)]
-    pub active_snapshot: Option<String>,
-    #[serde(default)]
-    pub previous_generation: Option<i64>,
-    #[serde(default)]
-    pub last_error: Option<AckError>,
-    #[serde(default)]
-    pub kill_switch: Option<KillSwitch>,
-    pub observed_at: Timestamp,
-}
-
-#[derive(Debug, Deserialize, serde::Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct AckError {
-    pub code: String,
-    pub message: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub generation: Option<i64>,
-}
-
-#[derive(Debug, Deserialize, serde::Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct KillSwitch {
-    pub digest: String,
-    pub entries: i64,
+/// What an ack records, after the protocol's `runtime-ack` checks.
+struct Ack {
+    instance_id: String,
+    runtime_version: String,
+    state: RuntimeState,
+    active_generation: Option<i64>,
+    active_snapshot: Option<String>,
+    previous_generation: Option<i64>,
+    last_error: Option<Value>,
+    error_code: Option<String>,
+    kill_switch: Option<Value>,
+    observed_at: Timestamp,
 }
 
 /// The environment a runtime credential is bound to.
@@ -79,8 +59,8 @@ pub async fn latest(environment: &Environment) -> laravel::Result<Option<Latest>
     };
     Ok(Some(Latest {
         etag: snapshot.snapshot_envelope_digest.clone(),
-        snapshot: blobs::get_json(&snapshot.snapshot_envelope_digest).await?,
-        index: blobs::get_json(&snapshot.index_envelope_digest).await?,
+        snapshot: envelope(&snapshot.snapshot_envelope_digest).await?,
+        index: envelope(&snapshot.index_envelope_digest).await?,
     }))
 }
 
@@ -127,11 +107,10 @@ pub async fn blob(environment: &Environment, blob_digest: &str) -> laravel::Resu
 /// Records a runtime's acknowledgement and, when it names one of this environment's
 /// generations, the observed artifact of each installation in it.
 pub async fn ack(environment: &Environment, credential: &Credential, bytes: &[u8]) -> laravel::Result<RuntimeInstance> {
-    let ack: Ack = json::decode(bytes, MAX_ACK_BYTES)?;
-    validate(&ack)?;
+    let ack = validate(json::document(bytes, MAX_ACK_BYTES)?)?;
     let now = laravel::now().timestamp();
-    let last_error = ack.last_error.as_ref().map(|e| json!(e));
-    let kill_switch = ack.kill_switch.as_ref().map(|k| json!(k));
+    let last_error = ack.last_error.clone();
+    let kill_switch = ack.kill_switch.clone();
 
     db::transaction(async |_| {
         let existing = RuntimeInstance::query()
@@ -207,7 +186,7 @@ pub async fn ack(environment: &Environment, credential: &Credential, bytes: &[u8
                         "instanceId": instance.instance_id,
                         "state": instance.state,
                         "generation": instance.active_generation,
-                        "error": ack.last_error.as_ref().map(|e| &e.code),
+                        "error": ack.error_code,
                     })),
                     ..Default::default()
                 },
@@ -275,26 +254,38 @@ async fn observe(environment: &Environment, snapshot: &DeploymentSnapshot) -> la
     Ok(())
 }
 
-fn validate(ack: &Ack) -> laravel::Result<()> {
-    let id_ok = !ack.instance_id.is_empty()
-        && ack.instance_id.len() <= 128
-        && ack
-            .instance_id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'));
-    let version_ok = !ack.runtime_version.is_empty() && ack.runtime_version.len() <= 64;
-    let snapshot_ok = ack.active_snapshot.as_deref().is_none_or(digest::is_digest);
-    let error_ok = ack
-        .last_error
-        .as_ref()
-        .is_none_or(|e| e.code.len() <= 64 && e.message.len() <= 1024);
-    let kill_ok = ack
-        .kill_switch
-        .as_ref()
-        .is_none_or(|k| digest::is_digest(&k.digest) && k.entries >= 0);
-    if ack.protocol == 1 && id_ok && version_ok && snapshot_ok && error_ok && kill_ok {
-        Ok(())
-    } else {
-        Err(RegistryError::invalid("Invalid ack."))
+/// The management rules on top of the protocol's `runtime-ack` checks: a bounded instance id
+/// and generations that fit the database.
+fn validate(ack: RuntimeAck) -> laravel::Result<Ack> {
+    let invalid = || RegistryError::invalid("Invalid ack.");
+    if ack.instance_id.len() > MAX_INSTANCE_ID {
+        return Err(invalid());
     }
+    let generation = |value: Option<u64>| value.map(i64::try_from).transpose().map_err(|_| invalid());
+    let observed_at = parse_utc_seconds(&ack.observed_at)
+        .and_then(|seconds| Timestamp::from_second(seconds).ok())
+        .ok_or_else(invalid)?;
+    Ok(Ack {
+        state: match ack.state {
+            AckState::Active => RuntimeState::Active,
+            AckState::Expired => RuntimeState::Expired,
+            AckState::Unknown => RuntimeState::Unknown,
+            AckState::Error => RuntimeState::Error,
+        },
+        active_generation: generation(ack.active_generation)?,
+        previous_generation: generation(ack.previous_generation)?,
+        error_code: ack.last_error.as_ref().map(|error| error.code.clone()),
+        last_error: ack.last_error.as_ref().map(|error| json!(error)),
+        kill_switch: ack.kill_switch.as_ref().map(|kill| json!(kill)),
+        active_snapshot: ack.active_snapshot,
+        instance_id: ack.instance_id,
+        runtime_version: ack.runtime_version,
+        observed_at,
+    })
+}
+
+/// A stored envelope, decoded as a protocol `signed-envelope`.
+async fn envelope(blob_digest: &str) -> laravel::Result<SignedEnvelope> {
+    adaptive_protocol::decode(&blobs::get(blob_digest).await?)
+        .map_err(|error| RegistryError::invalid(format!("Stored envelope {blob_digest}: {error}")))
 }

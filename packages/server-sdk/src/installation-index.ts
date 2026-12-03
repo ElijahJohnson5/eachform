@@ -21,6 +21,7 @@ import { DOCUMENTS, indexHasGuard, parseUtcSeconds } from '@adaptive/protocol';
 import type { InstallationIndex, TrustRoot } from '@adaptive/protocol';
 import { SignatureError, parseTrustRoot, verifyEnvelope } from '@adaptive/protocol/signature';
 
+import { deadlineClock } from './clock.ts';
 import { AdaptiveConfigError } from './errors.ts';
 import { describeError } from './logger.ts';
 import type { AdaptiveLogger } from './logger.ts';
@@ -282,7 +283,7 @@ export class InstallationIndexCache {
     if (generation === 0) return;
     const cached = this.#cached?.index.generation ?? 0;
     if (generation <= cached) return;
-    const now = Date.now();
+    const now = deadlineClock().now();
     if (generation <= this.#requestedFor && now - this.#requestedAt < MIN_RETRIGGER_MS) return;
     void this.refresh();
   }
@@ -291,7 +292,7 @@ export class InstallationIndexCache {
   refresh(): Promise<IndexRefreshResult> {
     if (this.#inflight) return this.#inflight;
     this.#requestedFor = Math.max(this.#requestedFor, this.#highestSeen ?? 0);
-    this.#requestedAt = Date.now();
+    this.#requestedAt = deadlineClock().now();
     const run = this.#fetch()
       .catch((error: unknown): IndexRefreshResult => ({
         outcome: 'failed',
@@ -314,7 +315,7 @@ export class InstallationIndexCache {
       method: 'GET',
       path: '/v1/installation-index',
       signed: true,
-      deadline: Date.now() + REFRESH_TIMEOUT_MS,
+      deadline: deadlineClock().now() + REFRESH_TIMEOUT_MS,
       maxResponseBytes: DOCUMENTS['signed-envelope'].maxBytes,
     });
     if (!result.ok) {

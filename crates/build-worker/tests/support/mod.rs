@@ -22,6 +22,12 @@ use adaptive_build_worker::pipeline::{BuildInput, BuildResult, Builder, BuilderC
 use adaptive_build_worker::sandbox::{CONTAINER_LABEL, SandboxConfig};
 use adaptive_build_worker::source::SourceBundle;
 
+/// Ceiling for "finished, not hung" (policy: `docs/testing.md`, "How we test timing"): far above what
+/// any bounded step here takes on an idle machine, so machine load never reaches it, while a hang
+/// still fails with a message. Tests wait on explicit signals (a build started, a loop finished),
+/// not on fixed sleeps.
+pub const NOT_HUNG: Duration = Duration::from_secs(30);
+
 /// Whether the Docker-backed tests should run.
 #[must_use]
 pub fn docker_tests() -> bool {

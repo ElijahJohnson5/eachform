@@ -11,8 +11,9 @@
 use adaptive_runtime::sandbox::sanitize_detail;
 use serde::{Deserialize, Serialize};
 
-/// Longest diagnostic message, in bytes.
-pub const MAX_MESSAGE_BYTES: usize = 512;
+/// Longest diagnostic message, in bytes: within the protocol's `message` limit of 500 code
+/// points.
+pub const MAX_MESSAGE_BYTES: usize = 500;
 /// Most diagnostics in one report; later ones are dropped (and counted in a final one).
 pub const MAX_DIAGNOSTICS: usize = 50;
 /// Longest `file` member.
@@ -73,19 +74,25 @@ impl Diagnostic {
         }
     }
 
-    /// Attaches the source file (sanitized and bounded like a message).
+    /// Attaches the source file. A path that is not a protocol `bundlePath` (a hostile name
+    /// with `..` segments, say) cannot be the report's `file`, so it is quoted in the message
+    /// instead, sanitized like any message.
     #[must_use]
     pub fn in_file(mut self, file: &str) -> Self {
-        let mut file = sanitize_message(file);
-        truncate(&mut file, MAX_FILE_BYTES);
-        self.file = Some(file);
+        if is_bundle_path(file) {
+            self.file = Some(file.to_owned());
+        } else {
+            let mut message = format!("{} (path {})", self.message, sanitize_message(file));
+            truncate(&mut message, MAX_MESSAGE_BYTES);
+            self.message = message;
+        }
         self
     }
 
-    /// Attaches a 1-based line number.
+    /// Attaches a 1-based line number (0 is ignored).
     #[must_use]
     pub fn at_line(mut self, line: u32) -> Self {
-        self.line = Some(line);
+        self.line = (line >= 1).then_some(line);
         self
     }
 
@@ -94,6 +101,37 @@ impl Diagnostic {
     pub fn is_error(&self) -> bool {
         self.severity == Severity::Error
     }
+}
+
+impl From<Diagnostic> for adaptive_protocol::Diagnostic {
+    fn from(diagnostic: Diagnostic) -> Self {
+        Self {
+            severity: match diagnostic.severity {
+                Severity::Error => adaptive_protocol::Severity::Error,
+                Severity::Warning => adaptive_protocol::Severity::Warning,
+                Severity::Info => adaptive_protocol::Severity::Info,
+            },
+            file: diagnostic.file,
+            line: diagnostic.line,
+            column: None,
+            code: diagnostic.code,
+            message: diagnostic.message,
+        }
+    }
+}
+
+/// The protocol's `bundlePath`: `[A-Za-z0-9_-]+` runs joined by single dots, separated by `/`,
+/// at most [`MAX_FILE_BYTES`] bytes here.
+fn is_bundle_path(path: &str) -> bool {
+    path.len() <= MAX_FILE_BYTES
+        && path.split('/').all(|segment| {
+            segment.split('.').all(|run| {
+                !run.is_empty()
+                    && run
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            })
+        })
 }
 
 /// Caps a diagnostic list at [`MAX_DIAGNOSTICS`], replacing the overflow with one summary.

@@ -33,6 +33,7 @@ mise run management:test             # Laravel Rust DB/S3 smoke tests (needs inf
 mise run refapp:test                 # reference app DB tests (needs infra:up)
 mise run tls:check                   # Postgres TLS 1.3 + X25519MLKEM768 assertions (needs infra:up)
 mise run e2e                         # Phase 1 exit gate: real runtime + Next app + Chromium (needs infra:up, e2e:browsers)
+mise run test:timing                 # strict latency suite (quiet machine only); see docs/testing.md
 mise tasks                           # list all tasks
 ```
 

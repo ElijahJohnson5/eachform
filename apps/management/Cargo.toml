@@ -13,6 +13,7 @@ name = "app"
 [dependencies]
 adaptive-protocol.workspace = true
 base64.workspace = true
+jsonschema.workspace = true
 laravel-rust = { workspace = true, features = ["inertia", "minijinja", "database-postgres", "s3"] }
 mimalloc.workspace = true
 rustls.workspace = true

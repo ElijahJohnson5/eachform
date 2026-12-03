@@ -148,7 +148,12 @@ async fn source_bundles_are_checked_before_storage(app: Application) -> laravel:
         .token(&fx.engineer_token)
         .json(with_file("big.md", &vec![b'a'; 256 * 1024 + 1]))
         .await
-        .assert_status(413);
+        .assert_unprocessable(); // the protocol's per-file limit (stage semantic)
+    app.post(&url)
+        .token(&fx.engineer_token)
+        .json(with_file("big.md", &vec![b'a'; 1536 * 1024]))
+        .await
+        .assert_status(413); // over the source-bundle document's size limit
 
     let mut other_feature = source_bundle("1.0.0");
     other_feature["feature"] = json!("another-feature");

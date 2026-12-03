@@ -141,7 +141,7 @@ async fn heartbeats_extend_only_a_live_lease(app: Application) -> laravel::Resul
         .assert_ok();
     app.post(&url)
         .token(&fx.worker_token)
-        .json(json!({ "leaseToken": "wrong" }))
+        .json(json!({ "leaseToken": "wrong-but-well-formed-token" }))
         .await
         .assert_status(409);
 
@@ -280,7 +280,7 @@ async fn completions_must_match_the_leased_build(app: Application) -> laravel::R
         .await
         .assert_unprocessable();
     let mut wrong_token = completion(&fx, &leased, &built, |_| {});
-    wrong_token["leaseToken"] = json!("stolen");
+    wrong_token["leaseToken"] = json!("stolenstolenstolenstolen");
     complete(&app, &fx, leased.run, wrong_token).await.assert_status(409);
 
     assert_eq!(Artifact::query().count().await?, 0);

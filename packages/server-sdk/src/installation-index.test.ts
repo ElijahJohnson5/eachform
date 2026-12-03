@@ -29,6 +29,7 @@ import type {
   IndexRefreshResult,
   InstallationIndexOptions,
 } from './index.ts';
+import { NOT_HUNG_MS, deadlines } from './test-clock.ts';
 import { COMPLETION_INPUT_SCHEMA, captureLogger, completionInput } from './testing.ts';
 import type { CapturingLogger } from './testing.ts';
 
@@ -228,14 +229,30 @@ describe('outage bypass: proven guardless tenants only', () => {
     expect(bypasses()).toEqual([]);
   });
 
+  it('counts a hung runtime (timeout) as an outage', async () => {
+    const { adaptive } = await primed();
+    runtime.outage = 'timeout';
+    // The fake records the call and never answers; the SDK's deadline expires only when the
+    // manual clock passes it (docs/testing.md, "How we test timing").
+    const timedOut = async (context: typeof GUARDED): Promise<GuardDecision> => {
+      const before = runtime.requests.length;
+      const decision = adaptive.evaluateAs(context);
+      await vi.waitUntil(() => runtime.requests.length > before, { timeout: NOT_HUNG_MS });
+      deadlines().advance(100);
+      return decision;
+    };
+    expect(await timedOut(GUARDLESS)).toMatchObject({
+      allowed: true,
+      source: 'installation-index',
+      outage: { kind: 'timeout' },
+    });
+    expect(await timedOut(GUARDED)).toMatchObject({
+      allowed: false,
+      unavailable: { kind: 'timeout' },
+    });
+  });
+
   it.each([
-    [
-      'a hung runtime (timeout)',
-      (): void => {
-        runtime.outage = 'timeout';
-      },
-      'timeout',
-    ],
     [
       'a 502 from something in front of it',
       (): void => {

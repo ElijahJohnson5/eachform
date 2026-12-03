@@ -13,6 +13,7 @@
 )]
 
 mod common;
+mod timing;
 
 use std::sync::Arc;
 use std::thread;
@@ -120,7 +121,12 @@ fn extism_enforces_timeout_and_memory_and_fuel() {
     let started = Instant::now();
     let err = call(&plugin, &mode("loop")).expect_err("loop must time out");
     assert!(err.contains("timeout"), "{err}");
-    assert!(started.elapsed() < Duration::from_secs(1));
+    // The error names the mechanism; time only has to show it was not hung.
+    assert!(
+        started.elapsed() < timing::NOT_HUNG,
+        "{:?}",
+        started.elapsed()
+    );
 
     let long = compiled("hostile", Duration::from_secs(30), true, None).expect("compile");
     let err = call(&long, &mode("memory")).expect_err("memory flood must fail");

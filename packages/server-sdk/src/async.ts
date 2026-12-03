@@ -1,5 +1,7 @@
 /** Small async helpers shared by the browser routes and the action path. */
 
+import { deadlineClock } from './clock.ts';
+
 /**
  * Runs `work` with an AbortSignal that fires after `timeoutMs`; rejects with `onTimeout()` when
  * the deadline wins. A late rejection of `work` is swallowed (never unhandled).
@@ -10,19 +12,19 @@ export async function withTimeout<T>(
   onTimeout: () => Error,
 ): Promise<T> {
   const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelTimer: (() => void) | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
+    cancelTimer = deadlineClock().after(timeoutMs, () => {
       controller.abort();
       reject(onTimeout());
-    }, timeoutMs);
+    });
   });
   const running = work(controller.signal);
   running.catch(() => undefined);
   try {
     return await Promise.race([running, timeout]);
   } finally {
-    clearTimeout(timer);
+    cancelTimer?.();
   }
 }
 

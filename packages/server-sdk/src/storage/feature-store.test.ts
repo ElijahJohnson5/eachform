@@ -5,6 +5,7 @@ import type { CollectionDefinition, FeatureStorage } from '@adaptive/protocol';
 import { describe, expect, it } from 'vitest';
 
 import { safeLogger } from '../logger.ts';
+import { wallBound } from '../test-clock.ts';
 import type { StorageAdapter } from './adapter.ts';
 import { StorageConflictError, StorageError } from './errors.ts';
 import { StorageService, regexKeyword } from './feature-store.ts';
@@ -443,7 +444,8 @@ describe('feature store access rules', () => {
     await expect(store.validate({ notes: `${'a'.repeat(40)}!` })).rejects.toSatisfy(
       code('invalid_declaration'),
     );
-    expect(performance.now() - started).toBeLessThan(1000);
+    // Refused as a declaration before compiling; the 1 s bound is the strict suite's.
+    expect(performance.now() - started).toBeLessThan(wallBound(1000));
   });
 
   it('finds regular-expression keywords anywhere, but not field names that spell one', () => {

@@ -42,10 +42,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use adaptive_protocol::{Limits, canonical_json, check_limits, digest_bytes, parse_strict};
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
-use serde::{Deserialize, Serialize};
+use adaptive_protocol::encoding::{base64_decode, base64_encode};
+use adaptive_protocol::{
+    Document, Limits, canonical_json, check_limits, digest_bytes, parse_strict, validate_value,
+};
 use serde_json::Value;
 
 use crate::diag::Diagnostic;
@@ -87,13 +87,8 @@ pub struct SourceBundle {
     files: BTreeMap<String, Vec<u8>>,
 }
 
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Wire {
-    protocol: u32,
-    feature: String,
-    files: BTreeMap<String, String>,
-}
+/// The wire form: the protocol's `source-bundle` document.
+type Wire = adaptive_protocol::SourceBundle;
 
 impl SourceBundle {
     /// A bundle from already-decoded files (no checks; see [`SourceBundle::check`]).
@@ -153,9 +148,12 @@ impl SourceBundle {
         }
         let mut files = BTreeMap::new();
         for (path, encoded) in wire.files {
-            let bytes = BASE64.decode(encoded.as_bytes()).map_err(|_| {
-                Diagnostic::error("source.invalid", "file content is not standard base64")
-                    .in_file(&path)
+            let bytes = base64_decode(&encoded).ok_or_else(|| {
+                Diagnostic::error(
+                    "source.invalid",
+                    "file content is not canonical padded base64",
+                )
+                .in_file(&path)
             })?;
             files.insert(path, bytes);
         }
@@ -225,7 +223,7 @@ impl SourceBundle {
             files: self
                 .files
                 .iter()
-                .map(|(path, bytes)| (path.clone(), BASE64.encode(bytes)))
+                .map(|(path, bytes)| (path.clone(), base64_encode(bytes)))
                 .collect(),
         };
         canonical_json(&wire).map_err(|e| Diagnostic::error("internal", e.to_string()))
@@ -324,6 +322,20 @@ impl SourceBundle {
                 Diagnostic::error("source.missing_feature", "feature.json is required")
                     .in_file(FEATURE_FILE),
             );
+        }
+        // The worker's rules include the protocol's; this keeps the two from ever disagreeing.
+        if errors.is_empty()
+            && let Err(error) = self
+                .to_canonical_json()
+                .and_then(|bytes| {
+                    parse_strict(&bytes).map_err(|e| Diagnostic::error("internal", e.to_string()))
+                })
+                .and_then(|value| {
+                    validate_value(Document::SourceBundle, &value)
+                        .map_err(|e| Diagnostic::error("source.invalid", e.to_string()))
+                })
+        {
+            errors.push(error);
         }
         errors
     }

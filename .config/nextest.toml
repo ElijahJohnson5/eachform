@@ -1,0 +1,12 @@
+# cargo-nextest profiles. Timing policy: docs/testing.md ("How we test timing").
+
+[profile.default]
+# Hang detection, not a performance bound: tests bound their own waits (NOT_HUNG, 30 s), so a test
+# still running after 10 minutes is stuck and is killed with a report instead of stalling the gate.
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+# `mise run test:timing`: the `strict_timing_*` latency tests, which are #[ignore]d in the gate.
+# One at a time, so they do not compete with each other for CPUs; run on a quiet machine.
+[profile.timing]
+test-threads = 1
+slow-timeout = { period = "60s", terminate-after = 5 }

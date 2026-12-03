@@ -1,3 +1,4 @@
+use adaptive_protocol::InstallationRequest;
 use laravel::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
@@ -24,7 +25,12 @@ impl InstallationPath {
 /// `PUT …/installations/{tenant}/{feature}`: sets the desired artifact, grants and collections.
 pub async fn update(Params(path): Params<InstallationPath>, request: Request) -> laravel::Result<Json<Value>> {
     let (member, trace) = api::member(&request).await?;
-    let desired: DesiredInstallation = json::decode(api::body(&request), MAX_BODY_BYTES)?;
+    let desired: InstallationRequest = json::document(api::body(&request), MAX_BODY_BYTES)?;
+    let desired = DesiredInstallation {
+        artifact_digest: desired.artifact_digest,
+        grants: desired.grants,
+        collections: desired.collections,
+    };
     let installation = installations::put(&member, &trace, path.parts(), desired).await?;
 
     Ok(Json(installations::view(&installation).await?))
