@@ -48,6 +48,31 @@ In v0 the only executable hook type is a **pure synchronous guard**:
 User-triggered **actions** stay host-implemented, and the host authorizes them. The feature UI can
 trigger them, but guard code cannot call them.
 
+## Decisions at the Phase 0 gate (2026-12-02)
+
+Confirmed by the product owner at the Phase 0 gate review:
+
+1. **Every guard is required in v1.** If a guard cannot produce a valid decision (trap,
+   timeout, limit, invalid output, runtime unreachable, unverifiable or expired installation
+   state), the operation is blocked. There is no fail-open mode. The hook contract keeps
+   `failurePolicy: "deny"` as the only allowed value. An "advisory" (fail-open) mode may be added
+   later as an explicit, audited vendor-policy setting, never as a default and never for
+   safety-critical guards.
+2. **The time budget is per hook evaluation.** 100 ms total for the whole hook, including the
+   host-to-runtime call. Each guard is capped at 50 ms within that, and a hook may have at most
+   8 guards. The host SDK enforces the overall deadline and the runtime enforces both.
+3. **The context is authoritative for the actor.** The server SDK fills the envelope's `context`
+   (tenant, actor, roles) from the host's verified session. Hook input contains business data
+   only, with no second actor copy. The spec's §4.3 example, which passes `actor` in both places,
+   is superseded on this point.
+4. **Hook input is validated on both sides.** The server SDK validates `input` against the
+   hook's declared input schema before sending. The runtime validates it again against the
+   contract in its installed snapshot before any guard runs. A failure is `invalid_input`, so the
+   hook fails closed. The runtime part lands in Phase 1 with the private runtime API.
+5. **The reference rule is confirmed:** a commercial job strictly over $5,000.00
+   (`valueCents > 500000`) needs all three of these: at least 3 verified photos, a completed
+   checklist, and an approved supervisor.
+
 ## Alternatives considered
 
 - **Arbitrary workflow or mutation hooks** (guest code calls actions and writes records). Needs
@@ -79,14 +104,16 @@ trigger them, but guard code cannot call them.
 
 ## Verification
 
-| Claim                                                                                     | Confirmed or refuted by                           | Status        |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------- |
-| Guest cannot reach fs/net/clock/random; trap/timeout/memory/oversize fail closed          | WP-B test matrix (`crates/runtime` sandbox tests) | Phase 0, WP-B |
-| Deterministic output over 1k repeated calls; no state leaks across instances/tenants      | WP-B test matrix                                  | Phase 0, WP-B |
-| p95 < 25 ms, p99 < 75 ms at 50 rps with 1 and 3 guards                                    | WP-B benchmark (`docs/phase0/sandbox.md`)         | Phase 0, WP-B |
-| Guard input/result schema and `job.beforeComplete` boundary fixtures agree in Rust and TS | WP-C cross-language fixtures                      | Phase 0, WP-C |
-| Direct API call is blocked by the guard; tenant B unaffected                              | Phase 1 integration e2e tests                     | planned       |
-| Two guards on one hook: deny wins, stable order, bounded reasons                          | Phase 2/3 runtime composition tests               | planned       |
+| Claim                                                                                     | Confirmed or refuted by                                                          | Status              |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------- |
+| Guest cannot reach fs/net/clock/random; trap/timeout/memory/oversize fail closed          | WP-B test matrix (`crates/runtime` sandbox tests)                                | Phase 0, WP-B       |
+| Deterministic output over 1k repeated calls; no state leaks across instances/tenants      | WP-B test matrix                                                                 | Phase 0, WP-B       |
+| p95 < 25 ms, p99 < 75 ms at 50 rps with 1 and 3 guards                                    | WP-B benchmark (`docs/phase0/sandbox.md`)                                        | Phase 0, WP-B       |
+| Guard input/result schema and `job.beforeComplete` boundary fixtures agree in Rust and TS | WP-C cross-language fixtures                                                     | Phase 0, WP-C       |
+| Direct API call is blocked by the guard; tenant B unaffected                              | Phase 1 integration e2e tests                                                    | planned             |
+| Two guards on one hook: deny wins, stable order, bounded reasons                          | WP-B matrix + `mise run demo:phase0` (in-process); Phase 2/3 for the runtime API | partly verified     |
+| Per-hook budget (100 ms total, 50 ms per guard, ≤ 8 guards) enforced                      | WP-B matrix; H1b hardening                                                       | Phase 0 / hardening |
+| Hook input validated against the hook schema on both sides                                | Phase 1 server SDK + runtime private API tests                                   | planned             |
 
 If WP-B cannot meet the matrix with Extism or direct Wasmtime, this ADR is superseded by one that
 adopts the constrained declarative-guard fallback.
