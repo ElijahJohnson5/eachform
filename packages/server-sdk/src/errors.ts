@@ -19,6 +19,11 @@ import type {
  * - `runtime_rejected`: the runtime answered with a status other than 200 (401, 400, 503, ...)
  * - `invalid_response`: the body was too large, not protocol JSON, not a valid
  *   `evaluation-outcome`, or carried a different traceId
+ * - `unauthenticated_response`: a 200 whose response MAC (`x-adaptive-response-signature`) is
+ *   missing or does not verify for this request. Something other than the runtime answered (a
+ *   process on its port, a DNS entry, a proxy, an on-path peer), or the runtime holds another
+ *   key. SDK-only: the runtime never produces it, so it is not a protocol `UnavailableKind`.
+ *   Logged at `error`.
  * - `internal_error`: an unexpected error inside the SDK (a bug); still fails closed
  */
 export type SdkUnavailableKind =
@@ -30,6 +35,7 @@ export type SdkUnavailableKind =
   | 'runtime_unreachable'
   | 'runtime_rejected'
   | 'invalid_response'
+  | 'unauthenticated_response'
   | 'internal_error';
 
 /** The runtime allowed the operation. The only decision with `allowed: true`. */

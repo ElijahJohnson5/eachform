@@ -2,19 +2,45 @@
  * Minimal signed HTTP client for the runtime's private API (draft §1). It never throws for
  * transport problems: every failure comes back as a typed {@link RuntimeCallFailure} so callers
  * can map it to a fail-closed result.
+ *
+ * Signed calls are authenticated in both directions (`protocol/README.md`, "Signed responses"):
+ * a 200 is returned only if its `x-adaptive-response-signature` verifies, in constant time, over
+ * the status and the exact body bytes received, bound to this request's key id, nonce,
+ * timestamp, path and body hash. Nothing is parsed before that check.
  */
 
-import { decodeSecret, isKeyId, signedHeaders } from './signing.ts';
+import { isIP } from 'node:net';
+
+import {
+  SIGNED_RESPONSE_HEADERS,
+  bodySha256Hex,
+  deriveResponseKey,
+  responseSigningString,
+  verifyResponse,
+} from '@adaptive/protocol/signing';
+
+import { decodeSecret, generateNonce, isKeyId, signedHeaders } from './signing.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
 
 /** Runtime connection settings. */
 export interface RuntimeConfig {
-  /** Base URL of the runtime, origin only, e.g. `http://127.0.0.1:7400`. Never sent to browsers. */
+  /**
+   * Base URL of the runtime, origin only, e.g. `http://127.0.0.1:7171`. Never sent to browsers.
+   * Plain `http:` is accepted only for a loopback host (`127.0.0.0/8`, `::1`, `localhost`)
+   * unless {@link allowInsecureRemote} is set.
+   */
   readonly url: string;
   /** Key identifier, `^[a-z0-9-]{1,32}$`. */
   readonly keyId: string;
   /** Shared secret: hex string (as in `ADAPTIVE_RUNTIME_KEYS`) or raw bytes, at least 32 bytes. */
   readonly secret: string | Uint8Array;
+  /**
+   * Allow plain `http:` to a host that is not loopback, e.g. `http://runtime:7171` on a private
+   * compose network. Requests and responses stay authenticated (HMAC both ways), but guard
+   * inputs, tenant and actor ids travel unencrypted, so only set this for a private network you
+   * trust for confidentiality. Default `false`: such a URL is refused at construction.
+   */
+  readonly allowInsecureRemote?: boolean;
 }
 
 /** Why a runtime call produced no usable response body. */
@@ -28,7 +54,9 @@ export type RuntimeCallFailureKind =
   /** A status other than 200 (including 401 for authentication failures). */
   | 'http_status'
   /** The response body exceeded the size limit. */
-  | 'response_too_large';
+  | 'response_too_large'
+  /** A 200 to a signed request whose response MAC is missing or does not verify. */
+  | 'unauthenticated_response';
 
 export interface RuntimeCallFailure {
   readonly ok: false;
@@ -40,6 +68,7 @@ export interface RuntimeCallFailure {
 
 export interface RuntimeCallSuccess {
   readonly ok: true;
+  /** The exact body bytes received (authenticated for signed calls). */
   readonly body: Uint8Array;
 }
 
@@ -50,6 +79,15 @@ export interface ResolvedRuntime {
   readonly origin: string;
   readonly keyId: string;
   readonly secret: Uint8Array;
+  /** HKDF-derived key that authenticates the runtime's responses. */
+  readonly responseKey: Uint8Array;
+}
+
+/** Whether `hostname` (as `URL.hostname` spells it) is a loopback host. */
+function isLoopback(hostname: string): boolean {
+  if (hostname === 'localhost' || hostname === '[::1]') return true;
+  // URL normalizes IPv4 (`127.1`, `0x7f.1`, ... become dotted decimal).
+  return isIP(hostname) === 4 && hostname.startsWith('127.');
 }
 
 /**
@@ -71,10 +109,26 @@ export function resolveRuntimeConfig(config: RuntimeConfig): ResolvedRuntime {
   if ((url.pathname !== '/' && url.pathname !== '') || url.search || url.hash) {
     throw new TypeError('runtime.url must be an origin without path, query or fragment');
   }
+  if (config.allowInsecureRemote !== undefined && typeof config.allowInsecureRemote !== 'boolean') {
+    throw new TypeError('runtime.allowInsecureRemote must be a boolean');
+  }
+  if (url.protocol === 'http:' && !isLoopback(url.hostname) && !config.allowInsecureRemote) {
+    throw new TypeError(
+      'runtime.url uses plain http to a host that is not loopback; guard inputs would travel ' +
+        'unencrypted. Use a loopback address, or set runtime.allowInsecureRemote: true for a ' +
+        'private network you trust',
+    );
+  }
   if (!isKeyId(config.keyId)) {
     throw new TypeError('runtime.keyId must match ^[a-z0-9-]{1,32}$');
   }
-  return { origin: url.origin, keyId: config.keyId, secret: decodeSecret(config.secret) };
+  const secret = decodeSecret(config.secret);
+  return {
+    origin: url.origin,
+    keyId: config.keyId,
+    secret,
+    responseKey: deriveResponseKey(secret),
+  };
 }
 
 /** Options for one runtime call. */
@@ -82,7 +136,10 @@ export interface CallOptions {
   readonly method: 'GET' | 'POST';
   readonly path: string;
   readonly body?: Uint8Array;
-  /** Sign the request (everything except `GET /v1/health`). */
+  /**
+   * Sign the request and require an authenticated response (everything except
+   * `GET /v1/health`).
+   */
   readonly signed: boolean;
   /** Absolute deadline in `Date.now()` milliseconds; the whole call, including the body read. */
   readonly deadline: number;
@@ -90,9 +147,66 @@ export interface CallOptions {
   readonly signal?: AbortSignal | undefined;
 }
 
+/** What a signed request committed to; the response MAC must name the same values. */
+interface SentRequest {
+  readonly method: string;
+  readonly path: string;
+  readonly timestamp: number;
+  readonly nonce: string;
+  readonly bodySha256: string;
+}
+
+/** Largest error body read to check its MAC for diagnostics (runtime error bodies are tiny). */
+const MAX_ERROR_BODY_BYTES = 1024;
+
 /**
- * Performs one request against the runtime. Resolves with the body of a 200 response, or with a
- * typed failure. Redirects are not followed. Never rejects.
+ * Checks the response MAC of `body` (the exact bytes received) for `sent`. Returns `undefined`
+ * when it verifies, otherwise why not (for logs).
+ */
+function responseMacProblem(
+  runtime: ResolvedRuntime,
+  sent: SentRequest,
+  status: number,
+  headers: Headers,
+  body: Uint8Array,
+): string | undefined {
+  const signature = headers.get(SIGNED_RESPONSE_HEADERS.signature);
+  if (signature === null) return 'response signature missing';
+  // A repeated header arrives joined with ", " and so never equals the key id.
+  if (headers.get(SIGNED_RESPONSE_HEADERS.keyId) !== runtime.keyId) {
+    return 'response key id missing or not the request key id';
+  }
+  const input = responseSigningString({
+    keyId: runtime.keyId,
+    status,
+    method: sent.method,
+    path: sent.path,
+    timestamp: sent.timestamp,
+    nonce: sent.nonce,
+    requestBodySha256: sent.bodySha256,
+    responseBodySha256: bodySha256Hex(body),
+  });
+  return verifyResponse(runtime.responseKey, input, signature)
+    ? undefined
+    : 'response signature invalid';
+}
+
+/** The runtime's `{"error": code}` from an authenticated error body, if it has one. */
+function errorCode(body: Uint8Array): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+    if (typeof parsed !== 'object' || parsed === null || !('error' in parsed)) return undefined;
+    const code = parsed.error;
+    return typeof code === 'string' && /^[a-z_]{1,64}$/.test(code) ? code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Performs one request against the runtime. Resolves with the body of a 200 response (for a
+ * signed call, only once its response MAC verified), or with a typed failure. Redirects are not
+ * followed. Never rejects.
  */
 export async function callRuntime(
   runtime: ResolvedRuntime,
@@ -115,10 +229,26 @@ export async function callRuntime(
   const body = options.body ?? new Uint8Array(0);
   const headers: Record<string, string> = { accept: 'application/json' };
   if (options.body) headers['content-type'] = 'application/json';
+  let sent: SentRequest | undefined;
   if (options.signed) {
+    sent = {
+      method: options.method,
+      path: options.path,
+      timestamp: Math.floor(Date.now()),
+      nonce: generateNonce(),
+      bodySha256: bodySha256Hex(body),
+    };
     Object.assign(
       headers,
-      signedHeaders(runtime.keyId, runtime.secret, options.method, options.path, body),
+      signedHeaders(
+        runtime.keyId,
+        runtime.secret,
+        options.method,
+        options.path,
+        body,
+        sent.timestamp,
+        sent.nonce,
+      ),
     );
   }
 
@@ -145,13 +275,28 @@ export async function callRuntime(
       cache: 'no-store',
     });
     if (response.status !== 200) {
-      await response.body?.cancel().catch(() => undefined);
-      return {
-        ok: false,
-        kind: 'http_status',
-        status: response.status,
-        detail: `HTTP ${response.status}`,
-      };
+      // Fails closed whatever it says. A valid MAC only makes the runtime's error code
+      // trustworthy for the log line.
+      let detail = `HTTP ${response.status}`;
+      const small = !declaresMoreThan(response.headers.get('content-length'), MAX_ERROR_BODY_BYTES);
+      const errorBody =
+        sent && small ? await readLimited(response.body, MAX_ERROR_BODY_BYTES) : undefined;
+      if (!errorBody) await response.body?.cancel().catch(() => undefined);
+      if (sent && errorBody) {
+        const problem = responseMacProblem(
+          runtime,
+          sent,
+          response.status,
+          response.headers,
+          errorBody,
+        );
+        const code = problem === undefined ? errorCode(errorBody) : undefined;
+        detail +=
+          problem === undefined
+            ? ` (authenticated${code ? `: ${code}` : ''})`
+            : ' (not authenticated)';
+      }
+      return { ok: false, kind: 'http_status', status: response.status, detail };
     }
     const read = declaresMoreThan(response.headers.get('content-length'), options.maxResponseBytes)
       ? undefined
@@ -163,6 +308,12 @@ export async function callRuntime(
         kind: 'response_too_large',
         detail: `response over ${options.maxResponseBytes} bytes`,
       };
+    }
+    if (sent) {
+      const problem = responseMacProblem(runtime, sent, 200, response.headers, read);
+      if (problem !== undefined) {
+        return { ok: false, kind: 'unauthenticated_response', status: 200, detail: problem };
+      }
     }
     return { ok: true, body: read };
   } catch (error) {

@@ -308,7 +308,11 @@ export class AdaptiveServer {
     return handleSlotRequest(this.#slotDependencies(), request);
   }
 
-  /** Probes `GET /v1/health` (unauthenticated). Never throws. */
+  /**
+   * Probes `GET /v1/health`. Never throws. The answer is unauthenticated (no response MAC), so
+   * it is advisory: use it for readiness checks and dashboards, never to decide whether an
+   * operation may proceed.
+   */
   async runtimeHealth(options: { readonly timeoutMs?: number } = {}): Promise<RuntimeHealthReport> {
     const started = Date.now();
     if (!this.#runtime) {

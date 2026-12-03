@@ -17,6 +17,7 @@ import {
   captureLogger,
   completionInput,
   firstRequest,
+  responseMacHeaders,
   startFakeRuntime,
   verifySignature,
 } from './testing.ts';
@@ -390,6 +391,107 @@ describe('evaluateGuard: fails closed on every runtime failure', () => {
   });
 });
 
+const KEYS = { [TEST_KEY_ID]: TEST_SECRET };
+const ALLOWED = (request: RecordedRequest) => outcome('allowed')(request).body;
+const bytes = (body: unknown) => Buffer.from(JSON.stringify(body), 'utf8');
+
+describe('evaluateGuard: authenticates the runtime’s answer', () => {
+  it.each<[string, (request: RecordedRequest) => FakeResponse]>([
+    ['no MAC', (request) => ({ ...outcome('allowed')(request), sign: false })],
+    [
+      'the MAC of a denial on an allowed body',
+      (request) => ({
+        body: ALLOWED(request),
+        headers: responseMacHeaders(request, KEYS, 200, bytes(outcome('denied')(request).body)),
+      }),
+    ],
+    [
+      'the MAC of a 503 on a 200',
+      (request) => ({
+        body: ALLOWED(request),
+        headers: responseMacHeaders(request, KEYS, 503, bytes(ALLOWED(request))),
+      }),
+    ],
+    [
+      'a MAC for another key id',
+      (request) => ({
+        ...outcome('allowed')(request),
+        headers: { 'x-adaptive-key-id': 'other-key' },
+      }),
+    ],
+    [
+      'a malformed MAC',
+      (request) => ({
+        ...outcome('allowed')(request),
+        headers: { 'x-adaptive-response-signature': `v1=${'0'.repeat(64)}` },
+      }),
+    ],
+    [
+      'a MAC without the v1= prefix',
+      (request) => {
+        const mac = responseMacHeaders(request, KEYS, 200, bytes(ALLOWED(request)));
+        const signature = mac['x-adaptive-response-signature'] ?? '';
+        return {
+          body: ALLOWED(request),
+          headers: { ...mac, 'x-adaptive-response-signature': signature.slice(3) },
+        };
+      },
+    ],
+  ])('maps a 200 with %s to unavailable/unauthenticated_response', async (_name, reply) => {
+    runtime.handler = reply;
+    const decision = await guard.evaluate(completionInput(), { context: TENANT_A });
+    expect(verdict(decision)).toEqual(unavailable('unauthenticated_response'));
+    expect(capture.events.at(-1)).toMatchObject({
+      level: 'error',
+      event: 'adaptive.guard.unavailable',
+      fields: { kind: 'unauthenticated_response' },
+    });
+  });
+
+  it('refuses a genuine allowed recorded for an earlier request', async () => {
+    let recorded: FakeResponse | undefined;
+    runtime.handler = (request) => {
+      const body = ALLOWED(request);
+      recorded ??= { body, headers: responseMacHeaders(request, KEYS, 200, bytes(body)) };
+      // Same traceId as the replayed body, so only the MAC tells the two requests apart.
+      return recorded;
+    };
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const first = await guard.evaluate(completionInput(), { context: TENANT_A, traceId });
+    expect(first.allowed).toBe(true);
+    const second = await guard.evaluate(completionInput(), { context: TENANT_A, traceId });
+    expect(verdict(second)).toEqual(unavailable('unauthenticated_response'));
+  });
+
+  it('verifies the MAC over the exact body bytes received', async () => {
+    runtime.handler = (request) => {
+      const body = JSON.stringify(ALLOWED(request));
+      const mac = responseMacHeaders(request, KEYS, 200, Buffer.from(body, 'utf8'));
+      return { body, sign: false, headers: mac };
+    };
+    expect((await guard.evaluate(completionInput(), { context: TENANT_A })).allowed).toBe(true);
+    runtime.handler = (request) => {
+      const body = JSON.stringify(ALLOWED(request));
+      const mac = responseMacHeaders(request, KEYS, 200, Buffer.from(body, 'utf8'));
+      return { body: `${body}\n`, sign: false, headers: mac };
+    };
+    const decision = await guard.evaluate(completionInput(), { context: TENANT_A });
+    expect(verdict(decision)).toEqual(unavailable('unauthenticated_response'));
+  });
+
+  it('fails closed on an authenticated error status and logs its code', async () => {
+    runtime.handler = () => ({ status: 503, body: { error: 'installation_state_unknown' } });
+    const decision = await guard.evaluate(completionInput(), { context: TENANT_A });
+    expect(verdict(decision)).toEqual(unavailable('runtime_rejected'));
+    expect(decision.source === 'sdk' && decision.detail).toBe(
+      'HTTP 503 (authenticated: installation_state_unknown)',
+    );
+    runtime.handler = () => ({ status: 503, body: { error: 'forged' }, sign: false });
+    const forged = await guard.evaluate(completionInput(), { context: TENANT_A });
+    expect(forged.source === 'sdk' && forged.detail).toBe('HTTP 503 (not authenticated)');
+  });
+});
+
 describe('assertAllowed', () => {
   it('returns the allowed decision', async () => {
     await expect(
@@ -449,7 +551,7 @@ describe('logging', () => {
     ]);
     expect(capture.events[1]?.fields).toMatchObject({
       kind: 'runtime_rejected',
-      detail: 'HTTP 500',
+      detail: 'HTTP 500 (authenticated)',
     });
     const text = capture.text();
     for (const leak of [

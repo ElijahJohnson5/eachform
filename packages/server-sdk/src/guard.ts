@@ -1,7 +1,8 @@
 /**
  * Guard evaluation (ADR-0006, draft §1 `POST /v1/evaluate-guard`). Fails closed: the only path
- * to `allowed: true` is a 200 response whose body is a schema-valid `evaluation-outcome` with
- * `outcome: "allowed"` and the request's traceId, received before the deadline. Everything else
+ * to `allowed: true` is a 200 response with a valid response MAC for this request whose body is
+ * a schema-valid `evaluation-outcome` with `outcome: "allowed"` and the request's traceId,
+ * received before the deadline. Everything else
  * — including bugs in this module — becomes an `unavailable` decision. This function never
  * throws and never rejects.
  */
@@ -57,6 +58,7 @@ const RUNTIME_FAILURE_KINDS: Readonly<Record<RuntimeCallFailureKind, SdkUnavaila
   unreachable: 'runtime_unreachable',
   http_status: 'runtime_rejected',
   response_too_large: 'invalid_response',
+  unauthenticated_response: 'unauthenticated_response',
 };
 
 class Unavailable extends Error {
@@ -233,7 +235,9 @@ export async function evaluateGuard(
     durationMs: Date.now() - started,
   };
   if (decision.outcome === 'unavailable') {
-    deps.logger.warn('adaptive.guard.unavailable', {
+    // An unauthenticated answer means something other than the runtime is on its address.
+    const level = decision.unavailable.kind === 'unauthenticated_response' ? 'error' : 'warn';
+    deps.logger[level]('adaptive.guard.unavailable', {
       ...fields,
       kind: decision.unavailable.kind,
       detail: decision.source === 'sdk' ? decision.detail : undefined,

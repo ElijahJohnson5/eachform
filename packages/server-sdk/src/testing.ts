@@ -1,7 +1,9 @@
 /**
  * Test helpers: a fake runtime on a local `node:http` server that records requests and verifies
- * signatures with the protocol reference implementation, as the real runtime must. Used by this package's
- * tests only; not exported from the package entry point.
+ * signatures with the protocol reference implementation, as the real runtime must. Like the
+ * real runtime, it MACs its responses to requests that verify under a key it holds (by default
+ * the test key); a fake that holds no key stands for an impostor. Used by this package's tests
+ * only; not exported from the package entry point.
  */
 
 import { createServer } from 'node:http';
@@ -10,9 +12,13 @@ import type { AddressInfo, Socket } from 'node:net';
 
 import {
   SIGNED_REQUEST_HEADERS,
+  SIGNED_RESPONSE_HEADERS,
   bodySha256Hex,
+  deriveResponseKey,
   isTimestampFresh,
   parseTimestamp,
+  responseSigningString,
+  signResponse,
   signingString,
   verify,
 } from '@adaptive/protocol/signing';
@@ -35,6 +41,12 @@ export interface FakeResponse {
   readonly delayMs?: number;
   /** Destroy the socket instead of responding. */
   readonly destroy?: boolean;
+  /**
+   * MAC the response when the request verified under a key the fake holds. Default `true`;
+   * `false` answers like the genuine runtime minus the MAC. `headers` are applied after the MAC
+   * headers, so a test can also replace them.
+   */
+  readonly sign?: boolean;
 }
 
 export type FakeHandler = (request: RecordedRequest) => FakeResponse | Promise<FakeResponse>;
@@ -46,22 +58,76 @@ export interface FakeRuntime {
   close(): Promise<void>;
 }
 
-function send(response: ServerResponse, reply: FakeResponse): void {
-  const body = reply.body;
-  const bytes =
-    body === undefined
-      ? Buffer.alloc(0)
-      : typeof body === 'string'
-        ? Buffer.from(body, 'utf8')
-        : body instanceof Uint8Array
-          ? Buffer.from(body)
-          : Buffer.from(JSON.stringify(body), 'utf8');
-  response.writeHead(reply.status ?? 200, { 'content-type': 'application/json', ...reply.headers });
+export interface FakeRuntimeOptions {
+  /**
+   * Keys the fake holds: it verifies requests with them and MACs its answer to a request that
+   * verified, like the runtime. Default: the test key. `{}` is an impostor that knows no key.
+   */
+  readonly keys?: Readonly<Record<string, Uint8Array>>;
+}
+
+function bodyBytes(body: unknown): Buffer {
+  if (body === undefined) return Buffer.alloc(0);
+  if (typeof body === 'string') return Buffer.from(body, 'utf8');
+  if (body instanceof Uint8Array) return Buffer.from(body);
+  return Buffer.from(JSON.stringify(body), 'utf8');
+}
+
+/**
+ * The response MAC headers the runtime sends for `status` and `body` in answer to `request`
+ * (`protocol/README.md`, "Signed responses"), or none if the request does not verify under one
+ * of `keys`.
+ */
+export function responseMacHeaders(
+  request: RecordedRequest,
+  keys: Readonly<Record<string, Uint8Array>>,
+  status: number,
+  body: Uint8Array,
+): Record<string, string> {
+  if (!verifySignature(request, keys)) return {};
+  const header = (name: string): string => String(request.headers[name]);
+  const keyId = header(SIGNED_REQUEST_HEADERS.keyId);
+  const secret = keys[keyId];
+  if (!secret) return {};
+  const input = responseSigningString({
+    keyId,
+    status,
+    method: request.method,
+    path: request.path,
+    timestamp: header(SIGNED_REQUEST_HEADERS.timestamp),
+    nonce: header(SIGNED_REQUEST_HEADERS.nonce),
+    requestBodySha256: bodySha256Hex(request.body),
+    responseBodySha256: bodySha256Hex(body),
+  });
+  return {
+    [SIGNED_RESPONSE_HEADERS.keyId]: keyId,
+    [SIGNED_RESPONSE_HEADERS.signature]: signResponse(deriveResponseKey(secret), input),
+  };
+}
+
+function send(
+  response: ServerResponse,
+  request: RecordedRequest,
+  reply: FakeResponse,
+  keys: Readonly<Record<string, Uint8Array>>,
+): void {
+  const bytes = bodyBytes(reply.body);
+  const status = reply.status ?? 200;
+  const mac = reply.sign === false ? {} : responseMacHeaders(request, keys, status, bytes);
+  response.writeHead(status, {
+    'content-type': 'application/json',
+    ...mac,
+    ...reply.headers,
+  });
   response.end(bytes);
 }
 
 /** Starts a fake runtime on 127.0.0.1 with an ephemeral port. */
-export async function startFakeRuntime(handler: FakeHandler): Promise<FakeRuntime> {
+export async function startFakeRuntime(
+  handler: FakeHandler,
+  options: FakeRuntimeOptions = {},
+): Promise<FakeRuntime> {
+  const keys = options.keys ?? { [TEST_KEY_ID]: TEST_SECRET };
   const requests: RecordedRequest[] = [];
   const sockets = new Set<Socket>();
   const state: { handler: FakeHandler } = { handler };
@@ -83,7 +149,7 @@ export async function startFakeRuntime(handler: FakeHandler): Promise<FakeRuntim
           request.socket.destroy();
           return;
         }
-        if (!response.destroyed) send(response, reply);
+        if (!response.destroyed) send(response, recorded, reply, keys);
       })().catch(() => request.socket.destroy());
     });
   });

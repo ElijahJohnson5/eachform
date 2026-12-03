@@ -30,7 +30,7 @@ import {
   startFakeRuntime,
   verifySignature,
 } from './testing.ts';
-import type { FakeResponse, FakeRuntime, RecordedRequest } from './testing.ts';
+import type { FakeResponse, FakeRuntime, FakeRuntimeOptions, RecordedRequest } from './testing.ts';
 
 const ORIGIN = 'http://app.test';
 const ROUTE = `${ORIGIN}/api/adaptive/slots`;
@@ -87,8 +87,11 @@ afterEach(async () => {
   await Promise.all(closers.splice(0).map((close) => close()));
 });
 
-async function fake(handler: (request: RecordedRequest) => FakeResponse | Promise<FakeResponse>) {
-  const runtime = await startFakeRuntime(handler);
+async function fake(
+  handler: (request: RecordedRequest) => FakeResponse | Promise<FakeResponse>,
+  options: FakeRuntimeOptions = {},
+) {
+  const runtime = await startFakeRuntime(handler, options);
   closers.push(() => runtime.close());
   return runtime;
 }
@@ -128,10 +131,9 @@ async function rawRuntime(response: string, then: 'close' | 'stall'): Promise<st
 }
 
 describe('WP-P1R: runtime responses are not authenticated (finding 1)', () => {
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P1R finding 1, open
-  it.skip('WP-P1R finding 1: a responder without the key cannot make evaluateGuard report allowed', async () => {
+  it('WP-P1R finding 1: a responder without the key cannot make evaluateGuard report allowed', async () => {
     // Bound the runtime's address first (or answers via DNS/hosts/proxy). Knows no secret.
-    const impostor = await fake(forgedAllowed);
+    const impostor = await fake(forgedAllowed, { keys: {} });
     const adaptive = guardServer(impostor.url);
     // Denied by the real reference guard: commercial, over $5,000, 1 of 3 photos.
     const decision = await adaptive.evaluateGuard('job.beforeComplete', completionInput(), {
@@ -141,8 +143,7 @@ describe('WP-P1R: runtime responses are not authenticated (finding 1)', () => {
     expect(decision.allowed).toBe(false);
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P1R finding 1, open
-  it.skip('WP-P1R finding 1: an on-path relay cannot turn the genuine runtime’s denial into allowed', async () => {
+  it('WP-P1R finding 1: an on-path relay cannot turn the genuine runtime’s denial into allowed', async () => {
     // The genuine runtime authenticates the request and denies it.
     const genuine = await fake((request) => {
       if (!verifySignature(request, { [TEST_KEY_ID]: TEST_SECRET })) return { status: 401 };
@@ -158,20 +159,23 @@ describe('WP-P1R: runtime responses are not authenticated (finding 1)', () => {
       };
     });
     // The relay forwards the signed request untouched and rewrites only the answer.
-    const relay = await fake(async (request) => {
-      const forwarded: Record<string, string> = {};
-      for (const [name, value] of Object.entries(request.headers)) {
-        if (name.startsWith('x-adaptive-') && typeof value === 'string') forwarded[name] = value;
-      }
-      const upstream = await fetch(`${genuine.url}${request.path}`, {
-        method: request.method,
-        headers: { ...forwarded, 'content-type': 'application/json' },
-        body: request.body,
-      });
-      const genuineAnswer: unknown = await upstream.json();
-      expect(genuineAnswer).toMatchObject({ outcome: 'denied' });
-      return forgedAllowed(request);
-    });
+    const relay = await fake(
+      async (request) => {
+        const forwarded: Record<string, string> = {};
+        for (const [name, value] of Object.entries(request.headers)) {
+          if (name.startsWith('x-adaptive-') && typeof value === 'string') forwarded[name] = value;
+        }
+        const upstream = await fetch(`${genuine.url}${request.path}`, {
+          method: request.method,
+          headers: { ...forwarded, 'content-type': 'application/json' },
+          body: request.body,
+        });
+        const genuineAnswer: unknown = await upstream.json();
+        expect(genuineAnswer).toMatchObject({ outcome: 'denied' });
+        return forgedAllowed(request);
+      },
+      { keys: {} },
+    );
     const adaptive = guardServer(relay.url);
     const decision = await adaptive.evaluateGuard('job.beforeComplete', completionInput(), {
       context: TENANT_A,

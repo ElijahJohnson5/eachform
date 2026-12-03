@@ -589,6 +589,17 @@ describe('handleSlotRequest: trusted context and runtime failures', () => {
     ['an upper-case panel id', resolution([panel('f-one', { panelId: 'Inspection' })])],
     ['a destroyed connection', () => ({ destroy: true })],
     ['a slow runtime', (request) => ({ ...resolution([])(request), delayMs: 1500 })],
+    [
+      'a resolution without a response MAC',
+      (request) => ({ ...resolution([panel('installation-compliance')])(request), sign: false }),
+    ],
+    [
+      'a resolution with a forged response MAC',
+      (request) => ({
+        ...resolution([panel('installation-compliance')])(request),
+        headers: { 'x-adaptive-response-signature': `v1=${'a'.repeat(64)}` },
+      }),
+    ],
   ];
   for (const [name, reply] of failures) {
     it(`returns 503 without internals on ${name}`, async () => {
@@ -602,6 +613,17 @@ describe('handleSlotRequest: trusted context and runtime failures', () => {
       expect(resolve).not.toHaveBeenCalled();
     });
   }
+
+  it('logs an unauthenticated resolution at error level', async () => {
+    runtime.handler = (request) => ({ ...resolution([])(request), sign: false });
+    expect((await call(post(VALID_BODY))).status).toBe(503);
+    expect(capture.events.at(-1)).toMatchObject({
+      level: 'error',
+      event: 'adaptive.slot.request_failed',
+      fields: { code: 'unavailable' },
+    });
+    expect(String(capture.events.at(-1)?.fields['detail'])).toContain('unauthenticated_response');
+  });
 
   it('returns 503 when the runtime is unreachable', async () => {
     await runtime.close();

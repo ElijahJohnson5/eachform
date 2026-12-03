@@ -9,10 +9,27 @@ receives (`contract-bundle`, `guard-envelope`, `evaluation-outcome`, `slot-reque
 (`SlotResponse`, `SlotPanel`, `UiTree`, `UiNode`, `RuntimeHealth`) are re-exported from there.
 
 `runtime.secret` is lowercase hex of at least 32 bytes, the same format as a secret in the
-runtime's `ADAPTIVE_RUNTIME_KEYS=id:hexsecret`, or raw bytes. Requests are signed with
-HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n` by the protocol's reference
-implementation (`@adaptive/protocol/signing`, specified under "Runtime private API" in
-`protocol/README.md`).
+runtime's `ADAPTIVE_RUNTIME_KEYS=id:hexsecret`, or raw bytes. The link is authenticated both ways
+by the protocol's reference implementation (`@adaptive/protocol/signing`, specified under
+"Runtime private API" in `protocol/README.md`), with symmetric primitives only:
+
+- Requests are signed with HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n`.
+- The runtime MACs its answer (`x-adaptive-response-signature`) under a key derived from the same
+  secret with HKDF-SHA256, binding the status, the exact response bytes and this request's key
+  id, nonce, timestamp, path and body hash. The SDK checks it in constant time before it parses
+  anything. A `200` without a valid MAC is `unavailable` / `unauthenticated_response` (logged at
+  `error`): whatever answered on the runtime's address was not the runtime. It never becomes
+  `allowed` or a panel.
+
+`runtime.url` must be a loopback origin (`127.0.0.0/8`, `[::1]`, `localhost`) or `https:`.
+Plain `http:` to any other host (e.g. `http://runtime:7171` on a compose network) is refused at
+construction unless you set `runtime.allowInsecureRemote: true`: requests and responses stay
+authenticated, but guard inputs and tenant and actor ids travel unencrypted. Make sure no global
+HTTP proxy (`NODE_USE_ENV_PROXY`, a global undici dispatcher) sits between the host and the
+runtime.
+
+`runtimeHealth()` probes the unauthenticated `GET /v1/health`. Its answer is not MACed, so use it
+for readiness and dashboards only, never to decide whether an operation may proceed.
 
 ```ts
 // adaptive.ts — server-only
@@ -78,7 +95,8 @@ const { digest } = await adaptive.writeContract('contracts/fieldservice.contract
 ## Guards fail closed
 
 `evaluateGuard` never throws and returns `allowed: true` only for a schema-valid `allowed`
-`evaluation-outcome` from the runtime, with the request's traceId, before the deadline. Everything
+`evaluation-outcome` from the runtime, with a valid response MAC for this request and the
+request's traceId, before the deadline. Everything
 else is `unavailable` and must block like a denial (`assertAllowed` throws `GuardDeniedError` or
 `GuardUnavailableError`). The deadline covers validation and the runtime round trip and is capped
 at the hook's `deadlineMs` (≤ 100 ms).

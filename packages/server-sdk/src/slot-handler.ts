@@ -417,7 +417,9 @@ async function handle(
     signal: request.signal,
   });
   if (!result.ok) {
-    throw new RouteError('unavailable', `resolve-slot ${result.kind}: ${result.detail}`, 'warn');
+    // No panel and no host resource call without an authenticated resolution.
+    const level = result.kind === 'unauthenticated_response' ? 'error' : 'warn';
+    throw new RouteError('unavailable', `resolve-slot ${result.kind}: ${result.detail}`, level);
   }
   let resolution;
   try {
