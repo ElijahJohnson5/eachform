@@ -12,15 +12,15 @@ automated test or benchmark in this branch shows it; "assumed" is called out.
 
 ## 1. Toolchain (pinned)
 
-| Tool               | Version                                                           | Pinned in                                                                          |
-| ------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| extism-js (JS PDK) | 1.7.0 release (binary reports `1.6.1`)                            | `mise.toml` `github:extism/js-pdk`, sha256 per platform in `mise.lock`             |
-| Binaryen           | version_133 (`wasm-merge`, `wasm-opt`)                            | `mise.toml` `github:WebAssembly/binaryen`, `mise.lock`                             |
-| wasm-tools         | 1.263.0 (inspection only)                                         | `mise.toml` `aqua:bytecodealliance/wasm-tools`, `mise.lock` (+ GitHub attestation) |
-| esbuild            | 0.28.2 (postinstall denied)                                       | pnpm catalog                                                                       |
-| Wasmtime           | =51.0.0, features `cranelift, parallel-compilation, runtime, std` | root `Cargo.toml`                                                                  |
-| Extism Rust SDK    | =1.41.0 (comparison only, optional feature)                       | root `Cargo.toml`                                                                  |
-| Rust / Node        | 1.100.1 / 26.14.0                                                 | `rust-toolchain.toml` / `mise.toml`                                                |
+| Tool               | Version                                                           | Pinned in                                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| extism-js (JS PDK) | 1.7.0 release (binary reports `1.6.1`)                            | `mise.toml` `github:extism/js-pdk`, archive sha256 per platform in `mise.lock`, **binary sha256** in `packages/guest-sdk/src/build/toolchain.ts` |
+| Binaryen           | version_133 (`wasm-merge`, `wasm-opt`)                            | `mise.toml` `github:WebAssembly/binaryen`, `mise.lock`, **binary sha256** (plus `lib/libbinaryen.dylib` on macOS) in `toolchain.ts`              |
+| wasm-tools         | 1.263.0 (inspection only, not used by the build)                  | `mise.toml` `aqua:bytecodealliance/wasm-tools`, `mise.lock` (+ GitHub attestation)                                                               |
+| esbuild            | 0.28.2 (postinstall denied)                                       | pnpm catalog, `pnpm-lock.yaml` integrity                                                                                                         |
+| Wasmtime           | =51.0.0, features `cranelift, parallel-compilation, runtime, std` | root `Cargo.toml`                                                                                                                                |
+| Extism Rust SDK    | =1.41.0 (comparison only, optional feature)                       | root `Cargo.toml`                                                                                                                                |
+| Rust / Node        | 1.100.1 / 26.14.0                                                 | `rust-toolchain.toml` / `mise.toml`                                                                                                              |
 
 Commands:
 
@@ -28,26 +28,160 @@ Commands:
 mise install                    # installs extism-js, binaryen, wasm-tools (checksums from mise.lock)
 mise run guests:build           # TS guards -> target/guests/*.wasm (rust:test depends on it)
 mise run check                  # includes the sandbox matrix
+mise run ts:test -- packages/guest-sdk/src/build/   # build tests (need the toolchain dirs mise sets)
 mise run bench:sandbox          # benchmark (BENCH_SECONDS=20 by default)
 mise run sandbox:extism-comparison   # Extism host evaluation (optional feature)
 ```
 
-Build pipeline (`packages/guest-sdk/src/build/`): esbuild bundles the guard plus guest glue into one
-ES2020 CommonJS file (what QuickJS-ng accepts); imports are restricted to `@adaptive/guest` and
-relative files, resolved explicitly so nothing comes from `node_modules`. Then `extism-js` produces a
-Wizer-initialised module of ~2.49 MB with 38 initial pages (2.38 MiB) of linear memory. Compile time
-is ~0.8 s per guard.
+### Build pipeline (`packages/guest-sdk/src/build/`)
 
-Findings about the toolchain:
+Hardened in work package H2 (review findings 2, 5 and 12). `buildGuard` runs three subprocesses,
+each through `runIsolated` (`isolated.ts`):
 
-- **Not reproducible.** Two `extism-js` builds of the same input differ in ~1.1 MB of bytes (Wizer
-  snapshot state). A digest identifies a build, not a source; approval must bind to the artifact.
-- **Top-level guard code runs at build time**, inside Wizer, with real WASI (clock, entropy). Values
-  computed at module scope are baked into the artifact. The build plane must sandbox the compiler.
-- `Math.random` is callable at runtime but replays the PRNG state snapshotted at build time
-  (verified: same value on every fresh instance). It is deterministic, not an entropy source.
+1. **Bundle worker** (`bundle-worker.ts`, `node` = `process.execPath`): esbuild bundles the guard plus
+   the guest glue into one ES2020 CommonJS file (what QuickJS-ng accepts). Imports are confined to
+   the feature source root (below).
+2. **`extism-js --skip-opt`**: QuickJS + Wizer pre-initialization (top-level guard code runs here),
+   then `wasm-merge`, which extism-js runs by name.
+3. **`wasm-opt --enable-reference-types --enable-bulk-memory --strip -O3`**: the flags extism-js
+   1.7.0 itself uses (`crates/cli/src/opt.rs`), pinned in `build-guard.ts`. The build runs it
+   itself because extism-js ignores wasm-opt's exit status, so a killed or failed optimizer would
+   have gone unnoticed.
+
+The output is a Wizer-initialised module of ~2.49 MB with 38 initial pages (2.38 MiB) of linear
+memory. `buildGuard` returns the artifact digest and the digest of the bundled JavaScript (the
+compiler input). A build takes ~1–1.5 s per guard.
+
+**Imports (finding 2).** A guard may import only `@adaptive/guest` (mapped to an allow-list of the
+SDK's guest-side files: `guest`, `guard`, `result`, `guest-entry`) and relative `.ts`/`.js` files,
+named with their extension, that resolve **after `realpath`** inside the feature source root
+(`--root`, default the guard's directory; `guests:build` passes the example's `hooks/`). Rejected
+with a build error naming the import: absolute paths, `..` escapes, symlinks leaving the root, URL
+or built-in specifiers (`node:`, `data:`, `file:`), bare packages (including other workspace
+packages), any other extension (JSON, text, binary), import attributes (`with { type: ... }`),
+`require()`, dynamic `import()` (literal or not), sources over 1 MiB. esbuild itself never reads
+the filesystem: every module lives in a plugin namespace and is read by the plugin after the checks
+with an explicit `ts`/`js` loader, and there are no `tsconfig.json`/`package.json` lookups.
+
+**Subprocess isolation (findings 2, 5).** Each subprocess gets:
+
+| Control           | Bundle worker                                   | extism-js (and its Wizer child, wasm-merge) / wasm-opt                        |
+| ----------------- | ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| Environment       | empty (esbuild's service inherits it)           | extism-js: `PATH=<pinned binaryen>/bin`, `TMPDIR=<work>/tmp`; wasm-opt: empty |
+| Working directory | fresh `mkdtemp` dir (0700), removed afterwards  | same                                                                          |
+| Wall clock        | 60 s, then `SIGKILL` to the whole process group | 120 s per step, same                                                          |
+| `RLIMIT_CPU`      | 60 s                                            | 120 s                                                                         |
+| `RLIMIT_DATA`     | 2 GiB (Node needs > 512 MiB just to start)      | 1 GiB (a normal build peaks at ~120 MB)                                       |
+| `RLIMIT_FSIZE`    | 64 MiB                                          | 64 MiB                                                                        |
+| Core dumps        | off                                             | off                                                                           |
+
+Limits are set with `ulimit` by `/bin/sh` (absolute path) before `exec`, soft = hard, so
+descendants inherit them and cannot raise them. Verified on Linux (WSL2); macOS largely ignores
+`RLIMIT_DATA` (untested here). Effect: the top-level memory bomb from finding 5 (~3 GB, 18 s before)
+now fails the build in ~1.4 s at < 800 MB; a top-level busy loop is stopped by the CPU limit or the
+wall clock (tests in `review-build.test.ts`). With an empty environment, `.env` values, CI secrets,
+`NODE_OPTIONS` and `ESBUILD_BINARY_PATH` no longer reach the bundler or the compilers (canary tests in
+`isolated.test.ts` and `build-guard.test.ts`).
+
+**Not isolated here: network and filesystem.** The build machine's network and readable files are
+still reachable by the tool processes themselves. Guard code cannot use them at build time: imports
+are confined as above; Wizer runs with WASI but no preopened directories or sockets; the Extism
+HTTP host function traps during pre-initialization (test: a top-level `Http.request` fails the
+build). The Phase 3 build plane must still run this in an isolated, disposable worker with no
+network and no credentials (spec §3, §11); `runIsolated` is the local stand-in, not that worker.
+
+**Clock and randomness (finding 5).** A generated prelude, evaluated before any guard module,
+replaces `Date.now`, argument-less `Date`/`new Date()`, `Math.random`, `performance.now` and
+`crypto.getRandomValues`/`randomUUID` with stubs that throw "not available to guards". Top-level
+code that reads them fails the build instead of baking a build-time value (a time bomb or build-time
+switch) into the snapshot. Defense in depth: it does not change the engine's own seeds (below), and
+`--raw` test guests do not get it (they exercise the host's WASI denials).
+
+### Toolchain pinning (finding 12)
+
+- **No `PATH` lookups.** The build gets the install directories from `ADAPTIVE_GUEST_EXTISM_JS_DIR`
+  and `ADAPTIVE_GUEST_BINARYEN_DIR`, which the `guests:build` and `ts:test` tasks set from
+  `mise where <tool>` (absolute paths required). extism-js gets only Binaryen's `bin` directory as
+  its `PATH` and re-invokes itself through its absolute `argv[0]`; wasm-opt runs by absolute path.
+- **Hash check before use.** `resolveGuestToolchain` checks the sha256 of `extism-js`,
+  `bin/wasm-merge`, `bin/wasm-opt` (and `lib/libbinaryen.dylib` on macOS) against
+  `toolchain.ts`, refuses symlinks out of the install directory and platforms without pinned
+  hashes, and re-hashes a file when its size, times or inode change. A file swapped between the
+  check and `exec` (same user) is not detected; the build worker's read-only toolchain (spec §11)
+  closes that.
+- **`node_modules/.bin` is no longer on `PATH`.** `mise.toml` dropped `_.path`; it put
+  `node_modules/.bin` before every mise tool, so an npm dependency shipping a `node`, `pnpm`,
+  `extism-js` or `wasm-opt` bin (the `binaryen` npm package ships `wasm-opt`) would have shadowed
+  them. npm tools now run through `pnpm exec` (tasks, `lefthook.yml`).
+- **Hash provenance.** extism/js-pdk and Binaryen publish a `.sha256` file next to every release
+  archive. On 2026-12-02 each archive for linux-x64, linux-arm64, macOS x64 and arm64 was
+  downloaded, checked against that file (which also equals the digest GitHub reports for the asset
+  and the checksum in `mise.lock`), and extracted; `toolchain.ts` holds sha256 of the extracted
+  binaries, and the binaries mise installed here match. `mise.lock` still records these two tools
+  with `checksum_source = "mise-versions"` (mise's index, not an attestation), but its values are
+  the upstream ones. Neither release has signature files among its assets, and the GitHub
+  attestations API returns none for these archives (it returns two for the pinned wasm-tools
+  archive, which `mise.lock` records as `provenance = "github-attestations"`).
+
+  | Archive (upstream `.sha256`)                | sha256                                                             |
+  | ------------------------------------------- | ------------------------------------------------------------------ |
+  | `extism-js-x86_64-linux-v1.7.0.gz`          | `63b72da2f5e88655522dc21477de549f238a2f40546a69ce4e0fce7e78654035` |
+  | `extism-js-aarch64-linux-v1.7.0.gz`         | `025f4050b199d68413c159bde1187271ae270021a9f7171e7beb509922821f2a` |
+  | `extism-js-x86_64-macos-v1.7.0.gz`          | `cce4a756eceb34b5aaac5ea864607d6c8b0610535e2c1b0c05a96bdbda69c7bb` |
+  | `extism-js-aarch64-macos-v1.7.0.gz`         | `12c01c2bb2240a6a05a4f8babe680c793c397d84e6a1497a7ca1312e78a475c3` |
+  | `binaryen-version_133-x86_64-linux.tar.gz`  | `2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489` |
+  | `binaryen-version_133-aarch64-linux.tar.gz` | `89c07ea56faf38d0fbecf36ca8ec0721756716185f265b568e133d427f299bf8` |
+  | `binaryen-version_133-x86_64-macos.tar.gz`  | `13a9b90be775c6389ce3d1f879cb8627bea56708ba8c122983941d53a8199b95` |
+  | `binaryen-version_133-arm64-macos.tar.gz`   | `ad66da82ac13f163e424b1643f16c6dfcccc98b5966296b43e52d3cab04f84a8` |
+
+  To re-derive a binary hash: `gunzip -c extism-js-<platform>-v1.7.0.gz | sha256sum`, or
+  `tar -xzf binaryen-version_133-<platform>.tar.gz` and `sha256sum binaryen-version_133/bin/wasm-opt`.
+  Updating a tool means updating `mise.toml`, `mise.lock` and `toolchain.ts` together.
+
+### Reproducibility (finding 5)
+
+**Not bit-for-bit reproducible; bounded and explained.** Ten builds of the same trivial guard
+(`defineGuard(() => ({ allowed: true }))`) on 2026-12-02 gave ten different digests. Compared with
+`wasm-tools objdump` and a section/memory-image diff (`review-build.test.ts` has the parser):
+
+- **Every section except `data` is byte-identical**: types, imports, functions, table, memory,
+  globals, exports, elements, data count, code (1,132,489 bytes) and the `producers` and
+  `target_features` custom sections. No timestamps, paths or build IDs are embedded.
+- **The `data` section is Wizer's linear-memory snapshot.** Rebuilt as a memory image
+  (2,490,317 bytes), two builds differ in **125–184 bytes** in ~25–30 short runs: 8-byte values that
+  look like PRNG state (QuickJS `Math.random`), 16-byte runs (hash seeds, e.g. Rust `RandomState`
+  keys), one 8-byte value in the epoch-nanoseconds range (a timestamp), permuted hash-table entries
+  and an 11-character random identifier string.
+- **Why the review saw ~1.1 MB of differences:** in 3 of 8 builds the encoded data section is
+  3–6 bytes longer (Wizer's segment merging and wasm-opt's memory packing depend on zero runs in
+  the snapshot), so a raw byte comparison shows every later byte as different (~300 KB here,
+  ~1.1 MB without wasm-opt). The memory image itself never changes size.
+- **Cause:** extism-js 1.7.0 embeds Wizer 4.0.0 configured with `allow_wasi(true)` and real WASI
+  clocks and `random_get` (`crates/cli/src/opt.rs`); the engine seeds itself during
+  pre-initialization. The CLI has no option to fix the clock or entropy, and it wizens its embedded
+  engine in a child process, so the build cannot substitute its own Wizer host.
+
+Fixed in H2: the **compiler input is reproducible** (identical bundle digest from two checkout
+locations; module ids are root-relative, where the old bundle embedded `cwd`-relative paths in
+comments, and nothing depends on `tsconfig.json` or `node_modules`); the wasm-opt flags are pinned in
+our code; guard code can no longer read the clock or entropy at build time (prelude above). Tests:
+`review-build.test.ts` checks that two builds have identical non-data sections and differ in at
+most 512 memory bytes, and that bundles match across checkouts. The original PoC (identical artifact
+digests) stays skipped.
+
+Remaining: ~100–200 bytes of engine state per build, so a digest identifies a build, not a source;
+approval must bind to the artifact digest (as before) and a rebuild can only be compared modulo the
+snapshot. Fix options for Phase 3: run pre-initialization in the Rust build worker with Wasmtime's
+own Wizer support and a WASI context with fixed clocks and a seeded RNG (needs the un-wizened
+engine module, which js-pdk releases do not ship), or get an upstream extism-js option.
+
+Other findings about the toolchain:
+
+- `Math.random` in `--raw` guests is callable at runtime but replays the PRNG state snapshotted at
+  build time (verified: same value on every fresh instance). It is deterministic, not an entropy
+  source. Guards built normally get the throwing stub.
 - An unrelated `.pnp.cjs` (Yarn Plug'n'Play) in a parent directory of this machine broke esbuild's
-  default resolution; the bundler now resolves `@adaptive/guest` explicitly.
+  default resolution; the bundler now resolves every import itself.
 
 ## 2. Guard ABI
 
@@ -189,9 +323,11 @@ the obvious next step if concurrent latency matters; it was not tried in this sp
 - **Fuel calibration is machine-specific** (~24M fuel/ms here). Fuel is a CPU _budget_, not a time.
 - **Memory accounting** covers guest linear memory and the kernel buffer, not Wasmtime's per-store
   host allocations or JIT code (shared per module). Per-instance RSS was not isolated.
-- **`Math.random`** is deterministic per artifact, not denied. Acceptable for a pure guard, but authors
-  may be surprised.
-- **Non-reproducible builds** and build-time execution of top-level code (see §1).
+- **`Math.random`** is deterministic per artifact in `--raw` guests; since H2, guards built through
+  `defineGuard` get a throwing stub instead (§1).
+- **Non-reproducible builds** (differences confined to ~100–200 bytes of the Wizer snapshot) and
+  build-time execution of top-level code, now under an empty environment and resource limits but
+  not yet in an isolated build worker (see §1).
 - **Envelope numbers** pass through `serde_json` (no arbitrary precision): at the spike `5.0e5` reached
   the guest as `500000.0` and integers above 2^53 lost precision. Since WP-B2 the guest gets RFC 8785
   numbers (`500000`), and the `job.beforeComplete` schema caps `valueCents` at 2^53 − 1; the envelope

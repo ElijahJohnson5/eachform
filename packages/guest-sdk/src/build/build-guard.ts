@@ -1,46 +1,97 @@
 /**
  * Compiles a TypeScript guard to a WASM module:
  *
- * 1. esbuild bundles the guard plus the guest glue into one ES2020 CommonJS file
- *    (the Extism JS PDK runs QuickJS-ng and only accepts CJS up to ES2020).
- * 2. `extism-js` (pinned in mise.toml) compiles that bundle to a Wizer-initialized WASM module.
+ * 1. **Bundle.** esbuild bundles the guard plus the guest glue into one ES2020 CommonJS file (the
+ *    Extism JS PDK runs QuickJS-ng and only accepts CJS up to ES2020). Imports are confined to the
+ *    feature source root and `@adaptive/guest` (`bundle.ts`).
+ * 2. **Compile.** `extism-js` compiles the bundle to a Wizer-initialized WASM module; it runs
+ *    Binaryen's `wasm-merge` and `wasm-opt` itself.
  *
- * The toolchain is fixed: guards may only import `@adaptive/guest` and their own relative files.
- * Node built-ins and bare npm imports are rejected at bundle time.
+ * Both steps run as subprocesses with an empty environment, a fresh temp working directory,
+ * resource limits and a wall-clock timeout (`isolated.ts`). The compiler binaries come from pinned
+ * install directories and are hash-checked before use (`toolchain.ts`); nothing is looked up on
+ * the caller's `PATH`. Top-level guard code runs during step 2 (Wizer pre-initialization), so the
+ * limits apply to it; the Phase 3 build plane must additionally run this in a disposable,
+ * network-isolated worker (spec §3, §11).
  */
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
-import { build, type Plugin } from 'esbuild';
+import { BUNDLE_FILE } from './bundle-worker.ts';
+import { defaultRoot, GUARD_EXPORT } from './bundle.ts';
+import { GuardBuildError } from './errors.ts';
+import { describeExit, runIsolated, type IsolatedLimits } from './isolated.ts';
+import { resolveGuestToolchain, type GuestToolchain } from './toolchain.ts';
 
-const execFileAsync = promisify(execFile);
-
-/** Name of the single export the host calls. */
-export const GUARD_EXPORT = 'evaluate';
+export { GUARD_EXPORT } from './bundle.ts';
+export { GuardBuildError } from './errors.ts';
+export type { IsolatedLimits } from './isolated.ts';
+export { GUEST_TOOLCHAIN, resolveGuestToolchain, type GuestToolchain } from './toolchain.ts';
 
 /** Extism JS interface file: one export, no host functions. */
 const INTERFACE_DTS = `declare module "main" {\n  export function ${GUARD_EXPORT}(): I32;\n}\n`;
 
-const GUEST_ENTRY = fileURLToPath(new URL('../guest-entry.ts', import.meta.url));
-const GUEST_SDK_GUEST = fileURLToPath(new URL('../guest.ts', import.meta.url));
+const BUNDLE_WORKER = fileURLToPath(
+  new URL(`./bundle-worker${import.meta.url.endsWith('.ts') ? '.ts' : '.js'}`, import.meta.url),
+);
 
-export interface BuildGuardOptions {
+const MIB = 1024 * 1024;
+
+/** `wasm-opt` flags, as extism-js 1.7.0 passes them (crates/cli/src/opt.rs). */
+export const WASM_OPT_FLAGS: readonly string[] = [
+  '--enable-reference-types',
+  '--enable-bulk-memory',
+  '--strip',
+  '-O3',
+];
+
+/** Limits for the bundler (Node + the esbuild service). */
+export const DEFAULT_BUNDLE_LIMITS: IsolatedLimits = {
+  timeoutMs: 60_000,
+  cpuSeconds: 60,
+  dataBytes: 2048 * MIB,
+  fileBytes: 64 * MIB,
+};
+
+/**
+ * Limits for each compiler step: `extism-js` (with the Wizer pre-initialization of top-level guard
+ * code and `wasm-merge`, which inherit them) and `wasm-opt`. A normal guard needs ~1 s and
+ * ~120 MB in total.
+ */
+export const DEFAULT_COMPILE_LIMITS: IsolatedLimits = {
+  timeoutMs: 120_000,
+  cpuSeconds: 120,
+  dataBytes: 1024 * MIB,
+  fileBytes: 64 * MIB,
+};
+
+export interface BundleGuardOptions {
   /** Guard source file. It must export `guard` (from `defineGuard`) unless `raw` is set. */
   readonly source: string;
-  /** Output `.wasm` path. */
-  readonly outFile: string;
+  /**
+   * Feature source root: every module of the guard must resolve (after symlinks) inside it.
+   * Default: the directory of `source`.
+   */
+  readonly root?: string;
   /**
    * Treat `source` as the entry module itself; it must export `evaluate()`. Only for hostile
    * test guests that need raw `Host` access. Real guards always go through `defineGuard`.
    */
   readonly raw?: boolean;
-  /** Compiler binary. Defaults to `extism-js` on PATH (provided by mise). */
-  readonly compiler?: string;
+  /** Default `DEFAULT_BUNDLE_LIMITS`. */
+  readonly bundleLimits?: IsolatedLimits;
+}
+
+export interface BuildGuardOptions extends BundleGuardOptions {
+  /** Output `.wasm` path. */
+  readonly outFile: string;
+  /** Verified toolchain. Default: `resolveGuestToolchain()` (pinned dirs from mise, hash-checked). */
+  readonly toolchain?: GuestToolchain;
+  /** Default `DEFAULT_COMPILE_LIMITS`. */
+  readonly compileLimits?: IsolatedLimits;
 }
 
 export interface BuildGuardResult {
@@ -48,94 +99,128 @@ export interface BuildGuardResult {
   readonly bytes: number;
   /** `sha256:<hex>` of the module bytes. */
   readonly digest: string;
+  /** `sha256:<hex>` of the bundled JavaScript (the compiler input). Reproducible. */
+  readonly bundleDigest: string;
 }
 
-/** Restricts what a guard bundle may import. */
-const restrictImports: Plugin = {
-  name: 'adaptive-guest-imports',
-  setup(pluginBuild) {
-    pluginBuild.onResolve({ filter: /.*/ }, (args) => {
-      if (args.kind === 'entry-point') {
-        return undefined;
-      }
-      // Resolved explicitly: bare specifiers never go through node_modules (or a stray Yarn
-      // Plug'n'Play manifest in a parent directory, which esbuild would otherwise honour).
-      if (args.path === '@adaptive/guest') {
-        return { path: GUEST_SDK_GUEST };
-      }
-      if (args.path.startsWith('.') || args.path.startsWith('/')) {
-        return undefined;
-      }
-      return {
-        errors: [
-          {
-            text: `guard imports are restricted to "@adaptive/guest" and relative files, got "${args.path}"`,
-          },
-        ],
-      };
-    });
-  },
-};
+function sha256(data: string | Uint8Array): string {
+  return `sha256:${createHash('sha256').update(data).digest('hex')}`;
+}
+
+/** Private (0700) scratch directory; the build's only working directory. */
+async function workDir(): Promise<string> {
+  return mkdtemp(join(tmpdir(), 'adaptive-guard-'));
+}
+
+function lastLines(text: string, count = 20): string {
+  return text.trimEnd().split('\n').slice(-count).join('\n');
+}
+
+/** The worker's one-line JSON reply: `true` on success, the errors, or `undefined` if garbled. */
+function parseWorkerOutcome(stdout: string): true | readonly string[] | undefined {
+  let reply: unknown;
+  try {
+    reply = JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+  if (typeof reply !== 'object' || reply === null || !('ok' in reply)) {
+    return undefined;
+  }
+  if (reply.ok === true) {
+    return true;
+  }
+  return 'errors' in reply && Array.isArray(reply.errors)
+    ? reply.errors.map(String)
+    : ['the bundler reported an unknown error'];
+}
+
+/** Runs the bundle worker in `work`; returns the bundle text (also left at `work/guard.js`). */
+async function bundleIn(work: string, options: BundleGuardOptions): Promise<string> {
+  const source = resolve(options.source);
+  const request = {
+    source,
+    root: resolve(options.root ?? defaultRoot(source)),
+    raw: options.raw === true,
+  };
+  const limits = options.bundleLimits ?? DEFAULT_BUNDLE_LIMITS;
+  // Empty environment: the worker and the esbuild service it spawns see no caller secrets.
+  const result = await runIsolated(process.execPath, [BUNDLE_WORKER], {
+    cwd: work,
+    env: {},
+    stdin: JSON.stringify(request),
+    limits,
+  });
+  const outcome = result.code === 0 ? parseWorkerOutcome(result.stdout) : undefined;
+  if (outcome === undefined) {
+    throw new GuardBuildError(
+      `guard bundler for ${source} ${describeExit(result, limits)}\n${lastLines(result.stderr)}`,
+    );
+  }
+  if (outcome !== true) {
+    throw new GuardBuildError(
+      `guard ${source} was rejected by the bundler:\n${outcome.map((e) => `  ${e}`).join('\n')}`,
+    );
+  }
+  return readFile(join(work, BUNDLE_FILE), 'utf8');
+}
 
 /** Bundles a guard into a single CommonJS script for the Extism JS compiler. */
-export async function bundleGuard(
-  options: Pick<BuildGuardOptions, 'source' | 'raw'>,
-): Promise<string> {
-  const source = resolve(options.source);
-  const entry =
-    options.raw === true
-      ? { entryPoints: [source] }
-      : {
-          stdin: {
-            contents: [
-              `import { guard } from ${JSON.stringify(source)};`,
-              `import { runGuard } from ${JSON.stringify(GUEST_ENTRY)};`,
-              `export function ${GUARD_EXPORT}() { runGuard(guard); }`,
-            ].join('\n'),
-            resolveDir: dirname(source),
-            sourcefile: 'adaptive-guard-entry.js',
-            loader: 'js' as const,
-          },
-        };
-  const result = await build({
-    ...entry,
-    bundle: true,
-    write: false,
-    format: 'cjs',
-    target: 'es2020',
-    platform: 'neutral',
-    mainFields: ['module', 'main'],
-    conditions: ['@adaptive/source'],
-    legalComments: 'none',
-    logLevel: 'silent',
-    plugins: [restrictImports],
-  });
-  const [output] = result.outputFiles;
-  if (output === undefined) {
-    throw new Error(`esbuild produced no output for ${source}`);
+export async function bundleGuard(options: BundleGuardOptions): Promise<string> {
+  const work = await workDir();
+  try {
+    return await bundleIn(work, options);
+  } finally {
+    await rm(work, { recursive: true, force: true });
   }
-  return output.text;
 }
 
 /** Bundles and compiles one guard. */
 export async function buildGuard(options: BuildGuardOptions): Promise<BuildGuardResult> {
-  const bundle = await bundleGuard(options);
+  const toolchain = options.toolchain ?? (await resolveGuestToolchain());
+  const limits = options.compileLimits ?? DEFAULT_COMPILE_LIMITS;
   const outFile = resolve(options.outFile);
-  const work = await mkdtemp(join(tmpdir(), 'adaptive-guard-'));
+  const work = await workDir();
   try {
-    const jsFile = join(work, `${basename(outFile, '.wasm')}.js`);
-    const dtsFile = join(work, 'interface.d.ts');
-    await writeFile(jsFile, bundle);
-    await writeFile(dtsFile, INTERFACE_DTS);
+    const bundle = await bundleIn(work, options);
+    const tmp = join(work, 'tmp');
+    await mkdir(tmp);
+    await writeFile(join(work, 'interface.d.ts'), INTERFACE_DTS);
+    // extism-js: QuickJS + Wizer pre-initialization (top-level guard code runs here), then
+    // wasm-merge. Its whole environment is Binaryen's pinned bin dir (it runs wasm-merge by name)
+    // and a private temp dir; it re-invokes itself through its absolute argv[0]. `--skip-opt`: it
+    // ignores wasm-opt's exit status, so the build runs wasm-opt itself below.
+    const compiled = await runIsolated(
+      toolchain.extismJs,
+      [BUNDLE_FILE, '-i', 'interface.d.ts', '-o', 'merged.wasm', '--skip-opt'],
+      { cwd: work, env: { PATH: toolchain.binaryenBin, TMPDIR: tmp }, limits },
+    );
+    if (compiled.code !== 0 || compiled.timedOut) {
+      throw new GuardBuildError(
+        `guard compiler (extism-js) for ${resolve(options.source)} ${describeExit(compiled, limits)}\n${lastLines(`${compiled.stdout}\n${compiled.stderr}`)}`,
+      );
+    }
+    // The flags extism-js 1.7.0 itself passes to wasm-opt (crates/cli/src/opt.rs), pinned here.
+    const optimized = await runIsolated(
+      toolchain.wasmOpt,
+      [...WASM_OPT_FLAGS, 'merged.wasm', '-o', 'guard.wasm'],
+      { cwd: work, env: {}, limits },
+    );
+    if (optimized.code !== 0 || optimized.timedOut) {
+      throw new GuardBuildError(
+        `wasm-opt for ${resolve(options.source)} ${describeExit(optimized, limits)}\n${lastLines(optimized.stderr)}`,
+      );
+    }
+    const wasm = await readFile(join(work, 'guard.wasm'));
     await mkdir(dirname(outFile), { recursive: true });
-    await execFileAsync(options.compiler ?? 'extism-js', [jsFile, '-i', dtsFile, '-o', outFile], {
-      timeout: 120_000,
-      maxBuffer: 4 * 1024 * 1024,
-    });
+    await writeFile(outFile, wasm);
+    return {
+      outFile,
+      bytes: wasm.byteLength,
+      digest: sha256(wasm),
+      bundleDigest: sha256(bundle),
+    };
   } finally {
     await rm(work, { recursive: true, force: true });
   }
-  const wasm = await readFile(outFile);
-  const digest = `sha256:${createHash('sha256').update(wasm).digest('hex')}`;
-  return { outFile, bytes: wasm.byteLength, digest };
 }
