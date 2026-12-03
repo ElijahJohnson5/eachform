@@ -145,3 +145,26 @@ classic schema carries. Constructs JSON Schema cannot express produce warnings (
 Pass `logger: { debug?, info?, warn, error }`; each receives an event name and flat fields
 (traceId, diagnosticId, names, kinds, statuses, timings). Secrets, signatures, guard input, slot
 context and resource data are never logged.
+
+## TLS: 1.3 only, post-quantum key exchange
+
+The runtime link is plain HTTP on loopback or a private network, authenticated by MACs. If a
+deployment adds TLS as defense in depth, an `https:` `runtime.url` always means TLS 1.3 with
+X25519MLKEM768 ([ADR-0010](../../docs/adr/0010-cryptography-policy.md)); pass a private CA as
+`runtime.tls.ca`. A runtime that offers TLS 1.2 or only classical groups is `unreachable`.
+
+`@adaptive/server/tls` gives the same policy to the host's other TLS clients:
+
+```ts
+import { postgresTlsConfig, secureTlsOptions } from '@adaptive/server/tls';
+
+// node-postgres: spread it; TLS parameters left in the URL would override `ssl`
+const pool = new Pool({ ...postgresTlsConfig(process.env.DATABASE_URL!), max: 10 });
+// node:tls / node:https
+const agent = new https.Agent(secureTlsOptions({ ca: privateCaPem }));
+```
+
+`secureTlsOptions` sets `minVersion`/`maxVersion` `TLSv1.3`, limits groups to X25519MLKEM768
+(or pure `MLKEM768`/`MLKEM1024` on request) and keeps certificate verification on.
+`postgresTlsConfig` accepts `sslmode` only as `verify-full` or absent and reads `sslrootcert` as the
+CA. Evidence: `docs/phase1/pq-tls.md`.
