@@ -1471,6 +1471,17 @@ pub struct LocalInstallation {
     pub feature: String,
     /// Granted permissions.
     pub grants: Vec<String>,
+    /// Granted storage collections of the feature; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collections: Option<Vec<String>>,
+}
+
+impl LocalInstallation {
+    /// Granted storage collections (empty when `collections` is absent).
+    #[must_use]
+    pub fn granted_collections(&self) -> &[String] {
+        self.collections.as_deref().unwrap_or(&[])
+    }
 }
 
 /// Unauthenticated runtime health response.

@@ -15,12 +15,14 @@
     {
       "tenantId": "tenant-a",
       "feature": "installation-compliance",
-      "grants": ["jobs.read", "inspections.write", "approvals.request"]
+      "grants": ["jobs.read", "inspections.write", "approvals.request"],
+      "collections": ["inspections"]
     },
     {
       "tenantId": "tenant-d",
       "feature": "installation-compliance",
-      "grants": ["jobs.read"]
+      "grants": ["jobs.read"],
+      "collections": ["inspections"]
     }
   ]
 }

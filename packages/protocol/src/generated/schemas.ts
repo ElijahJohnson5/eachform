@@ -1558,7 +1558,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
     "title": "LocalInstallationConfig",
-    "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
+    "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, collection grants within the feature's storage, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1637,7 +1637,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "installation": {
         "title": "LocalInstallation",
-        "description": "One feature installed for one tenant, with the permissions granted to it.",
+        "description": "One feature installed for one tenant, with the permissions and the storage collections granted to it.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -1659,6 +1659,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "uniqueItems": true,
             "items": {
               "$ref": "common.schema.json#/$defs/permissionName"
+            }
+          },
+          "collections": {
+            "description": "Collections of the feature's storage this installation may read and write (spec 4.5: a feature cannot grant itself storage). Absent or empty: none, so the runtime withholds every panel that reads or saves a record. Each must be declared by the feature's `feature-storage` (checked by the runtime).",
+            "type": "array",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "common.schema.json#/$defs/collectionName"
             }
           }
         }

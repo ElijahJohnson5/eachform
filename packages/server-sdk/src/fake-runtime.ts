@@ -79,6 +79,12 @@ export interface FakeInstalledPanel {
   readonly tree: UiTree;
   /** The feature's storage (manifest `storage`): needed when the tree reads or writes records. */
   readonly storage?: FeatureStorage;
+  /**
+   * Collections the tenant's installation grants (`local-installation-config` `collections`).
+   * As in the runtime, absent means none: a panel that reads or saves an ungranted collection
+   * is withheld.
+   */
+  readonly grantedCollections?: readonly string[];
   /** Contract version of each action the tree triggers. Default `1.0.0`. */
   readonly actionVersions?: Readonly<Record<string, string>>;
 }
@@ -129,7 +135,8 @@ function triggers(node: UiNode, out: UiNode[] = []): UiNode[] {
 /**
  * Resolves an installed panel for one slot context the way the runtime does
  * (`protocol/README.md`, "Slot resolutions"), or returns `null` when the runtime would withhold
- * it (a record id that does not substitute to a record id). Members without content are
+ * it (a record id that does not substitute to a record id, or a collection the installation does
+ * not grant in `grantedCollections`). Members without content are
  * omitted, so a Phase 1 tree resolves to exactly the Phase 1 panel shape.
  *
  * @throws {Error} when the tree names a collection `storage` does not declare (the runtime
@@ -157,6 +164,8 @@ export function resolveInstalledPanel(
     const { collection } = source.record;
     const declared = panel.storage?.collections[collection];
     if (!declared) throw new Error(`fake panel: collection ${collection} is not in its storage`);
+    // The runtime withholds a panel that uses a collection the installation does not grant.
+    if (!(panel.grantedCollections ?? []).includes(collection)) return null;
     const id = slotValue(source.record.id, slotContext);
     if (typeof id !== 'string' || !RECORD_ID.test(id)) return null;
     const record = { collection, id };

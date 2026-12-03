@@ -360,9 +360,11 @@ resource or reads a record itself. Per panel:
 constructs is byte for byte a Phase 1 panel. The runtime withholds a panel (fails closed) when a
 resource is not admitted or granted or its input fails the resource's schema, when a substituted
 record id is not a record id (also when the slot value is missing or `null`), when a collection
-is not declared by the feature's storage, and when an action is not admitted by `requires.actions`,
-not in the contract or needs a permission the installation lacks. Declaring a collection in the
-feature's own storage is its grant. The `semantic` stage checks that every member matches the
+is not declared by the feature's storage or not granted to the installation (`collections` in the
+local installation config; absent means none), and when an action is not admitted by
+`requires.actions`, not in the contract or needs a permission the installation lacks. Declaring
+a collection in the feature's own storage is not a grant (spec §4.5: a feature cannot authorize
+itself), so a resolution carries only granted collections. The `semantic` stage checks that every member matches the
 tree (`fixtures/{valid,invalid}/slot-resolution`), including `check_tree_storage` against the
 carried collections. The SDK re-checks the actions against its own registry and the slot's
 allowlist.
@@ -407,6 +409,11 @@ Codes are `^[a-z][a-z0-9_]{0,63}$`. The renderer special-cases `version_conflict
 `invalid_values` and `action_blocked` and shows `detail` for the rest.
 
 ## Local installation config
+
+Each installation lists the permissions (`grants`) and the storage collections (`collections`)
+granted to it. `collections` is optional: absent or empty grants none, so every panel that reads
+or saves a record is withheld for that tenant. The runtime refuses a configuration that grants a
+collection the feature's `feature-storage` does not declare.
 
 `local-installation-config` (`adaptive.local.json`) may pin the files it names: an optional
 `contractDigest` next to `contract`, and an optional `manifestDigest` per feature source. Both

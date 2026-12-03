@@ -102,14 +102,19 @@ async fn a_tenant_without_the_installation_gets_no_record_reads() {
     server.stop().await;
 }
 
-/// WP-P2R finding 2 (runtime side): nothing ties a record source to a host authorization.
+/// WP-P2R finding 2 (runtime side): nothing tied a record source to a grant or a host
+/// authorization. A record-only panel (no resource whose per-actor `authorize` covers the record
+/// id) loaded and was served for any slot context of every installed tenant, because declaring a
+/// collection in the feature's own storage was its grant.
 ///
-/// A record-only panel (no resource whose per-actor `authorize` covers the record id) loads and
-/// is served for any slot context, so the SDK reads and writes the record for every signed-in
-/// user of the tenant whatever job they name. The SDK has no record-level hook either
-/// (`review-phase2.test.ts`, finding 2).
+/// Fixed (H6, ADR-0012): collections are granted explicitly per installation
+/// (`local-installation-config` `collections`, absent = none), and the runtime withholds every
+/// panel that reads or saves an ungranted collection. Where the installation grants it, the
+/// runtime cannot know the actor: the host SDK asks the slot's `records.authorize` hook for every
+/// read and write and refuses record panels in slots without one (`review-phase2.test.ts`,
+/// finding 2). The review's assertion (never served) is adjusted to the runtime's share: served
+/// only to tenants whose installation grants the collection.
 #[tokio::test]
-#[ignore = "WP-P2R finding 2: a record source needs no authorizing resource"]
 async fn wp_p2r_finding_2_a_record_source_is_gated_by_a_host_authorization() {
     let fixture = Fixture::phase2();
     let tree = fixture.json(PANEL);
@@ -130,18 +135,55 @@ async fn wp_p2r_finding_2_a_record_source_is_gated_by_a_host_authorization() {
             "root": { "type": "stack", "children": [save_only] }
         }),
     );
+    // Tenant A keeps its grants but not the collection; tenant D is granted the collection.
+    fixture.edit_json("adaptive.local.json", |config| {
+        for installation in config["installations"].as_array_mut().unwrap() {
+            if installation["tenantId"] == "tenant-a" {
+                installation.as_object_mut().unwrap().remove("collections");
+            }
+        }
+    });
     fixture.refresh_digests();
     let server = Server::start(fixture).await;
-    let served = panels(
-        &server,
-        "tenant-a",
-        &json!({ "jobId": "someone-elses-job" }),
-    )
-    .await;
+    let context = json!({ "jobId": "someone-elses-job" });
+    let served = panels(&server, "tenant-a", &context).await;
     assert!(
         served.is_empty(),
-        "{} panel(s) read and save `someone-elses-job` without any host authorization",
+        "{} panel(s) read and save `someone-elses-job` without a collection grant",
         served.len()
+    );
+    let granted = panels(&server, "tenant-d", &context).await;
+    assert_eq!(
+        granted.len(),
+        1,
+        "a granted record-only panel is the host's to authorize"
+    );
+    assert_eq!(
+        granted[0]["collections"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        ["inspections"],
+        "a resolution carries only granted collections"
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn collections_are_granted_per_installation_and_absent_means_none() {
+    let fixture = Fixture::phase2();
+    fixture.edit_json("adaptive.local.json", |config| {
+        for installation in config["installations"].as_array_mut().unwrap() {
+            installation.as_object_mut().unwrap().remove("collections");
+        }
+    });
+    let server = Server::start(fixture).await;
+    // Every permission granted, no collection: the record panel is withheld.
+    assert!(
+        panels(&server, "tenant-a", &json!({ "jobId": "job_123" }))
+            .await
+            .is_empty()
     );
     server.stop().await;
 }

@@ -173,8 +173,9 @@ impl Fixture {
 
     /// The fixture with a Phase 2 bundle (`tests/fixtures/phase2`): the `inspections` collection,
     /// an inspection form that saves to it and calls `jobs.recordInspection`, and a button for
-    /// the same action. Tenant A is granted `jobs.read` and `inspections.write`; tenant D only
-    /// `jobs.read`; tenant C nothing; tenant B has no installation.
+    /// the same action. Tenant A is granted `jobs.read`, `inspections.write` and the
+    /// `inspections` collection; tenant D only `jobs.read` and the collection; tenant C nothing;
+    /// tenant B has no installation.
     #[must_use]
     pub fn phase2() -> Self {
         let fixture = Self::new();
@@ -220,9 +221,9 @@ impl Fixture {
         });
         fixture.edit_json("adaptive.local.json", |config| {
             config["installations"] = serde_json::json!([
-                { "tenantId": "tenant-a", "feature": "installation-compliance", "grants": ["jobs.read", "inspections.write"] },
+                { "tenantId": "tenant-a", "feature": "installation-compliance", "grants": ["jobs.read", "inspections.write"], "collections": ["inspections"] },
                 { "tenantId": "tenant-c", "feature": "installation-compliance", "grants": [] },
-                { "tenantId": "tenant-d", "feature": "installation-compliance", "grants": ["jobs.read"] }
+                { "tenantId": "tenant-d", "feature": "installation-compliance", "grants": ["jobs.read"], "collections": ["inspections"] }
             ]);
         });
         fixture.refresh_digests();

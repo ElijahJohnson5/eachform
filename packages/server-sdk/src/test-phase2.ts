@@ -136,6 +136,7 @@ export const INSTALLED: FakeInstalledPanel = {
   panelId: PANEL_ID,
   tree: TREE,
   storage: STORAGE,
+  grantedCollections: ['inspections'],
 };
 
 /**

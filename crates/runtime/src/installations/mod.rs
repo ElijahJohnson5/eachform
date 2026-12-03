@@ -24,7 +24,8 @@
 //!    UI trees decode as protocol `ui-tree` documents, their data resources are in
 //!    `requires.resources`, and the panel built from each (id from the file name, canonical size)
 //!    is a valid `slot-resolution` panel.
-//! 6. Grants are a subset of the manifest's permissions and the contract's permissions.
+//! 6. Grants are a subset of the manifest's permissions and the contract's permissions; granted
+//!    collections (`collections`, absent = none) are declared by the feature's storage.
 //!
 //! Phase 2 additions (the protocol's canonical Phase 2 documents):
 //!
@@ -187,6 +188,8 @@ impl LoadedPanel {
 pub struct Installation {
     feature: Arc<LoadedFeature>,
     grants: BTreeSet<String>,
+    /// Storage collections granted to this installation (each declared by the feature).
+    collections: BTreeSet<String>,
 }
 
 impl Installation {
@@ -220,15 +223,19 @@ impl Installation {
         self.feature.storage.as_ref()?.collections.get(name)
     }
 
-    /// Whether this installation may read and write collection `name`.
-    ///
-    /// Declaring a collection in the feature's own storage is its grant (`protocol/README.md`,
-    /// "Slot resolutions"; the SDK applies the same rule): the `local-installation-config` has
-    /// no field for collection grants. When explicit grants arrive (Phase 3 snapshots), this is
-    /// the one place to change.
+    /// Storage collections granted to this installation.
+    #[must_use]
+    pub fn granted_collections(&self) -> &BTreeSet<String> {
+        &self.collections
+    }
+
+    /// Whether this installation may read and write collection `name`: the feature's storage
+    /// declares it **and** the installation grants it (`collections` in the
+    /// `local-installation-config`; spec §4.5, "a feature cannot authorize itself"). Absent
+    /// grants mean none (WP-P2R finding 2).
     #[must_use]
     pub fn collection_granted(&self, name: &str) -> bool {
-        self.collection(name).is_some()
+        self.collection(name).is_some() && self.collections.contains(name)
     }
 }
 
@@ -298,10 +305,23 @@ impl Installations {
                     ));
                 }
             }
+            for collection in entry.granted_collections() {
+                let declared = feature
+                    .storage
+                    .as_ref()
+                    .is_some_and(|storage| storage.collections.contains_key(collection));
+                if !declared {
+                    return fail(format!(
+                        "{at}: collection `{collection}` is not declared by the `{}` feature's storage",
+                        entry.feature
+                    ));
+                }
+            }
             let installs = tenants.entry(entry.tenant_id.clone()).or_default();
             installs.push(Installation {
                 feature: Arc::clone(feature),
                 grants: entry.grants.iter().cloned().collect(),
+                collections: entry.granted_collections().iter().cloned().collect(),
             });
             // Stable order everywhere: by feature id.
             installs.sort_by(|a, b| a.feature_id().cmp(b.feature_id()));

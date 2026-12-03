@@ -178,6 +178,9 @@
     "valid/job.beforeComplete@1.0.0.input/value-max-safe-integer.json": {
       "digest": "sha256:891e28f73afa23a1bc8825620c49a9b0dfe228d79083c915fef999723cc08920"
     },
+    "valid/local-installation-config/collection-grants.json": {
+      "digest": "sha256:0c845687c133938f588b1f22d8b657f2e34cde8be5c6da1e714b5fa8221b3c87"
+    },
     "valid/local-installation-config/field-service.json": {
       "digest": "sha256:a4eacc3bf3afaacfddd1ea5b8e7a6d9aef0063bc4da4f67ec46be8307301f336"
     },
@@ -1294,6 +1297,18 @@
     "invalid/local-installation-config/grants-duplicate.json": {
       "stage": "schema",
       "reason": "grants unique"
+    },
+    "invalid/local-installation-config/collections-duplicate.json": {
+      "stage": "schema",
+      "reason": "collections are unique"
+    },
+    "invalid/local-installation-config/collection-name-kebab.json": {
+      "stage": "schema",
+      "reason": "collection names are camelCase"
+    },
+    "invalid/local-installation-config/collections-not-array.json": {
+      "stage": "schema",
+      "reason": "collections is a list"
     },
     "invalid/local-installation-config/feature-id-uppercase.json": {
       "stage": "schema",

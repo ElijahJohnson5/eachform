@@ -146,6 +146,27 @@ fn inconsistent_phase2_bundles_are_refused() {
             "storage `storage.json`: schema: /collections/inspections/record",
         ),
         (
+            "collection grant the feature does not declare",
+            edit("adaptive.local.json", |c| {
+                c["installations"][0]["collections"] = json!(["inspections", "payroll"]);
+            }),
+            "installations[0] (tenant `tenant-a`): collection `payroll` is not declared by the `installation-compliance` feature's storage",
+        ),
+        (
+            "collection grant without any storage",
+            Box::new(|f: &Fixture| {
+                f.edit_json(MANIFEST, |m| {
+                    m.as_object_mut().unwrap().remove("storage");
+                });
+                f.write_json(
+                    PANEL,
+                    &json!({ "protocol": 1, "data": {}, "root": { "type": "text", "value": "Inspections" } }),
+                );
+                f.refresh_digests();
+            }),
+            "collection `inspections` is not declared by the `installation-compliance` feature's storage",
+        ),
+        (
             "record source on an undeclared collection",
             edit(PANEL, |t| {
                 t["data"]["draft"] = json!({ "record": { "collection": "drafts", "id": "fixed" } });
