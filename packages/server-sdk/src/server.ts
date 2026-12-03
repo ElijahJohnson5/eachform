@@ -1,7 +1,10 @@
 import { DOCUMENTS, ProtocolError, parseDocument, validateValue } from '@adaptive/protocol';
 import type { RuntimeHealth } from '@adaptive/protocol';
 
-import type { ResolvedContext } from './context.ts';
+import { DEFAULT_ACTION_TIMEOUT_MS, MAX_ACTION_TIMEOUT_MS, invokeAction } from './actions.ts';
+import type { ActionDependencies, AuditSink } from './actions.ts';
+import { newTraceId } from './context.ts';
+import type { ResolvedContext, TrustedContext } from './context.ts';
 import { buildBundle, checkContractFile, exportBundle, writeContractFile } from './contract.ts';
 import type {
   ContractCheck,
@@ -11,13 +14,20 @@ import type {
 } from './contract.ts';
 import { AdaptiveConfigError, GuardDeniedError, GuardUnavailableError } from './errors.ts';
 import type { AllowedDecision, GuardDecision } from './errors.ts';
+import { adapterIdempotencyPort, adapterRecordPort } from './feature-store.ts';
+import type { IdempotencyPort, RecordPort } from './feature-store.ts';
 import { evaluateGuard, warmUpGuardValidators } from './guard.ts';
 import type { GuardCallOptions, GuardDependencies } from './guard.ts';
 import { consoleLogger, safeLogger } from './logger.ts';
 import type { AdaptiveLogger } from './logger.ts';
+import type { StorageAdapter } from './phase2-draft.ts';
 import type {
+  ActionCallArgs,
+  ActionOptions,
+  ActionRunArgs,
   ComponentOptions,
   HookOptions,
+  RegisteredAction,
   RegisteredComponent,
   RegisteredHook,
   RegisteredResource,
@@ -38,6 +48,7 @@ import {
   warmUpSlotValidators,
 } from './slot-handler.ts';
 import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.ts';
+import { handleSubmitRequest } from './submit-handler.ts';
 import type { SchemaDirection } from './zod.ts';
 
 /** Options of {@link createAdaptiveServer}. */
@@ -73,6 +84,44 @@ export interface AdaptiveServerOptions<THost = undefined> {
   readonly strictSchemas?: boolean;
   /** Same-origin slot route settings. */
   readonly slotRoute?: SlotRouteOptions;
+  /**
+   * Feature storage adapter (ADR-0011): records for panels and forms, and the stored results
+   * that make actions idempotent. Without it, record sources drop their panel and every action
+   * call fails closed (`action_unavailable`).
+   */
+  readonly storage?: StorageAdapter | undefined;
+  /**
+   * Receives one audit event per action call (succeeded, replayed, denied, failed, ...): actor,
+   * action, scope, input digest, outcome, trace id; never raw input. Write it to your own audit
+   * log. Required for actions: without it every action call fails closed. A throw is logged
+   * (`adaptive.action.audit_failed`) and does not undo the call.
+   */
+  readonly onAudit?: AuditSink | undefined;
+}
+
+/** Options of {@link ActionHandle.invoke}: a call from host code instead of a panel. */
+export interface ActionInvokeOptions<THost = undefined> {
+  /** Tenant and actor from your verified session. */
+  readonly context: TrustedContext;
+  /** Your own user object, passed to `authorize` and `run` as `host`. */
+  readonly host?: THost;
+  /** Idempotency key (`^[A-Za-z0-9_-]{16,128}$`), one per logical operation. */
+  readonly idempotencyKey: string;
+  /** W3C trace id to log under; default a fresh one. */
+  readonly traceId?: string;
+}
+
+/** A registered action with a typed helper for host-side calls. */
+export interface ActionHandle<I, O, THost = undefined> {
+  readonly name: string;
+  readonly version: string;
+  /**
+   * Runs the full action path (input schema, `authorize`, idempotency, `run`, output schema,
+   * audit) from host code.
+   *
+   * @throws {ActionError} when the call is refused or fails
+   */
+  invoke(input: I, options: ActionInvokeOptions<THost>): Promise<O>;
 }
 
 /** A registered guard hook with typed helpers. */
@@ -122,13 +171,19 @@ export class AdaptiveServer<THost = undefined> {
   readonly #logger: Required<AdaptiveLogger>;
   readonly #strictSchemas: boolean;
   readonly #slotRoute: SlotRouteOptions;
+  readonly #storage: StorageAdapter | undefined;
+  readonly #idempotency: IdempotencyPort | undefined;
+  readonly #records: RecordPort | undefined;
+  readonly #onAudit: AuditSink | undefined;
   readonly #permissions = new Map<string, { readonly description: string }>();
   readonly #resources = new Map<string, RegisteredResource>();
+  readonly #actions = new Map<string, RegisteredAction>();
   readonly #hooks = new Map<string, RegisteredHook>();
   readonly #slots = new Map<string, RegisteredSlot>();
   readonly #components = new Map<string, RegisteredComponent>();
   readonly #warnings: RegistrationWarning[] = [];
   #warnedNoRuntime = false;
+  #warnedActionsNotCallable = false;
   /** Rejected browser origins already explained in the log. */
   readonly #rejectedOrigins = new Set<string>();
   /** The construction-time connection warm-up while it runs. */
@@ -150,6 +205,24 @@ export class AdaptiveServer<THost = undefined> {
       ...(allowedOrigins ? { allowedOrigins: [...allowedOrigins] } : {}),
     };
     this.#resolveContext = options.resolveContext;
+    if (options.onAudit !== undefined && typeof options.onAudit !== 'function') {
+      throw new AdaptiveConfigError('onAudit must be a function');
+    }
+    this.#onAudit = options.onAudit;
+    const storage = options.storage;
+    if (
+      storage !== undefined &&
+      (typeof storage !== 'object' ||
+        storage === null ||
+        typeof storage.get !== 'function' ||
+        typeof storage.commit !== 'function' ||
+        typeof storage.scan !== 'function')
+    ) {
+      throw new AdaptiveConfigError('storage must be a storage adapter ({ get, commit, scan })');
+    }
+    this.#storage = storage;
+    this.#idempotency = storage ? adapterIdempotencyPort(storage) : undefined;
+    this.#records = storage ? adapterRecordPort(storage) : undefined;
     if (options.resolveContext !== undefined && typeof options.resolveContext !== 'function') {
       throw new AdaptiveConfigError('resolveContext must be a function');
     }
@@ -245,6 +318,75 @@ export class AdaptiveServer<THost = undefined> {
   }
 
   /**
+   * Registers a host action: a typed operation a user triggers from a feature panel (a form's
+   * `thenAction` or a `button`, in slots that allowlist it) or that host code calls with
+   * `invoke`. `authorize` is required and runs first; each call is idempotent per tenant and
+   * key (the result is stored for 24 h through `storage`) and audited through `onAudit`.
+   */
+  action<I extends SchemaSource, O extends SchemaSource, A = undefined>(
+    name: string,
+    options: ActionOptions<I, O, THost, A>,
+  ): ActionHandle<InferValue<I>, InferValue<O>, THost> {
+    const label = `action ${name}`;
+    this.#assertNew(this.#actions, name, label);
+    if (typeof options.authorize !== 'function' || typeof options.run !== 'function') {
+      throw new AdaptiveConfigError(`${label}: authorize and run must be functions`);
+    }
+    const timeoutMs = options.timeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS;
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_ACTION_TIMEOUT_MS) {
+      throw new AdaptiveConfigError(
+        `${label}: timeoutMs must be an integer from 1 to ${MAX_ACTION_TIMEOUT_MS}`,
+      );
+    }
+    const input = this.#schema(options.input, 'input', 'action', name, 'input');
+    const output = this.#schema(options.output, 'output', 'action', name, 'output');
+    const record: RegisteredAction = {
+      name,
+      version: options.version,
+      description: options.description,
+      input: input.compiled,
+      output: output.compiled,
+      permissions: [...(options.permissions ?? [])],
+      // The SDK validates `input` against the input schema before calling either function, passes
+      // the `host` that `resolveContext` (typed THost) returned, and passes `authorized` only
+      // from a grant `authorize` returned (as for resources).
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+      authorize: options.authorize as (args: ActionCallArgs<unknown, unknown>) => unknown,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+      run: options.run as (args: ActionRunArgs<unknown, unknown, unknown>) => unknown,
+      timeoutMs,
+    };
+    this.#commit(
+      label,
+      () => this.#actions.set(name, record),
+      () => this.#actions.delete(name),
+      [...input.warnings, ...output.warnings],
+    );
+    if ((!this.#onAudit || !this.#storage) && !this.#warnedActionsNotCallable) {
+      this.#warnedActionsNotCallable = true;
+      this.#logger.warn('adaptive.action.not_callable', {
+        action: name,
+        detail: `createAdaptiveServer({ ${this.#onAudit ? 'storage' : 'onAudit'} }) is not configured: every call of this action fails closed`,
+      });
+    }
+    return {
+      name,
+      version: options.version,
+      invoke: async (value, invokeOptions) => {
+        const result = await invokeAction(this.#actionDependencies(), name, value, {
+          context: invokeOptions.context,
+          host: invokeOptions.host,
+          idempotencyKey: invokeOptions.idempotencyKey,
+          traceId: invokeOptions.traceId ?? newTraceId(),
+        });
+        // Validated against the output schema (what InferValue<O> promises).
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+        return result as InferValue<O>;
+      },
+    };
+  }
+
+  /**
    * Registers a guard hook. v1 hooks are pure guards: `mode: 'guard'`, `failurePolicy: 'deny'`,
    * `deadlineMs` 1–100. The output is always the protocol `guard-result`, so there is no
    * `output` option.
@@ -305,7 +447,20 @@ export class AdaptiveServer<THost = undefined> {
     this.#assertNew(this.#slots, name, label);
     const context = this.#schema(options.context, 'input', 'slot', name, 'context');
     const permissions = [...(options.permissions ?? [])];
-    const resources = this.#slotResources(label, options.resources, permissions);
+    const resources = this.#slotAllowlist(
+      label,
+      'resource',
+      options.resources,
+      this.#resources,
+      permissions,
+    );
+    const actions = this.#slotAllowlist(
+      label,
+      'action',
+      options.actions,
+      this.#actions,
+      permissions,
+    );
     const record: RegisteredSlot = {
       name,
       version: options.version,
@@ -313,6 +468,7 @@ export class AdaptiveServer<THost = undefined> {
       context: context.compiled,
       permissions,
       resources,
+      actions,
     };
     this.#commit(
       label,
@@ -412,6 +568,19 @@ export class AdaptiveServer<THost = undefined> {
   }
 
   /**
+   * Same-origin submit route for feature forms and buttons. Mount it on a POST route next to the
+   * slot route, e.g. in Next.js (`app/api/adaptive/submit/route.ts`):
+   * `export const POST = (request: Request) => adaptive.handleSubmitRequest(request);`
+   * Same protections as the slot route; re-resolves the slot through the runtime, validates the
+   * values, writes the record (compare-and-set) and runs the host action. Never throws: failures
+   * are `application/problem+json`.
+   */
+  handleSubmitRequest(request: Request): Promise<Response> {
+    this.#warnIfNoRuntime();
+    return handleSubmitRequest(this.#slotDependencies(), request);
+  }
+
+  /**
    * Probes `GET /v1/health`. Never throws. The answer is unauthenticated (no response MAC), so
    * it is advisory: use it for readiness checks and dashboards, never to decide whether an
    * operation may proceed.
@@ -460,6 +629,7 @@ export class AdaptiveServer<THost = undefined> {
       environment: this.environment,
       permissions: this.#permissions,
       resources: this.#resources,
+      actions: this.#actions,
       hooks: this.#hooks,
       slots: this.#slots,
       components: this.#components,
@@ -477,6 +647,17 @@ export class AdaptiveServer<THost = undefined> {
     };
   }
 
+  #actionDependencies(): ActionDependencies {
+    return {
+      appId: this.appId,
+      environment: this.environment,
+      actions: this.#actions,
+      logger: this.#logger,
+      onAudit: this.#onAudit,
+      idempotency: this.#idempotency,
+    };
+  }
+
   #slotDependencies(): SlotHandlerDependencies {
     return {
       appId: this.appId,
@@ -485,6 +666,9 @@ export class AdaptiveServer<THost = undefined> {
       resolveContext: this.#resolveContext,
       slots: this.#slots,
       resources: this.#resources,
+      actions: this.#actions,
+      records: this.#records,
+      actionDependencies: this.#actionDependencies(),
       logger: this.#logger,
       options: this.#slotRoute,
       pendingWarmUp: () => this.#warmUp,
@@ -493,36 +677,39 @@ export class AdaptiveServer<THost = undefined> {
   }
 
   /**
-   * Validates a slot's resource allowlist: an array of distinct names of resources registered
-   * already, each needing only permissions the slot itself requires.
+   * Validates a slot's resource or action allowlist: an array of distinct names of primitives
+   * registered already, each needing only permissions the slot itself requires.
    */
-  #slotResources(
+  #slotAllowlist(
     label: string,
-    resources: readonly string[] | undefined,
+    kind: 'resource' | 'action',
+    names: readonly string[] | undefined,
+    registered: ReadonlyMap<string, { readonly permissions: readonly string[] }>,
     slotPermissions: readonly string[],
   ): ReadonlySet<string> {
-    if (resources === undefined) return new Set();
-    if (!Array.isArray(resources)) {
-      throw new AdaptiveConfigError(`${label}: resources must be an array of resource names`);
+    if (names === undefined) return new Set();
+    const plural = `${kind}s`;
+    if (!Array.isArray(names)) {
+      throw new AdaptiveConfigError(`${label}: ${plural} must be an array of ${kind} names`);
     }
     const allowed = new Set<string>();
-    for (const name of resources) {
+    for (const name of names) {
       if (typeof name !== 'string') {
-        throw new AdaptiveConfigError(`${label}: resources must be an array of resource names`);
+        throw new AdaptiveConfigError(`${label}: ${plural} must be an array of ${kind} names`);
       }
       if (allowed.has(name)) {
-        throw new AdaptiveConfigError(`${label}: resource ${name} is listed twice`);
+        throw new AdaptiveConfigError(`${label}: ${kind} ${name} is listed twice`);
       }
-      const resource = this.#resources.get(name);
-      if (!resource) {
+      const primitive = registered.get(name);
+      if (!primitive) {
         throw new AdaptiveConfigError(
-          `${label}: resource ${name} is not registered (register resources before the slots that use them)`,
+          `${label}: ${kind} ${name} is not registered (register ${plural} before the slots that use them)`,
         );
       }
-      const missing = resource.permissions.filter((p) => !slotPermissions.includes(p));
+      const missing = primitive.permissions.filter((p) => !slotPermissions.includes(p));
       if (missing.length > 0) {
         throw new AdaptiveConfigError(
-          `${label}: resource ${name} needs permissions the slot does not require (${missing.join(', ')}); add them to the slot's permissions`,
+          `${label}: ${kind} ${name} needs permissions the slot does not require (${missing.join(', ')}); add them to the slot's permissions`,
         );
       }
       allowed.add(name);

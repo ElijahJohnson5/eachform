@@ -77,6 +77,85 @@ export interface ResourceOptions<
   readonly resolve: (args: ResolveArgs<InferValue<I>, THost, A>) => unknown;
 }
 
+/** Arguments passed to an action's `authorize` and `run`. */
+export interface ActionCallArgs<I, THost = undefined> {
+  /** Tenant from the trusted context (never from the browser). */
+  readonly tenantId: string;
+  /** Actor from the trusted context (never from the browser). */
+  readonly actor: TrustedContext['actor'];
+  /** The trusted context `resolveContext` returned (`tenantId` and `actor` only). */
+  readonly context: TrustedContext;
+  /** The host's own object `resolveContext` returned as `host` (stays in the process). */
+  readonly host: THost;
+  /** Input validated against the action's input schema. Treat it as untrusted feature data. */
+  readonly input: I;
+  /** Feature whose panel triggered the call; `undefined` when host code invoked it directly. */
+  readonly feature: string | undefined;
+  /** Slot of that panel; `undefined` when host code invoked it directly. */
+  readonly slot: string | undefined;
+  readonly traceId: string;
+  /** Aborted when the action's deadline elapses. */
+  readonly signal: AbortSignal;
+}
+
+/** Arguments passed to an action's `run`: the call arguments, the grant and the request key. */
+export interface ActionRunArgs<I, THost = undefined, A = undefined> extends ActionCallArgs<
+  I,
+  THost
+> {
+  /** The value `authorize` passed to {@link authorized}, or `undefined` when it returned `true`. */
+  readonly authorized: A;
+  /**
+   * The call's idempotency key. The SDK already runs `run` at most once per key and tenant while
+   * the stored result lives (24 h); pass it on to your own write (e.g. a unique column) to make
+   * the effect itself idempotent across a timeout (see `action_timeout`).
+   */
+  readonly idempotencyKey: string;
+}
+
+/** Options of {@link AdaptiveServer.action}. */
+export interface ActionOptions<
+  I extends SchemaSource,
+  O extends SchemaSource,
+  THost = undefined,
+  A = undefined,
+> {
+  /** SemVer of this action contract. */
+  readonly version: string;
+  /** Plain-text description for reviewers and authoring tools (exported in the contract). */
+  readonly description: string;
+  /** Input schema (JSON Schema 2020-12 or Zod 4). Validated before `authorize`. */
+  readonly input: I;
+  /** Output schema. `run`'s result is validated against it before it is stored or returned. */
+  readonly output: O;
+  /** Permission scopes a feature installation must be granted to trigger this action. */
+  readonly permissions?: readonly string[];
+  /**
+   * Host authorization for this actor and input. Required, runs first. Allows the call only by
+   * returning exactly `true`, or `authorized(value)` to hand what it loaded to `run`. Anything
+   * else, or a throw, refuses the call before any write.
+   */
+  readonly authorize: (
+    args: ActionCallArgs<InferValue<I>, THost>,
+  ) => boolean | Authorized<A> | Promise<boolean | Authorized<A>>;
+  /** Performs the operation, scoped to `tenantId`. Its result must match `output`. */
+  readonly run: (args: ActionRunArgs<InferValue<I>, THost, A>) => unknown;
+  /** Deadline for `authorize` and for `run`, each. Default 10 000 ms, 1–60 000. */
+  readonly timeoutMs?: number;
+}
+
+export interface RegisteredAction {
+  readonly name: string;
+  readonly version: string;
+  readonly description: string;
+  readonly input: CompiledSchema;
+  readonly output: CompiledSchema;
+  readonly permissions: readonly string[];
+  readonly authorize: (args: ActionCallArgs<unknown, unknown>) => unknown;
+  readonly run: (args: ActionRunArgs<unknown, unknown, unknown>) => unknown;
+  readonly timeoutMs: number;
+}
+
 /** Options of {@link AdaptiveServer.hook}. v1 hooks are pure guards that fail closed. */
 export interface HookOptions<I extends SchemaSource> {
   readonly version: string;
@@ -117,6 +196,14 @@ export interface SlotOptions<C extends SchemaSource> {
    * show). Default: none, so only panels without data render. Not part of the contract.
    */
   readonly resources?: readonly string[];
+  /**
+   * Host allowlist: the registered actions that panels in this slot may trigger (a form's
+   * `thenAction`, a `button`). Same rules as {@link resources}: each registered before the
+   * slot, its permissions a subset of the slot's, default none. A panel that references any
+   * other action is dropped, and the submit route refuses it, whatever the runtime says. Not
+   * part of the contract.
+   */
+  readonly actions?: readonly string[];
 }
 
 /** A component in the host catalog (spec §5.5). */
@@ -128,7 +215,7 @@ export interface ComponentOptions {
 
 /** A schema conversion warning attached to the primitive and field it came from. */
 export interface RegistrationWarning {
-  readonly kind: 'resource' | 'hook' | 'slot' | 'component';
+  readonly kind: 'resource' | 'action' | 'hook' | 'slot' | 'component';
   readonly name: string;
   readonly field: string;
   readonly code: string;
@@ -166,6 +253,8 @@ export interface RegisteredSlot {
   readonly permissions: readonly string[];
   /** Resources panels in this slot may request (host-side allowlist, not exported). */
   readonly resources: ReadonlySet<string>;
+  /** Actions panels in this slot may trigger (host-side allowlist, not exported). */
+  readonly actions: ReadonlySet<string>;
 }
 
 export interface RegisteredComponent {
