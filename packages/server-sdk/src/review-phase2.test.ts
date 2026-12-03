@@ -86,8 +86,12 @@ function recordKeys(): string[] {
   return f.storage.inner.keys().filter((key) => key.includes('/r/'));
 }
 
+/**
+ * Idempotency entries. (The review counted every `/_sys/` key; since H6 each tenant also has one
+ * fixed counter of its live entries, `/_sys/action-count/n`, for the quota of finding 4.)
+ */
 function systemKeys(): string[] {
-  return f.storage.inner.keys().filter((key) => key.includes('/_sys/'));
+  return f.storage.inner.keys().filter((key) => key.includes('/_sys/actions/'));
 }
 
 /** The fixture form without `thenAction`: a pure record write. */
@@ -117,12 +121,14 @@ function withNotes(notes: Record<string, unknown>): FeatureStorage {
 // --- Findings -------------------------------------------------------------------------------------
 
 describe('WP-P2R finding 1: feature-supplied `pattern` runs on the host event loop', () => {
-  // A feature's storage declaration may carry any ECMAScript `pattern` (protocol: "compiled only
-  // by the host SDK"); Ajv compiles it with the backtracking `RegExp`. The submit route
-  // validates the record body before the render gate, so any signed-in user of a tenant that
-  // has the feature installed blocks the host process, even for a job they may not see.
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 1: fails on the reviewed revision
-  it.skip('WP-P2R finding 1: a submitted value cannot block the event loop through a record schema pattern', async () => {
+  // A feature's storage declaration could carry any ECMAScript `pattern` (protocol: "compiled
+  // only by the host SDK"); Ajv compiled it with the backtracking `RegExp`. The submit route
+  // validated the record body before the render gate, so any signed-in user of a tenant that
+  // has the feature installed blocked the host process, even for a job they may not see.
+  // Fixed (H6): the record schema subset has no regular-expression keyword, so a declaration
+  // with one is not a protocol document (the runtime refuses the bundle at load, the SDK the
+  // resolution and the declaration), and values are checked only after the render gate.
+  it('WP-P2R finding 1: a submitted value cannot block the event loop through a record schema pattern', async () => {
     f.runtime.panels = () => [{ ...INSTALLED, storage: withNotes({ pattern: '^(a+)+$' }) }];
     // The host would refuse this user the job (the panel does not render for them).
     f.authorizeJob.mockReturnValue(false);
@@ -139,16 +145,70 @@ describe('WP-P2R finding 1: feature-supplied `pattern` runs on the host event lo
     // form allows 200 (the protocol up to 500): effectively forever.
     const answer = await submit({
       formId: 'inspection',
-      values: { photos: true, wiring: true, notes: `${'a'.repeat(27)}!` },
+      // 30: ~4-30 s on the reviewed revision, so the bounds below hold a clear margin.
+      values: { photos: true, wiring: true, notes: `${'a'.repeat(30)}!` },
       expectedVersion: null,
     });
     const elapsed = performance.now() - started;
     await timer;
     // Measured on the reviewed revision: ~0.5-4 s for both, then 422 (values are validated
     // before the render gate, so the user also learns the form exists for this job).
-    expect(lag).toBeLessThan(100);
-    expect(elapsed).toBeLessThan(100);
+    // The review bounded both by 100 ms; the request includes a signed HTTP round trip to the
+    // fake runtime, which exceeded that under `mise run check`'s parallel load (184 ms once), so
+    // the bound is 1 s: still far below what a pattern costs.
+    expect(lag).toBeLessThan(1000);
+    expect(elapsed).toBeLessThan(1000);
+    // The review expected 404. A declaration with `pattern` is no longer a protocol document,
+    // so no authentic resolution can carry it: the SDK refuses the runtime's answer and fails
+    // closed (503 `unavailable`), and never answers 422 (nothing was validated).
+    expect(answer.status).toBe(503);
+    expect(answer.body['code']).toBe('unavailable');
+  });
+
+  it('a declaration with a regular-expression keyword never reaches Ajv, even from host code', async () => {
+    const service = featureStorage(f.server);
+    if (!service) throw new Error('no storage');
+    const store = service
+      .featureStore(TENANT_A, { id: FEATURE, storage: withNotes({ pattern: '^(a+)+$' }) })
+      .collection('inspections');
+    const started = performance.now();
+    const error = await store
+      .validate({ photos: true, wiring: true, notes: `${'a'.repeat(40)}!` })
+      .catch((caught: unknown) => caught);
+    expect(error instanceof StorageError ? error.code : error).toBe('invalid_declaration');
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+});
+
+describe('WP-P2R finding 7: values are validated only after the render gate', () => {
+  it.each([
+    ['values for a field the form lacks', { photos: true, wiring: true, extra: 1 }, null],
+    [
+      'a value the record schema refuses',
+      { photos: true, wiring: true, notes: 'x'.repeat(300) },
+      null,
+    ],
+    ['an expectedVersion the form cannot take', { photos: true, wiring: true }, undefined],
+  ])('a user who may not see the panel gets 404 for %s', async (_, values, expectedVersion) => {
+    f.authorizeJob.mockReturnValue(false);
+    const answer = await submit({
+      formId: 'inspection',
+      values,
+      ...(expectedVersion === undefined ? {} : { expectedVersion }),
+    });
     expect(answer.status).toBe(404);
+    expect(answer.body['code']).toBe('not_found');
+    expect(answer.body).not.toHaveProperty('errors');
+    expect(recordKeys()).toEqual([]);
+  });
+
+  it('the same submit from a user who may see the panel is a 400 or 422', async () => {
+    const answer = await submit({
+      formId: 'inspection',
+      values: { photos: true, wiring: true, notes: 'x'.repeat(300) },
+      expectedVersion: null,
+    });
+    expect(answer.status).toBe(422);
   });
 });
 
@@ -157,12 +217,13 @@ describe('WP-P2R finding 2: record sources and saves have no per-actor authoriza
     f.runtime.panels = () => [{ ...INSTALLED, tree: RECORD_ONLY_TREE }];
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 2: fails on the reviewed revision
-  it.skip('WP-P2R finding 2: an actor cannot read or overwrite the record of a job the host never let them see', async () => {
+  it('WP-P2R finding 2: an actor cannot read or overwrite the record of a job the host never let them see', async () => {
     // A colleague's record for a job this user is not assigned to.
     await f.seed({ photos: true, wiring: true, notes: SECRET }, {}, 'job_secret');
     f.session = COLLEAGUE;
-    // The host's per-actor rule would refuse (it is never asked: nothing in the panel calls it).
+    // The host's per-actor rule refuses. On the reviewed revision it was never asked (nothing in
+    // the panel called it); now the slot's `records.authorize` (the fixture's: the job rule)
+    // runs for every read and write (H6, ADR-0012).
     f.authorizeJob.mockReturnValue(false);
 
     const read = await slotData('job_secret');
@@ -175,6 +236,13 @@ describe('WP-P2R finding 2: record sources and saves have no per-actor authoriza
       expectedVersion: 1,
     });
     expect(answer.status).toBe(404);
+    expect(f.authorizeRecords.mock.calls.map(([args]) => [args.id, args.access])).toEqual([
+      ['job_secret', 'read'],
+      ['job_secret', 'read'],
+    ]);
+    expect(await f.storage.dump()).toSatisfy((dump: Map<string, unknown>) =>
+      JSON.stringify([...dump]).includes(SECRET),
+    );
   });
 
   it('bounds finding 2: the write stays inside the trusted tenant and the panel feature', async () => {
@@ -196,8 +264,7 @@ describe('WP-P2R finding 2: record sources and saves have no per-actor authoriza
 });
 
 describe('WP-P2R finding 3: a result that was not stored lets the same key run again', () => {
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 3: fails on the reviewed revision
-  it.skip('WP-P2R finding 3: one idempotency key never runs the action twice', async () => {
+  it('WP-P2R finding 3: one idempotency key never runs the action twice', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-03T10:00:00Z'));
     // The storage blip hits the commit that stores the result (after `run` committed its
@@ -213,20 +280,48 @@ describe('WP-P2R finding 3: a result that was not stored lets the same key run a
     };
     expect((await submit(press)).status).toBe(200);
     expect(f.runRecord).toHaveBeenCalledTimes(1);
-    expect(
-      f.capture.events.some((event) => event.event === 'adaptive.action.result_not_stored'),
-    ).toBe(true);
+    // The review also expected `adaptive.action.result_not_stored` here: since H6 the SDK
+    // retries storing the result, so a one-commit blip loses nothing and is not logged (the
+    // outage case below is).
     // The pending lease (timeoutMs 500 + 60 s) runs out; the client (or anyone replaying the
     // captured body) retries the same attempt with the same key.
     vi.setSystemTime(new Date('2026-12-03T10:01:01Z'));
     expect((await submit(press)).status).toBe(200);
     expect(f.runRecord).toHaveBeenCalledTimes(1);
   });
+
+  it('an outage that outlasts the retries leaves the key unknown, never absent', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-03T10:00:00Z'));
+    f.runRecord.mockImplementation(({ input }) => {
+      f.storage.failCommits = true;
+      return { recorded: input.complete };
+    });
+    const press = {
+      formId: 'inspection',
+      values: { photos: true, wiring: true },
+      expectedVersion: null,
+    };
+    expect((await submit(press)).status).toBe(200);
+    f.storage.failCommits = false;
+    expect(
+      f.capture.events.some((event) => event.event === 'adaptive.action.result_not_stored'),
+    ).toBe(true);
+    // After the lease the same attempt gets a distinct, audited answer: never a second run.
+    vi.setSystemTime(new Date('2026-12-03T10:01:01Z'));
+    const retry = await submit(press);
+    expect(retry.status).toBe(409);
+    expect(retry.body['code']).toBe('action_outcome_unknown');
+    expect(f.runRecord).toHaveBeenCalledTimes(1);
+    expect(f.audits.map((event) => event.code ?? event.outcome)).toEqual([
+      'succeeded',
+      'action_outcome_unknown',
+    ]);
+  });
 });
 
 describe('WP-P2R finding 4: idempotency entries are never removed', () => {
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 4: fails on the reviewed revision
-  it.skip('WP-P2R finding 4: expired idempotency entries do not accumulate without bound', async () => {
+  it('WP-P2R finding 4: expired idempotency entries do not accumulate without bound', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-03T10:00:00Z'));
     for (let index = 0; index < 20; index += 1) {
@@ -244,8 +339,7 @@ describe('WP-P2R finding 4: idempotency entries are never removed', () => {
 });
 
 describe('WP-P2R finding 5: a concurrent attempt with another key counts as a transport retry', () => {
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 5: fails on the reviewed revision
-  it.skip('WP-P2R finding 5: a second attempt (new key) on a stale version is a conflict, not a replay', async () => {
+  it('WP-P2R finding 5: a second attempt (new key) on a stale version is a conflict, not a replay', async () => {
     const save = {
       formId: 'inspection',
       values: { photos: true, wiring: true },
@@ -258,11 +352,32 @@ describe('WP-P2R finding 5: a concurrent attempt with another key counts as a tr
     expect(second.status).toBe(409);
     expect(f.runRecord).toHaveBeenCalledTimes(1);
   });
+
+  it('a transport retry of the same attempt (same key) is still done, not a conflict', async () => {
+    const save = {
+      formId: 'inspection',
+      values: { photos: true, wiring: true },
+      expectedVersion: null,
+    };
+    expect((await submit(save)).status).toBe(200);
+    const retry = await submit(save);
+    expect(retry.status).toBe(200);
+    expect(f.runRecord).toHaveBeenCalledTimes(1);
+    // The attempt tag stays on the server: never in a panel or a conflict answer.
+    const conflict = await submit({ ...save, idempotencyKey: KEY_2 });
+    expect(JSON.stringify([retry.body, conflict.body])).not.toContain('attempt');
+    const stored = JSON.stringify(
+      [...(await f.storage.dump())].filter(([key]) => key.includes('/r/')),
+    );
+    expect(stored).toContain('"attempt"');
+    expect(stored).not.toContain(KEY);
+  });
 });
 
 describe('WP-P2R finding 6: runtime-supplied collection declarations are trusted and persisted', () => {
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 6: fails on the reviewed revision
-  it.skip('WP-P2R finding 6: one forged resolution cannot lock a feature out of every later schema version', async () => {
+  // Fixed (H6): the schema registry is per tenant and records a version only when a record is
+  // written under it; slots may allowlist (feature, collection) pairs (`records.collections`).
+  it('WP-P2R finding 6: one forged resolution cannot lock a feature out of every later schema version', async () => {
     // A forged or compromised runtime answer (cf. WP-P1R finding 2) carries the feature's
     // collection at the largest version, additive so the registry accepts it.
     const poisoned: CollectionDefinition = {
@@ -296,8 +411,7 @@ describe('WP-P2R finding 6: runtime-supplied collection declarations are trusted
     expect(await slotData('job_1')).toHaveLength(1);
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 6: fails on the reviewed revision
-  it.skip('WP-P2R finding 6: a resolution cannot reach another feature’s records', async () => {
+  it('WP-P2R finding 6: a resolution cannot reach another feature’s records', async () => {
     await f.seed({ photos: true, wiring: true, notes: SECRET }, { feature: 'payroll-notes' });
     // A feature the tenant never installed, as a forged resolution names it.
     f.runtime.panels = () => [{ ...INSTALLED, feature: 'payroll-notes' }];

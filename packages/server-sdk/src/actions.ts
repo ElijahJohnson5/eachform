@@ -14,7 +14,7 @@
  * Without `onAudit` or `storage`, actions fail closed (`action_unavailable`).
  */
 
-import { digestJson } from '@adaptive/protocol';
+import { canonicalBytes, digestJson } from '@adaptive/protocol';
 import type { ActionAuditEvent, ActionTrigger } from '@adaptive/protocol';
 
 import { withTimeout } from './async.ts';
@@ -23,15 +23,23 @@ import { newDiagnosticId } from './context.ts';
 import type { TrustedContext } from './context.ts';
 import { ActionError } from './errors.ts';
 import type { ActionErrorCode } from './errors.ts';
-import type { IdempotencyPort, IdempotencyScope } from './idempotency.ts';
+import { IDEMPOTENCY_TTL_MS, QuotaExceededError, stateAt } from './idempotency.ts';
+import type { IdempotencyEntry, IdempotencyPort, IdempotencyScope } from './idempotency.ts';
 import { NotJsonError, toJsonData } from './json-data.ts';
 import type { JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
 import type { AdaptiveLogger } from './logger.ts';
 import type { RegisteredAction } from './registry.ts';
 
-/** How long a completed call's result is kept and replayed for its key. */
-export const IDEMPOTENCY_TTL_MS: number = 24 * 60 * 60 * 1000;
+export { IDEMPOTENCY_TTL_MS };
+/**
+ * Largest stored output (RFC 8785 canonical bytes), so an entry stays well below the adapters'
+ * 128 KiB value limit. A larger output is returned to its caller, but its key is recorded as
+ * `unknown`: a replay cannot return it, and must not run the action again.
+ */
+export const MAX_STORED_OUTPUT_BYTES: number = 64 * 1024;
+/** Attempts to store a result before falling back to `unknown`. */
+const COMPLETE_ATTEMPTS = 3;
 /** A running call holds its key this long beyond its deadline (a crashed process frees it). */
 const LEASE_MARGIN_MS = 60_000;
 export const DEFAULT_ACTION_TIMEOUT_MS: number = 10_000;
@@ -47,7 +55,8 @@ const KEY_PATTERN = /^[0-9a-f]{32}$/;
  * - `replayed`: the key's stored result was returned; `run` did not run again
  * - `denied`: `authorize` did not allow the call
  * - `invalid_input`: input or key rejected before `authorize`
- * - `conflict`: the key is in use (running, or used with other input or by another actor)
+ * - `conflict`: the key is in use (running, used with other input or by another actor, or its
+ *   outcome is unknown)
  * - `failed`: `authorize` or `run` threw, or the output failed its schema
  * - `timed_out`: `run` missed its deadline; its effect is unknown
  * - `unavailable`: storage failed or is not configured
@@ -341,9 +350,12 @@ export async function prepareAction(
  * result, refuses a key in use, else claims the key, runs `run`, validates and stores its output.
  *
  * - `run` throws: the key is released (a retry with the same key runs again).
- * - `run` times out, or returns output that fails the schema: the effect may have happened, so
- *   the key stays claimed until its lease expires (`timeoutMs` + 60 s) and retries get
- *   `action_in_progress` until then.
+ * - `run` may have committed its effect but no result can be replayed (WP-P2R finding 3): it
+ *   timed out, returned output that is not JSON or fails the schema, returned output too large
+ *   to store, or storing the result failed. The key never falls back to "absent" while it is
+ *   retained (24 h): it is `unknown` (stored at once when storage allows it, else when the
+ *   pending lease of `timeoutMs` + 60 s runs out), and retries get `action_in_progress` during
+ *   the lease and `action_outcome_unknown` after it, audited, never a second `run`.
  *
  * @throws {ActionError} audited
  */
@@ -369,6 +381,13 @@ export async function executeAction(
   };
   const actorId = call.context.actor.id;
 
+  const unknownEntry = (): IdempotencyEntry => ({
+    state: 'unknown',
+    actorId,
+    inputDigest,
+    expiresAt: clock(deps) + IDEMPOTENCY_TTL_MS,
+  });
+
   let claim;
   try {
     claim = await store.claim(
@@ -382,6 +401,13 @@ export async function executeAction(
       clock(deps),
     );
   } catch (error) {
+    if (error instanceof QuotaExceededError) {
+      throw await refuse({
+        code: 'action_quota_exceeded',
+        outcome: 'unavailable',
+        log: error.message,
+      });
+    }
     throw await refuse({
       code: 'action_unavailable',
       outcome: 'unavailable',
@@ -397,16 +423,62 @@ export async function executeAction(
         log: 'key used with other input or by another actor',
       });
     }
-    if (entry.state === 'pending') {
+    const state = stateAt(entry, clock(deps));
+    if (state === 'pending') {
       throw await refuse({
         code: 'action_in_progress',
         outcome: 'conflict',
         log: 'a call with this key is running',
       });
     }
+    if (state === 'unknown') {
+      throw await refuse({
+        code: 'action_outcome_unknown',
+        outcome: 'conflict',
+        log: 'a call with this key may have taken effect; its result was not stored',
+      });
+    }
     await audit(deps, action.name, action.version, call, inputDigest, started, 'replayed');
     return entry.output ?? null;
   }
+  const { version } = claim;
+
+  /**
+   * Stores the call's final entry: retried a few times, then `unknown` as a last resort. If even
+   * that fails, the pending lease turns into `unknown` when it runs out (never "absent").
+   */
+  const finalize = async (entry: IdempotencyEntry, reason: string): Promise<void> => {
+    const attempts: IdempotencyEntry[] = Array.from({ length: COMPLETE_ATTEMPTS }, () => entry);
+    if (entry.state !== 'unknown') attempts.push(unknownEntry());
+    let detail = '';
+    for (const candidate of attempts) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- retries, one after the other
+        if (await store.complete(scope, version, candidate)) {
+          if (candidate.state === 'unknown') {
+            deps.logger.error('adaptive.action.outcome_unknown', {
+              traceId: call.traceId,
+              action: action.name,
+              reason,
+            });
+          }
+          return;
+        }
+        detail = 'the claimed entry changed';
+        break;
+      } catch (error) {
+        detail = describeError(error);
+      }
+    }
+    // The effect may be committed; only the replay record is missing (logged, not hidden).
+    deps.logger.error('adaptive.action.result_not_stored', {
+      traceId: call.traceId,
+      action: action.name,
+      reason,
+      fallback: 'the key is unknown once its lease runs out',
+      detail,
+    });
+  };
 
   let result: unknown;
   try {
@@ -422,10 +494,11 @@ export async function executeAction(
     );
   } catch (error) {
     if (error instanceof Timeout) {
+      // `run` may still commit: the pending lease keeps the key, then it is `unknown`.
       throw await refuse({ code: 'action_timeout', outcome: 'timed_out', log: 'run timed out' });
     }
     try {
-      await store.release(scope, claim.version);
+      await store.release(scope, version);
     } catch (releaseError) {
       deps.logger.warn('adaptive.action.release_failed', {
         traceId: call.traceId,
@@ -440,10 +513,12 @@ export async function executeAction(
     });
   }
 
+  // `run` returned: its effect may be committed from here on, whatever happens next.
   let output: JsonValue;
   try {
     output = toJsonData(result === undefined ? null : result);
   } catch (error) {
+    await finalize(unknownEntry(), 'output is not JSON');
     throw await refuse({
       code: 'action_failed',
       outcome: 'failed',
@@ -452,6 +527,7 @@ export async function executeAction(
   }
   const problems = action.output.check(output);
   if (problems) {
+    await finalize(unknownEntry(), 'invalid output');
     throw await refuse({
       code: 'action_failed',
       outcome: 'failed',
@@ -459,22 +535,28 @@ export async function executeAction(
     });
   }
 
-  try {
-    const stored = await store.complete(scope, claim.version, {
-      state: 'completed',
-      actorId,
-      inputDigest,
-      expiresAt: clock(deps) + IDEMPOTENCY_TTL_MS,
-      output,
-    });
-    if (!stored) throw new Error('the claimed entry changed');
-  } catch (error) {
-    // The effect is committed; only the replay record is missing (logged, not hidden).
-    deps.logger.error('adaptive.action.result_not_stored', {
+  // Whether an output fits storage is known only once `run` returned (a schema does not bound
+  // its serialized size), so an oversized one is recorded as `unknown`, never run again.
+  const size = canonicalBytes(output).byteLength;
+  if (size > MAX_STORED_OUTPUT_BYTES) {
+    deps.logger.error('adaptive.action.output_too_large', {
       traceId: call.traceId,
       action: action.name,
-      detail: describeError(error),
+      bytes: size,
+      limit: MAX_STORED_OUTPUT_BYTES,
     });
+    await finalize(unknownEntry(), 'output too large to store');
+  } else {
+    await finalize(
+      {
+        state: 'completed',
+        actorId,
+        inputDigest,
+        expiresAt: clock(deps) + IDEMPOTENCY_TTL_MS,
+        output,
+      },
+      'result not stored',
+    );
   }
   await audit(deps, action.name, action.version, call, inputDigest, started, 'succeeded');
   return output;

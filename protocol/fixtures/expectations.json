@@ -83,7 +83,7 @@
       "digest": "sha256:3748dfda9c859dec5326472414e1226b13bc96ea5ce0a2af714fcd44baecbf78"
     },
     "valid/feature-storage/every-field-type.json": {
-      "digest": "sha256:c60500d16fc086041cc84782ae580d6eac7dd43660cb7d97817ad9bf92875072"
+      "digest": "sha256:7d37d659433b5e95b30ad5c46842104c4328a08f4f42da12e20c8964b9c36260"
     },
     "valid/feature-storage/inspections.json": {
       "digest": "sha256:f8905f7ec703b8c267451c856b9721e8d92582d993953920ae70a9156ca7ff89"
@@ -178,6 +178,9 @@
     "valid/job.beforeComplete@1.0.0.input/value-max-safe-integer.json": {
       "digest": "sha256:891e28f73afa23a1bc8825620c49a9b0dfe228d79083c915fef999723cc08920"
     },
+    "valid/local-installation-config/collection-grants.json": {
+      "digest": "sha256:0c845687c133938f588b1f22d8b657f2e34cde8be5c6da1e714b5fa8221b3c87"
+    },
     "valid/local-installation-config/field-service.json": {
       "digest": "sha256:a4eacc3bf3afaacfddd1ea5b8e7a6d9aef0063bc4da4f67ec46be8307301f336"
     },
@@ -240,6 +243,18 @@
     },
     "valid/slot-response/two-panels.json": {
       "digest": "sha256:422541dccfa1bbbd702f7b18296c80221fb1ff2beb3280a20fc0285c7e5ec7b7"
+    },
+    "valid/submit-audit-event/button-refused-forbidden.json": {
+      "digest": "sha256:0ce4c215c42f447b973931e62ead966f27373e475d44ea92025eed1ab1a309e0"
+    },
+    "valid/submit-audit-event/record-replayed.json": {
+      "digest": "sha256:e1f5c2f78bb1f198bcdcc878c9d18a34a7ed2f56411b53a1dc79ed58c06c518b"
+    },
+    "valid/submit-audit-event/record-written.json": {
+      "digest": "sha256:a923ca0f9a1b70b51f8e09845f8ca68221ac3e70bec29cbd4b63700a4cf6abc5"
+    },
+    "valid/submit-audit-event/refused-not-found.json": {
+      "digest": "sha256:4d46d41606e29ec7182f479a8ebef6d65a3fe13edbea5830aa91935cc9350e3b"
     },
     "valid/submit-problem/action-blocked.json": {
       "digest": "sha256:79f79f829b8ddad2b075f27d3d4c3354be4cfbe77af3326876f74f98dfd4bc2b"
@@ -1295,6 +1310,18 @@
       "stage": "schema",
       "reason": "grants unique"
     },
+    "invalid/local-installation-config/collections-duplicate.json": {
+      "stage": "schema",
+      "reason": "collections are unique"
+    },
+    "invalid/local-installation-config/collection-name-kebab.json": {
+      "stage": "schema",
+      "reason": "collection names are camelCase"
+    },
+    "invalid/local-installation-config/collections-not-array.json": {
+      "stage": "schema",
+      "reason": "collections is a list"
+    },
     "invalid/local-installation-config/feature-id-uppercase.json": {
       "stage": "schema",
       "reason": "feature id is kebab-case"
@@ -1474,6 +1501,26 @@
     "invalid/feature-storage/record-pattern-properties.json": {
       "stage": "schema",
       "reason": "closed keyword subset"
+    },
+    "invalid/feature-storage/field-string-pattern.json": {
+      "stage": "schema",
+      "reason": "no regular-expression keywords (WP-P2R finding 1)"
+    },
+    "invalid/feature-storage/nested-string-pattern.json": {
+      "stage": "schema",
+      "reason": "no regular-expression keywords, at any depth"
+    },
+    "invalid/feature-storage/array-item-pattern.json": {
+      "stage": "schema",
+      "reason": "no regular-expression keywords in array items"
+    },
+    "invalid/feature-storage/record-property-names.json": {
+      "stage": "schema",
+      "reason": "no propertyNames (a regular expression on member names)"
+    },
+    "invalid/feature-storage/field-string-format.json": {
+      "stage": "schema",
+      "reason": "no format (Ajv compiles some formats to regular expressions)"
     },
     "invalid/feature-storage/field-ref.json": {
       "stage": "schema",
@@ -2354,6 +2401,34 @@
     "invalid/action-audit-event/duration-negative.json": {
       "stage": "schema",
       "reason": "durations are safe unsigned integers"
+    },
+    "invalid/submit-audit-event/raw-values.json": {
+      "stage": "schema",
+      "reason": "never raw values"
+    },
+    "invalid/submit-audit-event/outcome-deleted.json": {
+      "stage": "schema",
+      "reason": "outcome is written, replayed or refused"
+    },
+    "invalid/submit-audit-event/missing-actor.json": {
+      "stage": "schema",
+      "reason": "actor is required"
+    },
+    "invalid/submit-audit-event/record-id-slash.json": {
+      "stage": "schema",
+      "reason": "record ids are record ids"
+    },
+    "invalid/submit-audit-event/record-version-0.json": {
+      "stage": "schema",
+      "reason": "versions start at 1"
+    },
+    "invalid/submit-audit-event/trigger-kind-link.json": {
+      "stage": "schema",
+      "reason": "trigger is a form or a button"
+    },
+    "invalid/submit-audit-event/code-not-a-problem-code.json": {
+      "stage": "schema",
+      "reason": "codes are problem codes"
     }
   }
 }

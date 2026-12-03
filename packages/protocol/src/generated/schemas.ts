@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -40,7 +40,8 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "submit-request",
   "submit-response",
   "submit-problem",
-  "action-audit-event"
+  "action-audit-event",
+  "submit-audit-event"
 ];
 
 /** Registry of validatable documents. */
@@ -150,6 +151,12 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
   "action-audit-event": {
     "schema": "action-audit-event.schema.json",
     "schemaId": "https://adaptive.invalid/protocol/v1/action-audit-event.schema.json",
+    "maxBytes": 8192,
+    "maxDepth": 4
+  },
+  "submit-audit-event": {
+    "schema": "submit-audit-event.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/submit-audit-event.schema.json",
     "maxBytes": 8192,
     "maxDepth": 4
   }
@@ -1179,7 +1186,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "recordSchema": {
         "title": "RecordSchema",
-        "description": "JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below.",
+        "description": "JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below. The subset has no regular-expression keyword (`pattern`, `patternProperties`, `propertyNames`, `format`): feature-supplied regular expressions would run on the host's backtracking engine (WP-P2R finding 1).",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -1295,11 +1302,6 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "maxLength": {
             "$ref": "#/$defs/lengthBound"
-          },
-          "pattern": {
-            "description": "ECMAScript regular expression (`u` flag), compiled by the host SDK. Annotation-only for the protocol.",
-            "type": "string",
-            "maxLength": 512
           }
         }
       },
@@ -1563,7 +1565,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
     "title": "LocalInstallationConfig",
-    "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
+    "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, collection grants within the feature's storage, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1642,7 +1644,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "installation": {
         "title": "LocalInstallation",
-        "description": "One feature installed for one tenant, with the permissions granted to it.",
+        "description": "One feature installed for one tenant, with the permissions and the storage collections granted to it.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -1664,6 +1666,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "uniqueItems": true,
             "items": {
               "$ref": "common.schema.json#/$defs/permissionName"
+            }
+          },
+          "collections": {
+            "description": "Collections of the feature's storage this installation may read and write (spec 4.5: a feature cannot grant itself storage). Absent or empty: none, so the runtime withholds every panel that reads or saves a record. Each must be declared by the feature's `feature-storage` (checked by the runtime).",
+            "type": "array",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "common.schema.json#/$defs/collectionName"
             }
           }
         }
@@ -2145,6 +2156,124 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "null"
           }
         ]
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/submit-audit-event.schema.json",
+    "title": "SubmitAuditEvent",
+    "description": "One outcome of the host's submit route for a signed-in user, as the server SDK reports it to the host's `onSubmitAudit` callback (spec 5.4 actor context, spec 11 audit): a feature record written (or found already written by the same attempt), or a refusal after the user was identified (the panel does not render for them, a record write was refused, values were invalid, a version conflict, a full collection). Action calls are reported separately as `action-audit-event`. Every member comes from the session, the server's configuration or the runtime's authenticated resolution, never from the request body; never raw values. `feature`, `panelId` and `trigger` are present once the panel and its form or button were found, `record` when the form saves a record. Pre-parse limits: 8 KiB, depth 4.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "appId",
+      "environment",
+      "tenantId",
+      "actorId",
+      "slot",
+      "idempotencyKey",
+      "outcome",
+      "traceId",
+      "at"
+    ],
+    "properties": {
+      "appId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "environment": {
+        "$ref": "common.schema.json#/$defs/environmentName"
+      },
+      "tenantId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "actorId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "slot": {
+        "$ref": "common.schema.json#/$defs/primitiveName"
+      },
+      "feature": {
+        "$ref": "common.schema.json#/$defs/featureId"
+      },
+      "panelId": {
+        "$ref": "common.schema.json#/$defs/panelId"
+      },
+      "trigger": {
+        "$ref": "#/$defs/trigger"
+      },
+      "record": {
+        "$ref": "#/$defs/record"
+      },
+      "idempotencyKey": {
+        "$ref": "common.schema.json#/$defs/idempotencyKey"
+      },
+      "outcome": {
+        "description": "`written`: the record was written; `replayed`: a transport retry of the same attempt found its write done; `refused`: the route refused the submit (`code` says why) and wrote nothing.",
+        "type": "string",
+        "enum": [
+          "written",
+          "replayed",
+          "refused"
+        ]
+      },
+      "code": {
+        "description": "The problem code the user got, with `refused`, e.g. not_found, forbidden, invalid_values, version_conflict.",
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
+      "traceId": {
+        "$ref": "common.schema.json#/$defs/traceId"
+      },
+      "at": {
+        "$ref": "common.schema.json#/$defs/timestamp"
+      }
+    },
+    "$defs": {
+      "trigger": {
+        "title": "SubmitTrigger",
+        "description": "The form or button of the panel the user submitted.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "form",
+              "button"
+            ]
+          },
+          "id": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          }
+        }
+      },
+      "record": {
+        "title": "AuditedRecord",
+        "description": "The feature record the form saves (from the authenticated resolution); `version` is the version written.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collection",
+          "id"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "common.schema.json#/$defs/collectionName"
+          },
+          "id": {
+            "$ref": "common.schema.json#/$defs/recordId"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
       }
     }
   },

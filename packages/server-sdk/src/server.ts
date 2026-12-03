@@ -36,6 +36,7 @@ import type {
   ResourceCallArgs,
   ResourceOptions,
   SlotOptions,
+  SlotRecordOptions,
 } from './registry.ts';
 import { callRuntime, resolveRuntimeConfig, warmUpConnection } from './runtime-client.ts';
 import type { ResolvedRuntime, RuntimeCallFailureKind, RuntimeConfig } from './runtime-client.ts';
@@ -49,6 +50,8 @@ import {
 import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.ts';
 import type { StorageAdapter } from './storage/adapter.ts';
 import { StorageService } from './storage/feature-store.ts';
+import { PATTERNS } from './storage/keys.ts';
+import type { SubmitAuditSink } from './submit-audit.ts';
 import { handleSubmitRequest } from './submit-handler.ts';
 import type { SchemaDirection } from './zod.ts';
 
@@ -98,6 +101,33 @@ export interface AdaptiveServerOptions<THost = undefined> {
    * (`adaptive.action.audit_failed`) and does not undo the call.
    */
   readonly onAudit?: AuditSink | undefined;
+  /**
+   * Receives one protocol `submit-audit-event` per feature record the submit route writes
+   * (`written`, or `replayed` for a transport retry of the same attempt) and per submit it
+   * refuses after the user was identified (`refused` with the problem `code`: the panel does not
+   * render for them, a write `records.authorize` refused, invalid values, a version conflict, ...):
+   * tenant, actor, slot, feature, panel, form or button, record (collection, id, version), key,
+   * trace id; never values. Action calls go to `onAudit`. A throw is logged
+   * (`adaptive.submit.audit_failed`) and does not change the answer. Optional: without it, record
+   * writes and refusals are only logged (with tenant and actor ids).
+   */
+  readonly onSubmitAudit?: SubmitAuditSink | undefined;
+  /**
+   * Most stored action results (idempotency entries, kept 24 h) one tenant may hold, 1 to
+   * 10 000 000. A call with a new key beyond it is refused (`action_quota_exceeded`, 429) after
+   * a sweep of the tenant's expired entries could not make room. Default 100 000.
+   */
+  readonly maxActionResultsPerTenant?: number | undefined;
+}
+
+/** Result of {@link AdaptiveServer.sweepActionResults}. */
+export interface SweepActionResultsReport {
+  /** Expired entries deleted. */
+  readonly deleted: number;
+  /** Entries looked at. */
+  readonly scanned: number;
+  /** `true` when the sweep went through all of the tenant's entries. */
+  readonly complete: boolean;
 }
 
 /** Options of {@link ActionHandle.invoke}: a call from host code instead of a panel. */
@@ -180,6 +210,7 @@ export class AdaptiveServer<THost = undefined> {
   readonly #storage: StorageAdapter | undefined;
   readonly #idempotency: IdempotencyPort | undefined;
   readonly #onAudit: AuditSink | undefined;
+  readonly #onSubmitAudit: SubmitAuditSink | undefined;
   readonly #permissions = new Map<string, { readonly description: string }>();
   readonly #resources = new Map<string, RegisteredResource>();
   readonly #actions = new Map<string, RegisteredAction>();
@@ -220,6 +251,10 @@ export class AdaptiveServer<THost = undefined> {
       throw new AdaptiveConfigError('onAudit must be a function');
     }
     this.#onAudit = options.onAudit;
+    if (options.onSubmitAudit !== undefined && typeof options.onSubmitAudit !== 'function') {
+      throw new AdaptiveConfigError('onSubmitAudit must be a function');
+    }
+    this.#onSubmitAudit = options.onSubmitAudit;
     const storage = options.storage;
     if (
       storage !== undefined &&
@@ -232,8 +267,21 @@ export class AdaptiveServer<THost = undefined> {
       throw new AdaptiveConfigError('storage must be a storage adapter ({ get, commit, scan })');
     }
     this.#storage = storage;
+    const quota = options.maxActionResultsPerTenant;
+    if (
+      quota !== undefined &&
+      (typeof quota !== 'number' || !Number.isSafeInteger(quota) || quota < 1 || quota > 10_000_000)
+    ) {
+      throw new AdaptiveConfigError(
+        'maxActionResultsPerTenant must be an integer from 1 to 10000000',
+      );
+    }
     this.#idempotency = storage
-      ? storageIdempotencyPort(storage, { appId: this.appId, environment: this.environment })
+      ? storageIdempotencyPort(
+          storage,
+          { appId: this.appId, environment: this.environment },
+          quota === undefined ? {} : { maxEntriesPerTenant: quota },
+        )
       : undefined;
     if (options.resolveContext !== undefined && typeof options.resolveContext !== 'function') {
       throw new AdaptiveConfigError('resolveContext must be a function');
@@ -459,8 +507,12 @@ export class AdaptiveServer<THost = undefined> {
     };
   }
 
-  /** Registers a UI slot (a named place in the host UI with a typed context hint). */
-  slot<C extends SchemaSource>(name: string, options: SlotOptions<C>): void {
+  /**
+   * Registers a UI slot (a named place in the host UI with a typed context hint). Panels that
+   * read or save feature records render only with `records` (a host authorization per record
+   * access); see {@link SlotOptions.records}.
+   */
+  slot<C extends SchemaSource>(name: string, options: SlotOptions<C, THost>): void {
     const label = `slot ${name}`;
     this.#assertNew(this.#slots, name, label);
     const context = this.#schema(options.context, 'input', 'slot', name, 'context');
@@ -479,6 +531,9 @@ export class AdaptiveServer<THost = undefined> {
       this.#actions,
       permissions,
     );
+    // THost only types the host's own hook; the SDK passes the host object through untouched.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+    const records = slotRecords(label, options.records as SlotRecordOptions<unknown> | undefined);
     const record: RegisteredSlot = {
       name,
       version: options.version,
@@ -487,6 +542,7 @@ export class AdaptiveServer<THost = undefined> {
       permissions,
       resources,
       actions,
+      records,
     };
     this.#commit(
       label,
@@ -507,6 +563,36 @@ export class AdaptiveServer<THost = undefined> {
    * versions, descriptions, schemas and permissions only — never resolvers, secrets or the
    * runtime URL. The digest does not depend on registration order.
    */
+  /**
+   * Deletes a tenant's expired action results (idempotency entries past their 24 h retention),
+   * from the first one, at most `maxPages` pages of 64 entries. Calls with new keys already sweep their tenant (at most
+   * once a minute per process) and expired entries are taken over when their key returns, so
+   * this is for a periodic job that also cleans up tenants that went quiet.
+   *
+   * @throws {AdaptiveConfigError} without `storage`; the adapter's error when storage fails
+   */
+  async sweepActionResults(options: {
+    readonly tenantId: string;
+    readonly maxPages?: number;
+  }): Promise<SweepActionResultsReport> {
+    const port = this.#idempotency;
+    if (!port) throw new AdaptiveConfigError('sweepActionResults needs storage');
+    const maxPages = options.maxPages ?? 16;
+    if (!Number.isSafeInteger(maxPages) || maxPages < 1 || maxPages > 10_000) {
+      throw new AdaptiveConfigError('maxPages must be an integer from 1 to 10000');
+    }
+    let deleted = 0;
+    let scanned = 0;
+    for (let page = 0; page < maxPages; page += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- pages follow one another
+      const result = await port.sweep(options.tenantId, Date.now(), page === 0);
+      deleted += result.deleted;
+      scanned += result.scanned;
+      if (result.wrapped) return { deleted, scanned, complete: true };
+    }
+    return { deleted, scanned, complete: false };
+  }
+
   exportContract(): ExportedContract {
     return exportBundle(this.#sources(), this.schemaWarnings());
   }
@@ -687,6 +773,7 @@ export class AdaptiveServer<THost = undefined> {
       actions: this.#actions,
       storage: this.#storageService,
       actionDependencies: this.#actionDependencies(),
+      onSubmitAudit: this.#onSubmitAudit,
       logger: this.#logger,
       options: this.#slotRoute,
       pendingWarmUp: () => this.#warmUp,
@@ -818,6 +905,69 @@ export class AdaptiveServer<THost = undefined> {
       props.warnings,
     );
   }
+}
+
+/**
+ * Validates a slot's `records` option: an object with an `authorize` function and an optional
+ * `collections` allowlist (feature id to distinct collection names). Checked at run time too:
+ * plain JavaScript callers get the same errors.
+ */
+function slotRecords(
+  label: string,
+  records: SlotRecordOptions<unknown> | undefined,
+): RegisteredSlot['records'] {
+  if (records === undefined) return undefined;
+  const shape: unknown = records;
+  if (typeof shape !== 'object' || shape === null || Array.isArray(shape)) {
+    throw new AdaptiveConfigError(`${label}: records must be { authorize, collections? }`);
+  }
+  const { authorize, collections: allowlist } = records;
+  if (typeof authorize !== 'function') {
+    throw new AdaptiveConfigError(
+      `${label}: records.authorize must be a function (host authorization of each record access)`,
+    );
+  }
+  for (const key of Object.keys(records)) {
+    if (key !== 'authorize' && key !== 'collections') {
+      throw new AdaptiveConfigError(`${label}: records has no option ${key}`);
+    }
+  }
+  if (allowlist === undefined) return { authorize, collections: undefined };
+  const map: unknown = allowlist;
+  if (typeof map !== 'object' || map === null || Array.isArray(map)) {
+    throw new AdaptiveConfigError(
+      `${label}: records.collections must map feature ids to collection names`,
+    );
+  }
+  const pairs = new Set<string>();
+  for (const [feature, names] of Object.entries(allowlist)) {
+    if (!PATTERNS.feature.test(feature) || feature.length > 64) {
+      throw new AdaptiveConfigError(
+        `${label}: records.collections: ${feature} is not a feature id`,
+      );
+    }
+    const list: unknown = names;
+    if (!Array.isArray(list)) {
+      throw new AdaptiveConfigError(
+        `${label}: records.collections.${feature} must be an array of collection names`,
+      );
+    }
+    for (const name of list) {
+      if (typeof name !== 'string' || !PATTERNS.collection.test(name)) {
+        throw new AdaptiveConfigError(
+          `${label}: records.collections.${feature} must be an array of collection names`,
+        );
+      }
+      const pair = `${feature}\n${name}`;
+      if (pairs.has(pair)) {
+        throw new AdaptiveConfigError(
+          `${label}: records.collections.${feature} lists ${name} twice`,
+        );
+      }
+      pairs.add(pair);
+    }
+  }
+  return { authorize, collections: pairs };
 }
 
 function createStorage(

@@ -59,6 +59,7 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         | Document::SlotRequest
         | Document::SubmitRequest
         | Document::ActionAuditEvent
+        | Document::SubmitAuditEvent
         | Document::RuntimeHealth => Ok(()),
     };
     result.map_err(|message| ProtocolError::new(Stage::Semantic, message))

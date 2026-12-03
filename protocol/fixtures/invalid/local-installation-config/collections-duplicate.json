@@ -1,0 +1,33 @@
+{
+  "protocol": 1,
+  "appId": "app_fieldservice",
+  "environment": "development",
+  "generation": 1,
+  "contract": "fieldservice.contract.json",
+  "features": {
+    "installation-compliance": {
+      "bundle": "features/installation-compliance"
+    },
+    "job-notes": {
+      "bundle": "vendor_bundles/job-notes.v2"
+    }
+  },
+  "installations": [
+    {
+      "tenantId": "tenant-a",
+      "feature": "installation-compliance",
+      "grants": ["jobs.read"],
+      "collections": ["inspections", "inspections"]
+    },
+    {
+      "tenantId": "tenant-a",
+      "feature": "job-notes",
+      "grants": []
+    },
+    {
+      "tenantId": "tenant-c",
+      "feature": "installation-compliance",
+      "grants": ["jobs.read", "inspections.write"]
+    }
+  ]
+}

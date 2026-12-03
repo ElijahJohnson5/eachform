@@ -97,6 +97,15 @@ describe('record data sources', () => {
     expect(panel?.data['inspection']).toBeNull();
   });
 
+  it('serves nothing when the installation grants no collection (the runtime withholds it)', async () => {
+    f.runtime.panels = () => [{ ...INSTALLED, grantedCollections: [] }];
+    expect(await slotPanels()).toEqual([]);
+    const { grantedCollections: _granted, ...withoutGrants } = INSTALLED;
+    f.runtime.panels = () => [withoutGrants];
+    expect(await slotPanels()).toEqual([]);
+    expect(f.resolveJob).not.toHaveBeenCalled();
+  });
+
   it('serves nothing for a slot value that is not a record id (the runtime withholds it)', async () => {
     expect(await slotPanels({ jobId: 'job 1' })).toEqual([]);
     expect(f.resolveJob).not.toHaveBeenCalled();
@@ -176,7 +185,8 @@ describe('record data sources', () => {
   });
 
   it('drops the panel for an incompatible collection version', async () => {
-    await slotPanels();
+    // A record written under version 1 records it in the tenant's registry (a render alone does not).
+    await f.seed({ photos: true, wiring: true });
     const changed = { ...INSPECTIONS, maxRecordsPerTenant: 5 }; // same version, other definition
     f.runtime.panels = () => [
       { ...INSTALLED, storage: { protocol: 1, collections: { inspections: changed } } },
@@ -214,6 +224,7 @@ describe('record data sources', () => {
         panelId: PANEL_ID,
         tree: { protocol: 1, data, root: { type: 'text', value: 'x' } },
         storage: STORAGE,
+        grantedCollections: ['inspections'],
       },
     ];
     const response = await f.server.handleSlotRequest(

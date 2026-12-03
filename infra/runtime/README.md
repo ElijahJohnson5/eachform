@@ -128,14 +128,16 @@ installed" (spec §10).
   protocol's 512 KiB `slot-resolution` limit. The runtime never calls host resources.
 - Phase 2 panels (see "Phase 2 bundles" below) are also withheld when an action a form or
   button triggers is not admitted by `requires.actions` or needs a permission the installation
-  lacks, a collection the panel uses is not granted, or a substituted record id does not match
+  lacks, a collection the panel reads or saves is not granted to the installation
+  (`collections`, below), or a substituted record id does not match
   `^[A-Za-z0-9_-]{1,64}$` (also when the slot value is missing or `null`). A served panel is
   the protocol's canonical `slot-resolution` panel (`protocol/README.md`, "Slot resolutions"):
   - `data.<key>` is `{"record": {"collection", "id"}}` for a record source, with the id
     substituted from the slot context like a resource input. The SDK reads the record, and a
     missing record binds as `null`.
   - `collections`: the declarations (from the feature's storage) of the collections the tree's
-    record sources name, so the SDK validates writes without reading the bundle.
+    record sources name, so the SDK validates writes without reading the bundle. All of them
+    are granted: a panel using an ungranted one is withheld, never served without it.
   - `forms`: per form id, the `saveRecord` with its id substituted and the `thenAction` name.
   - `actions`: every action the panel may trigger, with the contract version, all granted.
 
@@ -209,6 +211,8 @@ The runtime refuses to start if any of these fails (`Installations::load`):
   the panel built from each one is a valid `slot-resolution` panel: the UI file's name (the
   panel id) is kebab-case and the tree is at most 16 KiB in canonical form.
 - Grants are a subset of the manifest's `permissions` and of the contract's permissions.
+- Each installation's `collections` (optional, at most 16, distinct) names collections the
+  feature's storage declares. Absent or empty grants no collection.
 
 ### Phase 2 bundles
 
@@ -240,10 +244,23 @@ On top of the rules above, the runtime refuses to start or reload when:
   would reject.
 
 Whether a particular installation's grants cover an action is decided per request
-(`resolve-slot` withholds the panel), like resources in Phase 1. Declaring a collection in the
-feature's own storage is its grant (the config has no field for collection grants;
-`Installation::collection_granted` is the one place to change when explicit grants arrive). The
-slot's action allowlist (`slot(name, { actions })`) is not in the contract bundle, so the
+(`resolve-slot` withholds the panel), like resources in Phase 1. Storage collections are granted
+explicitly per installation (ADR-0012; spec §4.5, "a feature cannot authorize itself"):
+
+```json
+{
+  "tenantId": "tenant-a",
+  "feature": "installation-compliance",
+  "grants": ["jobs.read", "inspections.write"],
+  "collections": ["inspections"]
+}
+```
+
+A panel whose record sources or `saveRecord` use a collection the installation does not grant is
+withheld for that tenant. Declaring a collection in the feature's storage is no longer a grant.
+The runtime cannot know the actor, so per-actor record authorization is the host's: the SDK asks
+the slot's `records.authorize` hook for every read and write (`packages/server-sdk/README.md`).
+The slot's action allowlist (`slot(name, { actions })`) is not in the contract bundle, so the
 runtime cannot check it; the SDK does.
 
 `crates/runtime/tests/fixtures/phase2-local` is a static Phase 2 installation (no guard, committed

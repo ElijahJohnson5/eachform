@@ -279,6 +279,7 @@ export interface DocumentTypes {
   'submit-response': SubmitResponse;
   'submit-problem': SubmitProblem;
   'action-audit-event': ActionAuditEvent;
+  'submit-audit-event': SubmitAuditEvent;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -902,7 +903,7 @@ export interface CollectionDefinition {
   maxRecordsPerTenant: number;
 }
 /**
- * JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below.
+ * JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below. The subset has no regular-expression keyword (`pattern`, `patternProperties`, `propertyNames`, `format`): feature-supplied regular expressions would run on the host's backtracking engine (WP-P2R finding 1).
  */
 export interface RecordSchema {
   $schema?: 'https://json-schema.org/draft/2020-12/schema';
@@ -928,10 +929,6 @@ export interface StringField {
   const?: string;
   minLength?: LengthBound;
   maxLength?: LengthBound;
-  /**
-   * ECMAScript regular expression (`u` flag), compiled by the host SDK. Annotation-only for the protocol.
-   */
-  pattern?: string;
 }
 export interface NumberField {
   type: 'number';
@@ -1035,7 +1032,7 @@ export interface ResourceOutput {
   [k: string]: unknown | undefined;
 }
 /**
- * Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.
+ * Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, collection grants within the feature's storage, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.
  */
 export interface LocalInstallationConfig {
   protocol: ProtocolMajor;
@@ -1063,7 +1060,7 @@ export interface LocalFeatureSource {
   manifestDigest?: Digest2;
 }
 /**
- * One feature installed for one tenant, with the permissions granted to it.
+ * One feature installed for one tenant, with the permissions and the storage collections granted to it.
  */
 export interface LocalInstallation {
   tenantId: OpaqueId;
@@ -1074,6 +1071,12 @@ export interface LocalInstallation {
    * @maxItems 64
    */
   grants: PermissionName[];
+  /**
+   * Collections of the feature's storage this installation may read and write (spec 4.5: a feature cannot grant itself storage). Absent or empty: none, so the runtime withholds every panel that reads or saves a record. Each must be declared by the feature's `feature-storage` (checked by the runtime).
+   *
+   * @maxItems 16
+   */
+  collections?: CollectionName[];
 }
 /**
  * Installation state is loaded; guards and slots can be evaluated.
@@ -1250,4 +1253,44 @@ export interface ActionTrigger {
   panelId: PanelId;
   kind: 'form' | 'button';
   id: TriggerId;
+}
+/**
+ * One outcome of the host's submit route for a signed-in user, as the server SDK reports it to the host's `onSubmitAudit` callback (spec 5.4 actor context, spec 11 audit): a feature record written (or found already written by the same attempt), or a refusal after the user was identified (the panel does not render for them, a record write was refused, values were invalid, a version conflict, a full collection). Action calls are reported separately as `action-audit-event`. Every member comes from the session, the server's configuration or the runtime's authenticated resolution, never from the request body; never raw values. `feature`, `panelId` and `trigger` are present once the panel and its form or button were found, `record` when the form saves a record. Pre-parse limits: 8 KiB, depth 4.
+ */
+export interface SubmitAuditEvent {
+  appId: OpaqueId;
+  environment: EnvironmentName;
+  tenantId: OpaqueId;
+  actorId: OpaqueId;
+  slot: PrimitiveName;
+  feature?: FeatureId;
+  panelId?: PanelId;
+  trigger?: SubmitTrigger;
+  record?: AuditedRecord;
+  idempotencyKey: IdempotencyKey;
+  /**
+   * `written`: the record was written; `replayed`: a transport retry of the same attempt found its write done; `refused`: the route refused the submit (`code` says why) and wrote nothing.
+   */
+  outcome: 'written' | 'replayed' | 'refused';
+  /**
+   * The problem code the user got, with `refused`, e.g. not_found, forbidden, invalid_values, version_conflict.
+   */
+  code?: string;
+  traceId: TraceId;
+  at: Timestamp;
+}
+/**
+ * The form or button of the panel the user submitted.
+ */
+export interface SubmitTrigger {
+  kind: 'form' | 'button';
+  id: TriggerId;
+}
+/**
+ * The feature record the form saves (from the authenticated resolution); `version` is the version written.
+ */
+export interface AuditedRecord {
+  collection: CollectionName;
+  id: RecordId;
+  version?: number;
 }

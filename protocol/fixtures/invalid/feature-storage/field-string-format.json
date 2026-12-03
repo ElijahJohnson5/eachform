@@ -1,0 +1,21 @@
+{
+  "protocol": 1,
+  "collections": {
+    "inspections": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      },
+      "indexes": [],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 1000
+    }
+  }
+}

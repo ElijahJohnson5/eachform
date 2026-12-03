@@ -10,9 +10,10 @@
  * the authoritative tree; nothing the browser says about the tree is used, only the names it
  * picks → the panel by (feature, panelId) in that resolution → every host-side panel check
  * (`panels.ts`: allowlisted and registered resources and actions) → the form or button by id →
- * (after the cheap value checks) the panel must **render for this user now**: every resource's
- * per-actor `authorize` passes and its records read, so a form never writes the record of
- * something its user may not see.
+ * the panel must **render for this user now**, before anything the user sent is looked at: every
+ * resource's per-actor `authorize` passes and its records read (WP-P2R finding 7: a user who may
+ * not see the panel gets a uniform 404 and none of their values reaches a validator), so a form
+ * never writes the record of something its user may not see.
  *
  * A form: values only for the form's own fields, typed like the fields, then the collection's
  * record schema and size (the feature store's write-time validation) → `thenAction` input
@@ -32,9 +33,12 @@
  * the action's problem details **with the refreshed panel**, which shows the saved record and its
  * new version, so the UI stays consistent and the user can simply submit again (a new attempt:
  * new key, the new version). A transport retry of the same attempt (same key) is safe: a write
- * whose stored result already equals it (same body, same actor, exactly one version later)
- * counts as done, and the action replays its stored result or runs if it never completed.
+ * whose stored result already equals it (same attempt key, same body, same actor, exactly one
+ * version later) counts as done, and the action replays its stored result or runs if it never
+ * completed. Another attempt (a new key) on the same stale version is a 409 conflict.
  */
+
+import { createHash } from 'node:crypto';
 
 import { ProtocolError, canonicalize, parseDocument, validateValue } from '@adaptive/protocol';
 import type {
@@ -70,6 +74,7 @@ import type { JsonObject, JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
 import {
   PanelDrop,
+  authorizeRecord,
   checkPanel,
   evaluate,
   findButton,
@@ -83,6 +88,7 @@ import {
 import type { CheckedPanel, FieldNode, PanelScope } from './panels.ts';
 import { StorageConflictError, StorageError } from './storage/errors.ts';
 import type { FeatureRecord } from './storage/record.ts';
+import { SubmitTrail, actorFields, auditSubmit } from './submit-audit.ts';
 
 /** Largest submit body: the protocol's `submit-request` pre-parse limit. */
 export const SUBMIT_BODY_BYTES = 16_384;
@@ -248,6 +254,7 @@ function mapInput(
 // --- Flow ---------------------------------------------------------------------------------------
 
 interface Submission {
+  readonly trail: SubmitTrail;
   readonly deps: SlotHandlerDependencies;
   readonly actions: ActionDependencies;
   readonly scope: PanelScope;
@@ -326,17 +333,31 @@ async function finish(
   return { panel: panel ?? null };
 }
 
-/** Whether `current` is exactly this write already done (a transport retry of the attempt). */
+/**
+ * The tag a write stores for its attempt: a digest of the attempt's idempotency key (domain
+ * separated, so the key itself is never stored next to the record).
+ */
+function attemptTag(idempotencyKey: string): string {
+  return createHash('sha256').update(`adaptive.submit.attempt\n${idempotencyKey}`).digest('hex');
+}
+
+/**
+ * Whether `current` is exactly this write already done: a transport retry of **the same
+ * attempt** (same idempotency key, WP-P2R finding 5), not merely the same values. A second
+ * attempt with a new key on a stale version is a conflict like anyone else's.
+ */
 function sameWrite(
   current: FeatureRecord | null,
   expectedVersion: number | null,
   actorId: string,
   body: JsonObject,
+  attempt: string,
 ): boolean {
   return (
     current !== null &&
     current.version === (expectedVersion ?? 0) + 1 &&
     current.updatedBy === actorId &&
+    current.attempt === attempt &&
     canonicalize(current.body) === canonicalize(body)
   );
 }
@@ -369,16 +390,41 @@ function storageFailure(error: unknown, form: FormNode): RouteError {
   }
 }
 
+/**
+ * The slot's `records.authorize` for writing `target` (WP-P2R finding 2): the render gate only
+ * asked about reading it. A refusal is 403 (the user sees the form, so it exists for them); a
+ * hook that throws or misses its deadline is 503. Nothing is written or run either way.
+ */
+async function authorizeWrite(submission: Submission, target: ResolvedRecord): Promise<void> {
+  const { checked, scope, panel } = submission;
+  // checkPanel drops a saving panel in a slot without `records`; never reached without it.
+  if (!checked.records) throw new RouteError('not_found', 'records are not allowed in the slot');
+  try {
+    await authorizeRecord(scope, checked.records, panel.feature, target, 'write');
+  } catch (error) {
+    if (!(error instanceof PanelDrop)) throw error;
+    if (error.reason === 'record_unauthorized') {
+      throw new RouteError('forbidden', 'records.authorize refused the write');
+    }
+    throw new RouteError('unavailable', `records.authorize: ${error.reason}`, 'error');
+  }
+}
+
 async function submitForm(
   submission: Submission,
   body: FormSubmission,
   form: FormNode,
 ): Promise<Response | SubmitResponse> {
-  const { checked, deps, scope, panel } = submission;
+  const { checked, deps, scope, panel, trail } = submission;
+  // The render gate first (WP-P2R finding 7): a user who may not see the panel gets the same 404
+  // whatever they send, learns nothing about the form or its record schema, and none of their
+  // values reaches a validator.
+  await rendersNow(submission);
   const values = checkValues(form, body.values);
   const { thenAction } = form.submit;
   // The record the runtime resolved for this form (its id substituted), never the browser's.
   const target: ResolvedRecord | undefined = panel.forms?.[form.id]?.saveRecord;
+  if (target) trail.record = { collection: target.collection, id: target.id };
   const store = checked.store;
   if (target) {
     if (body.expectedVersion === undefined) {
@@ -393,7 +439,7 @@ async function submitForm(
   } else if (body.expectedVersion !== undefined) {
     throw new RouteError('bad_request', 'expectedVersion without saveRecord');
   }
-  await rendersNow(submission);
+  if (target) await authorizeWrite(submission, target);
 
   // Authorize the action before anything is written: a refusal leaves no record behind.
   let prepared: PreparedAction | undefined;
@@ -407,17 +453,18 @@ async function submitForm(
   if (target && store && body.expectedVersion !== undefined) {
     const expectedVersion = body.expectedVersion;
     const actorId = scope.context.actor.id;
+    const attempt = attemptTag(body.idempotencyKey);
     let version: number | undefined;
     let replayed = false;
     try {
       const written = await store
         .collection(target.collection)
-        .save(target.id, values, { expectedVersion });
+        .save(target.id, values, { expectedVersion, attempt });
       ({ version } = written);
     } catch (error) {
       if (!(error instanceof StorageConflictError)) throw storageFailure(error, form);
       const { current } = error;
-      if (!sameWrite(current, expectedVersion, actorId, values)) {
+      if (!sameWrite(current, expectedVersion, actorId, values, attempt)) {
         throw new Conflict(`expected ${String(expectedVersion)}`, {
           current: current ? { version: current.version, value: current.body } : null,
           panel: (await refresh(submission)) ?? null,
@@ -428,6 +475,7 @@ async function submitForm(
     }
     deps.logger.info('adaptive.submit.record_written', {
       traceId: scope.traceId,
+      ...actorFields(trail),
       feature: panel.feature,
       panelId: panel.panelId,
       formId: form.id,
@@ -435,6 +483,12 @@ async function submitForm(
       version,
       replayed,
     });
+    trail.record = {
+      collection: target.collection,
+      id: target.id,
+      ...(version === undefined ? {} : { version }),
+    };
+    await auditSubmit(deps, trail, scope.traceId, replayed ? 'replayed' : 'written');
   }
   return finish(submission, prepared);
 }
@@ -459,6 +513,7 @@ async function handle(
   deps: SlotHandlerDependencies,
   request: Request,
   traceId: string,
+  trail: SubmitTrail,
 ): Promise<Response> {
   const maxBodyBytes = Math.min(deps.options.maxBodyBytes ?? SUBMIT_BODY_BYTES, SUBMIT_BODY_BYTES);
   const bytes = await readBrowserPost(deps, request, maxBodyBytes);
@@ -472,8 +527,11 @@ async function handle(
 
   // Identity only from the session, before any name is looked up.
   const { trusted, host } = await authenticate(deps, request);
+  trail.context = trusted;
+  trail.idempotencyKey = body.idempotencyKey;
   const actions = deps.actionDependencies;
   if (!actions) throw new RouteError('internal', 'actions are not wired', 'error');
+  if (deps.slots.has(body.slot)) trail.slot = body.slot;
   const slot = lookUpSlot(deps, body.slot, body.slotContext);
   // The authoritative tree: what the runtime resolves for this tenant now, never the browser's.
   const resolution = await resolveSlot(deps, request, slot, trusted, body.slotContext, traceId);
@@ -481,6 +539,8 @@ async function handle(
     (candidate) => candidate.feature === body.feature && candidate.panelId === body.panelId,
   );
   if (!panel) throw new RouteError('not_found', 'panel is not in the resolution');
+  trail.feature = panel.feature;
+  trail.panelId = panel.panelId;
 
   const scope: PanelScope = {
     deps,
@@ -503,6 +563,7 @@ async function handle(
   }
 
   const submission = (trigger: FormNode | ButtonNode): Submission => ({
+    trail,
     deps,
     actions,
     scope,
@@ -525,11 +586,13 @@ async function handle(
     const form = findForm(panel.tree.root, body.formId);
     if (!form) throw new RouteError('not_found', 'no such form in the panel');
     trigger = form;
+    trail.trigger = { kind: 'form', id: form.id };
     result = await submitForm(submission(form), body, form);
   } else {
     const button = findButton(panel.tree.root, body.buttonId);
     if (!button) throw new RouteError('not_found', 'no such button in the panel');
     trigger = button;
+    trail.trigger = { kind: 'button', id: button.id };
     result = await pressButton(submission(button), button);
   }
   if (result instanceof Response) return result;
@@ -566,8 +629,9 @@ export async function handleSubmitRequest(
   request: Request,
 ): Promise<Response> {
   const traceId = newTraceId();
+  const trail = new SubmitTrail();
   try {
-    return await handle(deps, request, traceId);
+    return await handle(deps, request, traceId, trail);
   } catch (error) {
     const routeError =
       error instanceof RouteError
@@ -581,9 +645,12 @@ export async function handleSubmitRequest(
     deps.logger[routeError.level]('adaptive.submit.request_failed', {
       traceId,
       diagnosticId,
+      ...actorFields(trail),
       code: routeError.code,
       detail: routeError.log,
     });
+    // A refusal of an identified user is audited; one before the session is known is not.
+    await auditSubmit(deps, trail, traceId, 'refused', routeError.code);
     let extra: Readonly<Record<string, unknown>> = {};
     if (routeError instanceof Conflict) extra = routeError.extra;
     else if (routeError instanceof InvalidValues && routeError.errors.length > 0) {

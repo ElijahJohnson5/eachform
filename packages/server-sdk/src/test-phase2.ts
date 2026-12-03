@@ -12,6 +12,7 @@ import type {
   FeatureStorage,
   FormNode,
   ResolvedPanel,
+  SubmitAuditEvent,
   UiTree,
 } from '@adaptive/protocol';
 import { vi } from 'vitest';
@@ -22,7 +23,13 @@ import type { TrustedContext } from './context.ts';
 import { resolveInstalledPanel, startFakeRuntime } from './fake-runtime.ts';
 import type { FakeInstalledPanel, FakeRuntime } from './fake-runtime.ts';
 import type { JsonObject } from './json-data.ts';
-import type { ActionCallArgs, ActionRunArgs, ResourceCallArgs } from './registry.ts';
+import type {
+  ActionCallArgs,
+  ActionRunArgs,
+  RecordAuthorizeArgs,
+  ResourceCallArgs,
+  SlotRecordOptions,
+} from './registry.ts';
 import { createAdaptiveServer, featureStorage } from './server.ts';
 import type { AdaptiveServer, AdaptiveServerOptions } from './server.ts';
 import type { StorageAdapter } from './storage/adapter.ts';
@@ -136,6 +143,7 @@ export const INSTALLED: FakeInstalledPanel = {
   panelId: PANEL_ID,
   tree: TREE,
   storage: STORAGE,
+  grantedCollections: ['inspections'],
 };
 
 /**
@@ -156,6 +164,8 @@ export function formPanel(
 export interface FaultyStore extends StorageAdapter {
   readonly inner: MemoryStore;
   failNext: 'get' | 'commit' | undefined;
+  /** While `true`, every commit fails (a storage outage). */
+  failCommits: boolean;
   readonly commits: number;
   /** Every key and its decoded JSON value, in key order. */
   dump(): Promise<Map<string, unknown>>;
@@ -166,6 +176,7 @@ export function faultyStore(inner: MemoryStore = memoryStore()): FaultyStore {
   const store: FaultyStore = {
     inner,
     failNext: undefined,
+    failCommits: false,
     get commits() {
       return commits;
     },
@@ -177,6 +188,7 @@ export function faultyStore(inner: MemoryStore = memoryStore()): FaultyStore {
       return inner.get(key);
     },
     commit(ops) {
+      if (store.failCommits) return Promise.reject(new Error('storage down'));
       if (store.failNext === 'commit') {
         store.failNext = undefined;
         return Promise.reject(new Error('storage down'));
@@ -228,10 +240,17 @@ export interface Phase2Fixture {
   readonly capture: CapturingLogger;
   /** Every audit event, each validated as a protocol `action-audit-event`. */
   readonly audits: ActionAuditEvent[];
+  /** Every submit audit event, each validated as a protocol `submit-audit-event`. */
+  readonly submitAudits: SubmitAuditEvent[];
   readonly server: AdaptiveServer;
   /** Mutable per test: what `resolveContext` returns. */
   session: TrustedContext | null;
   readonly authorizeJob: Mock<(args: JobArgs) => unknown>;
+  /**
+   * The slot's `records.authorize`. By default the host's job rule: the record keyed by a job id
+   * is accessible exactly when `authorizeJob` allows that job for the actor.
+   */
+  readonly authorizeRecords: Mock<(args: RecordAuthorizeArgs<unknown>) => unknown>;
   readonly resolveJob: Mock<(args: JobArgs) => unknown>;
   readonly authorizeRecord: Mock<(args: RecordArgs) => unknown>;
   readonly runRecord: Mock<(args: RecordRunArgs) => unknown>;
@@ -253,6 +272,13 @@ export interface FixtureOptions {
   readonly server?: Partial<AdaptiveServerOptions>;
   /** Slot action allowlist. Default both actions. */
   readonly slotActions?: readonly string[];
+  /** `null`: the slot has no `records` option (record panels are dropped). */
+  readonly slotRecords?: null;
+  /**
+   * The slot's `records.collections` allowlist. Default `{ [FEATURE]: ['inspections'] }`;
+   * `null`: none (`authorizeRecords` sees every feature the runtime resolves).
+   */
+  readonly recordCollections?: SlotRecordOptions<unknown>['collections'] | null;
 }
 
 export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase2Fixture> {
@@ -260,11 +286,25 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
   const storage = faultyStore();
   const capture = captureLogger();
   const audits: ActionAuditEvent[] = [];
+  const submitAudits: SubmitAuditEvent[] = [];
   const authorizeJob = vi.fn<(args: JobArgs) => unknown>(() => true);
   const resolveJob = vi.fn<(args: JobArgs) => unknown>(({ input }) => ({
     id: input.jobId,
     status: 'in_progress',
   }));
+  const authorizeRecords = vi.fn<(args: RecordAuthorizeArgs<unknown>) => unknown>((args) =>
+    authorizeJob({
+      tenantId: args.tenantId,
+      actor: args.actor,
+      context: args.context,
+      host: undefined,
+      input: { jobId: args.id },
+      feature: args.feature,
+      slot: args.slot,
+      traceId: args.traceId,
+      signal: args.signal,
+    }),
+  );
   const authorizeRecord = vi.fn<(args: RecordArgs) => unknown>(() => true);
   const runRecord = vi.fn<(args: RecordRunArgs) => unknown>(() => ({ recorded: true }));
   const authorizeReview = vi.fn<(args: ActionCallArgs<unknown>) => unknown>(() => true);
@@ -287,6 +327,10 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
     onAudit: (event) => {
       validateValue('action-audit-event', event);
       audits.push(event);
+    },
+    onSubmitAudit: (event) => {
+      validateValue('submit-audit-event', event);
+      submitAudits.push(event);
     },
     logger: capture.logger,
     ...options.server,
@@ -329,12 +373,24 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
     permissions: ['jobs.read', 'inspections.write', 'jobs.review'],
     resources: ['jobs.get'],
     actions: [...(options.slotActions ?? ['jobs.recordInspection', 'jobs.requestReview'])],
+    ...(options.slotRecords === null
+      ? {}
+      : {
+          records: {
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test double
+            authorize: (args) => authorizeRecords(args) as boolean,
+            ...(options.recordCollections === null
+              ? {}
+              : { collections: options.recordCollections ?? { [FEATURE]: ['inspections'] } }),
+          },
+        }),
   });
   const fixture: Phase2Fixture = {
     runtime,
     storage,
     capture,
     audits,
+    submitAudits,
     get session() {
       return state.session;
     },
@@ -342,6 +398,7 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
       state.session = value;
     },
     authorizeJob,
+    authorizeRecords,
     resolveJob,
     authorizeRecord,
     runRecord,

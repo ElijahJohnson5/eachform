@@ -437,7 +437,9 @@ fn fitting_panels(panels: &[ResolvedPanel], max_bytes: usize) -> usize {
 ///   permission the slot needs;
 /// - an action a form or button triggers is not admitted by `requires.actions`, is not in the
 ///   contract, or needs a permission the installation lacks;
-/// - a collection the panel reads or saves is not granted (declared by the feature's storage);
+/// - a collection the panel reads or saves is not granted (declared by the feature's storage and
+///   listed in the installation's `collections`), so a resolution carries only granted
+///   collections;
 /// - a data resource is not in `requires.resources`, needs a permission the installation lacks,
 ///   or its substituted input does not match the resource's input schema;
 /// - a record source's or `saveRecord`'s substituted id is not a record id (also when the slot

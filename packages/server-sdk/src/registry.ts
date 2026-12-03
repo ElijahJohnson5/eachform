@@ -179,8 +179,61 @@ export interface HookOptions<I extends SchemaSource> {
   readonly errorCodes?: GuardErrorCodes;
 }
 
+/** Arguments passed to a slot's {@link SlotRecordOptions.authorize}. */
+export interface RecordAuthorizeArgs<THost = undefined> {
+  /** Tenant from the trusted context (never from the browser). */
+  readonly tenantId: string;
+  /** Actor from the trusted context (never from the browser). */
+  readonly actor: TrustedContext['actor'];
+  /** The trusted context `resolveContext` returned (`tenantId` and `actor` only). */
+  readonly context: TrustedContext;
+  /** The host's own object `resolveContext` returned as `host` (stays in the process). */
+  readonly host: THost;
+  /** Feature whose collection holds the record (from the runtime's authenticated resolution). */
+  readonly feature: string;
+  /** The feature's collection (granted to the installation by the runtime). */
+  readonly collection: string;
+  /**
+   * Record id, substituted by the runtime from the slot context (e.g. the `jobId` the page
+   * passed). A hint the browser chose: check that this actor may see what it names.
+   */
+  readonly id: string;
+  /** `read`: a panel renders the record; `write`: a form saves it. */
+  readonly access: 'read' | 'write';
+  /** Slot being rendered or submitted. */
+  readonly slot: string;
+  readonly traceId: string;
+  /** Aborted when the deadline (the slot route's `resourceTimeoutMs`) elapses. */
+  readonly signal: AbortSignal;
+}
+
+/**
+ * Feature records in a slot's panels (record sources, forms with `saveRecord`). Without it, every
+ * panel that reads or saves a record is dropped from the slot and refused by the submit route:
+ * record access is denied by default (WP-P2R finding 2, ADR-0012).
+ */
+export interface SlotRecordOptions<THost = undefined> {
+  /**
+   * Host authorization of one record access by this actor. Required. Runs for every record a
+   * panel reads (each render, also the render gate of a submit) and for every record a form
+   * writes, with the per-call deadline of resources. Allows the access only by returning (or
+   * resolving to) exactly `true`; anything else, a throw or the deadline drops the panel (read)
+   * or refuses the submit (write). Typically: may this actor see the host object the id names
+   * (`id` is the slot context value, e.g. a job id), and may they edit it for `write`.
+   */
+  readonly authorize: (args: RecordAuthorizeArgs<THost>) => boolean | Promise<boolean>;
+  /**
+   * Optional host allowlist of the feature collections panels in this slot may read and write,
+   * by feature id: `{ 'installation-compliance': ['inspections'] }`. When set, a panel using any
+   * other (feature, collection) is dropped whatever the runtime says, so a forged or compromised
+   * runtime answer cannot point a slot at another feature's records. When omitted, `authorize`
+   * sees every (feature, collection) the runtime resolves and must check them itself.
+   */
+  readonly collections?: Readonly<Record<string, readonly string[]>>;
+}
+
 /** Options of {@link AdaptiveServer.slot}. */
-export interface SlotOptions<C extends SchemaSource> {
+export interface SlotOptions<C extends SchemaSource, THost = undefined> {
   readonly version: string;
   readonly description: string;
   /** Schema of the slot context hint the page passes (e.g. `{ jobId }`). Never a credential. */
@@ -204,6 +257,11 @@ export interface SlotOptions<C extends SchemaSource> {
    * part of the contract.
    */
   readonly actions?: readonly string[];
+  /**
+   * Host authorization of feature records in this slot ({@link SlotRecordOptions}). Default
+   * none: panels that read or save records are dropped. Not part of the contract.
+   */
+  readonly records?: SlotRecordOptions<THost>;
 }
 
 /** A component in the host catalog (spec §5.5). */
@@ -255,6 +313,14 @@ export interface RegisteredSlot {
   readonly resources: ReadonlySet<string>;
   /** Actions panels in this slot may trigger (host-side allowlist, not exported). */
   readonly actions: ReadonlySet<string>;
+  /** Record authorization; `undefined`: panels with records are dropped (not exported). */
+  readonly records:
+    | {
+        readonly authorize: (args: RecordAuthorizeArgs<unknown>) => unknown;
+        /** `feature\ncollection` pairs, or `undefined` for any the runtime resolves. */
+        readonly collections: ReadonlySet<string> | undefined;
+      }
+    | undefined;
 }
 
 export interface RegisteredComponent {

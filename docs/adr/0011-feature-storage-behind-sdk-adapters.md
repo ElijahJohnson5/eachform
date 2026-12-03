@@ -69,6 +69,11 @@ common backends.
 6. **Data location is the vendor's choice.** The docs recommend a separate schema or key prefix and,
    where the backend supports it, a role restricted to that schema.
 
+**Amended by ADR-0012 (H6, after the WP-P2R review):** grants are explicit per installation
+(`collections`), every record read and write is authorized by the host per slot
+(`records.authorize`), the schema registry is per tenant and records versions only on writes, and
+record schemas have no regular-expression keyword.
+
 ## Alternatives considered
 
 - **Runtime-owned Postgres (the spec's placement):** strongest separation by default, but the

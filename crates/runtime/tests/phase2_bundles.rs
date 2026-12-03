@@ -113,6 +113,59 @@ fn inconsistent_phase2_bundles_are_refused() {
             }),
             "storage `storage.json`: schema: /collections/inspections/record/properties/tags",
         ),
+        // WP-P2R finding 1: no regular-expression keyword in a record schema, at any depth.
+        (
+            "string field with a pattern",
+            edit(STORAGE, |s| {
+                s["collections"]["inspections"]["record"]["properties"]["notes"]["pattern"] =
+                    json!("^(a+)+$");
+            }),
+            "storage `storage.json`: schema: /collections/inspections/record/properties/notes",
+        ),
+        (
+            "array item with a pattern",
+            edit(STORAGE, |s| {
+                s["collections"]["inspections"]["record"]["properties"]["tags"] = json!({ "type": "array", "items": { "type": "string", "pattern": "(x+x+)+y" } });
+            }),
+            "storage `storage.json`: schema: /collections/inspections/record/properties/tags",
+        ),
+        (
+            "string field with a format",
+            edit(STORAGE, |s| {
+                s["collections"]["inspections"]["record"]["properties"]["notes"]["format"] =
+                    json!("email");
+            }),
+            "storage `storage.json`: schema: /collections/inspections/record/properties/notes",
+        ),
+        (
+            "record with propertyNames",
+            edit(STORAGE, |s| {
+                s["collections"]["inspections"]["record"]["propertyNames"] =
+                    json!({ "pattern": "^(a+)+$" });
+            }),
+            "storage `storage.json`: schema: /collections/inspections/record",
+        ),
+        (
+            "collection grant the feature does not declare",
+            edit("adaptive.local.json", |c| {
+                c["installations"][0]["collections"] = json!(["inspections", "payroll"]);
+            }),
+            "installations[0] (tenant `tenant-a`): collection `payroll` is not declared by the `installation-compliance` feature's storage",
+        ),
+        (
+            "collection grant without any storage",
+            Box::new(|f: &Fixture| {
+                f.edit_json(MANIFEST, |m| {
+                    m.as_object_mut().unwrap().remove("storage");
+                });
+                f.write_json(
+                    PANEL,
+                    &json!({ "protocol": 1, "data": {}, "root": { "type": "text", "value": "Inspections" } }),
+                );
+                f.refresh_digests();
+            }),
+            "collection `inspections` is not declared by the `installation-compliance` feature's storage",
+        ),
         (
             "record source on an undeclared collection",
             edit(PANEL, |t| {

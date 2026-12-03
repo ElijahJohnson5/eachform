@@ -7,6 +7,7 @@ storage, host actions, record data sources and submit route on the canonical Pha
 (`protocol/README.md`). Every protocol document the SDK sends or receives (`contract-bundle`,
 `guard-envelope`, `evaluation-outcome`, `slot-request`, `slot-resolution`, `slot-response`,
 `feature-storage`, `submit-request`, `submit-response`, `submit-problem`, `action-audit-event`,
+`submit-audit-event`,
 `runtime-health`) is typed and validated by `@adaptive/protocol` (limits → parse → schema →
 semantic); the document types the host sees (`SlotResponse`, `SlotPanel`, `UiTree`, `UiNode`,
 `SubmitRequest`, `SubmitResponse`, `SubmitProblem`, `ActionAuditEvent`, `CollectionDefinition`,
@@ -307,17 +308,34 @@ is the protocol's `idempotencyKey`, 32 lower-case hex characters, from host code
    (`adaptive/v1/<app>/<env>/<tenant>/_sys/actions/<action>/<key>`, never colliding with feature
    records): a key whose result is stored replays it without running `run` again; a key
    used with other input or by another actor is `idempotency_conflict`; a key whose call still
-   runs is `action_in_progress`. Results are kept 24 h (expired entries are overwritten lazily);
+   runs is `action_in_progress`; a key whose outcome is unknown (below) is
+   `action_outcome_unknown`. Entries are kept 24 h, then cleaned up (below);
 4. `run` with `authorized`, `idempotencyKey` and a `signal`, within `timeoutMs` (default 10 s);
 5. the output validated against `output` and stored for the key;
 6. one **audit event** to `onAudit`.
 
-`run` throwing releases the key, so a retry runs again. `run` timing out, or returning output that
-fails its schema, keeps the key leased (`timeoutMs` + 60 s): its effect may have happened, so
-retries get `action_in_progress` until the lease ends. For effects that must happen once even
-across such a timeout, also pass `idempotencyKey` to your own write (a unique column). Without
-`storage` or `onAudit`, every action call fails closed (`action_unavailable`), and registration
-warns once.
+`run` throwing releases the key, so a retry runs again. Once `run` returned, or may still return,
+its effect may have happened, and **the key never runs again while it is retained** (WP-P2R
+finding 3): when `run` times out, returns output that is not JSON, fails its schema or is larger
+than 64 KiB of canonical JSON (`MAX_STORED_OUTPUT_BYTES`: it cannot be replayed), or the result
+cannot be stored (retried 3 times), the key is **outcome unknown**. Retries get
+`action_in_progress` while the call's lease (`timeoutMs` + 60 s) runs, then
+`409 action_outcome_unknown` (audited) for 24 h; the key is recorded as unknown at once when
+storage allows it, and a lease that runs out (a crashed process, a storage outage) turns unknown by
+itself, so nothing ever falls back to "absent". Logged as `adaptive.action.outcome_unknown`,
+`adaptive.action.result_not_stored` or `adaptive.action.output_too_large`; alert on them. For
+effects that must happen once, also pass `idempotencyKey` to your own write (a unique column) and
+check it before a new attempt. Without `storage` or `onAudit`, every action call fails closed
+(`action_unavailable`), and registration warns once.
+
+**Retention and quota** (WP-P2R finding 4). Entries are deleted 24 h after they complete (a pending
+one 24 h after its lease): an expired key is taken over when it returns, calls with new keys sweep
+one page (64 entries) of their tenant's expired entries at most once a minute per process, and
+`await adaptive.sweepActionResults({ tenantId, maxPages? })` sweeps a tenant from the start for a
+periodic job (tenants that went quiet). Each tenant's live entries are counted (one counter key,
+`…/<tenant>/_sys/action-count/n`, changed in the same atomic commit) against
+`maxActionResultsPerTenant` (default 100 000): a new key beyond it is
+`429 action_quota_exceeded` once a sweep could not make room.
 
 **Audit events** are protocol `action-audit-event` documents (`ActionAuditEvent` from
 `@adaptive/protocol`): `appId`, `environment`, `tenantId`, `actorId`, `action`, `actionVersion`,
@@ -332,19 +350,34 @@ programming error, refused and logged but not audited (there is no action versio
 digest to record). A throwing `onAudit` is logged (`adaptive.action.audit_failed`) and does not
 undo a call whose effect is committed.
 
+**Record writes and refused submits** (WP-P2R finding 8) go to `onSubmitAudit` as protocol
+`submit-audit-event` documents (`SubmitAuditEvent`): `tenantId`, `actorId`, `slot`, and once
+found `feature`, `panelId`, `trigger` (`form` or `button` and its id) and `record` (`collection`,
+`id`, the `version` written), the `idempotencyKey`, `outcome` (`written`, `replayed` for a
+transport retry of the same attempt, or `refused` with the problem `code`: the panel does not
+render for the user, `records.authorize` refused the write, invalid values, a version conflict, a
+full collection, ...), `traceId` and `at`; never values. Refusals before the session is known
+(CSRF, origin, no session) and for unregistered slots are not audited (no actor or slot to name).
+It is a separate sink so that an `onAudit` written for action events keeps receiving only those.
+Without it, record writes are only logged (`adaptive.submit.record_written`, and refusals as
+`adaptive.submit.request_failed`, both with `tenantId` and `actorId`); a throwing sink is logged
+(`adaptive.submit.audit_failed`) and does not change the answer.
+
 **Errors** are `ActionError` (`code`, `status`, `traceId`, `diagnosticId?`, `toProblemDetails()`,
 `toResponse()` as `application/problem+json`):
 
-| Code                   | Status | When                                                         |
-| ---------------------- | ------ | ------------------------------------------------------------ |
-| `unknown_action`       | 404    | not registered                                               |
-| `invalid_action_input` | 422    | not JSON, fails the input schema, malformed key              |
-| `action_denied`        | 403    | `authorize` refused                                          |
-| `idempotency_conflict` | 409    | key used with other input or by another actor                |
-| `action_in_progress`   | 409    | a call with this key is running (or timed out, lease active) |
-| `action_failed`        | 500    | `authorize` or `run` threw, or invalid output                |
-| `action_timeout`       | 504    | `run` missed its deadline; the effect is unknown             |
-| `action_unavailable`   | 503    | no `storage`/`onAudit`, or storage failed                    |
+| Code                     | Status | When                                                         |
+| ------------------------ | ------ | ------------------------------------------------------------ |
+| `unknown_action`         | 404    | not registered                                               |
+| `invalid_action_input`   | 422    | not JSON, fails the input schema, malformed key              |
+| `action_denied`          | 403    | `authorize` refused                                          |
+| `idempotency_conflict`   | 409    | key used with other input or by another actor                |
+| `action_in_progress`     | 409    | a call with this key is running (or timed out, lease active) |
+| `action_outcome_unknown` | 409    | a call with this key may have taken effect; never run again  |
+| `action_quota_exceeded`  | 429    | the tenant holds `maxActionResultsPerTenant` live results    |
+| `action_failed`          | 500    | `authorize` or `run` threw, or invalid output                |
+| `action_timeout`         | 504    | `run` missed its deadline; the effect is unknown             |
+| `action_unavailable`     | 503    | no `storage`/`onAudit`, or storage failed                    |
 
 ## Feature records in panels
 
@@ -362,12 +395,55 @@ form's `expectedVersion` is the bound record's `version`. Record reads share the
 per-call deadline, concurrency limit and per-request budget (`maxResourceCallsPerRequest`); a
 tree has at most 4 record sources.
 
+**Records are host-authorized, per actor and per record (ADR-0012).** The runtime only knows
+which collections an installation is granted (`collections` in `adaptive.local.json`; absent
+grants none). Whether _this user_ may see or change the record a slot value names is the host's
+decision, so a slot that shows panels with records must say how:
+
+```ts
+adaptive.slot('job.details.sidebar', {
+  version: '1.0.0',
+  description: 'Sidebar of the job details page.',
+  context: JobRef,
+  permissions: ['jobs.read', 'inspections.write'],
+  resources: ['jobs.get'],
+  actions: ['jobs.recordInspection'],
+  records: {
+    // Every record read (each render) and write (each form submit). Exactly `true` allows.
+    authorize: async ({ context, host, feature, collection, id, access }) =>
+      access === 'read' ? canViewJob(host, id) : canEditJob(host, id),
+    // Optional host allowlist: which feature collections this slot may show at all.
+    collections: { 'installation-compliance': ['inspections'] },
+  },
+});
+```
+
+- `authorize` receives the trusted `context` (and `tenantId`, `actor`), your `host` object, the
+  `feature` and `collection` from the authenticated resolution, the record `id` the runtime
+  substituted from the slot context (a browser-chosen hint: check that it names something this
+  actor may see), `access` (`read` or `write`), `slot`, `traceId` and an `AbortSignal`. It has
+  the resources' per-call deadline (`resourceTimeoutMs`). Only exactly `true` (or a promise of
+  it) allows; anything else, a throw or the deadline drops the panel (read) or refuses the
+  submit (write: `403 forbidden` on refusal, `503 unavailable` when the hook throws or times
+  out), with nothing read, written or run.
+- Without `records`, every panel that reads or saves a record is dropped from the slot
+  (`records_not_allowed_in_slot`) and the submit route answers 404: record access is denied by
+  default.
+- `collections` maps feature ids to collection names. When set, a panel using any other
+  (feature, collection) is dropped whatever the runtime says (`collection_not_allowed_in_slot`),
+  so a forged or compromised runtime answer cannot point the slot at another feature's records.
+  Without it, `authorize` sees every (feature, collection) the runtime resolves and must check
+  `feature` itself.
+- `records` is host configuration, not part of the contract.
+
 Before anything runs, every panel is checked against host configuration, and fails whole:
 
 - every action the panel may trigger (its `actions`) is in the slot's action allowlist and
   registered here with the version the runtime resolved;
 - every resource is in the slot's resource allowlist and registered;
-- storage is configured when the panel reads records.
+- a panel that reads or saves records is in a slot with `records`, uses only collections its
+  resolution carries (the runtime's grants) and, when the slot lists them, the slot's allowed
+  collections; storage is configured.
 
 Stored records are not validated again when they are read: the store validated each body when it
 wrote it, and a record written under a newer additive collection version must stay readable when
@@ -403,16 +479,19 @@ such as a tree, collection, action, record id or tenant, is a 400. Then:
    checked, validated): the authoritative tree for this tenant now. The panel is looked up by
    (feature, panelId) and passes the same host checks as on the slot route; the form or button by
    id (404 otherwise).
-2. **Form:** values only for the form's own fields, typed like the field (checkbox boolean,
+2. The panel must **render for this user now**, exactly as on the slot route, before anything
+   else the user sent is looked at: every resource's per-actor `authorize` passes and, for each
+   record, `records.authorize` allows the `read` and the record reads (404 otherwise, the same
+   404 whatever the values: a user who may not see the panel learns nothing about the form or
+   its schema). So the host gates the write too: a form never writes the record of a job its
+   user may not read, even though the record id comes from the slot context.
+3. **Form:** values only for the form's own fields, typed like the field (checkbox boolean,
    select one of its options, number within `min`/`max`, text within `maxLength`), then the
    collection's record schema and `maxRecordBytes`, checked by the feature store exactly as a
    write would: `422 invalid_values` otherwise, with `errors: [{ field, message }]` for the
    fields it can name (plain text, never the value). `expectedVersion` is required when the form
-   has `saveRecord` (`null` creates the record) and refused otherwise (400).
-3. The panel must **render for this user now**, exactly as on the slot route: every resource's
-   per-actor `authorize` passes and its records read (404 otherwise). So the resources gate the
-   write too: a form never writes the record of a job its user may not read, even though the
-   record id comes from the slot context.
+   has `saveRecord` (`null` creates the record) and refused otherwise (400). Then
+   `records.authorize` must allow the `write` (`403 forbidden` otherwise).
 4. The `thenAction` (form) or button action input is mapped from literals, `slot.*`, `form.*`
    (forms) or `data.*` (buttons, from the SDK's own resolution of the panel, never the browser).
    The host's `authorize` runs **before any write**: a refusal (`403 action_denied`) writes
@@ -435,8 +514,11 @@ written: feature data is non-authoritative (spec §12) and the authoritative eff
 tables. The answer is the action's problem details **plus the refreshed `panel`**, which shows the
 saved record and its new version, so the UI stays consistent and the user can submit again (a new
 attempt: new key, new version). A transport retry of the same attempt (same key) is safe: a write
-whose stored result already equals it (same body, same actor, one version later) counts as done,
-and the action replays its stored result.
+whose stored result already equals it (same attempt, same body, same actor, one version later)
+counts as done, and the action replays its stored result. The record stores a digest of the
+attempt's key for this (never sent to the browser), so a second attempt with a new key, from
+another tab or a double click, on the same stale version is a `409 version_conflict` like
+anyone else's and its action does not run again (WP-P2R finding 5).
 
 Every non-200 answer is a protocol `submit-problem` (`application/problem+json`: `type`, `title`,
 `status`, `detail`, `code`, `traceId`, `diagnosticId` for 5xx, and `panel`, `current`, `errors`
@@ -524,7 +606,13 @@ built-in `node:sqlite`.
   exchange, ADR-0010), as above.
 - **Redis:** `redisStore({ client, prefix: '{adaptive}' })` with a connected node-redis client.
   Three Redis keys per prefix (`<prefix>:v`, `:n`, `:k`) in one cluster hash slot; writes and
-  scans are Lua scripts, which Redis runs atomically. Redis keeps data in memory: configure
+  scans are Lua scripts, which Redis runs atomically (versions compared and written as integers).
+  One slot means one Redis CPU for every tenant and no cluster scale-out, so on a cluster use
+  `redisStore({ client, prefix: 'adaptive', shardByTenant: true })`: one shard (three keys in
+  their own hash slot, `<prefix>:{<tenant tag>}:…`) per tenant. Every commit stays atomic, since
+  the SDK only commits keys of one tenant together and only scans within one tenant; a commit
+  across tenants or a scan that could span several is refused (WP-P2R finding 9). The two layouts
+  use different Redis keys: pick one before storing data. Redis keeps data in memory: configure
   `appendonly yes` (with `appendfsync always`, or `everysec` and accept losing up to a second of
   writes) and/or RDB snapshots, and `maxmemory-policy noeviction`. Replication is asynchronous, so
   a failover can lose the latest writes. The adapter only calls node-redis's
@@ -532,7 +620,10 @@ built-in `node:sqlite`.
   pass the conformance suite).
 - **SQLite:** `sqliteStore({ path: '/var/lib/app/adaptive.db' })` (or `{ database }` with your
   own `DatabaseSync`). One file on one machine: several processes on that host are fine, replicas
-  on several hosts or a network file system are not. Back it up with `VACUUM INTO` or
+  on several hosts or a network file system are not. `node:sqlite` is synchronous, so the adapter
+  never lets SQLite wait for another process's lock for more than 10 ms inside a call; it waits
+  between attempts with timers instead, up to `busyTimeoutMs` (default 5000), and the event loop
+  keeps serving other requests meanwhile. Back it up with `VACUUM INTO` or
   `node:sqlite`'s `backup()`, not by copying the open file.
 
 **Isolation recommendations.** The SDK scopes every key to app, environment and tenant itself,
@@ -543,7 +634,7 @@ but keep feature data apart from your business data too:
   `GRANT SELECT, INSERT, UPDATE, DELETE ON adaptive.feature_storage TO adaptive_storage;` and a
   separate pool for it. Create the table with a migration role, not the app role.
 - Redis: a dedicated key prefix, ideally a dedicated database or ACL user restricted to that
-  prefix (`~{adaptive}:*`) and to `EVAL`, `EVALSHA`.
+  prefix (`~{adaptive}:*`, or `~adaptive:*` with `shardByTenant`) and to `EVAL`, `EVALSHA`.
 - SQLite: a file of its own, readable only by the app's user.
 
 **What the SDK enforces above the adapter** (an adapter is a dumb versioned key-value store and
@@ -566,13 +657,18 @@ cannot widen access unless it ignores the keys it is given):
   tenant's record count change in the same atomic commit as the record.
 - Pages hold at most 50 records; queries are equality on a declared index (at most 4 per
   collection), nothing else.
-- A feature touches only collections it declares (declaring a collection in the feature's own
-  storage is its grant).
+- A feature touches only collections it declares **and** its installation grants
+  (`collections` in the installation config, enforced by the runtime and re-checked here), and
+  only after the slot's `records.authorize` allowed this actor's access to the record.
 - A collection changes only as the protocol's `checkCollectionCompatibility` allows: a higher
   version may add optional properties, indexes on those new properties (no stored record has a
   value for them, so nothing needs backfilling) and raise `maxRecordBytes`; any other change, or
-  a changed definition under a known version, is `incompatible_schema`. The app environment's
-  schema registry keeps every version seen, so a rollback to a known version is accepted. Data
+  a changed definition under a known version, is `incompatible_schema`. Each tenant's schema
+  registry (`…/<tenant>/_sys/schema/<feature>/<collection>`) keeps every version a record of
+  that tenant was **written** under, so a rollback to a known version is accepted. A read only
+  checks against it; a version is recorded only by a write, after the check passed. A collection
+  declaration comes from the runtime's answer, so one forged answer can at most bind the tenant
+  whose user wrote under it, never every tenant (WP-P2R finding 6). Data
   persists across feature revisions and rollbacks. Records are never deleted in Phase 2.
 
 **Custom adapters.** Implement `get`, `commit` (atomic compare-and-set batch) and `scan` (ordered
@@ -616,9 +712,11 @@ runtime.reset(); // between tests
 ```
 
 A `FakePanel` is either a canonical `slot-resolution` panel exactly as the runtime sends it, or
-an installed panel, `{ feature, panelId, tree, storage?, actionVersions? }`, that the fake
-resolves for each call like the runtime: `slot.*` substituted into resource inputs and record ids
-(a value that is not a record id withholds the panel) and the `collections`, `forms` and
+an installed panel, `{ feature, panelId, tree, storage?, grantedCollections?, actionVersions? }`,
+that the fake resolves for each call like the runtime: `slot.*` substituted into resource inputs
+and record ids (a value that is not a record id, or a collection not in `grantedCollections`, the
+installation's collection grants, withholds the panel; absent grants none) and the
+`collections`, `forms` and
 `actions` members derived from the tree (`resolveInstalledPanel` does the same for a test's own
 assertions). Every resolution is validated as a protocol `slot-resolution` before it is MACed and
 sent, so a test cannot pass with a panel the real runtime could not send. The same panels answer

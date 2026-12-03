@@ -6,36 +6,37 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 
 ## Layout
 
-| Path                                                           | What                                                              |
-| -------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `documents.json`                                               | Registry: document name → schema file + pre-parse limits          |
-| `schemas/common.schema.json`                                   | Shared definitions (names, semver, digests, IDs, host context)    |
-| `schemas/contract-bundle.schema.json`                          | Host contract bundle (spec §4.5)                                  |
-| `schemas/feature-manifest.schema.json`                         | Feature manifest, canonical JSON form (spec §5.1)                 |
-| `schemas/guard-envelope.schema.json`                           | Guard input envelope, host → runtime → guest (spec §5.2)          |
-| `schemas/guard-result.schema.json`                             | Pure guard output, guest → runtime                                |
-| `schemas/evaluation-outcome.schema.json`                       | Aggregated guard outcome, runtime → host SDK                      |
-| `schemas/reference/job.beforeComplete@1.0.0.input.schema.json` | Reference app hook input (spec §12)                               |
-| `schemas/ui-tree.schema.json`                                  | Declarative UI tree for one feature panel (Phase 1 subset)        |
-| `schemas/slot-request.schema.json`                             | Slot resolution request, host SDK → runtime                       |
-| `schemas/slot-resolution.schema.json`                          | Panels with resource calls and record reads, runtime → host SDK   |
-| `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser               |
-| `schemas/local-installation-config.schema.json`                | `adaptive.local.json`, the runtime's Phase 1 installation file    |
-| `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                         |
-| `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)            |
-| `schemas/feature-record.schema.json`                           | One stored record: system fields and `body`                       |
-| `schemas/submit-request.schema.json`                           | Form submit or button press, browser → host SDK                   |
-| `schemas/submit-response.schema.json`                          | `200` of the submit route: the refreshed panel                    |
-| `schemas/submit-problem.schema.json`                           | Every other answer of the submit route (RFC 9457)                 |
-| `schemas/action-audit-event.schema.json`                       | One action invocation, as passed to the host's `onAudit`          |
-| `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name           |
-| `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one |
-| `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture   |
-| `fixtures/raw/parse.json`                                      | Byte-exact parse vectors (BOM, bad UTF-8, surrogates, …) as hex   |
-| `fixtures/canonical/rfc8785.json`                              | RFC 8785 canonicalization and number vectors                      |
-| `fixtures/signing/vectors.json`                                | Signed-request vectors (see Runtime private API)                  |
-| `fixtures/compatibility/collections.json`                      | Collection compatibility cases (see Feature storage)              |
-| `fixtures/compatibility/ui-tree-storage.json`                  | Tree against storage cases (see UI trees)                         |
+| Path                                                           | What                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `documents.json`                                               | Registry: document name → schema file + pre-parse limits           |
+| `schemas/common.schema.json`                                   | Shared definitions (names, semver, digests, IDs, host context)     |
+| `schemas/contract-bundle.schema.json`                          | Host contract bundle (spec §4.5)                                   |
+| `schemas/feature-manifest.schema.json`                         | Feature manifest, canonical JSON form (spec §5.1)                  |
+| `schemas/guard-envelope.schema.json`                           | Guard input envelope, host → runtime → guest (spec §5.2)           |
+| `schemas/guard-result.schema.json`                             | Pure guard output, guest → runtime                                 |
+| `schemas/evaluation-outcome.schema.json`                       | Aggregated guard outcome, runtime → host SDK                       |
+| `schemas/reference/job.beforeComplete@1.0.0.input.schema.json` | Reference app hook input (spec §12)                                |
+| `schemas/ui-tree.schema.json`                                  | Declarative UI tree for one feature panel (Phase 1 subset)         |
+| `schemas/slot-request.schema.json`                             | Slot resolution request, host SDK → runtime                        |
+| `schemas/slot-resolution.schema.json`                          | Panels with resource calls and record reads, runtime → host SDK    |
+| `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser                |
+| `schemas/local-installation-config.schema.json`                | `adaptive.local.json`, the runtime's Phase 1 installation file     |
+| `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                          |
+| `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)             |
+| `schemas/feature-record.schema.json`                           | One stored record: system fields and `body`                        |
+| `schemas/submit-request.schema.json`                           | Form submit or button press, browser → host SDK                    |
+| `schemas/submit-response.schema.json`                          | `200` of the submit route: the refreshed panel                     |
+| `schemas/submit-problem.schema.json`                           | Every other answer of the submit route (RFC 9457)                  |
+| `schemas/action-audit-event.schema.json`                       | One action invocation, as passed to the host's `onAudit`           |
+| `schemas/submit-audit-event.schema.json`                       | One record write or refused submit, for the host's `onSubmitAudit` |
+| `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name            |
+| `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one  |
+| `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture    |
+| `fixtures/raw/parse.json`                                      | Byte-exact parse vectors (BOM, bad UTF-8, surrogates, …) as hex    |
+| `fixtures/canonical/rfc8785.json`                              | RFC 8785 canonicalization and number vectors                       |
+| `fixtures/signing/vectors.json`                                | Signed-request vectors (see Runtime private API)                   |
+| `fixtures/compatibility/collections.json`                      | Collection compatibility cases (see Feature storage)               |
+| `fixtures/compatibility/ui-tree-storage.json`                  | Tree against storage cases (see UI trees)                          |
 
 ## Validation stages and limits
 
@@ -69,6 +70,7 @@ stage name.
 | `submit-response`                | 1 MiB     | 64        | The panel passes the `slot-response` panel checks                                                                                                                       |
 | `submit-problem`                 | 1 MiB     | 64        | `current` exactly with `version_conflict` (409); `errors` only with `invalid_values` (422); `reasons` only with `action_blocked`; panel checks                          |
 | `action-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                         |
+| `submit-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                         |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -284,19 +286,31 @@ storage adapter (ADR-0011); the runtime only checks that UI trees reference decl
 "properties": {…}}` with optional `required`, `title`, `description` and `$schema` (2020-12
 only). Each property is a field schema with a single `type` and only that type's keywords:
 
-| `type`              | Keywords besides `title` and `description`                                                       |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| `string`            | `enum`, `const`, `minLength`, `maxLength`, `pattern` (ECMAScript, compiled only by the host SDK) |
-| `number`, `integer` | `enum`, `const`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`      |
-| `boolean`           | `const`                                                                                          |
-| `array`             | `items` (required), `minItems`, `maxItems`, `uniqueItems`                                        |
-| `object`            | `properties` and `additionalProperties: false` (both required), `required`                       |
+| `type`              | Keywords besides `title` and `description`                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `string`            | `enum`, `const`, `minLength`, `maxLength`                                                   |
+| `number`, `integer` | `enum`, `const`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
+| `boolean`           | `const`                                                                                     |
+| `array`             | `items` (required), `minItems`, `maxItems`, `uniqueItems`                                   |
+| `object`            | `properties` and `additionalProperties: false` (both required), `required`                  |
 
 Field and property names are `^[a-z][a-zA-Z0-9]{0,31}$`, at most 64 per object. There is no
 `null` type (leave a field out instead), no type list, and no `$ref`, `$defs`, `$id`,
-`patternProperties`, combinators, or open objects and arrays. Every record is therefore closed all
-the way down, Rust and Ajv strict mode agree on the schema (both tests compile every fixture's
-record schemas), and compatibility is decidable.
+combinators, or open objects and arrays. Every record is therefore closed all the way down, Rust
+and Ajv strict mode agree on the schema (both tests compile every fixture's record schemas), and
+compatibility is decidable.
+
+**No regular expressions.** The subset has no keyword that makes a validator run a regular
+expression: no `pattern`, `patternProperties`, `propertyNames` or `format`, at any depth
+(`fixtures/invalid/feature-storage/*-pattern*.json`). A record schema is feature content, so a
+pattern in it would be untrusted code: the host SDK validates submitted values with Ajv, whose
+`RegExp` is V8's backtracking engine, so one catastrophic pattern and one crafted value would
+stall the host's event loop for every tenant (WP-P2R finding 1, `docs/phase2/security-review.md`).
+The runtime refuses a bundle whose storage has one (the document is invalid), and the host SDK
+refuses such a declaration even if a runtime sends it. Use `enum`, `const` and length bounds, or
+validate the shape in a host action. A later protocol version may allow `pattern` again once
+every validator compiles it with a linear-time engine (RE2-style, as Rust's `regex` crate) and
+bounds its size; that is an additive change.
 
 **Records** (`feature-record`) carry system fields that the SDK manages outside the body: `id`
 (`^[A-Za-z0-9_-]{1,64}$`), `version` (from 1, bumped by every write), `createdAt` and `updatedAt`
@@ -348,9 +362,11 @@ resource or reads a record itself. Per panel:
 constructs is byte for byte a Phase 1 panel. The runtime withholds a panel (fails closed) when a
 resource is not admitted or granted or its input fails the resource's schema, when a substituted
 record id is not a record id (also when the slot value is missing or `null`), when a collection
-is not declared by the feature's storage, and when an action is not admitted by `requires.actions`,
-not in the contract or needs a permission the installation lacks. Declaring a collection in the
-feature's own storage is its grant. The `semantic` stage checks that every member matches the
+is not declared by the feature's storage or not granted to the installation (`collections` in the
+local installation config; absent means none), and when an action is not admitted by
+`requires.actions`, not in the contract or needs a permission the installation lacks. Declaring
+a collection in the feature's own storage is not a grant (spec §4.5: a feature cannot authorize
+itself), so a resolution carries only granted collections. The `semantic` stage checks that every member matches the
 tree (`fixtures/{valid,invalid}/slot-resolution`), including `check_tree_storage` against the
 carried collections. The SDK re-checks the actions against its own registry and the slot's
 allowlist.
@@ -377,7 +393,11 @@ share one namespace in a tree. The host server SDK:
    buttons `data.*` from data it resolves again. Host `authorize` runs first; the call is
    idempotent per (tenant, action, key);
 5. reports the call to the host's `onAudit` as an `action-audit-event` (actor, action, trigger,
-   input digest, outcome, the `code` of a refusal or failure, trace id, never raw input);
+   input digest, outcome, the `code` of a refusal or failure, trace id, never raw input), and
+   every record write (`written`, or `replayed` for a retry of the same attempt) and every
+   refusal after the user was identified (`refused` with the problem `code`) to the host's
+   `onSubmitAudit` as a `submit-audit-event` (tenant, actor, slot, feature, panel, form or
+   button, record collection, id and version, idempotency key, trace id; never values);
 6. answers `200` with a `submit-response` (`{"panel": …}`, the refreshed panel or `null`), or a
    `submit-problem`.
 
@@ -395,6 +415,11 @@ Codes are `^[a-z][a-z0-9_]{0,63}$`. The renderer special-cases `version_conflict
 `invalid_values` and `action_blocked` and shows `detail` for the rest.
 
 ## Local installation config
+
+Each installation lists the permissions (`grants`) and the storage collections (`collections`)
+granted to it. `collections` is optional: absent or empty grants none, so every panel that reads
+or saves a record is withheld for that tenant. The runtime refuses a configuration that grants a
+collection the feature's `feature-storage` does not declare.
 
 `local-installation-config` (`adaptive.local.json`) may pin the files it names: an optional
 `contractDigest` next to `contract`, and an optional `manifestDigest` per feature source. Both
@@ -611,6 +636,10 @@ canonical UTF-8 bytes. Use `canonical_json` / `digest_json` in Rust, or `canonic
 ## Known gaps
 
 - Host schemas embedded in a contract bundle are checked against the 2020-12 meta-schema only.
-  Nothing yet checks them for remote `$ref` or complexity.
+  Nothing yet checks them for remote `$ref` or complexity. Their `pattern`s are compiled by
+  backtracking engines (Ajv's `RegExp` in the host SDK, the `jsonschema` crate's default engine in
+  the runtime) and run against browser-supplied slot contexts and inputs: they are host code, so a
+  catastrophic one is the host's to avoid. Feature content never carries a regular expression
+  (Feature storage, "No regular expressions").
 - TS validation compiles validators at runtime with Ajv (`new Function`). Pages with a strict CSP
   would need Ajv standalone code generation.
