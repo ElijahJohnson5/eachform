@@ -150,11 +150,13 @@ export default function Guide({
 
         <aside className="grid gap-4 xl:sticky xl:top-20">
           <Section title="This environment">
-            <dl className="grid gap-3 text-sm">
-              <div className="grid gap-1">
+            <dl className="grid min-w-0 gap-3 text-sm">
+              <div className="grid min-w-0 gap-1">
                 <dt className="text-xs font-semibold text-graphite">Environment id</dt>
-                <dd className="flex items-center gap-1">
-                  <code className="min-w-0 truncate text-[0.8rem]">{environmentId}</code>
+                <dd className="flex min-w-0 items-center gap-1">
+                  <code className="min-w-0 truncate text-[0.78rem]" title={environmentId}>
+                    {environmentId}
+                  </code>
                   <CopyButton value={environmentId} label="Copy environment id" />
                 </dd>
               </div>

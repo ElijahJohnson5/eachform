@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/table';
 import { NativeSelect } from '@/components/ui/textarea';
 import { AppLayout } from '@/layouts/app-layout.tsx';
-import { formatTime } from '@/lib/format.ts';
+import { formatTime, shortId } from '@/lib/format.ts';
 import { routes } from '@/lib/routes.ts';
 import type { OrgContext } from '@/types/index.ts';
 
@@ -61,6 +61,9 @@ export default function Index({ org, filters, scopes, events, actors }: Props) {
       ?.name;
   const actorName = (event: AuditEvent) => {
     if (event.actor_type === 'system') return 'control plane';
+    if (event.actor_type === 'credential')
+      return `runtime or worker credential ${shortId(event.actor_id)}`;
+    if (event.actor_type === 'operator') return `operator ${event.actor_id}`;
     const [userId, credential] = event.actor_id.split(':');
     const name = actors[userId ?? ''] ?? event.actor_id;
     return credential === undefined ? name : `${name} (CLI token)`;
@@ -168,11 +171,15 @@ export default function Index({ org, filters, scopes, events, actors }: Props) {
                     </span>
                   </TableCell>
                   <TableCell className="text-sm">
-                    <span className="font-mono">
-                      {[appName(event.application_id), envName(event.environment_id)]
-                        .filter(Boolean)
-                        .join(' / ') || org.name}
-                    </span>
+                    {event.application_id === null && event.environment_id === null ? (
+                      org.name
+                    ) : (
+                      <span className="font-mono">
+                        {[appName(event.application_id), envName(event.environment_id)]
+                          .filter(Boolean)
+                          .join('/')}
+                      </span>
+                    )}
                     <span className="block text-xs text-graphite">{event.subject_type}</span>
                   </TableCell>
                   <TableCell className="max-w-md">

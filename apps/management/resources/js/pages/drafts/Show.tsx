@@ -159,21 +159,32 @@ export default function Show({
               <Facts
                 className="grid-cols-[minmax(6rem,max-content)_1fr]"
                 items={[
-                  ['Version', textOr(manifest['version'], '—')],
-                  ['Requires', <JsonView key="r" value={manifest['requires'] ?? {}} />],
+                  ['Version', <code key="v">{textOr(manifest['version'], '—')}</code>],
                   ['Permissions', nameList(manifest['permissions'])],
-                  ['UI', <JsonView key="u" value={manifest['ui'] ?? {}} />],
-                  ['Logic', <JsonView key="l" value={manifest['logic'] ?? {}} />],
                   ['Storage', textOr(manifest['storage'], 'none')],
                 ]}
               />
+              <div className="grid gap-3">
+                {(
+                  [
+                    ['Requires', manifest['requires']],
+                    ['UI', manifest['ui']],
+                    ['Logic', manifest['logic']],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="grid gap-1">
+                    <p className="text-xs font-semibold text-graphite">{label}</p>
+                    <JsonView value={value ?? {}} className="max-h-64 overflow-auto" />
+                  </div>
+                ))}
+              </div>
             </Section>
           )}
         </div>
 
         <Section title="Source" className="min-w-0 xl:order-1">
-          <div className="grid gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
-            <nav aria-label="Files" className="grid content-start gap-px">
+          <div className="grid gap-3 lg:grid-cols-[17rem_minmax(0,1fr)]">
+            <nav aria-label="Files" className="grid min-w-0 content-start gap-px">
               {paths.map((path) => (
                 <button
                   key={path}
@@ -181,7 +192,7 @@ export default function Show({
                   aria-current={path === selected ? 'true' : undefined}
                   onClick={() => setSelected(path)}
                   className={cn(
-                    'flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left font-mono text-[0.78rem] text-graphite hover:bg-sunken hover:text-ink focus-visible:ring-3 focus-visible:ring-seal/35 focus-visible:outline-none',
+                    'flex min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left font-mono text-[0.78rem] text-graphite hover:bg-sunken hover:text-ink focus-visible:ring-3 focus-visible:ring-seal/35 focus-visible:outline-none',
                     path === selected &&
                       'bg-sunken font-semibold text-ink shadow-[inset_2px_0_0_var(--color-ink)]',
                   )}

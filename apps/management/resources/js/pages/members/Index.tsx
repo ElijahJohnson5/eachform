@@ -50,6 +50,15 @@ const ROLES: { value: Role; description: string }[] = [
   { value: 'viewer', description: 'read only' },
 ];
 
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter((word) => word !== '')
+    .slice(0, 2)
+    .map((word) => word.slice(0, 1).toUpperCase())
+    .join('');
+}
+
 export default function Index({ org, members, invitations, currentUserId, invited }: Props) {
   const owners = members.filter((member) => member.role === 'owner').length;
   return (
@@ -85,9 +94,9 @@ export default function Index({ org, members, invitations, currentUserId, invite
                         <span className="flex items-center gap-3">
                           <span
                             aria-hidden
-                            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sunken text-sm font-bold text-graphite"
+                            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sunken text-xs font-bold text-graphite"
                           >
-                            {member.name.slice(0, 1).toUpperCase()}
+                            {initials(member.name)}
                           </span>
                           <span className="grid">
                             <span className="font-semibold">
