@@ -1,0 +1,5 @@
+{
+  "allowed": false,
+  "reasonCode": "compliance.photos_missing",
+  "message": "\u001b[31mred\u001b[0m"
+}

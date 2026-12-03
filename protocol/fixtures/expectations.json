@@ -49,6 +49,9 @@
     "valid/evaluation-outcome/unavailable-trap.json": {
       "digest": "sha256:18595dd7f7cfc045785e89ae344786017d0b46a3daf9949a0f9b7d53a6d37065"
     },
+    "valid/feature-manifest/description-multiline.json": {
+      "digest": "sha256:cc74176d5b64515880d3b35a043d106c9802334e92d9af6066a23ccfa8ce348a"
+    },
     "valid/feature-manifest/guard-only.json": {
       "digest": "sha256:b057a6565f629d7290e0de043cacd3db81980893662d5875c668ac1893a782e7"
     },
@@ -114,6 +117,12 @@
     },
     "valid/guard-result/message-500-code-points.json": {
       "digest": "sha256:f5f6f7fb41cd9ffd63db4766cf0b1ef34525f82434f8c71541d0d9c914b957d8"
+    },
+    "valid/guard-result/message-allowed-format-characters.json": {
+      "digest": "sha256:eb6c6fb6976d75e75bd887219f81f327ea9e6d64c563495eb4fcdde6dff5245e"
+    },
+    "valid/guard-result/message-restricted-range-neighbours.json": {
+      "digest": "sha256:566093a4fbdb8eb0ef346590a4509494dc72151002cfd3dfc5bb10788f30ac5e"
     },
     "valid/guard-result/reason-code-64-chars.json": {
       "digest": "sha256:7f820c830ea3ffab9cad49c22925bf7263fcdc657f6bd74acce632443552695c"
@@ -606,6 +615,102 @@
     "invalid/job.beforeComplete@1.0.0.input/value-cents-string.json": {
       "stage": "schema",
       "reason": "number, not string"
+    },
+    "invalid/guard-result/message-line-feed.json": {
+      "stage": "schema",
+      "reason": "message forbids C0 controls (line feed)"
+    },
+    "invalid/guard-result/message-tab.json": {
+      "stage": "schema",
+      "reason": "message forbids C0 controls (tab)"
+    },
+    "invalid/guard-result/message-nul.json": {
+      "stage": "schema",
+      "reason": "message forbids C0 controls (NUL)"
+    },
+    "invalid/guard-result/message-ansi-escape.json": {
+      "stage": "schema",
+      "reason": "message forbids C0 controls (ESC, terminal escape)"
+    },
+    "invalid/guard-result/message-delete.json": {
+      "stage": "schema",
+      "reason": "message forbids DEL"
+    },
+    "invalid/guard-result/message-c1-next-line.json": {
+      "stage": "schema",
+      "reason": "message forbids C1 controls (NEL)"
+    },
+    "invalid/guard-result/message-line-separator.json": {
+      "stage": "schema",
+      "reason": "message forbids U+2028 LINE SEPARATOR"
+    },
+    "invalid/guard-result/message-bidi-override.json": {
+      "stage": "schema",
+      "reason": "message forbids bidi overrides (U+202E)"
+    },
+    "invalid/guard-result/message-bidi-embedding.json": {
+      "stage": "schema",
+      "reason": "message forbids bidi embeddings (U+202A, U+202C)"
+    },
+    "invalid/guard-result/message-bidi-isolate.json": {
+      "stage": "schema",
+      "reason": "message forbids bidi isolates (U+2067, U+2069)"
+    },
+    "invalid/guard-result/message-zero-width-space.json": {
+      "stage": "schema",
+      "reason": "message forbids U+200B ZERO WIDTH SPACE"
+    },
+    "invalid/guard-result/message-word-joiner.json": {
+      "stage": "schema",
+      "reason": "message forbids U+2060 WORD JOINER"
+    },
+    "invalid/guard-result/message-byte-order-mark.json": {
+      "stage": "schema",
+      "reason": "message forbids U+FEFF"
+    },
+    "invalid/guard-result/message-interlinear-annotation.json": {
+      "stage": "schema",
+      "reason": "message forbids U+FFF9-U+FFFB"
+    },
+    "invalid/guard-result/message-tag-characters.json": {
+      "stage": "schema",
+      "reason": "message forbids tag characters (ASCII smuggling)"
+    },
+    "invalid/guard-result/message-variation-selector-supplement.json": {
+      "stage": "schema",
+      "reason": "message forbids variation selectors supplement (data smuggling)"
+    },
+    "invalid/evaluation-outcome/reason-message-bidi-override.json": {
+      "stage": "schema",
+      "reason": "reason message forbids bidi overrides"
+    },
+    "invalid/contract-bundle/description-bidi-isolate.json": {
+      "stage": "schema",
+      "reason": "description forbids bidi isolates"
+    },
+    "invalid/contract-bundle/description-carriage-return.json": {
+      "stage": "schema",
+      "reason": "description allows line feed but not carriage return"
+    },
+    "invalid/feature-manifest/description-tag-characters.json": {
+      "stage": "schema",
+      "reason": "description forbids tag characters (hidden prompt text)"
+    },
+    "invalid/guard-result/message-unit-separator.json": {
+      "stage": "schema",
+      "reason": "last C0 control (U+001F) is forbidden"
+    },
+    "invalid/guard-result/message-c1-last.json": {
+      "stage": "schema",
+      "reason": "last C1 control (U+009F) is forbidden"
+    },
+    "invalid/guard-result/message-deprecated-format.json": {
+      "stage": "schema",
+      "reason": "last of U+2060-U+206F is forbidden"
+    },
+    "invalid/guard-result/message-variation-selector-256.json": {
+      "stage": "schema",
+      "reason": "last restricted plane-14 code point (U+E01EF) is forbidden"
     }
   }
 }

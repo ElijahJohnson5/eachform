@@ -23,7 +23,7 @@ export type EnvironmentName = string;
  */
 export type JsonSchemaDocument = JsonSchemaObject;
 /**
- * Semantic description for developers, reviewers and the authoring model (1-2000 code points).
+ * Semantic description for developers, reviewers and the authoring model (1-2000 code points). Plain text; may span lines (line feed only). Otherwise the same characters as `message` are forbidden, so a description cannot hide or reorder text in review UIs, logs or model prompts.
  */
 export type Description = string;
 /**
@@ -77,7 +77,7 @@ export type TraceId = string;
  */
 export type ReasonCode = string;
 /**
- * Human-readable message (at most 500 Unicode code points). Never trusted as markup.
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
 export type Message = string;
 /**
