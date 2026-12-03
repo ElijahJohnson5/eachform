@@ -59,6 +59,10 @@ run = "pnpm exec oxlint --type-aware --deny-warnings"
 description = "Typecheck and build TS project references"
 run = "pnpm exec tsc -b"
 
+[tasks."sdk:build"]
+description = "Build the @adaptive/* packages the reference app imports (their dist/)"
+run = "pnpm exec tsc -b packages/server-sdk packages/react-sdk/tsconfig.lib.json"
+
 [tasks."ts:test"]
 description = "Run TS tests (vitest)"
 run = "pnpm exec vitest run"
@@ -73,6 +77,9 @@ run = ["pnpm run types:check", "pnpm run build"]
 
 [tasks."ts:refapp"]
 description = "Build the reference field-service app (Next.js; its build also type-checks with tsc)"
+# Next.js (Turbopack) can't resolve the `@adaptive/source` condition, so the app imports the
+# @adaptive/* packages' built `dist/` like a published package; `tsc -b` emits it.
+depends = ["ts:typecheck"]
 dir = "apps/reference-field-service"
 run = "pnpm run build"
 env.NEXT_TELEMETRY_DISABLED = "1"
@@ -210,7 +217,7 @@ env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | def
 
 [tasks."refapp:dev"]
 description = "Run the reference app (next dev) on http://localhost:3000"
-depends = ["refapp:migrate"]
+depends = ["refapp:migrate", "sdk:build"]
 dir = "apps/reference-field-service"
 run = "pnpm run dev"
 env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
