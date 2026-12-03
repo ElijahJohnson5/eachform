@@ -49,7 +49,7 @@ import { authorized, createAdaptiveServer, runtimeFromEnv } from '@adaptive/serv
 import { z } from 'zod';
 
 export const adaptive = createAdaptiveServer({
-  appId: 'app_fieldservice',
+  appId: 'fieldservice',
   environment: 'development',
   // ADAPTIVE_RUNTIME_URL, ADAPTIVE_RUNTIME_KEY_ID, ADAPTIVE_RUNTIME_SECRET; undefined if none is
   // set (a build, a contract export). Nothing is logged at import; without a runtime the SDK

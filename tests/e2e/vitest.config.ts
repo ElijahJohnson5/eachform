@@ -16,6 +16,8 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.e2e.ts'],
+    // The Phase 3 managed-mode suite has its own stack and config (vitest.managed.config.ts).
+    exclude: ['src/phase3*.e2e.ts'],
     globalSetup: ['src/global-setup.ts'],
     // One shared database, runtime and app: test files run one after another.
     fileParallelism: false,

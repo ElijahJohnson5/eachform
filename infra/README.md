@@ -5,6 +5,11 @@
 in `infra/data/` (ignored by git). `infra:down` stops it; `infra:reset` deletes the data. The
 runtime sidecar override is described in [runtime/README.md](runtime/README.md).
 
+The whole managed-mode stack (management web, queue worker and scheduler, the build worker, a
+managed runtime and the reference app) runs on top of it with `mise run stack:managed`; why that is
+processes rather than a compose file (no management image yet, and the build worker's Docker
+socket) is in [docs/phase3/managed-stack.md](../docs/phase3/managed-stack.md).
+
 ## Postgres over TLS 1.3 with post-quantum key exchange
 
 Postgres accepts TCP connections **only over TLS 1.3** ([ADR-0010](../docs/adr/0010-cryptography-policy.md);

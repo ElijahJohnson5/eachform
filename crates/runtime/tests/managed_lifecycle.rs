@@ -345,3 +345,73 @@ async fn the_poll_loop_activates_acknowledges_and_stops() {
         .unwrap();
     runtime.stop().await;
 }
+
+/// Waits (bounded, generously) until the fake control plane has received an ack matching `want`.
+async fn wait_for_ack(world: &World, what: &str, want: impl Fn(&serde_json::Value) -> bool) {
+    let found = tokio::time::timeout(Duration::from_secs(120), async {
+        while !world.plane.acks().iter().any(&want) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    assert!(found.is_ok(), "{what}");
+}
+
+/// Acks sent while the control plane is down are lost, and nothing about the generation changes
+/// when it is back (304), so the loop must ack on reconnection and on a state change, not only at
+/// the heartbeat (300 s): otherwise the control plane shows a stale state (an expired lease, a
+/// kill switch set offline) for minutes after an outage.
+#[tokio::test]
+async fn the_poll_loop_acks_a_state_change_and_again_after_an_outage() {
+    let world = World::new().await;
+    world.publish(1, &world.guarded);
+    let mut config = world.config();
+    config.poll_interval = Duration::from_millis(50);
+    config.max_backoff = Duration::from_millis(50);
+    config.heartbeat_interval = Duration::from_secs(3600);
+    let runtime = Managed::start(config, ManualClock::new(world.now)).await;
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let looping = tokio::spawn(runtime.syncer.clone().run(stopped));
+    wait_for_ack(&world, "generation 1 is acknowledged", |ack| {
+        ack["activeGeneration"] == 1 && ack["state"] == "active"
+    })
+    .await;
+
+    // The lease ends while the control plane is down: the `expired` ack is lost.
+    world.plane.set_down(true);
+    let polled = world.plane.requests().len();
+    runtime.clock.advance(LEASE + 1);
+    // A few polls fail (the fake records them, then drops the connection).
+    let failed = tokio::time::timeout(Duration::from_secs(120), async {
+        while world.plane.requests().len() < polled + 3 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    assert!(
+        failed.is_ok(),
+        "the loop keeps polling while the plane is down"
+    );
+    assert!(
+        !world
+            .plane
+            .acks()
+            .iter()
+            .any(|ack| ack["state"] == "expired")
+    );
+
+    // Back up: the very next poll (a 304, nothing new) reports `expired` at once.
+    world.plane.set_down(false);
+    wait_for_ack(
+        &world,
+        "the expired state is acknowledged after the outage",
+        |ack| ack["state"] == "expired" && ack["activeGeneration"] == 1,
+    )
+    .await;
+    stop.send(true).unwrap();
+    tokio::time::timeout(Duration::from_secs(30), looping)
+        .await
+        .expect("the loop stops")
+        .unwrap();
+    runtime.stop().await;
+}

@@ -132,7 +132,11 @@ entry count.
   objects).
 - **`lastError`** is sticky until an activation succeeds, so a heartbeat still reports a
   rejected generation.
-- **Acks** are spawned with three tries and backoff; serving never waits on them.
+- **Acks** are spawned with three tries and backoff; serving never waits on them. Besides
+  activation attempts and the 5-minute heartbeat, the poll loop acks when the ack `state`
+  changes and on the first answered poll after an outage (P3-E: without it, a lease that ended
+  or a kill switch set while the control plane was down stayed invisible there for up to the
+  heartbeat; `managed_lifecycle::the_poll_loop_acks_a_state_change_and_again_after_an_outage`).
 - **TLS** is rustls + aws-lc-rs, TLS 1.3, X25519MLKEM768 only (ADR-0010); plain HTTP only to
   loopback unless `--allow-plain-http`.
 

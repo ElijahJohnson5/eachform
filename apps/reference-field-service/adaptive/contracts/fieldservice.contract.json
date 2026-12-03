@@ -8,7 +8,7 @@
       "version": "1.0.0"
     }
   },
-  "appId": "app_fieldservice",
+  "appId": "fieldservice",
   "components": {},
   "environment": "development",
   "hooks": {

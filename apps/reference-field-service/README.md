@@ -117,19 +117,19 @@ answers the feature stores) and a guard on job completion: a commercial job over
 3 verified photos, a complete checklist and a supervisor approval. The checklist counts only once
 the host has recorded it (`jobs.recordInspection` or "Mark checklist complete").
 
-| File                                            | What                                                                                                                                                                                                                         |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/server/adaptive.ts`                        | `createAdaptiveServer` (app `app_fieldservice`, env `development`), `resolveContext`, resource `jobs.get`, action `jobs.recordInspection`, hook `job.beforeComplete`, slot `job.details.sidebar`, feature storage, `onAudit` |
-| `src/server/adaptive/completion-guard.ts`       | Builds the snapshot from host records and calls the guard inside `completeJob`                                                                                                                                               |
-| `app/api/adaptive/slots/route.ts`               | Same-origin slot route (`adaptive.handleSlotRequest`)                                                                                                                                                                        |
-| `app/(app)/jobs/[id]/page.tsx`                  | `<AdaptiveSlot name="job.details.sidebar" …>` in the job page's sidebar (a server component; no wrapper of the app's own)                                                                                                    |
-| `src/ui/adaptive-components.tsx`                | Panels and form controls render with the app's Tailwind styles, each panel in a card (`Panel`)                                                                                                                               |
-| `adaptive/contracts/fieldservice.contract.json` | The exported contract (committed; `refapp:contract-check` in `check` fails on drift)                                                                                                                                         |
-| `adaptive/adaptive.local.json`                  | The runtime's local installation config (tenant A: `jobs.read`, `inspections.write`); `refapp:runtime-config` pins it to the contract and bundle                                                                             |
-| `app/api/adaptive/submit/route.ts`              | Same-origin submit route for feature forms (`adaptive.handleSubmitRequest`)                                                                                                                                                  |
-| `migrations/0005_adaptive_feature_storage.sql`  | Feature storage table `adaptive.feature_storage` (the SDK's Postgres adapter DDL)                                                                                                                                            |
-| `src/server/audit/action-audit.ts`              | The app's action audit log (`onAudit`), table `action_audit_events` (migration 0004)                                                                                                                                         |
-| `src/scripts/pin-runtime-config.ts`             | Sets `contractDigest`/`manifestDigest` in the assembled runtime config                                                                                                                                                       |
+| File                                            | What                                                                                                                                                                                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/server/adaptive.ts`                        | `createAdaptiveServer` (app `fieldservice`, env `development`), `resolveContext`, resource `jobs.get`, action `jobs.recordInspection`, hook `job.beforeComplete`, slot `job.details.sidebar`, feature storage, `onAudit` |
+| `src/server/adaptive/completion-guard.ts`       | Builds the snapshot from host records and calls the guard inside `completeJob`                                                                                                                                           |
+| `app/api/adaptive/slots/route.ts`               | Same-origin slot route (`adaptive.handleSlotRequest`)                                                                                                                                                                    |
+| `app/(app)/jobs/[id]/page.tsx`                  | `<AdaptiveSlot name="job.details.sidebar" …>` in the job page's sidebar (a server component; no wrapper of the app's own)                                                                                                |
+| `src/ui/adaptive-components.tsx`                | Panels and form controls render with the app's Tailwind styles, each panel in a card (`Panel`)                                                                                                                           |
+| `adaptive/contracts/fieldservice.contract.json` | The exported contract (committed; `refapp:contract-check` in `check` fails on drift)                                                                                                                                     |
+| `adaptive/adaptive.local.json`                  | The runtime's local installation config (tenant A: `jobs.read`, `inspections.write`); `refapp:runtime-config` pins it to the contract and bundle                                                                         |
+| `app/api/adaptive/submit/route.ts`              | Same-origin submit route for feature forms (`adaptive.handleSubmitRequest`)                                                                                                                                              |
+| `migrations/0005_adaptive_feature_storage.sql`  | Feature storage table `adaptive.feature_storage` (the SDK's Postgres adapter DDL)                                                                                                                                        |
+| `src/server/audit/action-audit.ts`              | The app's action audit log (`onAudit`), table `action_audit_events` (migration 0004)                                                                                                                                     |
+| `src/scripts/pin-runtime-config.ts`             | Sets `contractDigest`/`manifestDigest` in the assembled runtime config                                                                                                                                                   |
 
 **Identity.** The trusted context is built from the same authentication as the REST API
 (`authenticateRequest`: bearer token, or session cookie plus same-origin check): tenant = the
@@ -154,9 +154,20 @@ clients should be able to tell "fix the evidence" from "reload the job". The SDK
 `GuardDeniedError`/`GuardUnavailableError` carry these codes (`errorCodes` on the hook), the
 status and the reasons; each entry point maps them in a few lines.
 
-**Fail closed for everyone.** While the runtime is unreachable the app can't know whether a
-tenant has guards, so completions fail for tenant B too (Phase 1 default, open question in
-`docs/plans/phase1-plan.md`).
+**Fail closed for everyone (local mode).** While the runtime is unreachable the app can't know
+whether a tenant has guards, so completions fail for tenant B too (Phase 1 default, open question
+in `docs/plans/phase1-plan.md`).
+
+**Managed mode (Phase 3).** With the runtime syncing signed snapshots from the control plane
+(`mise run stack:managed`, [docs/phase3/managed-stack.md](../../docs/phase3/managed-stack.md)),
+the app opts in to the signed installation index with two settings and no code beyond
+`installationIndex: installationIndexFromEnv()`: `ADAPTIVE_TRUST_ROOT` (the control plane's
+`trust-root.json`; `mise run keys:dev` writes `target/dev-keys/trust-root.json`) and
+`ADAPTIVE_ENVIRONMENT_ID` (printed by `mise run management:seed`, shown in the management UI's
+integration guide). Then, during a runtime outage, a tenant the newest verified index proves has
+no `job.beforeComplete` guard (tenant B) can still complete jobs; tenant A still fails closed.
+Neither set (local mode, `next build`, the contract export): the bypass is off. The feature
+itself then comes from the control plane, not from `adaptive/adaptive.local.json`.
 
 **Slots.** The browser posts `{ slot, slotContext: { jobId } }` to `/api/adaptive/slots` with the
 `x-adaptive-request: 1` header. The SDK asks the runtime which panels apply to the session's

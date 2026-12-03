@@ -2,6 +2,7 @@ import 'server-only';
 import {
   authorized,
   createAdaptiveServer,
+  installationIndexFromEnv,
   jsonSchema,
   protocolSchema,
   runtimeFromEnv,
@@ -75,10 +76,16 @@ function appOrigin(): string {
 }
 
 export const adaptive = createAdaptiveServer({
-  appId: 'app_fieldservice',
+  appId: 'fieldservice',
   environment: 'development',
   // ADAPTIVE_RUNTIME_URL/KEY_ID/SECRET. Without them every guarded completion fails closed.
   runtime: runtimeFromEnv(),
+  // Managed mode only (opt-in): ADAPTIVE_TRUST_ROOT (the control plane's trust-root file) and
+  // ADAPTIVE_ENVIRONMENT_ID. With both set, the SDK caches the signed installation index, so
+  // during a runtime outage a tenant the index proves has no completion guard can still
+  // complete jobs; everyone else still fails closed. Neither set (local mode, a build, the
+  // contract export): undefined, and every outage fails closed as before.
+  installationIndex: installationIndexFromEnv(),
   // Same authentication as the REST API: bearer token, or session cookie plus same-origin check.
   resolveContext: async (request) => {
     const auth = await authenticateRequest(getDb(), request);
