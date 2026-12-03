@@ -23,6 +23,7 @@ use adaptive_protocol::signing::{self, SigningError};
 
 use super::auth::Keys;
 use super::replay::{self, NonceCheck};
+use super::server::ConnectionHandle;
 use super::{ApiOptions, Runtime};
 use crate::installations::{Installation, Installations, semver};
 use crate::sandbox::{CancelToken, GuardOutcome, Limits, UnavailableKind, evaluate_hook};
@@ -153,7 +154,12 @@ impl Runtime {
                 now,
             );
         match check {
-            NonceCheck::Fresh => {}
+            NonceCheck::Fresh => {
+                // A valid signed request: the connection leaves the unauthenticated budget.
+                if let Some(connection) = parts.extensions.get::<ConnectionHandle>() {
+                    connection.authenticate();
+                }
+            }
             NonceCheck::Replayed => return unauthorized("nonce replayed", Some(&headers.key_id)),
             NonceCheck::Full => {
                 warn!("replay cache full; refusing request");

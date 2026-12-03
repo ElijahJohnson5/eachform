@@ -56,8 +56,18 @@ pub const DEFAULT_LISTEN: &str = "127.0.0.1:7171";
 pub struct ApiOptions {
     /// Largest request body (both routes): the protocol's 64 KiB envelope limit.
     pub max_body_bytes: usize,
-    /// Connections served at once; further connections wait in the listen backlog.
+    /// Connections served at once. When full, the oldest unauthenticated connection is closed
+    /// to make room; if there is none, further connections wait in the listen backlog.
     pub max_connections: usize,
+    /// Connections that have not yet sent a request passing signature and nonce checks
+    /// (WP-P1R finding 4; see `server`). Capped below `max_connections`. A new connection beyond
+    /// it closes the oldest unauthenticated one, preferring one with no request in progress.
+    pub max_unauthenticated_connections: usize,
+    /// Requests served on one connection; the last response carries `Connection: close`.
+    pub max_requests_per_connection: usize,
+    /// Time a keep-alive connection may sit without a request in progress before it is closed.
+    /// Unauthenticated connections are never kept alive.
+    pub keep_alive_idle_timeout: Duration,
     /// Guard evaluations in flight at once (each holds one blocking thread while the sandbox's
     /// own admission queues and runs it). A request that cannot start within its hook budget is
     /// `unavailable` (`timeout`).
@@ -68,7 +78,8 @@ pub struct ApiOptions {
     /// finding 3; see `admission`). Capped at `max_inflight_evaluations − 1` (at least 1), so
     /// there is always a permit another tenant can take.
     pub max_inflight_evaluations_per_tenant: usize,
-    /// Time to receive a request's headers (also bounds idle keep-alive connections).
+    /// Time to receive a request's headers. hyper starts it when the connection is waiting for
+    /// a request, so it also bounds idle keep-alive connections.
     pub header_read_timeout: Duration,
     /// Time to receive a request's body.
     pub body_read_timeout: Duration,
@@ -93,6 +104,9 @@ impl Default for ApiOptions {
                 .limits()
                 .max_bytes,
             max_connections: 256,
+            max_unauthenticated_connections: 32,
+            max_requests_per_connection: 1000,
+            keep_alive_idle_timeout: Duration::from_secs(5),
             max_inflight_evaluations: 64,
             max_inflight_evaluations_per_tenant: 8,
             header_read_timeout: Duration::from_secs(5),

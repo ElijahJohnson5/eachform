@@ -93,6 +93,17 @@ installed" (spec §10).
   in the shared queue, and ends `unavailable` (`timeout`) if its hook budget runs out there, so
   one busy tenant cannot take every evaluation slot from the others. The sandbox's own
   per-tenant admission then queues and runs the admitted jobs.
+- Connections (WP-P1R finding 4): at most 256 at once, of which at most 32 may be
+  unauthenticated, meaning no request on them has yet passed the signature and nonce checks.
+  Every response on an unauthenticated connection (health, 401, 404, the 400s sent before the
+  signature is checked) carries `Connection: close`, so only the host's signed connections are
+  kept alive. When a new connection would exceed either budget, the oldest unauthenticated
+  connection is closed to make room, preferring one with no request in progress. A peer without
+  the key can therefore never hold the host's connections. Keep-alive connections serve at most
+  1000 requests and are closed after 5 s without a request. The header read timeout (5 s) and
+  the body read timeout (5 s) still apply. Under a connection flood a fresh host connection can
+  still be pushed out before its first signed request arrives (milliseconds on a private
+  link), so the SDK's warm keep-alive connections are what keep guards answering.
 - Panels: a feature's panel is returned only if its manifest admits the slot version, the
   installation is granted every permission the slot and each data resource need, and each
   substituted resource input matches the resource's input schema. Otherwise it is withheld and
