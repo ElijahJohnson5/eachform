@@ -136,6 +136,22 @@ run = [
 env.ADAPTIVE_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
 env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
 
+[tasks."feature:bundle"]
+description = "Build the installation-compliance feature bundle (manifest, UI tree, guard WASM) in target/features/"
+sources = [
+  "examples/features/installation-compliance/feature.json",
+  "examples/features/installation-compliance/ui/**/*.json",
+  "examples/features/installation-compliance/hooks/*.ts",
+  "examples/features/installation-compliance/scripts/*.ts",
+  "packages/guest-sdk/src/**/*.ts",
+  "mise.lock",
+]
+outputs = ["target/features/installation-compliance/manifest.json"]
+run = "pnpm -C examples/features/installation-compliance run bundle"
+# Same pinned guest toolchain as guests:build (hash-checked, never looked up on PATH).
+env.ADAPTIVE_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
+env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
+
 [tasks."demo:phase0"]
 description = "Phase 0 demo: compiled TS compliance guard in the Rust sandbox (fixtures, tenants, deny-wins, hostile guests)"
 depends = ["guests:build"]
