@@ -404,6 +404,10 @@ description = "Everything CI runs"
 depends = ["ts", "rust", "repo:lint"]
 
 # --- Local infrastructure ---------------------------------------------------
+[tasks."keys:dev"]
+description = "Generate dev SLH-DSA signing keys (root, online key, certificate, trust root) in target/dev-keys/, idempotently"
+run = "bash crates/keytool/scripts/dev-keys.sh"
+
 [tasks."infra:up"]
 description = "Start Postgres and the S3-compatible object store"
 run = [
