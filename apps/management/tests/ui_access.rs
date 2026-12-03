@@ -46,7 +46,7 @@ async fn send(app: &Application, call: &Call, user: Option<&User>, cross_site: b
         Body::Form(fields) => request.form(fields.clone()),
         Body::Json(value) => request
             .header("content-type", "application/json")
-            .body(serde_json::to_vec(value).unwrap()),
+            .body(serde_json::to_vec(value).unwrap_or_default()),
     };
     request.await
 }
@@ -111,23 +111,21 @@ fn pages(w: &World) -> Vec<String> {
 }
 
 /// Every form action with a valid body, and the roles that must be refused (403).
-async fn actions(w: &World) -> Vec<(Call, &'static [&'static str])> {
+async fn actions(w: &World) -> laravel::Result<Vec<(Call, &'static [&'static str])>> {
     let fx = &w.fx;
     let viewer_membership = Membership::first_where(Membership::user_id.eq(fx.viewer.id))
-        .await
-        .unwrap()
-        .unwrap();
+        .await?
+        .ok_or_else(|| laravel::Error::msg("no viewer membership"))?;
     let runtime_credential = Credential::first_where(Credential::kind.eq(CredentialKind::Runtime))
-        .await
-        .unwrap()
-        .unwrap();
-    let contract = serde_json::to_string(&contract_bundle(fx)).unwrap();
+        .await?
+        .ok_or_else(|| laravel::Error::msg("no runtime credential"))?;
+    let contract = serde_json::to_string(&contract_bundle(fx))?;
     let installation = env(fx, &format!("/installations/tenant-a/{FEATURE}"));
     const NOT_OWNER: &[&str] = &["engineer", "publisher", "viewer"];
     const NOT_ENGINEER: &[&str] = &["publisher", "viewer"];
     const NOT_PUBLISHER: &[&str] = &["engineer", "viewer"];
 
-    vec![
+    Ok(vec![
         (
             Call::new(
                 "POST",
@@ -267,7 +265,7 @@ async fn actions(w: &World) -> Vec<(Call, &'static [&'static str])> {
             ),
             &[],
         ),
-    ]
+    ])
 }
 
 fn member<'a>(fx: &'a Fixture, role: &str) -> &'a User {
@@ -322,7 +320,7 @@ async fn another_organization_sees_404_on_every_page_and_action(app: Application
             .await
             .assert_not_found();
     }
-    for (call, _) in actions(&w).await {
+    for (call, _) in actions(&w).await? {
         let response = send(&app, &call, Some(&other.owner), false).await;
         assert_eq!(
             response.error().map(|error| error.status().as_u16()),
@@ -338,7 +336,7 @@ async fn another_organization_sees_404_on_every_page_and_action(app: Application
 #[laravel::test]
 async fn roles_without_the_ability_are_refused_403(app: Application) -> laravel::Result<()> {
     let w = world(&app).await;
-    for (call, refused) in actions(&w).await {
+    for (call, refused) in actions(&w).await? {
         for role in refused {
             let response = send(&app, &call, Some(member(&w.fx, role)), false).await;
             assert_eq!(
@@ -356,7 +354,7 @@ async fn roles_without_the_ability_are_refused_403(app: Application) -> laravel:
 #[laravel::test]
 async fn mutating_routes_need_csrf(app: Application) -> laravel::Result<()> {
     let w = world(&app).await;
-    for (call, _) in actions(&w).await {
+    for (call, _) in actions(&w).await? {
         send(&app, &call, Some(&w.fx.owner), true).await.assert_status(419);
     }
     Ok(())

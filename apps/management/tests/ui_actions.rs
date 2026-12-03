@@ -11,11 +11,11 @@ use laravel::inertia::AssertablePage;
 use laravel::testing::prelude::*;
 use support::{FEATURE, Fixture, approved_artifact, build_artifact, contract_bundle, fixture, source_bundle};
 
-fn text_prop(page: &AssertablePage, path: &str) -> String {
+fn text_prop(page: &AssertablePage, path: &str) -> laravel::Result<String> {
     page.prop(path)
         .and_then(serde_json::Value::as_str)
-        .unwrap_or_else(|| panic!("no text prop {path}"))
-        .to_owned()
+        .map(str::to_owned)
+        .ok_or_else(|| laravel::Error::msg(format!("no text prop {path}")))
 }
 
 fn org(fx: &Fixture, rest: &str) -> String {
@@ -143,7 +143,7 @@ async fn a_token_is_shown_once_and_only_its_hash_is_stored(app: Application) -> 
     page.assert_ok();
     let shown = page.assert_inertia();
     shown.component("tokens/Index").equals("issued.name", "ci");
-    let token = text_prop(&shown, "issued.token");
+    let token = text_prop(&shown, "issued.token")?;
     assert!(token.starts_with("adp_u_"), "{token}");
     let stored = Credential::first_where(Credential::name.eq("ci")).await?.unwrap();
     assert_eq!(stored.scopes.as_slice(), ["builds:write", "drafts:write"]);
@@ -175,7 +175,7 @@ async fn runtime_credentials_are_issued_once_and_revoked(app: Application) -> la
         .await
         .assert_inertia();
     shown.component("environments/Credentials");
-    let token = text_prop(&shown, "issued.token");
+    let token = text_prop(&shown, "issued.token")?;
     assert!(token.starts_with("adp_r_"));
     let credential = Credential::first_where(Credential::name.eq("runtime-2"))
         .await?
@@ -483,7 +483,7 @@ async fn owners_manage_members_and_keep_an_owner(app: Application) -> laravel::R
     shown
         .component("members/Index")
         .equals("invited.email", "new@acme.test");
-    let password = text_prop(&shown, "invited.password");
+    let password = text_prop(&shown, "invited.password")?;
     assert!(password.len() >= 20);
     let user = User::first_where(User::email.eq("new@acme.test")).await?.unwrap();
     let membership = Membership::first_where(Membership::user_id.eq(user.id)).await?.unwrap();
