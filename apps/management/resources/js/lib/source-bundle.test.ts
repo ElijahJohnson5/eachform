@@ -33,12 +33,15 @@ function refusedWith(text: string) {
 }
 
 describe('isBundlePath (mirrors the server rule)', () => {
-  it.each(['feature.json', 'hooks/before-complete.ts', 'ui/a/b/panel.json', 'README.md'])(
-    'accepts %s',
-    (path) => {
-      expect(isBundlePath(path)).toBe(true);
-    },
-  );
+  it.each([
+    'feature.json',
+    'hooks/before-complete.ts',
+    'ui/a/b/panel.json',
+    'README.md',
+    'ui/panel.v2.json',
+  ])('accepts %s', (path) => {
+    expect(isBundlePath(path)).toBe(true);
+  });
 
   it.each([
     '../feature.json',
@@ -50,6 +53,8 @@ describe('isBundlePath (mirrors the server rule)', () => {
     'a//b.json',
     'a/b/c/d/e.json',
     'hooks/x.js',
+    'ui/a..b.json',
+    'ui/a.json.',
     '.json',
     `${'a'.repeat(256)}.json`,
   ])('refuses %s', (path) => {
@@ -149,5 +154,16 @@ describe('readPicked', () => {
       { path: 'ui/panel.json', read: true },
       { path: 'node_modules/x/huge.json', read: false },
     ]);
+  });
+});
+
+describe('buildBundle path collisions', () => {
+  it('refuses paths that clash ignoring case or that are also a directory', () => {
+    expect(
+      buildBundle([manifest, file('ui/Panel.json', '{}'), file('ui/panel.json', '{}')]),
+    ).toMatchObject(refusedWith('differ only in case'));
+    expect(
+      buildBundle([manifest, file('ui.json', '{}'), file('ui.json/x.json', '{}')]),
+    ).toMatchObject(refusedWith('also a directory'));
   });
 });

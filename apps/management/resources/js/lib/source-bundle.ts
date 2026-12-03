@@ -47,7 +47,8 @@ export type BundleCheck =
     };
 
 const FEATURE_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
-const SEGMENT = /^[A-Za-z0-9._-]+$/;
+/** `[A-Za-z0-9_-]` runs joined by single dots (protocol/README.md, source bundle). */
+const SEGMENT = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
 
 /**
  * The path of a picked file relative to the picked directory: `webkitRelativePath` starts with
@@ -155,6 +156,15 @@ export function buildBundle(files: readonly PickedFile[], expectedFeature?: stri
     }
     totalBytes += file.bytes.length;
     encoded[file.path] = toBase64(file.bytes);
+  }
+  const lower = new Map<string, string>();
+  for (const path of Object.keys(encoded)) {
+    const folded = path.toLowerCase();
+    const clash = lower.get(folded);
+    if (clash !== undefined) problems.push(`${clash} and ${path} differ only in case.`);
+    lower.set(folded, path);
+    const asDirectory = Object.keys(encoded).find((other) => other.startsWith(`${path}/`));
+    if (asDirectory !== undefined) problems.push(`${path} is also a directory of ${asDirectory}.`);
   }
   if (totalBytes > BUNDLE_LIMITS.maxSourceBytes) {
     problems.push(

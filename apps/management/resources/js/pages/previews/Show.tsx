@@ -86,7 +86,12 @@ export default function Show({
           const named = fromAcceptance.find(
             (entry) => entry.name === choice && entry.slot === spec.slot,
           );
-          return [spec.panelId, named?.fixture ?? defaultFixture(spec.tree, spec.slot, contract)];
+          const defaults = defaultFixture(spec.tree, spec.slot, contract);
+          const fixture: PanelFixture =
+            named === undefined
+              ? defaults
+              : { slotContext: named.slotContext, data: named.data ?? defaults.data };
+          return [spec.panelId, fixture];
         }),
       ),
     [specs, fromAcceptance, contract],

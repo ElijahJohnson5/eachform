@@ -55,12 +55,9 @@ const PREVIEW_ACTOR = 'preview';
 
 /** A kebab-case panel id from a UI file path (`ui/inspection-panel.json` → `inspection-panel`). */
 export function panelIdOf(path: string): string {
-  const base = (path.split('/').at(-1) ?? path).replace(/\.json$/, '');
-  const id = base
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return id === '' ? 'panel' : id.slice(0, 64);
+  // As the runtime derives it: the file name up to its first dot.
+  const name = path.split('/').at(-1) ?? path;
+  return name.split('.')[0] ?? name;
 }
 
 /** The slot panel the renderer validates and renders: the tree plus fixture data. */
@@ -349,26 +346,35 @@ export function defaultFixture(
   return { slotContext: isJsonObject(context) ? context : {}, data };
 }
 
+/** A UI case of a draft's `tests/acceptance.json`. */
+export interface AcceptanceUiCase {
+  readonly name: string;
+  readonly slot: string;
+  readonly slotContext: JsonObject;
+  /** The panel id the build worker expects for the slot, `null` for none. */
+  readonly expectPanel: string | null | undefined;
+  /** Resource and record data, when the case carries any (a preview-only extension). */
+  readonly data: Record<string, JsonValue> | undefined;
+}
+
 /**
- * UI fixtures from a draft's `tests/acceptance.json`, if it carries any. The acceptance format
- * belongs to the build worker (P3-B) and is not final; this reads the tentative shape
- * `{"ui": [{"name"?, "slot", "slotContext", "data"}]}` and ignores anything else.
+ * The UI cases of a draft's `tests/acceptance.json` (the build worker's format:
+ * `{"protocol": 1, "ui": [{"name", "slot", "slotContext", "expect": {"panel"}}]}`). They carry
+ * the slot context; the preview fills resource data from the contract's schemas unless a case
+ * also has a `data` object. Anything malformed is ignored: the build validates the file.
  */
-export function acceptanceFixtures(
-  acceptance: unknown,
-): { name: string; slot: string; fixture: PanelFixture }[] {
+export function acceptanceFixtures(acceptance: unknown): AcceptanceUiCase[] {
   if (!isObject(acceptance) || !Array.isArray(acceptance['ui'])) return [];
-  const out: { name: string; slot: string; fixture: PanelFixture }[] = [];
+  const out: AcceptanceUiCase[] = [];
   acceptance['ui'].forEach((entry: unknown, index: number) => {
-    if (!isObject(entry) || typeof entry['slot'] !== 'string' || !isJsonObject(entry['data']))
-      return;
+    if (!isObject(entry) || typeof entry['slot'] !== 'string') return;
+    const expected = isObject(entry['expect']) ? entry['expect']['panel'] : undefined;
     out.push({
-      name: typeof entry['name'] === 'string' ? entry['name'] : `fixture ${index + 1}`,
+      name: typeof entry['name'] === 'string' ? entry['name'] : `case ${index + 1}`,
       slot: entry['slot'],
-      fixture: {
-        slotContext: isJsonObject(entry['slotContext']) ? entry['slotContext'] : {},
-        data: entry['data'],
-      },
+      slotContext: isJsonObject(entry['slotContext']) ? entry['slotContext'] : {},
+      expectPanel: typeof expected === 'string' || expected === null ? expected : undefined,
+      data: isJsonObject(entry['data']) ? entry['data'] : undefined,
     });
   });
   return out;
