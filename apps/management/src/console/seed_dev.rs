@@ -1,0 +1,153 @@
+use laravel::console::{Console, command};
+use laravel::model::{create, update};
+
+use crate::actions::access::{Member, Trace};
+use crate::actions::credentials::{self, Issued};
+use crate::actions::environments;
+use crate::models::{Credential, Membership, Organization, Role, User};
+
+const ORGANIZATION: &str = "acme";
+const APP: &str = "fieldservice";
+const ENVIRONMENT: &str = "development";
+const TENANTS: [&str; 2] = ["tenant-a", "tenant-b"];
+const PASSWORD: &str = "password";
+
+/// Seed a local development organization, users, app, environment and tenants, and print
+/// fresh CLI, runtime and build-worker tokens. Safe to run again: data is reused, and the
+/// tokens it minted before are revoked and replaced.
+#[command("adaptive:seed-dev")]
+pub async fn seed_dev(
+    /// Lease of the development environment, in seconds (test environments allow >= 60).
+    #[arg(long, default_value_t = 86_400)]
+    lease_seconds: i64,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    if laravel::config().app.env.is_production() {
+        console.error("Refusing to seed development data in production.");
+        return Ok(1);
+    }
+
+    let organization = organization().await?;
+    let mut members = Vec::new();
+    for role in [Role::Owner, Role::Engineer, Role::Publisher, Role::Viewer] {
+        members.push((role, member(&organization, role).await?));
+    }
+    let owner = members[0].1.clone();
+    let trace = Trace::new();
+
+    if owner.application(APP).await.is_err() {
+        environments::create_application(&owner, &trace, "Field Service", APP).await?;
+    }
+    let environment = match owner.environment(APP, ENVIRONMENT).await {
+        Ok((_, mut environment)) => {
+            if environment.lease_seconds != lease_seconds {
+                update!(environment {
+                    lease_seconds,
+                    is_test: true
+                })
+                .await?;
+            }
+            environment
+        }
+        Err(_) => environments::create(&owner, &trace, APP, ENVIRONMENT, lease_seconds, true).await?,
+    };
+    for tenant in TENANTS {
+        environments::map_tenant(&owner, &trace, APP, ENVIRONMENT, tenant, None).await?;
+    }
+
+    revoke_previous_seed_tokens().await?;
+    let engineer = &members[1].1;
+    let publisher = &members[2].1;
+    let engineer_token = credentials::issue_user_token(
+        engineer,
+        &trace,
+        "dev-seed engineer",
+        &scopes(&["contracts:write", "drafts:write", "builds:write"]),
+        None,
+    )
+    .await?;
+    let publisher_token = credentials::issue_user_token(
+        publisher,
+        &trace,
+        "dev-seed publisher",
+        &scopes(&["contracts:write", "releases:approve", "installations:write"]),
+        None,
+    )
+    .await?;
+    let runtime_token = credentials::issue_runtime(&owner, &trace, &environment, "dev-seed runtime").await?;
+    let worker_token = credentials::issue_build_worker(&trace, "dev-seed build worker").await?;
+
+    console.info(format!(
+        "Seeded organization `{ORGANIZATION}`, app `{APP}`, environment `{ENVIRONMENT}` ({}s lease), tenants {}.",
+        environment.lease_seconds,
+        TENANTS.join(", ")
+    ));
+    console.info(format!(
+        "Users: {{owner,engineer,publisher,viewer}}@acme.test, password `{PASSWORD}`."
+    ));
+    console.warn("These tokens are shown once:");
+    print(console, "ADAPTIVE_ENGINEER_TOKEN", &engineer_token);
+    print(console, "ADAPTIVE_PUBLISHER_TOKEN", &publisher_token);
+    print(console, "ADAPTIVE_RUNTIME_TOKEN", &runtime_token);
+    print(console, "ADAPTIVE_BUILD_WORKER_TOKEN", &worker_token);
+    console.line(format!("ADAPTIVE_ENVIRONMENT_ID={}", environment.id));
+
+    Ok(0)
+}
+
+async fn organization() -> laravel::Result<Organization> {
+    if let Some(organization) = Organization::first_where(Organization::slug.eq(ORGANIZATION)).await? {
+        return Ok(organization);
+    }
+    create!(Organization {
+        name: "Acme Field Software",
+        slug: ORGANIZATION,
+    })
+    .await
+}
+
+async fn member(organization: &Organization, role: Role) -> laravel::Result<Member> {
+    let name = format!("{role:?}").to_lowercase();
+    let email = format!("{name}@acme.test");
+    let user = match User::first_where(User::email.eq(email.as_str())).await? {
+        Some(user) => user,
+        None => {
+            create!(User {
+                name: format!("Acme {name}"),
+                email: email.as_str(),
+                email_verified_at: laravel::now(),
+                password: PASSWORD,
+            })
+            .await?
+        }
+    };
+    let exists = Membership::query()
+        .filter(Membership::organization_id.eq(organization.id) & Membership::user_id.eq(user.id))
+        .exists()
+        .await?;
+    if !exists {
+        create!(Membership {
+            organization_id: organization.id,
+            user_id: user.id,
+            role,
+        })
+        .await?;
+    }
+    Member::of(&user, organization.id).await
+}
+
+async fn revoke_previous_seed_tokens() -> laravel::Result<()> {
+    update!(Credential::query().filter(Credential::name.starts_with("dev-seed ") & Credential::revoked_at.is_null()) {
+        revoked_at: laravel::now().timestamp(),
+    })
+    .await?;
+    Ok(())
+}
+
+fn scopes(scopes: &[&str]) -> Vec<String> {
+    scopes.iter().map(|scope| (*scope).to_owned()).collect()
+}
+
+fn print(console: &mut Console, name: &str, issued: &Issued) {
+    console.line(format!("{name}={}", issued.token));
+}

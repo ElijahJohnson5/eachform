@@ -1,8 +1,48 @@
 mod inspire;
+mod registry;
+mod seed_dev;
 
 use laravel::schedule::{self, Schedule};
+use laravel::time::ToSpan;
+
+use crate::actions::{build_worker, snapshots};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
-    schedule.command("inspire").hourly();
+    // Overlap locks must be shared across `schedule:run` processes...
+    schedule.use_cache("database");
+
+    schedule
+        .call(reissue_snapshots)
+        .name("snapshots-reissue")
+        .every_minute()
+        .without_overlapping_for(10.minutes());
+    schedule
+        .call(deliver_snapshots)
+        .name("snapshots-deliver")
+        .every_minute()
+        .without_overlapping_for(10.minutes());
+    schedule
+        .call(expire_build_leases)
+        .name("builds-expire-leases")
+        .every_minute()
+        .without_overlapping_for(5.minutes());
+}
+
+async fn reissue_snapshots() -> laravel::Result<()> {
+    snapshots::reissue_due().await?;
+
+    Ok(())
+}
+
+async fn deliver_snapshots() -> laravel::Result<()> {
+    snapshots::deliver_pending().await?;
+
+    Ok(())
+}
+
+async fn expire_build_leases() -> laravel::Result<()> {
+    build_worker::expire_stale_leases().await?;
+
+    Ok(())
 }

@@ -11,11 +11,14 @@ publish.workspace = true
 name = "app"
 
 [dependencies]
+adaptive-protocol.workspace = true
+base64.workspace = true
 laravel-rust = { workspace = true, features = ["inertia", "minijinja", "database-postgres", "s3"] }
 mimalloc.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros"] }
 tracing.workspace = true
