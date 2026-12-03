@@ -62,7 +62,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: cp .env.example .env
       - run: mise run infra:up
+      # Includes apps/management/tests/tls.rs (rustls provider, pool on TLS 1.3).
       - run: mise run management:test
+      # Node side of ADR-0010 against the same Postgres: TLS 1.3 + X25519MLKEM768, refusals.
+      - run: mise run tls:check
       - name: Dump compose logs
         if: failure()
         run: docker compose -f infra/compose.yml logs --no-color
