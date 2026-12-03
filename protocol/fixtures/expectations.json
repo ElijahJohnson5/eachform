@@ -1249,6 +1249,10 @@
     "invalid/runtime-health/too-deep.json": {
       "stage": "limits",
       "reason": "JSON depth > 4"
+    },
+    "invalid/contract-bundle/slot-missing-context.json": {
+      "stage": "schema",
+      "reason": "slot context schema is required"
     }
   }
 }
