@@ -15,6 +15,7 @@ use wasmtime::{
 };
 
 use super::admission::{Admission, Refused, Tenant};
+use super::contract::sanitize_detail;
 use super::imports::{self, ALLOWED_IMPORTS};
 use super::kernel::Kernel;
 use super::limits::{Limits, LimitsError};
@@ -343,7 +344,8 @@ pub struct RunStats {
 pub struct RunFailure {
     /// Contract failure class.
     pub kind: UnavailableKind,
-    /// Diagnostic (may contain guest-controlled text; keep it out of browser responses).
+    /// Diagnostic, sanitized by [`sanitize_detail`](super::sanitize_detail) (one line, no control
+    /// or bidi characters, bounded). May still quote guest text: keep it out of browser responses.
     pub detail: String,
 }
 
@@ -500,10 +502,11 @@ impl GuardModule {
     }
 }
 
+/// Every diagnostic goes through [`sanitize_detail`]: it may quote guest-controlled text.
 fn failure(kind: UnavailableKind, detail: impl Into<String>) -> RunFailure {
     RunFailure {
         kind,
-        detail: detail.into(),
+        detail: sanitize_detail(&detail.into()),
     }
 }
 

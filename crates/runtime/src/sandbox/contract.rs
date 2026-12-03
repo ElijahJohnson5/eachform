@@ -121,12 +121,69 @@ pub fn parse_result(bytes: &[u8], max_bytes: usize) -> Result<GuardResult, Resul
     decode::<GuardResult>(bytes).map_err(ResultError::Invalid)
 }
 
+/// Longest [`Unavailable::detail`] / [`RunFailure::detail`](super::RunFailure::detail), in bytes.
+pub const MAX_DETAIL_BYTES: usize = 1024;
+const TRUNCATED: &str = "…[truncated]";
+
+/// Makes host-side diagnostic text safe to log or display (security review finding 13).
+///
+/// `detail` strings can carry guest-controlled text (error strings, output fragments quoted by
+/// the result decoder). This keeps the result on one line and inert in terminals and log
+/// viewers:
+///
+/// - C0 and C1 control characters and DEL (so newlines, `ESC` and therefore ANSI escape
+///   sequences, NUL), bidirectional controls (U+061C, U+200E/F, U+202A–U+202E, U+2066–U+2069),
+///   line/paragraph separators, zero-width and other invisible format characters (U+200B–U+200D,
+///   U+2060–U+2064, U+FEFF, U+FFF9–U+FFFB) are replaced by a visible `\u{…}` escape;
+/// - the result is cut to at most [`MAX_DETAIL_BYTES`] bytes on a character boundary, ending in
+///   `…[truncated]` when cut.
+///
+/// Idempotent, so text sanitized at the run level can pass through it again unchanged.
+#[must_use]
+pub fn sanitize_detail(text: &str) -> String {
+    let mut out = String::with_capacity(text.len().min(MAX_DETAIL_BYTES + 16));
+    for c in text.chars() {
+        if is_unsafe_in_logs(c) {
+            out.push_str(&format!("\\u{{{:x}}}", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+        if out.len() > MAX_DETAIL_BYTES {
+            break;
+        }
+    }
+    if out.len() > MAX_DETAIL_BYTES {
+        let mut cut = MAX_DETAIL_BYTES - TRUNCATED.len();
+        while !out.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        out.truncate(cut);
+        out.push_str(TRUNCATED);
+    }
+    out
+}
+
+fn is_unsafe_in_logs(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{061c}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{feff}'
+                | '\u{fff9}'..='\u{fffb}'
+        )
+}
+
 /// Details for an unavailable outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unavailable {
     /// Wire part: failure kind and, for feature-specific failures, the feature.
     pub unavailability: Unavailability,
-    /// Host-side diagnostic. Never sent to browsers; may contain guest-controlled text.
+    /// Host-side diagnostic. Never sent to browsers; may quote guest-controlled text, so it is
+    /// passed through [`sanitize_detail`] (one line, no control or bidi characters, bounded).
     pub detail: String,
     /// Denials collected from earlier guards before the failure (the outcome's `reasons`).
     pub reasons: Vec<DenialReason>,
@@ -151,20 +208,20 @@ impl GuardOutcome {
     /// Unavailable outcome attributed to `feature`.
     #[must_use]
     pub fn unavailable(kind: UnavailableKind, feature: &str, detail: impl Into<String>) -> Self {
-        Self::failed(kind, Some(feature.to_owned()), detail.into())
+        Self::failed(kind, Some(feature.to_owned()), &detail.into())
     }
 
     /// Unavailable outcome not attributable to a single feature (e.g. too many guards, invalid
     /// envelope).
     #[must_use]
     pub fn call_unavailable(kind: UnavailableKind, detail: impl Into<String>) -> Self {
-        Self::failed(kind, None, detail.into())
+        Self::failed(kind, None, &detail.into())
     }
 
-    fn failed(kind: UnavailableKind, feature: Option<String>, detail: String) -> Self {
+    fn failed(kind: UnavailableKind, feature: Option<String>, detail: &str) -> Self {
         Self::Unavailable(Unavailable {
             unavailability: Unavailability { kind, feature },
-            detail,
+            detail: sanitize_detail(detail),
             reasons: Vec::new(),
         })
     }
@@ -376,5 +433,37 @@ mod tests {
             assert_eq!(wire, expected);
             validate_value(Document::EvaluationOutcome, &wire).unwrap();
         }
+    }
+
+    #[test]
+    fn details_are_one_inert_bounded_line() {
+        let hostile = "ok\n\r\t\0\u{1b}[31mred\u{1b}[0m\u{7f}\u{85}\u{9b}2J\u{202e}txt\u{2066}\u{200b}\u{feff}\u{2028}";
+        let clean = sanitize_detail(hostile);
+        assert_eq!(
+            clean,
+            r"ok\u{a}\u{d}\u{9}\u{0}\u{1b}[31mred\u{1b}[0m\u{7f}\u{85}\u{9b}2J\u{202e}txt\u{2066}\u{200b}\u{feff}\u{2028}"
+        );
+        assert!(!clean.chars().any(is_unsafe_in_logs));
+        assert_eq!(sanitize_detail(&clean), clean, "idempotent");
+        // Ordinary text, including non-ASCII, is untouched.
+        assert_eq!(
+            sanitize_detail("guest error (rc 1): é ✓"),
+            "guest error (rc 1): é ✓"
+        );
+
+        for long in ["é".repeat(4000), "\u{1b}".repeat(4000), "a".repeat(1025)] {
+            let cut = sanitize_detail(&long);
+            assert!(cut.len() <= MAX_DETAIL_BYTES, "{}", cut.len());
+            assert!(cut.ends_with(TRUNCATED));
+            assert_eq!(sanitize_detail(&cut), cut, "idempotent");
+        }
+        assert_eq!(sanitize_detail(&"a".repeat(1024)).len(), 1024);
+
+        let GuardOutcome::Unavailable(u) =
+            GuardOutcome::unavailable(UnavailableKind::Trap, "f", "a\nb")
+        else {
+            unreachable!()
+        };
+        assert_eq!(u.detail, r"a\u{a}b");
     }
 }

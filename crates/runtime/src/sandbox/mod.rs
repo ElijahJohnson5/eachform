@@ -38,8 +38,8 @@ use limits::deadline_after;
 pub use adaptive_protocol::{DenialReason, EvaluationOutcome, Unavailability, UnavailableKind};
 pub use admission::WORKER_STACK_BYTES;
 pub use contract::{
-    EnvelopeError, GuardOutcome, ResultError, Unavailable, canonical_envelope, parse_envelope,
-    parse_result,
+    EnvelopeError, GuardOutcome, MAX_DETAIL_BYTES, ResultError, Unavailable, canonical_envelope,
+    parse_envelope, parse_result, sanitize_detail,
 };
 pub use engine::{
     EPOCH_TICK_RANGE, EngineConfig, GUARD_EXPORT, GuardModule, MAX_CONCURRENT_RANGE,

@@ -17,8 +17,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use adaptive_runtime::sandbox::{
-    CancelToken, EngineConfig, GuardOutcome, Limits, LimitsError, SandboxEngine, UnavailableKind,
-    evaluate_guard, evaluate_guard_with, evaluate_hook, hook_order,
+    CancelToken, EngineConfig, GuardOutcome, Limits, LimitsError, MAX_DETAIL_BYTES, SandboxEngine,
+    UnavailableKind, evaluate_guard, evaluate_guard_with, evaluate_hook, hook_order,
     imports::{HOST_BYTE_FUEL, HOST_CALL_FUEL},
 };
 use common::*;
@@ -269,6 +269,62 @@ fn equal_feature_ids_are_ordered_by_module_digest() {
     let mut sorted = guards.to_vec();
     sorted.sort_by(hook_order);
     assert_eq!(sorted[0].feature(), "a-first");
+}
+
+// --- F13: guest text in diagnostics is sanitized ------------------------------------------------
+
+#[test]
+fn guest_error_text_in_details_is_sanitized() {
+    // The guest reports an error whose text forges a log line, recolours the terminal and flips
+    // the rest of the line with a bidi override, then pads past the length bound.
+    let text = "boom\n2026-01-01 INFO allowed=true \u{1b}[2J\u{202e}eurt=dewolla";
+    let mut data = String::new();
+    for byte in text.bytes().chain(std::iter::repeat_n(b'x', 600)) {
+        data.push_str(&format!("\\{byte:02x}"));
+    }
+    let len = text.len() + 600;
+    let wat = format!(
+        r#"(module {KERNEL_PRELUDE}
+          (import "extism:host/env" "error_set" (func $error_set (param i64)))
+          (memory (export "memory") 1)
+          (data (i32.const 0) "{data}")
+          {KERNEL_HELPERS}
+          (func (export "evaluate") (result i32)
+            (local $k i64) (local $i i32)
+            (local.set $k (call $alloc (i64.const {len})))
+            (block $done (loop $copy
+              (br_if $done (i32.ge_u (local.get $i) (i32.const {len})))
+              (call $store_u8 (i64.add (local.get $k) (i64.extend_i32_u (local.get $i)))
+                (i32.load8_u (local.get $i)))
+              (local.set $i (i32.add (local.get $i) (i32.const 1)))
+              (br $copy)))
+            (call $error_set (local.get $k))
+            (i32.const 1)))"#
+    );
+    let module = load_wat("noisy", &wat);
+    let outcome = evaluate_guard(&module, &mode("x"), &relaxed());
+    let GuardOutcome::Unavailable(u) = &outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(u.unavailability.kind, UnavailableKind::Trap);
+    assert!(
+        u.detail.starts_with(
+            r"guest error (rc 1): boom\u{a}2026-01-01 INFO allowed=true \u{1b}[2J\u{202e}eurt"
+        ),
+        "{}",
+        u.detail
+    );
+    assert!(u.detail.len() <= MAX_DETAIL_BYTES);
+    assert!(!u.detail.chars().any(|c| c.is_control() || c == '\u{202e}'));
+
+    // The raw entry point sanitizes too.
+    let (result, _) = module.run(
+        &mode("x"),
+        &relaxed(),
+        Instant::now() + Duration::from_secs(5),
+        &CancelToken::new(),
+    );
+    assert!(!result.unwrap_err().detail.contains('\n'));
 }
 
 // --- F10: limits and engine configuration are validated -----------------------------------------
