@@ -233,6 +233,10 @@ async fn uploads_are_checked_against_their_digest_and_lease(app: Application) ->
 
     app.assert_database_count("build_run_blobs", 1).await;
 
+    // P3X-6: the quota counts the stored blob once; the refused write gave its share back.
+    let run = BuildRun::find_or_fail(leased.run).await?;
+    assert_eq!((run.upload_count, run.upload_bytes), (1, 8));
+
     Ok(())
 }
 

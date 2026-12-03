@@ -92,13 +92,12 @@ async fn repeated_failed_logins_are_throttled(app: Application) -> laravel::Resu
     Ok(())
 }
 
-/// P3X-6: `build_worker::upload` checks the per-build count and byte quotas before the
-/// write, without a lock, and the locked transaction afterwards re-checks only the lease. Parallel
-/// uploads under one lease all pass the check: three 30 MiB blobs (90 MiB) are stored against a
-/// 64 MiB per-build quota. Blobs written before a refused transaction also stay in the store (no
-/// garbage collection). Needs the platform build-worker credential and a live lease.
+/// P3X-6: `build_worker::upload` checked the per-build count and byte quotas before the
+/// write, without a lock, and the locked transaction afterwards re-checked only the lease.
+/// Parallel uploads under one lease all passed the check: three 30 MiB blobs (90 MiB) were stored
+/// against a 64 MiB per-build quota. The quota is now reserved by a conditional `UPDATE` before
+/// the write. Needs the platform build-worker credential and a live lease.
 #[laravel::test]
-#[ignore = "P3X-6: concurrent uploads exceed the per-build byte quota"]
 async fn concurrent_uploads_cannot_exceed_the_build_quota(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("s3")?;
     let fx = fixture().await;
