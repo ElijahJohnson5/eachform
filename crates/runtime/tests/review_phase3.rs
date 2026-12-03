@@ -66,7 +66,6 @@ async fn an_index_that_omits_a_guarded_tenant_is_refused() {
 /// `tar x`, `install -p`, config managers that set mtime) or a coarse-mtime file system make an
 /// emergency deny that only changes a tenant or feature id silently not take effect.
 #[test]
-#[ignore = "P3X-8: a same-size edit with a preserved mtime is not detected"]
 fn a_policy_edit_with_the_same_size_and_mtime_takes_effect() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("adaptive.policy.json");
