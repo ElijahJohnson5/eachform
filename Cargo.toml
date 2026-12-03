@@ -21,6 +21,9 @@ sha2 = "=0.11.3"
 # Signed runtime requests (Phase 1, P1-P): HMAC-SHA256 with constant-time verification. Already in
 # the tree (aws-sdk-s3 via laravel-rust) at this version, over the same digest 0.11 as sha2.
 hmac = "=0.13.0"
+# Base64 for source bundles (Phase 3, P3-M). Already in the tree via laravel-rust at this
+# version; default features (std + its SIMD decoder) as laravel-rust uses them.
+base64 = "=0.23.1"
 
 # apps/management (Laravel Rust control plane). laravel-rust is beta: pinned exactly and bumped
 # by hand only after re-running the Phase 0 smoke tests (spec §3: no untested beta upgrades).
