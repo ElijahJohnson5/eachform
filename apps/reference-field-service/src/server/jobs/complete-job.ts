@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, eq, sql } from 'drizzle-orm';
 
+import { assertCompletionAllowed } from '../adaptive/completion-guard.ts';
 import type { Actor } from '../auth/actor.ts';
 import { getDb, type Transaction } from '../db/client.ts';
 import { jobs, type Job } from '../db/schema.ts';
@@ -17,11 +18,15 @@ import { canAccessJob } from './permissions.ts';
  * @throws JobNotFoundError if the job doesn't exist, is in another organization, or isn't
  *   visible to the actor.
  * @throws JobStateError if the job is already completed.
+ * @throws CompletionBlockedError if a completion rule installed for the organization denies it.
+ * @throws CompletionUnavailableError if the completion rules can't be checked (fail closed).
  */
 export async function completeJob(actor: Actor, jobId: string): Promise<Job> {
   return getDb().transaction(async (tx) => {
     const job = await loadAndLockJob(tx, actor.tenantId, jobId);
     assertCanComplete(actor, job, jobId);
+    // Adaptive guard: after our own checks, inside the transaction, with the row still locked.
+    await assertCompletionAllowed(tx, actor, job);
     return markComplete(tx, job, actor);
   });
 }

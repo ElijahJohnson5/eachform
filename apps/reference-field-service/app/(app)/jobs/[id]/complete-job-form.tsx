@@ -18,9 +18,16 @@ export function CompleteJobForm({ jobId }: { jobId: string }) {
         {pending ? 'Completing…' : 'Complete job'}
       </button>
       {state.error !== undefined && (
-        <p role="alert" className="text-sm text-red-700">
-          {state.error}
-        </p>
+        <div role="alert" className="max-w-sm text-right text-sm text-red-700">
+          <p>{state.error}</p>
+          {state.reasons !== undefined && state.reasons.length > 0 && (
+            <ul className="mt-1 list-inside list-disc">
+              {state.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </form>
   );

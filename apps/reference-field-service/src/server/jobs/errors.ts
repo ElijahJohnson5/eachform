@@ -33,8 +33,62 @@ export class JobForbiddenError extends Error {
   }
 }
 
-export type JobError = JobNotFoundError | JobStateError;
+/** Why an installed completion rule blocked a job (shown to the user). */
+export interface CompletionBlockReason {
+  /** Feature that blocked, e.g. `installation-compliance`. */
+  readonly feature: string;
+  /** Machine-readable code, e.g. `compliance.photos_missing`. */
+  readonly code: string;
+  readonly message: string;
+}
+
+/** A completion rule installed for the organization denied the completion. */
+export class CompletionBlockedError extends Error {
+  readonly code = 'completion_blocked';
+  readonly jobId: string;
+  readonly reasons: readonly CompletionBlockReason[];
+  readonly traceId: string;
+  constructor(jobId: string, reasons: readonly CompletionBlockReason[], traceId: string) {
+    super(
+      `job ${jobId} can't be completed yet: ${reasons.map((r) => r.message).join('; ') || 'blocked by a completion rule'}`,
+    );
+    this.name = 'CompletionBlockedError';
+    this.jobId = jobId;
+    this.reasons = reasons;
+    this.traceId = traceId;
+  }
+}
+
+/**
+ * The completion rules couldn't be checked (rules runtime unreachable, misconfigured or failing),
+ * so the completion was refused rather than allowed unchecked. Retrying later may succeed.
+ */
+export class CompletionUnavailableError extends Error {
+  readonly code = 'completion_unavailable';
+  readonly jobId: string;
+  /** Why no decision exists, for logs and support (e.g. `runtime_unreachable`). */
+  readonly kind: string;
+  readonly traceId: string;
+  constructor(jobId: string, kind: string, traceId: string) {
+    super(`job ${jobId} can't be completed right now: completion rules are unavailable`);
+    this.name = 'CompletionUnavailableError';
+    this.jobId = jobId;
+    this.kind = kind;
+    this.traceId = traceId;
+  }
+}
+
+export type JobError =
+  | JobNotFoundError
+  | JobStateError
+  | CompletionBlockedError
+  | CompletionUnavailableError;
 
 export function isJobError(error: unknown): error is JobError {
-  return error instanceof JobNotFoundError || error instanceof JobStateError;
+  return (
+    error instanceof JobNotFoundError ||
+    error instanceof JobStateError ||
+    error instanceof CompletionBlockedError ||
+    error instanceof CompletionUnavailableError
+  );
 }

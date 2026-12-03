@@ -3,7 +3,13 @@ import { authenticateRequest } from '../auth/request-auth.ts';
 import { getDb } from '../db/client.ts';
 import type { Job } from '../db/schema.ts';
 import { completeJob } from '../jobs/complete-job.ts';
-import { JobForbiddenError, JobNotFoundError, JobStateError } from '../jobs/errors.ts';
+import {
+  CompletionBlockedError,
+  CompletionUnavailableError,
+  JobForbiddenError,
+  JobNotFoundError,
+  JobStateError,
+} from '../jobs/errors.ts';
 import { approveJob, markChecklistComplete } from '../jobs/evidence.ts';
 import {
   getJobForActor,
@@ -86,6 +92,15 @@ export async function handleCompleteJob(request: Request, jobId: string): Promis
   } catch (error) {
     if (error instanceof JobNotFoundError) return errorResponse(404, error.code);
     if (error instanceof JobStateError) return errorResponse(409, error.code, error.message);
+    // 422: the request is fine but a completion rule says "not yet"; distinct from 409 (state).
+    if (error instanceof CompletionBlockedError) {
+      const { code, message, reasons } = error;
+      return json({ error: code, message, reasons }, 422);
+    }
+    // 503: the rules couldn't be checked, so we refused instead of completing unchecked.
+    if (error instanceof CompletionUnavailableError) {
+      return json({ error: error.code, message: error.message, traceId: error.traceId }, 503);
+    }
     throw error;
   }
 }

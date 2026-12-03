@@ -5,6 +5,8 @@ import { revalidatePath } from 'next/cache';
 import { requireActor } from '../../../../src/server/auth/current-actor.ts';
 import { completeJob } from '../../../../src/server/jobs/complete-job.ts';
 import {
+  CompletionBlockedError,
+  CompletionUnavailableError,
   JobForbiddenError,
   JobNotFoundError,
   JobStateError,
@@ -13,6 +15,8 @@ import { approveJob, markChecklistComplete } from '../../../../src/server/jobs/e
 
 export interface CompleteJobState {
   readonly error?: string;
+  /** Why a completion rule blocked the job, one message per reason. */
+  readonly reasons?: readonly string[];
 }
 
 /** "Complete job" button on the job page. The actor comes from the session, not the form. */
@@ -26,6 +30,17 @@ export async function completeJobAction(
   } catch (error) {
     if (error instanceof JobNotFoundError) return { error: 'This job no longer exists.' };
     if (error instanceof JobStateError) return { error: 'This job is already completed.' };
+    if (error instanceof CompletionBlockedError) {
+      return {
+        error: 'This job can’t be completed yet.',
+        reasons: error.reasons.map((reason) => reason.message),
+      };
+    }
+    if (error instanceof CompletionUnavailableError) {
+      return {
+        error: `Completion rules are unavailable right now, so the job was not completed. Try again later (reference ${error.traceId}).`,
+      };
+    }
     throw error;
   }
   revalidatePath('/jobs');

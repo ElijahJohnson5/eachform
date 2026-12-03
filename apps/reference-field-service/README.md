@@ -114,13 +114,13 @@ job serialize on the row lock; the loser gets "already completed". All three ent
 Authenticate with `Authorization: Bearer <token>`. Browser requests can use the session cookie
 instead; for `POST` they must then send an `Origin` matching the host (CSRF protection).
 
-| Method and path                 | Response                                                                                            |
-| ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `GET /api/jobs`                 | `{ jobs: [...] }`: jobs visible to the caller                                                       |
-| `GET /api/jobs/{id}`            | `{ job: { ..., photos: [...] } }`, 404 if not visible                                               |
-| `POST /api/jobs/{id}/complete`  | `{ job }`; 404 `job_not_found`, 409 `job_already_completed`, 401, 403 (CSRF)                        |
-| `POST /api/jobs/{id}/checklist` | `{ checklist: { by, at } }`: marks the inspection checklist complete; 404, 409                      |
-| `POST /api/jobs/{id}/approval`  | `{ approval: { by, at } }`: supervisor approval; 403 `approval_forbidden` for technicians, 404, 409 |
+| Method and path                 | Response                                                                                                                                            |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/jobs`                 | `{ jobs: [...] }`: jobs visible to the caller                                                                                                       |
+| `GET /api/jobs/{id}`            | `{ job: { ..., photos: [...] } }`, 404 if not visible                                                                                               |
+| `POST /api/jobs/{id}/complete`  | `{ job }`; 404 `job_not_found`, 409 `job_already_completed`, 422 `completion_blocked` with `reasons`, 503 `completion_unavailable`, 401, 403 (CSRF) |
+| `POST /api/jobs/{id}/checklist` | `{ checklist: { by, at } }`: marks the inspection checklist complete; 404, 409                                                                      |
+| `POST /api/jobs/{id}/approval`  | `{ approval: { by, at } }`: supervisor approval; 403 `approval_forbidden` for technicians, 404, 409                                                 |
 
 ```sh
 curl -X POST -H 'Authorization: Bearer fst_dev_acme_tech1' \
