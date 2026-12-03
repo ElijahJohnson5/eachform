@@ -130,6 +130,14 @@ beforeEach(async () => {
   capture = captureLogger();
   runtime = await startFakeRuntime(outcome('allowed'));
   adaptive = createServerFor(runtime.url);
+  // Warm the path once (TCP connection, JIT, lazily compiled response validators) so the
+  // assertions below measure behaviour, not cold start, under the real 100 ms production
+  // deadline. Cold-start cost on a loaded machine made these tests flaky; deadline handling
+  // itself is covered by the dedicated timeout tests.
+  await adaptive.evaluateGuard('job.beforeComplete', completionInput(), { context: TENANT_A });
+  runtime.requests.length = 0;
+  capture = captureLogger();
+  adaptive = createServerFor(runtime.url);
 });
 
 afterEach(async () => {
