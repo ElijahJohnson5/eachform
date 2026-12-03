@@ -1,7 +1,8 @@
 //! Content-addressed blob store on the configured disk (S3 / SeaweedFS locally).
 //!
 //! Every object lives at `blobs/sha256/<hex>` and is only ever written under the digest of its
-//! own bytes, so a write can never replace content and a read is re-verified before use.
+//! own bytes, so a write can never replace content and a read is re-verified before use. A write
+//! of verified bytes also repairs a stored object that no longer hashes to its name.
 
 use laravel::db;
 use laravel::storage::{self, NotFound};
@@ -67,7 +68,18 @@ async fn put_verified(digest: &str, bytes: &[u8]) -> laravel::Result<()> {
 
     let key = key(digest)?;
     let disk = disk()?;
-    if disk.missing(&key).await? {
+    if !disk.missing(&key).await? {
+        // A stored object that fails verification (corrupt, truncated, unreadable) is replaced
+        // by these bytes, which hash to its name; reads would otherwise fail for ever.
+        let intact = disk
+            .get_with_limit(&key, MAX_BLOB_BYTES as u64)
+            .await
+            .is_ok_and(|stored| digest::of_bytes(&stored) == digest);
+        if !intact {
+            tracing::warn!(%digest, "repairing a stored blob that failed verification");
+            disk.put(&key, bytes.to_vec()).await?;
+        }
+    } else {
         disk.put(&key, bytes.to_vec()).await?;
     }
 

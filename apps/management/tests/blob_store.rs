@@ -61,3 +61,26 @@ async fn a_tampered_object_is_not_served(_app: Application) -> laravel::Result<(
 
     Ok(())
 }
+
+/// A stored object that no longer hashes to its name is repaired by the next write of verified
+/// bytes for that digest (found by P3-E: reads noticed the corruption, writes skipped the key).
+#[laravel::test]
+async fn a_corrupt_blob_is_repaired_by_a_verified_upload(_app: Application) -> laravel::Result<()> {
+    let bytes = format!("blob {}", laravel::str::uuid()).into_bytes();
+    let digest = blobs::put(&bytes).await?;
+    let key = blobs::key(&digest)?;
+
+    storage::disk("s3")?.put(&key, b"bit rot".to_vec()).await?;
+    assert!(
+        blobs::get(&digest).await.is_err(),
+        "a corrupt object is noticed on read"
+    );
+
+    // Wrong bytes for the digest are refused and repair nothing.
+    assert!(blobs::put_expected(&digest, b"other bytes").await.is_err());
+    assert!(blobs::get(&digest).await.is_err());
+
+    blobs::put_expected(&digest, &bytes).await?;
+    assert_eq!(blobs::get(&digest).await?, bytes);
+    Ok(())
+}
