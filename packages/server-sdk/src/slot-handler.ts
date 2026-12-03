@@ -1,0 +1,475 @@
+/**
+ * Same-origin browser route for slots (draft §4): `(Request) => Promise<Response>` on the Web
+ * Fetch API, so any framework that speaks `Request`/`Response` can mount it.
+ *
+ * Request flow: method → CSRF header → same-origin (Sec-Fetch-Site, Origin) → content type →
+ * size → strict JSON parse → known slot → trusted context from `resolveContext` (never the body)
+ * → slot context schema → signed `resolve-slot` call → response validation → per panel:
+ * registered resources only, `authorize` then `resolve` in-process, output schema check. A panel
+ * with any failing resource is dropped and its diagnosticId logged; the page never breaks.
+ *
+ * The browser only ever sees `{ panels }` or `{ error, diagnosticId? }`. Runtime URLs,
+ * credentials, raw errors and validation messages stay in server logs.
+ */
+
+import { PROTOCOL_VERSION, ProtocolError, canonicalBytes, checkLimits } from '@adaptive/protocol';
+
+import { buildHostContext, newDiagnosticId, newTraceId } from './context.ts';
+import type { TrustedContext } from './context.ts';
+import { NotJsonError, isJsonObject, toJsonData } from './json-data.ts';
+import type { JsonObject, JsonValue } from './json-data.ts';
+import { describeError } from './logger.ts';
+import type { AdaptiveLogger } from './logger.ts';
+import type { RegisteredResource, RegisteredSlot } from './registry.ts';
+import { callRuntime } from './runtime-client.ts';
+import type { ResolvedRuntime } from './runtime-client.ts';
+import { declaresMoreThan, readLimited } from './streams.ts';
+import { parseDraft, validateDraft } from './validation.ts';
+import {
+  BROWSER_SLOT_REQUEST_LIMITS,
+  SLOT_REQUEST_LIMITS,
+  SLOT_RESOLUTION_LIMITS,
+} from './wire-draft.ts';
+import type { ResolvedPanel, SlotPanel, SlotRequest, SlotResponse } from './wire-draft.ts';
+
+/** Header the browser client must send. A cross-origin page cannot set it without a CORS preflight. */
+export const CSRF_HEADER = 'x-adaptive-request';
+export const CSRF_HEADER_VALUE = '1';
+
+/** Options for {@link AdaptiveServer.handleSlotRequest}. */
+export interface SlotRouteOptions {
+  /**
+   * Origins (scheme://host[:port]) the browser may call from. Default: the origin of
+   * `request.url`. Set it when a proxy or platform rewrites the request URL (TLS termination,
+   * internal host names), e.g. `['https://app.example.com']`.
+   */
+  readonly allowedOrigins?: readonly string[];
+  /** Maximum request body size in bytes. Default 16 KiB. */
+  readonly maxBodyBytes?: number;
+  /** Deadline for the `resolve-slot` runtime call. Default 1000 ms. */
+  readonly runtimeTimeoutMs?: number;
+  /** Deadline for each resource's `authorize` + `resolve`. Default 2000 ms. */
+  readonly resourceTimeoutMs?: number;
+}
+
+export interface SlotHandlerDependencies {
+  readonly appId: string;
+  readonly environment: string;
+  readonly runtime: ResolvedRuntime | undefined;
+  readonly resolveContext:
+    | ((
+        request: Request,
+      ) => Promise<TrustedContext | null | undefined> | TrustedContext | null | undefined)
+    | undefined;
+  readonly slots: ReadonlyMap<string, RegisteredSlot>;
+  readonly resources: ReadonlyMap<string, RegisteredResource>;
+  readonly logger: Required<AdaptiveLogger>;
+  readonly options: SlotRouteOptions;
+}
+
+const DEFAULT_RUNTIME_TIMEOUT_MS = 1000;
+const DEFAULT_RESOURCE_TIMEOUT_MS = 2000;
+
+type ErrorCode =
+  | 'method_not_allowed'
+  | 'forbidden'
+  | 'unsupported_media_type'
+  | 'payload_too_large'
+  | 'bad_request'
+  | 'unknown_slot'
+  | 'unauthenticated'
+  | 'unavailable'
+  | 'internal';
+
+const STATUS: Readonly<Record<ErrorCode, number>> = {
+  method_not_allowed: 405,
+  forbidden: 403,
+  unsupported_media_type: 415,
+  payload_too_large: 413,
+  bad_request: 400,
+  unknown_slot: 404,
+  unauthenticated: 401,
+  unavailable: 503,
+  internal: 500,
+};
+
+const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'content-type': 'application/json; charset=utf-8',
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+};
+
+function json(status: number, body: unknown, extra: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), { status, headers: { ...SECURITY_HEADERS, ...extra } });
+}
+
+/** A browser-facing failure. `log` is for server logs only. */
+class RouteError extends Error {
+  readonly code: ErrorCode;
+  readonly log: string;
+  readonly level: 'info' | 'warn' | 'error';
+
+  constructor(code: ErrorCode, log: string, level: 'info' | 'warn' | 'error' = 'info') {
+    super(log);
+    this.code = code;
+    this.log = log;
+    this.level = level;
+  }
+}
+
+function checkSameOrigin(request: Request, allowed: readonly string[] | undefined): void {
+  if (request.headers.get(CSRF_HEADER) !== CSRF_HEADER_VALUE) {
+    throw new RouteError('forbidden', `missing ${CSRF_HEADER} header`);
+  }
+  const site = request.headers.get('sec-fetch-site');
+  if (site !== null && site !== 'same-origin') {
+    throw new RouteError('forbidden', `sec-fetch-site is ${site.slice(0, 32)}`);
+  }
+  const origin = request.headers.get('origin');
+  if (origin !== null) {
+    let expected: readonly string[];
+    if (allowed && allowed.length > 0) {
+      expected = allowed;
+    } else {
+      try {
+        expected = [new URL(request.url).origin];
+      } catch {
+        expected = [];
+      }
+    }
+    if (!expected.includes(origin)) throw new RouteError('forbidden', 'origin not allowed');
+  }
+}
+
+function isJsonContentType(value: string | null): boolean {
+  if (value === null) return false;
+  const [type, ...parameters] = value.split(';').map((part) => part.trim().toLowerCase());
+  if (type !== 'application/json') return false;
+  return parameters.every(
+    (parameter) => !parameter.startsWith('charset=') || parameter === 'charset=utf-8',
+  );
+}
+
+async function readBody(request: Request, maxBytes: number): Promise<Uint8Array> {
+  const declared = request.headers.get('content-length');
+  if (declaresMoreThan(declared, maxBytes)) {
+    throw new RouteError('payload_too_large', `content-length over ${maxBytes}`);
+  }
+  const body = await readLimited(request.body, maxBytes);
+  if (!body) throw new RouteError('payload_too_large', `body over ${maxBytes} bytes`);
+  return body;
+}
+
+/** Runs `work` with an AbortSignal that fires after `timeoutMs`; rejects on timeout. */
+async function withTimeout<T>(
+  timeoutMs: number,
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new PanelDrop('resource_timeout'));
+    }, timeoutMs);
+  });
+  const running = work(controller.signal);
+  // A late rejection after the timeout won must not become an unhandled rejection.
+  running.catch(() => undefined);
+  try {
+    return await Promise.race([running, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+type DropReason =
+  | 'unknown_resource'
+  | 'invalid_resource_input'
+  | 'unauthorized'
+  | 'authorize_failed'
+  | 'resolve_failed'
+  | 'resource_timeout'
+  | 'invalid_resource_output';
+
+class PanelDrop extends Error {
+  readonly reason: DropReason;
+  readonly resource: string | undefined;
+  readonly detail: string | undefined;
+
+  constructor(reason: DropReason, resource?: string, detail?: string) {
+    super(reason);
+    this.reason = reason;
+    this.resource = resource;
+    this.detail = detail;
+  }
+}
+
+interface PanelScope {
+  readonly deps: SlotHandlerDependencies;
+  readonly slot: string;
+  readonly context: TrustedContext;
+  readonly traceId: string;
+  readonly resourceTimeoutMs: number;
+}
+
+async function callResource(
+  scope: PanelScope,
+  feature: string,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+): Promise<JsonObject> {
+  const resource = scope.deps.resources.get(name);
+  if (!resource) throw new PanelDrop('unknown_resource', name);
+  const problems = resource.input.check(input);
+  if (problems) throw new PanelDrop('invalid_resource_input', name, problems.join('; '));
+
+  const value = await withTimeout(scope.resourceTimeoutMs, async (signal) => {
+    const args = {
+      tenantId: scope.context.tenantId,
+      actor: scope.context.actor,
+      context: scope.context,
+      input,
+      feature,
+      slot: scope.slot,
+      traceId: scope.traceId,
+      signal,
+    };
+    let allowed: unknown;
+    try {
+      allowed = await resource.authorize(args);
+    } catch (error) {
+      throw new PanelDrop(
+        'authorize_failed',
+        name,
+        error instanceof Error ? error.name : typeof error,
+      );
+    }
+    if (allowed !== true) throw new PanelDrop('unauthorized', name);
+    try {
+      const resolved: unknown = await resource.resolve(args);
+      return resolved;
+    } catch (error) {
+      throw new PanelDrop(
+        'resolve_failed',
+        name,
+        error instanceof Error ? error.name : typeof error,
+      );
+    }
+  });
+
+  let output: JsonValue;
+  try {
+    output = toJsonData(value);
+  } catch (error) {
+    const detail = error instanceof NotJsonError ? error.message : 'not JSON';
+    throw new PanelDrop('invalid_resource_output', name, detail);
+  }
+  // slot-response carries one JSON object per data key.
+  if (!isJsonObject(output)) throw new PanelDrop('invalid_resource_output', name, 'not an object');
+  const outputProblems = resource.output.check(output);
+  if (outputProblems) {
+    throw new PanelDrop('invalid_resource_output', name, outputProblems.join('; '));
+  }
+  return output;
+}
+
+async function resolvePanel(
+  scope: PanelScope,
+  panel: ResolvedPanel,
+): Promise<SlotPanel | undefined> {
+  const diagnosticId = newDiagnosticId();
+  const fields = {
+    traceId: scope.traceId,
+    diagnosticId,
+    slot: scope.slot,
+    feature: panel.feature,
+    panelId: panel.panelId,
+  };
+  try {
+    const entries = Object.entries(panel.data);
+    // Check every call before running any, so an unknown resource never triggers host code.
+    // (The slot-resolution semantic check already guarantees that the data keys equal the
+    // tree's and name the same resources.) Any failing call drops the whole panel: the browser
+    // never receives partial data.
+    for (const [, call] of entries) {
+      if (!scope.deps.resources.has(call.resource)) {
+        throw new PanelDrop('unknown_resource', call.resource);
+      }
+    }
+    const values = await Promise.all(
+      entries.map(
+        async ([key, call]) =>
+          [key, await callResource(scope, panel.feature, call.resource, call.input)] as const,
+      ),
+    );
+    scope.deps.logger.info('adaptive.slot.panel_served', fields);
+    return {
+      feature: panel.feature,
+      panelId: panel.panelId,
+      diagnosticId,
+      tree: panel.tree,
+      data: Object.fromEntries(values),
+    };
+  } catch (error) {
+    if (error instanceof PanelDrop) {
+      scope.deps.logger.warn('adaptive.slot.panel_dropped', {
+        ...fields,
+        reason: error.reason,
+        resource: error.resource,
+        detail: error.detail,
+      });
+    } else {
+      scope.deps.logger.error('adaptive.slot.panel_dropped', {
+        ...fields,
+        reason: 'internal_error',
+        detail: describeError(error),
+      });
+    }
+    return undefined;
+  }
+}
+
+async function handle(
+  deps: SlotHandlerDependencies,
+  request: Request,
+  traceId: string,
+): Promise<Response> {
+  if (request.method !== 'POST') {
+    return json(405, { error: 'method_not_allowed' }, { allow: 'POST' });
+  }
+  checkSameOrigin(request, deps.options.allowedOrigins);
+  if (!isJsonContentType(request.headers.get('content-type'))) {
+    throw new RouteError('unsupported_media_type', 'content-type is not application/json');
+  }
+  const maxBodyBytes = deps.options.maxBodyBytes ?? BROWSER_SLOT_REQUEST_LIMITS.maxBytes;
+  const bytes = await readBody(request, maxBodyBytes);
+
+  let body;
+  try {
+    body = parseDraft('browser-slot-request', bytes, {
+      ...BROWSER_SLOT_REQUEST_LIMITS,
+      maxBytes: maxBodyBytes,
+    });
+  } catch (error) {
+    if (error instanceof ProtocolError) throw new RouteError('bad_request', `body ${error.stage}`);
+    throw error;
+  }
+
+  const slot = deps.slots.get(body.slot);
+  if (!slot) throw new RouteError('unknown_slot', `slot ${body.slot} is not registered`);
+
+  if (!deps.resolveContext) {
+    throw new RouteError('internal', 'resolveContext is not configured', 'error');
+  }
+  let trusted: TrustedContext | null | undefined;
+  try {
+    trusted = await deps.resolveContext(request);
+  } catch (error) {
+    throw new RouteError('internal', `resolveContext threw ${describeError(error)}`, 'error');
+  }
+  if (trusted === null || trusted === undefined) {
+    throw new RouteError('unauthenticated', 'resolveContext returned no context');
+  }
+
+  const problems = slot.context.check(body.slotContext);
+  if (problems) throw new RouteError('bad_request', `slotContext ${problems.join('; ')}`);
+
+  if (!deps.runtime) throw new RouteError('unavailable', 'no runtime is configured', 'error');
+
+  let slotRequest: SlotRequest;
+  let requestBytes: Uint8Array;
+  try {
+    slotRequest = {
+      protocol: PROTOCOL_VERSION,
+      slot: slot.name,
+      slotVersion: slot.version,
+      context: buildHostContext(deps.appId, deps.environment, trusted, traceId),
+      slotContext: body.slotContext,
+    };
+    validateDraft('slot-request', slotRequest);
+    requestBytes = canonicalBytes(slotRequest);
+    checkLimits(requestBytes, SLOT_REQUEST_LIMITS);
+  } catch (error) {
+    throw new RouteError('internal', `slot-request invalid: ${describeError(error)}`, 'error');
+  }
+
+  const result = await callRuntime(deps.runtime, {
+    method: 'POST',
+    path: '/v1/resolve-slot',
+    body: requestBytes,
+    signed: true,
+    deadline: Date.now() + (deps.options.runtimeTimeoutMs ?? DEFAULT_RUNTIME_TIMEOUT_MS),
+    maxResponseBytes: SLOT_RESOLUTION_LIMITS.maxBytes,
+    signal: request.signal,
+  });
+  if (!result.ok) {
+    throw new RouteError('unavailable', `resolve-slot ${result.kind}: ${result.detail}`, 'warn');
+  }
+  let resolution;
+  try {
+    resolution = parseDraft('slot-resolution', result.body);
+  } catch (error) {
+    throw new RouteError('unavailable', `slot-resolution ${describeError(error)}`, 'warn');
+  }
+  if (resolution.traceId !== traceId) {
+    throw new RouteError(
+      'unavailable',
+      'slot-resolution traceId does not match the request',
+      'warn',
+    );
+  }
+
+  const scope: PanelScope = {
+    deps,
+    slot: slot.name,
+    context: trusted,
+    traceId,
+    resourceTimeoutMs: deps.options.resourceTimeoutMs ?? DEFAULT_RESOURCE_TIMEOUT_MS,
+  };
+  const panels = await Promise.all(resolution.panels.map((panel) => resolvePanel(scope, panel)));
+  const response: SlotResponse = {
+    panels: panels.filter((panel): panel is SlotPanel => panel !== undefined),
+  };
+  deps.logger.debug('adaptive.slot.resolved', {
+    traceId,
+    slot: slot.name,
+    generation: resolution.generation,
+    panels: response.panels.length,
+    dropped: resolution.panels.length - response.panels.length,
+  });
+  try {
+    validateDraft('slot-response', response);
+  } catch (error) {
+    throw new RouteError('internal', `slot-response invalid: ${describeError(error)}`, 'error');
+  }
+  return json(200, response);
+}
+
+/** The route handler. Never throws; every failure is a JSON error response. */
+export async function handleSlotRequest(
+  deps: SlotHandlerDependencies,
+  request: Request,
+): Promise<Response> {
+  const traceId = newTraceId();
+  try {
+    return await handle(deps, request, traceId);
+  } catch (error) {
+    const routeError =
+      error instanceof RouteError
+        ? error
+        : new RouteError('internal', describeError(error), 'error');
+    const exposeDiagnostic = routeError.code === 'unavailable' || routeError.code === 'internal';
+    const diagnosticId = exposeDiagnostic ? newDiagnosticId() : undefined;
+    deps.logger[routeError.level]('adaptive.slot.request_failed', {
+      traceId,
+      diagnosticId,
+      code: routeError.code,
+      detail: routeError.log,
+    });
+    return json(
+      STATUS[routeError.code],
+      diagnosticId ? { error: routeError.code, diagnosticId } : { error: routeError.code },
+    );
+  }
+}

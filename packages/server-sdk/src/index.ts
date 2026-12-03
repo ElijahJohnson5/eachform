@@ -1,4 +1,56 @@
-import { PROTOCOL_VERSION, type ProtocolVersion } from '@adaptive/protocol';
+/**
+ * `@adaptive/server`: the host backend SDK. Server-only, Node-first, framework-neutral.
+ *
+ * - Register a small contract (resources, guard hooks, slots) with JSON Schema or Zod 4 schemas
+ *   and export it as a canonical `contract-bundle` with a `sha256:` digest.
+ * - Evaluate guards on the authoritative mutation path with signed, deadline-bound runtime calls
+ *   that fail closed.
+ * - Serve the same-origin slot route for `@adaptive/react` with a `(Request) => Response`
+ *   handler. The browser never talks to the runtime.
+ */
 
-/** Protocol major version this package targets. Placeholder until the package is implemented. */
+import { PROTOCOL_VERSION } from '@adaptive/protocol';
+import type { ProtocolVersion } from '@adaptive/protocol';
+
+/** Protocol major version this package speaks. */
 export const SUPPORTED_PROTOCOL_VERSION: ProtocolVersion = PROTOCOL_VERSION;
+
+export { AdaptiveServer, createAdaptiveServer } from './server.ts';
+export type { AdaptiveServerOptions, GuardHook, RuntimeHealthReport } from './server.ts';
+export type { TrustedContext } from './context.ts';
+export type { GuardCallOptions } from './guard.ts';
+export {
+  AdaptiveConfigError,
+  GuardBlockedError,
+  GuardDeniedError,
+  GuardUnavailableError,
+} from './errors.ts';
+export type {
+  AllowedDecision,
+  AnyUnavailableKind,
+  DeniedDecision,
+  GuardDecision,
+  RuntimeUnavailableDecision,
+  SdkUnavailableDecision,
+  SdkUnavailableKind,
+  UnavailableDecision,
+} from './errors.ts';
+export type {
+  ComponentOptions,
+  HookOptions,
+  RegistrationWarning,
+  ResourceCallArgs,
+  ResourceOptions,
+  SlotOptions,
+} from './registry.ts';
+export { jsonSchema } from './schema.ts';
+export type { InferValue, JsonSchemaObject, SchemaSource, TypedJsonSchema } from './schema.ts';
+export type { SchemaWarning, SchemaWarningCode, ZodSchemaLike } from './zod.ts';
+export type { ExportedContract, WriteContractOptions } from './contract.ts';
+export type { RuntimeConfig } from './runtime-client.ts';
+export { CSRF_HEADER, CSRF_HEADER_VALUE } from './slot-handler.ts';
+export type { SlotRouteOptions } from './slot-handler.ts';
+export { consoleLogger } from './logger.ts';
+export type { AdaptiveLogger, LogFields } from './logger.ts';
+export type { JsonObject, JsonValue } from './json-data.ts';
+export type { RuntimeHealth, SlotPanel, SlotResponse, UiNode, UiTree } from './wire-draft.ts';

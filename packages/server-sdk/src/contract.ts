@@ -1,0 +1,168 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+
+import {
+  PROTOCOL_VERSION,
+  canonicalBytes,
+  canonicalize,
+  digestBytes,
+  parseDocument,
+} from '@adaptive/protocol';
+import type { ContractBundle, Digest } from '@adaptive/protocol';
+
+import type {
+  RegisteredComponent,
+  RegisteredHook,
+  RegisteredResource,
+  RegisteredSlot,
+  RegistrationWarning,
+} from './registry.ts';
+
+/** Everything that goes into a contract bundle. Implementations and secrets are not part of it. */
+export interface ContractSources {
+  readonly appId: string;
+  readonly environment: string;
+  readonly permissions: ReadonlyMap<string, { readonly description: string }>;
+  readonly resources: ReadonlyMap<string, RegisteredResource>;
+  readonly hooks: ReadonlyMap<string, RegisteredHook>;
+  readonly slots: ReadonlyMap<string, RegisteredSlot>;
+  readonly components: ReadonlyMap<string, RegisteredComponent>;
+}
+
+/** Result of {@link AdaptiveServer.exportContract}. */
+export interface ExportedContract {
+  /** The validated `contract-bundle` document. */
+  readonly bundle: ContractBundle;
+  /** RFC 8785 canonical JSON text of `bundle`; `digest` is over its UTF-8 bytes. */
+  readonly canonicalJson: string;
+  /** `sha256:` digest of the canonical bytes. Detects change, not compatibility. */
+  readonly digest: Digest;
+  /** Schema conversion warnings collected at registration. */
+  readonly warnings: readonly RegistrationWarning[];
+}
+
+/**
+ * Schema keys are `<section>.<name>.<field>`, e.g. `resource.jobs.get.input`. The section prefix
+ * keeps keys unique when a resource and a hook share a name.
+ */
+export function schemaKey(section: string, name: string, field: string): string {
+  return `${section}.${name}.${field}`;
+}
+
+/** Builds the bundle object (unvalidated). Key order is irrelevant: export canonicalizes. */
+export function buildBundle(sources: ContractSources): ContractBundle {
+  const schemas: Record<string, Record<string, unknown>> = {};
+  const permissions: ContractBundle['permissions'] = {};
+  const slots: ContractBundle['slots'] = {};
+  const resources: ContractBundle['resources'] = {};
+  const hooks: ContractBundle['hooks'] = {};
+  const components: ContractBundle['components'] = {};
+
+  for (const [name, permission] of sources.permissions) {
+    permissions[name] = { description: permission.description };
+  }
+  for (const resource of sources.resources.values()) {
+    const input = schemaKey('resource', resource.name, 'input');
+    const output = schemaKey('resource', resource.name, 'output');
+    schemas[input] = resource.input.json;
+    schemas[output] = resource.output.json;
+    resources[resource.name] = {
+      version: resource.version,
+      description: resource.description,
+      input,
+      output,
+      permissions: [...resource.permissions],
+    };
+  }
+  for (const hook of sources.hooks.values()) {
+    const input = schemaKey('hook', hook.name, 'input');
+    schemas[input] = hook.input.json;
+    hooks[hook.name] = {
+      version: hook.version,
+      description: hook.description,
+      mode: 'guard',
+      input,
+      failurePolicy: 'deny',
+      deadlineMs: hook.deadlineMs,
+    };
+  }
+  for (const slot of sources.slots.values()) {
+    const context = schemaKey('slot', slot.name, 'context');
+    schemas[context] = slot.context.json;
+    slots[slot.name] = {
+      version: slot.version,
+      description: slot.description,
+      context,
+      permissions: [...slot.permissions],
+    };
+  }
+  for (const component of sources.components.values()) {
+    const props = schemaKey('component', component.name, 'props');
+    schemas[props] = component.props.json;
+    components[component.name] = {
+      version: component.version,
+      description: component.description,
+      props,
+    };
+  }
+
+  return {
+    protocolVersion: PROTOCOL_VERSION,
+    appId: sources.appId,
+    environment: sources.environment,
+    schemas,
+    permissions,
+    slots,
+    resources,
+    actions: {},
+    hooks,
+    components,
+  };
+}
+
+/**
+ * Builds, canonicalizes and validates the bundle (limits → parse → schema → semantic, exactly as
+ * a receiver would).
+ *
+ * @throws {ProtocolError} if the bundle is invalid
+ */
+export function exportBundle(
+  sources: ContractSources,
+  warnings: readonly RegistrationWarning[],
+): ExportedContract {
+  const bytes = canonicalBytes(buildBundle(sources));
+  const bundle = parseDocument('contract-bundle', bytes);
+  return {
+    bundle,
+    canonicalJson: canonicalize(bundle),
+    digest: digestBytes(bytes),
+    warnings,
+  };
+}
+
+/** Output format of {@link writeContractFile}. */
+export interface WriteContractOptions {
+  /**
+   * `pretty` (default): 2-space indented JSON with canonical member order, for readable diffs.
+   * `canonical`: the exact canonical bytes, so `sha256sum` of the file equals the digest.
+   * Either way the digest is computed over the canonical form.
+   */
+  readonly format?: 'pretty' | 'canonical';
+}
+
+/**
+ * Writes `contract` to `filePath`, creating parent directories. `pretty` ends with a newline;
+ * `canonical` is the canonical bytes and nothing else.
+ */
+export async function writeContractFile(
+  contract: ExportedContract,
+  filePath: string,
+  options: WriteContractOptions = {},
+): Promise<void> {
+  const text =
+    options.format === 'canonical'
+      ? contract.canonicalJson
+      : `${JSON.stringify(JSON.parse(contract.canonicalJson), null, 2)}\n`;
+  await mkdir(dirname(filePath), { recursive: true });
+  await writeFile(filePath, text, 'utf8');
+}

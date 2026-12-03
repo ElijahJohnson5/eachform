@@ -1,0 +1,624 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
+import { z } from 'zod';
+
+import type { TrustedContext } from './context.ts';
+import type { ResourceCallArgs } from './registry.ts';
+import { createAdaptiveServer } from './server.ts';
+import type { AdaptiveServer, AdaptiveServerOptions } from './server.ts';
+import { CSRF_HEADER } from './slot-handler.ts';
+import {
+  TENANT_A,
+  TEST_KEY_ID,
+  TEST_SECRET,
+  TEST_SECRET_HEX,
+  captureLogger,
+  startFakeRuntime,
+  verifySignature,
+} from './testing.ts';
+import type { CapturingLogger, FakeResponse, FakeRuntime, RecordedRequest } from './testing.ts';
+
+const ORIGIN = 'http://app.test';
+const ROUTE = `${ORIGIN}/api/adaptive/slots`;
+
+const TREE = {
+  protocol: 1,
+  data: { job: { resource: 'jobs.get', input: { jobId: { bind: 'slot.jobId' } } } },
+  root: {
+    type: 'stack',
+    children: [
+      { type: 'text', value: 'Installation compliance', tone: 'strong' },
+      {
+        type: 'when',
+        test: { gt: [{ bind: 'data.job.valueCents' }, 500000] },
+        // oxlint-disable-next-line unicorn/no-thenable -- a UI tree `when` node, not a thenable
+        then: { type: 'alert', tone: 'warning', body: 'Over $5,000: evidence required' },
+      },
+      { type: 'keyValue', items: [{ label: 'Status', value: { bind: 'data.job.status' } }] },
+    ],
+  },
+};
+
+interface SentSlotRequest {
+  slot: string;
+  slotVersion: string;
+  context: { tenantId: string; actor: { id: string; roles: string[] }; traceId: string };
+  slotContext: Record<string, unknown>;
+}
+
+function slotRequestOf(request: RecordedRequest): SentSlotRequest {
+  const sent: SentSlotRequest = JSON.parse(request.body.toString('utf8'));
+  return sent;
+}
+
+function panel(feature: string, overrides: Record<string, unknown> = {}) {
+  return {
+    feature,
+    panelId: 'inspection-panel',
+    tree: TREE,
+    data: { job: { resource: 'jobs.get', input: { jobId: 'job_123' } } },
+    ...overrides,
+  };
+}
+
+function resolution(panels: unknown[], extra: Record<string, unknown> = {}) {
+  return (request: RecordedRequest): FakeResponse => ({
+    body: { generation: 3, traceId: slotRequestOf(request).context.traceId, panels, ...extra },
+  });
+}
+
+let runtime: FakeRuntime;
+let capture: CapturingLogger;
+let adaptive: AdaptiveServer;
+type AuthorizeFn = (args: ResourceCallArgs<{ jobId: string }>) => boolean | Promise<boolean>;
+type ResolveFn = (args: ResourceCallArgs<{ jobId: string }>) => unknown;
+let authorize: Mock<AuthorizeFn>;
+let resolve: Mock<ResolveFn>;
+let session: TrustedContext | null;
+
+function build(options: Partial<AdaptiveServerOptions> = {}): AdaptiveServer {
+  const server = createAdaptiveServer({
+    appId: 'app_fieldservice',
+    environment: 'development',
+    runtime: { url: runtime.url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },
+    resolveContext: () => session,
+    permissions: { 'jobs.read': { description: 'Read jobs' } },
+    logger: capture.logger,
+    ...options,
+  });
+  server.slot('job.details.sidebar', {
+    version: '1.0.0',
+    description: 'Sidebar of the job details page.',
+    context: z.strictObject({ jobId: z.string().max(64) }),
+    permissions: ['jobs.read'],
+  });
+  server.resource('jobs.get', {
+    version: '1.0.0',
+    description: 'One job by id.',
+    input: z.strictObject({ jobId: z.string() }),
+    output: z.strictObject({ id: z.string(), valueCents: z.int(), status: z.string() }),
+    permissions: ['jobs.read'],
+    authorize: (args) => authorize(args),
+    resolve: (args) => resolve(args),
+  });
+  return server;
+}
+
+beforeEach(async () => {
+  capture = captureLogger();
+  session = TENANT_A;
+  authorize = vi.fn<AuthorizeFn>(() => true);
+  resolve = vi.fn<ResolveFn>(({ input }) => ({
+    id: input.jobId,
+    valueCents: 600_000,
+    status: 'in_progress',
+  }));
+  runtime = await startFakeRuntime(resolution([panel('installation-compliance')]));
+  adaptive = build();
+});
+
+afterEach(async () => {
+  await runtime.close();
+});
+
+function post(
+  body: unknown,
+  headers: Record<string, string> = {},
+  init: RequestInit = {},
+): Request {
+  return new Request(ROUTE, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      [CSRF_HEADER]: '1',
+      origin: ORIGIN,
+      'sec-fetch-site': 'same-origin',
+      ...headers,
+    },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+    ...init,
+  });
+}
+
+const VALID_BODY = { slot: 'job.details.sidebar', slotContext: { jobId: 'job_123' } };
+
+interface RouteBody {
+  panels?: { feature: string }[];
+  error?: string;
+  diagnosticId?: string;
+}
+
+async function call(
+  request: Request,
+): Promise<{ status: number; body: RouteBody; text: string; headers: Headers }> {
+  const response = await adaptive.handleSlotRequest(request);
+  const text = await response.text();
+  const body: RouteBody = JSON.parse(text);
+  return { status: response.status, body, text, headers: response.headers };
+}
+
+describe('handleSlotRequest: happy path', () => {
+  it('resolves panels with host data and safe headers', async () => {
+    const result = await call(post(VALID_BODY));
+    expect(result.status).toBe(200);
+    expect(result.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(result.headers.get('cache-control')).toBe('no-store');
+    expect(result.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(result.body).toEqual({
+      panels: [
+        {
+          feature: 'installation-compliance',
+          panelId: 'inspection-panel',
+          diagnosticId: expect.stringMatching(/^[0-9a-f]{32}$/) as unknown,
+          tree: TREE,
+          data: { job: { id: 'job_123', valueCents: 600_000, status: 'in_progress' } },
+        },
+      ],
+    });
+  });
+
+  it('sends a signed resolve-slot request whose context comes from resolveContext', async () => {
+    session = { tenantId: 'tenant-b', actor: { id: 'user_7', roles: ['dispatcher'] } };
+    await call(post({ ...VALID_BODY, slotContext: { jobId: 'job_9' } }));
+    const [request] = runtime.requests;
+    if (!request) throw new Error('no request');
+    expect(request.path).toBe('/v1/resolve-slot');
+    expect(verifySignature(request, { [TEST_KEY_ID]: TEST_SECRET })).toBe(true);
+    expect(slotRequestOf(request)).toMatchObject({
+      protocol: 1,
+      slot: 'job.details.sidebar',
+      slotVersion: '1.0.0',
+      context: {
+        appId: 'app_fieldservice',
+        environment: 'development',
+        tenantId: 'tenant-b',
+        actor: { id: 'user_7', roles: ['dispatcher'] },
+      },
+      slotContext: { jobId: 'job_9' },
+    });
+    expect(authorize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'tenant-b',
+        actor: session.actor,
+        feature: 'installation-compliance',
+        slot: 'job.details.sidebar',
+      }),
+    );
+  });
+
+  it('never takes tenant or actor from the body', async () => {
+    const result = await call(
+      post({ ...VALID_BODY, tenantId: 'tenant-b', actor: { id: 'admin', roles: ['admin'] } }),
+    );
+    expect(result.status).toBe(400);
+    expect(runtime.requests).toHaveLength(0);
+
+    const smuggled = await call(
+      post({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_1', tenantId: 'tenant-b' } }),
+    );
+    expect(smuggled.status).toBe(400);
+    expect(runtime.requests).toHaveLength(0);
+  });
+
+  it('returns no panels when nothing is installed', async () => {
+    runtime.handler = resolution([]);
+    expect((await call(post(VALID_BODY))).body).toEqual({ panels: [] });
+  });
+});
+
+describe('handleSlotRequest: panels are dropped, never the page', () => {
+  it('drops a panel the actor may not read and logs its diagnosticId', async () => {
+    authorize.mockReturnValue(false);
+    const result = await call(post(VALID_BODY));
+    expect(result.status).toBe(200);
+    expect(result.body).toEqual({ panels: [] });
+    expect(resolve).not.toHaveBeenCalled();
+    const dropped = capture.events.find((event) => event.event === 'adaptive.slot.panel_dropped');
+    expect(dropped?.fields).toMatchObject({
+      reason: 'unauthorized',
+      resource: 'jobs.get',
+      feature: 'installation-compliance',
+    });
+    expect(dropped?.fields['diagnosticId']).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('requires authorize to return exactly true', async () => {
+    authorize.mockReturnValue(JSON.parse('"yes"'));
+    expect((await call(post(VALID_BODY))).body).toEqual({ panels: [] });
+    authorize.mockResolvedValue(true);
+    expect((await call(post(VALID_BODY))).body.panels).toHaveLength(1);
+  });
+
+  const drops: [string, () => void, string][] = [
+    [
+      'authorize throws',
+      () =>
+        authorize.mockImplementation(() => {
+          throw new Error('db down');
+        }),
+      'authorize_failed',
+    ],
+    [
+      'resolve throws',
+      () => resolve.mockRejectedValue(new Error('SENSITIVE_DB_ERROR')),
+      'resolve_failed',
+    ],
+    [
+      'output fails the schema',
+      () => resolve.mockReturnValue({ id: 'job_123', valueCents: 'lots', status: 'x' }),
+      'invalid_resource_output',
+    ],
+    [
+      'output has extra fields',
+      () => resolve.mockReturnValue({ id: 'job_123', valueCents: 1, status: 'x', ssn: '123' }),
+      'invalid_resource_output',
+    ],
+    [
+      'output is not JSON',
+      () => resolve.mockReturnValue({ id: 'job_123', valueCents: 1, status: new Date(0) }),
+      'invalid_resource_output',
+    ],
+    [
+      'output has a lone surrogate',
+      () => resolve.mockReturnValue({ id: 'job_\ud800', valueCents: 1, status: 'x' }),
+      'invalid_resource_output',
+    ],
+    [
+      'the panel names an unregistered resource',
+      () => {
+        runtime.handler = resolution([
+          panel('f-one', {
+            tree: { ...TREE, data: { job: { resource: 'payroll.export', input: {} } } },
+            data: { job: { resource: 'payroll.export', input: {} } },
+          }),
+        ]);
+      },
+      'unknown_resource',
+    ],
+    [
+      'the resource output is not an object',
+      () => resolve.mockReturnValue(['job_123']),
+      'invalid_resource_output',
+    ],
+    [
+      'the resource input fails its schema',
+      () => {
+        runtime.handler = resolution([
+          panel('f-one', { data: { job: { resource: 'jobs.get', input: { id: 1 } } } }),
+        ]);
+      },
+      'invalid_resource_input',
+    ],
+  ];
+  for (const [name, arrange, reason] of drops) {
+    it(`drops the panel when ${name}`, async () => {
+      arrange();
+      const result = await call(post(VALID_BODY));
+      expect(result.status).toBe(200);
+      expect(result.body).toEqual({ panels: [] });
+      expect(result.text).not.toContain('SENSITIVE_DB_ERROR');
+      expect(capture.text()).not.toContain('SENSITIVE_DB_ERROR');
+      const dropped = capture.events.find((event) => event.event === 'adaptive.slot.panel_dropped');
+      expect(dropped?.fields['reason']).toBe(reason);
+    });
+  }
+
+  it('drops the whole panel when one of its resources fails (never partial data)', async () => {
+    runtime.handler = resolution([
+      panel('f-one', {
+        tree: { ...TREE, data: { ...TREE.data, other: { resource: 'jobs.get', input: {} } } },
+        data: {
+          job: { resource: 'jobs.get', input: { jobId: 'job_1' } },
+          other: { resource: 'jobs.get', input: { jobId: 'job_forbidden' } },
+        },
+      }),
+    ]);
+    authorize.mockImplementation(({ input }) => input.jobId !== 'job_forbidden');
+    expect((await call(post(VALID_BODY))).body).toEqual({ panels: [] });
+    expect(authorize).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not call any host code for a panel with an unregistered resource', async () => {
+    runtime.handler = resolution([
+      panel('f-one', {
+        tree: { ...TREE, data: { ...TREE.data, pay: { resource: 'payroll.export', input: {} } } },
+        data: {
+          job: { resource: 'jobs.get', input: { jobId: 'job_1' } },
+          pay: { resource: 'payroll.export', input: {} },
+        },
+      }),
+    ]);
+    expect((await call(post(VALID_BODY))).body).toEqual({ panels: [] });
+    expect(authorize).not.toHaveBeenCalled();
+  });
+
+  it('keeps good panels when another panel is dropped', async () => {
+    runtime.handler = resolution([
+      panel('good-feature'),
+      panel('bad-feature', {
+        tree: { ...TREE, data: { job: { resource: 'payroll.export', input: {} } } },
+        data: { job: { resource: 'payroll.export', input: {} } },
+      }),
+    ]);
+    const result = await call(post(VALID_BODY));
+    expect(result.body.panels?.map((p) => p.feature)).toEqual(['good-feature']);
+  });
+
+  it('drops a panel whose resource exceeds its deadline', async () => {
+    adaptive = build({ slotRoute: { resourceTimeoutMs: 30 } });
+    let aborted = false;
+    resolve.mockImplementation(
+      ({ signal }) =>
+        new Promise((done) => {
+          signal.addEventListener('abort', () => {
+            aborted = true;
+          });
+          setTimeout(() => done({ id: 'job_123', valueCents: 1, status: 'x' }), 300);
+        }),
+    );
+    expect((await call(post(VALID_BODY))).body).toEqual({ panels: [] });
+    expect(aborted).toBe(true);
+    expect(
+      capture.events.find((event) => event.event === 'adaptive.slot.panel_dropped')?.fields[
+        'reason'
+      ],
+    ).toBe('resource_timeout');
+  });
+});
+
+describe('handleSlotRequest: CSRF and same-origin', () => {
+  const rejected: [string, Request, number][] = [
+    ['GET', new Request(ROUTE, { method: 'GET', headers: { [CSRF_HEADER]: '1' } }), 405],
+    ['a missing CSRF header', post(VALID_BODY, { [CSRF_HEADER]: '' }), 403],
+    ['a wrong CSRF header value', post(VALID_BODY, { [CSRF_HEADER]: 'true' }), 403],
+    ['Sec-Fetch-Site cross-site', post(VALID_BODY, { 'sec-fetch-site': 'cross-site' }), 403],
+    ['Sec-Fetch-Site same-site', post(VALID_BODY, { 'sec-fetch-site': 'same-site' }), 403],
+    ['Sec-Fetch-Site none', post(VALID_BODY, { 'sec-fetch-site': 'none' }), 403],
+    ['a foreign Origin', post(VALID_BODY, { origin: 'https://evil.test' }), 403],
+    ['Origin null', post(VALID_BODY, { origin: 'null' }), 403],
+    ['a scheme-mismatched Origin', post(VALID_BODY, { origin: 'https://app.test' }), 403],
+  ];
+  for (const [name, request, status] of rejected) {
+    it(`rejects ${name} with ${status} before any host or runtime call`, async () => {
+      const resolveContext = vi.fn<() => TrustedContext | null>(() => session);
+      adaptive = build({ resolveContext });
+      const result = await call(request);
+      expect(result.status).toBe(status);
+      expect(Object.keys(result.body)).toEqual(['error']);
+      expect(resolveContext).not.toHaveBeenCalled();
+      expect(runtime.requests).toHaveLength(0);
+    });
+  }
+
+  it('sets Allow: POST on 405', async () => {
+    const result = await call(new Request(ROUTE, { method: 'PUT', body: '{}' }));
+    expect(result.status).toBe(405);
+    expect(result.headers.get('allow')).toBe('POST');
+  });
+
+  it('accepts requests without Origin and Sec-Fetch-Site (non-browser clients) when the header is set', async () => {
+    const request = new Request(ROUTE, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [CSRF_HEADER]: '1' },
+      body: JSON.stringify(VALID_BODY),
+    });
+    expect((await call(request)).status).toBe(200);
+  });
+
+  it('uses allowedOrigins when the platform rewrites the request URL', async () => {
+    adaptive = build({ slotRoute: { allowedOrigins: ['https://app.example.com'] } });
+    expect((await call(post(VALID_BODY, { origin: 'https://app.example.com' }))).status).toBe(200);
+    expect((await call(post(VALID_BODY))).status).toBe(403);
+  });
+});
+
+describe('handleSlotRequest: body limits and parsing', () => {
+  const rejected: [string, () => Request, number][] = [
+    ['text/plain', () => post(VALID_BODY, { 'content-type': 'text/plain' }), 415],
+    [
+      'form encoding',
+      () => post(VALID_BODY, { 'content-type': 'application/x-www-form-urlencoded' }),
+      415,
+    ],
+    [
+      'a non-UTF-8 charset',
+      () => post(VALID_BODY, { 'content-type': 'application/json; charset=latin1' }),
+      415,
+    ],
+    [
+      'a body over 16 KiB',
+      () => post({ ...VALID_BODY, slotContext: { jobId: 'x'.repeat(17_000) } }),
+      413,
+    ],
+    ['malformed JSON', () => post('{"slot":'), 400],
+    [
+      'duplicate keys',
+      () => post('{"slot":"job.details.sidebar","slot":"other.slot.name","slotContext":{}}'),
+      400,
+    ],
+    [
+      'an escaped lone surrogate',
+      () => post('{"slot":"job.details.sidebar","slotContext":{"jobId":"\\ud800"}}'),
+      400,
+    ],
+    ['a byte-order mark', () => post(`﻿${JSON.stringify(VALID_BODY)}`), 400],
+    ['a missing slotContext', () => post({ slot: 'job.details.sidebar' }), 400],
+    ['an invalid slot name', () => post({ slot: '../etc', slotContext: {} }), 400],
+    ['an unknown slot', () => post({ slot: 'job.list.header', slotContext: {} }), 404],
+    [
+      'a slotContext that fails the slot schema',
+      () => post({ ...VALID_BODY, slotContext: { jobId: 42 } }),
+      400,
+    ],
+  ];
+  for (const [name, request, status] of rejected) {
+    it(`rejects ${name} with ${status}`, async () => {
+      const result = await call(request());
+      expect(result.status).toBe(status);
+      expect(runtime.requests).toHaveLength(0);
+    });
+  }
+
+  it('rejects a declared Content-Length over the limit without reading the body', async () => {
+    const result = await call(post(VALID_BODY, { 'content-length': '999999' }));
+    expect(result.status).toBe(413);
+  });
+
+  it('enforces a streamed body limit when Content-Length is absent', async () => {
+    adaptive = build({ slotRoute: { maxBodyBytes: 64 } });
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < 10; i += 1)
+          controller.enqueue(new TextEncoder().encode('{"pad":"xxxxxxxxxxxxxxxx"}'));
+        controller.close();
+      },
+    });
+    const request = new Request(ROUTE, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [CSRF_HEADER]: '1' },
+      body: stream,
+      duplex: 'half',
+    });
+    expect((await call(request)).status).toBe(413);
+  });
+});
+
+describe('handleSlotRequest: trusted context and runtime failures', () => {
+  it('returns 401 when resolveContext finds no session', async () => {
+    session = null;
+    const result = await call(post(VALID_BODY));
+    expect(result.status).toBe(401);
+    expect(runtime.requests).toHaveLength(0);
+  });
+
+  it('returns 500 with only a diagnosticId when resolveContext throws', async () => {
+    adaptive = build({
+      resolveContext: () => {
+        throw new Error('session store exploded at 10.0.0.5');
+      },
+    });
+    const result = await call(post(VALID_BODY));
+    expect(result.status).toBe(500);
+    expect(Object.keys(result.body).toSorted()).toEqual(['diagnosticId', 'error']);
+    expect(result.text).not.toContain('10.0.0.5');
+    const logged = capture.events.find((event) => event.event === 'adaptive.slot.request_failed');
+    expect(logged?.fields['diagnosticId']).toBe(result.body.diagnosticId);
+  });
+
+  it('returns 500 when resolveContext returns an invalid context', async () => {
+    session = { tenantId: 'tenant a', actor: { id: 'u', roles: [] } };
+    expect((await call(post(VALID_BODY))).status).toBe(500);
+    expect(runtime.requests).toHaveLength(0);
+  });
+
+  it('returns 500 when no resolveContext is configured', async () => {
+    adaptive = createAdaptiveServer({
+      appId: 'app_1',
+      environment: 'development',
+      runtime: { url: runtime.url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },
+      logger: capture.logger,
+    });
+    adaptive.slot('job.details.sidebar', {
+      version: '1.0.0',
+      description: 'x',
+      context: { type: 'object' },
+    });
+    expect((await call(post(VALID_BODY))).status).toBe(500);
+  });
+
+  const failures: [string, (request: RecordedRequest) => FakeResponse][] = [
+    ['HTTP 401', () => ({ status: 401 })],
+    ['HTTP 503', () => ({ status: 503 })],
+    ['bad JSON', () => ({ body: '{"panels":' })],
+    ['a mismatched traceId', resolution([], { traceId: 'ffffffffffffffffffffffffffffffff' })],
+    ['an invalid UI tree', resolution([bare({ type: 'script', src: 'x' })])],
+    [
+      'a tree over 200 nodes',
+      resolution([
+        bare({
+          type: 'stack',
+          children: Array.from({ length: 5 }, () => ({
+            type: 'stack',
+            children: Array.from({ length: 40 }, () => ({ type: 'text', value: 'x' })),
+          })),
+        }),
+      ]),
+    ],
+    ['a tree deeper than 12', resolution([bare(nest(13))])],
+    ['an HTML-ish node', resolution([bare({ type: 'text', value: 'x', html: '<b>' })])],
+    [
+      'a tree without data',
+      resolution([panel('f-one', { tree: { protocol: 1, root: TREE.root } })]),
+    ],
+    [
+      'a binding to an undeclared data key',
+      resolution([bare({ type: 'text', value: { bind: 'data.secret.value' } })]),
+    ],
+    [
+      'panel data keys that differ from the tree',
+      resolution([
+        panel('f-one', { data: { other: { resource: 'jobs.get', input: { jobId: 'job_1' } } } }),
+      ]),
+    ],
+    [
+      'a data call to another resource than the tree declares',
+      resolution([panel('f-one', { data: { job: { resource: 'users.list', input: {} } } })]),
+    ],
+    ['duplicate panels', resolution([panel('f-one'), panel('f-one')])],
+    ['17 panels', resolution(Array.from({ length: 17 }, (_, i) => panel(`f-${i}`)))],
+    ['an upper-case panel id', resolution([panel('f-one', { panelId: 'Inspection' })])],
+    ['a destroyed connection', () => ({ destroy: true })],
+    ['a slow runtime', (request) => ({ ...resolution([])(request), delayMs: 1500 })],
+  ];
+  for (const [name, reply] of failures) {
+    it(`returns 503 without internals on ${name}`, async () => {
+      runtime.handler = reply;
+      const result = await call(post(VALID_BODY));
+      expect(result.status).toBe(503);
+      expect(Object.keys(result.body).toSorted()).toEqual(['diagnosticId', 'error']);
+      expect(result.body.error).toBe('unavailable');
+      for (const leak of ['127.0.0.1', runtime.url, TEST_KEY_ID, 'resolve-slot', 'HTTP'])
+        expect(result.text).not.toContain(leak);
+      expect(resolve).not.toHaveBeenCalled();
+    });
+  }
+
+  it('returns 503 when the runtime is unreachable', async () => {
+    await runtime.close();
+    const result = await call(post(VALID_BODY));
+    expect(result.status).toBe(503);
+    expect(result.text).not.toContain('127.0.0.1');
+    runtime = await startFakeRuntime(resolution([]));
+  });
+});
+
+/** A panel whose tree has the given root and no data. */
+function bare(root: Record<string, unknown>) {
+  return panel('f-one', { tree: { protocol: 1, data: {}, root }, data: {} });
+}
+
+function nest(depth: number): Record<string, unknown> {
+  return depth <= 1
+    ? { type: 'text', value: 'leaf' }
+    : { type: 'stack', children: [nest(depth - 1)] };
+}

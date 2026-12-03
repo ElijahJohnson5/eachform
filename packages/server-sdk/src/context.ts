@@ -1,0 +1,70 @@
+import { randomBytes } from 'node:crypto';
+
+import type { HostContext } from '@adaptive/protocol';
+
+import { isJsonObject } from './json-data.ts';
+
+/**
+ * Tenant and actor as the host derived them from its own verified session (cookie, token,
+ * server-side session store). Never build it from request bodies, query strings, slot context or
+ * any other browser-controlled input.
+ */
+export interface TrustedContext {
+  /** Host tenant identifier (`opaqueId`: printable ASCII subset, 1–128 characters). */
+  readonly tenantId: string;
+  readonly actor: {
+    /** Host user identifier (`opaqueId`). */
+    readonly id: string;
+    /** Host role names (`^[a-z][a-z0-9_.:-]*$`), unique, at most 32. */
+    readonly roles: readonly string[];
+  };
+}
+
+const TRACE_ID_PATTERN = /^[0-9a-f]{32}$/;
+const ZERO_TRACE_ID = '0'.repeat(32);
+
+/** A fresh W3C trace-id: 32 lowercase hex characters, never all zeros. */
+export function newTraceId(): string {
+  for (;;) {
+    const id = randomBytes(16).toString('hex');
+    if (id !== ZERO_TRACE_ID) return id;
+  }
+}
+
+/** A fresh opaque diagnostic id (32 lowercase hex) that is safe to show to end users. */
+export function newDiagnosticId(): string {
+  return randomBytes(16).toString('hex');
+}
+
+/** `true` for a valid, non-zero W3C trace-id. */
+export function isTraceId(value: unknown): value is string {
+  return typeof value === 'string' && TRACE_ID_PATTERN.test(value) && value !== ZERO_TRACE_ID;
+}
+
+/**
+ * Builds the protocol `hostContext` from a trusted context. Only `tenantId`, `actor.id` and
+ * `actor.roles` are read; anything else the host put on the object is ignored, and the roles
+ * array is copied. The result still has to pass schema validation (patterns, uniqueness,
+ * bounds), which also rejects non-string values.
+ *
+ * @throws {TypeError} if the context is not shaped like a {@link TrustedContext}
+ */
+export function buildHostContext(
+  appId: string,
+  environment: string,
+  context: TrustedContext,
+  traceId: string,
+): HostContext {
+  if (!isJsonObject(context) || !isJsonObject(context.actor)) {
+    throw new TypeError('context must be { tenantId, actor: { id, roles } }');
+  }
+  if (!Array.isArray(context.actor.roles))
+    throw new TypeError('context.actor.roles must be an array');
+  return {
+    appId,
+    environment,
+    tenantId: context.tenantId,
+    actor: { id: context.actor.id, roles: [...context.actor.roles] },
+    traceId,
+  };
+}
