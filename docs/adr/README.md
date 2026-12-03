@@ -1,0 +1,19 @@
+# Architecture decision records
+
+Copy [`0000-template.md`](0000-template.md) for a new record. Status is `tentative` until a test,
+spike or work package verifies the decision. After that it is `accepted`, or `superseded by
+ADR-XXXX`. Each record has a **Verification** section that names what will confirm or refute it.
+
+| ADR                                                  | Decision                                                                                              | Status              |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------- |
+| [0001](0001-shared-core-over-customer-forks.md)      | One shared core; customer-specific behavior ships as per-tenant feature installations, not forks      | tentative           |
+| 0002                                                 | Laravel Rust management scaffold and framework gaps                                                   | pending (WP-A)      |
+| [0003](0003-local-data-plane-runtime-sidecar.md)     | Customer-adjacent Rust runtime sidecar on a private network; no synchronous control-plane calls       | tentative           |
+| 0004                                                 | Guard ABI between TS guest (WASM) and Rust host                                                       | pending (WP-B)      |
+| 0005                                                 | Protocol schemas, canonical JSON, digests and versioning                                              | pending (WP-C)      |
+| [0006](0006-pure-synchronous-guard-hooks.md)         | Pure synchronous guards (deny wins, fail closed) instead of workflow or mutation hooks in v0          | tentative           |
+| [0007](0007-declarative-ui-protocol.md)              | Declarative UI tree rendered through host component mappings; no feature DOM/JS                       | tentative           |
+| [0008](0008-versioning-revocation-offline-policy.md) | Digest-addressed artifacts, monotonic generations, rollback as new generation, 24h lease, kill switch | tentative           |
+| [0009](0009-monorepo-tooling.md)                     | mise + pnpm + Cargo tooling, SeaweedFS instead of MinIO, new `packages/protocol`                      | tentative (per row) |
+
+Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).
