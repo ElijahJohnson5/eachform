@@ -298,6 +298,23 @@ dir = "apps/reference-field-service"
 run = "pnpm exec vitest run"
 env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice_test"
 
+# --- End-to-end (Phase 1 exit gate, tests/e2e) -----------------------------------
+[tasks."e2e:browsers"]
+description = "Download the Chromium build Playwright needs for tests/e2e (explicit, never an install script)"
+run = "pnpm -C tests/e2e exec playwright install chromium"
+
+[tasks.e2e]
+description = "Phase 1 exit-gate tests: built reference app + real runtime + Postgres + Chromium (needs infra:up, e2e:browsers)"
+depends = ["ts:refapp", "refapp:runtime-config"]
+# E2E_RUNTIME=compose runs the adaptive-runtime:dev image instead of target/debug/adaptive-runtime.
+run = [
+  "test \"${E2E_RUNTIME:-process}\" = compose || cargo build -q -p adaptive-runtime --bin adaptive-runtime --locked",
+  "pnpm -C tests/e2e exec vitest run",
+]
+# The reference app's test database (reset by the run; don't run it alongside refapp:test).
+env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice_test"
+env.NEXT_TELEMETRY_DISABLED = "1"
+
 # --- Protocol ---------------------------------------------------------------
 [tasks."protocol:generate"]
 description = "Regenerate TS protocol types and schema registry from protocol/"
