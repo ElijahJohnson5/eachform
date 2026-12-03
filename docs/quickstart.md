@@ -44,7 +44,7 @@ import {
 } from '@adaptive/server';
 
 export const adaptive = createAdaptiveServer({
-  appId: 'app_fieldservice',
+  appId: 'fieldservice',
   environment: 'development',
   // ADAPTIVE_RUNTIME_URL (e.g. http://127.0.0.1:7171, never sent to browsers), _KEY_ID, _SECRET.
   // None set: undefined, and every guard fails closed (`not_configured`); fine for a build or a

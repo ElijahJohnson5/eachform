@@ -303,7 +303,7 @@ describe('Phase 2 exit gate: authority stays with the host', () => {
     );
     const service = new StorageService({
       adapter: postgresStore({ pool: getPool(), schema: 'adaptive' }),
-      scope: { appId: 'app_fieldservice', environment: 'development' },
+      scope: { appId: 'fieldservice', environment: 'development' },
       logger: { debug: quiet, info: quiet, warn: quiet, error: quiet },
     });
     await service

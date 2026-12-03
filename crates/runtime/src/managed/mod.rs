@@ -656,15 +656,20 @@ impl Syncer {
     }
 
     /// The poll loop: polls every `poll_interval` (jittered), backs off while the control plane
-    /// is unreachable, acks after every activation attempt that changed something and every
-    /// `heartbeat_interval`, until `shutdown` turns true.
+    /// is unreachable, and acks after every activation attempt that changed something, whenever
+    /// the reported state changes (e.g. the lease ends: `active` → `expired`), as soon as the
+    /// control plane is reachable again after an outage (acks sent meanwhile were lost, e.g. a
+    /// kill-switch change made offline), and every `heartbeat_interval`, until `shutdown` turns
+    /// true.
     pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
         let config = &self.inner.config;
         let mut failures = 0_u32;
         let mut last_reported: Option<SyncOutcome> = None;
+        let mut last_state: Option<RuntimeState> = None;
         let mut since_heartbeat = Duration::MAX;
         loop {
             let outcome = self.sync_once().await;
+            let reconnected = failures > 0 && !matches!(outcome, SyncOutcome::Unreachable(_));
             let delay = if let SyncOutcome::Unreachable(_) = outcome {
                 failures = failures.saturating_add(1);
                 backoff(failures, config.max_backoff)
@@ -673,7 +678,12 @@ impl Syncer {
                 jitter(config.poll_interval)
             };
             let attempted = matches!(outcome, SyncOutcome::Activated(_) | SyncOutcome::Refused(_));
+            let state = self.ack_body().state;
+            let state_changed = last_state != Some(state);
+            last_state = Some(state);
             if (attempted && last_reported.as_ref() != Some(&outcome))
+                || reconnected
+                || state_changed
                 || since_heartbeat >= config.heartbeat_interval
             {
                 self.spawn_ack();

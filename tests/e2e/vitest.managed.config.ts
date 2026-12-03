@@ -1,0 +1,26 @@
+import { fileURLToPath } from 'node:url';
+
+import { defineConfig } from 'vitest/config';
+
+// The Phase 3 exit gate against the managed-mode stack (`mise run e2e:managed`): management,
+// build worker, runtime in managed mode, reference app and Chromium. The test file starts its
+// own stack (src/managed/stack.ts) because its scenarios stop and restart pieces of it.
+export default defineConfig({
+  resolve: {
+    conditions: ['@adaptive/source'],
+    alias: {
+      // The tests import the app's seed and login helpers, which are marked server-only.
+      'server-only': fileURLToPath(
+        new URL('../../apps/reference-field-service/src/test/server-only.ts', import.meta.url),
+      ),
+    },
+  },
+  test: {
+    include: ['src/phase3*.e2e.ts'],
+    fileParallelism: false,
+    // Real builds, a real lease running out and control-plane outages: minutes, not seconds.
+    // These are "not hung" bounds (docs/testing.md), not performance claims.
+    testTimeout: 600_000,
+    hookTimeout: 600_000,
+  },
+});

@@ -130,7 +130,7 @@ describe('the inspection checklist form', () => {
       },
     });
     expect(await storedRecordKeys()).toEqual([
-      `adaptive/v1/app_fieldservice/development/tenant-a/installation-compliance/inspections/r/${HIGH.id}`,
+      `adaptive/v1/fieldservice/development/tenant-a/installation-compliance/inspections/r/${HIGH.id}`,
     ]);
     expect(await checklistOf(HIGH.id)).toMatchObject({ completedBy: USERS.acmeTech1.id });
     const audit = await listActionAudit(getDb(), 'tenant-a', 'jobs.recordInspection');

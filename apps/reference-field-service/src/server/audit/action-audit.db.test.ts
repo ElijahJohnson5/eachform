@@ -7,7 +7,7 @@ import { listActionAudit, recordActionAudit } from './action-audit.ts';
 useSeededDatabase();
 
 const EVENT = {
-  appId: 'app_fieldservice',
+  appId: 'fieldservice',
   environment: 'development',
   tenantId: 'tenant-a',
   actorId: 'usr_acme_tech1',

@@ -42,7 +42,7 @@ describe('completeJob with the job.beforeComplete guard', () => {
           tenantId: 'tenant-a',
           actor: { id: USERS.acmeTech1.id, roles: ['technician'] },
           traceId: expect.stringMatching(/^[0-9a-f]{32}$/),
-          appId: 'app_fieldservice',
+          appId: 'fieldservice',
           environment: 'development',
         },
         input: {
