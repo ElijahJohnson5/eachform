@@ -1,0 +1,136 @@
+//! Registry of validatable wire documents, mirroring `protocol/documents.json`.
+//!
+//! Names, schema files and limits are spelled out here as constants (rather than parsed at
+//! runtime) so lookups cannot fail; a test asserts they equal `protocol/documents.json`.
+
+use crate::limits::Limits;
+
+/// A validatable wire document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Document {
+    /// Host contract bundle (`contract-bundle`).
+    ContractBundle,
+    /// Feature bundle manifest (`feature-manifest`).
+    FeatureManifest,
+    /// Guard invocation envelope (`guard-envelope`).
+    GuardEnvelope,
+    /// Pure guard output (`guard-result`).
+    GuardResult,
+    /// Aggregated guard outcome (`evaluation-outcome`).
+    EvaluationOutcome,
+    /// Reference app hook input `job.beforeComplete@1.0.0.input`.
+    JobBeforeCompleteInputV1,
+}
+
+impl Document {
+    /// Every document, in registry order.
+    pub const ALL: [Self; 6] = [
+        Self::ContractBundle,
+        Self::FeatureManifest,
+        Self::GuardEnvelope,
+        Self::GuardResult,
+        Self::EvaluationOutcome,
+        Self::JobBeforeCompleteInputV1,
+    ];
+
+    /// Registry name, e.g. `guard-result`. Also the fixture directory name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::ContractBundle => "contract-bundle",
+            Self::FeatureManifest => "feature-manifest",
+            Self::GuardEnvelope => "guard-envelope",
+            Self::GuardResult => "guard-result",
+            Self::EvaluationOutcome => "evaluation-outcome",
+            Self::JobBeforeCompleteInputV1 => "job.beforeComplete@1.0.0.input",
+        }
+    }
+
+    /// Looks a document up by registry name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|doc| doc.name() == name)
+    }
+
+    /// Schema file, relative to `protocol/schemas`.
+    #[must_use]
+    pub const fn schema_file(self) -> &'static str {
+        match self {
+            Self::ContractBundle => "contract-bundle.schema.json",
+            Self::FeatureManifest => "feature-manifest.schema.json",
+            Self::GuardEnvelope => "guard-envelope.schema.json",
+            Self::GuardResult => "guard-result.schema.json",
+            Self::EvaluationOutcome => "evaluation-outcome.schema.json",
+            Self::JobBeforeCompleteInputV1 => {
+                "reference/job.beforeComplete@1.0.0.input.schema.json"
+            }
+        }
+    }
+
+    /// Schema `$id`.
+    #[must_use]
+    pub fn schema_id(self) -> String {
+        format!("{SCHEMA_BASE_URI}{}", self.schema_file())
+    }
+
+    /// Pre-parse limits.
+    #[must_use]
+    pub const fn limits(self) -> Limits {
+        const KIB: usize = 1024;
+        let (max_bytes, max_depth) = match self {
+            Self::ContractBundle => (1024 * KIB, 64),
+            Self::FeatureManifest => (64 * KIB, 16),
+            Self::GuardEnvelope => (64 * KIB, 32),
+            Self::GuardResult => (16 * KIB, 4),
+            Self::EvaluationOutcome => (64 * KIB, 8),
+            Self::JobBeforeCompleteInputV1 => (64 * KIB, 31),
+        };
+        Limits {
+            max_bytes,
+            max_depth,
+        }
+    }
+}
+
+/// Base URI of every protocol v1 schema `$id`.
+pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
+
+/// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
+pub(crate) const SCHEMA_FILES: [(&str, &str); 7] = [
+    (
+        "common.schema.json",
+        include_str!("../../../protocol/schemas/common.schema.json"),
+    ),
+    (
+        "contract-bundle.schema.json",
+        include_str!("../../../protocol/schemas/contract-bundle.schema.json"),
+    ),
+    (
+        "feature-manifest.schema.json",
+        include_str!("../../../protocol/schemas/feature-manifest.schema.json"),
+    ),
+    (
+        "guard-envelope.schema.json",
+        include_str!("../../../protocol/schemas/guard-envelope.schema.json"),
+    ),
+    (
+        "guard-result.schema.json",
+        include_str!("../../../protocol/schemas/guard-result.schema.json"),
+    ),
+    (
+        "evaluation-outcome.schema.json",
+        include_str!("../../../protocol/schemas/evaluation-outcome.schema.json"),
+    ),
+    (
+        "reference/job.beforeComplete@1.0.0.input.schema.json",
+        include_str!(
+            "../../../protocol/schemas/reference/job.beforeComplete@1.0.0.input.schema.json"
+        ),
+    ),
+];
+
+/// Schema file paths embedded in this crate, relative to `protocol/schemas`.
+#[must_use]
+pub fn embedded_schema_files() -> Vec<&'static str> {
+    SCHEMA_FILES.iter().map(|(path, _)| *path).collect()
+}
