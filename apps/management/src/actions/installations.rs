@@ -30,6 +30,9 @@ pub struct DesiredInstallation {
     pub grants: Vec<String>,
     #[serde(default)]
     pub collections: Vec<String>,
+    /// Why, for the audit log. Optional for installs; disable and rollback require one.
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
 /// `POST …/disable` and `…/rollback`.
@@ -72,6 +75,7 @@ pub async fn put(
     }
     let grants = names(&desired.grants, "grants")?;
     let collections = names(&desired.collections, "collections")?;
+    let reason = optional_reason(desired.reason.as_deref())?;
     if !grants.is_subset_of(&artifact.requested_permissions()) {
         return Err(RegistryError::invalid(
             "Grants must be permissions the manifest requests.",
@@ -131,7 +135,7 @@ pub async fn put(
                     &installation,
                     "installation.updated",
                     Some(before),
-                    None,
+                    reason.clone(),
                 )
                 .await?;
                 snapshots::enqueue(&environment, "installation.updated").await?;
@@ -146,7 +150,7 @@ pub async fn put(
             &installation,
             "installation.created",
             None,
-            None,
+            reason.clone(),
         )
         .await?;
         snapshots::enqueue(&environment, "installation.created").await?;
@@ -403,6 +407,16 @@ fn names(names: &[String], field: &str) -> laravel::Result<Names> {
         Ok(Names::new(names.iter().cloned()))
     } else {
         Err(RegistryError::invalid(format!("Invalid {field}.")))
+    }
+}
+
+fn optional_reason(reason: Option<&str>) -> laravel::Result<Option<String>> {
+    match reason.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(reason) if reason.len() <= MAX_REASON => Ok(Some(reason.to_owned())),
+        Some(_) => Err(RegistryError::invalid(format!(
+            "A reason is at most {MAX_REASON} characters."
+        ))),
     }
 }
 

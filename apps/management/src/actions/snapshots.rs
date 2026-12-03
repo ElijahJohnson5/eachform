@@ -362,3 +362,15 @@ pub fn carried_by(generations: &[DeploymentSnapshot], changed_at: Timestamp) -> 
         .map(|snapshot| snapshot.generation)
         .min()
 }
+
+/// How many desired-state changes of an environment still await publication.
+pub async fn pending(environment: &Environment) -> laravel::Result<u64> {
+    OutboxMessage::query()
+        .filter(
+            OutboxMessage::environment_id.eq(environment.id)
+                & OutboxMessage::topic.eq(PUBLISH_TOPIC)
+                & OutboxMessage::delivered_at.is_null(),
+        )
+        .count()
+        .await
+}
