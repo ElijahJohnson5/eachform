@@ -1,8 +1,22 @@
 # Phase 0 shared draft contracts
 
-**Status:** tentative draft for WP-B (sandbox) and WP-C (protocol). Both build against these shapes
-so they can be reconciled at merge. WP-C owns the canonical schema. If WP-C needs to change a shape,
-it documents the change in its report and the orchestrator updates WP-B's code during integration.
+**Status:** superseded. The canonical definitions now live in `protocol/schemas/` (WP-C, merged).
+Read those and `protocol/README.md`. This page is kept as the record of the draft WP-B and WP-C
+started from.
+
+Differences in the canonical schema compared with this draft:
+
+- Evaluation outcome: `reasons` is required on every variant (`[]` when allowed, 1–32 when denied,
+  0–32 prior denials when unavailable). `unavailable.feature` is optional for call-level failures
+  such as `input_too_large` and `not_verified`. `traceId` is required. Precedence is tentatively
+  unavailable > denied.
+- Guard result: optional fields must be absent, not `null`. `message` is measured in Unicode code
+  points. Depth limit 4.
+- Envelope: `protocol` must be the integer 1, all five context fields are required, `traceId` is
+  32 lowercase hex characters, and field patterns are stricter.
+- `job.beforeComplete` input: `supervisorApproval` is required but may be `null`. `status` is a
+  pattern, not an enum. At most 100 photo refs.
+
 Spec refs: §4.3, §5.2, §12.
 
 ## Guard invocation envelope (host → runtime → guest)
