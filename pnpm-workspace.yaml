@@ -20,6 +20,7 @@ catalog:
   # packages/react-sdk tests (DOM environment for vitest, React Testing Library)
   '@testing-library/dom': 10.4.2
   '@testing-library/react': 16.3.3
+  '@testing-library/user-event': 14.6.13
   jsdom: 31.0.1
   # Optional peer of packages/server-sdk (Zod 4 schema conversion); dev dependency for its tests
   zod: 4.6.7
