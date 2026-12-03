@@ -1,16 +1,22 @@
 /** Registration option types and the internal registry records. */
 
+import type { Authorized } from './authorized.ts';
 import type { TrustedContext } from './context.ts';
 import type { CompiledSchema, InferValue, SchemaSource } from './schema.ts';
 
 /** Arguments passed to a resource's `authorize` and `resolve`. */
-export interface ResourceCallArgs<I> {
+export interface ResourceCallArgs<I, THost = undefined> {
   /** Tenant from the trusted context (never from the browser). */
   readonly tenantId: string;
   /** Actor from the trusted context (never from the browser). */
   readonly actor: TrustedContext['actor'];
-  /** The trusted context `resolveContext` returned. */
+  /** The trusted context `resolveContext` returned (`tenantId` and `actor` only). */
   readonly context: TrustedContext;
+  /**
+   * The host's own session or actor object that `resolveContext` returned as `host`, for the
+   * host's own access rules. Stays in the process: never sent to the runtime, logged or exported.
+   */
+  readonly host: THost;
   /** Input validated against the resource's input schema. Treat it as untrusted feature data. */
   readonly input: I;
   /** Feature that requested the data. */
@@ -22,8 +28,24 @@ export interface ResourceCallArgs<I> {
   readonly signal: AbortSignal;
 }
 
+/** Arguments passed to a resource's `resolve`: the call arguments plus what `authorize` granted. */
+export interface ResolveArgs<I, THost = undefined, A = undefined> extends ResourceCallArgs<
+  I,
+  THost
+> {
+  /**
+   * The value `authorize` passed to {@link authorized}, or `undefined` when it returned `true`.
+   */
+  readonly authorized: A;
+}
+
 /** Options of {@link AdaptiveServer.resource}. */
-export interface ResourceOptions<I extends SchemaSource, O extends SchemaSource> {
+export interface ResourceOptions<
+  I extends SchemaSource,
+  O extends SchemaSource,
+  THost = undefined,
+  A = undefined,
+> {
   /** SemVer of this resource contract. */
   readonly version: string;
   /** Plain-text description for reviewers and authoring tools (exported in the contract). */
@@ -38,12 +60,20 @@ export interface ResourceOptions<I extends SchemaSource, O extends SchemaSource>
    */
   readonly permissions?: readonly string[];
   /**
-   * Host authorization for this actor and input. Must return exactly `true` to allow; anything
-   * else, or a throw, drops the panel. Runs before `resolve`, in the host process.
+   * Host authorization for this actor and input. Required. Allows the call only by returning
+   * exactly `true`, or `authorized(value)` to hand what it loaded to `resolve` (one read per
+   * call). Anything else (`false`, `null`, a record, a plain `{ value }`), or a throw, drops the
+   * panel before `resolve` runs. Runs in the host process.
    */
-  readonly authorize: (args: ResourceCallArgs<InferValue<I>>) => boolean | Promise<boolean>;
-  /** Reads the data, scoped to `tenantId`. Runs in the host process, only after `authorize`. */
-  readonly resolve: (args: ResourceCallArgs<InferValue<I>>) => unknown;
+  readonly authorize: (
+    args: ResourceCallArgs<InferValue<I>, THost>,
+  ) => boolean | Authorized<A> | Promise<boolean | Authorized<A>>;
+  /**
+   * Builds the output, scoped to `tenantId`, only after `authorize` allowed the call; receives
+   * the granted value as `authorized`. Returning `null`/`undefined` drops the panel (not found).
+   * Runs in the host process.
+   */
+  readonly resolve: (args: ResolveArgs<InferValue<I>, THost, A>) => unknown;
 }
 
 /** Options of {@link AdaptiveServer.hook}. v1 hooks are pure guards that fail closed. */
@@ -107,8 +137,8 @@ export interface RegisteredResource {
   readonly input: CompiledSchema;
   readonly output: CompiledSchema;
   readonly permissions: readonly string[];
-  readonly authorize: (args: ResourceCallArgs<unknown>) => boolean | Promise<boolean>;
-  readonly resolve: (args: ResourceCallArgs<unknown>) => unknown;
+  readonly authorize: (args: ResourceCallArgs<unknown, unknown>) => unknown;
+  readonly resolve: (args: ResolveArgs<unknown, unknown, unknown>) => unknown;
 }
 
 export interface RegisteredHook {

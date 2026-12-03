@@ -30,6 +30,7 @@ import type {
   SlotResponse,
 } from '@adaptive/protocol';
 
+import { Authorized } from './authorized.ts';
 import {
   BROWSER_SLOT_REQUEST_LIMITS,
   parseBrowserSlotRequest,
@@ -93,11 +94,8 @@ export interface SlotHandlerDependencies {
   readonly appId: string;
   readonly environment: string;
   readonly runtime: ResolvedRuntime | undefined;
-  readonly resolveContext:
-    | ((
-        request: Request,
-      ) => Promise<TrustedContext | null | undefined> | TrustedContext | null | undefined)
-    | undefined;
+  /** Returns a `ResolvedContext` (checked at runtime), or `null`/`undefined` without a session. */
+  readonly resolveContext: ((request: Request) => unknown) | undefined;
   readonly slots: ReadonlyMap<string, RegisteredSlot>;
   readonly resources: ReadonlyMap<string, RegisteredResource>;
   readonly logger: Required<AdaptiveLogger>;
@@ -258,6 +256,39 @@ async function readBody(request: Request, maxBytes: number): Promise<Uint8Array>
   return body;
 }
 
+/**
+ * Separates what `resolveContext` returned into the trusted context (a fresh copy of `tenantId`
+ * and `actor`, the only parts that leave the process) and the host's own `host` object (handed to
+ * resolvers only).
+ */
+function splitResolvedContext(resolved: unknown): { trusted: TrustedContext; host: unknown } {
+  if (!isJsonObject(resolved) || !isJsonObject(resolved['actor'])) {
+    throw new RouteError(
+      'internal',
+      'resolveContext must return { tenantId, actor: { id, roles }, host? } or null',
+      'error',
+    );
+  }
+  const { actor } = resolved;
+  const roles = actor['roles'];
+  const tenantId = resolved['tenantId'];
+  const id = actor['id'];
+  if (
+    typeof tenantId !== 'string' ||
+    typeof id !== 'string' ||
+    !Array.isArray(roles) ||
+    !roles.every((role): role is string => typeof role === 'string')
+  ) {
+    throw new RouteError('internal', 'resolveContext returned a malformed context', 'error');
+  }
+  // Patterns, lengths and uniqueness are checked when the slot-request is validated.
+  const trusted: TrustedContext = Object.freeze({
+    tenantId,
+    actor: Object.freeze({ id, roles: Object.freeze([...roles]) }),
+  });
+  return { trusted, host: resolved['host'] };
+}
+
 /** Runs `work` with an AbortSignal that fires after `timeoutMs`; rejects on timeout. */
 async function withTimeout<T>(
   timeoutMs: number,
@@ -286,6 +317,7 @@ type DropReason =
   | 'resource_not_allowed_in_slot'
   | 'invalid_resource_input'
   | 'unauthorized'
+  | 'not_found'
   | 'authorize_failed'
   | 'resolve_failed'
   | 'resource_timeout'
@@ -311,6 +343,8 @@ interface PanelScope {
   /** The slot's host-side resource allowlist (`slot(name, { resources })`). */
   readonly allowedResources: ReadonlySet<string>;
   readonly context: TrustedContext;
+  /** The host's own object from `resolveContext`; only ever passed to resolvers. */
+  readonly host: unknown;
   readonly traceId: string;
   readonly resourceTimeoutMs: number;
 }
@@ -331,6 +365,7 @@ async function callResource(
       tenantId: scope.context.tenantId,
       actor: scope.context.actor,
       context: scope.context,
+      host: scope.host,
       input,
       feature,
       slot: scope.slot,
@@ -347,10 +382,12 @@ async function callResource(
         error instanceof Error ? error.name : typeof error,
       );
     }
-    if (allowed !== true) throw new PanelDrop('unauthorized', name);
+    // Exactly `true`, or a grant made by `authorized(value)`; nothing else allows.
+    if (allowed !== true && !Authorized.is(allowed)) throw new PanelDrop('unauthorized', name);
+    const granted = allowed === true ? undefined : allowed.value;
+    let resolved: unknown;
     try {
-      const resolved: unknown = await resource.resolve(args);
-      return resolved;
+      resolved = await resource.resolve({ ...args, authorized: granted });
     } catch (error) {
       throw new PanelDrop(
         'resolve_failed',
@@ -358,8 +395,11 @@ async function callResource(
         error instanceof Error ? error.name : typeof error,
       );
     }
+    return resolved;
   });
 
+  // `resolve` found nothing (e.g. the record disappeared after `authorize`): no panel.
+  if (value === null || value === undefined) throw new PanelDrop('not_found', name);
   let output: JsonValue;
   try {
     output = toJsonData(value);
@@ -551,15 +591,16 @@ async function handle(
   if (!deps.resolveContext) {
     throw new RouteError('internal', 'resolveContext is not configured', 'error');
   }
-  let trusted: TrustedContext | null | undefined;
+  let resolved: unknown;
   try {
-    trusted = await deps.resolveContext(request);
+    resolved = await deps.resolveContext(request);
   } catch (error) {
     throw new RouteError('internal', `resolveContext threw ${describeError(error)}`, 'error');
   }
-  if (trusted === null || trusted === undefined) {
+  if (resolved === null || resolved === undefined) {
     throw new RouteError('unauthenticated', 'resolveContext returned no context');
   }
+  const { trusted, host } = splitResolvedContext(resolved);
 
   const slot = deps.slots.get(body.slot);
   if (!slot) throw new RouteError('unknown_slot', `slot ${body.slot} is not registered`);
@@ -621,6 +662,7 @@ async function handle(
     slot: slot.name,
     allowedResources: slot.resources,
     context: trusted,
+    host,
     traceId,
     resourceTimeoutMs: deps.options.resourceTimeoutMs ?? DEFAULT_RESOURCE_TIMEOUT_MS,
   };

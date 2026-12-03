@@ -44,8 +44,12 @@ export const adaptive = createAdaptiveServer({
     keyId: 'host-1',
     secret: process.env.ADAPTIVE_RUNTIME_SECRET!,
   },
-  // Tenant and actor from YOUR verified session. Return null when there is none.
-  resolveContext: async (request) => getVerifiedHostContext(request),
+  // Tenant and actor from YOUR verified session, plus (optionally) your own user object as
+  // `host` for your resolvers. Return null when there is no session.
+  resolveContext: async (request) => {
+    const user = await getSessionUser(request);
+    return user && { tenantId: user.orgId, actor: { id: user.id, roles: [user.role] }, host: user };
+  },
   // The app's public origin(s), exactly as browsers send `Origin`.
   slotRoute: { allowedOrigins: [process.env.APP_ORIGIN!] },
   permissions: { 'jobs.read': { description: 'Read jobs' } },
@@ -57,8 +61,12 @@ adaptive.resource('jobs.get', {
   input: z.object({ jobId: z.string() }),
   output: JobViewSchema,
   permissions: ['jobs.read'],
-  authorize: ({ actor, input }) => canReadJob(actor, input.jobId), // must return exactly true
-  resolve: ({ tenantId, input }) => getTenantJob(tenantId, input.jobId),
+  // Your access rule with your own user object; one read, handed on to resolve.
+  authorize: async ({ host, input }) => {
+    const job = await getJobForUser(host, input.jobId);
+    return job ? authorized(job) : false; // exactly `true` or `authorized(value)` allows
+  },
+  resolve: ({ authorized: job }) => toJobView(job),
 });
 
 export const beforeComplete = adaptive.hook('job.beforeComplete', {
@@ -159,6 +167,29 @@ request is about `ceil(total / concurrent) x resourceTimeoutMs` (8 s by default)
 a panel fails, its queued calls are skipped. A resolver that ignores its `signal` keeps running
 after its deadline, outside the cap: honour the signal.
 
+**Your own user object in resolvers.** `resolveContext` may return your session's user (or any
+object) as `host` next to `tenantId` and `actor`; `createAdaptiveServer` infers its type (or
+write `createAdaptiveServer<User>(…)`), and every `authorize` and `resolve` receives it as `host`.
+The SDK copies `tenantId` and `actor` out of what you return; those are the only parts that go
+to the runtime. `host` is never sent, logged or exported, and `context` in resolvers holds only
+the trusted part.
+
+**Authorization, with one read.** `authorize` is mandatory and runs before `resolve`. It allows a
+call only by returning exactly `true` or `authorized(value)`; `false`, `null`, a thrown error, the
+record itself, a look-alike `{ value }` object or any other truthy value drops the panel before
+`resolve` runs. `authorized(value)` hands what `authorize` loaded to `resolve` as `authorized`,
+so a resource that has to load its record to decide access reads it once. Why this design and
+not "`resolve` may return `null`" alone:
+
+- The access decision stays one explicit, required step. With a nullable `resolve`, the easy
+  way to save the second read is `authorize: () => true` plus a `resolve` that also filters,
+  which makes authorization optional in practice and puts it where a refactor can lose it.
+- The value only reaches `resolve` through a grant, so the natural code ("load with the
+  user's access rule, then decide") is also the shortest. A grant is a branded object that only
+  `authorized()` creates; returning the record by mistake (truthy) still means "not allowed".
+- `resolve` returning `null` or `undefined` also drops the panel (`not_found`), for a record
+  that disappeared between the two steps.
+
 **Slot resource allowlist.** The runtime decides which installed features render in a slot and
 enforces their grants, but the host never runs a resource just because the runtime asked:
 `slot(name, { resources: [...] })` lists the registered resources that panels in that slot may
@@ -191,7 +222,7 @@ The host must additionally:
   page controls. `slotRoute.trustHostHeader: true` restores that behaviour for setups whose
   session is cookie-bound to the real origin (local development); it cannot be combined with
   `allowedOrigins`.
-- Enforce authorization in each resource's `authorize` (it must return exactly `true`) and scope
+- Enforce authorization in each resource's `authorize` (exactly `true` or `authorized(value)` allows) and scope
   `resolve` to `tenantId`.
 - Rate-limit the route like any other authenticated endpoint, and keep runtime credentials in
   server-only configuration.

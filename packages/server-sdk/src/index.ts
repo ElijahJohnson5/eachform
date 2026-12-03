@@ -17,7 +17,8 @@ export const SUPPORTED_PROTOCOL_VERSION: ProtocolVersion = PROTOCOL_VERSION;
 
 export { AdaptiveServer, createAdaptiveServer } from './server.ts';
 export type { AdaptiveServerOptions, GuardHook, RuntimeHealthReport } from './server.ts';
-export type { TrustedContext } from './context.ts';
+export type { ResolvedContext, TrustedContext } from './context.ts';
+export { Authorized, authorized } from './authorized.ts';
 export type { GuardCallOptions } from './guard.ts';
 export {
   AdaptiveConfigError,
@@ -39,6 +40,7 @@ export type {
   ComponentOptions,
   HookOptions,
   RegistrationWarning,
+  ResolveArgs,
   ResourceCallArgs,
   ResourceOptions,
   SlotOptions,

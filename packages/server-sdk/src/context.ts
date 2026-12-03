@@ -20,6 +20,15 @@ export interface TrustedContext {
   };
 }
 
+/**
+ * What `resolveContext` returns: the {@link TrustedContext} plus, optionally, the host's own
+ * session or actor object as `host` (typed by `createAdaptiveServer<THost>`). `host` is handed to
+ * resource `authorize` and `resolve` so they can apply the host's own access rules; the SDK never
+ * sends it to the runtime, logs it or exports it. Only `tenantId` and `actor` leave the process.
+ */
+export type ResolvedContext<THost = undefined> = TrustedContext &
+  ([THost] extends [undefined] ? { readonly host?: undefined } : { readonly host: THost });
+
 const TRACE_ID_PATTERN = /^[0-9a-f]{32}$/;
 const ZERO_TRACE_ID = '0'.repeat(32);
 

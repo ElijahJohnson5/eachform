@@ -1,7 +1,7 @@
 import { DOCUMENTS, ProtocolError, parseDocument, validateValue } from '@adaptive/protocol';
 import type { RuntimeHealth } from '@adaptive/protocol';
 
-import type { TrustedContext } from './context.ts';
+import type { ResolvedContext } from './context.ts';
 import { buildBundle, exportBundle, writeContractFile } from './contract.ts';
 import type { ContractSources, ExportedContract, WriteContractOptions } from './contract.ts';
 import { AdaptiveConfigError, GuardDeniedError, GuardUnavailableError } from './errors.ts';
@@ -18,6 +18,7 @@ import type {
   RegisteredResource,
   RegisteredSlot,
   RegistrationWarning,
+  ResolveArgs,
   ResourceCallArgs,
   ResourceOptions,
   SlotOptions,
@@ -35,7 +36,7 @@ import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.t
 import type { SchemaDirection } from './zod.ts';
 
 /** Options of {@link createAdaptiveServer}. */
-export interface AdaptiveServerOptions {
+export interface AdaptiveServerOptions<THost = undefined> {
   /** Application id (`opaqueId`). */
   readonly appId: string;
   /** Environment name, e.g. `development` or `production`. */
@@ -52,7 +53,11 @@ export interface AdaptiveServerOptions {
    */
   readonly resolveContext?: (
     request: Request,
-  ) => Promise<TrustedContext | null | undefined> | TrustedContext | null | undefined;
+  ) =>
+    | Promise<ResolvedContext<THost> | null | undefined>
+    | ResolvedContext<THost>
+    | null
+    | undefined;
   /** Permission catalog: scopes features can be granted, with plain-text descriptions. */
   readonly permissions?: Readonly<Record<string, { readonly description: string }>>;
   /** Host UI component catalog (spec §5.5). */
@@ -99,14 +104,14 @@ const DEFAULT_HEALTH_TIMEOUT_MS = 1000;
  * evaluation and the same-origin slot route. Create it with {@link createAdaptiveServer}, once
  * per process, in a server-only module.
  */
-export class AdaptiveServer {
+export class AdaptiveServer<THost = undefined> {
   readonly appId: string;
   readonly environment: string;
 
   // Private fields: invisible to JSON.stringify, util.inspect and enumeration, so the secret
   // cannot leak through logging the server object.
   readonly #runtime: ResolvedRuntime | undefined;
-  readonly #resolveContext: AdaptiveServerOptions['resolveContext'];
+  readonly #resolveContext: AdaptiveServerOptions<THost>['resolveContext'];
   readonly #logger: Required<AdaptiveLogger>;
   readonly #strictSchemas: boolean;
   readonly #slotRoute: SlotRouteOptions;
@@ -119,7 +124,7 @@ export class AdaptiveServer {
   /** The construction-time connection warm-up while it runs. */
   #warmUp: Promise<void> | undefined;
 
-  constructor(options: AdaptiveServerOptions) {
+  constructor(options: AdaptiveServerOptions<THost>) {
     this.appId = options.appId;
     this.environment = options.environment;
     this.#logger = safeLogger(options.logger ?? consoleLogger);
@@ -191,10 +196,13 @@ export class AdaptiveServer {
     this.#warmUp = warmUp;
   }
 
-  /** Registers a read-only resource that features can request data from. */
-  resource<I extends SchemaSource, O extends SchemaSource>(
+  /**
+   * Registers a read-only resource that features can request data from. `authorize` is required
+   * and runs first; it can hand what it loaded to `resolve` with `authorized(value)`.
+   */
+  resource<I extends SchemaSource, O extends SchemaSource, A = undefined>(
     name: string,
-    options: ResourceOptions<I, O>,
+    options: ResourceOptions<I, O, THost, A>,
   ): void {
     const label = `resource ${name}`;
     this.#assertNew(this.#resources, name, label);
@@ -210,14 +218,13 @@ export class AdaptiveServer {
       input: input.compiled,
       output: output.compiled,
       permissions: [...(options.permissions ?? [])],
-      // The SDK validates `input` against the input schema before calling either function, which
-      // is what the InferValue<I> parameter type promises.
+      // The SDK validates `input` against the input schema before calling either function (what
+      // the InferValue<I> parameter type promises), passes the `host` that `resolveContext`
+      // (typed THost) returned, and passes `authorized` only from a grant `authorize` returned.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
-      authorize: options.authorize as (
-        args: ResourceCallArgs<unknown>,
-      ) => boolean | Promise<boolean>,
+      authorize: options.authorize as (args: ResourceCallArgs<unknown, unknown>) => unknown,
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
-      resolve: options.resolve as (args: ResourceCallArgs<unknown>) => unknown,
+      resolve: options.resolve as (args: ResolveArgs<unknown, unknown, unknown>) => unknown,
     };
     this.#commit(
       label,
@@ -565,6 +572,8 @@ export class AdaptiveServer {
  * Creates the server-side integration. Validates options and throws {@link AdaptiveConfigError}
  * at startup for invalid ids, runtime settings or permission catalogs.
  */
-export function createAdaptiveServer(options: AdaptiveServerOptions): AdaptiveServer {
+export function createAdaptiveServer<THost = undefined>(
+  options: AdaptiveServerOptions<THost>,
+): AdaptiveServer<THost> {
   return new AdaptiveServer(options);
 }
