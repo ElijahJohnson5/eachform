@@ -3,9 +3,8 @@
  *
  * Skipped tests assert the property the guard build **should** have and currently fail; that
  * failure is the proof of concept. Reproduce by changing `it.skip` to `it` and running
- * `mise x -- vitest run packages/guest-sdk/src/build/review-build.test.ts` (finding 5 also needs
- * `extism-js` and Binaryen on PATH, which `mise x` provides). Un-skip a test once its finding is
- * fixed.
+ * `mise run ts:test -- packages/guest-sdk/src/build/review-build.test.ts`. Un-skip a test once its
+ * finding is fixed; the finding 2 tests are regression tests now.
  */
 /* oxlint-disable vitest/no-disabled-tests -- WP-B-R proofs of concept stay skipped until fixed */
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -48,7 +47,7 @@ async function bundleOrEmpty(source: string): Promise<string> {
 }
 
 describe('WP-B-R build-time review', () => {
-  it.skip('WP-B-R finding 2: a guard cannot embed files outside its own sources (absolute path)', async () => {
+  it('WP-B-R finding 2: a guard cannot embed files outside its own sources (absolute path)', async () => {
     const secret = join(dir, 'secrets', 'credentials.txt');
     const file = await guard(
       'absolute.ts',
@@ -59,7 +58,7 @@ describe('WP-B-R build-time review', () => {
     expect(await bundleOrEmpty(file)).not.toContain(CANARY);
   });
 
-  it.skip('WP-B-R finding 2: a guard cannot embed files outside its own sources (../ traversal)', async () => {
+  it('WP-B-R finding 2: a guard cannot embed files outside its own sources (../ traversal)', async () => {
     const file = await guard(
       'traversal.ts',
       `import { defineGuard } from '@adaptive/guest';
@@ -69,8 +68,8 @@ describe('WP-B-R build-time review', () => {
     expect(await bundleOrEmpty(file)).not.toContain(CANARY);
   });
 
-  it.skip("WP-B-R finding 2: a guard cannot embed the build process's environment", async () => {
-    // esbuild's service process inherits the build environment, which under `mise run` also
+  it("WP-B-R finding 2: a guard cannot embed the build process's environment", async () => {
+    // esbuild's service process inherited the build environment, which under `mise run` also
     // holds everything from .env. PATH stands in for a secret that is present from the start.
     const path = process.env['PATH'] ?? '';
     expect(path).not.toBe('');
