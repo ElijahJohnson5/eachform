@@ -1,6 +1,6 @@
 use laravel::event::Event;
 
-#[derive(Event)]
+#[derive(Debug, Event)]
 pub struct ExampleEvent {
     pub id: u64,
 }
