@@ -379,7 +379,6 @@ fn review_f9_hook_order_is_independent_of_input_order_for_equal_feature_ids() {
 }
 
 #[test]
-#[ignore = "WP-B-R finding 10: Limits are not validated; Duration::MAX timeout panics in the host"]
 fn review_f10_out_of_range_limits_do_not_panic() {
     let module = load_wat("allow", &wat_guard("", ""));
     let limits = Limits {
@@ -393,6 +392,8 @@ fn review_f10_out_of_range_limits_do_not_panic() {
         result.is_ok(),
         "evaluate_guard panicked on Limits::timeout = Duration::MAX"
     );
+    // H1b: rejected as a call-level limit_exceeded before anything runs.
+    assert_kind(&result.unwrap(), UnavailableKind::LimitExceeded);
 }
 
 #[test]

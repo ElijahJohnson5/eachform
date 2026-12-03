@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
+use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,7 +17,7 @@ use wasmtime::{
 use super::admission::{Admission, Refused};
 use super::imports::{self, ALLOWED_IMPORTS};
 use super::kernel::Kernel;
-use super::limits::Limits;
+use super::limits::{Limits, LimitsError};
 use super::state::{CancelToken, Fault, Limiter, StoreState};
 
 /// Export the host calls: `evaluate() -> i32` (0 = success).
@@ -45,6 +46,30 @@ impl Default for EngineConfig {
             epoch_tick: Duration::from_millis(1),
             max_concurrent: thread::available_parallelism().map_or(4, NonZeroUsize::get),
         }
+    }
+}
+
+/// Accepted [`EngineConfig::epoch_tick`].
+pub const EPOCH_TICK_RANGE: RangeInclusive<Duration> =
+    Duration::from_micros(100)..=Duration::from_secs(1);
+/// Accepted [`EngineConfig::max_concurrent`].
+pub const MAX_CONCURRENT_RANGE: RangeInclusive<usize> = 1..=1024;
+
+impl EngineConfig {
+    /// Checks every field against its accepted range. [`SandboxEngine::new`] calls this and
+    /// returns the [`LimitsError`] (downcastable from the `wasmtime::Error`).
+    ///
+    /// # Errors
+    ///
+    /// The first field outside its range.
+    pub fn validate(&self) -> Result<(), LimitsError> {
+        LimitsError::check("epoch_tick", &self.epoch_tick, &EPOCH_TICK_RANGE)?;
+        LimitsError::check(
+            "max_concurrent",
+            &self.max_concurrent,
+            &MAX_CONCURRENT_RANGE,
+        )?;
+        Ok(())
     }
 }
 
@@ -98,6 +123,7 @@ impl std::fmt::Debug for SandboxEngine {
 impl SandboxEngine {
     /// Builds the engine with a minimal wasm feature set and starts the epoch ticker thread.
     pub fn new(config: EngineConfig) -> wasmtime::Result<Self> {
+        config.validate().map_err(wasmtime::Error::new)?;
         let mut wasm = Config::new();
         wasm.epoch_interruption(true)
             .consume_fuel(config.fuel)
@@ -316,6 +342,13 @@ impl GuardModule {
         deadline: Instant,
         cancel: &CancelToken,
     ) -> (Result<Vec<u8>, RunFailure>, RunStats) {
+        if let Err(error) = limits.validate() {
+            let invalid = failure(
+                UnavailableKind::LimitExceeded,
+                format!("invalid limits: {error}"),
+            );
+            return (Err(invalid), RunStats::default());
+        }
         let started = Instant::now();
         let _permit = match self.engine.inner.admission.acquire(deadline, cancel) {
             Ok(permit) => permit,

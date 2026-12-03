@@ -23,16 +23,19 @@ mod state;
 
 use std::time::Instant;
 
+use limits::deadline_after;
+
 pub use adaptive_protocol::{DenialReason, EvaluationOutcome, Unavailability, UnavailableKind};
 pub use contract::{
     EnvelopeError, GuardOutcome, ResultError, Unavailable, canonical_envelope, parse_envelope,
     parse_result,
 };
 pub use engine::{
-    EngineConfig, GUARD_EXPORT, GuardModule, MAX_MODULE_BYTES, MAX_WASM_STACK_BYTES, RunFailure,
-    RunStats, SandboxEngine, VerifyError, digest,
+    EPOCH_TICK_RANGE, EngineConfig, GUARD_EXPORT, GuardModule, MAX_CONCURRENT_RANGE,
+    MAX_MODULE_BYTES, MAX_WASM_STACK_BYTES, RunFailure, RunStats, SandboxEngine, VerifyError,
+    digest,
 };
-pub use limits::Limits;
+pub use limits::{Limits, LimitsError};
 pub use state::CancelToken;
 
 /// Evaluates one guard against a serialized envelope.
@@ -61,10 +64,22 @@ pub fn evaluate_guard_with(
     }
 }
 
-/// Validates the envelope once and returns the canonical bytes every guard receives.
+/// Checks the limits, then validates the envelope once and returns the canonical bytes every
+/// guard receives.
 fn guest_input(envelope_json: &[u8], limits: &Limits) -> Result<Vec<u8>, GuardOutcome> {
+    check_limits(limits)?;
     canonical_envelope(envelope_json, limits.max_input_bytes)
         .map_err(|error| GuardOutcome::call_unavailable(error.kind(), error.to_string()))
+}
+
+/// Out-of-range limits are a call-level `limit_exceeded`: nothing runs.
+fn check_limits(limits: &Limits) -> Result<(), GuardOutcome> {
+    limits.validate().map_err(|error| {
+        GuardOutcome::call_unavailable(
+            UnavailableKind::LimitExceeded,
+            format!("invalid limits: {error}"),
+        )
+    })
 }
 
 /// Runs one guard on an already validated, canonical envelope.
@@ -76,7 +91,16 @@ fn run_guard(
     deadline: Option<Instant>,
 ) -> (GuardOutcome, RunStats) {
     let feature = module.feature();
-    let own_deadline = Instant::now() + limits.timeout;
+    let Some(own_deadline) = deadline_after(limits.timeout) else {
+        return (
+            GuardOutcome::unavailable(
+                UnavailableKind::LimitExceeded,
+                feature,
+                "timeout overflows the clock",
+            ),
+            RunStats::default(),
+        );
+    };
     let deadline = deadline.map_or(own_deadline, |d| d.min(own_deadline));
     let (result, stats) = module.run(input, limits, deadline, cancel);
     let outcome = match result {
@@ -102,7 +126,8 @@ fn run_guard(
 
 /// Evaluates every guard installed for a hook (spec §5.2).
 ///
-/// - More than [`Limits::max_guards`] guards is `limit_exceeded` (nothing runs).
+/// - Limits outside their accepted ranges ([`Limits::validate`]) or more than
+///   [`Limits::max_guards`] guards is a call-level `limit_exceeded` (nothing runs).
 /// - The envelope is validated once, before any guard runs; a rejected envelope is a call-level
 ///   `input_too_large` or `invalid_input`, also when no guard is installed.
 /// - Guards run in stable feature-id order, regardless of the order given.
@@ -120,6 +145,9 @@ pub fn evaluate_hook(
     limits: &Limits,
     cancel: &CancelToken,
 ) -> GuardOutcome {
+    if let Err(outcome) = check_limits(limits) {
+        return outcome;
+    }
     if guards.len() > limits.max_guards {
         return GuardOutcome::call_unavailable(
             UnavailableKind::LimitExceeded,
@@ -136,7 +164,12 @@ pub fn evaluate_hook(
     };
     let mut ordered: Vec<&GuardModule> = guards.iter().collect();
     ordered.sort_by(|a, b| a.feature().cmp(b.feature()));
-    let deadline = Instant::now() + limits.total_timeout;
+    let Some(deadline) = deadline_after(limits.total_timeout) else {
+        return GuardOutcome::call_unavailable(
+            UnavailableKind::LimitExceeded,
+            "total_timeout overflows the clock",
+        );
+    };
     let mut reasons = Vec::new();
     for guard in ordered {
         match run_guard(guard, &input, limits, cancel, Some(deadline)).0 {
