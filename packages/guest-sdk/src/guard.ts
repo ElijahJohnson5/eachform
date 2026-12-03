@@ -1,40 +1,40 @@
 /**
  * Guard authoring API: types and `defineGuard`.
  *
- * The envelope and result shapes follow `docs/plans/phase0-shared-contracts.md`. They are local
- * spike types; replace them with the generated `@adaptive/protocol` types once WP-C lands.
+ * The envelope and result shapes are the protocol's (`protocol/schemas/guard-envelope.schema.json`
+ * and `guard-result.schema.json`), imported from `@adaptive/protocol` **as types only**. Guards are
+ * bundled into the WASM guest, which must not contain the protocol package's runtime code (Ajv,
+ * hashing); type-only imports are erased before bundling.
  */
+import type {
+  Actor,
+  GuardEnvelope as ProtocolGuardEnvelope,
+  GuardResult as ProtocolGuardResult,
+  HostContext,
+} from '@adaptive/protocol';
 
 /** Verified actor, resolved by the host from its own session (never from browser input). */
-export interface GuardActor {
-  readonly id: string;
-  readonly roles: readonly string[];
-}
+export type GuardActor = Readonly<Omit<Actor, 'roles'>> & {
+  readonly roles: readonly Actor['roles'][number][];
+};
 
 /** Host-verified request context. */
-export interface GuardContext {
-  readonly appId: string;
-  readonly environment: string;
-  readonly tenantId: string;
+export type GuardContext = Readonly<Omit<HostContext, 'actor'>> & {
   readonly actor: GuardActor;
-  readonly traceId: string;
-}
+};
 
-/** The guest's only input: a snapshot the host builds before evaluation. */
-export interface GuardEnvelope<TInput> {
-  readonly protocol: 1;
-  readonly hook: string;
-  readonly hookVersion: string;
+/**
+ * The guest's only input: a snapshot the host builds before evaluation, validated by the host
+ * and re-serialized in canonical form. `TInput` is the hook's input shape (the protocol types it
+ * as an open object; the hook's input schema in the host contract defines it).
+ */
+export type GuardEnvelope<TInput> = Readonly<Omit<ProtocolGuardEnvelope, 'context' | 'input'>> & {
   readonly context: GuardContext;
   readonly input: TInput;
-}
+};
 
 /** What a guard returns. No other fields are allowed. */
-export interface GuardResult {
-  readonly allowed: boolean;
-  readonly reasonCode?: string;
-  readonly message?: string;
-}
+export type GuardResult = Readonly<ProtocolGuardResult>;
 
 /** A pure function from envelope to result. No I/O, clock or randomness is available. */
 export type GuardFunction<TInput> = (envelope: GuardEnvelope<TInput>) => GuardResult;
