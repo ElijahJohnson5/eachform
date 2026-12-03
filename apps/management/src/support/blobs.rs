@@ -10,8 +10,12 @@ use crate::config::registry::Registry;
 use crate::support::digest;
 use crate::support::errors::RegistryError;
 
-/// Largest single blob: a compiled guard module is ~2.5 MiB today.
-pub const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024;
+/// Largest single blob (an artifact file, a report, an envelope): the runtime's module cap
+/// (`adaptive_runtime::sandbox::MAX_MODULE_BYTES`, 32 MiB), the largest file an artifact can
+/// usefully contain. The build worker caps each output file at the same size, and a build's
+/// total uploads ([`crate::actions::build_worker::MAX_BYTES_PER_BUILD`]) at twice it. A compiled
+/// guard is ~2.5 MiB today.
+pub const MAX_BLOB_BYTES: usize = 32 * 1024 * 1024;
 
 pub fn key(digest: &str) -> laravel::Result<String> {
     digest::require_digest(digest)?;
