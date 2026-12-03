@@ -172,6 +172,11 @@ pub enum UnavailableKind {
     InputTooLarge,
     /// Required guard state (artifact, signature, installation) could not be verified.
     NotVerified,
+    /// Envelope failed validation (limits aside). Fails closed instead of surfacing as a caller
+    /// error at the guard layer.
+    InvalidInput,
+    /// Evaluation was cancelled by the host or the deadline owner before a result existed.
+    Cancelled,
 }
 
 // ---------------------------------------------------------------------------

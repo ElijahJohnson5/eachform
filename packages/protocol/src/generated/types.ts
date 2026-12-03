@@ -89,10 +89,17 @@ export type EvaluationOutcome = AllowedOutcome | DeniedOutcome | UnavailableOutc
  */
 export type SafeUint = number;
 /**
- * Why no valid guard result exists. input_too_large and not_verified may apply to the whole invocation rather than to one feature.
+ * Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. input_too_large, invalid_input, not_verified and cancelled may apply to the whole invocation rather than to one feature.
  */
 export type UnavailableKind =
-  'timeout' | 'trap' | 'invalid_output' | 'limit_exceeded' | 'input_too_large' | 'not_verified';
+  | 'timeout'
+  | 'trap'
+  | 'invalid_output'
+  | 'limit_exceeded'
+  | 'input_too_large'
+  | 'not_verified'
+  | 'invalid_input'
+  | 'cancelled';
 
 /**
  * Maps each document name to its TypeScript type.

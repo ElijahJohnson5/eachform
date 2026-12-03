@@ -25,8 +25,14 @@
     "valid/evaluation-outcome/unavailable-after-denial.json": {
       "digest": "sha256:020b61ee8230f9fa420aa3106bf7b940577f165dd55ae8c524c40252476e645c"
     },
+    "valid/evaluation-outcome/unavailable-cancelled-after-denial.json": {
+      "digest": "sha256:3e753d82a5e1c07ef6665ec9e3a2b1e488a2e44a3687a356d007daed0118a08c"
+    },
     "valid/evaluation-outcome/unavailable-input-too-large-no-feature.json": {
       "digest": "sha256:613920840e19406899df61345317ad3f21501ce1767ca47740a55cd9874d5631"
+    },
+    "valid/evaluation-outcome/unavailable-invalid-input-no-feature.json": {
+      "digest": "sha256:27fe53039717bfb001a026518008812a62be4accc3f5fbb49228ec7e9368448c"
     },
     "valid/evaluation-outcome/unavailable-invalid-output.json": {
       "digest": "sha256:d2ea4d78bf365e9edb60b28f4c73bd662a76e606c81ae10bec28bb8d84b8f591"
@@ -264,6 +270,14 @@
     "invalid/evaluation-outcome/too-many-reasons.json": {
       "stage": "schema",
       "reason": "maxItems 32"
+    },
+    "invalid/evaluation-outcome/unavailable-kind-camel-case.json": {
+      "stage": "schema",
+      "reason": "kind enum is snake_case"
+    },
+    "invalid/evaluation-outcome/unavailable-kind-canceled-spelling.json": {
+      "stage": "schema",
+      "reason": "kind enum (spelled cancelled)"
     },
     "invalid/evaluation-outcome/unavailable-missing-detail.json": {
       "stage": "schema",
