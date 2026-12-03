@@ -3,6 +3,10 @@
 //!
 //! Tenants in the fixture: `tenant-a` has `installation-compliance` with `jobs.read`; `tenant-b`
 //! has nothing; `tenant-c` has the feature without grants (guard runs, panel withheld).
+//!
+//! Every response document is decoded as the canonical protocol document a host SDK would receive
+//! (`Reply::document`): `runtime-health` here, `evaluation-outcome` and `slot-resolution` in
+//! every `Server::post_ok`.
 #![allow(
     clippy::expect_used,
     clippy::panic,
@@ -12,7 +16,7 @@
 
 mod support;
 
-use adaptive_protocol::{Document, validate_value};
+use adaptive_protocol::RuntimeHealth;
 use serde_json::{Value, json};
 use support::{
     APP_ID, BUNDLE, Fixture, GENERATION, Server, Signing, TRACE_ID, denied_input, envelope,
@@ -21,12 +25,6 @@ use support::{
 
 const EVALUATE: &str = "/v1/evaluate-guard";
 const RESOLVE: &str = "/v1/resolve-slot";
-
-fn assert_outcome(outcome: &Value) {
-    if let Err(error) = validate_value(Document::EvaluationOutcome, outcome) {
-        panic!("not an evaluation-outcome: {error}: {outcome}");
-    }
-}
 
 fn unavailable_kind(outcome: &Value) -> &str {
     assert_eq!(outcome["outcome"], "unavailable", "{outcome}");
@@ -38,6 +36,13 @@ async fn health_is_public_and_routes_are_strict() {
     let server = Server::start(Fixture::new()).await;
     let health = send(server.addr, "GET", "/v1/health", &[], b"").await;
     assert_eq!(health.status, 200);
+    assert!(matches!(
+        health.document::<RuntimeHealth>(),
+        RuntimeHealth::Known {
+            generation: GENERATION,
+            ..
+        }
+    ));
     assert_eq!(
         health.json(),
         json!({
@@ -251,7 +256,6 @@ async fn tenant_a_guard_matches_the_shared_fixtures() {
         // The fixture's own bytes (pretty-printed, one with `500000.0`), as a host would send them.
         let body = protocol_fixture(path);
         let outcome = server.post_ok(EVALUATE, &body).await;
-        assert_outcome(&outcome);
         assert_eq!(outcome["generation"], GENERATION, "{path}");
         assert_eq!(outcome["traceId"], TRACE_ID, "{path}");
         if expected["allowed"] == true {
@@ -276,7 +280,6 @@ async fn tenants_without_installs_are_allowed_and_tenant_c_still_runs_the_guard(
     let outcome = server
         .post_ok(EVALUATE, &envelope("tenant-b", &denied_input()))
         .await;
-    assert_outcome(&outcome);
     assert_eq!(outcome["outcome"], "allowed", "{outcome}");
     assert_eq!(outcome["generation"], GENERATION);
 
@@ -339,7 +342,6 @@ async fn evaluation_failures_are_unavailable_outcomes() {
     ];
     for (label, body) in cases {
         let outcome = server.post_ok(EVALUATE, &body).await;
-        assert_outcome(&outcome);
         assert_eq!(unavailable_kind(&outcome), "invalid_input", "{label}");
         assert!(outcome["unavailable"].get("feature").is_none(), "{label}");
         assert_eq!(outcome["generation"], GENERATION, "{label}");
@@ -379,9 +381,12 @@ async fn unknown_installation_state_answers_503_until_a_reload_succeeds() {
     let error = server.reload().await.unwrap_err();
     assert!(error.contains("digest"), "{error}");
 
-    let health = send(server.addr, "GET", "/v1/health", &[], b"")
-        .await
-        .json();
+    let health = send(server.addr, "GET", "/v1/health", &[], b"").await;
+    assert!(matches!(
+        health.document::<RuntimeHealth>(),
+        RuntimeHealth::Unknown { .. }
+    ));
+    let health = health.json();
     assert_eq!(health["installationState"], "unknown");
     assert!(health.get("generation").is_none());
     // Never "nothing installed": tenant B is refused too.

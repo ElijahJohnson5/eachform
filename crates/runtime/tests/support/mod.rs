@@ -18,8 +18,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use adaptive_protocol::digest_bytes;
 use adaptive_protocol::signing;
+use adaptive_protocol::{EvaluationOutcome, SlotResolution, WireDocument, decode, digest_bytes};
 use adaptive_runtime::api::{self, ApiOptions, Keys, Runtime};
 use adaptive_runtime::sandbox::{EngineConfig, Limits, SandboxEngine};
 use serde_json::Value;
@@ -262,10 +262,16 @@ impl Server {
         send(self.addr, "POST", path, &headers, body).await
     }
 
-    /// Sends a signed POST and decodes a 200 JSON body.
+    /// Sends a signed POST and decodes a 200 JSON body, which must be the route's canonical
+    /// protocol document (`evaluation-outcome` or `slot-resolution`, see [`Reply::document`]).
     pub async fn post_ok(&self, path: &str, body: &[u8]) -> Value {
         let reply = self.post(path, body).await;
         assert_eq!(reply.status, 200, "{path}: {}", reply.text());
+        match path {
+            "/v1/evaluate-guard" => drop(reply.document::<EvaluationOutcome>()),
+            "/v1/resolve-slot" => drop(reply.document::<SlotResolution>()),
+            other => panic!("no protocol document for {other}"),
+        }
         reply.json()
     }
 }
@@ -357,6 +363,14 @@ impl Reply {
     pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body)
             .unwrap_or_else(|e| panic!("not JSON ({e}): {}", self.text()))
+    }
+
+    /// The body as the canonical protocol document `T`, checked exactly as a receiver would
+    /// ([`adaptive_protocol::decode`]: limits, strict parse, schema, semantic checks, typed decode).
+    #[must_use]
+    pub fn document<T: WireDocument>(&self) -> T {
+        decode(&self.body)
+            .unwrap_or_else(|e| panic!("not a `{}` ({e}): {}", T::DOCUMENT.name(), self.text()))
     }
 
     /// Body as text.
