@@ -117,6 +117,26 @@ was addressed as follows:
   re-check. Lone surrogates still make an envelope `invalid_input`. The host SDK must reject or
   replace them before sending, as the profile says; that SDK work is not done yet.
 
+**Status after H2 (guard build hardening, branch `wp/h2-build-hardening`).** Findings 2, 5 and 12;
+details in `sandbox.md` §1.
+
+- **2 — fixed.** The bundler resolves and loads every module itself: only `@adaptive/guest` and
+  relative `.ts`/`.js` files inside the feature source root after `realpath`; absolute paths, `..`
+  escapes, escaping symlinks, `node:`/URL/bare imports, other extensions, import attributes,
+  `require` and dynamic `import()` are build errors. Bundler and compilers run with an empty
+  environment in a temp directory. The three PoCs pass; per-class and canary tests added.
+  Residual: no network/filesystem isolation of the tool processes until the Phase 3 build worker.
+- **5 — mitigated, not fully fixed.** Wall-clock timeout and CPU/data/file-size limits on every
+  build subprocess (the memory bomb now fails in ~1.4 s); guard code cannot read the clock or
+  entropy at build time; the compiler input is reproducible. Artifacts still differ in ~100–200
+  bytes of the Wizer memory snapshot (engine seeds from extism-js's real WASI clock/entropy, no
+  option to fix them), so the digest PoC stays skipped; a bounded-difference test replaces it as
+  the regression check.
+- **12 — fixed.** No `PATH` lookups: tool directories come from `mise where`, binaries are checked
+  against sha256 values pinned in `packages/guest-sdk/src/build/toolchain.ts` (derived from the
+  upstream `.sha256` release assets, which match `mise.lock`), and `node_modules/.bin` was
+  removed from mise's `PATH`. Residual: a same-user swap between hash check and `exec`.
+
 ## 4. Properties that held
 
 Each row is an attack that did not work. Tests marked † are new in `review_sandbox.rs`; the others
