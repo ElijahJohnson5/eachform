@@ -431,10 +431,14 @@ fn timeout_in_start_function() {
 
 #[test]
 fn memory_flood_typescript_hits_limit() {
-    // No fuel and a long deadline, so only the memory limit can stop these.
+    // No fuel and a long deadline, so only the memory limit can stop these. The wall clock is
+    // far above what the flood needs (well under a second idle): this test is about the memory
+    // limit, and a 2 s deadline lost the race on a heavily loaded machine.
     let module = hostile();
     let unbounded_cpu = Limits {
         fuel: None,
+        timeout: Duration::from_secs(30),
+        total_timeout: Duration::from_secs(60),
         ..limits()
     };
     for name in ["memory", "buffer-memory"] {

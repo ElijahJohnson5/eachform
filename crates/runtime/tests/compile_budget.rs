@@ -191,9 +191,12 @@ fn default_shape_limits_admit_real_guests_and_reject_the_f1_bombs() {
         eprintln!("{name}: {shape:?}");
         adaptive_runtime::sandbox::precheck::check_shape(&guest_bytes(name), &limits).unwrap();
     }
-    // The review's regalloc bomb and 300k trivial functions are shapes no guest has.
-    let started = Instant::now();
+    // The review's regalloc bomb and 300k trivial functions are shapes no guest has. Build both
+    // first: only the shape checks are timed (building 300k functions from WAT in a debug build is
+    // test setup, and timing it made this test fail on a loaded machine).
     let bomb = regalloc_bomb(5_000);
+    let many = wat::parse_str(format!("(module {})", "(func)".repeat(300_000))).unwrap();
+    let started = Instant::now();
     assert!(matches!(
         adaptive_runtime::sandbox::precheck::check_shape(&bomb, &limits),
         Err(VerifyError::Shape(ShapeError {
@@ -201,7 +204,6 @@ fn default_shape_limits_admit_real_guests_and_reject_the_f1_bombs() {
             ..
         }))
     ));
-    let many = wat::parse_str(format!("(module {})", "(func)".repeat(300_000))).unwrap();
     assert!(matches!(
         adaptive_runtime::sandbox::precheck::check_shape(&many, &limits),
         Err(VerifyError::Shape(ShapeError {

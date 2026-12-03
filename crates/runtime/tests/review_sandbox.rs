@@ -347,7 +347,13 @@ fn review_f7_fuel_is_a_faithful_cpu_bound_for_host_call_loops() {
     // < ~490 fuel. Host calls now cost 1,000 fuel, so 1M calls exhaust the 500M budget; that is
     // the fix working (the deterministic bound fires, under the 5 s wall clock), not a failure.
     // 100k calls still fit and must be allowed. Both must meet the fuel-rate floor.
-    let limits = relaxed();
+    // The wall clock is far above the fuel budget's ~20 ms so that only fuel can stop the loop:
+    // with relaxed()'s 5 s, a saturated machine let the deadline fire first.
+    let limits = Limits {
+        timeout: Duration::from_secs(30),
+        total_timeout: Duration::from_secs(60),
+        ..relaxed()
+    };
     for (calls, exhausts) in [(100_000, false), (1_000_000, true)] {
         let wat = wat_guard(
             r#"(import "extism:host/env" "input_length" (func $input_length (result i64)))"#,
