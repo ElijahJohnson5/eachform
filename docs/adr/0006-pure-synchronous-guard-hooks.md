@@ -61,6 +61,11 @@ Confirmed by the product owner at the Phase 0 gate review:
 2. **The time budget is per hook evaluation.** 100 ms total for the whole hook, including the
    host-to-runtime call. Each guard is capped at 50 ms within that, and a hook may have at most
    8 guards. The host SDK enforces the overall deadline and the runtime enforces both.
+   One exception (DX1): the server SDK warms its runtime client once per process, at
+   construction. A guard call that arrives during that warm-up waits for it, bounded at 1 s and
+   abortable, before its own 100 ms budget starts. This keeps the first guarded operation after a
+   deploy from failing closed only because Node was loading its HTTP client. The warm-up never
+   decides anything, and every evaluation still gets the full per-hook deadline.
 3. **The context is authoritative for the actor.** The server SDK fills the envelope's `context`
    (tenant, actor, roles) from the host's verified session. Hook input contains business data
    only, with no second actor copy. The spec's §4.3 example, which passes `actor` in both places,
