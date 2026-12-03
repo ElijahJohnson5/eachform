@@ -50,7 +50,7 @@
 //! [`verify_feature_bundle`] runs rules 4, 5, 8 and 9 on one bundle directory, and
 //! [`contract_schemas`] compiles a contract's schemas as the runtime does.
 
-pub mod semver;
+use adaptive_protocol::semver;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -264,6 +264,34 @@ impl Installation {
     }
 }
 
+/// What identifies one generation's state.
+#[derive(Debug, Clone)]
+pub(crate) struct Header {
+    /// Application id (local) or slug (managed) served.
+    pub(crate) app_id: String,
+    /// Environment name served.
+    pub(crate) environment: String,
+    /// Generation.
+    pub(crate) generation: u64,
+    /// Content digest (local) or snapshot object digest (managed).
+    pub(crate) digest: String,
+}
+
+/// One installation to assemble: a local config entry or a snapshot entry.
+#[derive(Debug)]
+pub(crate) struct InstallationEntry {
+    /// Where it came from, for errors.
+    pub(crate) at: String,
+    /// External tenant id.
+    pub(crate) tenant: String,
+    /// The verified feature.
+    pub(crate) feature: Arc<LoadedFeature>,
+    /// Granted permissions.
+    pub(crate) grants: Vec<String>,
+    /// Granted collections.
+    pub(crate) collections: Vec<String>,
+}
+
 impl Installations {
     /// Loads and verifies `config_path` and everything it references. Guard modules are compiled
     /// through `engine` (budget-probed, cached by digest). Blocking: reads files and compiles.
@@ -307,21 +335,65 @@ impl Installations {
             features.insert(id.clone(), Arc::new(feature));
         }
 
-        let mut tenants: BTreeMap<String, Vec<Installation>> = BTreeMap::new();
+        let mut entries = Vec::with_capacity(config.installations.len());
         for (index, entry) in config.installations.iter().enumerate() {
-            let at = format!("installations[{index}] (tenant `{}`)", entry.tenant_id);
             // The protocol's semantic stage already checked this; the lookup cannot fail.
             let Some(feature) = features.get(&entry.feature) else {
                 return fail(format!(
-                    "{at}: feature `{}` is not configured",
-                    entry.feature
+                    "installations[{index}] (tenant `{}`): feature `{}` is not configured",
+                    entry.tenant_id, entry.feature
                 ));
             };
-            for grant in &entry.grants {
+            entries.push(InstallationEntry {
+                at: format!("installations[{index}] (tenant `{}`)", entry.tenant_id),
+                tenant: entry.tenant_id.clone(),
+                feature: Arc::clone(feature),
+                grants: entry.grants.clone(),
+                collections: entry.granted_collections().to_vec(),
+            });
+        }
+        Self::assemble(
+            Header {
+                app_id: config.app_id,
+                environment: config.environment,
+                generation: config.generation,
+                digest: digest_bytes(content.join("\n").as_bytes())
+                    .as_str()
+                    .to_owned(),
+            },
+            contract,
+            schemas,
+            entries,
+        )
+    }
+
+    /// The verified state of one generation from verified features and the installations that
+    /// use them, after checking every installation's grants and collections (module docs, rule
+    /// 6). Local mode ([`Self::load`]) and managed mode (signed snapshots) both end here.
+    ///
+    /// # Errors
+    ///
+    /// The first installation whose grants or collections are not allowed.
+    pub(crate) fn assemble(
+        header: Header,
+        contract: ContractBundle,
+        schemas: BTreeMap<String, Validator>,
+        entries: Vec<InstallationEntry>,
+    ) -> Result<Self, ConfigError> {
+        let mut tenants: BTreeMap<String, Vec<Installation>> = BTreeMap::new();
+        for entry in entries {
+            let InstallationEntry {
+                at,
+                tenant,
+                feature,
+                grants,
+                collections,
+            } = entry;
+            let id = &feature.manifest.id;
+            for grant in &grants {
                 if !feature.manifest.permissions.contains(grant) {
                     return fail(format!(
-                        "{at}: grant `{grant}` is not requested by the `{}` manifest",
-                        entry.feature
+                        "{at}: grant `{grant}` is not requested by the `{id}` manifest"
                     ));
                 }
                 if !contract.permissions.contains_key(grant) {
@@ -330,39 +402,45 @@ impl Installations {
                     ));
                 }
             }
-            for collection in entry.granted_collections() {
+            for collection in &collections {
                 let declared = feature
                     .storage
                     .as_ref()
                     .is_some_and(|storage| storage.collections.contains_key(collection));
                 if !declared {
                     return fail(format!(
-                        "{at}: collection `{collection}` is not declared by the `{}` feature's storage",
-                        entry.feature
+                        "{at}: collection `{collection}` is not declared by the `{id}` feature's storage"
                     ));
                 }
             }
-            let installs = tenants.entry(entry.tenant_id.clone()).or_default();
+            let installs = tenants.entry(tenant).or_default();
             installs.push(Installation {
-                feature: Arc::clone(feature),
-                grants: entry.grants.iter().cloned().collect(),
-                collections: entry.granted_collections().iter().cloned().collect(),
+                feature,
+                grants: grants.into_iter().collect(),
+                collections: collections.into_iter().collect(),
             });
             // Stable order everywhere: by feature id.
             installs.sort_by(|a, b| a.feature_id().cmp(b.feature_id()));
         }
 
         Ok(Self {
-            app_id: config.app_id,
-            environment: config.environment,
-            generation: config.generation,
-            digest: digest_bytes(content.join("\n").as_bytes())
-                .as_str()
-                .to_owned(),
+            app_id: header.app_id,
+            environment: header.environment,
+            generation: header.generation,
+            digest: header.digest,
             contract,
             schemas,
             tenants,
         })
+    }
+
+    /// Whether any tenant has feature `id` installed with at least one guard.
+    #[must_use]
+    pub fn has_guarded_feature(&self, id: &str) -> bool {
+        self.tenants
+            .values()
+            .flatten()
+            .any(|install| install.feature_id() == id && !install.manifest().logic.is_empty())
     }
 
     /// Application id served.

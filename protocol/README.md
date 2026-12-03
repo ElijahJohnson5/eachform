@@ -577,7 +577,8 @@ tenant's hooks are the union of the `logic` keys of its installed artifacts.
 
 **Local kill switch** (`kill-switch-policy`, the host operator's `adaptive.policy.json`). `deny`
 entries (`feature`, optional `tenant`, `hook` and `reason`) force `denied` with reason code
-`killSwitch`. `disable` entries (`feature`, optional `tenant`, a required `reason`, and
+`kill_switch` (the `reasonCode` pattern `^[a-z0-9_.-]{1,64}$` admits no upper case; drafts said
+`killSwitch`). `disable` entries (`feature`, optional `tenant`, a required `reason`, and
 `overrideRequired: true`) hide the feature's UI and remove its guards. Every guard is required
 (ADR-0006), so the runtime refuses to disable a feature that has guards unless
 `overrideRequired` is `true`, and logs it as a privileged action. An absent `tenant` or `hook`
@@ -750,11 +751,17 @@ The host server SDK calls the runtime over HTTP/1.1 with JSON bodies, on loopbac
 network. The base path is `/v1`. Browsers never reach it: the host's same-origin route
 (`slot-response`) is the only thing the browser sees.
 
-| Endpoint                  | Auth   | Request body     | `200` body           |
-| ------------------------- | ------ | ---------------- | -------------------- |
-| `POST /v1/evaluate-guard` | signed | `guard-envelope` | `evaluation-outcome` |
-| `POST /v1/resolve-slot`   | signed | `slot-request`   | `slot-resolution`    |
-| `GET /v1/health`          | none   | none             | `runtime-health`     |
+| Endpoint                     | Auth   | Request body     | `200` body                                        |
+| ---------------------------- | ------ | ---------------- | ------------------------------------------------- |
+| `POST /v1/evaluate-guard`    | signed | `guard-envelope` | `evaluation-outcome`                              |
+| `POST /v1/resolve-slot`      | signed | `slot-request`   | `slot-resolution`                                 |
+| `GET /v1/installation-index` | signed | none             | `signed-envelope` (`adaptive/installation-index`) |
+| `GET /v1/health`             | none   | none             | `runtime-health`                                  |
+
+- `installation-index` (Phase 3, managed mode) returns the active snapshot's signed index
+  envelope as canonical JSON, also after its lease ended (the SDK checks `notAfter`). In local
+  mode or before a snapshot is active it answers `404` `not_found`, with the response MAC like
+  every answer to a verified request.
 
 - `resolve-slot` serves the slot's panels for one tenant (Slot resolutions below). The host SDK
   calls it to render a slot and again before every form submit and button press, and never uses
@@ -899,7 +906,9 @@ response cannot be relabelled to another key.
 - **Never** a `401` (including a replayed nonce), and never the `400`s sent before the signature is
   checked (query string, `content-encoding`, an oversize or unreadable body). The runtime does not
   MAC anything about input it has not authenticated, so it is not a MAC oracle.
-- **Never** `GET /v1/health`, `404`, `405` or `421`, which are unauthenticated.
+- **Never** `GET /v1/health`, a `404` for an unknown route, `405` or `421`, which are
+  unauthenticated. (The `404` of `GET /v1/installation-index` answers a verified request and
+  carries it.)
 
 **Verification in the SDK.** Before it parses or trusts anything, the SDK reads the body under
 its size limit, recomputes the string to sign from the request it sent (its own key ID, nonce,

@@ -18,7 +18,7 @@ mod support;
 
 use std::time::{Duration, SystemTime};
 
-use adaptive_protocol::RuntimeHealth;
+use adaptive_protocol::RuntimeHealthReport;
 use adaptive_runtime::api::ApiOptions;
 use serde_json::{Value, json};
 use support::{
@@ -40,8 +40,8 @@ async fn health_is_public_and_routes_are_strict() {
     let health = send(server.addr, "GET", "/v1/health", &[], b"").await;
     assert_eq!(health.status, 200);
     assert!(matches!(
-        health.document::<RuntimeHealth>(),
-        RuntimeHealth::Known {
+        health.document::<RuntimeHealthReport>(),
+        RuntimeHealthReport::Known {
             generation: GENERATION,
             ..
         }
@@ -54,6 +54,8 @@ async fn health_is_public_and_routes_are_strict() {
             "installationState": "known",
             "generation": GENERATION,
             "runtimeVersion": env!("CARGO_PKG_VERSION"),
+            "mode": "local",
+            "state": "active",
         })
     );
     assert_eq!(health.header("content-type"), Some("application/json"));
@@ -484,8 +486,8 @@ async fn unknown_installation_state_answers_503_until_a_reload_succeeds() {
 
     let health = send(server.addr, "GET", "/v1/health", &[], b"").await;
     assert!(matches!(
-        health.document::<RuntimeHealth>(),
-        RuntimeHealth::Unknown { .. }
+        health.document::<RuntimeHealthReport>(),
+        RuntimeHealthReport::Unknown { .. }
     ));
     let health = health.json();
     assert_eq!(health["installationState"], "unknown");

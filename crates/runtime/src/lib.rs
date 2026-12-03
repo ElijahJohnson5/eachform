@@ -8,7 +8,10 @@
 use adaptive_protocol::PROTOCOL_VERSION;
 
 pub mod api;
+pub mod clock;
 pub mod installations;
+pub mod killswitch;
+pub mod managed;
 pub mod sandbox;
 
 /// Returns the protocol major version this crate supports.

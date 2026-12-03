@@ -4,9 +4,8 @@ use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use adaptive_protocol::{
-    Binding, DataRequest, DataRequestTemplate, Document, Expression, GuardEnvelope, HealthStatus,
-    HookDefinition, Literal, PROTOCOL_VERSION, ResolvedPanel, RuntimeHealth, SlotRequest,
-    SlotResolution, Stage, decode,
+    Binding, DataRequest, DataRequestTemplate, Document, Expression, GuardEnvelope, HookDefinition,
+    Literal, ResolvedPanel, SlotRequest, SlotResolution, Stage, decode,
 };
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Body, Bytes};
@@ -24,8 +23,10 @@ use super::auth::Keys;
 use super::host;
 use super::replay::{self, NonceCheck};
 use super::server::ConnectionHandle;
-use super::{ApiOptions, Runtime};
-use crate::installations::{Installation, Installations, semver};
+use super::{ApiOptions, Runtime, Serving};
+use adaptive_protocol::semver;
+
+use crate::installations::{Installation, Installations};
 use crate::sandbox::{CancelToken, GuardOutcome, Limits, UnavailableKind, evaluate_hook};
 
 /// Health route.
@@ -34,6 +35,8 @@ pub(crate) const HEALTH_PATH: &str = "/v1/health";
 pub(crate) const EVALUATE_GUARD_PATH: &str = "/v1/evaluate-guard";
 /// Slot resolution route.
 pub(crate) const RESOLVE_SLOT_PATH: &str = "/v1/resolve-slot";
+/// Installation index route (managed mode).
+pub(crate) const INSTALLATION_INDEX_PATH: &str = "/v1/installation-index";
 
 /// Most panels in one `slot-resolution`: the schema's `maxItems` for `panels`
 /// (`protocol/schemas/slot-resolution.schema.json`; a test pins the two together).
@@ -65,7 +68,8 @@ impl Runtime {
                     error(StatusCode::MISDIRECTED_REQUEST, "host_not_allowed")
                 }
             }
-            (EVALUATE_GUARD_PATH | RESOLVE_SLOT_PATH, &Method::POST) => {
+            (EVALUATE_GUARD_PATH | RESOLVE_SLOT_PATH, &Method::POST)
+            | (INSTALLATION_INDEX_PATH, &Method::GET) => {
                 let mut seal = None;
                 let response = self.authenticated(request, &mut seal).await;
                 match seal {
@@ -73,9 +77,10 @@ impl Runtime {
                     None => response,
                 }
             }
-            (HEALTH_PATH | EVALUATE_GUARD_PATH | RESOLVE_SLOT_PATH, _) => {
-                error(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed")
-            }
+            (
+                HEALTH_PATH | EVALUATE_GUARD_PATH | RESOLVE_SLOT_PATH | INSTALLATION_INDEX_PATH,
+                _,
+            ) => error(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed"),
             _ => error(StatusCode::NOT_FOUND, "not_found"),
         };
         if path != HEALTH_PATH {
@@ -185,19 +190,28 @@ impl Runtime {
             }
         }
 
-        let Some(installations) = self.installations() else {
+        let path = parts.uri.path();
+        if path == INSTALLATION_INDEX_PATH {
+            return self.installation_index();
+        }
+        let serving = self.serving();
+        if matches!(serving, Serving::Unknown) && !self.is_managed() {
             warn!("installation state unknown; refusing request");
             return error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "installation_state_unknown",
             );
-        };
-        let path = parts.uri.path();
+        }
         let handled = async {
-            if path == EVALUATE_GUARD_PATH {
-                self.evaluate_guard(&installations, body).await
-            } else {
-                self.resolve_slot(&installations, &body)
+            match (path == EVALUATE_GUARD_PATH, &serving) {
+                (true, Serving::Active(active)) => {
+                    self.evaluate_guard(active.installations(), body).await
+                }
+                (true, _) => guard_without_state(&serving, &body),
+                (false, Serving::Active(active)) => {
+                    self.resolve_slot(active.installations(), &body)
+                }
+                (false, _) => slot_without_state(&serving, &body),
             }
         };
         match tokio::time::timeout(options.request_timeout, handled).await {
@@ -210,21 +224,26 @@ impl Runtime {
     }
 
     fn health(&self) -> Response<ResponseBody> {
-        let runtime_version = env!("CARGO_PKG_VERSION").to_owned();
-        let health = match self.installations() {
-            Some(installations) => RuntimeHealth::Known {
-                status: HealthStatus::Ok,
-                protocol: PROTOCOL_VERSION,
-                generation: installations.generation(),
-                runtime_version,
-            },
-            None => RuntimeHealth::Unknown {
-                status: HealthStatus::Ok,
-                protocol: PROTOCOL_VERSION,
-                runtime_version,
-            },
-        };
-        json(StatusCode::OK, &health)
+        json(StatusCode::OK, &self.health_report())
+    }
+
+    /// `GET /v1/installation-index`: the active snapshot's signed index envelope as received
+    /// (canonical JSON), also after the lease ended (the SDK checks `notAfter` itself); 404 in
+    /// local mode or before any snapshot is active.
+    fn installation_index(&self) -> Response<ResponseBody> {
+        let index = self
+            .active()
+            .and_then(|active| active.lease().map(|lease| lease.index_envelope.clone()));
+        match index {
+            Some(bytes) => {
+                let mut response = Response::new(Full::new(bytes));
+                response
+                    .headers_mut()
+                    .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+                no_store(response)
+            }
+            None => error(StatusCode::NOT_FOUND, "not_found"),
+        }
     }
 
     async fn evaluate_guard(
@@ -299,7 +318,27 @@ impl Runtime {
         if let Err(detail) = installations.validate(&hook.input, &input) {
             return invalid(&format!("input does not match the hook schema: {detail}"));
         }
-        let guards = installations.guards(&context.tenant_id, &envelope.hook, &hook.version);
+        // The host-local kill switch (`crate::killswitch`): a deny wins before anything runs; a
+        // disabled feature's guards are removed.
+        let kill_switch = self.kill_switch();
+        let installs = installations.installations(&context.tenant_id);
+        let denied = kill_switch.deny_reasons(&context.tenant_id, &envelope.hook, installs);
+        if !denied.is_empty() {
+            return GuardOutcome::Denied { reasons: denied };
+        }
+        if kill_switch.denies_everything() {
+            return GuardOutcome::call_unavailable(
+                UnavailableKind::NotVerified,
+                "the kill switch policy was invalid at start: everything is denied",
+            );
+        }
+        let mut guards = installations.guards(&context.tenant_id, &envelope.hook, &hook.version);
+        let disabled: Vec<&str> = installs
+            .iter()
+            .filter(|install| kill_switch.disables(&context.tenant_id, install))
+            .map(Installation::feature_id)
+            .collect();
+        guards.retain(|guard| !disabled.contains(&guard.feature()));
         let limits = hook_limits(&self.inner.options, hook);
 
         // Per-tenant admission before the global permit (WP-P1R finding 3, `admission`): a
@@ -361,11 +400,20 @@ impl Runtime {
             return rejected("invalid_slot_context");
         }
 
-        let mut panels: Vec<ResolvedPanel> = installations
-            .installations(&request.context.tenant_id)
-            .iter()
-            .filter_map(|install| panel_for(installations, install, &request, &slot.permissions))
-            .collect();
+        let kill_switch = self.kill_switch();
+        let tenant = &request.context.tenant_id;
+        let mut panels: Vec<ResolvedPanel> = if kill_switch.denies_everything() {
+            Vec::new()
+        } else {
+            installations
+                .installations(tenant)
+                .iter()
+                .filter(|install| !kill_switch.disables(tenant, install))
+                .filter_map(|install| {
+                    panel_for(installations, install, &request, &slot.permissions)
+                })
+                .collect()
+        };
         if panels.len() > MAX_PANELS {
             warn!(
                 %trace_id,
@@ -403,6 +451,74 @@ impl Runtime {
         };
         json(StatusCode::OK, &resolution)
     }
+}
+
+/// Managed mode without a servable generation: a valid envelope gets `unavailable`
+/// `snapshot_expired` (the lease ended; reported with the expired generation) or `state_unknown`
+/// (no valid snapshot; generation 0). No guard runs.
+fn guard_without_state(serving: &Serving, body: &[u8]) -> Response<ResponseBody> {
+    let envelope: GuardEnvelope = match decode(body) {
+        Ok(envelope) => envelope,
+        Err(error) => {
+            let code = if error.stage() == Stage::Limits {
+                "body_too_large"
+            } else {
+                "invalid_envelope"
+            };
+            return self::error(StatusCode::BAD_REQUEST, code);
+        }
+    };
+    let (kind, generation, detail) = match serving {
+        Serving::Expired(active) => (
+            UnavailableKind::SnapshotExpired,
+            active.installations().generation(),
+            "the active snapshot's lease ended",
+        ),
+        _ => (
+            UnavailableKind::StateUnknown,
+            0,
+            "no valid installation snapshot",
+        ),
+    };
+    warn!(
+        trace_id = %envelope.context.trace_id,
+        hook = %envelope.hook,
+        generation,
+        unavailable_kind = wire_name(&kind),
+        "guard unavailable: {detail}"
+    );
+    let outcome = GuardOutcome::call_unavailable(kind, detail);
+    json(
+        StatusCode::OK,
+        &outcome.to_evaluation_outcome(generation, envelope.context.trace_id.as_str()),
+    )
+}
+
+/// Managed mode without a servable generation: a valid slot request resolves to no panels.
+fn slot_without_state(serving: &Serving, body: &[u8]) -> Response<ResponseBody> {
+    let request: SlotRequest = match decode(body) {
+        Ok(request) => request,
+        Err(_) => return error(StatusCode::BAD_REQUEST, "invalid_slot_request"),
+    };
+    let generation = match serving {
+        Serving::Expired(active) => active.installations().generation(),
+        _ => 0,
+    };
+    warn!(
+        trace_id = %request.context.trace_id,
+        slot = %request.slot,
+        generation,
+        expired = matches!(serving, Serving::Expired(_)),
+        "slot resolves to nothing: no servable snapshot"
+    );
+    json(
+        StatusCode::OK,
+        &SlotResolution {
+            generation,
+            trace_id: request.context.trace_id,
+            panels: Vec::new(),
+        },
+    )
 }
 
 /// The sandbox budget for one hook: the configured limits, capped by the contract's
@@ -803,6 +919,7 @@ fn route_label(path: &str) -> &'static str {
         HEALTH_PATH => HEALTH_PATH,
         EVALUATE_GUARD_PATH => EVALUATE_GUARD_PATH,
         RESOLVE_SLOT_PATH => RESOLVE_SLOT_PATH,
+        INSTALLATION_INDEX_PATH => INSTALLATION_INDEX_PATH,
         _ => "other",
     }
 }

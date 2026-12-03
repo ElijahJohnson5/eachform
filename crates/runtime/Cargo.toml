@@ -14,14 +14,22 @@ extism-comparison = ["dep:extism"]
 [dependencies]
 adaptive-protocol.workspace = true
 extism = { workspace = true, optional = true }
+# Managed mode: instance ids, trace ids and backoff jitter.
+getrandom.workspace = true
 http-body-util.workspace = true
-hyper.workspace = true
+# `client`: managed mode pulls snapshots from the control plane over HTTP/1.1.
+hyper = { workspace = true, features = ["client"] }
 hyper-util.workspace = true
 jsonschema.workspace = true
+# The control-plane client's TLS: rustls with aws-lc-rs, TLS 1.3 and X25519MLKEM768 only
+# (ADR-0010), as in the build worker.
+rustls.workspace = true
+rustls-native-certs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
+tokio-rustls.workspace = true
 tokio = { workspace = true, features = [
   "macros",
   "net",
