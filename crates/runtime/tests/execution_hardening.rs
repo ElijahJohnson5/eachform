@@ -93,7 +93,7 @@ fn per_tenant_cap_is_scoped_by_app_and_keeps_a_worker_free() {
     let engine = SandboxEngine::new(EngineConfig {
         max_concurrent: 2,
         max_concurrent_per_tenant: Some(1),
-        ..EngineConfig::default()
+        ..engine_config()
     })
     .unwrap();
     let spin = engine
@@ -165,7 +165,7 @@ fn host_calls_charge_fuel_per_call_and_per_byte() {
     // With fuel metering off for the engine, host calls are not metered and still work.
     let engine = SandboxEngine::new(EngineConfig {
         fuel: false,
-        ..EngineConfig::default()
+        ..engine_config()
     })
     .unwrap();
     let module = engine

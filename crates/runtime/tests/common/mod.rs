@@ -14,8 +14,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use adaptive_runtime::sandbox::{
-    CancelToken, EngineConfig, GuardModule, GuardOutcome, Limits, SandboxEngine, UnavailableKind,
-    evaluate_guard, evaluate_guard_with,
+    CancelToken, CompileBudget, EngineConfig, GuardModule, GuardOutcome, Limits, SandboxEngine,
+    UnavailableKind, evaluate_guard, evaluate_guard_with,
 };
 use serde_json::{Value, json};
 
@@ -41,7 +41,7 @@ pub fn guest_bytes(name: &str) -> Vec<u8> {
 /// Process-wide engine (one per test process, as in production).
 pub fn engine() -> &'static SandboxEngine {
     static ENGINE: OnceLock<SandboxEngine> = OnceLock::new();
-    ENGINE.get_or_init(|| SandboxEngine::new(EngineConfig::default()).expect("engine"))
+    ENGINE.get_or_init(|| SandboxEngine::new(engine_config()).expect("engine"))
 }
 
 /// Loads (verifies + compiles, cached by digest) a compiled TypeScript guest.
@@ -219,5 +219,21 @@ impl Flood {
                 "{outcome:?}"
             );
         }
+    }
+}
+
+/// Compile-probe wall clock for tests: a backstop a saturated machine cannot reach (the 30 s
+/// default was, compiling the 2.4 MB reference guard at load 100). The CPU budget still bounds
+/// every compile; tests about the wall budget set their own.
+pub const TEST_COMPILE_WALL: Duration = Duration::from_secs(300);
+
+/// Production engine settings with [`TEST_COMPILE_WALL`].
+pub fn engine_config() -> EngineConfig {
+    EngineConfig {
+        compile: CompileBudget {
+            wall_time: TEST_COMPILE_WALL,
+            ..CompileBudget::default()
+        },
+        ..EngineConfig::default()
     }
 }

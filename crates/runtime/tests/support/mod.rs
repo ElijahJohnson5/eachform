@@ -21,7 +21,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use adaptive_protocol::signing;
 use adaptive_protocol::{EvaluationOutcome, SlotResolution, WireDocument, decode, digest_bytes};
 use adaptive_runtime::api::{self, ApiOptions, Keys, Runtime};
-use adaptive_runtime::sandbox::{EngineConfig, Limits, SandboxEngine};
+use adaptive_runtime::sandbox::{CompileBudget, EngineConfig, Limits, SandboxEngine};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -256,6 +256,13 @@ pub fn test_options() -> ApiOptions {
             ..Limits::default()
         },
         contract_deadlines: false,
+        // Server-side timers a loaded machine must not reach unless a test is about them (those
+        // tests set their own): with the 5 s defaults, a connection task first polled more than
+        // 5 s after accept was closed as idle before its waiting request was read.
+        keep_alive_idle_timeout: Duration::from_secs(60),
+        header_read_timeout: Duration::from_secs(60),
+        body_read_timeout: Duration::from_secs(60),
+        request_timeout: Duration::from_secs(60),
         shutdown_grace: Duration::from_secs(2),
         ..ApiOptions::default()
     }
@@ -297,7 +304,7 @@ impl Server {
     pub async fn start_with(fixture: Fixture, options: ApiOptions) -> Self {
         let config = fixture.config_path();
         let runtime = tokio::task::spawn_blocking(move || {
-            let engine = SandboxEngine::new(EngineConfig::default()).expect("engine");
+            let engine = SandboxEngine::new(engine_config()).expect("engine");
             Runtime::start(&config, keys(), engine, options)
         })
         .await
@@ -624,4 +631,20 @@ pub fn slot_request(tenant: &str, slot_context: &Value) -> Vec<u8> {
         "slotContext": slot_context
     }))
     .unwrap()
+}
+
+/// Compile-probe wall clock for tests: a backstop a saturated machine cannot reach (the 30 s
+/// default was, compiling the 2.4 MB reference guard at load 100). The CPU budget still bounds
+/// every compile; tests about the wall budget set their own.
+pub const TEST_COMPILE_WALL: Duration = Duration::from_secs(300);
+
+/// Production engine settings with [`TEST_COMPILE_WALL`].
+pub fn engine_config() -> EngineConfig {
+    EngineConfig {
+        compile: CompileBudget {
+            wall_time: TEST_COMPILE_WALL,
+            ..CompileBudget::default()
+        },
+        ..EngineConfig::default()
+    }
 }

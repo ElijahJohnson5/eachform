@@ -414,7 +414,7 @@ fn strict_timing_typescript_infinite_loop() {
 fn wasm_tight_loop_epoch_only() -> Duration {
     let engine = SandboxEngine::new(EngineConfig {
         fuel: false,
-        ..EngineConfig::default()
+        ..engine_config()
     })
     .unwrap();
     let module = engine
@@ -960,7 +960,7 @@ fn concurrency_admission_bounds_parallel_executions() {
     // deadline instead of oversubscribing the CPU.
     let engine = SandboxEngine::new(EngineConfig {
         max_concurrent: 1,
-        ..EngineConfig::default()
+        ..engine_config()
     })
     .unwrap();
     let spin = Arc::new(
@@ -1169,7 +1169,7 @@ fn strict_timing_hook_total_budget_enforced() {
 /// Loads one module twice under two feature ids in a fresh engine; returns the time of the first
 /// load (a miss) and the second (a hit).
 fn load_twice() -> (Duration, Duration) {
-    let engine = SandboxEngine::new(EngineConfig::default()).unwrap();
+    let engine = SandboxEngine::new(engine_config()).unwrap();
     let bytes = guest_bytes("allow-all");
     let started = Instant::now();
     let a = engine.load("one", &bytes).unwrap();

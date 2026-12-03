@@ -109,7 +109,7 @@ fn regalloc_bomb(n: usize) -> Vec<u8> {
 /// Verifies the reference guard and the bomb (1/20th its size) with production settings; returns
 /// how long each took and the bomb's result.
 fn verify_reference_and_bomb() -> (Duration, Duration, Result<GuardModule, VerifyError>) {
-    let engine = SandboxEngine::new(EngineConfig::default()).unwrap();
+    let engine = SandboxEngine::new(engine_config()).unwrap();
     // Baseline: the 2.4 MB QuickJS reference guard.
     let reference = guest_bytes("before-complete");
     let started = Instant::now();
@@ -253,7 +253,7 @@ fn review_f4_one_tenant_cannot_starve_another_tenants_guards() {
     let permits = 4;
     let engine = SandboxEngine::new(EngineConfig {
         max_concurrent: permits,
-        ..EngineConfig::default()
+        ..engine_config()
     })
     .unwrap();
     let spin = engine
@@ -290,7 +290,7 @@ fn strict_timing_review_f4_one_tenant_cannot_starve_another_tenants_guards() {
     let permits = 4;
     let engine = SandboxEngine::new(EngineConfig {
         max_concurrent: permits,
-        ..EngineConfig::default()
+        ..engine_config()
     })
     .unwrap();
     // Tenant A's feature: spins until fuel (~20 ms) or the 50 ms deadline stops it.

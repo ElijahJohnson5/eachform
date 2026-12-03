@@ -82,6 +82,15 @@ fn input() -> Vec<u8> {
     envelope("tenant-a", json!({}))
 }
 
+/// The default compile budget with [`TEST_COMPILE_WALL`]: tests that are not about the wall
+/// budget must not fail because a saturated machine compiled slowly (the CPU budget still binds).
+fn test_budget() -> CompileBudget {
+    CompileBudget {
+        wall_time: TEST_COMPILE_WALL,
+        ..CompileBudget::default()
+    }
+}
+
 /// Production limits with a wall clock a loaded machine cannot reach: these tests are about
 /// compiling, and a 50 ms deadline on a process's first evaluation flakes under load.
 fn run_limits() -> Limits {
@@ -274,7 +283,7 @@ fn probe_cpu_budget_stops_a_slow_compile() {
     let cpu = Duration::from_secs(1);
     let engine = engine_with(
         CompileBudget {
-            wall_time: Duration::from_secs(60),
+            wall_time: TEST_COMPILE_WALL,
             cpu_time: cpu,
             ..CompileBudget::default()
         },
@@ -295,8 +304,8 @@ fn probe_memory_budget_stops_a_memory_hungry_compile() {
     let memory = 256 * 1024 * 1024;
     let engine = engine_with(
         CompileBudget {
-            wall_time: Duration::from_secs(60),
-            cpu_time: Duration::from_secs(60),
+            wall_time: TEST_COMPILE_WALL,
+            cpu_time: TEST_COMPILE_WALL,
             memory_bytes: memory,
             ..CompileBudget::default()
         },
@@ -369,13 +378,9 @@ fn invalid_modules_are_rejected_without_a_probe() {
 
 // --- real guests -----------------------------------------------------------------------------
 
-#[test]
-fn real_guests_load_under_the_default_budget() {
-    let engine = engine_with(
-        CompileBudget::default(),
-        ShapeLimits::default(),
-        CacheLimits::default(),
-    );
+/// The real guests compile under `budget` and run.
+fn real_guests_load(budget: CompileBudget) {
+    let engine = engine_with(budget, ShapeLimits::default(), CacheLimits::default());
     for name in GUESTS {
         let started = Instant::now();
         let module = engine.load_uncached(name, &guest_bytes(name)).unwrap();
@@ -396,12 +401,25 @@ fn real_guests_load_under_the_default_budget() {
     );
 }
 
+/// The default CPU and memory budgets admit the real guests; the wall clock is a backstop.
+#[test]
+fn real_guests_load_under_the_default_budget() {
+    real_guests_load(test_budget());
+}
+
+/// The default 30 s wall clock too (probe ~2 s on a quiet machine).
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_real_guests_load_under_the_default_wall_budget() {
+    real_guests_load(CompileBudget::default());
+}
+
 // --- single flight, concurrency, cache -------------------------------------------------------
 
 #[test]
 fn concurrent_loads_of_one_digest_compile_once() {
     let engine = engine_with(
-        CompileBudget::default(),
+        test_budget(),
         ShapeLimits::default(),
         CacheLimits::default(),
     );
@@ -462,7 +480,7 @@ fn compilation_concurrency_is_bounded() {
 #[test]
 fn module_cache_is_bounded_and_evicted_modules_stay_valid() {
     let engine = engine_with(
-        CompileBudget::default(),
+        test_budget(),
         ShapeLimits::default(),
         CacheLimits {
             max_modules: 2,
@@ -489,7 +507,7 @@ fn module_cache_is_bounded_and_evicted_modules_stay_valid() {
 
     // A byte bound evicts as well; a module larger than the bound is returned but not kept.
     let tiny = engine_with(
-        CompileBudget::default(),
+        test_budget(),
         ShapeLimits::default(),
         CacheLimits {
             max_bytes: 1,

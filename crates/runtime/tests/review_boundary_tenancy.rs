@@ -129,7 +129,7 @@ async fn one_tenant_cannot_starve_other_tenants_guards() {
     let engine = EngineConfig {
         // The sandbox would admit at most one of tenant A's jobs at a time.
         max_concurrent_per_tenant: Some(1),
-        ..EngineConfig::default()
+        ..support::engine_config()
     };
     let options = ApiOptions {
         max_inflight_evaluations: 2,
