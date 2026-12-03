@@ -1,64 +1,23 @@
-//! Guard envelope, result and outcome shapes from `docs/plans/phase0-shared-contracts.md`.
+//! The guard contract at the sandbox boundary, on top of `adaptive-protocol`.
 //!
-//! These are **local spike types**. Replace them with the generated `adaptive-protocol` types once
-//! WP-C lands; the validation rules here (size limits, unknown fields, reason-code pattern) should
-//! move with them so Rust and TypeScript reject the same payloads.
+//! Wire shapes and validation come from `adaptive_protocol` (one implementation, driven by the
+//! JSON Schemas in `protocol/schemas` and shared with `@adaptive/protocol`). This module only adds
+//! what is specific to the sandbox:
+//!
+//! - the runtime's configurable size limits, checked on the raw bytes before the protocol pipeline;
+//! - the canonical (RFC 8785) re-serialization of the validated envelope that the guest receives;
+//! - [`GuardOutcome`], the host-side decision, which carries diagnostics that never go on the
+//!   wire and converts to the protocol's [`EvaluationOutcome`].
 
-use serde::{Deserialize, Deserializer, Serialize};
-
-/// Protocol major version accepted in the envelope.
-pub const ENVELOPE_PROTOCOL: u32 = 1;
-/// Maximum `message` length in Unicode scalar values.
-pub const MAX_MESSAGE_CHARS: usize = 500;
-/// Maximum `reasonCode` length in bytes (ASCII only).
-pub const MAX_REASON_CODE_LEN: usize = 64;
-
-/// Verified actor (host-resolved).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct GuardActor {
-    /// Actor id.
-    pub id: String,
-    /// Actor roles.
-    pub roles: Vec<String>,
-}
-
-/// Host-verified request context.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct GuardContext {
-    /// Application id.
-    pub app_id: String,
-    /// Environment name.
-    pub environment: String,
-    /// Tenant id from the host session.
-    pub tenant_id: String,
-    /// Actor from the host session.
-    pub actor: GuardActor,
-    /// Trace id echoed into the outcome.
-    pub trace_id: String,
-}
-
-/// Guard invocation envelope. Unknown top-level (and context) fields are rejected.
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct GuardEnvelope {
-    /// Protocol major version; must be [`ENVELOPE_PROTOCOL`].
-    pub protocol: u32,
-    /// Hook name, e.g. `job.beforeComplete`.
-    pub hook: String,
-    /// Hook contract version.
-    pub hook_version: String,
-    /// Host-verified context.
-    pub context: GuardContext,
-    /// Hook-specific input snapshot (validated against the hook schema by the host SDK).
-    pub input: serde_json::Value,
-}
+use adaptive_protocol::{
+    DenialReason, EvaluationOutcome, GuardEnvelope, GuardResult, ProtocolError, Stage,
+    Unavailability, UnavailableKind, canonical_json, decode,
+};
 
 /// Why an envelope was rejected before execution.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EnvelopeError {
-    /// Serialized envelope exceeds the input limit.
+    /// Raw or canonical envelope exceeds the runtime's input limit.
     #[error("envelope is {actual} bytes, limit is {limit}")]
     TooLarge {
         /// Actual size in bytes.
@@ -66,15 +25,33 @@ pub enum EnvelopeError {
         /// Configured limit in bytes.
         limit: usize,
     },
-    /// Not valid JSON or does not match the envelope shape.
-    #[error("malformed envelope: {0}")]
-    Malformed(String),
-    /// Unsupported protocol version.
-    #[error("unsupported envelope protocol {0}")]
-    UnsupportedProtocol(u32),
+    /// Rejected by the protocol pipeline (limits → parse → schema → semantic).
+    #[error("invalid envelope: {0}")]
+    Invalid(ProtocolError),
+    /// The validated envelope could not be canonicalized (not expected for decoded values).
+    #[error("envelope cannot be canonicalized: {0}")]
+    Canonicalize(String),
 }
 
-/// Checks size first (before parsing), then shape.
+impl EnvelopeError {
+    /// Unavailable kind reported for this rejection. The protocol's `limits` stage (byte size or
+    /// nesting depth) is `input_too_large`; every other rejection is `invalid_input`.
+    #[must_use]
+    pub fn kind(&self) -> UnavailableKind {
+        match self {
+            Self::TooLarge { .. } => UnavailableKind::InputTooLarge,
+            Self::Invalid(error) if error.stage() == Stage::Limits => {
+                UnavailableKind::InputTooLarge
+            }
+            Self::Invalid(_) | Self::Canonicalize(_) => UnavailableKind::InvalidInput,
+        }
+    }
+}
+
+/// Checks the runtime's size limit first (before parsing), then runs the protocol pipeline.
+///
+/// The protocol's own envelope limits (64 KiB, depth 32) always apply as well, so raising
+/// `max_bytes` above them has no effect.
 pub fn parse_envelope(bytes: &[u8], max_bytes: usize) -> Result<GuardEnvelope, EnvelopeError> {
     if bytes.len() > max_bytes {
         return Err(EnvelopeError::TooLarge {
@@ -82,35 +59,22 @@ pub fn parse_envelope(bytes: &[u8], max_bytes: usize) -> Result<GuardEnvelope, E
             limit: max_bytes,
         });
     }
-    let envelope: GuardEnvelope =
-        serde_json::from_slice(bytes).map_err(|e| EnvelopeError::Malformed(e.to_string()))?;
-    if envelope.protocol != ENVELOPE_PROTOCOL {
-        return Err(EnvelopeError::UnsupportedProtocol(envelope.protocol));
-    }
-    // WP-C schema: traceId is 32 lowercase hex characters.
-    let trace = &envelope.context.trace_id;
-    if trace.len() != 32
-        || !trace
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    {
-        return Err(EnvelopeError::Malformed(
-            "traceId must be 32 lowercase hex characters".into(),
-        ));
-    }
-    Ok(envelope)
+    decode::<GuardEnvelope>(bytes).map_err(EnvelopeError::Invalid)
 }
 
-/// Validates the envelope and returns the bytes the guest receives: the validated envelope
-/// re-serialized, not the caller's bytes.
+/// Validates the envelope and returns the bytes the guest receives: the validated envelope in
+/// RFC 8785 canonical form, not the caller's bytes.
 ///
-/// serde accepts some forms a JavaScript guest would read differently (a struct written as a JSON
-/// array, duplicate keys inside `input`). Re-serializing means the guest sees exactly what the
-/// host validated, so there is no parser differential between host and guest.
+/// The protocol parser accepts some inputs a JavaScript guest could read differently (duplicate
+/// member names, last one wins; integral floats such as `5.0e5`, normalized to integers).
+/// Re-serializing means the guest sees exactly what the host validated, so there is no parser
+/// differential between host and guest, and the guest input's digest is the envelope's protocol
+/// digest.
 pub fn canonical_envelope(bytes: &[u8], max_bytes: usize) -> Result<Vec<u8>, EnvelopeError> {
     let envelope = parse_envelope(bytes, max_bytes)?;
     let canonical =
-        serde_json::to_vec(&envelope).map_err(|e| EnvelopeError::Malformed(e.to_string()))?;
+        canonical_json(&envelope).map_err(|e| EnvelopeError::Canonicalize(e.to_string()))?;
+    // Canonical number formatting can grow the document (`1E9` becomes `1000000000`).
     if canonical.len() > max_bytes {
         return Err(EnvelopeError::TooLarge {
             actual: canonical.len(),
@@ -120,29 +84,10 @@ pub fn canonical_envelope(bytes: &[u8], max_bytes: usize) -> Result<Vec<u8>, Env
     Ok(canonical)
 }
 
-/// A guard's validated result.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct GuardResult {
-    /// Whether the guard allows the operation.
-    pub allowed: bool,
-    /// Optional machine-readable reason, `^[a-z0-9_.-]{1,64}$`.
-    #[serde(default, deserialize_with = "present_string")]
-    pub reason_code: Option<String>,
-    /// Optional human-readable message, at most [`MAX_MESSAGE_CHARS`] characters.
-    #[serde(default, deserialize_with = "present_string")]
-    pub message: Option<String>,
-}
-
-/// Optional fields may be absent but not `null`.
-fn present_string<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    String::deserialize(deserializer).map(Some)
-}
-
 /// Why a guest's output was rejected.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ResultError {
-    /// Serialized result exceeds the output limit.
+    /// Serialized result exceeds the runtime's output limit.
     #[error("result is {actual} bytes, limit is {limit}")]
     TooLarge {
         /// Actual size in bytes.
@@ -150,27 +95,14 @@ pub enum ResultError {
         /// Configured limit in bytes.
         limit: usize,
     },
-    /// Not JSON, wrong types, unknown or duplicate fields, or `null` optionals.
-    #[error("malformed result: {0}")]
-    Malformed(String),
-    /// `reasonCode` does not match `^[a-z0-9_.-]{1,64}$`.
-    #[error("invalid reasonCode")]
-    BadReasonCode,
-    /// `message` is longer than [`MAX_MESSAGE_CHARS`].
-    #[error("message longer than {MAX_MESSAGE_CHARS} characters")]
-    MessageTooLong,
+    /// Rejected by the protocol pipeline: not JSON, not an object, wrong types, unknown fields,
+    /// `null` optionals, bad `reasonCode`, `message` over 500 code points, too deep.
+    #[error("invalid result: {0}")]
+    Invalid(ProtocolError),
 }
 
-/// `^[a-z0-9_.-]{1,64}$` without a regex dependency.
-#[must_use]
-pub fn is_valid_reason_code(code: &str) -> bool {
-    (1..=MAX_REASON_CODE_LEN).contains(&code.len())
-        && code.bytes().all(|b| {
-            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'-')
-        })
-}
-
-/// Strictly parses guest output. Anything outside the contract is invalid output.
+/// Strictly parses guest output as a `guard-result`. Anything outside the contract is invalid
+/// output.
 pub fn parse_result(bytes: &[u8], max_bytes: usize) -> Result<GuardResult, ResultError> {
     if bytes.len() > max_bytes {
         return Err(ResultError::TooLarge {
@@ -178,85 +110,21 @@ pub fn parse_result(bytes: &[u8], max_bytes: usize) -> Result<GuardResult, Resul
             limit: max_bytes,
         });
     }
-    // serde's derived struct visitor also accepts a JSON array (`[true]`); require an object.
-    if bytes.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
-        return Err(ResultError::Malformed(
-            "result must be a JSON object".into(),
-        ));
-    }
-    let result: GuardResult =
-        serde_json::from_slice(bytes).map_err(|e| ResultError::Malformed(e.to_string()))?;
-    if result
-        .reason_code
-        .as_deref()
-        .is_some_and(|code| !is_valid_reason_code(code))
-    {
-        return Err(ResultError::BadReasonCode);
-    }
-    if result
-        .message
-        .as_deref()
-        .is_some_and(|m| m.chars().count() > MAX_MESSAGE_CHARS)
-    {
-        return Err(ResultError::MessageTooLong);
-    }
-    Ok(result)
-}
-
-/// Why a guard could not produce a valid decision. The host treats every kind as deny on a
-/// required guard; the runtime never maps it to allowed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum UnavailableKind {
-    /// Wall-clock deadline or instruction (fuel) budget exhausted.
-    Timeout,
-    /// Guest trapped, threw, exited or touched a denied capability.
-    Trap,
-    /// Output is not a valid guard result (shape, size, reason code, message).
-    InvalidOutput,
-    /// Memory, kernel-buffer or guard-count limit exceeded.
-    LimitExceeded,
-    /// Envelope larger than the input limit; rejected before execution.
-    InputTooLarge,
-    /// Module failed verification (forbidden import, bad exports, disabled wasm feature).
-    NotVerified,
-    /// **Deviation (spike):** envelope malformed or has unknown fields; not in the draft contract.
-    InvalidInput,
-    /// **Deviation (spike):** evaluation was cancelled by the caller; not in the draft contract.
-    Cancelled,
-}
-
-/// One denying guard's reason.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DenyReason {
-    /// Feature id of the denying guard.
-    pub feature: String,
-    /// Guard-provided reason code, if any.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason_code: Option<String>,
-    /// Guard-provided message, if any.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
+    decode::<GuardResult>(bytes).map_err(ResultError::Invalid)
 }
 
 /// Details for an unavailable outcome.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unavailable {
-    /// Failure class.
-    pub kind: UnavailableKind,
-    /// Feature id of the failing guard; `None` for call-level failures (e.g. too many guards).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub feature: Option<String>,
+    /// Wire part: failure kind and, for feature-specific failures, the feature.
+    pub unavailability: Unavailability,
     /// Host-side diagnostic. Never sent to browsers; may contain guest-controlled text.
-    #[serde(skip)]
     pub detail: String,
-    /// Denials collected from earlier guards before the failure (emitted as top-level `reasons`).
-    #[serde(skip)]
-    pub reasons: Vec<DenyReason>,
+    /// Denials collected from earlier guards before the failure (the outcome's `reasons`).
+    pub reasons: Vec<DenialReason>,
 }
 
-/// Result of evaluating one guard or a whole hook.
+/// Result of evaluating one guard or a whole hook (host-side view).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuardOutcome {
     /// Every evaluated guard allowed.
@@ -264,31 +132,30 @@ pub enum GuardOutcome {
     /// At least one guard denied (deny wins). Reasons are in stable feature-id order.
     Denied {
         /// Bounded list of reasons.
-        reasons: Vec<DenyReason>,
+        reasons: Vec<DenialReason>,
     },
     /// A guard could not produce a valid decision. Fail closed.
     Unavailable(Unavailable),
 }
 
 impl GuardOutcome {
-    /// Shorthand for an unavailable outcome.
+    /// Unavailable outcome attributed to `feature`.
     #[must_use]
     pub fn unavailable(kind: UnavailableKind, feature: &str, detail: impl Into<String>) -> Self {
-        Self::Unavailable(Unavailable {
-            kind,
-            feature: Some(feature.to_owned()),
-            detail: detail.into(),
-            reasons: Vec::new(),
-        })
+        Self::failed(kind, Some(feature.to_owned()), detail.into())
     }
 
-    /// Unavailable outcome not attributable to a single feature.
+    /// Unavailable outcome not attributable to a single feature (e.g. too many guards, invalid
+    /// envelope).
     #[must_use]
     pub fn call_unavailable(kind: UnavailableKind, detail: impl Into<String>) -> Self {
+        Self::failed(kind, None, detail.into())
+    }
+
+    fn failed(kind: UnavailableKind, feature: Option<String>, detail: String) -> Self {
         Self::Unavailable(Unavailable {
-            kind,
-            feature: None,
-            detail: detail.into(),
+            unavailability: Unavailability { kind, feature },
+            detail,
             reasons: Vec::new(),
         })
     }
@@ -297,110 +164,208 @@ impl GuardOutcome {
     #[must_use]
     pub fn unavailable_kind(&self) -> Option<UnavailableKind> {
         match self {
-            Self::Unavailable(u) => Some(u.kind),
+            Self::Unavailable(u) => Some(u.unavailability.kind),
             _ => None,
         }
     }
 
-    /// Wire form matching `protocol/schemas/evaluation-outcome.schema.json` (WP-C): `outcome`,
-    /// `reasons` (always present), `unavailable` (when unavailable), `generation`, `traceId`.
+    /// The protocol `evaluation-outcome` for this decision. Diagnostics (`detail`) are dropped.
     #[must_use]
-    pub fn to_wire(&self, generation: u64, trace_id: &str) -> serde_json::Value {
-        let mut wire = serde_json::Map::new();
-        let (outcome, reasons): (&str, &[DenyReason]) = match self {
-            Self::Allowed => ("allowed", &[]),
-            Self::Denied { reasons } => ("denied", reasons),
-            Self::Unavailable(u) => ("unavailable", &u.reasons),
-        };
-        wire.insert("outcome".into(), outcome.into());
-        if let Self::Unavailable(u) = self {
-            wire.insert(
-                "unavailable".into(),
-                serde_json::to_value(u).unwrap_or_default(),
-            );
+    pub fn to_evaluation_outcome(
+        &self,
+        generation: u64,
+        trace_id: impl Into<String>,
+    ) -> EvaluationOutcome {
+        let trace_id = trace_id.into();
+        match self {
+            Self::Allowed => EvaluationOutcome::Allowed {
+                reasons: Vec::new(),
+                generation,
+                trace_id,
+            },
+            Self::Denied { reasons } => EvaluationOutcome::Denied {
+                reasons: reasons.clone(),
+                generation,
+                trace_id,
+            },
+            Self::Unavailable(u) => EvaluationOutcome::Unavailable {
+                unavailable: u.unavailability.clone(),
+                reasons: u.reasons.clone(),
+                generation,
+                trace_id,
+            },
         }
-        wire.insert(
-            "reasons".into(),
-            serde_json::to_value(reasons).unwrap_or_default(),
-        );
-        wire.insert("generation".into(), generation.into());
-        wire.insert("traceId".into(), trace_id.into());
-        serde_json::Value::Object(wire)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use adaptive_protocol::{Document, validate_value};
+    use serde_json::json;
+
     use super::*;
 
-    #[test]
-    fn reason_code_pattern() {
-        assert!(is_valid_reason_code("compliance.photos_missing"));
-        assert!(is_valid_reason_code("a-b_c.9"));
-        assert!(is_valid_reason_code(&"a".repeat(64)));
-        assert!(!is_valid_reason_code(""));
-        assert!(!is_valid_reason_code(&"a".repeat(65)));
-        assert!(!is_valid_reason_code("Upper"));
-        assert!(!is_valid_reason_code("has space"));
-        assert!(!is_valid_reason_code("ünicode"));
+    const TRACE: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
+
+    fn stage_of(result: Result<GuardResult, ResultError>) -> Option<Stage> {
+        match result {
+            Err(ResultError::Invalid(error)) => Some(error.stage()),
+            _ => None,
+        }
     }
 
     #[test]
-    fn result_rejects_null_duplicates_and_extra_fields() {
+    fn result_parsing_is_the_protocol_pipeline() {
         let limit = 16 * 1024;
         assert!(parse_result(br#"{"allowed":true}"#, limit).is_ok());
-        assert!(parse_result(br#"{"allowed":true,"reasonCode":null}"#, limit).is_err());
-        assert!(parse_result(br#"{"allowed":true,"allowed":false}"#, limit).is_err());
-        assert!(parse_result(br#"{"allowed":true,"extra":1}"#, limit).is_err());
-        assert!(parse_result(br#"{"allowed":"yes"}"#, limit).is_err());
-        assert!(parse_result(br#"{}"#, limit).is_err());
-        assert!(parse_result(b"[true]", limit).is_err());
+        for bytes in [
+            br#"{"allowed":true,"reasonCode":null}"#.as_slice(),
+            br#"{"allowed":true,"extra":1}"#,
+            br#"{"allowed":"yes"}"#,
+            br#"{}"#,
+            b"[true]",
+            br#"{"allowed":false,"reasonCode":"Upper"}"#,
+        ] {
+            assert_eq!(
+                stage_of(parse_result(bytes, limit)),
+                Some(Stage::Schema),
+                "{}",
+                String::from_utf8_lossy(bytes)
+            );
+        }
+        assert_eq!(
+            stage_of(parse_result(b"not json", limit)),
+            Some(Stage::Parse)
+        );
+        assert_eq!(
+            stage_of(parse_result(br#"{"allowed":true,"m":[[[[]]]]}"#, limit)),
+            Some(Stage::Limits)
+        );
         let long = format!(r#"{{"allowed":false,"message":"{}"}}"#, "é".repeat(501));
         assert_eq!(
-            parse_result(long.as_bytes(), limit),
-            Err(ResultError::MessageTooLong)
+            stage_of(parse_result(long.as_bytes(), limit)),
+            Some(Stage::Schema)
         );
         let ok = format!(r#"{{"allowed":false,"message":"{}"}}"#, "é".repeat(500));
         assert!(parse_result(ok.as_bytes(), limit).is_ok());
+        assert!(matches!(
+            parse_result(br#"{"allowed":true}"#, 4),
+            Err(ResultError::TooLarge {
+                actual: 16,
+                limit: 4
+            })
+        ));
     }
 
     #[test]
-    fn wire_shape_matches_contract() {
-        let denied = GuardOutcome::Denied {
-            reasons: vec![DenyReason {
-                feature: "installation-compliance".into(),
-                reason_code: Some("compliance.photos_missing".into()),
-                message: None,
-            }],
+    fn envelope_errors_map_to_unavailable_kinds() {
+        let too_deep = format!(
+            r#"{{"protocol":1,"input":{{"a":{}{}}}}}"#,
+            "[".repeat(40),
+            "]".repeat(40)
+        );
+        let cases: [(&[u8], usize, UnavailableKind); 4] = [
+            (b"{}", 1, UnavailableKind::InputTooLarge),
+            (
+                too_deep.as_bytes(),
+                64 * 1024,
+                UnavailableKind::InputTooLarge,
+            ),
+            (b"not json", 64 * 1024, UnavailableKind::InvalidInput),
+            (
+                br#"{"protocol":1}"#,
+                64 * 1024,
+                UnavailableKind::InvalidInput,
+            ),
+        ];
+        for (bytes, limit, kind) in cases {
+            let error = canonical_envelope(bytes, limit).unwrap_err();
+            assert_eq!(error.kind(), kind, "{error}");
+        }
+    }
+
+    #[test]
+    fn guest_receives_the_rfc8785_form_of_the_validated_envelope() {
+        // Members out of order, whitespace, an integral float and a duplicate (last wins).
+        let raw = format!(
+            r#"{{ "input": {{"v": 5.0e5, "w": 1, "w": 2}}, "protocol": 1, "hook": "job.beforeComplete",
+                "hookVersion": "1.0.0", "context": {{"traceId": "{TRACE}", "appId": "app",
+                "environment": "development", "tenantId": "t", "actor": {{"id": "u", "roles": []}}}} }}"#
+        );
+        let canonical = canonical_envelope(raw.as_bytes(), 64 * 1024).unwrap();
+        assert_eq!(
+            String::from_utf8(canonical).unwrap(),
+            format!(
+                r#"{{"context":{{"actor":{{"id":"u","roles":[]}},"appId":"app","environment":"development","tenantId":"t","traceId":"{TRACE}"}},"hook":"job.beforeComplete","hookVersion":"1.0.0","input":{{"v":500000,"w":2}},"protocol":1}}"#
+            )
+        );
+    }
+
+    #[test]
+    fn evaluation_outcomes_validate_against_the_protocol_schema() {
+        let reason = DenialReason {
+            feature: "installation-compliance".into(),
+            reason_code: Some("compliance.photos_missing".into()),
+            message: None,
         };
-        assert_eq!(
-            denied.to_wire(7, "t1"),
-            serde_json::json!({
-                "outcome": "denied",
-                "reasons": [{"feature": "installation-compliance", "reasonCode": "compliance.photos_missing"}],
-                "generation": 7,
-                "traceId": "t1"
-            })
-        );
-        let unavailable = GuardOutcome::unavailable(UnavailableKind::Timeout, "f", "secret detail");
-        assert_eq!(
-            unavailable.to_wire(1, "t"),
-            serde_json::json!({
-                "outcome": "unavailable",
-                "unavailable": {"kind": "timeout", "feature": "f"},
-                "reasons": [],
-                "generation": 1,
-                "traceId": "t"
-            })
-        );
-        assert_eq!(
-            GuardOutcome::Allowed.to_wire(0, "t"),
-            serde_json::json!({"outcome": "allowed", "reasons": [], "generation": 0, "traceId": "t"})
-        );
-        let call = GuardOutcome::call_unavailable(UnavailableKind::LimitExceeded, "too many");
-        assert_eq!(
-            call.to_wire(2, "t")["unavailable"],
-            serde_json::json!({"kind": "limit_exceeded"})
-        );
+        let denied = GuardOutcome::Denied {
+            reasons: vec![reason.clone()],
+        };
+        let mut after_denial = GuardOutcome::unavailable(UnavailableKind::Cancelled, "z", "secret");
+        if let GuardOutcome::Unavailable(u) = &mut after_denial {
+            u.reasons = vec![reason];
+        }
+        let cases = [
+            (
+                GuardOutcome::Allowed,
+                json!({"outcome": "allowed", "reasons": [], "generation": 0, "traceId": TRACE}),
+            ),
+            (
+                denied,
+                json!({
+                    "outcome": "denied",
+                    "reasons": [{"feature": "installation-compliance", "reasonCode": "compliance.photos_missing"}],
+                    "generation": 7,
+                    "traceId": TRACE
+                }),
+            ),
+            (
+                GuardOutcome::unavailable(UnavailableKind::Timeout, "f", "secret detail"),
+                json!({
+                    "outcome": "unavailable",
+                    "unavailable": {"kind": "timeout", "feature": "f"},
+                    "reasons": [],
+                    "generation": 1,
+                    "traceId": TRACE
+                }),
+            ),
+            (
+                GuardOutcome::call_unavailable(UnavailableKind::InvalidInput, "bad envelope"),
+                json!({
+                    "outcome": "unavailable",
+                    "unavailable": {"kind": "invalid_input"},
+                    "reasons": [],
+                    "generation": 2,
+                    "traceId": TRACE
+                }),
+            ),
+            (
+                after_denial,
+                json!({
+                    "outcome": "unavailable",
+                    "unavailable": {"kind": "cancelled", "feature": "z"},
+                    "reasons": [{"feature": "installation-compliance", "reasonCode": "compliance.photos_missing"}],
+                    "generation": 3,
+                    "traceId": TRACE
+                }),
+            ),
+        ];
+        for (outcome, expected) in cases {
+            let generation = expected["generation"].as_u64().unwrap();
+            let wire =
+                serde_json::to_value(outcome.to_evaluation_outcome(generation, TRACE)).unwrap();
+            assert_eq!(wire, expected);
+            validate_value(Document::EvaluationOutcome, &wire).unwrap();
+        }
     }
 }

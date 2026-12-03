@@ -23,9 +23,10 @@ mod state;
 
 use std::time::Instant;
 
+pub use adaptive_protocol::{DenialReason, EvaluationOutcome, Unavailability, UnavailableKind};
 pub use contract::{
-    DenyReason, EnvelopeError, GuardEnvelope, GuardOutcome, GuardResult, ResultError, Unavailable,
-    UnavailableKind, canonical_envelope, parse_envelope, parse_result,
+    EnvelopeError, GuardOutcome, ResultError, Unavailable, canonical_envelope, parse_envelope,
+    parse_result,
 };
 pub use engine::{
     EngineConfig, GUARD_EXPORT, GuardModule, MAX_MODULE_BYTES, MAX_WASM_STACK_BYTES, RunFailure,
@@ -36,10 +37,11 @@ pub use state::CancelToken;
 
 /// Evaluates one guard against a serialized envelope.
 ///
-/// The envelope is rejected before execution when it exceeds [`Limits::max_input_bytes`] or does
-/// not match the envelope shape. The guest's output is validated strictly; anything outside the
-/// contract is `invalid_output`. Never returns `Allowed` unless the guest produced a valid
-/// `{"allowed": true}` result.
+/// The envelope goes through [`Limits::max_input_bytes`] and the protocol pipeline before
+/// execution; a rejected envelope is a call-level `input_too_large` or `invalid_input` and the
+/// guest never runs. The guest's output is decoded strictly as a protocol `guard-result`;
+/// anything outside the contract is `invalid_output`. Never returns `Allowed` unless the guest
+/// produced a valid `{"allowed": true}` result.
 #[must_use]
 pub fn evaluate_guard(module: &GuardModule, envelope_json: &[u8], limits: &Limits) -> GuardOutcome {
     evaluate_guard_with(module, envelope_json, limits, &CancelToken::new(), None).0
@@ -53,23 +55,30 @@ pub fn evaluate_guard_with(
     cancel: &CancelToken,
     deadline: Option<Instant>,
 ) -> (GuardOutcome, RunStats) {
+    match guest_input(envelope_json, limits) {
+        Ok(input) => run_guard(module, &input, limits, cancel, deadline),
+        Err(outcome) => (outcome, RunStats::default()),
+    }
+}
+
+/// Validates the envelope once and returns the canonical bytes every guard receives.
+fn guest_input(envelope_json: &[u8], limits: &Limits) -> Result<Vec<u8>, GuardOutcome> {
+    canonical_envelope(envelope_json, limits.max_input_bytes)
+        .map_err(|error| GuardOutcome::call_unavailable(error.kind(), error.to_string()))
+}
+
+/// Runs one guard on an already validated, canonical envelope.
+fn run_guard(
+    module: &GuardModule,
+    input: &[u8],
+    limits: &Limits,
+    cancel: &CancelToken,
+    deadline: Option<Instant>,
+) -> (GuardOutcome, RunStats) {
     let feature = module.feature();
-    let input = match canonical_envelope(envelope_json, limits.max_input_bytes) {
-        Ok(input) => input,
-        Err(error) => {
-            let kind = match error {
-                EnvelopeError::TooLarge { .. } => UnavailableKind::InputTooLarge,
-                EnvelopeError::Malformed(_) | EnvelopeError::UnsupportedProtocol(_) => {
-                    UnavailableKind::InvalidInput
-                }
-            };
-            let outcome = GuardOutcome::unavailable(kind, feature, error.to_string());
-            return (outcome, RunStats::default());
-        }
-    };
     let own_deadline = Instant::now() + limits.timeout;
     let deadline = deadline.map_or(own_deadline, |d| d.min(own_deadline));
-    let (result, stats) = module.run(&input, limits, deadline, cancel);
+    let (result, stats) = module.run(input, limits, deadline, cancel);
     let outcome = match result {
         Err(failure) => GuardOutcome::unavailable(failure.kind, feature, failure.detail),
         Ok(output) => match parse_result(&output, limits.max_output_bytes) {
@@ -80,7 +89,7 @@ pub fn evaluate_guard_with(
             ),
             Ok(result) if result.allowed => GuardOutcome::Allowed,
             Ok(result) => GuardOutcome::Denied {
-                reasons: vec![DenyReason {
+                reasons: vec![DenialReason {
                     feature: feature.to_owned(),
                     reason_code: result.reason_code,
                     message: result.message,
@@ -93,14 +102,17 @@ pub fn evaluate_guard_with(
 
 /// Evaluates every guard installed for a hook (spec §5.2).
 ///
-/// - Guards run in stable feature-id order, regardless of the order given.
 /// - More than [`Limits::max_guards`] guards is `limit_exceeded` (nothing runs).
+/// - The envelope is validated once, before any guard runs; a rejected envelope is a call-level
+///   `input_too_large` or `invalid_input`, also when no guard is installed.
+/// - Guards run in stable feature-id order, regardless of the order given.
 /// - All guards share [`Limits::total_timeout`]; each also has its own [`Limits::timeout`].
 /// - The first unavailable guard makes the hook unavailable and stops evaluation (fail closed;
 ///   runtime failures are never hidden behind a deny; precedence unavailable > denied > allowed).
-///   Denials from guards evaluated before it are kept in the unavailable outcome's `reasons`. Otherwise any deny wins, with up to
-///   [`Limits::max_reasons`] reasons. An empty guard list is allowed: the caller must only pass an
-///   empty list when the installation state is known (spec §4.3).
+///   Denials from guards evaluated before it are kept in the unavailable outcome's `reasons`.
+///   Otherwise any deny wins, with up to [`Limits::max_reasons`] reasons. An empty guard list is
+///   allowed: the caller must only pass an empty list when the installation state is known
+///   (spec §4.3).
 #[must_use]
 pub fn evaluate_hook(
     guards: &[GuardModule],
@@ -118,16 +130,20 @@ pub fn evaluate_hook(
             ),
         );
     }
+    let input = match guest_input(envelope_json, limits) {
+        Ok(input) => input,
+        Err(outcome) => return outcome,
+    };
     let mut ordered: Vec<&GuardModule> = guards.iter().collect();
     ordered.sort_by(|a, b| a.feature().cmp(b.feature()));
     let deadline = Instant::now() + limits.total_timeout;
     let mut reasons = Vec::new();
     for guard in ordered {
-        match evaluate_guard_with(guard, envelope_json, limits, cancel, Some(deadline)).0 {
+        match run_guard(guard, &input, limits, cancel, Some(deadline)).0 {
             GuardOutcome::Allowed => {}
             GuardOutcome::Denied { reasons: denied } => reasons.extend(denied),
             // The hook outcome is decided; skip the remaining guards.
-            // Denials collected so far stay attached (WP-C: unavailable carries 0-32 reasons).
+            // Denials collected so far stay attached (unavailable carries 0-32 reasons).
             GuardOutcome::Unavailable(mut unavailable) => {
                 reasons.truncate(limits.max_reasons);
                 unavailable.reasons = reasons;

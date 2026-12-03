@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use adaptive_protocol::UnavailableKind;
 use sha2::{Digest, Sha256};
 use wasmtime::{
     Config, Engine, ExternType, InstancePre, Linker, Module, OptLevel, Store, Trap, UpdateDeadline,
@@ -13,7 +14,6 @@ use wasmtime::{
 };
 
 use super::admission::{Admission, Refused};
-use super::contract::UnavailableKind;
 use super::imports::{self, ALLOWED_IMPORTS};
 use super::kernel::Kernel;
 use super::limits::Limits;

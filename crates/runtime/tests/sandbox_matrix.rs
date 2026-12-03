@@ -20,6 +20,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use adaptive_protocol::{Document, validate_value};
 use adaptive_runtime::sandbox::{
     CancelToken, EngineConfig, GuardOutcome, Limits, SandboxEngine, UnavailableKind, VerifyError,
     evaluate_guard, evaluate_guard_with, evaluate_hook,
@@ -54,7 +55,7 @@ const PROMPT: Duration = Duration::from_millis(1_000);
 #[track_caller]
 fn assert_unavailable(outcome: &GuardOutcome, kind: UnavailableKind) {
     match outcome {
-        GuardOutcome::Unavailable(u) if u.kind == kind => {}
+        GuardOutcome::Unavailable(u) if u.unavailability.kind == kind => {}
         other => panic!("expected unavailable {kind:?}, got {other:?}"),
     }
 }
@@ -182,19 +183,57 @@ fn invalid_envelope_rejected_before_execution() {
     // serde would accept a struct written as an array; canonicalization hides it from the guest,
     // and a non-object context is still rejected here.
     as_array["context"] = json!(["app", "development", "tenant-a", { "id": "u", "roles": [] }]);
+    // Rules that come from the protocol schema rather than the spike's hand-written checks.
+    let mut bad_hook: serde_json::Value = serde_json::from_slice(&mode("loop")).unwrap();
+    bad_hook["hook"] = json!("Job.beforeComplete");
+    let mut input_array: serde_json::Value = serde_json::from_slice(&mode("loop")).unwrap();
+    input_array["input"] = json!(["loop"]);
+    let mut duplicate_role: serde_json::Value = serde_json::from_slice(&mode("loop")).unwrap();
+    duplicate_role["context"]["actor"]["roles"] = json!(["technician", "technician"]);
     for bytes in [
         serde_json::to_vec(&unknown_field).unwrap(),
         serde_json::to_vec(&wrong_protocol).unwrap(),
         serde_json::to_vec(&bad_trace).unwrap(),
         serde_json::to_vec(&as_array).unwrap(),
+        serde_json::to_vec(&bad_hook).unwrap(),
+        serde_json::to_vec(&input_array).unwrap(),
+        serde_json::to_vec(&duplicate_role).unwrap(),
         b"not json".to_vec(),
+        b"\xef\xbb\xbf{}".to_vec(),
         br#"{"protocol":1}"#.to_vec(),
     ] {
         let (outcome, stats) =
             evaluate_guard_with(&module, &bytes, &limits(), &CancelToken::new(), None);
         assert_unavailable(&outcome, UnavailableKind::InvalidInput);
         assert_eq!(stats.elapsed, Duration::ZERO, "guest must not run");
+        // A bad envelope is the caller's fault, not a guard's: call-level, no feature.
+        let GuardOutcome::Unavailable(u) = &outcome else {
+            unreachable!()
+        };
+        assert_eq!(u.unavailability.feature, None);
     }
+}
+
+#[test]
+fn envelope_too_deep_rejected_before_execution() {
+    // Protocol limit: depth 32, checked on the raw bytes before parsing.
+    let nested = |depth: usize| {
+        let mut value = json!(0);
+        for _ in 0..depth {
+            value = json!([value]);
+        }
+        envelope("tenant-a", json!({ "mode": "allow", "nested": value }))
+    };
+    let module = hostile();
+    // Envelope object + input object = 2 levels before the arrays.
+    assert_eq!(
+        evaluate_guard(&module, &nested(30), &limits()),
+        GuardOutcome::Allowed
+    );
+    let (outcome, stats) =
+        evaluate_guard_with(&module, &nested(31), &limits(), &CancelToken::new(), None);
+    assert_unavailable(&outcome, UnavailableKind::InputTooLarge);
+    assert_eq!(stats.elapsed, Duration::ZERO, "guest must not run");
 }
 
 #[test]
@@ -895,14 +934,32 @@ fn hook_unavailable_guard_fails_closed_and_wins_over_deny_and_allow() {
     );
     assert_unavailable(&outcome, UnavailableKind::Trap);
     // Precedence unavailable > denied; the denial collected before the failure is kept.
+    let wire = serde_json::to_value(outcome.to_evaluation_outcome(3, TRACE_ID)).unwrap();
     assert_eq!(
-        outcome.to_wire(3, "t")["reasons"],
-        json!([{ "feature": "a-deny", "reasonCode": "test.always_deny", "message": "this guard always denies" }])
+        wire,
+        json!({
+            "outcome": "unavailable",
+            "unavailable": { "kind": "trap", "feature": "b-hostile" },
+            "reasons": [{ "feature": "a-deny", "reasonCode": "test.always_deny", "message": "this guard always denies" }],
+            "generation": 3,
+            "traceId": TRACE_ID
+        })
     );
-    let GuardOutcome::Unavailable(u) = outcome else {
-        unreachable!()
-    };
-    assert_eq!(u.feature.as_deref(), Some("b-hostile"));
+    validate_value(Document::EvaluationOutcome, &wire).unwrap();
+}
+
+#[test]
+fn hook_validates_the_envelope_once_before_any_guard() {
+    let allow = load("allow", "allow-all");
+    let bad = br#"{"protocol":1}"#;
+    for guards in [vec![], vec![allow]] {
+        let outcome = evaluate_hook(&guards, bad, &limits(), &CancelToken::new());
+        assert_unavailable(&outcome, UnavailableKind::InvalidInput);
+        let GuardOutcome::Unavailable(u) = outcome else {
+            unreachable!()
+        };
+        assert_eq!(u.unavailability.feature, None, "call-level failure");
+    }
 }
 
 #[test]
