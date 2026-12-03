@@ -268,3 +268,134 @@ average ~2–3, another agent active): 1 guard paced p50/p95/p99 0.70/0.95/1.15 
 3 guards 1.98/2.58/3.08 ms (spike 1.78/2.36/2.72), unpaced fuel on p50 0.57 ms (0.55), 16 threads p50
 3.31 ms (3.18), cold compile p50 208 ms (204). Protocol schema validation and RFC 8785
 re-serialization add roughly 0.1–0.2 ms at p50; well within noise of the targets.
+
+## 10. Compilation budget (H1a)
+
+Fixes review findings F1 and F8 (`docs/phase0/sandbox-review.md`): compiling an untrusted module
+was unbounded (a 457 KB module took 103 s and 13 GB), used every core, ran outside admission, was
+not single-flighted, and the module cache never evicted. Code: `crates/runtime/src/sandbox/`
+`precheck.rs`, `compile.rs`, `cache.rs`, `engine.rs` (`SandboxEngine::load`); tests:
+`crates/runtime/tests/compile_budget.rs` and the re-enabled `review_f1_*`.
+
+**Why a probe and not an out-of-process compiler.** The workspace forbids `unsafe`, so a module
+compiled elsewhere cannot be loaded back (`Module::deserialize` is `unsafe`, and Wasmtime's on-disk
+cache would load native code written by a process that just handled hostile input). Compilation
+cannot be interrupted in-process either. So the runtime first compiles the module in a disposable,
+resource-limited child (the _budget probe_), and compiles it in-process only if the probe finished
+within budget: same Wasmtime build, same code-generation settings (`engine::wasm_config`), so the
+probe proves the in-process compile is cheap. The price is compiling every new module twice.
+
+`load` pipeline for a module not in the cache (any failure is a `VerifyError`; callers map every
+`VerifyError` to `not_verified`, as before):
+
+1. Size ≤ 32 MiB (`TooLarge`).
+2. **Shape pre-check** (`precheck::check_shape`): one linear `wasmparser` pass (pinned to the
+   version Wasmtime 51 uses). Rejects malformed bytes and components (`Compile`), imports outside
+   the allow-list (`ForbiddenImport`), and any `ShapeLimits` value exceeded (`Shape`). No process
+   is spawned.
+3. Take one of `CompileBudget::max_concurrent` **compile slots** (separate from evaluation
+   admission; held for the rest of the compile).
+4. `Module::validate` (linear; invalid modules never reach the probe; `Compile`).
+5. **Budget probe**: `adaptive-runtime __compile-probe` with the module on stdin. Exceeding the
+   budget is `CompileBudget(WallTime | CpuTime | Memory)`; a missing, stale or misbehaving probe
+   binary is `Probe` (fail closed).
+6. In-process `Module::from_binary` (Wasmtime's parallel compilation), then the existing import,
+   export and link checks.
+7. Insert into the bounded cache.
+
+Concurrent `load`s of one digest are **single-flight**: the first caller runs steps 1–7, the others
+wait for its result (errors included). Failures are not cached.
+
+Probe child confinement:
+
+| Control                  | How                                                                                      | Platform |
+| ------------------------ | ---------------------------------------------------------------------------------------- | -------- |
+| Wall clock               | Parent polls `try_wait` (1–10 ms) and `SIGKILL`s at `wall_time`                          | all      |
+| CPU                      | `RLIMIT_CPU` soft = `cpu_time` (rounded up to seconds), hard = +1 s; single-threaded     | Unix     |
+| Memory                   | `RLIMIT_AS` = `memory_bytes`; allocation failure aborts the child                        | Linux    |
+| No core files / file I/O | `RLIMIT_CORE` = 0, `RLIMIT_FSIZE` = 0                                                    | Unix     |
+| No new processes/threads | `RLIMIT_NPROC` = 0 (ignored for root)                                                    | Linux    |
+| Privileges               | `PR_SET_NO_NEW_PRIVS`, not dumpable, `PR_SET_PDEATHSIG` = `SIGKILL`                      | Linux    |
+| Environment / fds        | `env_clear()`, cwd `/`, stdin/stdout piped, stderr null; std opens fds `O_CLOEXEC`       | all      |
+| Protocol                 | Child checks a protocol/version argument; answers `ok` or exits 3 with the compile error | all      |
+
+The child applies its limits to itself (via `rustix`'s safe `setrlimit`/`prctl`) before it reads a
+byte of the module; hard limits cannot be raised back. `std`'s `pre_exec` would need `unsafe`.
+
+**Platforms.** The runtime targets Linux, where every control above applies. macOS accepts
+`RLIMIT_AS` but does not enforce it, so only the wall clock, CPU and the remaining rlimits apply
+there. Windows has no rlimits or `prctl`: only the wall-clock kill applies (a Job Object would be
+the equivalent; not implemented).
+
+Defaults (`EngineConfig::{compile, shape, cache}`; tests tighten them):
+
+| Setting                             | Default                         | Measured on the QuickJS guests (`target/guests/*.wasm`, 2.49 MB) |
+| ----------------------------------- | ------------------------------- | ---------------------------------------------------------------- |
+| `CompileBudget::wall_time`          | 30 s                            | probe 1.4 s (release), 1.9–2.1 s (dev profile)                   |
+| `CompileBudget::cpu_time`           | 10 s                            | 1.4 s user (release), 1.9 s (dev)                                |
+| `CompileBudget::memory_bytes`       | 512 MiB (address space)         | 68–70 MiB peak RSS; compiles with `RLIMIT_AS` = 100 MB (release) |
+| `CompileBudget::max_concurrent`     | 2                               | —                                                                |
+| `CompileBudget::probe_program`      | see below                       | —                                                                |
+| `ShapeLimits::max_functions`        | 10,000                          | 1,617                                                            |
+| `max_function_body_bytes`           | 512 KiB                         | 51,206                                                           |
+| `max_locals_per_function`           | 1,000                           | 82                                                               |
+| `max_control_depth`                 | 1,024                           | 294                                                              |
+| `max_code_bytes`                    | 8 MiB                           | 1,132,487                                                        |
+| `max_data_bytes`                    | 16 MiB                          | 1,268,979                                                        |
+| `max_data_segments`                 | 100,000                         | 10,000                                                           |
+| `max_element_items`                 | 65,536                          | 942                                                              |
+| `max_types` / `globals` / `exports` | 4,096 / 4,096 / 1,024           | 118 / 1 / 15                                                     |
+| `CacheLimits::max_modules`          | 256                             | —                                                                |
+| `CacheLimits::max_bytes`            | 2 GiB (compiled image + module) | 8.8 MB per QuickJS guest                                         |
+
+CPU time is the primary time bound; the wall clock is a backstop for a stalled child, and it grows
+with machine load: with a 10 s wall default, the reference guard's probe was killed in the test
+suite while other agents drove the load average to 67.
+
+The guard's source only changes the data segments (the code section is the QuickJS engine), so
+the code-shape limits hold for any `extism-js` 1.7.0 guard. Measured with `module_shape` in
+`compile_budget.rs`.
+
+**Probe binary.** `CompileBudget::probe_program`, or by default the current executable when it is
+`adaptive-runtime` (production), else the nearest `adaptive-runtime` in the five directories above
+the current executable (Cargo's `target/<profile>/` layout: tests, benches and `cargo run
+--example`). Other embedders must set it. `mise run demo:phase0` uses `cargo run --example`, which
+does not build the binary; it finds the one `rust:test` built. On a fresh clone run
+`cargo build -p adaptive-runtime` first (or add it to the task; see open questions in the H1a
+report).
+
+**Cache.** LRU by `max_modules` and approximate bytes (`Module::image_range` + module length).
+Eviction drops only the cache's `Arc`: a `GuardModule` in use stays valid; loading it again
+recompiles under the budget. `SandboxEngine::cache_stats()` reports hits, misses, evictions and
+the current size.
+
+Measurements (same machine as §5, WSL2, other agents active):
+
+| What                                                                     | Before H1a    | Now                                                              |
+| ------------------------------------------------------------------------ | ------------- | ---------------------------------------------------------------- |
+| Cold load of the 2.49 MB reference guard, release (`bench:sandbox`)      | p50 208 ms    | p50 1.61 s, max 2.28 s (n = 5): probe ~1.4 s + compile ~0.2 s    |
+| Probe alone, reference guard (`/usr/bin/time`, release / dev)            | —             | 1.43 s / 1.9–2.1 s wall, 68–70 MiB peak RSS                      |
+| `load_uncached`, reference guard, dev profile (`compile_budget.rs`)      | ~0.9 s        | 2.3–4.3 s (serial run, other agents active)                      |
+| `review_f1` PoC (110 KB regalloc bomb, n = 5000)                         | 5.7 s, 0.8 GB | rejected by the pre-check in 1.4 ms (`LocalsPerFunction`)        |
+| Same bomb, pre-check off, 300 ms wall budget                             | —             | `WallTime` in 364 ms                                             |
+| Same bomb, pre-check off, 1 s CPU budget                                 | —             | `CpuTime` in 1.08 s                                              |
+| Same bomb, pre-check off, 256 MiB memory budget                          | —             | `Memory` in 0.63 s                                               |
+| Same bomb (89 KB variant), release probe, default 512 MiB                | —             | rejected (needs 612 MiB RSS, 0.84 s CPU unconstrained)           |
+| Largest bomb the default shape admits (n = 1000, 17.5 KB), release probe | —             | compiles in 0.05 s CPU, 40 MiB RSS                               |
+| Warm evaluation latency (`bench:sandbox`)                                | p50 0.70 ms   | p50 0.67 ms (unchanged: the execution path is untouched)         |
+| `mise run check` Rust tests (nextest, whole workspace)                   | 10.2 s (81)   | 25.8 s (102 tests; each test process probes the guests it loads) |
+
+Residual risks:
+
+- The in-process compile is still not interruptible; it is bounded only because the probe proved
+  the same compile cheap. A nondeterministic Cranelift cost difference between probe and parent
+  (none known) would weaken that. It runs with Wasmtime's parallel compilation, so it can use all
+  cores for the short time the probe proved (about 0.2 s for a QuickJS guest in release).
+- Every new module is compiled twice (probe single-threaded, then in-process).
+- Failures are not cached: re-loading a module that exceeded the budget costs up to `wall_time` of
+  one compile slot each time. Rate-limit or remember rejected digests at the caller (activation).
+- A `SIGABRT` is reported as `Memory` (it is also Rust's native-stack-overflow abort); an unexpected
+  `SIGKILL` (e.g. the kernel OOM killer) as `CpuTime`. Both reject the module.
+- No seccomp filter in the probe; a Cranelift exploit in the child is contained only by the rlimits,
+  `no_new_privs` and the child holding no secrets (empty environment, no extra fds). The build
+  plane (C33) should still be the first line.
