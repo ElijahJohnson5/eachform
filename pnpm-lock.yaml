@@ -273,6 +273,9 @@ catalogs:
     vitest:
       specifier: 5.1.2
       version: 5.1.2
+    zod:
+      specifier: 4.6.7
+      version: 4.6.7
 
 importers:
 
@@ -415,6 +418,16 @@ importers:
       '@adaptive/protocol':
         specifier: workspace:*
         version: link:../protocol
+      ajv:
+        specifier: 'catalog:'
+        version: 8.20.0
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
 
 packages:
 
