@@ -503,13 +503,16 @@ export async function installationsList(
       { expect: [200] },
     );
   } catch (error) {
+    // Without the route, the management app's web fallback answers: a bare 404 or 405, or a 500
+    // when it has no session key. Say what is missing instead of a bare status; a 404 with the
+    // API's own message (an unknown app or environment) is passed through unchanged.
     if (
       error instanceof ApiError &&
-      (error.status === 404 || error.status === 405) &&
-      !error.serverMessage
+      (error.status === 500 ||
+        ((error.status === 404 || error.status === 405) && !error.serverMessage))
     ) {
       throw new CliError(
-        `the management API at ${context.client.baseUrl} does not list installations (GET …/installations answered ${error.status}); it may predate this command`,
+        `could not list installations: the management API at ${context.client.baseUrl} answered HTTP ${error.status} to GET …/environments/{env}/installations. This control plane may not have that route yet; the installations screen of the management UI shows the same data`,
         { traceId: error.traceId },
       );
     }

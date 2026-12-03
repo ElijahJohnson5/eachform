@@ -637,6 +637,17 @@ describe('installations', () => {
     on(`GET /apps/${APP}/environments/${ENV}/installations`, { status: 405 });
     const result = await authed(['installations', 'list', '--app', APP, '--env', ENV]);
     expect(result.code).toBe(1);
-    expect(result.stderr).toMatch(/does not list installations/);
+    expect(result.stderr).toMatch(/may not have that route yet/);
+  });
+
+  it('explains the web fallback error the management app answers today', async () => {
+    on(`GET /apps/${APP}/environments/${ENV}/installations`, {
+      status: 500,
+      body: { message: 'Server Error' },
+    });
+    const result = await authed(['installations', 'list', '--app', APP, '--env', ENV]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/answered HTTP 500 .*may not have that route yet/);
+    expect(result.stderr).toMatch(/trace id: /);
   });
 });
