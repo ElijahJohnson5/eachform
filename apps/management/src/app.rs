@@ -6,6 +6,8 @@ use crate::models::User;
 use crate::routes;
 
 pub fn configure() -> ApplicationBuilder {
+    crate::tls::install_crypto_provider();
+
     Application::configure()
         .with_migrations(laravel::db::migrations!("database/migrations"))
         .with_schema(laravel::db::schema!("database/schema"))

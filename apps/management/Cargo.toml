@@ -13,6 +13,7 @@ name = "app"
 [dependencies]
 laravel-rust = { workspace = true, features = ["inertia", "minijinja", "database-postgres", "s3"] }
 mimalloc.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

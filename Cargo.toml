@@ -26,6 +26,11 @@ hmac = "=0.13.0"
 # by hand only after re-running the Phase 0 smoke tests (spec §3: no untested beta upgrades).
 laravel-rust = { version = "=0.1.4", default-features = false }
 mimalloc = "0.1.52"
+# TLS policy (ADR-0010): the management app installs rustls's aws-lc-rs provider (TLS 1.3,
+# X25519MLKEM768) as the process default. rustls is already in the tree via laravel-rust at this
+# version; the `aws-lc-rs` feature adds aws-lc-rs/aws-lc-sys (C sources, built with the system C
+# compiler through the `cc` crate; no cmake, clang or nasm on Linux x86_64).
+rustls = { version = "=0.23.47", default-features = false, features = ["aws-lc-rs", "std"] }
 tokio = "=1.54.1"
 tracing = "=0.1.44"
 
