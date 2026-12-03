@@ -112,16 +112,12 @@ adaptive.resource('jobs.get', {
   }),
 });
 
-const CompletionSnapshotSchema = protocolSchema('job.beforeComplete@1.0.0.input');
-
-/** `job.beforeComplete` 1.0.0 input: exactly the protocol's reference schema. */
-export type CompletionSnapshot = InferValue<typeof CompletionSnapshotSchema>;
-
 export const beforeComplete = adaptive.hook('job.beforeComplete', {
   version: '1.0.0',
   description:
     'Runs inside the job completion transaction, with the job row locked, after the app checked access and status. Evidence comes from host records.',
-  input: CompletionSnapshotSchema,
+  // Exactly the protocol's reference schema (and its generated type).
+  input: protocolSchema('job.beforeComplete@1.0.0.input'),
   mode: 'guard',
   failurePolicy: 'deny',
   deadlineMs: 100,
