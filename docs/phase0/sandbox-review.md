@@ -84,6 +84,18 @@ means a PoC in this branch reproduces it; "theoretical" means derived from code 
 Finding 15 was added by the orchestrator when this review was merged after WP-B2. The review was
 written against the pre-WP-B2 sandbox, whose own parser rejected duplicate keys.
 
+**Status (H1a, `wp/h1a-bounded-compilation`).** Findings 1 and 8 are **fixed**. `load` now
+pre-checks the module's shape with `wasmparser` (locals per function, control depth, body and code
+size, function/data/element counts; the regalloc bomb is rejected in ~1 ms), validates it, and
+compiles it first in a resource-limited, killable child process (`adaptive-runtime
+__compile-probe`: wall-clock kill, `RLIMIT_CPU`, `RLIMIT_AS`, single-threaded, empty environment)
+before compiling it in-process; exceeding the budget is a typed `VerifyError` (`not_verified`).
+Compilation holds one of a bounded number of compile slots (separate from admission), loads of one
+digest are single-flight, and the cache is an LRU bounded by count and approximate bytes. The
+suggested `Module::deserialize` route was not taken because it needs `unsafe`. Details, limits and
+residual risks: `docs/phase0/sandbox.md` §10. `review_f1_verification_cost_is_bounded_for_small_modules`
+runs in `mise run check` again; regression tests are in `crates/runtime/tests/compile_budget.rs`.
+
 **Status after H3 (protocol JSON profile hardening, branch `wp/h3-protocol-json-hardening`).**
 The rows above are unchanged and show what the review found. The protocol side of these findings
 was addressed as follows:

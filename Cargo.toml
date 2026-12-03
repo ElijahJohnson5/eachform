@@ -38,6 +38,12 @@ wasmtime = { version = "=51.0.0", default-features = false, features = [
   "std",
 ] }
 wat = "=1.264.0"
+# Untrusted module compilation (H1a). wasmparser is pinned to the version Wasmtime 51 uses, so
+# the shape pre-check parses exactly what the compiler will parse (no second copy in the tree).
+# rustix (already in the tree via Wasmtime) sets rlimits/prctl on the compile-probe child with a
+# safe API, since `unsafe_code` is forbidden here.
+wasmparser = { version = "=0.263.0", default-features = false, features = ["std"] }
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "process", "thread"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

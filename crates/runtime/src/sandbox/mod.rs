@@ -12,6 +12,8 @@
 //!   total hook budget (here).
 
 mod admission;
+mod cache;
+mod compile;
 pub mod contract;
 mod engine;
 #[cfg(feature = "extism-comparison")]
@@ -19,11 +21,16 @@ pub mod extism_comparison;
 pub mod imports;
 mod kernel;
 pub mod limits;
+pub mod precheck;
 mod state;
 
 use std::time::Instant;
 
 pub use adaptive_protocol::{DenialReason, EvaluationOutcome, Unavailability, UnavailableKind};
+pub use cache::{CacheLimits, CacheStats};
+pub use compile::{
+    BudgetExceeded, CompileBudget, PROBE_BINARY, PROBE_SUBCOMMAND, compile_probe_main,
+};
 pub use contract::{
     EnvelopeError, GuardOutcome, ResultError, Unavailable, canonical_envelope, parse_envelope,
     parse_result,
@@ -33,6 +40,7 @@ pub use engine::{
     RunStats, SandboxEngine, VerifyError, digest,
 };
 pub use limits::Limits;
+pub use precheck::{ShapeError, ShapeLimit, ShapeLimits};
 pub use state::CancelToken;
 
 /// Evaluates one guard against a serialized envelope.

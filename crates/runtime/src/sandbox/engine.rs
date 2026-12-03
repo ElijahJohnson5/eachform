@@ -1,8 +1,8 @@
 //! Wasmtime engine, module verification/caching and a single guarded execution.
 
-use std::collections::HashMap;
 use std::num::NonZeroUsize;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -14,9 +14,12 @@ use wasmtime::{
 };
 
 use super::admission::{Admission, Refused};
+use super::cache::{CacheLimits, CacheStats, ModuleCache};
+use super::compile::{self, BudgetExceeded, CompileBudget, CompileSlots};
 use super::imports::{self, ALLOWED_IMPORTS};
 use super::kernel::Kernel;
 use super::limits::Limits;
+use super::precheck::{ShapeError, ShapeLimits, check_shape};
 use super::state::{CancelToken, Fault, Limiter, StoreState};
 
 /// Export the host calls: `evaluate() -> i32` (0 = success).
@@ -36,6 +39,12 @@ pub struct EngineConfig {
     /// Maximum guest executions running at once; more queue (queue time counts against the
     /// deadline). Defaults to the available parallelism.
     pub max_concurrent: usize,
+    /// Budget for compiling a module the engine has not compiled before (H1a).
+    pub compile: CompileBudget,
+    /// Structural limits checked before compiling (H1a).
+    pub shape: ShapeLimits,
+    /// Bounds on the compiled-module cache (H1a).
+    pub cache: CacheLimits,
 }
 
 impl Default for EngineConfig {
@@ -44,6 +53,9 @@ impl Default for EngineConfig {
             fuel: true,
             epoch_tick: Duration::from_millis(1),
             max_concurrent: thread::available_parallelism().map_or(4, NonZeroUsize::get),
+            compile: CompileBudget::default(),
+            shape: ShapeLimits::default(),
+            cache: CacheLimits::default(),
         }
     }
 }
@@ -71,13 +83,25 @@ pub enum VerifyError {
     /// Missing `memory` or `evaluate: () -> i32` export.
     #[error("module does not export {0}")]
     MissingExport(&'static str),
+    /// The module's structure exceeds [`EngineConfig::shape`]; nothing was compiled.
+    #[error(transparent)]
+    Shape(#[from] ShapeError),
+    /// Compiling the module exceeded [`EngineConfig::compile`]; the probe was stopped.
+    #[error(transparent)]
+    CompileBudget(#[from] BudgetExceeded),
+    /// The compile probe could not run or failed unexpectedly (fails closed).
+    #[error("compile probe failed: {0}")]
+    Probe(String),
 }
 
 struct EngineInner {
     engine: Engine,
     linker: Linker<StoreState>,
     config: EngineConfig,
-    cache: Mutex<HashMap<String, Arc<ModuleArtifact>>>,
+    cache: ModuleCache<ModuleArtifact>,
+    compile_slots: CompileSlots,
+    /// The budget-probe binary, or why none was found (every compile then fails closed).
+    probe_program: Result<PathBuf, String>,
     admission: Admission,
 }
 
@@ -98,37 +122,7 @@ impl std::fmt::Debug for SandboxEngine {
 impl SandboxEngine {
     /// Builds the engine with a minimal wasm feature set and starts the epoch ticker thread.
     pub fn new(config: EngineConfig) -> wasmtime::Result<Self> {
-        let mut wasm = Config::new();
-        wasm.epoch_interruption(true)
-            .consume_fuel(config.fuel)
-            .max_wasm_stack(MAX_WASM_STACK_BYTES)
-            .cranelift_opt_level(OptLevel::Speed)
-            // Determinism: canonical NaNs, no SIMD. Threads/shared memory are compiled out
-            // (the `threads` cargo feature is off).
-            .cranelift_nan_canonicalization(true)
-            .wasm_simd(false)
-            .wasm_relaxed_simd(false)
-            // Only what extism-js output needs (MVP + bulk memory and friends).
-            .wasm_bulk_memory(true)
-            .wasm_multi_value(true)
-            .wasm_features(
-                WasmFeatures::REFERENCE_TYPES
-                    | WasmFeatures::FUNCTION_REFERENCES
-                    | WasmFeatures::EXCEPTIONS
-                    | WasmFeatures::LEGACY_EXCEPTIONS
-                    | WasmFeatures::THREADS
-                    | WasmFeatures::SHARED_EVERYTHING_THREADS,
-                false,
-            )
-            .wasm_gc(false)
-            .wasm_tail_call(false)
-            .wasm_multi_memory(false)
-            .wasm_memory64(false)
-            .wasm_wide_arithmetic(false)
-            .wasm_extended_const(false)
-            .wasm_custom_page_sizes(false)
-            .wasm_stack_switching(false);
-        let engine = Engine::new(&wasm)?;
+        let engine = Engine::new(&wasm_config(config.fuel))?;
         let mut linker = Linker::new(&engine);
         imports::define(&mut linker)?;
 
@@ -149,8 +143,12 @@ impl SandboxEngine {
             inner: Arc::new(EngineInner {
                 engine,
                 linker,
+                cache: ModuleCache::new(config.cache),
+                compile_slots: CompileSlots::new(config.compile.max_concurrent),
+                probe_program: compile::resolve_probe_program(
+                    config.compile.probe_program.as_deref(),
+                ),
                 config,
-                cache: Mutex::new(HashMap::new()),
                 admission,
             }),
         })
@@ -164,27 +162,17 @@ impl SandboxEngine {
 
     /// Verifies and precompiles a guard, or returns the cached artifact for identical bytes.
     /// The cache is keyed by content digest; `feature` is attached per returned handle.
+    ///
+    /// Concurrent loads of the same bytes compile once (the others wait for that result). A
+    /// module not in the cache is pre-checked ([`EngineConfig::shape`]) and compiled under
+    /// [`EngineConfig::compile`]; see [`Self::load_uncached`].
     pub fn load(&self, feature: &str, wasm: &[u8]) -> Result<GuardModule, VerifyError> {
         let digest = digest(wasm);
-        let cached = self
-            .inner
-            .cache
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&digest)
-            .cloned();
-        let artifact = match cached {
-            Some(artifact) => artifact,
-            None => {
-                let artifact = Arc::new(self.verify(wasm, digest.clone())?);
-                self.inner
-                    .cache
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(digest, Arc::clone(&artifact));
-                artifact
-            }
-        };
+        let artifact = self.inner.cache.get_or_load(&digest, || {
+            let artifact = self.verify(wasm, digest.clone())?;
+            let weight = artifact.approx_bytes(wasm.len());
+            Ok((artifact, weight))
+        })?;
         Ok(GuardModule {
             engine: self.clone(),
             feature: feature.to_owned(),
@@ -193,6 +181,10 @@ impl SandboxEngine {
     }
 
     /// Verifies and compiles without touching the cache (used to measure cold starts).
+    ///
+    /// Same checks as [`Self::load`]: size, structural pre-check, a budget probe in a
+    /// resource-limited child process, then the in-process compile, holding one of
+    /// [`CompileBudget::max_concurrent`] compile slots throughout.
     pub fn load_uncached(&self, feature: &str, wasm: &[u8]) -> Result<GuardModule, VerifyError> {
         let artifact = Arc::new(self.verify(wasm, digest(wasm))?);
         Ok(GuardModule {
@@ -202,12 +194,38 @@ impl SandboxEngine {
         })
     }
 
+    /// Module cache counters: hits (including single-flight waiters), misses (compiles),
+    /// evictions and the current size.
+    #[must_use]
+    pub fn cache_stats(&self) -> CacheStats {
+        self.inner.cache.stats()
+    }
+
     fn verify(&self, wasm: &[u8], digest: String) -> Result<ModuleArtifact, VerifyError> {
         if wasm.len() > MAX_MODULE_BYTES {
             return Err(VerifyError::TooLarge(wasm.len()));
         }
-        let module = Module::from_binary(&self.inner.engine, wasm)
-            .map_err(|e| VerifyError::Compile(format!("{e:#}")))?;
+        check_shape(wasm, &self.inner.config.shape)?;
+        let module = {
+            let _slot = self.inner.compile_slots.acquire();
+            // Linear-time validation first, so invalid modules never reach the probe.
+            Module::validate(&self.inner.engine, wasm)
+                .map_err(|e| VerifyError::Compile(format!("{e:#}")))?;
+            let program = self
+                .inner
+                .probe_program
+                .as_ref()
+                .map_err(|e| VerifyError::Probe(e.clone()))?;
+            compile::probe(
+                program,
+                wasm,
+                &self.inner.config.compile,
+                self.inner.config.fuel,
+            )?;
+            // The probe compiled these bytes with the same settings within budget.
+            Module::from_binary(&self.inner.engine, wasm)
+                .map_err(|e| VerifyError::Compile(format!("{e:#}")))?
+        };
         for import in module.imports() {
             let allowed = ALLOWED_IMPORTS.contains(&(import.module(), import.name()));
             if !allowed || !matches!(import.ty(), ExternType::Func(_)) {
@@ -236,6 +254,42 @@ impl SandboxEngine {
     }
 }
 
+/// Wasmtime settings shared by the engine and the compile probe, so the probe compiles with the
+/// same code generation as the serving process.
+pub(crate) fn wasm_config(fuel: bool) -> Config {
+    let mut wasm = Config::new();
+    wasm.epoch_interruption(true)
+        .consume_fuel(fuel)
+        .max_wasm_stack(MAX_WASM_STACK_BYTES)
+        .cranelift_opt_level(OptLevel::Speed)
+        // Determinism: canonical NaNs, no SIMD. Threads/shared memory are compiled out
+        // (the `threads` cargo feature is off).
+        .cranelift_nan_canonicalization(true)
+        .wasm_simd(false)
+        .wasm_relaxed_simd(false)
+        // Only what extism-js output needs (MVP + bulk memory and friends).
+        .wasm_bulk_memory(true)
+        .wasm_multi_value(true)
+        .wasm_features(
+            WasmFeatures::REFERENCE_TYPES
+                | WasmFeatures::FUNCTION_REFERENCES
+                | WasmFeatures::EXCEPTIONS
+                | WasmFeatures::LEGACY_EXCEPTIONS
+                | WasmFeatures::THREADS
+                | WasmFeatures::SHARED_EVERYTHING_THREADS,
+            false,
+        )
+        .wasm_gc(false)
+        .wasm_tail_call(false)
+        .wasm_multi_memory(false)
+        .wasm_memory64(false)
+        .wasm_wide_arithmetic(false)
+        .wasm_extended_const(false)
+        .wasm_custom_page_sizes(false)
+        .wasm_stack_switching(false);
+    wasm
+}
+
 /// `sha256:<hex>` of the module bytes.
 #[must_use]
 pub fn digest(wasm: &[u8]) -> String {
@@ -252,6 +306,16 @@ pub fn digest(wasm: &[u8]) -> String {
 struct ModuleArtifact {
     digest: String,
     pre: InstancePre<StoreState>,
+}
+
+impl ModuleArtifact {
+    /// Approximate memory held: the compiled image plus the module bytes (data segments are
+    /// kept for instantiation).
+    fn approx_bytes(&self, wasm_len: usize) -> u64 {
+        let image = self.pre.module().image_range();
+        let image = image.end.addr().saturating_sub(image.start.addr());
+        u64::try_from(image.saturating_add(wasm_len)).unwrap_or(u64::MAX)
+    }
 }
 
 /// A verified, precompiled guard bound to a feature id. Cheap to clone; immutable.
