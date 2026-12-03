@@ -575,6 +575,10 @@ fn classify(state: &StoreState, error: &wasmtime::Error) -> RunFailure {
         Some(Fault::CapabilityDenied(cap)) => {
             failure(UnavailableKind::Trap, format!("capability denied: {cap}"))
         }
+        Some(Fault::OutOfFuel) => failure(
+            UnavailableKind::Timeout,
+            "instruction budget (fuel) exhausted",
+        ),
         Some(Fault::Exit(code)) => {
             failure(UnavailableKind::Trap, format!("guest exited with {code}"))
         }

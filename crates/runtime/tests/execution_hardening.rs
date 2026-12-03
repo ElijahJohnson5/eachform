@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use adaptive_runtime::sandbox::{
     CancelToken, EngineConfig, GuardOutcome, Limits, LimitsError, SandboxEngine, UnavailableKind,
     evaluate_guard, evaluate_guard_with, evaluate_hook,
+    imports::{HOST_BYTE_FUEL, HOST_CALL_FUEL},
 };
 use common::*;
 use serde_json::json;
@@ -151,6 +152,56 @@ fn per_tenant_cap_is_validated_and_defaults_to_half() {
     assert_eq!(config(16, None).per_tenant_cap(), 8);
     assert_eq!(config(1, None).per_tenant_cap(), 1);
     assert_eq!(config(4, Some(4)).per_tenant_cap(), 4);
+}
+
+// --- F7: host calls are metered -----------------------------------------------------------------
+
+#[test]
+fn host_calls_charge_fuel_per_call_and_per_byte() {
+    let fuel_of = |body: &str| {
+        let module = load_wat("metered", &wat_guard("", body));
+        let (outcome, stats) =
+            evaluate_guard_with(&module, &mode("x"), &relaxed(), &CancelToken::new(), None);
+        assert_eq!(outcome, GuardOutcome::Allowed);
+        stats.fuel_consumed.unwrap()
+    };
+    let baseline = fuel_of("");
+    // One extra call that zero-fills a 500,000-byte kernel block.
+    let one_alloc = fuel_of("(drop (call $alloc (i64.const 500000)))");
+    assert!(
+        one_alloc - baseline >= HOST_CALL_FUEL + 500_000 * HOST_BYTE_FUEL,
+        "alloc(500000) cost {} fuel",
+        one_alloc - baseline
+    );
+
+    // With fuel metering off for the engine, host calls are not metered and still work.
+    let engine = SandboxEngine::new(EngineConfig {
+        fuel: false,
+        ..EngineConfig::default()
+    })
+    .unwrap();
+    let module = engine
+        .load(
+            "unmetered",
+            &wat::parse_str(wat_guard("", "(drop (call $alloc (i64.const 8)))")).unwrap(),
+        )
+        .unwrap();
+    let limits = Limits {
+        fuel: None,
+        ..relaxed()
+    };
+    let (outcome, stats) =
+        evaluate_guard_with(&module, &mode("x"), &limits, &CancelToken::new(), None);
+    assert_eq!(outcome, GuardOutcome::Allowed);
+    assert_eq!(stats.fuel_consumed, None);
+}
+
+fn relaxed() -> Limits {
+    Limits {
+        timeout: Duration::from_secs(5),
+        total_timeout: Duration::from_secs(10),
+        ..Limits::default()
+    }
 }
 
 // --- F10: limits and engine configuration are validated -----------------------------------------
