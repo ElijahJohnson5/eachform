@@ -98,6 +98,11 @@ function runtimeFromEnv() {
 
 const runtime = runtimeFromEnv();
 
+/** The app's public origin, e.g. `http://localhost:3000` for `next dev`. */
+function appOrigin(): string {
+  return process.env['APP_ORIGIN'] ?? 'http://localhost:3000';
+}
+
 export const adaptive = createAdaptiveServer({
   appId: 'app_fieldservice',
   environment: 'development',
@@ -110,6 +115,9 @@ export const adaptive = createAdaptiveServer({
   permissions: {
     'jobs.read': { description: 'Read a job of the current organization and its evidence status.' },
   },
+  // The browser slot route only accepts this exact origin (no Host-header guessing, so DNS
+  // rebinding can't pass). Set APP_ORIGIN to the app's public origin in every environment.
+  slotRoute: { allowedOrigins: [appOrigin()] },
 });
 
 adaptive.resource('jobs.get', {
@@ -160,4 +168,7 @@ adaptive.slot('job.details.sidebar', {
   description: 'Sidebar of the job details page. The context is a hint; the job is re-resolved.',
   context: JobRef,
   permissions: ['jobs.read'],
+  // Host-side allowlist: panels in this slot may only request these resources, whatever the
+  // runtime says.
+  resources: ['jobs.get'],
 });

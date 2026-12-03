@@ -112,6 +112,8 @@ export async function setup(project: TestProject): Promise<void> {
     NEXT_TELEMETRY_DISABLED: '1',
     DATABASE_URL: databaseUrl,
     PORT: String(port),
+    // The slot route accepts only the app's exact public origin (allowedOrigins).
+    APP_ORIGIN: `http://localhost:${port}`,
     ADAPTIVE_RUNTIME_URL: url,
     ADAPTIVE_RUNTIME_KEY_ID: keyId,
     ADAPTIVE_RUNTIME_SECRET: appSecret,
