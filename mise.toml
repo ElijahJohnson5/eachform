@@ -24,7 +24,13 @@ _.file = ".env"
 
 [tasks.bootstrap]
 description = "Install dependencies and git hooks"
-run = ["test -f .env || cp .env.example .env", "pnpm install", "cargo fetch", "lefthook install"]
+run = [
+  "test -f .env || cp .env.example .env",
+  "pnpm install",
+  "node packages/protocol/scripts/generate.ts",
+  "cargo fetch",
+  "lefthook install",
+]
 
 [tasks.fmt]
 description = "Format everything in place"
@@ -49,7 +55,7 @@ run = "vitest run"
 
 [tasks.ts]
 description = "All TypeScript checks"
-depends = ["ts:fmt", "ts:lint", "ts:typecheck", "ts:test"]
+depends = ["ts:fmt", "ts:lint", "ts:typecheck", "ts:test", "protocol:check"]
 
 # --- Rust -------------------------------------------------------------------
 [tasks."rust:fmt"]
@@ -71,6 +77,15 @@ run = "cargo deny --locked check"
 [tasks.rust]
 description = "All Rust checks"
 depends = ["rust:fmt", "rust:lint", "rust:test", "rust:deny"]
+
+# --- Protocol ---------------------------------------------------------------
+[tasks."protocol:generate"]
+description = "Regenerate TS protocol types and schema registry from protocol/"
+run = "node packages/protocol/scripts/generate.ts"
+
+[tasks."protocol:check"]
+description = "Fail if generated protocol code differs from protocol/ (drift check)"
+run = "node packages/protocol/scripts/generate.ts --check"
 
 # --- Repo-wide --------------------------------------------------------------
 [tasks."repo:lint"]
