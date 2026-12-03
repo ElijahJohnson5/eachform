@@ -5,6 +5,10 @@
  * received before the deadline. Everything else
  * — including bugs in this module — becomes an `unavailable` decision. This function never
  * throws and never rejects.
+ *
+ * One exception, opt-in (an `installationIndex` with a trust root, ADR-0008): during a runtime
+ * outage ({@link outageKind}) the operation proceeds when the cached signed installation index
+ * proves the tenant has no guard on the hook (`InstallationIndexCache.check`).
  */
 
 import {
@@ -21,14 +25,25 @@ import type { GuardEnvelope } from '@adaptive/protocol';
 import { deadlineClock } from './clock.ts';
 import { buildHostContext, isTraceId, newTraceId } from './context.ts';
 import type { TrustedContext } from './context.ts';
-import type { GuardDecision, SdkUnavailableDecision, SdkUnavailableKind } from './errors.ts';
+import type {
+  GuardDecision,
+  IndexAllowedDecision,
+  RuntimeOutageKind,
+  SdkUnavailableDecision,
+  SdkUnavailableKind,
+} from './errors.ts';
+import type { InstallationIndexCache } from './installation-index.ts';
 import { NotJsonError, isJsonObject, toJsonData } from './json-data.ts';
 import type { JsonObject } from './json-data.ts';
 import { describeError } from './logger.ts';
 import type { AdaptiveLogger } from './logger.ts';
 import type { RegisteredHook } from './registry.ts';
 import { awaitWarmUp, callRuntime } from './runtime-client.ts';
-import type { ResolvedRuntime, RuntimeCallFailureKind } from './runtime-client.ts';
+import type {
+  ResolvedRuntime,
+  RuntimeCallFailure,
+  RuntimeCallFailureKind,
+} from './runtime-client.ts';
 
 /** Per-call options of {@link AdaptiveServer.evaluateGuard}. */
 export interface GuardCallOptions {
@@ -56,6 +71,8 @@ export interface GuardDependencies {
    * Settles within `WARM_UP_TIMEOUT_MS` and never rejects.
    */
   readonly pendingWarmUp?: () => Promise<unknown> | undefined;
+  /** The signed installation index, when `installationIndex` is configured (outage bypass). */
+  readonly installationIndex?: InstallationIndexCache | undefined;
 }
 
 const RUNTIME_FAILURE_KINDS: Readonly<Record<RuntimeCallFailureKind, SdkUnavailableKind>> = {
@@ -65,6 +82,51 @@ const RUNTIME_FAILURE_KINDS: Readonly<Record<RuntimeCallFailureKind, SdkUnavaila
   http_status: 'runtime_rejected',
   response_too_large: 'invalid_response',
   unauthenticated_response: 'unauthenticated_response',
+};
+
+/**
+ * Whether a failed runtime call is a runtime outage, the only case in which the installation index
+ * may let an operation through:
+ *
+ * - `unreachable`: no connection (refused, reset, DNS, TLS)
+ * - `timeout`: no complete answer before the deadline
+ * - `http_status` 5xx, except an authenticated `503 installation_state_unknown` (the runtime is up
+ *   and says its installation state is unknown: a denial like `state_unknown`)
+ * - `unauthenticated_response`: a 200 without a valid MAC (something else answered)
+ *
+ * Not outages (fail closed as always): `cancelled`, any 4xx (401 is a key or clock problem),
+ * `response_too_large`, and every `200` answer the runtime MACed, including `unavailable`
+ * outcomes such as `snapshot_expired` and `state_unknown`.
+ */
+export function outageKind(failure: RuntimeCallFailure): RuntimeOutageKind | undefined {
+  switch (failure.kind) {
+    case 'unreachable':
+      return 'runtime_unreachable';
+    case 'timeout':
+      return 'timeout';
+    case 'unauthenticated_response':
+      return 'unauthenticated_response';
+    case 'http_status':
+      return failure.status !== undefined &&
+        failure.status >= 500 &&
+        failure.status <= 599 &&
+        failure.runtimeError !== 'installation_state_unknown'
+        ? 'runtime_rejected'
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/** Developer diagnostics for the runtime's Phase 3 state kinds (both fail closed). */
+const STATE_DIAGNOSTICS: Readonly<Partial<Record<string, string>>> = {
+  snapshot_expired:
+    "the runtime's installation snapshot lease ended without a newer snapshot from the control " +
+    'plane (runtimeHealth().state is "expired"); every guarded operation is blocked until the ' +
+    "runtime syncs again. Check the runtime's connection to the control plane",
+  state_unknown:
+    'the runtime has no valid installation snapshot (a cold start that has not synced yet, or a ' +
+    'cache it could not verify); every guarded operation is blocked until it activates one',
 };
 
 class Unavailable extends Error {
@@ -164,7 +226,40 @@ async function evaluate(
     maxResponseBytes: DOCUMENTS['evaluation-outcome'].maxBytes,
     signal: options.signal,
   });
-  if (!result.ok) throw new Unavailable(RUNTIME_FAILURE_KINDS[result.kind], result.detail);
+  if (!result.ok) {
+    const index = deps.installationIndex;
+    const outage = index ? outageKind(result) : undefined;
+    if (outage === undefined || index === undefined) {
+      throw new Unavailable(RUNTIME_FAILURE_KINDS[result.kind], result.detail);
+    }
+    const tenant = options.context.tenantId;
+    const check = index.check(tenant, hook.name);
+    if (!check.allowed) {
+      throw new Unavailable(
+        RUNTIME_FAILURE_KINDS[result.kind],
+        `${result.detail}; no outage bypass: ${check.reason}`,
+      );
+    }
+    const bypass: IndexAllowedDecision = {
+      allowed: true,
+      source: 'installation-index',
+      outcome: 'allowed',
+      reasons: [],
+      generation: check.generation,
+      traceId,
+      outage: { kind: outage, detail: result.detail },
+    };
+    // The audit trail of every bypass: who proceeded without a runtime decision, and why.
+    deps.logger.warn('adaptive.guard.outage_bypass', {
+      hook: hook.name,
+      tenant,
+      generation: check.generation,
+      traceId,
+      kind: outage,
+      detail: result.detail,
+    });
+    return bypass;
+  }
 
   let outcome;
   try {
@@ -181,6 +276,7 @@ async function evaluate(
       'evaluation-outcome traceId does not match the request',
     );
   }
+  deps.installationIndex?.observe(outcome.generation);
   if (deadlineClock().now() > deadline) {
     throw new Unavailable('timeout', 'deadline elapsed while parsing');
   }
@@ -252,7 +348,8 @@ export async function evaluateGuard(
     deps.logger[level]('adaptive.guard.unavailable', {
       ...fields,
       kind: decision.unavailable.kind,
-      detail: decision.source === 'sdk' ? decision.detail : undefined,
+      detail:
+        decision.source === 'sdk' ? decision.detail : STATE_DIAGNOSTICS[decision.unavailable.kind],
       reasons: decision.reasons.length,
     });
   } else if (decision.outcome === 'denied') {

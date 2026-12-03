@@ -4,7 +4,8 @@ Host **backend** SDK: register a contract, evaluate guards on the authoritative 
 serve the same-origin slot and submit routes for `@adaptive/react`. Server-only, Node ≥ 26,
 framework-neutral (Web Fetch `Request`/`Response`). Status: Phase 1, plus the Phase 2 feature
 storage, host actions, record data sources and submit route on the canonical Phase 2 protocol
-(`protocol/README.md`). Every protocol document the SDK sends or receives (`contract-bundle`,
+(`protocol/README.md`), plus the Phase 3 runtime states and the opt-in outage bypass through the
+signed installation index. Every protocol document the SDK sends or receives (`contract-bundle`,
 `guard-envelope`, `evaluation-outcome`, `slot-request`, `slot-resolution`, `slot-response`,
 `feature-storage`, `submit-request`, `submit-response`, `submit-problem`, `action-audit-event`,
 `submit-audit-event`,
@@ -34,7 +35,13 @@ HTTP proxy (`NODE_USE_ENV_PROXY`, a global undici dispatcher) sits between the h
 runtime.
 
 `runtimeHealth()` probes the unauthenticated `GET /v1/health`. Its answer is not MACed, so use it
-for readiness and dashboards only, never to decide whether an operation may proceed.
+for readiness and dashboards only, never to decide whether an operation may proceed. It reports
+the Phase 3 `mode`, `state`, `generation` and `notAfter` (see
+[Runtime outages](#runtime-outages-and-the-signed-installation-index)).
+
+During a runtime outage every guarded operation fails closed, unless you opt in to the signed
+installation index (`installationIndex`), which lets tenants that provably have no guard on the
+hook proceed: [Runtime outages and the signed installation index](#runtime-outages-and-the-signed-installation-index).
 
 ```ts
 // adaptive.ts — server-only
@@ -185,6 +192,98 @@ not protocol JSON fail closed as `invalid_input`: **lone surrogates are rejected
 (silently rewriting data a guard decides on is worse than blocking), as are `Date`, `Map`,
 bigints, non-finite numbers and class instances. Object members whose value is `undefined` are
 dropped, as `JSON.stringify` does.
+
+## Runtime outages and the signed installation index
+
+When the runtime is down, the SDK cannot tell "this tenant has no guard on this hook" from "the
+runtime is unavailable", so by default **every guarded operation fails closed during an outage**,
+including for tenants that have no features at all. Phase 3 adds an opt-in way out
+([ADR-0008](../../docs/adr/0008-versioning-revocation-offline-policy.md), "Runtime outage and
+tenants without guards"): the control plane signs an **installation index** with every snapshot
+generation (which tenants have guards on which hooks; hook names and external tenant ids only),
+the runtime serves it, and the SDK keeps the newest valid one in memory.
+
+```ts
+import { createAdaptiveServer, installationIndexFromEnv, runtimeFromEnv } from '@adaptive/server';
+
+export const adaptive = createAdaptiveServer({
+  appId: 'fieldservice',
+  environment: 'production',
+  runtime: runtimeFromEnv(),
+  // ADAPTIVE_TRUST_ROOT: path to the control plane's trust-root JSON (or the JSON itself)
+  // ADAPTIVE_ENVIRONMENT_ID: this environment's id from the management UI (a UUID)
+  installationIndex: installationIndexFromEnv(), // undefined (bypass off) when neither is set
+});
+```
+
+**Trust root.** The `trust-root` document lists the control plane's **root** public keys
+(SLH-DSA-SHA2-128s, ADR-0010); the platform operator publishes it (`adaptive-keytool`,
+`mise run keys:dev` locally writes `target/dev-keys/trust-root.json`). It is public, not a
+secret, but it is what the SDK trusts: install it like a CA certificate, from your deployment
+configuration, never from the runtime or a browser. Several roots allow rotation. Pass the
+document itself (`installationIndex: { trustRoot, environmentId }`, parsed or as JSON text or
+bytes) if you do not use the environment variables. `refreshIntervalMs` (default 60 000, `0` for
+none) sets the periodic refresh.
+
+**What the SDK does.** After the construction warm-up, on every newer generation the runtime
+reports (guard outcomes, slot resolutions, `runtimeHealth()`) and every `refreshIntervalMs`, it
+calls the signed `GET /v1/installation-index` (request signature and response MAC as for guards)
+and keeps the index only if:
+
+1. the envelope verifies under the trust root (`verifyEnvelope('adaptive/installation-index', …)`:
+   root, certificate, purpose, SLH-DSA signature, payload schema);
+2. it names this `appId`, `environment` and `environmentId`;
+3. its lease has not ended (`notAfter`) and its signing certificate is still valid;
+4. its generation is not lower than the cached one (generations never go backwards).
+
+It also tracks the **highest generation the runtime has reported** (MACed outcomes and
+resolutions, the index itself, and the unauthenticated health probe, which can only raise it and
+so only ever narrows the bypass).
+
+**The bypass rule.** A guarded operation proceeds without a runtime decision **only** when all of
+these hold; every other case fails closed exactly as before:
+
+- the runtime call failed with an **outage**: no connection (`runtime_unreachable`), no complete
+  answer before the deadline (`timeout`), a `5xx` (`runtime_rejected`), or a `200` without a valid
+  response MAC (`unauthenticated_response`). Not outages: `cancelled`, every `4xx` (a `401` is a
+  key or clock problem), an oversize response, an authenticated `503 installation_state_unknown`,
+  and every `200` the runtime MACed, including `unavailable` outcomes;
+- a cached index exists, is within its lease and certificate validity now;
+- its generation is at least the highest generation seen from the runtime;
+- the index lists no guard for this tenant on this hook (`indexHasGuard` is `false`).
+
+The decision is then `{ allowed: true, outcome: 'allowed', source: 'installation-index',
+generation, outage: { kind, detail } }` (`assertAllowed` returns it), and the SDK logs one
+`adaptive.guard.outage_bypass` event at `warn` with `hook`, `tenant`, `generation`, `traceId` and
+the outage `kind`: forward it to your audit log. When the bypass does not apply, the `unavailable`
+decision's `detail` says why (`no outage bypass: no_index`, `index_expired`,
+`index_older_than_seen` or `tenant_has_guard`). A runtime that is up always decides: the index
+never overrides an answer.
+
+**Runtime states.** A managed-mode runtime whose snapshot lease ended answers every guard with
+`unavailable` / `snapshot_expired`, and one without a valid snapshot (a cold start before its
+first sync) with `state_unknown`. Both are denials (`GuardUnavailableError`, 503) for every tenant,
+the bypass included, and are logged with an explanation. `runtimeHealth()` reports `mode`
+(`local`/`managed`), `state` (`active`/`expired`/`unknown`), `generation` and `notAfter`;
+`healthy` is `false` unless the state is `active`. With `installationIndex` configured it also
+carries `installationIndex` (`generation`, `notAfter`, `highestSeenGeneration`, `usable`,
+`lastRefresh`), also available as `installationIndexStatus()`. `refreshInstallationIndex()`
+fetches now; `close()` stops the periodic refresh.
+
+**Residual risks.**
+
+- **Memory only.** The index is never written to disk (a stored copy would be one more thing to
+  protect and replay). A host process that starts, or restarts, while the runtime is down has no
+  index and fails closed for every tenant until the runtime is back.
+- **Staleness within a lease.** If the SDK never observes a newer generation (the runtime went
+  down right after the control plane installed a guard, before the SDK fetched the new index),
+  the cached index can let a tenant through that has just been given a guard, until its
+  `notAfter` (the environment's lease, 24 h by default). This is the same window ADR-0008 accepts
+  for an offline runtime; the bypass never outlives the lease.
+- **Availability, not authorization.** Anyone who can make the runtime unreachable can trigger
+  the bypass, but only for tenants that the signed index proves would have been allowed by the
+  same rules. Anyone who can answer on the health port can raise the generation floor and so
+  turn the bypass off (fail closed).
 
 ## Same-origin slot route: what the SDK does and what the host must do
 
@@ -721,6 +820,67 @@ installation's collection grants, withholds the panel; absent grants none) and t
 assertions). Every resolution is validated as a protocol `slot-resolution` before it is MACed and
 sent, so a test cannot pass with a panel the real runtime could not send. The same panels answer
 the submit route's re-resolution, so a host test drives a whole form submit through the fake.
+
+**Managed mode and outages.** Test your outage behaviour against the same fake:
+
+```ts
+import {
+  createTestSigningAuthority,
+  startFakeRuntime,
+  testInstallationIndex,
+} from '@adaptive/server/testing';
+
+const signing = createTestSigningAuthority(); // fresh SLH-DSA root + online key (tests only)
+const runtime = await startFakeRuntime({ generation: 5 });
+runtime.installationIndex = signing.signIndex(
+  testInstallationIndex({
+    app: 'fieldservice',
+    environment: { id: environmentId, name: 'production' },
+    generation: 5,
+    tenants: { 'tenant-a': ['job.beforeComplete'] }, // tenant-b: no guards
+    issuedAt: '2026-12-03T00:00:00Z',
+    notAfter: '2026-12-04T00:00:00Z',
+  }),
+);
+const adaptive = createAdaptiveServer({
+  ...options,
+  runtime: runtime.config,
+  installationIndex: { trustRoot: signing.trustRoot, environmentId, clock: () => fixedNow },
+});
+await adaptive.refreshInstallationIndex(); // { outcome: 'stored', generation: 5 }
+runtime.outage = 'unreachable'; // or 'timeout' (never answers), 'error' (502 without a MAC)
+// tenant-b proceeds (source: 'installation-index'); tenant-a gets GuardUnavailableError
+runtime.health = { mode: 'managed', state: 'expired' }; // guards: unavailable snapshot_expired
+```
+
+`runtime.generation` is what health, outcomes and resolutions report; `runtime.health` sets the
+Phase 3 health members, and a `state` of `expired` or `unknown` makes the fake answer like the
+runtime (`snapshot_expired` / `state_unknown`, no panels). `runtime.installationIndex` is what
+`GET /v1/installation-index` serves (an envelope or exact bytes; `404` when unset). SLH-DSA signing
+takes a few hundred milliseconds per signature, so sign each index once per test file. Inject
+`installationIndex.clock` instead of depending on the wall clock.
+
+**Timeouts without wall-clock waits.** `useManualDeadlines()` replaces the clock the SDK measures
+its deadlines with (guard and runtime-call deadlines, the warm-up bound, health and
+resource/action timeouts) by a manual one, so a timeout test holds on a loaded CI machine. A
+deadline then expires only when the test advances the returned clock; `useRealDeadlines()`
+restores the system clock. Request signing and the index's `clock` are unaffected.
+
+```ts
+import { useManualDeadlines, useRealDeadlines } from '@adaptive/server/testing';
+
+beforeEach(() => void useManualDeadlines());
+afterEach(() => useRealDeadlines());
+
+it('denies when the runtime hangs', async () => {
+  const clock = useManualDeadlines();
+  runtime.outage = 'timeout';
+  const decision = adaptive.evaluateGuard('job.beforeComplete', input, { context });
+  await vi.waitUntil(() => runtime.requests.length > 0); // the call reached the fake
+  clock.advance(100); // the hook's deadlineMs
+  expect(await decision).toMatchObject({ allowed: false, unavailable: { kind: 'timeout' } });
+});
+```
 
 `calls` holds the verified guard envelopes (hook, version, the trusted context the SDK built, the
 input), `slotCalls` the slot requests, `requests` every raw request. It is a separate entry point:

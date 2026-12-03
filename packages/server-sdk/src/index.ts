@@ -22,6 +22,7 @@ export type {
   AdaptiveServerOptions,
   GuardHook,
   RuntimeHealthReport,
+  RuntimeState,
   SweepActionResultsReport,
 } from './server.ts';
 export type { ActionOutcome, AuditSink } from './actions.ts';
@@ -47,6 +48,9 @@ export type {
   AnyUnavailableKind,
   DeniedDecision,
   GuardDecision,
+  IndexAllowedDecision,
+  RuntimeAllowedDecision,
+  RuntimeOutageKind,
   RuntimeUnavailableDecision,
   SdkUnavailableDecision,
   SdkUnavailableKind,
@@ -79,6 +83,14 @@ export type { SchemaWarning, SchemaWarningCode, ZodSchemaLike } from './zod.ts';
 export type { ContractCheck, ExportedContract, WriteContractOptions } from './contract.ts';
 export type { RuntimeConfig } from './runtime-client.ts';
 export { RUNTIME_ENV, runtimeFromEnv } from './env.ts';
+export { INSTALLATION_INDEX_ENV, installationIndexFromEnv } from './installation-index.ts';
+export type {
+  BypassRefusal,
+  IndexRefreshOutcome,
+  IndexRefreshResult,
+  InstallationIndexOptions,
+  InstallationIndexStatus,
+} from './installation-index.ts';
 // TLS helpers (ADR-0010) live in `@adaptive/server/tls`; the runtime config uses this type.
 export type { PostQuantumGroup, SecureTlsInput } from './tls.ts';
 export { CSRF_HEADER, CSRF_HEADER_VALUE } from './slot-handler.ts';

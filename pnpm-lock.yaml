@@ -503,6 +503,9 @@ importers:
       '@adaptive/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@adaptive/server':
+        specifier: workspace:*
+        version: link:../server-sdk
 
   packages/guest-sdk:
     dependencies:

@@ -82,6 +82,11 @@ export interface RuntimeCallFailure {
   /** Short diagnostic for server logs only (never for browsers). */
   readonly detail: string;
   readonly status?: number;
+  /**
+   * For `http_status`: the runtime's `{"error": code}` when the response MAC verified (so the
+   * code is the runtime's own), else absent.
+   */
+  readonly runtimeError?: string;
 }
 
 export interface RuntimeCallSuccess {
@@ -328,6 +333,7 @@ export async function callRuntime(
       // Fails closed whatever it says. A valid MAC only makes the runtime's error code
       // trustworthy for the log line.
       let detail = `HTTP ${response.status}`;
+      let runtimeError: string | undefined;
       const small = !declaresMoreThan(response.headers.get('content-length'), MAX_ERROR_BODY_BYTES);
       const errorBody =
         sent && small ? await readLimited(response.body, MAX_ERROR_BODY_BYTES) : undefined;
@@ -341,12 +347,19 @@ export async function callRuntime(
           errorBody,
         );
         const code = problem === undefined ? errorCode(errorBody) : undefined;
+        runtimeError = code;
         detail +=
           problem === undefined
             ? ` (authenticated${code ? `: ${code}` : ''})`
             : ' (not authenticated)';
       }
-      return { ok: false, kind: 'http_status', status: response.status, detail };
+      return {
+        ok: false,
+        kind: 'http_status',
+        status: response.status,
+        detail,
+        ...(runtimeError === undefined ? {} : { runtimeError }),
+      };
     }
     const read = declaresMoreThan(response.headers.get('content-length'), options.maxResponseBytes)
       ? undefined

@@ -376,7 +376,8 @@ async fn credential_pages_never_send_secrets(app: Application) -> laravel::Resul
     guide
         .assert_inertia()
         .component("environments/Guide")
-        .has_count("runtimeCredentials", 1);
+        .has_count("runtimeCredentials", 1)
+        .equals("environmentId", fx.environment.id.to_string());
 
     let tokens = app.get(org(&fx, "/tokens")).acting_as(&fx.owner).await;
     assert!(!tokens.text().contains(&fx.owner_token));

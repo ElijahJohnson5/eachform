@@ -1,0 +1,72 @@
+/** Errors the CLI reports to the user. Messages never contain tokens. */
+
+/** A failure with a message for the user and a process exit code. */
+export class CliError extends Error {
+  readonly exitCode: number;
+  /** The `x-trace-id` of the request this concerns, printed on its own line. */
+  readonly traceId: string | undefined;
+
+  constructor(message: string, options: { exitCode?: number; traceId?: string } = {}) {
+    super(message);
+    this.name = 'CliError';
+    this.exitCode = options.exitCode ?? 1;
+    this.traceId = options.traceId;
+  }
+}
+
+/** Bad command line: unknown command or flag, missing argument, malformed value. Exit code 2. */
+export class UsageError extends CliError {
+  constructor(message: string) {
+    super(message, { exitCode: 2 });
+    this.name = 'UsageError';
+  }
+}
+
+/** What the user can do about each management API status. */
+const HINTS: Readonly<Record<number, string>> = {
+  401: 'The token was rejected (missing, expired or revoked). Log in again with a fresh token: adaptive login --api-url <url> --token-stdin',
+  403: 'The token may not do this: it lacks the scope, it is not a CLI token, or your role does not allow it (engineers push contracts, drafts and builds; publishers activate contracts, approve releases and change installations).',
+  404: 'Not found, or not in your organization. Check the app, environment, feature, tenant, revision or id.',
+  409: 'The request conflicts with the current state.',
+  413: 'The request is too large for the server.',
+  422: 'The server refused the input.',
+  503: 'The control plane cannot do this right now (approvals and snapshot publication need its signing keys). Try again later or ask the operator.',
+};
+
+/** A management API answer other than the expected one. */
+export class ApiError extends CliError {
+  readonly status: number;
+  declare readonly traceId: string;
+  readonly serverMessage: string | undefined;
+
+  constructor(status: number, serverMessage: string | undefined, traceId: string) {
+    const hint = HINTS[status] ?? 'Unexpected answer from the management API.';
+    const server = serverMessage ? ` ${serverMessage}` : '';
+    super(`HTTP ${status}.${server} ${hint}`.replaceAll(/\s+/g, ' ').trim(), { traceId });
+    this.name = 'ApiError';
+    this.status = status;
+    this.serverMessage = serverMessage;
+  }
+}
+
+/** The connection or the answer failed (no usable HTTP status). */
+export class TransportError extends CliError {
+  declare readonly traceId: string;
+
+  constructor(message: string, traceId: string) {
+    super(message, { traceId });
+    this.name = 'TransportError';
+  }
+}
+
+// oxlint-disable-next-line no-control-regex -- matching control characters is the point
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu;
+
+/**
+ * Text from the server or from build output, safe to print: control characters (including the
+ * ESC of terminal escape sequences) become `?`, and it is cut to `max` characters.
+ */
+export function printable(text: string, max = 500): string {
+  const cleaned = text.replaceAll(CONTROL, '?');
+  return cleaned.length > max ? `${cleaned.slice(0, max)}…` : cleaned;
+}

@@ -19,6 +19,12 @@ import { evaluateGuard, warmUpGuardValidators } from './guard.ts';
 import type { GuardCallOptions, GuardDependencies } from './guard.ts';
 import { storageIdempotencyPort } from './idempotency.ts';
 import type { IdempotencyPort } from './idempotency.ts';
+import { InstallationIndexCache, resolveIndexOptions } from './installation-index.ts';
+import type {
+  IndexRefreshResult,
+  InstallationIndexOptions,
+  InstallationIndexStatus,
+} from './installation-index.ts';
 import { consoleLogger, safeLogger } from './logger.ts';
 import type { AdaptiveLogger } from './logger.ts';
 import type {
@@ -119,6 +125,15 @@ export interface AdaptiveServerOptions<THost = undefined> {
    * a sweep of the tenant's expired entries could not make room. Default 100 000.
    */
   readonly maxActionResultsPerTenant?: number | undefined;
+  /**
+   * Opt-in runtime-outage bypass (ADR-0008): the control plane's trust root and this
+   * environment's id. The SDK then fetches the runtime's signed installation index, keeps the
+   * newest valid one in memory, and during a runtime outage lets a guarded operation proceed for
+   * a tenant the index proves has no guard on the hook. Without it every outage fails closed.
+   * `installationIndexFromEnv()` reads `ADAPTIVE_TRUST_ROOT` and `ADAPTIVE_ENVIRONMENT_ID`.
+   * Ignored without `runtime`.
+   */
+  readonly installationIndex?: InstallationIndexOptions | undefined;
 }
 
 /** Result of {@link AdaptiveServer.sweepActionResults}. */
@@ -169,14 +184,35 @@ export interface GuardHook<I> {
   assertAllowed(input: I, options: GuardCallOptions): Promise<AllowedDecision>;
 }
 
+/** The runtime's installation state as health reports it (Phase 3). */
+export type RuntimeState = 'active' | 'expired' | 'unknown';
+
 /** Result of {@link AdaptiveServer.runtimeHealth}. Never contains credentials. */
 export type RuntimeHealthReport =
   | {
       readonly reachable: true;
-      /** `status: ok`, protocol 1 and a known installation state. */
+      /** `status: ok`, protocol 1, a known installation state, and `state` not `expired`. */
       readonly healthy: boolean;
       readonly health: RuntimeHealth;
+      /**
+       * `local` (`adaptive.local.json`) or `managed` (signed snapshots from the control plane);
+       * `undefined` for a runtime that does not report it (Phase 1/2).
+       */
+      readonly mode: 'local' | 'managed' | undefined;
+      /**
+       * `active`, `expired` (the snapshot's lease ended: guards answer `snapshot_expired`) or
+       * `unknown` (no valid snapshot: `state_unknown`). Both of the latter block every guarded
+       * operation. A runtime that does not report `state` is `active` when its installation state
+       * is known.
+       */
+      readonly state: RuntimeState;
+      /** Active generation, or `null` when the state is unknown. */
+      readonly generation: number | null;
+      /** The active snapshot's lease end (`utcSeconds`), when the runtime reports it. */
+      readonly notAfter: string | null;
       readonly latencyMs: number;
+      /** The cached installation index, with `installationIndex` configured. */
+      readonly installationIndex?: InstallationIndexStatus;
     }
   | {
       readonly reachable: false;
@@ -184,6 +220,7 @@ export type RuntimeHealthReport =
       readonly reason: RuntimeCallFailureKind | 'invalid_response' | 'not_configured';
       readonly detail: string;
       readonly latencyMs: number;
+      readonly installationIndex?: InstallationIndexStatus;
     };
 
 /** Reads a server's storage service; assigned in the class's static block (declared first: TDZ). */
@@ -227,6 +264,8 @@ export class AdaptiveServer<THost = undefined> {
   #warmUp: Promise<void> | undefined;
   /** Feature storage service (tenant-scoped store over the adapter), when one is configured. */
   readonly #storageService: StorageService | undefined;
+  /** The signed installation index (outage bypass), when `installationIndex` is configured. */
+  readonly #installationIndex: InstallationIndexCache | undefined;
 
   static {
     storageOf = (server) => server.#storageService;
@@ -304,6 +343,21 @@ export class AdaptiveServer<THost = undefined> {
         error instanceof Error ? error.message : 'invalid runtime config',
       );
     }
+    const indexOptions =
+      options.installationIndex === undefined
+        ? undefined
+        : resolveIndexOptions(options.installationIndex);
+    // Without a runtime every guard fails closed anyway (a build, a contract export).
+    this.#installationIndex =
+      indexOptions && this.#runtime
+        ? new InstallationIndexCache({
+            appId: this.appId,
+            environment: this.environment,
+            runtime: this.#runtime,
+            logger: this.#logger,
+            options: indexOptions,
+          })
+        : undefined;
     for (const [name, permission] of Object.entries(options.permissions ?? {})) {
       this.#permissions.set(name, { description: permission.description });
     }
@@ -323,6 +377,17 @@ export class AdaptiveServer<THost = undefined> {
       this.#logger,
     );
     if (this.#runtime?.warmUp) this.#startWarmUp(this.#runtime);
+    if (this.#installationIndex) this.#startInstallationIndex(this.#installationIndex);
+  }
+
+  /** First index fetch once the warm-up connected (never blocks construction), then the timer. */
+  #startInstallationIndex(index: InstallationIndexCache): void {
+    const warmUp = this.#warmUp;
+    void (async () => {
+      if (warmUp) await warmUp;
+      await index.refresh();
+    })();
+    index.startTimer();
   }
 
   /**
@@ -693,6 +758,8 @@ export class AdaptiveServer<THost = undefined> {
   async runtimeHealth(options: { readonly timeoutMs?: number } = {}): Promise<RuntimeHealthReport> {
     const clock = deadlineClock();
     const started = clock.now();
+    const index = this.#installationIndex;
+    const indexStatus = () => (index ? { installationIndex: index.status() } : {});
     if (!this.#runtime) {
       return {
         reachable: false,
@@ -717,16 +784,75 @@ export class AdaptiveServer<THost = undefined> {
         reason: result.kind,
         detail: result.detail,
         latencyMs,
+        ...indexStatus(),
       };
     }
+    let health: RuntimeHealth;
     try {
-      const health = parseDocument('runtime-health', result.body);
-      const healthy = health.status === 'ok' && health.installationState === 'known';
-      return { reachable: true, healthy, health, latencyMs };
+      health = parseDocument('runtime-health', result.body);
     } catch (error) {
       const detail = error instanceof ProtocolError ? error.message : 'invalid body';
-      return { reachable: false, healthy: false, reason: 'invalid_response', detail, latencyMs };
+      return {
+        reachable: false,
+        healthy: false,
+        reason: 'invalid_response',
+        detail,
+        latencyMs,
+        ...indexStatus(),
+      };
     }
+    const known = health.installationState === 'known';
+    const state: RuntimeState =
+      health.installationState === 'known' ? (health.state ?? 'active') : 'unknown';
+    const generation = health.installationState === 'known' ? health.generation : null;
+    const notAfter = (health.installationState === 'known' ? health.notAfter : undefined) ?? null;
+    // Unauthenticated, so it may only raise the generation floor (which narrows the bypass).
+    if (generation !== null) index?.observe(generation);
+    if (state !== 'active') {
+      this.#logger.warn('adaptive.runtime.state', {
+        state,
+        mode: health.mode,
+        generation,
+        notAfter,
+        detail:
+          state === 'expired'
+            ? "the runtime's snapshot lease ended: every guarded operation is blocked until it syncs a new snapshot from the control plane"
+            : 'the runtime has no valid installation snapshot: every guarded operation is blocked until it activates one',
+      });
+    }
+    return {
+      reachable: true,
+      healthy: health.status === 'ok' && known && state !== 'expired',
+      health,
+      mode: health.mode,
+      state,
+      generation,
+      notAfter,
+      latencyMs,
+      ...indexStatus(),
+    };
+  }
+
+  /**
+   * Fetches and verifies the runtime's installation index now (it is also fetched after warm-up,
+   * on each newer generation and every `refreshIntervalMs`). Never throws. `undefined` without
+   * `installationIndex`.
+   */
+  async refreshInstallationIndex(): Promise<IndexRefreshResult | undefined> {
+    return this.#installationIndex?.refresh();
+  }
+
+  /** The cached installation index, or `undefined` without `installationIndex`. */
+  installationIndexStatus(): InstallationIndexStatus | undefined {
+    return this.#installationIndex?.status();
+  }
+
+  /**
+   * Stops background work (the periodic installation index refresh). The timer never keeps a
+   * process alive; call this when a test or a hot reload discards a server.
+   */
+  close(): void {
+    this.#installationIndex?.stopTimer();
   }
 
   #sources(): ContractSources {
@@ -750,6 +876,7 @@ export class AdaptiveServer<THost = undefined> {
       hooks: this.#hooks,
       logger: this.#logger,
       pendingWarmUp: () => this.#warmUp,
+      installationIndex: this.#installationIndex,
     };
   }
 
@@ -780,6 +907,11 @@ export class AdaptiveServer<THost = undefined> {
       options: this.#slotRoute,
       pendingWarmUp: () => this.#warmUp,
       rejectedOrigins: this.#rejectedOrigins,
+      ...(this.#installationIndex
+        ? {
+            observeGeneration: (generation: number) => this.#installationIndex?.observe(generation),
+          }
+        : {}),
     };
   }
 

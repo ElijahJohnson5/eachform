@@ -1,7 +1,8 @@
 /**
  * Test-only control of the SDK's deadline clock (`clock.ts`; policy: `docs/testing.md`, "How we
- * test timing"). Used by this package's tests and the vitest setup file; not exported from the
- * package entry points.
+ * test timing"). Used by this package's tests and the vitest setup file; hosts get
+ * `useManualDeadlines()` (this module's {@link installManualDeadlines}), `useRealDeadlines()` and
+ * {@link ManualClock} from `@adaptive/server/testing`.
  *
  * `vitest.setup.ts` installs a fresh {@link ManualClock} before every test, so an SDK deadline
  * (a guard's 100 ms, a resource timeout, the warm-up bound) expires only when the test calls
