@@ -299,6 +299,102 @@ classic schema carries. Constructs JSON Schema cannot express produce warnings (
 | `non_json_type`       | `date`, `bigint`, `map`, `set`, `undefined`, … | Field becomes `{ "not": {} }` (fail closed) |
 | `default_not_applied` | `default`, `prefault`, `catch`                 | Kept as an annotation, never applied        |
 
+## Feature storage: choosing and configuring an adapter
+
+Features that declare storage (for example a checklist's answers) keep their records in **your**
+database, through the adapter you pass to `createAdaptiveServer` ([ADR-0011](../../docs/adr/0011-feature-storage-behind-sdk-adapters.md)).
+The runtime sidecar stays stateless. Feature data is non-authoritative: guards never read it, and
+anything that matters to your app goes through your own host-authorized actions.
+
+```ts
+import { postgresStore } from '@adaptive/server/storage/postgres';
+import { postgresTlsConfig } from '@adaptive/server/tls';
+import { Pool } from 'pg';
+
+const pool = new Pool({ ...postgresTlsConfig(process.env.ADAPTIVE_STORAGE_DATABASE_URL!), max: 5 });
+const storage = postgresStore({ pool, schema: 'adaptive' }); // table adaptive.feature_storage
+await storage.ensureSchema(); // or run postgresStorageSql({ schema: 'adaptive' }) in a migration
+
+export const adaptive = createAdaptiveServer({ ...options, storage });
+```
+
+| Adapter   | Import                              | Use it when                                        | Durability                                                                    |
+| --------- | ----------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Postgres  | `@adaptive/server/storage/postgres` | You run Postgres (the default choice)              | Transactional; your backups cover it                                          |
+| Redis     | `@adaptive/server/storage/redis`    | Redis is your primary store and has persistence on | **Only with AOF and/or RDB persistence**; without it a restart loses all data |
+| SQLite    | `@adaptive/server/storage/sqlite`   | One server, development, demos                     | WAL + `synchronous = FULL`; **single node only** (one local file)             |
+| In-memory | `@adaptive/server/storage/memory`   | Tests                                              | None: gone when the process exits                                             |
+
+Each adapter is its own entry point, so only the one you import loads. The adapters never import
+a database client: you pass your own `pg` pool or `redis` client (optional peer dependencies,
+tested with `pg` 8.23.1 and `redis` 6.3.1; install only the one you use). SQLite uses Node's
+built-in `node:sqlite`.
+
+- **Postgres:** one table, `key text COLLATE "C" PRIMARY KEY, value bytea, version bigint`, in a
+  schema you name (default `adaptive.feature_storage`). Writes are transactions with
+  compare-and-set on `version`; batches lock rows in key order, so they cannot deadlock each
+  other. All SQL is parameterised; the schema and table names are validated identifiers. TLS is
+  your pool's configuration: build it with `postgresTlsConfig` (TLS 1.3 with ML-KEM key
+  exchange, ADR-0010), as above.
+- **Redis:** `redisStore({ client, prefix: '{adaptive}' })` with a connected node-redis client.
+  Three Redis keys per prefix (`<prefix>:v`, `:n`, `:k`) in one cluster hash slot; writes and
+  scans are Lua scripts, which Redis runs atomically. Redis keeps data in memory: configure
+  `appendonly yes` (with `appendfsync always`, or `everysec` and accept losing up to a second of
+  writes) and/or RDB snapshots, and `maxmemory-policy noeviction`. Replication is asynchronous, so
+  a failover can lose the latest writes. The adapter only calls node-redis's
+  `sendCommand(args, { typeMapping })`; another client needs a wrapper with that shape (and must
+  pass the conformance suite).
+- **SQLite:** `sqliteStore({ path: '/var/lib/app/adaptive.db' })` (or `{ database }` with your
+  own `DatabaseSync`). One file on one machine: several processes on that host are fine, replicas
+  on several hosts or a network file system are not. Back it up with `VACUUM INTO` or
+  `node:sqlite`'s `backup()`, not by copying the open file.
+
+**Isolation recommendations.** The SDK scopes every key to app, environment and tenant itself,
+but keep feature data apart from your business data too:
+
+- Postgres: a separate schema (`adaptive`) and a role that may only use it:
+  `CREATE ROLE adaptive_storage LOGIN; GRANT USAGE ON SCHEMA adaptive TO adaptive_storage;`
+  `GRANT SELECT, INSERT, UPDATE, DELETE ON adaptive.feature_storage TO adaptive_storage;` and a
+  separate pool for it. Create the table with a migration role, not the app role.
+- Redis: a dedicated key prefix, ideally a dedicated database or ACL user restricted to that
+  prefix (`~{adaptive}:*`) and to `EVAL`, `EVALSHA`.
+- SQLite: a file of its own, readable only by the app's user.
+
+**What the SDK enforces above the adapter** (an adapter is a dumb versioned key-value store and
+cannot widen access unless it ignores the keys it is given):
+
+- Keys are derived only from trusted values: `appId` and `environment` from the server config,
+  tenant and actor from `resolveContext`, feature and collection from the feature's declaration,
+  record ids (`^[A-Za-z0-9_-]{1,64}$`) and index values after validation. Every segment is
+  length-checked and percent-escaped, so no id can contain the `/` separator:
+  `adaptive/v1/<app>/<env>/<tenant>/<feature>/<collection>/r/<recordId>`, index entries under
+  `…/<collection>/i/<field>/<value>/<recordId>`.
+- Records are validated against the collection's JSON Schema (compiled once), bounded by
+  `maxRecordBytes` (8 KiB by default, at most 64 KiB) and capped per tenant
+  (`maxRecordsPerTenant`). Writes are optimistic (`expectedVersion`); a conflict returns the
+  current record. Index entries and the tenant's record count change in the same atomic commit as
+  the record.
+- Pages hold at most 50 records; queries are equality on a declared index (at most 4 per
+  collection), nothing else.
+- A feature touches only collections it declares and its installation grants.
+- A collection's schema may only change additively (new optional properties); its indexes are
+  fixed. Data persists across feature revisions and rollbacks. Records are never deleted in
+  Phase 2.
+
+**Custom adapters.** Implement `get`, `commit` (atomic compare-and-set batch) and `scan` (ordered
+prefix scan) from the `StorageAdapter` type, then run the conformance suite, which also checks
+tenant isolation through the SDK on top of your adapter:
+
+```ts
+import { describeStorageAdapter } from '@adaptive/server/testing';
+import { describe, it } from 'vitest';
+
+describeStorageAdapter('my adapter', async () => ({ adapter: myAdapter(), cleanup }), {
+  describe,
+  it,
+});
+```
+
 ## Testing your integration: `@adaptive/server/testing`
 
 A fake runtime for host tests, on an ephemeral loopback port. It authenticates exactly like the
