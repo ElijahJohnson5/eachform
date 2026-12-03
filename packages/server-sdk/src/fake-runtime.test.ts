@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
+import { parseDocument } from '@adaptive/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { decisions, startFakeRuntime } from './fake-runtime.ts';
@@ -10,6 +11,7 @@ import type { FakeRuntime } from './fake-runtime.ts';
 import { createAdaptiveServer } from './server.ts';
 import type { AdaptiveServer, GuardHook } from './server.ts';
 import { decodeSecret, generateNonce, signedHeaders } from './signing.ts';
+import { FEATURE, INSPECTIONS, INSTALLED, PANEL_ID, TREE, formPanel } from './test-phase2.ts';
 import { COMPLETION_INPUT_SCHEMA, TENANT_A, captureLogger, completionInput } from './testing.ts';
 
 let runtime: FakeRuntime;
@@ -227,6 +229,103 @@ describe('slots', () => {
     expect(await (await request()).json()).toMatchObject({
       panels: [{ feature: 'hello', panelId: 'greeting' }],
     });
+  });
+});
+
+function resolveSlot(jobId: unknown): Promise<Response> {
+  return signedPost(
+    '/v1/resolve-slot',
+    JSON.stringify({
+      protocol: 1,
+      slot: 'job.details.sidebar',
+      slotVersion: '1.0.0',
+      context: {
+        appId: 'app_1',
+        environment: 'development',
+        tenantId: 'tenant-a',
+        actor: { id: 'user-1', roles: [] },
+        traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      },
+      slotContext: { jobId },
+    }),
+  );
+}
+
+describe('Phase 2 resolutions', () => {
+  it('resolves an installed panel like the runtime: ids substituted, members derived', async () => {
+    runtime.panels = () => [INSTALLED];
+    const response = await resolveSlot('job_7');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-adaptive-response-signature')).toMatch(/^v1=[0-9a-f]{64}$/);
+    const resolution = parseDocument(
+      'slot-resolution',
+      new Uint8Array(await response.arrayBuffer()),
+    );
+    expect(resolution.panels).toEqual([
+      {
+        feature: FEATURE,
+        panelId: PANEL_ID,
+        tree: TREE,
+        data: {
+          job: { resource: 'jobs.get', input: { jobId: 'job_7' } },
+          inspection: { record: { collection: 'inspections', id: 'job_7' } },
+        },
+        collections: { inspections: INSPECTIONS },
+        forms: {
+          inspection: {
+            saveRecord: { collection: 'inspections', id: 'job_7' },
+            thenAction: 'jobs.recordInspection',
+          },
+        },
+        actions: {
+          'jobs.recordInspection': { version: '1.0.0' },
+          'jobs.requestReview': { version: '1.0.0' },
+        },
+      },
+    ]);
+  });
+
+  it('withholds a panel whose record id does not substitute to a record id', async () => {
+    runtime.panels = () => [INSTALLED];
+    const responses = await Promise.all(['job 7', null, 7].map((jobId) => resolveSlot(jobId)));
+    const bodies = await Promise.all(responses.map((response) => response.json()));
+    expect(bodies).toEqual(bodies.map(() => expect.objectContaining({ panels: [] })));
+  });
+
+  it('keeps a Phase 1 tree in the Phase 1 panel shape', async () => {
+    runtime.panels = () => [
+      {
+        feature: 'hello',
+        panelId: 'greeting',
+        tree: { protocol: 1, data: {}, root: { type: 'text', value: 'Hello' } },
+      },
+    ];
+    const response = await resolveSlot('job_1');
+    const body = parseDocument('slot-resolution', new Uint8Array(await response.arrayBuffer()));
+    expect(body).toMatchObject({
+      panels: [
+        {
+          feature: 'hello',
+          panelId: 'greeting',
+          tree: { protocol: 1, data: {}, root: { type: 'text', value: 'Hello' } },
+          data: {},
+        },
+      ],
+    });
+    expect(Object.keys(body.panels[0] ?? {}).toSorted()).toEqual([
+      'data',
+      'feature',
+      'panelId',
+      'tree',
+    ]);
+  });
+
+  it('refuses to send a panel the real runtime could not (never MACed)', async () => {
+    // A canonical panel that omits the forms and actions its tree uses.
+    runtime.panels = () => [{ ...formPanel('job_1'), forms: undefined, actions: undefined }];
+    const response = await resolveSlot('job_1');
+    expect(response.status).not.toBe(200);
+    expect(response.headers.get('x-adaptive-response-signature')).toBeNull();
   });
 });
 

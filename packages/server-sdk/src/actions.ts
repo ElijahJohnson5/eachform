@@ -1,5 +1,5 @@
 /**
- * Host actions (spec §4.2, §4.5; draft §5): typed, host-authorized, idempotent, audited
+ * Host actions (spec §4.2, §4.5): typed, host-authorized, idempotent, audited
  * operations a user triggers from a feature panel (form `thenAction`, `button`) or host code.
  *
  * One call: input → JSON copy + input schema → host `authorize` (exactly `true` or
@@ -8,12 +8,14 @@
  * ({@link prepareAction}: everything up to `authorize`; {@link executeAction}: the rest) so the
  * submit route can refuse an unauthorized action before it writes a record.
  *
- * Every call, also a refused or failed one, emits one audit event through the host's `onAudit`
- * with the actor, action, scope, a SHA-256 digest of the canonical input (never the input),
- * outcome and trace id. Without `onAudit` or `storage`, actions fail closed (`action_unavailable`).
+ * Every call of a registered action with JSON input, also a refused or failed one, emits one
+ * protocol `action-audit-event` through the host's `onAudit`: the actor, action, trigger, a
+ * SHA-256 digest of the canonical input (never the input), outcome, problem code and trace id.
+ * Without `onAudit` or `storage`, actions fail closed (`action_unavailable`).
  */
 
 import { digestJson } from '@adaptive/protocol';
+import type { ActionAuditEvent, ActionTrigger } from '@adaptive/protocol';
 
 import { withTimeout } from './async.ts';
 import { Authorized } from './authorized.ts';
@@ -21,7 +23,7 @@ import { newDiagnosticId } from './context.ts';
 import type { TrustedContext } from './context.ts';
 import { ActionError } from './errors.ts';
 import type { ActionErrorCode } from './errors.ts';
-import type { IdempotencyPort, IdempotencyScope } from './feature-store.ts';
+import type { IdempotencyPort, IdempotencyScope } from './idempotency.ts';
 import { NotJsonError, toJsonData } from './json-data.ts';
 import type { JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
@@ -34,10 +36,13 @@ export const IDEMPOTENCY_TTL_MS: number = 24 * 60 * 60 * 1000;
 const LEASE_MARGIN_MS = 60_000;
 export const DEFAULT_ACTION_TIMEOUT_MS: number = 10_000;
 export const MAX_ACTION_TIMEOUT_MS: number = 60_000;
-/** Keys accepted from host code. The browser's submit body is stricter (32 lowercase hex). */
-const KEY_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+/** Keys: protocol `idempotencyKey` (32 lower-case hex), from host code and the submit route alike. */
+const KEY_PATTERN = /^[0-9a-f]{32}$/;
 
 /**
+ * How a call ended, in the SDK's logs. The audit event's protocol `outcome` folds the last four
+ * into `failed` and keeps the difference in `code`.
+ *
  * - `succeeded`: `run` ran and its result was stored
  * - `replayed`: the key's stored result was returned; `run` did not run again
  * - `denied`: `authorize` did not allow the call
@@ -57,36 +62,22 @@ export type ActionOutcome =
   | 'timed_out'
   | 'unavailable';
 
-/** One audit event per action call, for the host's own audit log. Never contains raw input. */
-export interface ActionAuditEvent {
-  readonly type: 'adaptive.action';
-  readonly action: string;
-  /** `null` for an unknown action. */
-  readonly actionVersion: string | null;
-  readonly outcome: ActionOutcome;
-  /** The {@link ActionError} code for refused and failed calls. */
-  readonly code?: ActionErrorCode;
-  readonly actor: { readonly id: string; readonly roles: readonly string[] };
-  readonly scope: {
-    readonly appId: string;
-    readonly environment: string;
-    readonly tenantId: string;
-    /** The feature, slot and panel that triggered the call; `null` from host code. */
-    readonly feature: string | null;
-    readonly slot: string | null;
-    readonly panelId: string | null;
-  };
-  /** `sha256:` digest of the canonical (RFC 8785) input; `null` if the input was not JSON. */
-  readonly inputDigest: string | null;
-  readonly idempotencyKey: string;
-  readonly traceId: string;
-  /** ISO 8601 time the call finished. */
-  readonly at: string;
-  readonly durationMs: number;
-  /** For `failed`, `timed_out` and `unavailable`: the id in the server logs. */
-  readonly diagnosticId?: string;
-}
+/** The protocol outcome of each SDK outcome. */
+const AUDIT_OUTCOME: Readonly<Record<ActionOutcome, ActionAuditEvent['outcome']>> = {
+  succeeded: 'succeeded',
+  replayed: 'replayed',
+  denied: 'denied',
+  invalid_input: 'invalid_input',
+  conflict: 'failed',
+  failed: 'failed',
+  timed_out: 'failed',
+  unavailable: 'failed',
+};
 
+/**
+ * Receives one protocol `action-audit-event` per action call (`protocol/README.md`,
+ * "Submitting"), for the host's own audit log. Never contains raw input.
+ */
 export type AuditSink = (event: ActionAuditEvent) => void | Promise<void>;
 
 export interface ActionDependencies {
@@ -109,6 +100,8 @@ export interface ActionCall {
   readonly feature?: string;
   readonly slot?: string;
   readonly panelId?: string;
+  /** The form or button that triggered the call (submit route only). */
+  readonly trigger?: { readonly kind: ActionTrigger['kind']; readonly id: string };
 }
 
 /** An authorized call, ready for {@link executeAction}. */
@@ -131,6 +124,15 @@ function clock(deps: ActionDependencies): number {
   return (deps.now ?? Date.now)();
 }
 
+/** The panel control that triggered `call`, when it came from the submit route. */
+function triggerOf(call: ActionCall): ActionTrigger | undefined {
+  const { feature, slot, panelId, trigger } = call;
+  if (feature === undefined || slot === undefined || panelId === undefined || !trigger) {
+    return undefined;
+  }
+  return { feature, slot, panelId, kind: trigger.kind, id: trigger.id };
+}
+
 async function audit(
   deps: ActionDependencies,
   action: string,
@@ -142,24 +144,23 @@ async function audit(
   extra: { readonly code?: ActionErrorCode; readonly diagnosticId?: string } = {},
 ): Promise<void> {
   if (!deps.onAudit) return;
+  // An unknown action name or input that is not JSON is a host programming error before any
+  // action identity or input exists: logged as a refusal, but there is nothing to audit.
+  if (actionVersion === null || inputDigest === null) return;
   const finished = clock(deps);
+  const trigger = triggerOf(call);
   const event: ActionAuditEvent = {
-    type: 'adaptive.action',
+    appId: deps.appId,
+    environment: deps.environment,
+    tenantId: call.context.tenantId,
+    actorId: call.context.actor.id,
     action,
     actionVersion,
-    outcome,
-    ...(extra.code === undefined ? {} : { code: extra.code }),
-    actor: { id: call.context.actor.id, roles: [...call.context.actor.roles] },
-    scope: {
-      appId: deps.appId,
-      environment: deps.environment,
-      tenantId: call.context.tenantId,
-      feature: call.feature ?? null,
-      slot: call.slot ?? null,
-      panelId: call.panelId ?? null,
-    },
+    ...(trigger ? { trigger } : {}),
     inputDigest,
     idempotencyKey: call.idempotencyKey,
+    outcome: AUDIT_OUTCOME[outcome],
+    ...(extra.code === undefined ? {} : { code: extra.code }),
     traceId: call.traceId,
     at: new Date(finished).toISOString(),
     durationMs: Math.max(0, finished - started),
@@ -362,8 +363,6 @@ export async function executeAction(
     });
   }
   const scope: IdempotencyScope = {
-    appId: deps.appId,
-    environment: deps.environment,
     tenantId: call.context.tenantId,
     action: action.name,
     key: call.idempotencyKey,

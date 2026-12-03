@@ -14,10 +14,10 @@ import type {
 } from './contract.ts';
 import { AdaptiveConfigError, GuardDeniedError, GuardUnavailableError } from './errors.ts';
 import type { AllowedDecision, GuardDecision } from './errors.ts';
-import { adapterIdempotencyPort, adapterRecordPort } from './feature-store.ts';
-import type { IdempotencyPort, RecordPort } from './feature-store.ts';
 import { evaluateGuard, warmUpGuardValidators } from './guard.ts';
 import type { GuardCallOptions, GuardDependencies } from './guard.ts';
+import { storageIdempotencyPort } from './idempotency.ts';
+import type { IdempotencyPort } from './idempotency.ts';
 import { consoleLogger, safeLogger } from './logger.ts';
 import type { AdaptiveLogger } from './logger.ts';
 import type {
@@ -106,7 +106,10 @@ export interface ActionInvokeOptions<THost = undefined> {
   readonly context: TrustedContext;
   /** Your own user object, passed to `authorize` and `run` as `host`. */
   readonly host?: THost;
-  /** Idempotency key (`^[A-Za-z0-9_-]{16,128}$`), one per logical operation. */
+  /**
+   * Idempotency key: 32 lower-case hex characters (protocol `idempotencyKey`, as the submit route
+   * uses), one per logical operation, e.g. `randomBytes(16).toString('hex')` stored with it.
+   */
   readonly idempotencyKey: string;
   /** W3C trace id to log under; default a fresh one. */
   readonly traceId?: string;
@@ -176,7 +179,6 @@ export class AdaptiveServer<THost = undefined> {
   readonly #slotRoute: SlotRouteOptions;
   readonly #storage: StorageAdapter | undefined;
   readonly #idempotency: IdempotencyPort | undefined;
-  readonly #records: RecordPort | undefined;
   readonly #onAudit: AuditSink | undefined;
   readonly #permissions = new Map<string, { readonly description: string }>();
   readonly #resources = new Map<string, RegisteredResource>();
@@ -230,8 +232,9 @@ export class AdaptiveServer<THost = undefined> {
       throw new AdaptiveConfigError('storage must be a storage adapter ({ get, commit, scan })');
     }
     this.#storage = storage;
-    this.#idempotency = storage ? adapterIdempotencyPort(storage) : undefined;
-    this.#records = storage ? adapterRecordPort(storage) : undefined;
+    this.#idempotency = storage
+      ? storageIdempotencyPort(storage, { appId: this.appId, environment: this.environment })
+      : undefined;
     if (options.resolveContext !== undefined && typeof options.resolveContext !== 'function') {
       throw new AdaptiveConfigError('resolveContext must be a function');
     }
@@ -682,7 +685,7 @@ export class AdaptiveServer<THost = undefined> {
       slots: this.#slots,
       resources: this.#resources,
       actions: this.#actions,
-      records: this.#records,
+      storage: this.#storageService,
       actionDependencies: this.#actionDependencies(),
       logger: this.#logger,
       options: this.#slotRoute,

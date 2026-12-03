@@ -14,22 +14,21 @@ import {
   PROTOCOL_VERSION,
   canonicalBytes,
   checkLimits,
+  parseDocument,
   validateValue,
 } from '@adaptive/protocol';
-import type { SlotRequest } from '@adaptive/protocol';
+import type { SlotRequest, SlotResolution } from '@adaptive/protocol';
 
 import type { ActionDependencies } from './actions.ts';
 import { buildHostContext } from './context.ts';
 import type { TrustedContext } from './context.ts';
-import type { RecordPort } from './feature-store.ts';
 import { isJsonObject } from './json-data.ts';
 import { describeError } from './logger.ts';
 import type { AdaptiveLogger } from './logger.ts';
-import { parseDraftSlotResolution } from './phase2-draft.ts';
-import type { DraftSlotResolution } from './phase2-draft.ts';
 import type { RegisteredAction, RegisteredResource, RegisteredSlot } from './registry.ts';
 import { awaitWarmUp, callRuntime } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
+import type { StorageService } from './storage/feature-store.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
 
 /** Header the browser client must send. A cross-origin page cannot set it without a CORS preflight. */
@@ -85,8 +84,11 @@ export interface SlotHandlerDependencies {
   readonly resources: ReadonlyMap<string, RegisteredResource>;
   /** Registered actions (a panel referencing an unknown one is dropped). Default none. */
   readonly actions?: ReadonlyMap<string, RegisteredAction>;
-  /** Feature records; `undefined` without a storage adapter (record sources drop the panel). */
-  readonly records?: RecordPort | undefined;
+  /**
+   * The feature store over the server's storage adapter; `undefined` without one (panels that
+   * read records are dropped, submits that write one are `unavailable`).
+   */
+  readonly storage?: StorageService | undefined;
   /** The action path, for the submit route. */
   readonly actionDependencies?: ActionDependencies;
   readonly logger: Required<AdaptiveLogger>;
@@ -116,6 +118,8 @@ export type RouteErrorCode =
   | 'unauthenticated'
   | 'invalid_values'
   | 'version_conflict'
+  | 'record_limit'
+  | 'busy'
   | 'unavailable'
   | 'internal';
 
@@ -130,6 +134,8 @@ export const ROUTE_STATUS: Readonly<Record<RouteErrorCode, number>> = {
   unauthenticated: 401,
   invalid_values: 422,
   version_conflict: 409,
+  record_limit: 409,
+  busy: 503,
   unavailable: 503,
   internal: 500,
 };
@@ -380,9 +386,10 @@ export function lookUpSlot(
 
 /**
  * The authoritative panels for a slot: a signed `resolve-slot` call with the trusted context,
- * the response MAC checked before anything is parsed, the resolution validated (draft schema,
- * a superset of the Phase 1 one) and its trace id matched. Any failure is `unavailable`: no
- * panel and no host call without an authenticated resolution.
+ * the response MAC checked before anything is parsed, the resolution validated as a protocol
+ * `slot-resolution` (all four stages, including the Phase 2 members' checks against each tree)
+ * and its trace id matched. Any failure is `unavailable`: no panel and no host call without an
+ * authenticated resolution.
  */
 export async function resolveSlot(
   deps: SlotHandlerDependencies,
@@ -391,7 +398,7 @@ export async function resolveSlot(
   trusted: TrustedContext,
   slotContext: Readonly<Record<string, unknown>>,
   traceId: string,
-): Promise<DraftSlotResolution> {
+): Promise<SlotResolution> {
   if (!deps.runtime) throw new RouteError('unavailable', 'no runtime is configured', 'error');
 
   let requestBytes: Uint8Array;
@@ -425,9 +432,9 @@ export async function resolveSlot(
     const level = result.kind === 'unauthenticated_response' ? 'error' : 'warn';
     throw new RouteError('unavailable', `resolve-slot ${result.kind}: ${result.detail}`, level);
   }
-  let resolution: DraftSlotResolution;
+  let resolution: SlotResolution;
   try {
-    resolution = parseDraftSlotResolution(result.body);
+    resolution = parseDocument('slot-resolution', result.body);
   } catch (error) {
     throw new RouteError('unavailable', `slot-resolution ${describeError(error)}`, 'warn');
   }

@@ -124,6 +124,11 @@ export interface CollectionStore {
   ): Promise<FeatureRecord>;
   /** `create` when `expectedVersion` is `null`, else `update` (the form submit path). */
   save(id: string, data: unknown, options: WriteOptions): Promise<FeatureRecord>;
+  /**
+   * Checks a body exactly as a write would (record schema, `maxRecordBytes`) without writing.
+   * @throws {StorageError} `invalid_record` or `record_too_large`
+   */
+  validate(data: unknown): Promise<void>;
 }
 
 /** A feature's storage for one tenant and actor. */
@@ -480,6 +485,9 @@ export class StorageService {
         const expected = expectedVersion(options?.expectedVersion, false);
         const collection = await open();
         return ops.update(collection, id, validateBody(collection, data), expected);
+      },
+      validate: async (data) => {
+        validateBody(await open(), data);
       },
       save: async (id, data, options) => {
         assertRecordId(id);

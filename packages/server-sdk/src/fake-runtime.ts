@@ -11,6 +11,12 @@
  * and slot requests are validated as protocol documents (`400 invalid_document` otherwise), and
  * each answer is validated as an `evaluation-outcome` / `slot-resolution` before it is sent.
  *
+ * Panels are either canonical `slot-resolution` panels as the runtime sends them, or installed
+ * panels ({@link FakeInstalledPanel}: a feature's tree, storage and action versions) that the
+ * fake resolves per call exactly like the runtime: `slot.*` substituted into resource inputs and
+ * record ids (a value that is not a record id withholds the panel), and the `collections`,
+ * `forms` and `actions` members derived from the tree ({@link resolveInstalledPanel}).
+ *
  * ```ts
  * import { decisions, startFakeRuntime } from '@adaptive/server/testing';
  *
@@ -28,12 +34,26 @@ import { createServer } from 'node:http';
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 
-import { PROTOCOL_VERSION, ProtocolError, parseDocument, validateValue } from '@adaptive/protocol';
+import {
+  PROTOCOL_VERSION,
+  ProtocolError,
+  canonicalize,
+  parseDocument,
+  validateValue,
+} from '@adaptive/protocol';
 import type {
+  CollectionDefinition,
   DenialReason,
   EvaluationOutcome,
+  FeatureStorage,
   HostContext,
+  ResolvedAction,
+  ResolvedForm,
   ResolvedPanel,
+  ResolvedRecord,
+  SlotResolution,
+  UiNode,
+  UiTree,
   UnavailableKind,
 } from '@adaptive/protocol';
 import {
@@ -49,14 +69,129 @@ import {
   verify,
 } from '@adaptive/protocol/signing';
 
-import { validateDraftSlotResolution } from './phase2-draft.ts';
-import type { DraftResolvedPanel, DraftSlotResolution } from './phase2-draft.ts';
+/**
+ * A feature panel as installed: what the runtime loads from a bundle, before it resolves the
+ * panel for one slot call.
+ */
+export interface FakeInstalledPanel {
+  readonly feature: string;
+  readonly panelId: string;
+  readonly tree: UiTree;
+  /** The feature's storage (manifest `storage`): needed when the tree reads or writes records. */
+  readonly storage?: FeatureStorage;
+  /** Contract version of each action the tree triggers. Default `1.0.0`. */
+  readonly actionVersions?: Readonly<Record<string, string>>;
+}
 
 /**
- * A panel the fake resolves: a Phase 1 `ResolvedPanel`, or one with the Phase 2 draft additions
- * (forms, inputs, lists, buttons, `record` data sources and the feature's `collections`).
+ * A panel the fake serves: a canonical `slot-resolution` panel exactly as given (it has `data`),
+ * or an installed panel it resolves per call ({@link resolveInstalledPanel}).
  */
-export type FakePanel = ResolvedPanel | DraftResolvedPanel;
+export type FakePanel = ResolvedPanel | FakeInstalledPanel;
+
+const RECORD_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** `{ [name]: value }` when `value` has members, else nothing (omitted when empty). */
+function nonEmpty<T extends object>(name: string, value: T): Record<string, T> {
+  return Object.keys(value).length > 0 ? { [name]: value } : {};
+}
+
+/** A `slot.*` binding looked up in the slot context: own members only, missing gives `null`. */
+function slotValue(expression: unknown, slotContext: Readonly<Record<string, unknown>>): unknown {
+  if (!isRecord(expression)) return expression;
+  const path: unknown = isRecord(expression) ? expression['bind'] : undefined;
+  if (typeof path !== 'string' || !path.startsWith('slot.')) return null;
+  let current: unknown = slotContext;
+  for (const segment of path.slice('slot.'.length).split('.')) {
+    if (!isRecord(current) || !Object.hasOwn(current, segment)) {
+      return null;
+    }
+    current = current[segment];
+  }
+  return current ?? null;
+}
+
+/** The forms and buttons of a tree, in document order. */
+function triggers(node: UiNode, out: UiNode[] = []): UiNode[] {
+  if (node.type === 'form' || node.type === 'button') out.push(node);
+  else if (node.type === 'stack') for (const child of node.children) triggers(child, out);
+  else if (node.type === 'when') {
+    triggers(node.then, out);
+    if (node.else) triggers(node.else, out);
+  } else if (node.type === 'list') triggers(node.item, out);
+  return out;
+}
+
+/**
+ * Resolves an installed panel for one slot context the way the runtime does
+ * (`protocol/README.md`, "Slot resolutions"), or returns `null` when the runtime would withhold
+ * it (a record id that does not substitute to a record id). Members without content are
+ * omitted, so a Phase 1 tree resolves to exactly the Phase 1 panel shape.
+ *
+ * @throws {Error} when the tree names a collection `storage` does not declare (the runtime
+ *   refuses such a bundle at load)
+ */
+export function resolveInstalledPanel(
+  panel: FakeInstalledPanel,
+  slotContext: Readonly<Record<string, unknown>>,
+): ResolvedPanel | null {
+  const data: ResolvedPanel['data'] = {};
+  const collections: Record<string, CollectionDefinition> = {};
+  const reads = new Map<string, ResolvedRecord>();
+  for (const [key, source] of Object.entries(panel.tree.data)) {
+    if (source === undefined) continue;
+    if ('resource' in source) {
+      const input = Object.fromEntries(
+        Object.entries(source.input).map(([field, value]) => [
+          field,
+          slotValue(value, slotContext),
+        ]),
+      );
+      data[key] = { resource: source.resource, input };
+      continue;
+    }
+    const { collection } = source.record;
+    const declared = panel.storage?.collections[collection];
+    if (!declared) throw new Error(`fake panel: collection ${collection} is not in its storage`);
+    const id = slotValue(source.record.id, slotContext);
+    if (typeof id !== 'string' || !RECORD_ID.test(id)) return null;
+    const record = { collection, id };
+    data[key] = { record };
+    collections[collection] = declared;
+    reads.set(canonicalize(source.record), record);
+  }
+  const forms: Record<string, ResolvedForm> = {};
+  const actions: Record<string, ResolvedAction> = {};
+  const version = (name: string): ResolvedAction => ({
+    version: panel.actionVersions?.[name] ?? '1.0.0',
+  });
+  for (const node of triggers(panel.tree.root)) {
+    if (node.type === 'button') {
+      actions[node.action] = version(node.action);
+    } else if (node.type === 'form') {
+      const { saveRecord, thenAction } = node.submit;
+      const saved = saveRecord === undefined ? undefined : reads.get(canonicalize(saveRecord));
+      forms[node.id] = {
+        ...(saved ? { saveRecord: saved } : {}),
+        ...(thenAction ? { thenAction: thenAction.name } : {}),
+      };
+      if (thenAction) actions[thenAction.name] = version(thenAction.name);
+    }
+  }
+  return {
+    feature: panel.feature,
+    panelId: panel.panelId,
+    tree: panel.tree,
+    data,
+    ...nonEmpty('collections', collections),
+    ...nonEmpty('forms', forms),
+    ...nonEmpty('actions', actions),
+  };
+}
 
 /** A request as the fake received it. */
 export interface RecordedRequest {
@@ -160,9 +295,10 @@ export interface FakeRuntime {
   /** Answers each guard call. Default: allowed. */
   decide: (call: GuardCall) => FakeDecision | Promise<FakeDecision>;
   /**
-   * Panels for each slot call (also the submit route's re-resolution). Default: none. Each is
-   * validated like the runtime's answer (schema and semantics, Phase 2 draft additions
-   * included), so a panel the real runtime could not send fails the test.
+   * Panels for each slot call (also the submit route's re-resolution). Default: none. Installed
+   * panels are resolved for the call's slot context; the answer is validated as a protocol
+   * `slot-resolution` (schema and semantics), so a panel the real runtime could not send fails
+   * the test.
    */
   panels: (call: SlotCall) => readonly FakePanel[] | Promise<readonly FakePanel[]>;
   /**
@@ -425,13 +561,17 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
       slotContext: slotRequest.slotContext,
     };
     runtime.slotCalls.push(call);
-    const resolution: DraftSlotResolution = {
+    const panels = (await runtime.panels(call)).flatMap((panel) => {
+      if ('data' in panel) return [panel];
+      const resolved = resolveInstalledPanel(panel, call.slotContext);
+      return resolved ? [resolved] : [];
+    });
+    const resolution: SlotResolution = {
       generation,
       traceId: slotRequest.context.traceId,
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated just below
-      panels: [...(await runtime.panels(call))] as DraftResolvedPanel[],
+      panels,
     };
-    validateDraftSlotResolution(resolution);
+    validateValue('slot-resolution', resolution);
     send(response, 200, resolution, mac);
   };
 

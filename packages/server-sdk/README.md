@@ -2,13 +2,15 @@
 
 Host **backend** SDK: register a contract, evaluate guards on the authoritative mutation path, and
 serve the same-origin slot and submit routes for `@adaptive/react`. Server-only, Node ≥ 26,
-framework-neutral (Web Fetch `Request`/`Response`). Status: Phase 1, plus the Phase 2 host actions,
-record data sources and submit route built against the **draft** contracts
-(`docs/plans/phase2-shared-contracts.md`; see [Phase 2 draft](#phase-2-draft-contracts)). Every protocol document the SDK sends or
-receives (`contract-bundle`, `guard-envelope`, `evaluation-outcome`, `slot-request`,
-`slot-resolution`, `slot-response`, `runtime-health`) is typed and validated by
-`@adaptive/protocol` (limits → parse → schema → semantic); the document types the host sees
-(`SlotResponse`, `SlotPanel`, `UiTree`, `UiNode`, `RuntimeHealth`) are re-exported from there.
+framework-neutral (Web Fetch `Request`/`Response`). Status: Phase 1, plus the Phase 2 feature
+storage, host actions, record data sources and submit route on the canonical Phase 2 protocol
+(`protocol/README.md`). Every protocol document the SDK sends or receives (`contract-bundle`,
+`guard-envelope`, `evaluation-outcome`, `slot-request`, `slot-resolution`, `slot-response`,
+`feature-storage`, `submit-request`, `submit-response`, `submit-problem`, `action-audit-event`,
+`runtime-health`) is typed and validated by `@adaptive/protocol` (limits → parse → schema →
+semantic); the document types the host sees (`SlotResponse`, `SlotPanel`, `UiTree`, `UiNode`,
+`SubmitRequest`, `SubmitResponse`, `SubmitProblem`, `ActionAuditEvent`, `CollectionDefinition`,
+`FeatureStorage`, `RuntimeHealth`) are re-exported from there.
 
 `runtime.secret` is lowercase hex of at least 32 bytes, the same format as a secret in the
 runtime's `ADAPTIVE_RUNTIME_KEYS=id:hexsecret`, or raw bytes. The link is authenticated both ways
@@ -294,13 +296,16 @@ The host must additionally:
 An action is a typed operation a user triggers from a feature panel (a form's `thenAction` or a
 `button`, in slots that allowlist it) and that the host implements, authorizes and audits (spec
 §4.2, §4.5). Features never call actions directly; guards never can. Each call, from the submit
-route or from host code with `handle.invoke(input, { context, host, idempotencyKey })`, runs:
+route or from host code with `handle.invoke(input, { context, host, idempotencyKey })` (the key
+is the protocol's `idempotencyKey`, 32 lower-case hex characters, from host code too), runs:
 
 1. input copied as protocol JSON and validated against `input`;
 2. `authorize` with the trusted context and your `host` object: exactly `true` or
    `authorized(value)` allows (as for resources); anything else, a throw or a timeout refuses;
 3. an **idempotency claim** for (app, environment, tenant, action, key), compare-and-set on the
-   storage adapter: a key whose result is stored replays it without running `run` again; a key
+   storage adapter under the storage layer's reserved system keys
+   (`adaptive/v1/<app>/<env>/<tenant>/_sys/actions/<action>/<key>`, never colliding with feature
+   records): a key whose result is stored replays it without running `run` again; a key
    used with other input or by another actor is `idempotency_conflict`; a key whose call still
    runs is `action_in_progress`. Results are kept 24 h (expired entries are overwritten lazily);
 4. `run` with `authorized`, `idempotencyKey` and a `signal`, within `timeoutMs` (default 10 s);
@@ -314,13 +319,18 @@ across such a timeout, also pass `idempotencyKey` to your own write (a unique co
 `storage` or `onAudit`, every action call fails closed (`action_unavailable`), and registration
 warns once.
 
-**Audit events** (`ActionAuditEvent`) carry `action`, `actionVersion`, `outcome` (`succeeded`,
-`replayed`, `denied`, `invalid_input`, `conflict`, `failed`, `timed_out`, `unavailable`), the
-`code` of a refusal, `actor`, `scope` (app, environment, tenant, and the feature, slot and panel
-that triggered the call, `null` from host code), `inputDigest` (`sha256:` of the canonical input),
-`idempotencyKey`, `traceId`, `at`, `durationMs` and, for server-side failures, `diagnosticId`.
-**Never the input itself.** Every call is audited, refused ones too. A throwing `onAudit` is logged
-(`adaptive.action.audit_failed`) and does not undo a call whose effect is committed.
+**Audit events** are protocol `action-audit-event` documents (`ActionAuditEvent` from
+`@adaptive/protocol`): `appId`, `environment`, `tenantId`, `actorId`, `action`, `actionVersion`,
+`trigger` (feature, slot, panel, `form` or `button` and its id; absent from host code),
+`inputDigest` (`sha256:` of the canonical input), `idempotencyKey`, `outcome` (`succeeded`,
+`replayed`, `denied`, `invalid_input` or `failed`), `code` (the problem code of a refusal or
+failure: whether a `failed` call timed out, so its effect is unknown, hit an idempotency conflict
+or lost its storage), `traceId`, `at`, `durationMs` and, for server-side failures,
+`diagnosticId`. **Never the input itself.** Every call of a registered action with JSON input is
+audited, refused ones too; an unknown action name or input that is not JSON is a host
+programming error, refused and logged but not audited (there is no action version or input
+digest to record). A throwing `onAudit` is logged (`adaptive.action.audit_failed`) and does not
+undo a call whose effect is committed.
 
 **Errors** are `ActionError` (`code`, `status`, `traceId`, `diagnosticId?`, `toProblemDetails()`,
 `toResponse()` as `application/problem+json`):
@@ -338,33 +348,40 @@ that triggered the call, `null` from host code), `inputDigest` (`sha256:` of the
 
 ## Feature records in panels
 
-With `storage` configured, panels can bind feature records (draft §3): a data source
-`{ record: { collection, id } }` reads one record of a collection the feature declares. The key is
-built only from trusted values: app, environment, **the tenant from `resolveContext`**, **the
-panel's feature from the authenticated resolution**, the collection and the id the runtime
-substituted from the slot context. A missing record binds as `null`; the browser gets the record
-body. Record reads share the resource calls' per-call deadline, concurrency limit and per-request
-budget (`maxResourceCallsPerRequest`); a tree has at most 4 record sources.
+With `storage` configured, panels can bind feature records. The runtime's `slot-resolution`
+carries each record source as `{ record: { collection, id } }` with the id already substituted
+from the slot context (a slot value that is not a record id withholds the panel), the
+declarations of the collections the panel uses, its forms and the actions it may trigger
+(`protocol/README.md`, "Slot resolutions"). The SDK validates the resolution as a protocol
+document, then reads each record through the feature store (above): the key is built only from
+trusted values, app, environment, **the tenant from `resolveContext`**, **the panel's feature
+from the authenticated resolution**, the collection and the substituted id. The browser gets the
+whole record as the protocol's `feature-record` (`{ id, version, createdAt, updatedAt,
+updatedBy, body }`) or `null` when there is none, so fields bind `data.<key>.body.<field>` and a
+form's `expectedVersion` is the bound record's `version`. Record reads share the resource calls'
+per-call deadline, concurrency limit and per-request budget (`maxResourceCallsPerRequest`); a
+tree has at most 4 record sources.
 
 Before anything runs, every panel is checked against host configuration, and fails whole:
 
-- every collection it reads or saves is declared by the feature (the resolution's
-  `collections`) with a closed object schema (`type: object`, `additionalProperties: false`);
-- a saving form's fields exist in that schema with compatible types and cover its `required`;
-- the form's target record id, evaluated from the slot context, is a valid id;
-- every action a form or button names is in the slot's action allowlist and registered.
+- every action the panel may trigger (its `actions`) is in the slot's action allowlist and
+  registered here with the version the runtime resolved;
+- every resource is in the slot's resource allowlist and registered;
+- storage is configured when the panel reads records.
 
-A stored record that fails its collection schema, a storage error or a timeout drops the panel
-(`invalid_record`, `record_read_failed`, `record_timeout`); without `storage`, panels with records
-are dropped (`storage_not_configured`). Each form that saves a record gets
-`forms[formId].expectedVersion` in the panel: the record's version, or `null` if it does not exist,
-which the browser sends back on submit.
+Stored records are not validated again when they are read: the store validated each body when it
+wrote it, and a record written under a newer additive collection version must stay readable when
+the feature rolls back. A stored value that is not a record this SDK wrote (`corrupt_record`), a
+storage error or a timeout drops the panel (`record_read_failed`, `record_timeout`); an
+incompatible or invalid collection drops it too (`invalid_collection`); without `storage`, panels
+with records are dropped (`storage_not_configured`).
 
 ## Submit route: forms and buttons
 
 `handleSubmitRequest` serves `POST /api/adaptive/submit` with exactly the slot route's protections
 (the code is shared: CSRF header, `Sec-Fetch-Site`, `allowedOrigins`, JSON, 16 KiB, strict parse,
-identity from `resolveContext` before any lookup). The body names things and never describes them:
+identity from `resolveContext` before any lookup). The body is a protocol `submit-request`: it
+names things and never describes them.
 
 ```json
 {
@@ -379,29 +396,37 @@ identity from `resolveContext` before any lookup). The body names things and nev
 }
 ```
 
-A button sends `buttonId` instead of `formId`, without `values` and `expectedVersion`. Any other
-member, such as a tree, collection, action, record id or tenant, is a 400. Then:
+A button sends `buttonId` instead of `formId`, `values` and `expectedVersion`. Any other member,
+such as a tree, collection, action, record id or tenant, is a 400. Then:
 
-1. The slot is **re-resolved through the runtime** (signed, response MAC checked): the
-   authoritative tree for this tenant now. The panel is looked up by (feature, panelId) and passes
-   the same host checks as on the slot route; the form or button by id (404 otherwise).
-2. **Form:** values only for the form's own fields, typed like the field (checkbox boolean, select
-   one of its options, number within `min`/`max`, text within `maxLength`), then the collection
-   schema and `maxRecordBytes`: `422 invalid_values` otherwise.
+1. The slot is **re-resolved through the runtime** (`resolve-slot`, signed, response MAC
+   checked, validated): the authoritative tree for this tenant now. The panel is looked up by
+   (feature, panelId) and passes the same host checks as on the slot route; the form or button by
+   id (404 otherwise).
+2. **Form:** values only for the form's own fields, typed like the field (checkbox boolean,
+   select one of its options, number within `min`/`max`, text within `maxLength`), then the
+   collection's record schema and `maxRecordBytes`, checked by the feature store exactly as a
+   write would: `422 invalid_values` otherwise, with `errors: [{ field, message }]` for the
+   fields it can name (plain text, never the value). `expectedVersion` is required when the form
+   has `saveRecord` (`null` creates the record) and refused otherwise (400).
 3. The panel must **render for this user now**, exactly as on the slot route: every resource's
-   per-actor `authorize` passes and the stored record is valid (404 otherwise). So the resources
-   gate the write too: a form never writes the record of a job its user may not read, even though
-   the record id comes from the slot context.
-4. The `thenAction` (form) or `action` (button) input is mapped from literals, `slot.*`, `form.*`
+   per-actor `authorize` passes and its records read (404 otherwise). So the resources gate the
+   write too: a form never writes the record of a job its user may not read, even though the
+   record id comes from the slot context.
+4. The `thenAction` (form) or button action input is mapped from literals, `slot.*`, `form.*`
    (forms) or `data.*` (buttons, from the SDK's own resolution of the panel, never the browser).
-   The host's `authorize` runs **before any write**: a refusal (`403 action_denied`) writes nothing.
-5. **Form with `saveRecord`:** the record is written with compare-and-set on `expectedVersion`
-   (`null` creates it) under (app, env, trusted tenant, panel feature, collection, id from the
-   tree). A conflict is `409 version_conflict` with `current: { version, value } | null` and the
-   refreshed `panel`; the action does not run.
-6. The action runs through the full action path (idempotent by `idempotencyKey`, audited with the
-   feature, slot and panel).
-7. `200 { panel }`: the panel as the slot route serves it now (`null` if it no longer renders).
+   The host's `authorize` runs **before any write**: a refusal (`403 action_denied`) writes
+   nothing.
+5. **Form with `saveRecord`:** the record is written through the feature store with
+   compare-and-set on `expectedVersion`, at the record the runtime resolved for the form
+   (`forms[formId].saveRecord`), under (app, env, trusted tenant, panel feature). A conflict is
+   `409 version_conflict` with `current: { version, value } | null` and the refreshed `panel`;
+   the action does not run. A full collection is `409 record_limit`, contention `503 busy`;
+   anything else the store refuses is a `500`.
+6. The action runs through the full action path (idempotent by `idempotencyKey`, audited with its
+   trigger: feature, slot, panel, `form` or `button` and its id).
+7. `200 { panel }` (`submit-response`): the panel as the slot route serves it now (`null` if it
+   no longer renders).
 
 **Ordering and failure.** Feature storage and your tables cannot commit atomically, so the record
 is written first and the action second, and the action is authorized before the write. If the
@@ -413,19 +438,10 @@ attempt: new key, new version). A transport retry of the same attempt (same key)
 whose stored result already equals it (same body, same actor, one version later) counts as done,
 and the action replays its stored result.
 
-Errors are `application/problem+json` (`type`, `title`, `status`, `detail`, `code`, `traceId`,
-`diagnosticId` for 5xx), never runtime URLs, validation messages or values.
-
-## Phase 2 draft contracts
-
-The tree additions (form, checkbox, input, select, list, button, record sources), the resolution's
-`collections`, the response's `forms`, the submit body and the storage adapter interface follow the
-**draft** in `docs/plans/phase2-shared-contracts.md` until `protocol/` makes them canonical. All of
-it lives in `src/phase2-draft.ts` (types and validators: the protocol's Phase 1 schemas extended
-under the same `$id`s, a strict superset), and storage goes through the ports in
-`src/feature-store.ts`. Choices the draft left open, listed at the top of `phase2-draft.ts`: record
-sources resolve to `{ record: { collection, id } }`, resolutions carry `collections`, buttons have
-an `id`, responses carry `forms[formId].expectedVersion`, and `expectedVersion: null` creates.
+Every non-200 answer is a protocol `submit-problem` (`application/problem+json`: `type`, `title`,
+`status`, `detail`, `code`, `traceId`, `diagnosticId` for 5xx, and `panel`, `current`, `errors`
+as above), never runtime URLs, validation messages or values. The React SDK shows its own text
+for `version_conflict` and the field errors for `invalid_values`, and `detail` otherwise.
 
 ## Schemas: JSON Schema 2020-12 or Zod 4
 
@@ -599,10 +615,14 @@ runtime.impostor = true; // answers "allowed" without the key: the SDK must fail
 runtime.reset(); // between tests
 ```
 
-Panels may use the Phase 2 draft additions (`FakePanel`: forms, inputs, lists, buttons, `record`
-data sources and the feature's `collections`); the fake validates each one like the runtime would,
-so a test cannot pass with a panel the real runtime could not send. The same panels answer the
-submit route's re-resolution, so a host test drives a whole form submit through the fake.
+A `FakePanel` is either a canonical `slot-resolution` panel exactly as the runtime sends it, or
+an installed panel, `{ feature, panelId, tree, storage?, actionVersions? }`, that the fake
+resolves for each call like the runtime: `slot.*` substituted into resource inputs and record ids
+(a value that is not a record id withholds the panel) and the `collections`, `forms` and
+`actions` members derived from the tree (`resolveInstalledPanel` does the same for a test's own
+assertions). Every resolution is validated as a protocol `slot-resolution` before it is MACed and
+sent, so a test cannot pass with a panel the real runtime could not send. The same panels answer
+the submit route's re-resolution, so a host test drives a whole form submit through the fake.
 
 `calls` holds the verified guard envelopes (hook, version, the trusted context the SDK built, the
 input), `slotCalls` the slot requests, `requests` every raw request. It is a separate entry point:
