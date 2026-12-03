@@ -275,7 +275,7 @@ function CellView({
                 </Button>
               }
               title={`Roll back ${cell.feature} for ${cell.tenant}`}
-              description={`Back to ${shortDigest(cell.previousArtifact)}, published as a new, higher generation. Feature data is not rolled back.`}
+              description={`Back to ${shortDigest(cell.previousArtifact)}, published as a new, higher generation. Feature data is not rolled back, and a disabled installation stays disabled.`}
               action={`${action}/rollback`}
               submitLabel="Roll back"
             />

@@ -207,6 +207,9 @@ pub async fn disable(
 }
 
 /// Rolls back to the previously installed artifact, published as a new, higher generation.
+/// Rolls an installation back to its previous artifact. The desired state is kept (security
+/// review P3X-12): an installation disabled during an incident stays disabled until someone
+/// installs or enables it on purpose.
 pub async fn rollback(
     member: &Member,
     trace: &Trace,
@@ -251,7 +254,6 @@ pub async fn rollback(
             previous_artifact_id: Some(installation.artifact_id),
             grants,
             collections,
-            desired_state: DesiredState::Enabled,
         })
         .await?;
         record(
