@@ -14,7 +14,15 @@ pub fn configure() -> ApplicationBuilder {
         .with_migrations(laravel::db::migrations!("database/migrations"))
         .with_schema(laravel::db::schema!("database/schema"))
         .with_services(|app| {
-            app.singleton_as(async |app| signer::from_config(app.config().section::<Registry>()));
+            app.singleton(async |app| signer::from_config(app.config().section::<Registry>()));
+        })
+        // Anything that signs checks its key, certificate and trust root at startup: a broken
+        // signing configuration stops the app instead of failing the first approval.
+        .booted(async |app| {
+            if signer::is_configured(app.config().section::<Registry>()) {
+                app.resolve::<signer::OnlineSigner>().await?;
+            }
+            laravel::Result::Ok(())
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

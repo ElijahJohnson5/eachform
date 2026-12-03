@@ -1,72 +1,179 @@
-//! The signing boundary (ADR-0010, contracts §1). Approvals and snapshot publication sign
-//! through [`EnvelopeSigner`]; nothing else in the app touches key material.
+//! The signing boundary (ADR-0010; `protocol/README.md`, Signatures). Approvals and snapshot
+//! publication sign through [`OnlineSigner`]: an SLH-DSA online key with its root-signed
+//! certificate, checked against the trust root runtimes use. Nothing else in the app touches key
+//! material, and nothing here logs it.
 
-use std::fmt::Debug;
-use std::sync::Arc;
+use std::path::Path;
 
+use adaptive_protocol::signature::{
+    EnvelopeSigner, KeyFileError, SignatureError, SignedEnvelope, SignedPayload, TrustRoot,
+};
+use adaptive_protocol::utc::{UnixSeconds, format_utc_seconds, parse_utc_seconds};
 use laravel::container::Inject;
-use serde_json::{Value, json};
 
 use crate::config::registry::Registry;
-use crate::support::digest;
 use crate::support::errors::RegistryError;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PayloadType {
-    Artifact,
-    InstallationSnapshot,
-    InstallationIndex,
+pub use adaptive_protocol::signature::PayloadType;
+
+/// A certificate this close to its `notAfter` is logged as a warning at startup and on every
+/// signature.
+pub const EXPIRY_WARNING_SECONDS: i64 = 14 * 86_400;
+
+const NOT_CONFIGURED: &str = "Signing keys are not configured (ADAPTIVE_SIGNING_KEY_FILE, ADAPTIVE_SIGNING_CERT_FILE, ADAPTIVE_TRUST_ROOT_FILE).";
+const CERTIFICATE_NOT_VALID: &str = "The signing certificate is not valid now; renew it.";
+
+/// The control plane's online key, its certificate and the trust root the certificate must
+/// verify under. Built once from key files, never from request input.
+#[derive(Debug)]
+pub struct OnlineSigner {
+    signer: EnvelopeSigner,
+    trust: TrustRoot,
+    not_before: UnixSeconds,
+    not_after: UnixSeconds,
 }
 
-impl PayloadType {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Artifact => "adaptive/artifact",
-            Self::InstallationSnapshot => "adaptive/installation-snapshot",
-            Self::InstallationIndex => "adaptive/installation-index",
+impl OnlineSigner {
+    /// Pairs a signer with the trust root and checks the certificate chain at `now`. A
+    /// certificate that is merely outside its validity window is accepted here (signing then
+    /// fails with 503 until it is renewed), so an expiring key never takes the whole control
+    /// plane down; any other chain error (wrong root, bad signature) is a configuration error.
+    pub fn new(signer: EnvelopeSigner, trust: TrustRoot, now: UnixSeconds) -> Result<Self, String> {
+        let certificate = signer.key_certificate().clone();
+        let (Some(not_before), Some(not_after)) = (
+            parse_utc_seconds(&certificate.not_before),
+            parse_utc_seconds(&certificate.not_after),
+        ) else {
+            return Err("the signing certificate has invalid validity times".to_owned());
+        };
+        let online = Self {
+            signer,
+            trust,
+            not_before,
+            not_after,
+        };
+        match online.signer.check(&online.trust, now) {
+            Ok(()) => {}
+            Err(SignatureError::CertificateExpired | SignatureError::CertificateNotYetValid) => {
+                tracing::error!(
+                    key_id = online.key_id(),
+                    not_before = %certificate.not_before,
+                    not_after = %certificate.not_after,
+                    "the signing certificate is not valid now; approvals and snapshots fail closed until it is renewed"
+                );
+            }
+            Err(error) => {
+                return Err(format!(
+                    "the signing certificate does not verify under the trust root: {}",
+                    error.code()
+                ));
+            }
+        }
+        Ok(online)
+    }
+
+    /// Loads the online key, its certificate and the trust root from files.
+    pub fn from_files(key: &Path, certificate: &Path, trust_root: &Path, now: UnixSeconds) -> Result<Self, String> {
+        let signer = EnvelopeSigner::from_files(key, certificate)
+            .map_err(|error| format!("signing key or certificate: {}", describe(&error)))?;
+        let trust = TrustRoot::read(trust_root).map_err(|error| format!("trust root: {}", describe(&error)))?;
+        Self::new(signer, trust, now)
+    }
+
+    pub fn key_id(&self) -> &str {
+        self.signer.key_id()
+    }
+
+    pub const fn trust_root(&self) -> &TrustRoot {
+        &self.trust
+    }
+
+    /// Start of the certificate's validity (inclusive).
+    pub const fn not_before(&self) -> UnixSeconds {
+        self.not_before
+    }
+
+    /// End of the certificate's validity (exclusive): nothing it signs verifies from then on, so
+    /// no snapshot may claim a lease beyond it.
+    pub const fn not_after(&self) -> UnixSeconds {
+        self.not_after
+    }
+
+    /// Whether the certificate ends within [`EXPIRY_WARNING_SECONDS`] of `now`.
+    pub const fn expires_soon(&self, now: UnixSeconds) -> bool {
+        self.not_after - now <= EXPIRY_WARNING_SECONDS
+    }
+
+    /// Signs a typed payload. Refuses (503) while the certificate is outside its validity at
+    /// the app's current time; warns when it is about to expire.
+    pub fn sign<T: SignedPayload>(&self, payload: &T) -> laravel::Result<SignedEnvelope> {
+        let now = laravel::now().timestamp().as_second();
+        if let Err(error) = self.signer.check(&self.trust, now) {
+            tracing::error!(key_id = self.key_id(), code = error.code(), "refusing to sign");
+            return Err(RegistryError::Unavailable(CERTIFICATE_NOT_VALID).into());
+        }
+        self.warn_if_expiring(now);
+        self.signer.sign(payload).map_err(|error| {
+            tracing::error!(key_id = self.key_id(), %error, "signing failed");
+            RegistryError::invalid(format!("Signing failed: {error}"))
+        })
+    }
+
+    /// Logs the certificate's expiry: a warning within [`EXPIRY_WARNING_SECONDS`].
+    pub fn warn_if_expiring(&self, now: UnixSeconds) {
+        let not_after = format_utc_seconds(self.not_after).unwrap_or_default();
+        if self.expires_soon(now) {
+            tracing::warn!(
+                key_id = self.key_id(),
+                %not_after,
+                days_left = (self.not_after - now) / 86_400,
+                "the signing certificate expires soon; certify a new online key"
+            );
         }
     }
 }
 
-/// Produces signed envelopes:
-/// `{ protocol, payloadType, payload, signature: { keyId, alg, value }, certificate }`.
-pub trait EnvelopeSigner: Send + Sync + Debug {
-    fn sign(&self, payload_type: PayloadType, payload: &Value) -> laravel::Result<Value>;
-}
-
-/// The domain-separated bytes a signature covers:
-/// `adaptive-signature-v1\n<payloadType>\n<canonical JSON of payload>`.
-pub fn signing_input(payload_type: PayloadType, payload: &Value) -> laravel::Result<Vec<u8>> {
-    let mut input = format!("adaptive-signature-v1\n{}\n", payload_type.as_str()).into_bytes();
-    input.extend(digest::canonical(payload)?);
-    Ok(input)
-}
-
-/// Assembles an envelope around a signature the signer produced.
-pub fn envelope(payload_type: PayloadType, payload: &Value, signature: &Value, certificate: &Value) -> Value {
-    json!({
-        "protocol": 1,
-        "payloadType": payload_type.as_str(),
-        "payload": payload,
-        "signature": signature,
-        "certificate": certificate,
-    })
-}
-
 /// Resolves the configured signer, or fails closed with 503 when no keys are configured.
-pub async fn resolve() -> laravel::Result<Inject<dyn EnvelopeSigner>> {
-    laravel::resolve::<dyn EnvelopeSigner>().await
+pub async fn resolve() -> laravel::Result<Inject<OnlineSigner>> {
+    laravel::resolve::<OnlineSigner>().await
 }
 
-/// Container factory: the signer is built from key files, never from request input.
-pub fn from_config(registry: &Registry) -> laravel::Result<Arc<dyn EnvelopeSigner>> {
-    match (&registry.signing_key_file, &registry.signing_cert_file) {
-        (Some(_), Some(_)) => {
-            Err(RegistryError::Unavailable("SLH-DSA signing is not available in this build yet.").into())
-        }
-        _ => Err(RegistryError::Unavailable(
-            "Signing keys are not configured (ADAPTIVE_SIGNING_KEY_FILE, ADAPTIVE_SIGNING_CERT_FILE).",
-        )
-        .into()),
+/// Whether any of the signing settings is present (then all of them must be valid).
+pub const fn is_configured(registry: &Registry) -> bool {
+    registry.signing_key_file.is_some() || registry.signing_cert_file.is_some() || registry.trust_root_file.is_some()
+}
+
+/// Container factory: the signer from the configured files, checked against the trust root.
+pub fn from_config(registry: &Registry) -> laravel::Result<OnlineSigner> {
+    let (Some(key), Some(certificate), Some(trust_root)) = (
+        &registry.signing_key_file,
+        &registry.signing_cert_file,
+        &registry.trust_root_file,
+    ) else {
+        return Err(RegistryError::Unavailable(NOT_CONFIGURED).into());
+    };
+    let now = laravel::now().timestamp().as_second();
+    let signer = OnlineSigner::from_files(Path::new(key), Path::new(certificate), Path::new(trust_root), now).map_err(
+        |message| {
+            tracing::error!(%message, "the signing configuration is invalid");
+            laravel::Error::from(RegistryError::Unavailable("The signing configuration is invalid."))
+        },
+    )?;
+    tracing::info!(
+        key_id = signer.key_id(),
+        not_after = %format_utc_seconds(signer.not_after()).unwrap_or_default(),
+        roots = signer.trust_root().roots.len(),
+        "signing with the online key"
+    );
+    signer.warn_if_expiring(now);
+    Ok(signer)
+}
+
+/// A key file error without its content: a malformed private key file's validation message
+/// could quote the key.
+fn describe(error: &KeyFileError) -> String {
+    match error {
+        KeyFileError::Invalid(error) => format!("not a valid key document (stage {:?})", error.stage()),
+        other => other.to_string(),
     }
 }

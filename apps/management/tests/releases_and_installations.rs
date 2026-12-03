@@ -183,6 +183,8 @@ async fn disabling_publishes_a_generation_without_the_installation(app: Applicat
         "disabling twice changes nothing"
     );
 
+    assert!(verify_all_generations().await >= 3, "every generation verifies");
+
     Ok(())
 }
 
@@ -224,6 +226,8 @@ async fn rollback_is_a_new_generation_with_the_previous_artifact(app: Applicatio
         json!({ "action": "installation.rolled_back", "reason": "1.2.0 rejects valid jobs" }),
     )
     .await;
+
+    assert!(verify_all_generations().await >= 4, "every generation verifies");
 
     Ok(())
 }
