@@ -172,7 +172,7 @@ pub async fn update(
 ) -> laravel::Result<Redirect> {
     let (member, _) = web::member(&user, &org).await?;
     web::on_field(
-        installations::put(
+        installations::put_with_reason(
             &member,
             &Trace::new(),
             (&app, &name, &tenant, &feature),
@@ -180,8 +180,8 @@ pub async fn update(
                 artifact_digest: form.artifact_digest,
                 grants: form.grants,
                 collections: form.collections,
-                reason: form.reason,
             },
+            form.reason.as_deref(),
         )
         .await,
         "artifact_digest",

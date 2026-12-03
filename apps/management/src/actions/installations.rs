@@ -30,9 +30,6 @@ pub struct DesiredInstallation {
     pub grants: Vec<String>,
     #[serde(default)]
     pub collections: Vec<String>,
-    /// Why, for the audit log. Optional for installs; disable and rollback require one.
-    #[serde(default)]
-    pub reason: Option<String>,
 }
 
 /// `POST …/disable` and `…/rollback`.
@@ -54,8 +51,20 @@ struct Target {
 pub async fn put(
     member: &Member,
     trace: &Trace,
+    scope: (&str, &str, &str, &str),
+    desired: DesiredInstallation,
+) -> laravel::Result<Installation> {
+    put_with_reason(member, trace, scope, desired, None).await
+}
+
+/// [`put`], with an optional reason (at most 1000 characters) for the audit log. The signed-in
+/// UI asks for one; the API body (`installation-request`) has none.
+pub async fn put_with_reason(
+    member: &Member,
+    trace: &Trace,
     (app, environment, tenant, feature): (&str, &str, &str, &str),
     desired: DesiredInstallation,
+    reason: Option<&str>,
 ) -> laravel::Result<Installation> {
     member.authorize(Ability::Install)?;
     let target = target(member, app, environment, tenant, feature).await?;
@@ -75,7 +84,7 @@ pub async fn put(
     }
     let grants = names(&desired.grants, "grants")?;
     let collections = names(&desired.collections, "collections")?;
-    let reason = optional_reason(desired.reason.as_deref())?;
+    let reason = optional_reason(reason)?;
     if !grants.is_subset_of(&artifact.requested_permissions()) {
         return Err(RegistryError::invalid(
             "Grants must be permissions the manifest requests.",
