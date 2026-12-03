@@ -1,0 +1,13 @@
+//! Machine API handlers (`/api/v1`). Each resolves its caller through `crate::http::api` and
+//! delegates to the domain actions, which own authorization and state changes.
+
+pub mod build_approvals;
+pub mod build_worker;
+pub mod builds;
+pub mod contract_activations;
+pub mod contracts;
+pub mod drafts;
+pub mod installation_disables;
+pub mod installation_rollbacks;
+pub mod installations;
+pub mod runtime;
