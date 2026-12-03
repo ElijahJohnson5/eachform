@@ -1,6 +1,6 @@
 /**
  * Request signing for the runtime private API, on top of the protocol reference implementation
- * (`@adaptive/protocol/signing`; vendored as `protocol-signing.ts` until it reaches main).
+ * (`@adaptive/protocol/signing`), which owns the scheme, the field patterns and the shared vectors.
  *
  * String to sign: `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n`, PATH exactly as sent (no
  * query string, no decoding), TIMESTAMP canonical decimal milliseconds, BODY_SHA256_HEX over the
@@ -16,7 +16,7 @@ import {
   isKeyId,
   sign,
   signingString,
-} from './protocol-signing.ts';
+} from '@adaptive/protocol/signing';
 
 export { MIN_SECRET_BYTES, SIGNED_REQUEST_HEADERS, isKeyId };
 

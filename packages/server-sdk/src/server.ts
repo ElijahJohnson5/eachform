@@ -1,4 +1,5 @@
-import { ProtocolError, validateValue } from '@adaptive/protocol';
+import { DOCUMENTS, ProtocolError, parseDocument, validateValue } from '@adaptive/protocol';
+import type { RuntimeHealth } from '@adaptive/protocol';
 
 import type { TrustedContext } from './context.ts';
 import { buildBundle, exportBundle, writeContractFile } from './contract.ts';
@@ -25,10 +26,8 @@ import { callRuntime, resolveRuntimeConfig } from './runtime-client.ts';
 import type { ResolvedRuntime, RuntimeCallFailureKind, RuntimeConfig } from './runtime-client.ts';
 import { SchemaError, compileSchema } from './schema.ts';
 import type { CompiledSchema, InferValue, SchemaSource } from './schema.ts';
-import { handleSlotRequest } from './slot-handler.ts';
+import { handleSlotRequest, warmUpSlotValidators } from './slot-handler.ts';
 import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.ts';
-import { parseDraft, warmUpSlotValidators } from './validation.ts';
-import type { RuntimeHealth } from './wire-draft.ts';
 import type { SchemaDirection } from './zod.ts';
 
 /** Options of {@link createAdaptiveServer}. */
@@ -326,7 +325,7 @@ export class AdaptiveServer {
       path: '/v1/health',
       signed: false,
       deadline: started + (options.timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS),
-      maxResponseBytes: 4096,
+      maxResponseBytes: DOCUMENTS['runtime-health'].maxBytes,
     });
     const latencyMs = Date.now() - started;
     if (!result.ok) {
@@ -339,7 +338,7 @@ export class AdaptiveServer {
       };
     }
     try {
-      const health = parseDraft('runtime-health', result.body);
+      const health = parseDocument('runtime-health', result.body);
       const healthy = health.status === 'ok' && health.installationState === 'known';
       return { reachable: true, healthy, health, latencyMs };
     } catch (error) {

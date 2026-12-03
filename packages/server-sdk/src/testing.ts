@@ -8,7 +8,6 @@ import { createServer } from 'node:http';
 import type { IncomingHttpHeaders, Server, ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 
-import type { AdaptiveLogger, LogFields } from './logger.ts';
 import {
   SIGNED_REQUEST_HEADERS,
   bodySha256Hex,
@@ -16,7 +15,9 @@ import {
   parseTimestamp,
   signingString,
   verify,
-} from './protocol-signing.ts';
+} from '@adaptive/protocol/signing';
+
+import type { AdaptiveLogger, LogFields } from './logger.ts';
 
 export interface RecordedRequest {
   readonly method: string;

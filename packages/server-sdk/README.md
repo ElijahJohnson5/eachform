@@ -2,13 +2,17 @@
 
 Host **backend** SDK: register a contract, evaluate guards on the authoritative mutation path, and
 serve the same-origin slot route for `@adaptive/react`. Server-only, Node ≥ 26, framework-neutral
-(Web Fetch `Request`/`Response`). Status: Phase 1. The slot, UI-tree and health documents and the
-request signing are local copies of P1-P's canonical versions (`src/wire-draft.ts`,
-`src/protocol-signing.ts`) until they ship in `@adaptive/protocol`.
+(Web Fetch `Request`/`Response`). Status: Phase 1. Every protocol document the SDK sends or
+receives (`contract-bundle`, `guard-envelope`, `evaluation-outcome`, `slot-request`,
+`slot-resolution`, `slot-response`, `runtime-health`) is typed and validated by
+`@adaptive/protocol` (limits → parse → schema → semantic); the document types the host sees
+(`SlotResponse`, `SlotPanel`, `UiTree`, `UiNode`, `RuntimeHealth`) are re-exported from there.
 
 `runtime.secret` is lowercase hex of at least 32 bytes, the same format as a secret in the
 runtime's `ADAPTIVE_RUNTIME_KEYS=id:hexsecret`, or raw bytes. Requests are signed with
-HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n`.
+HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n` by the protocol's reference
+implementation (`@adaptive/protocol/signing`, specified under "Runtime private API" in
+`protocol/README.md`).
 
 ```ts
 // adaptive.ts — server-only
@@ -95,8 +99,15 @@ one of `slotRoute.allowedOrigins`). Tenant and actor always come from `resolveCo
 only names the slot and a context hint validated against the slot schema. Browsers receive
 `{ panels }` or `{ error, diagnosticId? }`, never runtime URLs, credentials or raw errors.
 
-The runtime's `slot-resolution` is validated (schema, tree limits, data keys equal to each
-tree's declared keys). For each panel, every data call must name a registered resource; its
+The request body `{ slot, slotContext }` is **not a protocol document**: its schema and limits
+(16 KiB by default, nesting depth 16; exactly those two members; `slot` uses the protocol's
+primitive-name pattern; `slotContext` an object) are this SDK's choice and live in
+`src/browser-slot-request.ts`. It is still read with the protocol's limit check and strict I-JSON
+parser (no duplicate member names, no lone surrogates, no BOM).
+
+The runtime's `slot-resolution` is validated by `@adaptive/protocol` (schema, unique panels, tree
+limits, data keys equal to each tree's declared keys with the same resources), and so is the
+`slot-response` the route returns. For each panel, every data call must name a registered resource; its
 input is validated, `authorize` must return exactly `true`, then `resolve` runs and its output
 must be a JSON object that matches the output schema. If any call of a panel fails, the whole
 panel is dropped and logged under its `diagnosticId`: the browser never gets partial data. A
