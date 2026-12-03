@@ -21,9 +21,12 @@ mise run refapp:dev          # next dev on http://localhost:3000
 ```
 
 `.env` needs `ADAPTIVE_RUNTIME_KEYS` (`echo "dev-1:$(openssl rand -hex 32)"`): the runtime accepts
-that key and the app signs with its first entry. Open the app at **`http://localhost:3000`**, not
-`127.0.0.1`: the slot route compares the browser's `Origin` with the URL Next.js gives the route
-(`localhost` in `next dev`) and answers 403 otherwise, so the panel silently doesn't render.
+that key and the app signs with its first entry. Open the app at exactly **`APP_ORIGIN`**
+(`http://localhost:3000` by default; not `127.0.0.1`, which is a different origin): the slot
+route only accepts browser requests whose `Origin` is `APP_ORIGIN` and answers 403 otherwise, so
+the feature panel doesn't render. The server log then says so
+(`adaptive.slot.origin_rejected` with the received and expected origin). To use another host or
+port, set `APP_ORIGIN` (and `PORT`) in `.env`.
 
 Without the runtime the app still runs, but every job completion fails closed with 503
 `completion_unavailable` (see "Adaptive integration").
@@ -102,18 +105,17 @@ $5,000.00 needs 3 verified photos, a complete checklist and a supervisor approva
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/server/adaptive.ts`                        | `createAdaptiveServer` (app `app_fieldservice`, env `development`), `resolveContext`, resource `jobs.get`, hook `job.beforeComplete`, slot `job.details.sidebar` |
 | `src/server/adaptive/completion-guard.ts`       | Builds the snapshot from host records and calls the guard inside `completeJob`                                                                                   |
-| `src/server/adaptive/protocol-schema.ts`        | Makes the protocol's reference hook schema self-contained for the contract                                                                                       |
 | `app/api/adaptive/slots/route.ts`               | Same-origin slot route (`adaptive.handleSlotRequest`)                                                                                                            |
-| `src/ui/job-sidebar-slot.tsx`                   | `AdaptiveProvider` + `FeatureSlot`, rendered in the job page's sidebar                                                                                           |
-| `src/ui/adaptive-components.tsx`                | Panels render with the app's Tailwind styles                                                                                                                     |
-| `instrumentation.ts`                            | Warms up the runtime client at server start                                                                                                                      |
+| `app/(app)/jobs/[id]/page.tsx`                  | `<AdaptiveSlot name="job.details.sidebar" …>` in the job page's sidebar (a server component; no wrapper of the app's own)                                        |
+| `src/ui/adaptive-components.tsx`                | Panels render with the app's Tailwind styles, each in a card (`Panel`)                                                                                           |
 | `adaptive/contracts/fieldservice.contract.json` | The exported contract (committed; `refapp:contract-check` in `check` fails on drift)                                                                             |
 | `adaptive/adaptive.local.json`                  | The runtime's local installation config (Phase 1)                                                                                                                |
 
 **Identity.** The trusted context is built from the same authentication as the REST API
 (`authenticateRequest`: bearer token, or session cookie plus same-origin check): tenant = the
-organization's external id, actor = `{ id: userId, roles: [role] }`. Nothing in a request body,
-query or slot context is used for identity.
+organization's external id, actor = `{ id: userId, roles: [role] }`. The app's own `Actor` rides
+along as `host` for the `jobs.get` resolver (the SDK never sends it to the runtime). Nothing in a
+request body, query or slot context is used for identity.
 
 **Guard on the authoritative path.** `completeJob` locks the job row, runs the app's own checks,
 then (still in the transaction) reads the evidence (verified photo ids, checklist record,
@@ -121,14 +123,16 @@ approval record) and calls `job.beforeComplete`. Checklist and approval writers 
 row lock and the records are insert-only, so the snapshot is exactly what gets committed. Every
 entry point goes through it:
 
-| Outcome                                             | Server action (job page)         | REST `POST /api/jobs/{id}/complete`                                                       | Batch                                                 |
-| --------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Allowed (or no guard installed, state known)        | completes                        | 200 `{ job }`                                                                             | `<id>\tcompleted`                                     |
-| Denied                                              | message plus one line per reason | **422** `{ error: "completion_blocked", message, reasons: [{ feature, code, message }] }` | `<id>\tfailed\tcompletion_blocked\t<reasons>`, exit 1 |
-| Unavailable (runtime down, bad key, timeout, trap…) | "rules are unavailable" + trace  | **503** `{ error: "completion_unavailable", message, traceId }`                           | `<id>\tfailed\tcompletion_unavailable\t…`, exit 1     |
+| Outcome                                             | Server action (job page)         | REST `POST /api/jobs/{id}/complete`                                                                | Batch                                                 |
+| --------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Allowed (or no guard installed, state known)        | completes                        | 200 `{ job }`                                                                                      | `<id>\tcompleted`                                     |
+| Denied                                              | message plus one line per reason | **422** `{ error: "completion_blocked", message, reasons: [{ feature, code, message }], traceId }` | `<id>\tfailed\tcompletion_blocked\t<reasons>`, exit 1 |
+| Unavailable (runtime down, bad key, timeout, trap…) | "could not be checked" + trace   | **503** `{ error: "completion_unavailable", message, reasons: [], traceId }`                       | `<id>\tfailed\tcompletion_unavailable\t…`, exit 1     |
 
 422 rather than 409: 409 already means "the job's state conflicts" (already completed), and
-clients should be able to tell "fix the evidence" from "reload the job".
+clients should be able to tell "fix the evidence" from "reload the job". The SDK's
+`GuardDeniedError`/`GuardUnavailableError` carry these codes (`errorCodes` on the hook), the
+status and the reasons; each entry point maps them in a few lines.
 
 **Fail closed for everyone.** While the runtime is unreachable the app can't know whether a
 tenant has guards, so completions fail for tenant B too (Phase 1 default, open question in
@@ -151,7 +155,7 @@ app/                         Next.js routes
   api/jobs/...               REST route handlers (thin wrappers over src/server/api)
   api/adaptive/slots/        same-origin slot route for feature panels
 src/server/                  server-only code (`import 'server-only'`)
-  adaptive.ts, adaptive/     Adaptive contract, guard call, schema helper
+  adaptive.ts, adaptive/     Adaptive contract and the guard call
   auth/                      sessions, API tokens, password hashing, request authentication
   db/                        Drizzle schema, pool, migration runner, seed
   jobs/complete-job.ts       completeJob(actor, jobId): the only way a job gets completed
@@ -212,10 +216,11 @@ rely on Next.js's built-in Origin/Host check.
   `*.db.test.ts` (completion permissions, cross-tenant access, state transitions, row-lock
   races, REST auth/RBAC/CSRF, sessions and tokens, the batch command and script). It drops and
   re-migrates the `fieldservice_test` schema once per run and reseeds before each test, and
-  refuses to touch a database whose name doesn't end in `_test`. Guard calls go to a fake
-  runtime (`src/test/fake-runtime.ts`, checks signatures) that each test can make allow, deny,
-  fail or answer 401/503; `adaptive.db.test.ts` also checks the contract file and that the hook
-  schema accepts and rejects every protocol fixture like the reference schema.
+  refuses to touch a database whose name doesn't end in `_test`. Guard calls go to the SDK's
+  fake runtime (`@adaptive/server/testing`, set up in `src/test/adaptive-env.ts`; it checks
+  signatures and MACs its answers like the real one) that each test can make allow, deny, fail,
+  answer 401/503 or impersonate; `adaptive.db.test.ts` also checks the contract file and that
+  the hook schema accepts and rejects every protocol fixture like the reference schema.
 - `mise run e2e` (`tests/e2e`) runs the exit-gate tests against the real runtime, the built app
   and Chromium.
 

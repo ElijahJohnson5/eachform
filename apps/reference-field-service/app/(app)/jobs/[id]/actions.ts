@@ -1,12 +1,11 @@
 'use server';
 
+import { GuardDeniedError, GuardUnavailableError } from '@adaptive/server';
 import { revalidatePath } from 'next/cache';
 
 import { requireActor } from '../../../../src/server/auth/current-actor.ts';
 import { completeJob } from '../../../../src/server/jobs/complete-job.ts';
 import {
-  CompletionBlockedError,
-  CompletionUnavailableError,
   JobForbiddenError,
   JobNotFoundError,
   JobStateError,
@@ -30,16 +29,14 @@ export async function completeJobAction(
   } catch (error) {
     if (error instanceof JobNotFoundError) return { error: 'This job no longer exists.' };
     if (error instanceof JobStateError) return { error: 'This job is already completed.' };
-    if (error instanceof CompletionBlockedError) {
+    if (error instanceof GuardDeniedError) {
       return {
         error: 'This job can’t be completed yet.',
-        reasons: error.reasons.map((reason) => reason.message),
+        reasons: error.blockReasons.map((reason) => reason.message),
       };
     }
-    if (error instanceof CompletionUnavailableError) {
-      return {
-        error: `Completion rules are unavailable right now, so the job was not completed. Try again later (reference ${error.traceId}).`,
-      };
+    if (error instanceof GuardUnavailableError) {
+      return { error: `${error.detail} (reference ${error.traceId})` };
     }
     throw error;
   }

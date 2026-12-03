@@ -1,10 +1,14 @@
+'use client';
+
 // FieldOps styles for feature panels: the Adaptive UI tree renders through these instead of the
-// SDK's unstyled defaults, so features look like the rest of the app.
+// SDK's unstyled defaults, so features look like the rest of the app. A client module, so the
+// job page (a server component) can hand them to <AdaptiveSlot>.
 import type {
   AlertProps,
   BadgeProps,
   HostComponents,
   KeyValueProps,
+  PanelProps,
   StackProps,
   TextProps,
 } from '@adaptive/react';
@@ -25,6 +29,10 @@ const ALERT = {
 } as const;
 
 export const fieldOpsComponents: Partial<HostComponents> = {
+  // Each feature panel is a card, like the page's own sidebar cards.
+  Panel: ({ children }: PanelProps) => (
+    <div className="rounded-lg border border-slate-200 bg-white p-5">{children}</div>
+  ),
   Stack: ({ gap, children }: StackProps) => <div className={GAP[gap]}>{children}</div>,
   Text: ({ tone, children }: TextProps) => (
     <p className={`text-sm ${TEXT[tone]}`} dir="auto">

@@ -78,10 +78,13 @@ describe('Adaptive contract', () => {
   });
 
   it('sends the external tenant id and the membership role as the trusted context', async () => {
-    const context = trustedContextFor(await actorFor(USERS.birchSupervisor));
+    const actor = await actorFor(USERS.birchSupervisor);
+    const context = trustedContextFor(actor);
     expect(context).toEqual({
       tenantId: 'tenant-b',
       actor: { id: USERS.birchSupervisor.id, roles: ['supervisor'] },
+      // The app's own actor for its resolvers; the SDK never sends it to the runtime.
+      host: actor,
     });
   });
 });

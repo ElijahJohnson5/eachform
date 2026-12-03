@@ -1,3 +1,5 @@
+import { GuardBlockedError } from '@adaptive/server';
+
 /** The job does not exist, belongs to another organization, or is not visible to the actor. */
 export class JobNotFoundError extends Error {
   readonly code = 'job_not_found';
@@ -33,62 +35,16 @@ export class JobForbiddenError extends Error {
   }
 }
 
-/** Why an installed completion rule blocked a job (shown to the user). */
-export interface CompletionBlockReason {
-  /** Feature that blocked, e.g. `installation-compliance`. */
-  readonly feature: string;
-  /** Machine-readable code, e.g. `compliance.photos_missing`. */
-  readonly code: string;
-  readonly message: string;
-}
-
-/** A completion rule installed for the organization denied the completion. */
-export class CompletionBlockedError extends Error {
-  readonly code = 'completion_blocked';
-  readonly jobId: string;
-  readonly reasons: readonly CompletionBlockReason[];
-  readonly traceId: string;
-  constructor(jobId: string, reasons: readonly CompletionBlockReason[], traceId: string) {
-    super(
-      `job ${jobId} can't be completed yet: ${reasons.map((r) => r.message).join('; ') || 'blocked by a completion rule'}`,
-    );
-    this.name = 'CompletionBlockedError';
-    this.jobId = jobId;
-    this.reasons = reasons;
-    this.traceId = traceId;
-  }
-}
-
 /**
- * The completion rules couldn't be checked (rules runtime unreachable, misconfigured or failing),
- * so the completion was refused rather than allowed unchecked. Retrying later may succeed.
+ * What a completion can fail with: the app's own errors, or an installed completion rule that
+ * blocked it (`GuardBlockedError`: `completion_blocked` 422 / `completion_unavailable` 503).
  */
-export class CompletionUnavailableError extends Error {
-  readonly code = 'completion_unavailable';
-  readonly jobId: string;
-  /** Why no decision exists, for logs and support (e.g. `runtime_unreachable`). */
-  readonly kind: string;
-  readonly traceId: string;
-  constructor(jobId: string, kind: string, traceId: string) {
-    super(`job ${jobId} can't be completed right now: completion rules are unavailable`);
-    this.name = 'CompletionUnavailableError';
-    this.jobId = jobId;
-    this.kind = kind;
-    this.traceId = traceId;
-  }
-}
-
-export type JobError =
-  | JobNotFoundError
-  | JobStateError
-  | CompletionBlockedError
-  | CompletionUnavailableError;
+export type JobError = JobNotFoundError | JobStateError | GuardBlockedError;
 
 export function isJobError(error: unknown): error is JobError {
   return (
     error instanceof JobNotFoundError ||
     error instanceof JobStateError ||
-    error instanceof CompletionBlockedError ||
-    error instanceof CompletionUnavailableError
+    error instanceof GuardBlockedError
   );
 }

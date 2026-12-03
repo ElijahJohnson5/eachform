@@ -1,3 +1,4 @@
+import { AdaptiveSlot } from '@adaptive/react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -7,8 +8,8 @@ import { requireActor } from '../../../../src/server/auth/current-actor.ts';
 import { getDb } from '../../../../src/server/db/client.ts';
 import { canApproveJobs } from '../../../../src/server/jobs/permissions.ts';
 import { getJobForActor, type EvidenceRecordView } from '../../../../src/server/jobs/queries.ts';
+import { fieldOpsComponents } from '../../../../src/ui/adaptive-components.tsx';
 import { formatCents, formatDay, formatTimestamp, kindLabel } from '../../../../src/ui/format.ts';
-import { JobSidebarSlot } from '../../../../src/ui/job-sidebar-slot.tsx';
 import { StatusBadge } from '../../../../src/ui/status-badge.tsx';
 import { CompleteJobForm } from './complete-job-form.tsx';
 import { EvidenceForm } from './evidence-form.tsx';
@@ -129,7 +130,12 @@ export default async function JobPage({ params }: JobPageProps) {
               </>
             )}
           </Card>
-          <JobSidebarSlot jobId={job.id} />
+          {/* Feature panels installed for the organization; nothing when there are none. */}
+          <AdaptiveSlot
+            name="job.details.sidebar"
+            context={{ jobId: job.id }}
+            components={fieldOpsComponents}
+          />
         </aside>
       </div>
     </>
