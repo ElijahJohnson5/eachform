@@ -10,6 +10,9 @@ taplo = "0.10.0"
 typos = "1.53.0"
 actionlint = "1.7.12"
 lefthook = "2.2.4"
+# Official Laravel CLI (`laravel new --rust`, `laravel migrate`, ...) for apps/management.
+# Pinned prebuilt release instead of `curl https://laravel.com/install.sh | sh` into ~/.laravel.
+"github:laravel/cli-releases" = "0.4.0"
 
 [settings]
 cargo.binstall = true
