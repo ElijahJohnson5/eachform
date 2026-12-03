@@ -203,15 +203,36 @@ const DENIED_INPUT: JobBeforeCompleteInput = {
   evidence: { verifiedPhotoRefs: [], checklistComplete: false, supervisorApproval: null },
 };
 
-/** The runtime's decision for tenant A through the server SDK: generation and photo message. */
 /** What the probe SDK logged (its warnings say why a decision was `unavailable`). */
 const probeLog: string[] = [];
 
-async function probeGuard(): Promise<{ outcome: string; generation: number; message: string }> {
+/** The runtime's decision for tenant A through the server SDK: generation and photo message. */
+async function probeGuard(): Promise<{
+  outcome: string;
+  generation: number;
+  message: string;
+  traceId: string;
+}> {
   const decision = await probe.evaluate(DENIED_INPUT, { context: CONTEXT_A });
   const message = asString(prop(decision.reasons[0], 'message')) ?? '';
   // No runtime decision at all (the SDK's own `unavailable`): generation -1.
-  return { outcome: decision.outcome, generation: decision.generation ?? -1, message };
+  return {
+    outcome: decision.outcome,
+    generation: decision.generation ?? -1,
+    message,
+    traceId: decision.traceId,
+  };
+}
+
+/** The runtime's own time for a guard decision, from its log (ANSI colours stripped), or null. */
+function runtimeElapsedMs(traceId: string): number | null {
+  const log = readFileSync(`${stack.logs}/runtime.log`, 'utf8')
+    .split(String.fromCharCode(27))
+    .map((part) => part.replace(/^\[[\d;]*m/, ''))
+    .join('');
+  const line = log.split('\n').find((l) => l.includes(`trace_id=${traceId}`));
+  const elapsed = line === undefined ? undefined : /elapsed_ms=([\d.]+)/.exec(line)?.[1];
+  return elapsed === undefined ? null : Number(elapsed);
 }
 
 /** The panel title of a slot answer (the first strong text of the tree), or null. */
@@ -534,7 +555,10 @@ describe('Phase 3 exit gate: managed mode', () => {
       );
       const before = (await health()).generation ?? 0;
 
-      type Seen = { version: 1 | 2; generation?: number } | { failure: string };
+      type Seen =
+        | { version: 1 | 2; generation?: number }
+        | { failure: string }
+        | { localTimeout: string };
       const traffic = { stop: false };
       const cookie = await sessionCookie(USERS.acmeTech1.email);
       const loop = async (step: () => Promise<Seen>): Promise<Seen[]> => {
@@ -550,9 +574,14 @@ describe('Phase 3 exit gate: managed mode', () => {
       const sdkStep = async (): Promise<Seen> => {
         const d = await probeGuard();
         const v = versionOf(d.message, V1.photos, V2.photos);
-        return d.outcome === 'denied' && v !== undefined
-          ? { version: v, generation: d.generation }
-          : { failure: `sdk: ${JSON.stringify(d)}; last SDK log: ${probeLog.at(-1) ?? 'none'}` };
+        if (d.outcome === 'denied' && v !== undefined)
+          return { version: v, generation: d.generation };
+        const log = probeLog.findLast((l) => l.includes(d.traceId));
+        // The SDK's deadline is wall time in this process, which runs five more clients: a reply
+        // parsed too late is the probe's own `unavailable` (fail closed), checked below.
+        return log?.includes('"kind":"timeout"') === true && d.generation === -1
+          ? { localTimeout: d.traceId }
+          : { failure: `sdk: ${JSON.stringify(d)}; SDK log: ${log ?? 'none'}` };
       };
       const restStep = async (): Promise<Seen> => {
         const r = await complete(GUARDED);
@@ -602,10 +631,18 @@ describe('Phase 3 exit gate: managed mode', () => {
 
       const all = [...results.sdk, ...results.rest, ...results.slot].flat();
       expect(all.filter((s) => 'failure' in s)).toEqual([]);
+      // A probe timeout counts only if the runtime itself was slow: it must have logged the
+      // decision well within the 100 ms deadline. And they stay rare (under 1 % of the probes).
+      const localTimeouts = all.flatMap((s) => ('localTimeout' in s ? [s.localTimeout] : []));
+      const slowInRuntime = localTimeouts
+        .map((traceId) => ({ traceId, runtimeMs: runtimeElapsedMs(traceId) }))
+        .filter(({ runtimeMs }) => runtimeMs === null || runtimeMs >= 50);
+      expect(slowInRuntime).toEqual([]);
+      expect(localTimeouts.length).toBeLessThan(results.sdk.flat().length / 100);
       // Each client saw v1, then v2, and never v1 again: one swap, no interleaving.
       const sequences = Object.entries(results).flatMap(([kind, runs]) =>
         runs.map((seen) => {
-          const versions = seen.map((s) => ('version' in s ? s.version : 0));
+          const versions = seen.flatMap((s) => ('version' in s ? [s.version] : []));
           const firstV2 = versions.indexOf(2);
           return {
             kind,
@@ -624,7 +661,7 @@ describe('Phase 3 exit gate: managed mode', () => {
         .filter((s) => 'version' in s && s.generation !== (s.version === 1 ? before : after));
       expect(mismatched).toEqual([]);
       process.stdout.write(
-        `atomic activation ${before} -> ${after}: ${all.length} requests (sdk ${results.sdk.flat().length}, rest ${results.rest.flat().length}, slot ${results.slot.flat().length}), 0 failed\n`,
+        `atomic activation ${before} -> ${after}: ${all.length} requests (sdk ${results.sdk.flat().length}, rest ${results.rest.flat().length}, slot ${results.slot.flat().length}), 0 failed, ${localTimeouts.length} probe timeouts in the test process\n`,
       );
 
       // A technician saves the checklist under v1.2.0 (for the rollback scenario).
