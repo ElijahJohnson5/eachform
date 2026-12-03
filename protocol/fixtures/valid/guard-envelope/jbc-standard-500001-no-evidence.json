@@ -1,0 +1,28 @@
+{
+  "protocol": 1,
+  "hook": "job.beforeComplete",
+  "hookVersion": "1.0.0",
+  "context": {
+    "appId": "app_01JDQ7Z8V4K2M9N3P5R7T9W1XY",
+    "environment": "development",
+    "tenantId": "tenant-a",
+    "actor": {
+      "id": "user_123",
+      "roles": ["technician"]
+    },
+    "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+  },
+  "input": {
+    "job": {
+      "id": "job_1",
+      "kind": "standard",
+      "valueCents": 500001,
+      "status": "in_progress"
+    },
+    "evidence": {
+      "verifiedPhotoRefs": [],
+      "checklistComplete": false,
+      "supervisorApproval": null
+    }
+  }
+}

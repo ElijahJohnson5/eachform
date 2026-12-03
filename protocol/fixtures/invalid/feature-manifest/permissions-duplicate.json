@@ -1,0 +1,46 @@
+{
+  "protocol": 1,
+  "id": "installation-compliance",
+  "version": "1.0.0",
+  "description": "Commercial jobs over $5,000 need photos, a completed checklist and supervisor approval.",
+  "requires": {
+    "slots": {
+      "job.details.sidebar": "^1.0.0"
+    },
+    "resources": {
+      "jobs.get": "^1.0.0"
+    },
+    "actions": {
+      "jobs.recordInspection": "^1.0.0"
+    },
+    "hooks": {
+      "job.beforeComplete": "^1.0.0"
+    },
+    "components": {
+      "stack": "^1.0.0",
+      "checkbox": "~1.0.0",
+      "keyValue": ">=1.0.0 <2.0.0"
+    }
+  },
+  "permissions": ["jobs.read", "jobs.read"],
+  "ui": {
+    "job.details.sidebar": {
+      "path": "ui/inspection-panel.json",
+      "digest": "sha256:f4b4a86ad1096e0e9eb83981b0e81010cad4f9b5a3ab5948943b2277351374f5"
+    }
+  },
+  "logic": {
+    "job.beforeComplete": {
+      "path": "hooks/before-complete.wasm",
+      "digest": "sha256:ddb74692ae6ecb5fec7dc9caba08e04652cbf3e38cf45f6b90527670d0ffdae0"
+    }
+  },
+  "storage": {
+    "path": "storage/inspections.schema.json",
+    "digest": "sha256:4046d60ae87280274618fb41383ae2a0a82d9c156874cd156cfe0fec7185d02d"
+  },
+  "tests": {
+    "path": "tests/acceptance.json",
+    "digest": "sha256:3ec38fc9d026b1676c8936a47f72ae5b9fba008104d4d39e17263b1c4ad7ae6c"
+  }
+}

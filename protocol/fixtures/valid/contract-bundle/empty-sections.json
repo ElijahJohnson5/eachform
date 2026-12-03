@@ -1,0 +1,12 @@
+{
+  "protocolVersion": 1,
+  "appId": "app_1",
+  "environment": "production",
+  "schemas": {},
+  "permissions": {},
+  "slots": {},
+  "resources": {},
+  "actions": {},
+  "hooks": {},
+  "components": {}
+}

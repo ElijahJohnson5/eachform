@@ -1,0 +1,13 @@
+{
+  "job": {
+    "id": "job_1",
+    "kind": "commercial",
+    "valueCents": 500001,
+    "status": "in_progress"
+  },
+  "evidence": {
+    "verifiedPhotoRefs": [],
+    "checklistComplete": false,
+    "supervisorApproval": null
+  }
+}

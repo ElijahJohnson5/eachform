@@ -1,0 +1,14 @@
+{
+  "outcome": "denied",
+  "reasons": [
+    {
+      "feature": "a-guard",
+      "reasonCode": "a.no"
+    },
+    {
+      "feature": "installation-compliance"
+    }
+  ],
+  "generation": 7,
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}

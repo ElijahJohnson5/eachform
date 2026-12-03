@@ -1,0 +1,258 @@
+{
+  "protocolVersion": 1,
+  "appId": "app_01JDQ7Z8V4K2M9N3P5R7T9W1XY",
+  "environment": "development",
+  "schemas": {
+    "JobRef": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jobId"],
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "JobView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "valueCents", "status"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "kind": {
+          "enum": ["commercial", "standard"]
+        },
+        "valueCents": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "status": {
+          "type": "string"
+        }
+      }
+    },
+    "RecordInspectionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jobId", "checklist"],
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "checklist": {
+          "type": "object",
+          "maxProperties": 50,
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "RecordInspectionOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inspectionId"],
+      "properties": {
+        "inspectionId": {
+          "type": "string"
+        }
+      }
+    },
+    "JobBeforeCompleteInput": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "evidence"],
+      "properties": {
+        "job": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "kind", "valueCents", "status"],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/opaqueId"
+            },
+            "kind": {
+              "type": "string",
+              "enum": ["commercial", "standard"]
+            },
+            "valueCents": {
+              "$ref": "#/$defs/safeUint"
+            },
+            "status": {
+              "type": "string",
+              "maxLength": 32,
+              "pattern": "^[a-z][a-z_]*$"
+            }
+          }
+        },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["verifiedPhotoRefs", "checklistComplete", "supervisorApproval"],
+          "properties": {
+            "verifiedPhotoRefs": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id"],
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/opaqueId"
+                  }
+                }
+              }
+            },
+            "checklistComplete": {
+              "type": "boolean"
+            },
+            "supervisorApproval": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["approved", "approverId"],
+                  "properties": {
+                    "approved": {
+                      "type": "boolean"
+                    },
+                    "approverId": {
+                      "$ref": "#/$defs/opaqueId"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "$defs": {
+        "opaqueId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@|/+=-]*$"
+        },
+        "safeUint": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "TextProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value"],
+      "properties": {
+        "value": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "StackProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "gap": {
+          "enum": ["sm", "md", "lg"]
+        }
+      }
+    },
+    "CheckboxProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "binding": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "permissions": {
+    "jobs.read": {
+      "description": "Read job details of the current tenant."
+    },
+    "inspections.write": {
+      "description": "Record inspection evidence through the host action."
+    }
+  },
+  "slots": {
+    "job.details.sidebar": {
+      "version": "1.0.0",
+      "description": "Sidebar on the job details page. Context is a hint; the host re-resolves the job.",
+      "context": "JobRef",
+      "permissions": ["jobs.read", "jobs.read"]
+    }
+  },
+  "resources": {
+    "jobs.get": {
+      "version": "1.0.0",
+      "description": "One job of the current tenant.",
+      "input": "JobRef",
+      "output": "JobView",
+      "permissions": ["jobs.read"]
+    }
+  },
+  "actions": {
+    "jobs.recordInspection": {
+      "version": "1.0.0",
+      "description": "Records verified inspection evidence; host authorizes and audits.",
+      "input": "RecordInspectionInput",
+      "output": "RecordInspectionOutput",
+      "permissions": ["inspections.write"]
+    }
+  },
+  "hooks": {
+    "job.beforeComplete": {
+      "version": "1.0.0",
+      "description": "Runs inside the authoritative job completion transaction.",
+      "mode": "guard",
+      "input": "JobBeforeCompleteInput",
+      "failurePolicy": "deny",
+      "deadlineMs": 100
+    }
+  },
+  "components": {
+    "stack": {
+      "version": "1.0.0",
+      "description": "Vertical layout.",
+      "props": "StackProps"
+    },
+    "text": {
+      "version": "1.0.0",
+      "description": "Plain text.",
+      "props": "TextProps"
+    },
+    "checkbox": {
+      "version": "1.0.0",
+      "description": "Boolean input bound to feature storage.",
+      "props": "CheckboxProps"
+    },
+    "keyValue": {
+      "version": "1.1.0",
+      "description": "Label/value pair.",
+      "props": "TextProps"
+    }
+  }
+}

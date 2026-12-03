@@ -1,0 +1,31 @@
+{
+  "protocol": 1,
+  "hook": "job.beforeComplete",
+  "hookVersion": "1.0.0",
+  "input": {
+    "job": {
+      "id": "job_1",
+      "kind": "commercial",
+      "valueCents": 500001,
+      "status": "in_progress"
+    },
+    "evidence": {
+      "verifiedPhotoRefs": [
+        {
+          "id": "ph_1"
+        },
+        {
+          "id": "ph_2"
+        },
+        {
+          "id": "ph_3"
+        }
+      ],
+      "checklistComplete": true,
+      "supervisorApproval": {
+        "approved": true,
+        "approverId": "user_9"
+      }
+    }
+  }
+}
