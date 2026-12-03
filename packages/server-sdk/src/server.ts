@@ -48,6 +48,7 @@ import {
   warmUpSlotValidators,
 } from './slot-handler.ts';
 import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.ts';
+import { handleSubmitRequest } from './submit-handler.ts';
 import type { SchemaDirection } from './zod.ts';
 
 /** Options of {@link createAdaptiveServer}. */
@@ -564,6 +565,19 @@ export class AdaptiveServer<THost = undefined> {
   handleSlotRequest(request: Request): Promise<Response> {
     this.#warnIfNoRuntime();
     return handleSlotRequest(this.#slotDependencies(), request);
+  }
+
+  /**
+   * Same-origin submit route for feature forms and buttons. Mount it on a POST route next to the
+   * slot route, e.g. in Next.js (`app/api/adaptive/submit/route.ts`):
+   * `export const POST = (request: Request) => adaptive.handleSubmitRequest(request);`
+   * Same protections as the slot route; re-resolves the slot through the runtime, validates the
+   * values, writes the record (compare-and-set) and runs the host action. Never throws: failures
+   * are `application/problem+json`.
+   */
+  handleSubmitRequest(request: Request): Promise<Response> {
+    this.#warnIfNoRuntime();
+    return handleSubmitRequest(this.#slotDependencies(), request);
   }
 
   /**
