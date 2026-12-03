@@ -12,8 +12,28 @@
  * credentials, raw errors and validation messages stay in server logs.
  */
 
-import { PROTOCOL_VERSION, ProtocolError, canonicalBytes, checkLimits } from '@adaptive/protocol';
+import {
+  DOCUMENTS,
+  PROTOCOL_VERSION,
+  ProtocolError,
+  canonicalBytes,
+  checkLimits,
+  parseDocument,
+  validateValue,
+} from '@adaptive/protocol';
+import type {
+  DataRequest,
+  ResolvedPanel,
+  SlotPanel,
+  SlotRequest,
+  SlotResponse,
+} from '@adaptive/protocol';
 
+import {
+  BROWSER_SLOT_REQUEST_LIMITS,
+  parseBrowserSlotRequest,
+  validateBrowserSlotRequest,
+} from './browser-slot-request.ts';
 import { buildHostContext, newDiagnosticId, newTraceId } from './context.ts';
 import type { TrustedContext } from './context.ts';
 import { NotJsonError, isJsonObject, toJsonData } from './json-data.ts';
@@ -24,13 +44,6 @@ import type { RegisteredResource, RegisteredSlot } from './registry.ts';
 import { callRuntime } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
-import { parseDraft, validateDraft } from './validation.ts';
-import {
-  BROWSER_SLOT_REQUEST_LIMITS,
-  SLOT_REQUEST_LIMITS,
-  SLOT_RESOLUTION_LIMITS,
-} from './wire-draft.ts';
-import type { ResolvedPanel, SlotPanel, SlotRequest, SlotResponse } from './wire-draft.ts';
 
 /** Header the browser client must send. A cross-origin page cannot set it without a CORS preflight. */
 export const CSRF_HEADER = 'x-adaptive-request';
@@ -287,15 +300,18 @@ async function resolvePanel(
     panelId: panel.panelId,
   };
   try {
-    const entries = Object.entries(panel.data);
     // Check every call before running any, so an unknown resource never triggers host code.
     // (The slot-resolution semantic check already guarantees that the data keys equal the
     // tree's and name the same resources.) Any failing call drops the whole panel: the browser
     // never receives partial data.
-    for (const [, call] of entries) {
+    const entries: (readonly [string, DataRequest])[] = [];
+    for (const [key, call] of Object.entries(panel.data)) {
+      // Parsed JSON never holds `undefined`; the generated index signature only allows it.
+      if (call === undefined) throw new Error(`data.${key} is undefined`);
       if (!scope.deps.resources.has(call.resource)) {
         throw new PanelDrop('unknown_resource', call.resource);
       }
+      entries.push([key, call]);
     }
     const values = await Promise.all(
       entries.map(
@@ -347,10 +363,7 @@ async function handle(
 
   let body;
   try {
-    body = parseDraft('browser-slot-request', bytes, {
-      ...BROWSER_SLOT_REQUEST_LIMITS,
-      maxBytes: maxBodyBytes,
-    });
+    body = parseBrowserSlotRequest(bytes, maxBodyBytes);
   } catch (error) {
     if (error instanceof ProtocolError) throw new RouteError('bad_request', `body ${error.stage}`);
     throw error;
@@ -387,9 +400,9 @@ async function handle(
       context: buildHostContext(deps.appId, deps.environment, trusted, traceId),
       slotContext: body.slotContext,
     };
-    validateDraft('slot-request', slotRequest);
+    validateValue('slot-request', slotRequest);
     requestBytes = canonicalBytes(slotRequest);
-    checkLimits(requestBytes, SLOT_REQUEST_LIMITS);
+    checkLimits(requestBytes, DOCUMENTS['slot-request']);
   } catch (error) {
     throw new RouteError('internal', `slot-request invalid: ${describeError(error)}`, 'error');
   }
@@ -400,7 +413,7 @@ async function handle(
     body: requestBytes,
     signed: true,
     deadline: Date.now() + (deps.options.runtimeTimeoutMs ?? DEFAULT_RUNTIME_TIMEOUT_MS),
-    maxResponseBytes: SLOT_RESOLUTION_LIMITS.maxBytes,
+    maxResponseBytes: DOCUMENTS['slot-resolution'].maxBytes,
     signal: request.signal,
   });
   if (!result.ok) {
@@ -408,7 +421,7 @@ async function handle(
   }
   let resolution;
   try {
-    resolution = parseDraft('slot-resolution', result.body);
+    resolution = parseDocument('slot-resolution', result.body);
   } catch (error) {
     throw new RouteError('unavailable', `slot-resolution ${describeError(error)}`, 'warn');
   }
@@ -439,11 +452,28 @@ async function handle(
     dropped: resolution.panels.length - response.panels.length,
   });
   try {
-    validateDraft('slot-response', response);
+    validateValue('slot-response', response);
   } catch (error) {
     throw new RouteError('internal', `slot-response invalid: ${describeError(error)}`, 'error');
   }
   return json(200, response);
+}
+
+/** Compiles the route's validators ahead of the first request (Ajv compiles lazily). */
+export function warmUpSlotValidators(): void {
+  const warmUps = [
+    () => validateBrowserSlotRequest({}),
+    () => validateValue('slot-request', {}),
+    () => validateValue('slot-resolution', {}),
+    () => validateValue('slot-response', {}),
+  ];
+  for (const warmUp of warmUps) {
+    try {
+      warmUp();
+    } catch {
+      // `{}` is invalid on purpose; only the compile matters.
+    }
+  }
 }
 
 /** The route handler. Never throws; every failure is a JSON error response. */

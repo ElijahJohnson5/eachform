@@ -53,4 +53,6 @@ export type { SlotRouteOptions } from './slot-handler.ts';
 export { consoleLogger } from './logger.ts';
 export type { AdaptiveLogger, LogFields } from './logger.ts';
 export type { JsonObject, JsonValue } from './json-data.ts';
-export type { RuntimeHealth, SlotPanel, SlotResponse, UiNode, UiTree } from './wire-draft.ts';
+// Protocol documents the host sees (slot route responses, health probes), re-exported for
+// convenience; `@adaptive/protocol` is the source of truth.
+export type { RuntimeHealth, SlotPanel, SlotResponse, UiNode, UiTree } from '@adaptive/protocol';
