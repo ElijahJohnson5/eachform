@@ -10,6 +10,21 @@ publish = false
 
 [workspace.dependencies]
 adaptive-protocol = { path = "crates/protocol" }
+# Guard sandbox (WP-B). Wasmtime with only what the host needs: no WASI crate, no component
+# model, no WAT parser, no on-disk cache. Extism is only used behind the runtime's
+# `extism-comparison` feature to reproduce the engine evaluation.
+extism = { version = "=1.41.0", default-features = false }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+sha2 = "=0.11.3"
+thiserror = "=2.0.21"
+wasmtime = { version = "=51.0.0", default-features = false, features = [
+  "cranelift",
+  "parallel-compilation",
+  "runtime",
+  "std",
+] }
+wat = "=1.264.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -30,6 +45,25 @@ print_stderr = "warn"
 large_futures = "warn"
 needless_pass_by_value = "warn"
 redundant_clone = "warn"
+
+# Debug builds of the guard sandbox's compiler are ~10x slower to compile a 2.4 MB QuickJS guest,
+# which made every sandbox test process spend seconds in Cranelift. Optimize just those crates.
+[profile.dev.package.cranelift-codegen]
+opt-level = 2
+[profile.dev.package.cranelift-assembler-x64]
+opt-level = 2
+[profile.dev.package.cranelift-frontend]
+opt-level = 2
+[profile.dev.package.regalloc2]
+opt-level = 2
+[profile.dev.package.wasmparser]
+opt-level = 2
+[profile.dev.package.wasmtime]
+opt-level = 2
+[profile.dev.package.wasmtime-environ]
+opt-level = 2
+[profile.dev.package.wasmtime-internal-cranelift]
+opt-level = 2
 
 [profile.release]
 lto = "thin"
