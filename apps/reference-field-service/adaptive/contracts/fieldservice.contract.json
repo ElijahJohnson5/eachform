@@ -1,5 +1,13 @@
 {
-  "actions": {},
+  "actions": {
+    "jobs.recordInspection": {
+      "description": "Records an installation inspection of a job the signed-in user works on. When panels, wiring and labels are all confirmed, the job's inspection checklist becomes complete in the app's own records; it is never withdrawn.",
+      "input": "action.jobs.recordInspection.input",
+      "output": "action.jobs.recordInspection.output",
+      "permissions": ["inspections.write"],
+      "version": "1.0.0"
+    }
+  },
   "appId": "app_fieldservice",
   "components": {},
   "environment": "development",
@@ -14,6 +22,9 @@
     }
   },
   "permissions": {
+    "inspections.write": {
+      "description": "Record an installation inspection of a job the user works on (the job's checklist)."
+    },
     "jobs.read": {
       "description": "Read a job of the current organization and its evidence status."
     }
@@ -29,6 +40,37 @@
     }
   },
   "schemas": {
+    "action.jobs.recordInspection.input": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "labelsApplied": {
+          "type": "boolean"
+        },
+        "panelsSecured": {
+          "type": "boolean"
+        },
+        "wiringChecked": {
+          "type": "boolean"
+        }
+      },
+      "required": ["jobId", "panelsSecured", "wiringChecked", "labelsApplied"],
+      "type": "object"
+    },
+    "action.jobs.recordInspection.output": {
+      "additionalProperties": false,
+      "properties": {
+        "checklistComplete": {
+          "type": "boolean"
+        }
+      },
+      "required": ["checklistComplete"],
+      "type": "object"
+    },
     "hook.job.beforeComplete.input": {
       "$defs": {
         "opaqueId": {
@@ -206,7 +248,7 @@
     "job.details.sidebar": {
       "context": "slot.job.details.sidebar.context",
       "description": "Sidebar of the job details page. The context is a hint; the job is re-resolved.",
-      "permissions": ["jobs.read"],
+      "permissions": ["jobs.read", "inspections.write"],
       "version": "1.0.0"
     }
   }

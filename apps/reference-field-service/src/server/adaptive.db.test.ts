@@ -54,10 +54,14 @@ describe('Adaptive contract', () => {
     expect(rows).toEqual([{ table: 'adaptive.feature_storage' }]);
   });
 
-  it('declares one slot, one resource and one guard hook, with no schema warnings', () => {
+  it('declares one slot, one resource, one action and one guard hook, with no schema warnings', () => {
     const { bundle, warnings } = adaptive.exportContract();
     expect(Object.keys(bundle.slots)).toEqual(['job.details.sidebar']);
     expect(Object.keys(bundle.resources)).toEqual(['jobs.get']);
+    expect(bundle.actions['jobs.recordInspection']).toMatchObject({
+      version: '1.0.0',
+      permissions: ['inspections.write'],
+    });
     expect(bundle.hooks['job.beforeComplete']).toMatchObject({
       version: '1.0.0',
       mode: 'guard',

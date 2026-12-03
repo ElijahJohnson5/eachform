@@ -14,12 +14,13 @@ import { recordActionAudit } from './audit/action-audit.ts';
 import type { Actor } from './auth/actor.ts';
 import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb, getPool } from './db/client.ts';
+import { canRecordEvidence, recordInspection } from './jobs/evidence.ts';
 import { getJobForActor } from './jobs/queries.ts';
 
-// The app's Adaptive integration (server only): one slot, one read resource, one guard hook.
-// Tenant and actor always come from the app's own session or API token, never from a request
-// body. The runtime sidecar is reached over a private network; browsers only talk to
-// /api/adaptive/slots.
+// The app's Adaptive integration (server only): one slot, one read resource, one action, one
+// guard hook, and feature storage. Tenant and actor always come from the app's own session or
+// API token, never from a request body. The runtime sidecar is reached over a private network;
+// browsers only talk to /api/adaptive/slots and /api/adaptive/submit.
 
 const ID = { type: 'string', minLength: 1, maxLength: 128 } as const;
 const COUNT = { type: 'integer', minimum: 0, maximum: 9_007_199_254_740_991 } as const;
@@ -85,6 +86,10 @@ export const adaptive = createAdaptiveServer({
   },
   permissions: {
     'jobs.read': { description: 'Read a job of the current organization and its evidence status.' },
+    'inspections.write': {
+      description:
+        "Record an installation inspection of a job the user works on (the job's checklist).",
+    },
   },
   // The browser slot route only accepts this exact origin (no Host-header guessing, so DNS
   // rebinding can't pass). Set APP_ORIGIN to the app's public origin in every environment.
@@ -126,6 +131,36 @@ adaptive.resource('jobs.get', {
   }),
 });
 
+export const recordInspectionAction = adaptive.action('jobs.recordInspection', {
+  version: '1.0.0',
+  description:
+    "Records an installation inspection of a job the signed-in user works on. When panels, wiring and labels are all confirmed, the job's inspection checklist becomes complete in the app's own records; it is never withdrawn.",
+  input: jsonSchema({
+    type: 'object',
+    additionalProperties: false,
+    required: ['jobId', 'panelsSecured', 'wiringChecked', 'labelsApplied'],
+    properties: {
+      jobId: ID,
+      panelsSecured: { type: 'boolean' },
+      wiringChecked: { type: 'boolean' },
+      labelsApplied: { type: 'boolean' },
+    },
+  }),
+  output: jsonSchema({
+    type: 'object',
+    additionalProperties: false,
+    required: ['checklistComplete'],
+    properties: { checklistComplete: { type: 'boolean' } },
+  }),
+  permissions: ['inspections.write'],
+  // The app's writer rule for the checklist: the job's technician, or a supervisor or admin of
+  // the organization, on an open job. recordInspection checks again under the job row lock.
+  authorize: async ({ host, input }) => canRecordEvidence(host, input.jobId),
+  run: async ({ host, input: { jobId, ...items } }) => ({
+    checklistComplete: (await recordInspection(host, jobId, items)) !== null,
+  }),
+});
+
 export const beforeComplete = adaptive.hook('job.beforeComplete', {
   version: '1.0.0',
   description:
@@ -143,8 +178,9 @@ adaptive.slot('job.details.sidebar', {
   version: '1.0.0',
   description: 'Sidebar of the job details page. The context is a hint; the job is re-resolved.',
   context: JobRef,
-  permissions: ['jobs.read'],
-  // Host-side allowlist: panels in this slot may only request these resources, whatever the
-  // runtime says.
+  permissions: ['jobs.read', 'inspections.write'],
+  // Host-side allowlists: panels in this slot may only read these resources and trigger these
+  // actions, whatever the runtime says.
   resources: ['jobs.get'],
+  actions: ['jobs.recordInspection'],
 });
