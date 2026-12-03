@@ -1,0 +1,26 @@
+import type { Role } from '../db/schema.ts';
+
+interface ActorLike {
+  readonly userId: string;
+  readonly tenantId: string;
+  readonly role: Role;
+}
+
+interface JobLike {
+  readonly tenantId: string;
+  readonly assignedTechnicianId: string | null;
+}
+
+/** Supervisors and admins see every job in their organization. */
+export function seesAllTenantJobs(role: Role): boolean {
+  return role === 'supervisor' || role === 'admin';
+}
+
+/**
+ * Technicians see and complete the jobs assigned to them; supervisors and admins see and
+ * complete every job of their organization. Nobody sees another organization's jobs.
+ */
+export function canAccessJob(actor: ActorLike, job: JobLike): boolean {
+  if (job.tenantId !== actor.tenantId) return false;
+  return seesAllTenantJobs(actor.role) || job.assignedTechnicianId === actor.userId;
+}
