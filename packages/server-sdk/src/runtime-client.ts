@@ -4,8 +4,13 @@
  * can map it to a fail-closed result.
  */
 
+import { Agent } from 'node:https';
+
+import { httpsRequest } from './https-request.ts';
 import { decodeSecret, isKeyId, signedHeaders } from './signing.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
+import { secureTlsOptions } from './tls.ts';
+import type { SecureTlsInput } from './tls.ts';
 
 /** Runtime connection settings. */
 export interface RuntimeConfig {
@@ -15,6 +20,12 @@ export interface RuntimeConfig {
   readonly keyId: string;
   /** Shared secret: hex string (as in `ADAPTIVE_RUNTIME_KEYS`) or raw bytes, at least 32 bytes. */
   readonly secret: string | Uint8Array;
+  /**
+   * For an `https:` URL (TLS as defense in depth on top of the request and response MACs): the CA
+   * to trust and the key exchange groups. `https:` always means TLS 1.3 with post-quantum key
+   * exchange (ADR-0010); a runtime that offers less is unreachable.
+   */
+  readonly tls?: SecureTlsInput;
 }
 
 /** Why a runtime call produced no usable response body. */
@@ -50,6 +61,8 @@ export interface ResolvedRuntime {
   readonly origin: string;
   readonly keyId: string;
   readonly secret: Uint8Array;
+  /** Set for `https:` origins: enforces TLS 1.3 and post-quantum key exchange. */
+  readonly httpsAgent?: Agent;
 }
 
 /**
@@ -74,7 +87,15 @@ export function resolveRuntimeConfig(config: RuntimeConfig): ResolvedRuntime {
   if (!isKeyId(config.keyId)) {
     throw new TypeError('runtime.keyId must match ^[a-z0-9-]{1,32}$');
   }
-  return { origin: url.origin, keyId: config.keyId, secret: decodeSecret(config.secret) };
+  if (config.tls && url.protocol !== 'https:') {
+    throw new TypeError('runtime.tls needs an https runtime.url');
+  }
+  const resolved = { origin: url.origin, keyId: config.keyId, secret: decodeSecret(config.secret) };
+  if (url.protocol === 'http:') return resolved;
+  return {
+    ...resolved,
+    httpsAgent: new Agent({ keepAlive: true, ...secureTlsOptions(config.tls) }),
+  };
 }
 
 /** Options for one runtime call. */
@@ -136,14 +157,26 @@ export async function callRuntime(
   };
 
   try {
-    const response = await fetch(`${runtime.origin}${options.path}`, {
-      method: options.method,
-      headers,
-      ...(options.body ? { body: options.body } : {}),
-      redirect: 'manual',
-      signal: controller.signal,
-      cache: 'no-store',
-    });
+    const url = `${runtime.origin}${options.path}`;
+    const response = runtime.httpsAgent
+      ? await httpsRequest(
+          url,
+          {
+            method: options.method,
+            headers,
+            ...(options.body ? { body: options.body } : {}),
+            signal: controller.signal,
+          },
+          runtime.httpsAgent,
+        )
+      : await fetch(url, {
+          method: options.method,
+          headers,
+          ...(options.body ? { body: options.body } : {}),
+          redirect: 'manual',
+          signal: controller.signal,
+          cache: 'no-store',
+        });
     if (response.status !== 200) {
       await response.body?.cancel().catch(() => undefined);
       return {
