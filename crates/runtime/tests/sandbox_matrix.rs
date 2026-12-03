@@ -11,10 +11,12 @@
 #![allow(
     clippy::expect_used,
     clippy::panic,
+    clippy::unwrap_used,
     reason = "integration tests; clippy.toml's allow-*-in-tests only covers #[test] fns"
 )]
 
 mod common;
+mod timing;
 
 use std::sync::Arc;
 use std::thread;
@@ -22,11 +24,12 @@ use std::time::{Duration, Instant};
 
 use adaptive_protocol::{Document, validate_value};
 use adaptive_runtime::sandbox::{
-    CancelToken, EngineConfig, GuardOutcome, Limits, SandboxEngine, UnavailableKind, VerifyError,
-    evaluate_guard, evaluate_guard_with, evaluate_hook,
+    CancelToken, EngineConfig, GuardOutcome, Limits, RunStats, SandboxEngine, UnavailableKind,
+    VerifyError, evaluate_guard, evaluate_guard_with, evaluate_hook,
 };
 use common::*;
 use serde_json::json;
+use timing::NOT_HUNG;
 
 const REFERENCE: &str = "installation-compliance";
 
@@ -38,19 +41,32 @@ fn hostile() -> adaptive_runtime::sandbox::GuardModule {
     load("hostile", "hostile")
 }
 
-/// Production defaults, except a 2 s wall-clock deadline: tests that are not about wall-clock
-/// timeouts must not flake when other jobs saturate the CPUs (fuel still bounds the work).
-/// Timeout tests use `Limits::default()` (50 ms) explicitly.
+/// Production defaults, except a 10 s wall-clock deadline: tests that are not about wall-clock
+/// timeouts must not flake when other jobs saturate the CPUs (fuel still bounds the work, and
+/// queue time counts against the deadline). Timeout tests use `Limits::default()` (50 ms).
 fn limits() -> Limits {
     Limits {
-        timeout: Duration::from_secs(2),
-        total_timeout: Duration::from_secs(4),
+        timeout: Duration::from_secs(10),
+        total_timeout: Duration::from_secs(20),
         ..Limits::default()
     }
 }
 
-/// Upper bound for "terminated promptly": generous because the bench machine is shared.
+/// Upper bound for "terminated promptly" in the `strict_timing_*` twins (`mise run test:timing`,
+/// quiet machine). The default tests prove the stopping mechanism and bound time by [`NOT_HUNG`].
 const PROMPT: Duration = Duration::from_millis(1_000);
+
+/// Longest wall-clock deadline `Limits` accepts. A test that must show that some *other* bound
+/// fired (fuel, memory, cancellation, the hook total) puts the per-guard deadline here, beyond
+/// [`NOT_HUNG`], so finishing at all proves the other bound.
+const NEVER: Duration = Duration::from_secs(60);
+const _: () = assert!(NEVER.as_secs() > NOT_HUNG.as_secs());
+
+/// Asserts that a timed section ended before `bound`.
+#[track_caller]
+fn assert_within(elapsed: Duration, bound: Duration) {
+    assert!(elapsed < bound, "took {elapsed:?}, bound {bound:?}");
+}
 
 #[track_caller]
 fn assert_unavailable(outcome: &GuardOutcome, kind: UnavailableKind) {
@@ -294,12 +310,12 @@ fn oversize_input_rejected_before_execution() {
 
     let over = sized(max + 1);
     assert_eq!(over.len(), max + 1);
-    let started = Instant::now();
+    // Rejected before admission: no run statistics at all (no instance, no fuel). That, not a
+    // wall-clock bound (this used to time the rejection at < 50 ms), shows the guest never ran.
     let (outcome, stats) =
         evaluate_guard_with(&module, &over, &limits(), &CancelToken::new(), None);
     assert_unavailable(&outcome, UnavailableKind::InputTooLarge);
-    assert_eq!(stats.elapsed, Duration::ZERO, "guest must not run");
-    assert!(started.elapsed() < Duration::from_millis(50));
+    assert_eq!(stats, RunStats::default(), "guest must not run");
 }
 
 // --- traps ------------------------------------------------------------------------------------
@@ -356,19 +372,46 @@ fn trap_proc_exit() {
 }
 
 // --- CPU: timeout and fuel --------------------------------------------------------------------
+//
+// Each test asserts *which* bound stopped the guest (the fault detail: "wall-clock deadline" from
+// the epoch callback, "fuel" from Wasmtime's meter) and that it was not hung. How promptly the
+// deadline fires is a latency claim, kept by the `strict_timing_*` twins (quiet machine).
 
-#[test]
-fn timeout_typescript_infinite_loop() {
+/// The stop of a CPU-bound guest under production limits: either bound is correct (fuel
+/// normally fires first, the wall clock first on a loaded machine).
+#[track_caller]
+fn assert_cpu_bound_stop(outcome: &GuardOutcome) {
+    assert_unavailable(outcome, UnavailableKind::Timeout);
+    let detail = detail(outcome);
+    assert!(
+        detail.contains("wall-clock deadline") || detail.contains("fuel"),
+        "{outcome:?}"
+    );
+}
+
+/// A TypeScript `while (true)` under production limits.
+fn typescript_infinite_loop() -> Duration {
     let module = hostile();
     let started = Instant::now();
     let outcome = evaluate_guard(&module, &mode("loop"), &Limits::default());
-    assert_unavailable(&outcome, UnavailableKind::Timeout);
-    assert!(started.elapsed() < PROMPT, "took {:?}", started.elapsed());
+    let elapsed = started.elapsed();
+    assert_cpu_bound_stop(&outcome);
+    elapsed
 }
 
 #[test]
-fn timeout_wasm_tight_loop_epoch_only() {
-    // Fuel off: only epoch interruption can stop a call-free loop.
+fn timeout_typescript_infinite_loop() {
+    assert_within(typescript_infinite_loop(), NOT_HUNG);
+}
+
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_typescript_infinite_loop() {
+    assert_within(typescript_infinite_loop(), PROMPT);
+}
+
+/// Fuel off: only epoch interruption can stop a call-free loop, and never before the deadline.
+fn wasm_tight_loop_epoch_only() -> Duration {
     let engine = SandboxEngine::new(EngineConfig {
         fuel: false,
         ..EngineConfig::default()
@@ -380,51 +423,101 @@ fn timeout_wasm_tight_loop_epoch_only() {
             &wat::parse_str(wat_guard("", "(loop $l (br $l))")).unwrap(),
         )
         .unwrap();
+    let limits = Limits {
+        fuel: None,
+        ..Limits::default()
+    };
     let started = Instant::now();
-    let outcome = evaluate_guard(
-        &module,
-        &mode("x"),
-        &Limits {
-            fuel: None,
-            ..Limits::default()
-        },
-    );
-    assert_unavailable(&outcome, UnavailableKind::Timeout);
-    assert!(detail(&outcome).contains("deadline"), "{outcome:?}");
+    let (outcome, stats) =
+        evaluate_guard_with(&module, &mode("x"), &limits, &CancelToken::new(), None);
     let elapsed = started.elapsed();
+    assert_unavailable(&outcome, UnavailableKind::Timeout);
     assert!(
-        elapsed >= Limits::default().timeout && elapsed < PROMPT,
-        "took {elapsed:?}"
+        detail(&outcome).contains("wall-clock deadline"),
+        "{outcome:?}"
     );
+    assert_eq!(stats.fuel_consumed, None, "this engine has no fuel meter");
+    // Load can only delay the interrupt, never bring it forward.
+    assert!(elapsed >= limits.timeout, "stopped early: {elapsed:?}");
+    elapsed
+}
+
+#[test]
+fn timeout_wasm_tight_loop_epoch_only() {
+    assert_within(wasm_tight_loop_epoch_only(), NOT_HUNG);
+}
+
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_wasm_tight_loop_epoch_only() {
+    assert_within(wasm_tight_loop_epoch_only(), PROMPT);
 }
 
 #[test]
 fn timeout_fuel_exhaustion() {
-    // Long wall-clock budget, tiny instruction budget: fuel must stop it.
+    // A wall clock beyond NOT_HUNG and a tiny instruction budget: only fuel can stop it in time.
     let module = load_wat("fuel-loop", &wat_guard("", "(loop $l (br $l))"));
     let generous = Limits {
-        timeout: Duration::from_secs(30),
+        timeout: NEVER,
+        total_timeout: NEVER,
         fuel: Some(1_000_000),
         ..limits()
     };
     let started = Instant::now();
-    let outcome = evaluate_guard(&module, &mode("x"), &generous);
+    let (outcome, stats) =
+        evaluate_guard_with(&module, &mode("x"), &generous, &CancelToken::new(), None);
     assert_unavailable(&outcome, UnavailableKind::Timeout);
     assert!(detail(&outcome).contains("fuel"), "{outcome:?}");
-    assert!(started.elapsed() < PROMPT);
+    assert_eq!(
+        stats.fuel_consumed, generous.fuel,
+        "the whole budget, no more"
+    );
+    assert_within(started.elapsed(), NOT_HUNG);
 }
 
-#[test]
-fn timeout_in_start_function() {
+/// A start function that spins, under `limits`.
+fn start_function_loop(limits: &Limits) -> (GuardOutcome, Duration) {
     let wat = r#"(module (memory (export "memory") 1)
       (func $spin (loop $l (br $l)))
       (start $spin)
       (func (export "evaluate") (result i32) (i32.const 0)))"#;
     let module = load_wat("start-loop", wat);
     let started = Instant::now();
-    let outcome = evaluate_guard(&module, &mode("x"), &Limits::default());
-    assert_unavailable(&outcome, UnavailableKind::Timeout);
-    assert!(started.elapsed() < PROMPT);
+    let outcome = evaluate_guard(&module, &mode("x"), limits);
+    (outcome, started.elapsed())
+}
+
+#[test]
+fn timeout_in_start_function() {
+    // Production limits: one of the two bounds stops instantiation.
+    let (outcome, elapsed) = start_function_loop(&Limits::default());
+    assert_cpu_bound_stop(&outcome);
+    assert_within(elapsed, NOT_HUNG);
+    // Each bound covers instantiation on its own, whichever wins the race under load.
+    let (outcome, elapsed) = start_function_loop(&Limits {
+        fuel: None,
+        ..Limits::default()
+    });
+    assert!(
+        detail(&outcome).contains("wall-clock deadline"),
+        "{outcome:?}"
+    );
+    assert_within(elapsed, NOT_HUNG);
+    let (outcome, elapsed) = start_function_loop(&Limits {
+        timeout: NEVER,
+        total_timeout: NEVER,
+        ..Limits::default()
+    });
+    assert!(detail(&outcome).contains("fuel"), "{outcome:?}");
+    assert_within(elapsed, NOT_HUNG);
+}
+
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_timeout_in_start_function() {
+    let (outcome, elapsed) = start_function_loop(&Limits::default());
+    assert_cpu_bound_stop(&outcome);
+    assert_within(elapsed, PROMPT);
 }
 
 // --- memory -----------------------------------------------------------------------------------
@@ -437,8 +530,8 @@ fn memory_flood_typescript_hits_limit() {
     let module = hostile();
     let unbounded_cpu = Limits {
         fuel: None,
-        timeout: Duration::from_secs(30),
-        total_timeout: Duration::from_secs(60),
+        timeout: NEVER,
+        total_timeout: NEVER,
         ..limits()
     };
     for name in ["memory", "buffer-memory"] {
@@ -726,27 +819,61 @@ fn isolation_concurrent_tenants_see_only_their_input() {
 
 // --- cancellation -----------------------------------------------------------------------------
 
-#[test]
-fn cancel_running_evaluation() {
+/// Cancels a spinning TypeScript guest `after` it was submitted. Neither fuel nor the deadline
+/// ([`NEVER`]) can stop it, so it returns only because of the cancellation. Returns the outcome,
+/// the fuel the guest burned (`None` or `Some(0)`: cancelled before guest code ran) and how long
+/// the evaluation took after `cancel()`.
+fn cancel_spinning_guest(after: Duration) -> (GuardOutcome, Option<u64>, Duration) {
     let module = hostile();
     let cancel = CancelToken::new();
     let long = Limits {
-        timeout: Duration::from_secs(30),
-        fuel: None,
+        timeout: NEVER,
+        total_timeout: NEVER,
+        // Metered (so the fuel consumed shows the guest ran), but never exhausted.
+        fuel: Some(u64::MAX),
         ..limits()
     };
+    let (cancelled_at_tx, cancelled_at) = std::sync::mpsc::channel();
     let canceller = {
         let cancel = cancel.clone();
         thread::spawn(move || {
-            thread::sleep(Duration::from_millis(50));
+            thread::sleep(after);
+            cancelled_at_tx.send(Instant::now()).unwrap();
             cancel.cancel();
         })
     };
-    let started = Instant::now();
-    let (outcome, _) = evaluate_guard_with(&module, &mode("loop"), &long, &cancel, None);
+    let (outcome, stats) = evaluate_guard_with(&module, &mode("loop"), &long, &cancel, None);
+    let returned = Instant::now();
     canceller.join().unwrap();
-    assert_unavailable(&outcome, UnavailableKind::Cancelled);
-    assert!(started.elapsed() < PROMPT, "took {:?}", started.elapsed());
+    let latency = returned.saturating_duration_since(cancelled_at.recv().unwrap());
+    (outcome, stats.fuel_consumed, latency)
+}
+
+/// Cancels a running guest: retries with a longer head start until the cancellation lands while
+/// guest code runs (fuel consumed), however slowly a loaded machine starts the guest. Returns
+/// how long the evaluation took to return after `cancel()`.
+fn cancel_running() -> Duration {
+    let mut after = Duration::from_millis(50);
+    loop {
+        let (outcome, fuel, latency) = cancel_spinning_guest(after);
+        assert_unavailable(&outcome, UnavailableKind::Cancelled);
+        if fuel.is_some_and(|fuel| fuel > 0) {
+            return latency;
+        }
+        assert!(after < NOT_HUNG, "the guest never started running");
+        after *= 2;
+    }
+}
+
+#[test]
+fn cancel_running_evaluation() {
+    assert_within(cancel_running(), NOT_HUNG);
+}
+
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_cancel_running_evaluation() {
+    assert_within(cancel_running(), PROMPT);
 }
 
 #[test]
@@ -847,21 +974,26 @@ fn concurrency_admission_bounds_parallel_executions() {
     let quick = engine
         .load("quick", &wat::parse_str(wat_guard("", "")).unwrap())
         .unwrap();
+    // The holder spins with neither fuel nor a deadline that can end it during the test; it
+    // gives the permit back only when cancelled below.
+    let release = CancelToken::new();
     let holder = {
         let spin = Arc::clone(&spin);
+        let release = release.clone();
         thread::spawn(move || {
             let hold = Limits {
-                timeout: Duration::from_secs(3),
+                timeout: NEVER,
+                total_timeout: NEVER,
                 fuel: None,
                 ..Limits::default()
             };
-            evaluate_guard(&spin, &mode("x"), &hold)
+            evaluate_guard_with(&spin, &mode("x"), &hold, &release, None).0
         })
     };
     // Don't assume the holder owns the permit after a fixed sleep (flaky under load): retry a
-    // short-deadline evaluation until it reports being *queued*, bounded well inside the holder's
-    // 3 s budget. Before the holder is admitted the quick guard simply runs (or, on a saturated
-    // machine, times out while executing), neither of which says "queued".
+    // short-deadline evaluation until it reports being *queued*. Before the holder is admitted
+    // the quick guard simply runs (or, on a saturated machine, times out while executing),
+    // neither of which says "queued".
     let short = Limits {
         timeout: Duration::from_millis(50),
         ..Limits::default()
@@ -875,16 +1007,17 @@ fn concurrency_admission_bounds_parallel_executions() {
             break outcome;
         }
         assert!(
-            waiting_since.elapsed() < Duration::from_secs(2),
+            waiting_since.elapsed() < NOT_HUNG,
             "holder never took the only permit: {outcome:?}"
         );
         thread::sleep(Duration::from_millis(10));
     };
     assert_unavailable(&outcome, UnavailableKind::Timeout);
-    assert_unavailable(&holder.join().unwrap(), UnavailableKind::Timeout);
+    release.cancel();
+    assert_unavailable(&holder.join().unwrap(), UnavailableKind::Cancelled);
     // Permit released: the quick guard now runs.
     assert_eq!(
-        evaluate_guard(&quick, &mode("x"), &Limits::default()),
+        evaluate_guard(&quick, &mode("x"), &limits()),
         GuardOutcome::Allowed
     );
 }
@@ -995,33 +1128,77 @@ fn hook_guard_count_and_total_budget_enforced() {
         UnavailableKind::LimitExceeded,
     );
 
-    // Per-guard timeout 5 s, total 100 ms: the spinning guard is cut at the total budget.
+    // Per-guard deadline beyond NOT_HUNG, total 100 ms, no fuel: only the total budget can stop
+    // the spinning guard before NOT_HUNG.
+    let elapsed = hook_total_budget_cuts_a_spinning_guard(allow);
+    assert_within(elapsed, NOT_HUNG);
+}
+
+/// Evaluates `allow` and a spinning guard under a 100 ms hook budget; returns how long it took.
+fn hook_total_budget_cuts_a_spinning_guard(
+    allow: adaptive_runtime::sandbox::GuardModule,
+) -> Duration {
+    let input = envelope("tenant-a", json!({}));
     let spin = load_wat("z-spin", &wat_guard("", "(loop $l (br $l))"));
     let budget = Limits {
-        timeout: Duration::from_secs(5),
+        timeout: NEVER,
         fuel: None,
         total_timeout: Duration::from_millis(100),
         ..limits()
     };
     let started = Instant::now();
     let outcome = evaluate_hook(&[allow, spin], &input, &budget, &CancelToken::new());
+    let elapsed = started.elapsed();
     assert_unavailable(&outcome, UnavailableKind::Timeout);
-    assert!(started.elapsed() < PROMPT, "took {:?}", started.elapsed());
+    assert!(
+        elapsed >= budget.total_timeout,
+        "stopped before the hook budget: {elapsed:?}"
+    );
+    elapsed
+}
+
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_hook_total_budget_enforced() {
+    let elapsed = hook_total_budget_cuts_a_spinning_guard(load("allow", "allow-all"));
+    assert_within(elapsed, PROMPT);
 }
 
 // --- module cache -----------------------------------------------------------------------------
 
-#[test]
-fn module_cache_shares_verified_artifact_by_digest() {
+/// Loads one module twice under two feature ids in a fresh engine; returns the time of the first
+/// load (a miss) and the second (a hit).
+fn load_twice() -> (Duration, Duration) {
+    let engine = SandboxEngine::new(EngineConfig::default()).unwrap();
     let bytes = guest_bytes("allow-all");
     let started = Instant::now();
-    let a = engine().load("one", &bytes).unwrap();
+    let a = engine.load("one", &bytes).unwrap();
     let miss = started.elapsed();
+    let after_miss = engine.cache_stats();
     let started = Instant::now();
-    let b = engine().load("two", &bytes).unwrap();
+    let b = engine.load("two", &bytes).unwrap();
     let hit = started.elapsed();
+    let after_hit = engine.cache_stats();
+    // The cache's own counters, not timing, show the second load reused the verified artifact
+    // instead of compiling again.
+    assert_eq!((after_miss.misses, after_miss.hits), (1, 0));
+    assert_eq!((after_hit.misses, after_hit.hits), (1, 1));
+    assert_eq!(after_hit.cached_modules, 1);
+    assert_eq!(a.digest(), b.digest());
+    assert_eq!(a.feature(), "one");
+    assert_eq!(b.feature(), "two");
+    (miss, hit)
+}
+
+#[test]
+fn module_cache_shares_verified_artifact_by_digest() {
+    load_twice();
+}
+
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_module_cache_hit_is_cheaper_than_a_compile() {
+    let (miss, hit) = load_twice();
     // A hit only hashes the bytes; a miss also compiles 2.4 MB with Cranelift.
     assert!(hit * 4 < miss, "cache hit {hit:?} vs miss {miss:?}");
-    assert_eq!(a.digest(), b.digest());
-    assert_eq!(b.feature(), "two");
 }

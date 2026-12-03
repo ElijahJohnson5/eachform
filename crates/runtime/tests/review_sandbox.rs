@@ -10,11 +10,13 @@
 #![allow(
     clippy::expect_used,
     clippy::panic,
+    clippy::print_stderr,
     clippy::unwrap_used,
     reason = "integration tests; clippy.toml's allow-*-in-tests only covers #[test] fns"
 )]
 
 mod common;
+mod timing;
 
 use std::fmt::Write as _;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -25,12 +27,17 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use adaptive_runtime::sandbox::{
-    CancelToken, EngineConfig, GuardModule, GuardOutcome, Limits, ResultError, SandboxEngine,
-    UnavailableKind, VerifyError, canonical_envelope, evaluate_guard, evaluate_guard_with,
-    evaluate_hook, parse_result,
+    CancelToken, EngineConfig, GuardModule, GuardOutcome, Limits, ResultError, RunStats,
+    SandboxEngine, UnavailableKind, VerifyError, canonical_envelope, evaluate_guard,
+    evaluate_guard_with, evaluate_hook, parse_result,
 };
 use common::*;
 use serde_json::json;
+use timing::NOT_HUNG;
+
+/// Longest wall-clock deadline `Limits` accepts; beyond [`NOT_HUNG`], so a test that ends at all
+/// was stopped by some other bound.
+const NEVER: Duration = Duration::from_secs(60);
 
 /// Production defaults with a generous wall clock, for tests that are not about timeouts.
 fn relaxed() -> Limits {
@@ -99,10 +106,9 @@ fn regalloc_bomb(n: usize) -> Vec<u8> {
     wat::parse_str(wat).unwrap()
 }
 
-/// Fixed by H1a: the shape pre-check rejects this module before compiling, and the budget probe
-/// bounds any shape it misses (`tests/compile_budget.rs`).
-#[test]
-fn review_f1_verification_cost_is_bounded_for_small_modules() {
+/// Verifies the reference guard and the bomb (1/20th its size) with production settings; returns
+/// how long each took and the bomb's result.
+fn verify_reference_and_bomb() -> (Duration, Duration, Result<GuardModule, VerifyError>) {
     let engine = SandboxEngine::new(EngineConfig::default()).unwrap();
     // Baseline: the 2.4 MB QuickJS reference guard.
     let reference = guest_bytes("before-complete");
@@ -125,12 +131,36 @@ fn review_f1_verification_cost_is_bounded_for_small_modules() {
         bomb.len(),
         result.as_ref().map(GuardModule::digest)
     );
-    // Required: a module 1/20th the size of the reference guard is either rejected quickly or
-    // compiles no slower than the reference guard.
+    (reference_time, bomb_time, result)
+}
+
+/// Fixed by H1a: the shape pre-check rejects this module before compiling, and the budget probe
+/// bounds any shape it misses (`tests/compile_budget.rs`). The gate checks that one of those two
+/// bounds rejected it (which one fired, not how fast); the timing comparison with the reference
+/// guard is the strict twin below.
+#[test]
+fn review_f1_verification_cost_is_bounded_for_small_modules() {
+    let (_, bomb_time, result) = verify_reference_and_bomb();
+    assert!(
+        matches!(
+            result,
+            Err(VerifyError::Shape(_) | VerifyError::CompileBudget(_))
+        ),
+        "the bomb must be rejected by the shape pre-check or the compile budget: {:?}",
+        result.as_ref().map(GuardModule::digest)
+    );
+    assert!(bomb_time < NOT_HUNG, "{bomb_time:?}");
+}
+
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_review_f1_bomb_verifies_no_slower_than_the_reference_guard() {
+    let (reference_time, bomb_time, _) = verify_reference_and_bomb();
+    // A module 1/20th the size of the reference guard is either rejected quickly or compiles no
+    // slower than the reference guard.
     assert!(
         bomb_time <= reference_time.max(Duration::from_secs(1)),
-        "a {} byte module took {bomb_time:?} to verify (reference guard: {reference_time:?})",
-        bomb.len()
+        "the bomb took {bomb_time:?} to verify (reference guard: {reference_time:?})"
     );
 }
 
@@ -213,8 +243,50 @@ fn review_held_recursion_on_default_2mib_thread_traps_cleanly() {
 // Finding 4 (medium): one tenant's guards can starve every other tenant (global admission).
 // =============================================================================================
 
+/// Tenant A holds as many permits as admission lets it (twice the pool's worth of spinning
+/// evaluations, none of which can end on its own), then tenant B's guards must all be served.
+/// With one global queue (the finding) A held every permit and B only ever timed out while
+/// queued, whatever its deadline; with per-tenant caps B always finds a free worker. B's deadline
+/// is generous so that a slow machine cannot fail it; the strict twin below keeps the 50 ms one.
 #[test]
 fn review_f4_one_tenant_cannot_starve_another_tenants_guards() {
+    let permits = 4;
+    let engine = SandboxEngine::new(EngineConfig {
+        max_concurrent: permits,
+        ..EngineConfig::default()
+    })
+    .unwrap();
+    let spin = engine
+        .load(
+            "tenant-a-feature",
+            &wat::parse_str(wat_guard("", "(loop $l (br $l))")).unwrap(),
+        )
+        .unwrap();
+    let quick = engine
+        .load(
+            "tenant-b-feature",
+            &wat::parse_str(wat_guard("", "")).unwrap(),
+        )
+        .unwrap();
+    let flood = Flood::start(
+        &spin,
+        &quick,
+        &envelope("tenant-a", json!({})),
+        permits * 2,
+        NOT_HUNG,
+    );
+    let served: Vec<GuardOutcome> = (0..30)
+        .map(|_| evaluate_guard(&quick, &envelope("tenant-b", json!({})), &relaxed()))
+        .collect();
+    flood.stop();
+    for outcome in &served {
+        assert_eq!(*outcome, GuardOutcome::Allowed, "tenant-b was starved");
+    }
+}
+
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_review_f4_one_tenant_cannot_starve_another_tenants_guards() {
     let permits = 4;
     let engine = SandboxEngine::new(EngineConfig {
         max_concurrent: permits,
@@ -340,18 +412,27 @@ fn review_f6_kernel_bookkeeping_is_bounded_by_kernel_limit() {
 // Finding 7 (low): fuel barely meters host calls, so wall clock is the only CPU bound there.
 // =============================================================================================
 
-#[test]
-fn review_f7_fuel_is_a_faithful_cpu_bound_for_host_call_loops() {
-    // N `input_length` calls (the cheapest kernel function), then allow.
-    // H1b: the PoC asserted `Allowed` for 1M calls, which only holds while a host call costs
-    // < ~490 fuel. Host calls now cost 1,000 fuel, so 1M calls exhaust the 500M budget; that is
-    // the fix working (the deterministic bound fires, under the 5 s wall clock), not a failure.
-    // 100k calls still fit and must be allowed. Both must meet the fuel-rate floor.
-    // The wall clock is far above the fuel budget's ~20 ms so that only fuel can stop the loop:
-    // with relaxed()'s 5 s, a saturated machine let the deadline fire first.
+/// Fuel rate floor: limits.rs calibrates `DEFAULT_FUEL` (500M) as ~20 ms of guest CPU, i.e. ~25M
+/// fuel/ms. Any guest must burn at least 1/10th of that rate, so the fuel budget bounds its CPU
+/// time to ~10x the calibrated 20 ms.
+const FUEL_PER_MS_FLOOR: f64 = 2_500_000.0;
+
+/// N `input_length` calls (the cheapest kernel function), then allow.
+/// H1b: the PoC asserted `Allowed` for 1M calls, which only holds while a host call costs
+/// < ~490 fuel. Host calls now cost 1,000 fuel, so 1M calls exhaust the 500M budget; that is the
+/// fix working (the deterministic bound fires, not the wall clock), not a failure. 100k calls
+/// still fit and must be allowed. Both must meet the fuel-rate floor.
+///
+/// `measure` runs one evaluation and returns how much time it cost; the floor must hold in one of
+/// `attempts` runs. Outcome and fuel are deterministic and checked on every run.
+fn host_call_loops_meet_the_fuel_floor(
+    attempts: usize,
+    measure: impl Fn(&GuardModule, &Limits) -> (GuardOutcome, RunStats, Duration),
+) {
+    // The wall clock is beyond NOT_HUNG, so only fuel can stop the 1M loop in time.
     let limits = Limits {
-        timeout: Duration::from_secs(30),
-        total_timeout: Duration::from_secs(60),
+        timeout: NEVER,
+        total_timeout: NEVER,
         ..relaxed()
     };
     for (calls, exhausts) in [(100_000, false), (1_000_000, true)] {
@@ -366,13 +447,9 @@ fn review_f7_fuel_is_a_faithful_cpu_bound_for_host_call_loops() {
             ),
         );
         let module = load_wat("host-call-loop", &wat);
-        // The outcome and fuel are deterministic; the wall clock is not. The floor must hold in
-        // one of 10 attempts 100 ms apart, so a saturated test machine does not fail it (the
-        // unfixed sandbox missed it by ~50x, every time).
-        let mut attempts = Vec::new();
-        for _ in 0..10 {
-            let (outcome, stats) =
-                evaluate_guard_with(&module, &mode("x"), &limits, &CancelToken::new(), None);
+        let mut runs = Vec::new();
+        for _ in 0..attempts {
+            let (outcome, stats, spent) = measure(&module, &limits);
             let fuel = stats.fuel_consumed.unwrap();
             if exhausts {
                 assert_kind(&outcome, UnavailableKind::Timeout);
@@ -385,27 +462,61 @@ fn review_f7_fuel_is_a_faithful_cpu_bound_for_host_call_loops() {
                 assert_eq!(outcome, GuardOutcome::Allowed);
             }
             eprintln!(
-                "{calls} host calls: {fuel} fuel in {:?} ({:.1}M fuel/ms)",
-                stats.elapsed,
-                fuel as f64 / stats.elapsed.as_secs_f64() / 1e9
+                "{calls} host calls: {fuel} fuel in {spent:?} ({:.1}M fuel/ms; wall {:?})",
+                fuel as f64 / spent.as_secs_f64() / 1e9,
+                stats.elapsed
             );
-            // limits.rs calibrates DEFAULT_FUEL (500M) as ~20 ms of guest CPU, i.e. ~25M
-            // fuel/ms. Require at least 1/10th of that rate for any guest.
-            let floor = stats.elapsed.as_secs_f64() * 1000.0 * 2_500_000.0;
-            attempts.push((stats.elapsed, fuel));
-            if fuel as f64 >= floor {
+            runs.push((spent, fuel));
+            if fuel as f64 >= spent.as_secs_f64() * 1000.0 * FUEL_PER_MS_FLOOR {
                 break;
             }
-            thread::sleep(Duration::from_millis(100));
         }
-        let (elapsed, fuel) = *attempts.last().unwrap();
+        let (spent, fuel) = *runs.last().unwrap();
         assert!(
-            fuel as f64 >= elapsed.as_secs_f64() * 1000.0 * 2_500_000.0,
-            "{calls} calls: {attempts:?} (wall clock, fuel) per attempt; {:.2}% of the default \
-             budget",
+            fuel as f64 >= spent.as_secs_f64() * 1000.0 * FUEL_PER_MS_FLOOR,
+            "{calls} calls: {runs:?} (time, fuel) per attempt; {:.2}% of the default budget",
             fuel as f64 / 5_000_000.0
         );
     }
+}
+
+/// The gate measures the guest's cost in process CPU time: a saturated machine stretches wall
+/// time but not the CPU time the guest consumes. (The unfixed sandbox missed the floor by ~50x.)
+/// A few attempts absorb CPU-time noise such as cache contention; no sleeps.
+#[cfg(unix)]
+#[test]
+fn review_f7_fuel_is_a_faithful_cpu_bound_for_host_call_loops() {
+    // Process CPU time counts every thread: pay the one-time costs (worker threads, the
+    // protocol schemas' first compile) before measuring.
+    let warm = load_wat("warm-up", &wat_guard("", ""));
+    assert_eq!(
+        evaluate_guard(&warm, &mode("x"), &relaxed()),
+        GuardOutcome::Allowed
+    );
+    host_call_loops_meet_the_fuel_floor(3, |module, limits| {
+        let before = timing::process_cpu_time();
+        let (outcome, stats) =
+            evaluate_guard_with(module, &mode("x"), limits, &CancelToken::new(), None);
+        let cpu = timing::process_cpu_time().saturating_sub(before);
+        (outcome, stats, cpu)
+    });
+}
+
+/// The original wall-clock form: the floor holds per wall-clock millisecond (one of 10 attempts
+/// 100 ms apart) on a quiet machine.
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_review_f7_fuel_rate_per_wall_clock_ms() {
+    let first = std::cell::Cell::new(true);
+    host_call_loops_meet_the_fuel_floor(10, |module, limits| {
+        if !first.replace(false) {
+            thread::sleep(Duration::from_millis(100));
+        }
+        let (outcome, stats) =
+            evaluate_guard_with(module, &mode("x"), limits, &CancelToken::new(), None);
+        let wall = stats.elapsed;
+        (outcome, stats, wall)
+    });
 }
 
 // =============================================================================================
@@ -613,8 +724,11 @@ fn review_held_bulk_memory_is_fuel_metered() {
         (memory.fill (i32.const 65536) (i32.const 7) (i32.const 16000000))
         (memory.copy (i32.const 65536) (i32.const 16777216) (i32.const 16000000))
         (br $l))";
+    // The wall clock is beyond NOT_HUNG: the whole fuel budget consumed, in time, is the proof
+    // (an unmetered fill/copy loop would spin until the deadline with fuel left).
     let limits = Limits {
-        timeout: Duration::from_secs(30),
+        timeout: NEVER,
+        total_timeout: NEVER,
         ..Limits::default()
     };
     let started = Instant::now();
@@ -626,12 +740,16 @@ fn review_held_bulk_memory_is_fuel_metered() {
         None,
     );
     assert_kind(&outcome, UnavailableKind::Timeout);
+    assert!(detail_of(&outcome).contains("fuel"), "{outcome:?}");
     assert_eq!(stats.fuel_consumed, limits.fuel, "{outcome:?}");
-    assert!(
-        started.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        started.elapsed()
-    );
+    assert!(started.elapsed() < NOT_HUNG, "{:?}", started.elapsed());
+}
+
+fn detail_of(outcome: &GuardOutcome) -> &str {
+    match outcome {
+        GuardOutcome::Unavailable(u) => &u.detail,
+        other => panic!("expected unavailable, got {other:?}"),
+    }
 }
 
 /// The start function runs under the same limits and capability denials as `evaluate`, and

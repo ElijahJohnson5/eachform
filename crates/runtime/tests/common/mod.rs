@@ -10,8 +10,13 @@
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
-use adaptive_runtime::sandbox::{EngineConfig, GuardModule, SandboxEngine};
+use adaptive_runtime::sandbox::{
+    CancelToken, EngineConfig, GuardModule, GuardOutcome, Limits, SandboxEngine, UnavailableKind,
+    evaluate_guard, evaluate_guard_with,
+};
 use serde_json::{Value, json};
 
 /// Directory with guest modules built by `mise run guests:build`.
@@ -138,4 +143,81 @@ pub fn wat_guard(extra_imports: &str, body: &str) -> String {
     (call $out (i32.const 0) (i32.const 16))
     (i32.const 0)))"#
     )
+}
+
+/// One tenant's flood of spinning evaluations that hold their admission permits until
+/// [`Flood::stop`]: neither fuel nor a deadline can end them during a test, so whether another
+/// tenant is served depends only on admission, not on how fast the machine runs the spinners.
+pub struct Flood {
+    release: CancelToken,
+    holders: Vec<JoinHandle<GuardOutcome>>,
+}
+
+impl Flood {
+    /// Starts `count` evaluations of `spin` for `envelope`'s tenant and returns once that tenant's
+    /// admission share is saturated: an evaluation of `probe` for the same envelope then reports
+    /// "deadline passed while queued". Panics if that is not seen within `not_hung`.
+    pub fn start(
+        spin: &GuardModule,
+        probe: &GuardModule,
+        envelope: &[u8],
+        count: usize,
+        not_hung: Duration,
+    ) -> Self {
+        let release = CancelToken::new();
+        let hold = Limits {
+            // The longest deadline `Limits` accepts (`TIMEOUT_RANGE`).
+            timeout: Duration::from_secs(60),
+            total_timeout: Duration::from_secs(60),
+            fuel: None,
+            ..Limits::default()
+        };
+        let holders = (0..count)
+            .map(|_| {
+                let (spin, envelope, hold, release) = (
+                    spin.clone(),
+                    envelope.to_vec(),
+                    hold.clone(),
+                    release.clone(),
+                );
+                std::thread::spawn(move || {
+                    evaluate_guard_with(&spin, &envelope, &hold, &release, None).0
+                })
+            })
+            .collect();
+        let flood = Self { release, holders };
+        // A short probe either runs (share not yet full; or, on a saturated machine, times out
+        // while executing) or is refused while queued, which only happens once the share is full.
+        let probe_limits = Limits {
+            timeout: Duration::from_millis(50),
+            ..Limits::default()
+        };
+        let waiting_since = Instant::now();
+        loop {
+            let outcome = evaluate_guard(probe, envelope, &probe_limits);
+            if let GuardOutcome::Unavailable(u) = &outcome
+                && u.detail.contains("queued")
+            {
+                return flood;
+            }
+            assert!(
+                waiting_since.elapsed() < not_hung,
+                "the flood never saturated its tenant's share: {outcome:?}"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Cancels the flood; every spinner ends cancelled (running or still queued), none by a bound.
+    pub fn stop(self) {
+        self.release.cancel();
+        for holder in self.holders {
+            let outcome = holder.join().expect("spinner thread");
+            assert_eq!(
+                outcome.unavailable_kind(),
+                Some(UnavailableKind::Cancelled),
+                "{outcome:?}"
+            );
+        }
+    }
 }

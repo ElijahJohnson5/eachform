@@ -10,9 +10,8 @@
 )]
 
 mod common;
+mod timing;
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -23,6 +22,7 @@ use adaptive_runtime::sandbox::{
 };
 use common::*;
 use serde_json::json;
+use timing::NOT_HUNG;
 
 #[track_caller]
 fn assert_kind(outcome: &GuardOutcome, kind: UnavailableKind) {
@@ -110,41 +110,18 @@ fn per_tenant_cap_is_scoped_by_app_and_keeps_a_worker_free() {
         .unwrap()
         .replace("app_01J", "app_other")
         .into_bytes();
-    let stop = Arc::new(AtomicBool::new(false));
-    let attackers: Vec<_> = (0..6)
-        .map(|_| {
-            let (spin, attacker, stop) = (spin.clone(), attacker.clone(), Arc::clone(&stop));
-            thread::spawn(move || {
-                while !stop.load(Ordering::Relaxed) {
-                    let _ = evaluate_guard(&spin, &attacker, &Limits::default());
-                }
-            })
-        })
+    // The attacker's bucket is held for the whole test (spinners that cannot end on their own),
+    // so the victim is served only if it is a different bucket with a free worker. Sharing the
+    // bucket would leave every victim call queued until its deadline, however generous; the
+    // deadline itself is generous so that a slow machine cannot fail the victim.
+    let flood = Flood::start(&spin, &quick, &attacker, 6, NOT_HUNG);
+    let served: Vec<GuardOutcome> = (0..20)
+        .map(|_| evaluate_guard(&quick, &victim, &relaxed()))
         .collect();
-    thread::sleep(Duration::from_millis(100));
-    // Up to 5 rounds, 200 ms apart, one clean round passes: sharing a bucket would fail every
-    // round, a saturated test machine only some.
-    let mut failures = Vec::new();
-    for _ in 0..5 {
-        let failed = (0..20)
-            .map(|_| evaluate_guard(&quick, &victim, &Limits::default()))
-            .filter(|outcome| *outcome != GuardOutcome::Allowed)
-            .count();
-        failures.push(failed);
-        if failed == 0 {
-            break;
-        }
-        thread::sleep(Duration::from_millis(200));
+    flood.stop();
+    for outcome in &served {
+        assert_eq!(*outcome, GuardOutcome::Allowed, "the victim was starved");
     }
-    stop.store(true, Ordering::Relaxed);
-    for attacker in attackers {
-        attacker.join().unwrap();
-    }
-    assert_eq!(
-        failures.last(),
-        Some(&0),
-        "victim failures per round of 20: {failures:?}"
-    );
 }
 
 #[test]
