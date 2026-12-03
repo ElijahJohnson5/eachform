@@ -7,7 +7,7 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | ADR                                                  | Decision                                                                                              | Status              |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------- |
 | [0001](0001-shared-core-over-customer-forks.md)      | One shared core; customer-specific behavior ships as per-tenant feature installations, not forks      | tentative           |
-| 0002                                                 | Laravel Rust management scaffold and framework gaps                                                   | pending (WP-A)      |
+| [0002](0002-management-on-laravel-rust.md)           | Management on Laravel Rust (beta): scaffold, verified capabilities, gaps                              | tentative           |
 | [0003](0003-local-data-plane-runtime-sidecar.md)     | Customer-adjacent Rust runtime sidecar on a private network; no synchronous control-plane calls       | tentative           |
 | 0004                                                 | Guard ABI between TS guest (WASM) and Rust host                                                       | pending (WP-B)      |
 | 0005                                                 | Protocol schemas, canonical JSON, digests and versioning                                              | pending (WP-C)      |
