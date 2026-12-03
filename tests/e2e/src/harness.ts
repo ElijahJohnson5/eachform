@@ -115,6 +115,72 @@ export function slotRequest(
   return call('POST', '/api/adaptive/slots', { base, body, headers: Object.fromEntries(headers) });
 }
 
+/** A browser-shaped submit request (`submit-request`), with the same defaults as slotRequest. */
+export function submitRequest(
+  cookie: string,
+  body: unknown,
+  overrides: { base?: string; headers?: Record<string, string> } = {},
+) {
+  const base = overrides.base ?? e2e().app;
+  const headers = Object.entries({
+    cookie,
+    origin: base,
+    'sec-fetch-site': 'same-origin',
+    'x-adaptive-request': '1',
+    ...overrides.headers,
+  }).filter(([, value]) => value !== '');
+  return call('POST', '/api/adaptive/submit', { base, body, headers: Object.fromEntries(headers) });
+}
+
+/** A stored feature record, from its storage key (`adaptive/v1/<app>/<env>/<tenant>/...`). */
+export interface StoredRecord {
+  readonly tenant: string;
+  readonly feature: string;
+  readonly collection: string;
+  readonly id: string;
+  readonly version: number;
+}
+
+/** Every feature record in the app's feature storage (adaptive.feature_storage), in key order. */
+export async function storedRecords(): Promise<StoredRecord[]> {
+  const result = await getPool().query<{ key: string; version: string }>(
+    "SELECT key, version FROM adaptive.feature_storage WHERE key LIKE 'adaptive/v1/%/r/%' ORDER BY key",
+  );
+  return result.rows.map(({ key, version }) => {
+    const [, , , , tenant = '', feature = '', collection = '', , id = ''] = key.split('/');
+    return { tenant, feature, collection, id, version: Number(version) };
+  });
+}
+
+/** The app's action audit log (host table), oldest first. */
+export async function actionAudit(): Promise<
+  {
+    tenant: string;
+    actorId: string;
+    action: string;
+    outcome: string;
+    code: string | null;
+    idempotencyKey: string;
+    trigger: unknown;
+  }[]
+> {
+  const result = await getPool().query(
+    `SELECT tenant_external_id AS tenant, actor_id AS "actorId", action, outcome, code,
+            idempotency_key AS "idempotencyKey", trigger
+     FROM action_audit_events ORDER BY id`,
+  );
+  return result.rows;
+}
+
+/** Who completed the job's inspection checklist (host record), or null. */
+export async function checklistBy(jobId: string): Promise<string | null> {
+  const result = await getPool().query<{ completed_by: string }>(
+    'SELECT completed_by FROM job_checklists WHERE job_id = $1',
+    [jobId],
+  );
+  return result.rows[0]?.completed_by ?? null;
+}
+
 /** Runs the app's batch command with the given runtime settings. */
 export function completeViaBatch(
   args: readonly string[],
