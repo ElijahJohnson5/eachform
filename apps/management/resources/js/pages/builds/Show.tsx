@@ -79,6 +79,13 @@ interface Props {
     hooks: string[];
     approved: boolean;
     approvedAt: string | null;
+    signature: {
+      envelopeDigest: string;
+      keyId: string | null;
+      alg: string | null;
+      issuer: string | null;
+      certificateNotAfter: string | null;
+    } | null;
     manifest: unknown;
     files: ArtifactFile[];
   } | null;
@@ -314,6 +321,24 @@ export default function Show({ org, app, build, report, evidence, artifact }: Pr
                     ? 'yes'
                     : 'no',
               ],
+              ...(artifact.signature === null
+                ? []
+                : ([
+                    [
+                      'Approval signature',
+                      <span key="sig" className="grid gap-0.5">
+                        <span>
+                          key <code>{artifact.signature.keyId ?? '—'}</code> (
+                          {artifact.signature.alg ?? '—'}), certified by{' '}
+                          <code>{artifact.signature.issuer ?? '—'}</code> until{' '}
+                          {formatTime(artifact.signature.certificateNotAfter)}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          envelope <Digest value={artifact.signature.envelopeDigest} />
+                        </span>
+                      </span>,
+                    ],
+                  ] as [string, React.ReactNode][])),
             ]}
           />
           <Table>

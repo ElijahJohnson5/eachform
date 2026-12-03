@@ -11,4 +11,5 @@ pub mod members;
 pub mod previews;
 pub mod releases;
 pub mod runtime_sync;
+pub mod signatures;
 pub mod snapshots;

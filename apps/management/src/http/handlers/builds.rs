@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::actions::access::Trace;
+use crate::actions::signatures::{self, SignatureSummary};
 use crate::actions::{builds, releases};
 use crate::http::handlers::features::{Evidence, evidence};
 use crate::http::web::{self, AppRef, OrgContext};
@@ -54,6 +55,8 @@ pub struct ArtifactView {
     pub hooks: Names,
     pub approved: bool,
     pub approved_at: Option<Timestamp>,
+    /// Who signed the approval: envelope digest and key ids, never the signature bytes.
+    pub signature: Option<SignatureSummary>,
     pub manifest: Value,
     pub files: Vec<ArtifactFile>,
 }
@@ -125,6 +128,10 @@ pub async fn show(
     let artifact = match artifact {
         Some(artifact) => Some(ArtifactView {
             files: releases::files(&artifact).await?,
+            signature: match &artifact.envelope_digest {
+                Some(envelope) => Some(signatures::summary(envelope).await?),
+                None => None,
+            },
             permissions: artifact.requested_permissions(),
             hooks: artifact.hooks(),
             approved: artifact.is_approved(),
