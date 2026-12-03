@@ -12,7 +12,7 @@
     "emitDeclarationOnly": true,
     "rewriteRelativeImportExtensions": false
   },
-  "include": ["src", "vitest.config.ts"],
+  "include": ["src", "vitest.config.ts", "vitest.managed.config.ts"],
   "references": [
     { "path": "../../apps/reference-field-service" },
     { "path": "../../packages/server-sdk" },
