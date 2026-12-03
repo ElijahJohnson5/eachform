@@ -16,6 +16,11 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  resolve: {
+    // The preview renders with the shared `@adaptive/react` renderer from its TypeScript
+    // source (the workspace's `@adaptive/source` export), so no prebuilt dist/ is needed.
+    conditions: ['@adaptive/source', 'module', 'browser', 'development|production'],
+  },
   server: {
     host: 'localhost',
     // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.
