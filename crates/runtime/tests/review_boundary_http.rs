@@ -12,8 +12,11 @@
 )]
 
 mod support;
+mod timing;
 
 use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use adaptive_runtime::api::ApiOptions;
@@ -22,12 +25,17 @@ use support::{Fixture, Server, Signing, denied_input, envelope, send, sign_heade
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+use timing::NOT_HUNG;
+
 const EVALUATE: &str = "/v1/evaluate-guard";
 const HEALTH_REQUEST: &[u8] = b"GET /v1/health HTTP/1.1\r\nhost: runtime\r\n\r\n";
 
 /// Writes `request` on a fresh keep-alive connection, half-closes nothing, and collects whatever
-/// the server sends within `wait`. Returns the raw bytes.
-async fn exchange(addr: SocketAddr, request: &[u8], wait: Duration) -> Vec<u8> {
+/// the server sends until it closes the connection or [`NOT_HUNG`] passes. Waiting for the close
+/// rather than a short timer is what shows that no second (smuggled) response follows, however
+/// slowly a loaded machine answers.
+async fn exchange(addr: SocketAddr, request: &[u8]) -> Vec<u8> {
+    let wait = NOT_HUNG;
     let mut stream = TcpStream::connect(addr).await.unwrap();
     let _ = stream.write_all(request).await;
     let mut received = Vec::new();
@@ -87,7 +95,7 @@ async fn a_request_hidden_in_an_unread_body_is_never_parsed() {
         hidden.to_vec(),
     ]
     .concat();
-    let bytes = exchange(server.addr, &request, Duration::from_secs(2)).await;
+    let bytes = exchange(server.addr, &request).await;
     assert_eq!(status_of(&bytes), 401);
     assert_eq!(responses(&bytes), 1, "{}", String::from_utf8_lossy(&bytes));
 
@@ -104,7 +112,7 @@ async fn a_request_hidden_in_an_unread_body_is_never_parsed() {
         hidden.to_vec(),
     ]
     .concat();
-    let bytes = exchange(server.addr, &request, Duration::from_secs(2)).await;
+    let bytes = exchange(server.addr, &request).await;
     assert_eq!(status_of(&bytes), 400);
     assert_eq!(responses(&bytes), 1, "{}", String::from_utf8_lossy(&bytes));
 
@@ -122,7 +130,7 @@ async fn a_request_hidden_in_an_unread_body_is_never_parsed() {
         hidden.to_vec(),
     ]
     .concat();
-    let bytes = exchange(server.addr, &request, Duration::from_secs(2)).await;
+    let bytes = exchange(server.addr, &request).await;
     assert_eq!(status_of(&bytes), 400);
     assert_eq!(responses(&bytes), 1, "{}", String::from_utf8_lossy(&bytes));
     server.stop().await;
@@ -155,7 +163,7 @@ async fn ambiguous_framing_is_refused() {
         HEALTH_REQUEST.to_vec(),
     ]
     .concat();
-    let bytes = exchange(server.addr, &request, Duration::from_secs(2)).await;
+    let bytes = exchange(server.addr, &request).await;
     let text = String::from_utf8_lossy(&bytes);
     assert_eq!(responses(&bytes), 1, "{text}");
     assert_eq!(status_of(&bytes), 200, "{text}");
@@ -182,7 +190,7 @@ async fn ambiguous_framing_is_refused() {
         body.clone(),
     ]
     .concat();
-    let bytes = exchange(server.addr, &request, Duration::from_secs(2)).await;
+    let bytes = exchange(server.addr, &request).await;
     assert_eq!(
         status_of(&bytes),
         400,
@@ -215,7 +223,7 @@ async fn chunked_bodies_are_signed_and_capped_like_any_other() {
         b"\r\n0\r\n\r\n".to_vec(),
     ]
     .concat();
-    let bytes = exchange(server.addr, &request, Duration::from_secs(5)).await;
+    let bytes = exchange(server.addr, &request).await;
     assert_eq!(
         status_of(&bytes),
         200,
@@ -239,7 +247,7 @@ async fn chunked_bodies_are_signed_and_capped_like_any_other() {
         request.extend_from_slice(b"\r\n");
     }
     request.extend_from_slice(b"0\r\n\r\n");
-    let bytes = exchange(server.addr, &request, Duration::from_secs(5)).await;
+    let bytes = exchange(server.addr, &request).await;
     assert_eq!(
         status_of(&bytes),
         400,
@@ -319,18 +327,25 @@ async fn unauthenticated_clients_cannot_starve_signed_requests() {
     let server = Server::start_with(Fixture::new(), options).await;
     let addr = server.addr;
 
-    // Four attackers, no key: keep-alive health polls every 200 ms for 3 s.
+    // Four attackers, no key: keep-alive health polls every 200 ms until the signed call is
+    // answered (or the server closes them). Each reports once its first poll was answered, i.e.
+    // once it holds a connection slot.
+    let done = Arc::new(AtomicBool::new(false));
+    let (holding_tx, mut holding) = tokio::sync::mpsc::channel(4);
     let attackers: Vec<_> = (0..4)
         .map(|_| {
+            let (done, holding_tx) = (Arc::clone(&done), holding_tx.clone());
             tokio::spawn(async move {
                 let mut stream = TcpStream::connect(addr).await.unwrap();
-                let until = tokio::time::Instant::now() + Duration::from_secs(3);
                 let mut buffer = [0_u8; 4096];
-                while tokio::time::Instant::now() < until {
-                    if stream.write_all(HEALTH_REQUEST).await.is_err() {
-                        break;
+                let mut first = true;
+                while !done.load(Ordering::Acquire) {
+                    let answered = stream.write_all(HEALTH_REQUEST).await.is_ok()
+                        && !matches!(stream.read(&mut buffer).await, Ok(0) | Err(_));
+                    if std::mem::take(&mut first) {
+                        holding_tx.send(()).await.unwrap();
                     }
-                    if matches!(stream.read(&mut buffer).await, Ok(0) | Err(_)) {
+                    if !answered {
                         break;
                     }
                     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -338,12 +353,16 @@ async fn unauthenticated_clients_cannot_starve_signed_requests() {
             })
         })
         .collect();
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    for _ in 0..4 {
+        holding.recv().await.unwrap();
+    }
 
-    // The genuine host: one signed guard call with a generous 1.5 s budget (production: 100 ms).
+    // The genuine host: one signed guard call. Before H4b it was never served while the attackers
+    // kept polling (they poll until it is answered), so any finite bound tells the two apart; it
+    // is NOT_HUNG rather than a tight budget so that a loaded machine cannot fail it.
     let body = envelope("tenant-a", &denied_input());
     let served = tokio::time::timeout(
-        Duration::from_millis(1500),
+        NOT_HUNG,
         send(
             addr,
             "POST",
@@ -353,6 +372,7 @@ async fn unauthenticated_clients_cannot_starve_signed_requests() {
         ),
     )
     .await;
+    done.store(true, Ordering::Release);
     for attacker in attackers {
         attacker.await.unwrap();
     }

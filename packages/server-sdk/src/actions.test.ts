@@ -10,6 +10,7 @@ import type { ActionCallArgs, ActionRunArgs } from './registry.ts';
 import { createAdaptiveServer } from './server.ts';
 import type { AdaptiveServerOptions } from './server.ts';
 import type { StorageAdapter } from './storage/adapter.ts';
+import { deadlines, deferred } from './test-clock.ts';
 import { faultyStore } from './test-phase2.ts';
 import type { FaultyStore } from './test-phase2.ts';
 import { captureLogger } from './testing.ts';
@@ -31,6 +32,23 @@ type AuthorizeFn = (args: ActionCallArgs<In>) => unknown;
 type RunFn = (args: ActionRunArgs<In, undefined, unknown>) => unknown;
 let authorize: Mock<AuthorizeFn>;
 let run: Mock<RunFn>;
+
+/** Makes the next `run` never settle; resolves once it started (its 200 ms timeout is armed). */
+function hangOnce(): Promise<void> {
+  const started = deferred();
+  run.mockImplementationOnce(() => {
+    started.resolve();
+    return new Promise(() => undefined);
+  });
+  return started.promise;
+}
+
+/** Lets the action's 200 ms timeout pass on the manual clock once `started`, then awaits `call`. */
+async function afterTimeout<T>(started: Promise<void>, call: Promise<T>): Promise<T> {
+  await started;
+  deadlines().advance(200);
+  return call;
+}
 
 /** The ActionError a refused or failed call rejects with. */
 async function refused(call: Promise<unknown>): Promise<ActionError> {
@@ -311,9 +329,12 @@ describe('idempotency', () => {
   });
 
   it('keeps the key locked after a timeout (the effect is unknown)', async () => {
-    run.mockImplementationOnce(() => new Promise(() => undefined));
+    const started = hangOnce();
     const { handle } = build();
-    const error = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    const error = await afterTimeout(
+      started,
+      refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY })),
+    );
     expect(error.code).toBe('action_timeout');
     expect(error.status).toBe(504);
     const retry = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
@@ -476,11 +497,13 @@ describe('outcome unknown (WP-P2R finding 3)', () => {
   });
 
   it('turns a timed-out call into unknown once its lease runs out, never a second run', async () => {
-    run.mockImplementationOnce(() => new Promise(() => undefined));
+    const started = hangOnce();
     const { handle } = build();
-    expect(
-      (await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }))).code,
-    ).toBe('action_timeout');
+    const timedOut = await afterTimeout(
+      started,
+      refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY })),
+    );
+    expect(timedOut.code).toBe('action_timeout');
     at('2026-12-03T10:05:00Z');
     const later = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
     expect(later.code).toBe('action_outcome_unknown');
@@ -488,9 +511,12 @@ describe('outcome unknown (WP-P2R finding 3)', () => {
   });
 
   it('lets the key go only after 24 hours of retention', async () => {
-    run.mockImplementationOnce(() => new Promise(() => undefined));
+    const started = hangOnce();
     const { handle } = build();
-    await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    await afterTimeout(
+      started,
+      refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY })),
+    );
     at('2026-12-04T10:00:00Z');
     expect(
       (await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }))).code,
@@ -612,9 +638,12 @@ describe('audit', () => {
   });
 
   it('folds conflicts, timeouts and storage failures into failed, keeping the code', async () => {
-    run.mockImplementationOnce(() => new Promise(() => undefined));
+    const started = hangOnce();
     const { handle } = build();
-    await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }).catch(() => undefined);
+    await afterTimeout(
+      started,
+      handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }).catch(() => undefined),
+    );
     await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }).catch(() => undefined);
     storage.failNext = 'get';
     const other = 'fedcba9876543210fedcba9876543210';

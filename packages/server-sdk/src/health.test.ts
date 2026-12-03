@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createAdaptiveServer } from './server.ts';
 import type { AdaptiveServer } from './server.ts';
+import { deadlines, deferred } from './test-clock.ts';
 import { TEST_KEY_ID, TEST_SECRET_HEX, captureLogger, startFakeRuntime } from './testing.ts';
 import type { FakeRuntime } from './testing.ts';
 
@@ -66,8 +67,16 @@ describe('runtimeHealth', () => {
       reachable: false,
       reason: 'http_status',
     });
-    runtime.handler = () => ({ body: HEALTHY, delayMs: 200 });
-    expect(await adaptive.runtimeHealth({ timeoutMs: 20 })).toMatchObject({
+    // The answer is held (1 s real time) while the 20 ms timeout passes on the manual clock.
+    const reached = deferred();
+    runtime.handler = () => {
+      reached.resolve();
+      return { body: HEALTHY, delayMs: 1000 };
+    };
+    const slow = adaptive.runtimeHealth({ timeoutMs: 20 });
+    await reached.promise;
+    deadlines().advance(20);
+    expect(await slow).toMatchObject({
       reachable: false,
       reason: 'timeout',
     });

@@ -46,6 +46,10 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 wat.workspace = true
 
+# Tests measure guest CPU cost with the process CPU clock, not wall time (tests/timing).
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { workspace = true, features = ["time"] }
+
 [[test]]
 name = "extism_comparison"
 required-features = ["extism-comparison"]

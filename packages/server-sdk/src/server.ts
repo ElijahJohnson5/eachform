@@ -3,6 +3,7 @@ import type { RuntimeHealth } from '@adaptive/protocol';
 
 import { DEFAULT_ACTION_TIMEOUT_MS, MAX_ACTION_TIMEOUT_MS, invokeAction } from './actions.ts';
 import type { ActionDependencies, AuditSink } from './actions.ts';
+import { deadlineClock } from './clock.ts';
 import { newTraceId } from './context.ts';
 import type { ResolvedContext, TrustedContext } from './context.ts';
 import { buildBundle, checkContractFile, exportBundle, writeContractFile } from './contract.ts';
@@ -690,7 +691,8 @@ export class AdaptiveServer<THost = undefined> {
    * operation may proceed.
    */
   async runtimeHealth(options: { readonly timeoutMs?: number } = {}): Promise<RuntimeHealthReport> {
-    const started = Date.now();
+    const clock = deadlineClock();
+    const started = clock.now();
     if (!this.#runtime) {
       return {
         reachable: false,
@@ -707,7 +709,7 @@ export class AdaptiveServer<THost = undefined> {
       deadline: started + (options.timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS),
       maxResponseBytes: DOCUMENTS['runtime-health'].maxBytes,
     });
-    const latencyMs = Date.now() - started;
+    const latencyMs = clock.now() - started;
     if (!result.ok) {
       return {
         reachable: false,

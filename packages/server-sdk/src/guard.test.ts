@@ -8,6 +8,7 @@ import { GuardDeniedError, GuardUnavailableError } from './errors.ts';
 import type { GuardDecision } from './errors.ts';
 import { createAdaptiveServer } from './server.ts';
 import type { AdaptiveServer, GuardHook } from './server.ts';
+import { STRICT_TIMING, deadlines, deferred, useRealDeadlines } from './test-clock.ts';
 import {
   COMPLETION_INPUT_SCHEMA,
   TENANT_A,
@@ -131,10 +132,9 @@ beforeEach(async () => {
   capture = captureLogger();
   runtime = await startFakeRuntime(outcome('allowed'));
   adaptive = createServerFor(runtime.url);
-  // Warm the path once (TCP connection, JIT, lazily compiled response validators) so the
-  // assertions below measure behaviour, not cold start, under the real 100 ms production
-  // deadline. Cold-start cost on a loaded machine made these tests flaky; deadline handling
-  // itself is covered by the dedicated timeout tests.
+  // Warm the path once (TCP connection, JIT, lazily compiled response validators). Deadlines run
+  // on the manual test clock (test-setup.ts), so no assertion depends on how fast this machine
+  // is; the timeout tests below advance that clock explicitly.
   await adaptive.evaluateGuard('job.beforeComplete', completionInput(), { context: TENANT_A });
   runtime.requests.length = 0;
   capture = captureLogger();
@@ -361,25 +361,56 @@ describe('evaluateGuard: fails closed on every runtime failure', () => {
     expect(verdict(decision)).toEqual(unavailable('runtime_unreachable'));
   });
 
+  /** Holds the runtime's answer (1 s of real time) and resolves `reached` once asked. */
+  function slowRuntime(): Promise<void> {
+    const reached = deferred();
+    runtime.handler = (request) => {
+      reached.resolve();
+      return { ...outcome('allowed')(request), delayMs: 1000 };
+    };
+    return reached.promise;
+  }
+
   it('enforces the deadline on a slow runtime', async () => {
-    runtime.handler = (request) => ({ ...outcome('allowed')(request), delayMs: 300 });
-    const started = Date.now();
-    const decision = await guard.evaluate(completionInput(), { context: TENANT_A, deadlineMs: 40 });
-    expect(verdict(decision)).toEqual(unavailable('timeout'));
-    expect(Date.now() - started).toBeLessThan(250);
+    const reached = slowRuntime();
+    const decision = guard.evaluate(completionInput(), { context: TENANT_A, deadlineMs: 40 });
+    await reached;
+    // The deadline is exactly the caller's 40 ms: armed until then, fired at it.
+    deadlines().advance(39);
+    expect(deadlines().pending).toBe(1);
+    deadlines().advance(1);
+    expect(verdict(await decision)).toEqual(unavailable('timeout'));
   });
 
   it('caps a caller deadline at the hook deadline', async () => {
     const strict = createServerFor(runtime.url, 30);
-    runtime.handler = (request) => ({ ...outcome('allowed')(request), delayMs: 200 });
-    const started = Date.now();
-    const decision = await strict.evaluateGuard('job.beforeComplete', completionInput(), {
+    const reached = slowRuntime();
+    const decision = strict.evaluateGuard('job.beforeComplete', completionInput(), {
       context: TENANT_A,
       deadlineMs: 10_000,
     });
-    expect(verdict(decision)).toEqual(unavailable('timeout'));
-    expect(Date.now() - started).toBeLessThan(180);
+    await reached;
+    deadlines().advance(29);
+    expect(deadlines().pending).toBe(1);
+    deadlines().advance(1);
+    expect(verdict(await decision)).toEqual(unavailable('timeout'));
   });
+
+  // Latency, not correctness: on a quiet machine the SDK returns soon after its real deadline.
+  it.runIf(STRICT_TIMING)(
+    '[strict timing] enforces the deadline promptly in real time',
+    async () => {
+      useRealDeadlines();
+      runtime.handler = (request) => ({ ...outcome('allowed')(request), delayMs: 300 });
+      const started = Date.now();
+      const decision = await guard.evaluate(completionInput(), {
+        context: TENANT_A,
+        deadlineMs: 40,
+      });
+      expect(verdict(decision)).toEqual(unavailable('timeout'));
+      expect(Date.now() - started).toBeLessThan(250);
+    },
+  );
 
   it('is cancelled when the caller aborts mid-flight', async () => {
     runtime.handler = (request) => ({ ...outcome('allowed')(request), delayMs: 200 });

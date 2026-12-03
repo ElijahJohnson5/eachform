@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 
 use adaptive_protocol::digest_json;
 use adaptive_runtime::installations::Installations;
-use adaptive_runtime::sandbox::{EngineConfig, SandboxEngine};
+use adaptive_runtime::sandbox::SandboxEngine;
 use serde_json::{Value, json};
 use support::{BUNDLE, Fixture, Server};
 
@@ -24,7 +24,7 @@ const FEATURE: &str = "installation-compliance";
 
 fn engine() -> &'static SandboxEngine {
     static ENGINE: OnceLock<SandboxEngine> = OnceLock::new();
-    ENGINE.get_or_init(|| SandboxEngine::new(EngineConfig::default()).expect("engine"))
+    ENGINE.get_or_init(|| SandboxEngine::new(support::engine_config()).expect("engine"))
 }
 
 fn manifest_path() -> String {

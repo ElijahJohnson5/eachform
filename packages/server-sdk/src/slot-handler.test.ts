@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { z } from 'zod';
 
+import { DEFAULT_RUNTIME_TIMEOUT_MS } from './browser-route.ts';
 import type { TrustedContext } from './context.ts';
 import { AdaptiveConfigError } from './errors.ts';
 import type { ResourceCallArgs } from './registry.ts';
@@ -9,6 +10,7 @@ import { createAdaptiveServer } from './server.ts';
 import type { AdaptiveServer, AdaptiveServerOptions } from './server.ts';
 import { CSRF_HEADER } from './slot-handler.ts';
 import type { SlotRouteOptions } from './slot-handler.ts';
+import { deadlines, deferred } from './test-clock.ts';
 import {
   TENANT_A,
   TEST_KEY_ID,
@@ -436,16 +438,21 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
   it('drops a panel whose resource exceeds its deadline', async () => {
     adaptive = build({ slotRoute: { allowedOrigins: [ORIGIN], resourceTimeoutMs: 30 } });
     let aborted = false;
-    resolve.mockImplementation(
-      ({ signal }) =>
-        new Promise((done) => {
-          signal.addEventListener('abort', () => {
-            aborted = true;
-          });
-          setTimeout(() => done({ id: 'job_123', valueCents: 1, status: 'x' }), 300);
-        }),
-    );
-    expect((await call(post(VALID_BODY))).body).toEqual({ panels: [] });
+    // The resource answers only after its 30 ms deadline has passed on the manual clock.
+    const reached = deferred();
+    const answer = deferred<{ id: string; valueCents: number; status: string }>();
+    resolve.mockImplementation(({ signal }) => {
+      signal.addEventListener('abort', () => {
+        aborted = true;
+      });
+      reached.resolve();
+      return answer.promise;
+    });
+    const result = call(post(VALID_BODY));
+    await reached.promise;
+    deadlines().advance(30);
+    expect((await result).body).toEqual({ panels: [] });
+    answer.resolve({ id: 'job_123', valueCents: 1, status: 'x' });
     expect(aborted).toBe(true);
     expect(
       capture.events.find((event) => event.event === 'adaptive.slot.panel_dropped')?.fields[
@@ -856,7 +863,6 @@ describe('handleSlotRequest: trusted context and runtime failures', () => {
     ['17 panels', resolution(Array.from({ length: 17 }, (_, i) => panel(`f-${i}`)))],
     ['an upper-case panel id', resolution([panel('f-one', { panelId: 'Inspection' })])],
     ['a destroyed connection', () => ({ destroy: true })],
-    ['a slow runtime', (request) => ({ ...resolution([])(request), delayMs: 1500 })],
     [
       'a resolution without a response MAC',
       (request) => ({ ...resolution([panel('installation-compliance')])(request), sign: false }),
@@ -881,6 +887,25 @@ describe('handleSlotRequest: trusted context and runtime failures', () => {
       expect(resolve).not.toHaveBeenCalled();
     });
   }
+
+  it('returns 503 without internals on a slow runtime', async () => {
+    // The answer is held (1.5 s real time) while the runtime deadline passes on the manual clock.
+    const reached = deferred();
+    runtime.handler = (request) => {
+      reached.resolve();
+      return { ...resolution([])(request), delayMs: 1500 };
+    };
+    const pending = call(post(VALID_BODY));
+    await reached.promise;
+    deadlines().advance(DEFAULT_RUNTIME_TIMEOUT_MS);
+    const result = await pending;
+    expect(result.status).toBe(503);
+    expect(Object.keys(result.body).toSorted()).toEqual(['diagnosticId', 'error']);
+    expect(result.body.error).toBe('unavailable');
+    for (const leak of ['127.0.0.1', runtime.url, TEST_KEY_ID, 'resolve-slot', 'HTTP'])
+      expect(result.text).not.toContain(leak);
+    expect(resolve).not.toHaveBeenCalled();
+  });
 
   it('logs an unauthenticated resolution at error level', async () => {
     runtime.handler = (request) => ({ ...resolution([])(request), sign: false });

@@ -20,6 +20,7 @@ import {
   verifyResponse,
 } from '@adaptive/protocol/signing';
 
+import { deadlineClock } from './clock.ts';
 import { httpsRequest } from './https-request.ts';
 import { decodeSecret, generateNonce, isKeyId, signedHeaders } from './signing.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
@@ -174,7 +175,10 @@ export interface CallOptions {
    * `GET /v1/health`).
    */
   readonly signed: boolean;
-  /** Absolute deadline in `Date.now()` milliseconds; the whole call, including the body read. */
+  /**
+   * Absolute deadline in {@link deadlineClock} milliseconds (`Date.now()` in production); the
+   * whole call, including the body read.
+   */
   readonly deadline: number;
   readonly maxResponseBytes: number;
   readonly signal?: AbortSignal | undefined;
@@ -245,17 +249,18 @@ export async function callRuntime(
   runtime: ResolvedRuntime,
   options: CallOptions,
 ): Promise<RuntimeCallResult> {
-  const remaining = options.deadline - Date.now();
+  const clock = deadlineClock();
+  const remaining = options.deadline - clock.now();
   if (remaining <= 0)
     return { ok: false, kind: 'timeout', detail: 'deadline elapsed before sending' };
   if (options.signal?.aborted) return { ok: false, kind: 'cancelled', detail: 'aborted by caller' };
 
   const controller = new AbortController();
   let timedOut = false;
-  const timer = setTimeout(() => {
+  const cancelTimer = clock.after(remaining, () => {
     timedOut = true;
     controller.abort();
-  }, remaining);
+  });
   const onAbort = () => controller.abort();
   options.signal?.addEventListener('abort', onAbort, { once: true });
 
@@ -364,7 +369,7 @@ export async function callRuntime(
   } catch (error) {
     return failure(error);
   } finally {
-    clearTimeout(timer);
+    cancelTimer();
     options.signal?.removeEventListener('abort', onAbort);
   }
 }
@@ -411,7 +416,8 @@ export interface WarmUpResult {
  * outside any guard deadline). Never rejects.
  */
 export async function warmUpConnection(runtime: ResolvedRuntime): Promise<WarmUpResult> {
-  const started = Date.now();
+  const clock = deadlineClock();
+  const started = clock.now();
   const result = await callRuntime(runtime, {
     method: 'GET',
     path: '/v1/health',
@@ -419,7 +425,7 @@ export async function warmUpConnection(runtime: ResolvedRuntime): Promise<WarmUp
     deadline: started + WARM_UP_TIMEOUT_MS,
     maxResponseBytes: 4096,
   });
-  const latencyMs = Date.now() - started;
+  const latencyMs = clock.now() - started;
   if (result.ok) return { connected: true, latencyMs, detail: 'HTTP 200' };
   // Any HTTP answer means the client is loaded and a connection is open.
   const connected = result.kind === 'http_status' || result.kind === 'response_too_large';

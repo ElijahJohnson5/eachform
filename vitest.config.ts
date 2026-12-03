@@ -6,6 +6,10 @@ export default defineConfig({
     conditions: ['@adaptive/source'],
   },
   test: {
+    // Hang ceilings, not performance bounds: a test asserts its own timing (or, better, none;
+    // `docs/testing.md`). Vitest's 5 s default failed healthy tests on a saturated machine.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     // One project per test environment. `extends: true` inherits the root config (resolve
     // conditions above). Put a package in a DOM project instead of adding per-file pragmas.
     projects: [
@@ -22,6 +26,8 @@ export default defineConfig({
           ],
           // Reference-app database tests need Postgres; they run in `mise run refapp:test`.
           exclude: [...configDefaults.exclude, 'packages/react-sdk/**', '**/*.db.test.ts'],
+          // SDK deadlines run on a manual clock that only the test advances (test-clock.ts).
+          setupFiles: ['packages/server-sdk/src/test-setup.ts'],
         },
       },
       {

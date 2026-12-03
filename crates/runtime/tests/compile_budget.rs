@@ -16,6 +16,7 @@
 )]
 
 mod common;
+mod timing;
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -30,6 +31,7 @@ use adaptive_runtime::sandbox::{
 };
 use common::*;
 use serde_json::json;
+use timing::NOT_HUNG;
 
 const GUESTS: [&str; 4] = ["allow-all", "before-complete", "deny-all", "hostile"];
 
@@ -78,6 +80,25 @@ fn allow_guard(tag: usize) -> Vec<u8> {
 
 fn input() -> Vec<u8> {
     envelope("tenant-a", json!({}))
+}
+
+/// The default compile budget with [`TEST_COMPILE_WALL`]: tests that are not about the wall
+/// budget must not fail because a saturated machine compiled slowly (the CPU budget still binds).
+fn test_budget() -> CompileBudget {
+    CompileBudget {
+        wall_time: TEST_COMPILE_WALL,
+        ..CompileBudget::default()
+    }
+}
+
+/// Production limits with a wall clock a loaded machine cannot reach: these tests are about
+/// compiling, and a 50 ms deadline on a process's first evaluation flakes under load.
+fn run_limits() -> Limits {
+    Limits {
+        timeout: Duration::from_secs(10),
+        total_timeout: Duration::from_secs(20),
+        ..Limits::default()
+    }
 }
 
 #[track_caller]
@@ -191,9 +212,9 @@ fn default_shape_limits_admit_real_guests_and_reject_the_f1_bombs() {
         eprintln!("{name}: {shape:?}");
         adaptive_runtime::sandbox::precheck::check_shape(&guest_bytes(name), &limits).unwrap();
     }
-    // The review's regalloc bomb and 300k trivial functions are shapes no guest has. Build both
-    // first: only the shape checks are timed (building 300k functions from WAT in a debug build is
-    // test setup, and timing it made this test fail on a loaded machine).
+    // The review's regalloc bomb and 300k trivial functions are shapes no guest has. The typed
+    // limit shows which check rejected each (nothing is compiled); the time is only bounded by
+    // NOT_HUNG, as a 5 s bound on the checks still failed on a saturated machine.
     let bomb = regalloc_bomb(5_000);
     let many = wat::parse_str(format!("(module {})", "(func)".repeat(300_000))).unwrap();
     let started = Instant::now();
@@ -211,13 +232,14 @@ fn default_shape_limits_admit_real_guests_and_reject_the_f1_bombs() {
             ..
         }))
     ));
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(started.elapsed() < NOT_HUNG, "{:?}", started.elapsed());
 }
 
 // --- budget probe ----------------------------------------------------------------------------
 
-#[test]
-fn probe_wall_clock_budget_stops_a_slow_compile_quickly() {
+/// A 300 ms wall budget on the bomb (3-6 s to compile): returns how long the rejection took.
+/// The typed `WallTime` error shows which bound stopped the probe; load only delays the kill.
+fn wall_clock_budget_stops_a_slow_compile() -> Duration {
     let wall = Duration::from_millis(300);
     let engine = engine_with(
         CompileBudget {
@@ -232,14 +254,28 @@ fn probe_wall_clock_budget_stops_a_slow_compile_quickly() {
     let elapsed = started.elapsed();
     eprintln!("wall budget {wall:?}: rejected in {elapsed:?}");
     assert_budget(result, BudgetExceeded::WallTime(wall));
-    assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
+    assert!(elapsed >= wall, "{elapsed:?}");
     // Nothing was cached; the engine still loads and runs other modules.
     assert_eq!(engine.cache_stats().cached_modules, 0);
     let module = engine.load("ok", &allow_guard(0)).unwrap();
     assert_eq!(
-        evaluate_guard(&module, &input(), &Limits::default()),
+        evaluate_guard(&module, &input(), &run_limits()),
         GuardOutcome::Allowed
     );
+    elapsed
+}
+
+#[test]
+fn probe_wall_clock_budget_stops_a_slow_compile_quickly() {
+    let elapsed = wall_clock_budget_stops_a_slow_compile();
+    assert!(elapsed < NOT_HUNG, "{elapsed:?}");
+}
+
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_probe_wall_clock_budget_stops_a_slow_compile_quickly() {
+    let elapsed = wall_clock_budget_stops_a_slow_compile();
+    assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
 }
 
 #[test]
@@ -247,7 +283,7 @@ fn probe_cpu_budget_stops_a_slow_compile() {
     let cpu = Duration::from_secs(1);
     let engine = engine_with(
         CompileBudget {
-            wall_time: Duration::from_secs(60),
+            wall_time: TEST_COMPILE_WALL,
             cpu_time: cpu,
             ..CompileBudget::default()
         },
@@ -258,8 +294,8 @@ fn probe_cpu_budget_stops_a_slow_compile() {
     let result = engine.load("bomb", &regalloc_bomb(5_000));
     eprintln!("cpu budget {cpu:?}: rejected in {:?}", started.elapsed());
     assert_budget(result, BudgetExceeded::CpuTime(cpu));
-    // RLIMIT_CPU fires after ~1 s of CPU; allow for a loaded machine.
-    assert!(started.elapsed() < Duration::from_secs(20));
+    // RLIMIT_CPU fires after ~1 s of CPU, however long a loaded machine takes to give it that.
+    assert!(started.elapsed() < NOT_HUNG, "{:?}", started.elapsed());
 }
 
 #[test]
@@ -268,8 +304,8 @@ fn probe_memory_budget_stops_a_memory_hungry_compile() {
     let memory = 256 * 1024 * 1024;
     let engine = engine_with(
         CompileBudget {
-            wall_time: Duration::from_secs(60),
-            cpu_time: Duration::from_secs(60),
+            wall_time: TEST_COMPILE_WALL,
+            cpu_time: TEST_COMPILE_WALL,
             memory_bytes: memory,
             ..CompileBudget::default()
         },
@@ -342,13 +378,9 @@ fn invalid_modules_are_rejected_without_a_probe() {
 
 // --- real guests -----------------------------------------------------------------------------
 
-#[test]
-fn real_guests_load_under_the_default_budget() {
-    let engine = engine_with(
-        CompileBudget::default(),
-        ShapeLimits::default(),
-        CacheLimits::default(),
-    );
+/// The real guests compile under `budget` and run.
+fn real_guests_load(budget: CompileBudget) {
+    let engine = engine_with(budget, ShapeLimits::default(), CacheLimits::default());
     for name in GUESTS {
         let started = Instant::now();
         let module = engine.load_uncached(name, &guest_bytes(name)).unwrap();
@@ -362,11 +394,24 @@ fn real_guests_load_under_the_default_budget() {
         .load("installation-compliance", &guest_bytes("before-complete"))
         .unwrap();
     let allowed = envelope("tenant-a", job("commercial", 500_000, 3, true, None));
-    let outcome = evaluate_guard(&module, &allowed, &Limits::default());
+    let outcome = evaluate_guard(&module, &allowed, &run_limits());
     assert!(
         matches!(outcome, GuardOutcome::Allowed | GuardOutcome::Denied { .. }),
         "{outcome:?}"
     );
+}
+
+/// The default CPU and memory budgets admit the real guests; the wall clock is a backstop.
+#[test]
+fn real_guests_load_under_the_default_budget() {
+    real_guests_load(test_budget());
+}
+
+/// The default 30 s wall clock too (probe ~2 s on a quiet machine).
+#[test]
+#[ignore = "strict timing: run on a quiet machine with `mise run test:timing`"]
+fn strict_timing_real_guests_load_under_the_default_wall_budget() {
+    real_guests_load(CompileBudget::default());
 }
 
 // --- single flight, concurrency, cache -------------------------------------------------------
@@ -374,7 +419,7 @@ fn real_guests_load_under_the_default_budget() {
 #[test]
 fn concurrent_loads_of_one_digest_compile_once() {
     let engine = engine_with(
-        CompileBudget::default(),
+        test_budget(),
         ShapeLimits::default(),
         CacheLimits::default(),
     );
@@ -435,7 +480,7 @@ fn compilation_concurrency_is_bounded() {
 #[test]
 fn module_cache_is_bounded_and_evicted_modules_stay_valid() {
     let engine = engine_with(
-        CompileBudget::default(),
+        test_budget(),
         ShapeLimits::default(),
         CacheLimits {
             max_modules: 2,
@@ -451,7 +496,7 @@ fn module_cache_is_bounded_and_evicted_modules_stay_valid() {
 
     // The evicted module still runs for whoever holds it.
     assert_eq!(
-        evaluate_guard(&first, &input(), &Limits::default()),
+        evaluate_guard(&first, &input(), &run_limits()),
         GuardOutcome::Allowed
     );
     // Loading it again compiles again (and evicts the least recently used).
@@ -462,7 +507,7 @@ fn module_cache_is_bounded_and_evicted_modules_stay_valid() {
 
     // A byte bound evicts as well; a module larger than the bound is returned but not kept.
     let tiny = engine_with(
-        CompileBudget::default(),
+        test_budget(),
         ShapeLimits::default(),
         CacheLimits {
             max_bytes: 1,
@@ -472,7 +517,7 @@ fn module_cache_is_bounded_and_evicted_modules_stay_valid() {
     let module = tiny.load("x", &allow_guard(0)).unwrap();
     assert_eq!(tiny.cache_stats().cached_modules, 0);
     assert_eq!(
-        evaluate_guard(&module, &input(), &Limits::default()),
+        evaluate_guard(&module, &input(), &run_limits()),
         GuardOutcome::Allowed
     );
 }

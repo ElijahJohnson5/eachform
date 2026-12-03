@@ -14,14 +14,14 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use adaptive_runtime::installations::Installations;
-use adaptive_runtime::sandbox::{EngineConfig, SandboxEngine};
+use adaptive_runtime::sandbox::SandboxEngine;
 use serde_json::{Value, json};
 use support::{BUNDLE, Fixture, keys_spec};
 
 /// One engine per test process, so the reference guard compiles once.
 fn engine() -> &'static SandboxEngine {
     static ENGINE: OnceLock<SandboxEngine> = OnceLock::new();
-    ENGINE.get_or_init(|| SandboxEngine::new(EngineConfig::default()).expect("engine"))
+    ENGINE.get_or_init(|| SandboxEngine::new(support::engine_config()).expect("engine"))
 }
 
 const MANIFEST: &str = "features/installation-compliance/manifest.json";

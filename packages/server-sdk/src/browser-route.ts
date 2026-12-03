@@ -20,6 +20,7 @@ import {
 import type { SlotRequest, SlotResolution } from '@adaptive/protocol';
 
 import type { ActionDependencies } from './actions.ts';
+import { deadlineClock } from './clock.ts';
 import { buildHostContext } from './context.ts';
 import type { TrustedContext } from './context.ts';
 import { isJsonObject } from './json-data.ts';
@@ -427,7 +428,7 @@ export async function resolveSlot(
     path: '/v1/resolve-slot',
     body: requestBytes,
     signed: true,
-    deadline: Date.now() + (deps.options.runtimeTimeoutMs ?? DEFAULT_RUNTIME_TIMEOUT_MS),
+    deadline: deadlineClock().now() + (deps.options.runtimeTimeoutMs ?? DEFAULT_RUNTIME_TIMEOUT_MS),
     maxResponseBytes: DOCUMENTS['slot-resolution'].maxBytes,
     signal: request.signal,
   });
