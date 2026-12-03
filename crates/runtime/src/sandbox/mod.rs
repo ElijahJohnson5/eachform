@@ -14,6 +14,8 @@
 mod admission;
 pub mod contract;
 mod engine;
+#[cfg(feature = "extism-comparison")]
+pub mod extism_comparison;
 pub mod imports;
 mod kernel;
 pub mod limits;
