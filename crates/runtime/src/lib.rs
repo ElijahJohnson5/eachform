@@ -2,12 +2,15 @@
 //!
 //! - [`sandbox`]: the guard sandbox (Phase 0; see `docs/phase0/sandbox.md`).
 //! - [`installations`]: local installation config, contract and feature bundles (Phase 1).
+//! - [`drafts`]: runtime-local drafts of the Phase 2 documents (feature storage, extended UI
+//!   trees and slot resolutions) until they are canonical in `adaptive_protocol`.
 //! - [`api`]: the private HTTP API the host SDK calls (Phase 1; running it: `infra/runtime/README.md`;
 //!   wire shapes: `docs/plans/phase1-shared-contracts.md`).
 
 use adaptive_protocol::PROTOCOL_VERSION;
 
 pub mod api;
+pub mod drafts;
 pub mod installations;
 pub mod sandbox;
 

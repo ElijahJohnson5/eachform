@@ -140,15 +140,82 @@ impl Fixture {
     pub fn refresh_digests(&self) {
         let manifest_path = format!("{BUNDLE}/manifest.json");
         let mut manifest = self.json(&manifest_path);
+        let digest = |entry: &mut Value| {
+            let path = entry["path"].as_str().unwrap().to_owned();
+            let bytes = std::fs::read(self.root().join(BUNDLE).join(path)).unwrap();
+            entry["digest"] = Value::String(digest_bytes(&bytes).as_str().to_owned());
+        };
         for section in ["ui", "logic"] {
-            let entries = manifest[section].as_object_mut().unwrap();
-            for entry in entries.values_mut() {
-                let path = entry["path"].as_str().unwrap().to_owned();
-                let bytes = std::fs::read(self.root().join(BUNDLE).join(path)).unwrap();
-                entry["digest"] = Value::String(digest_bytes(&bytes).as_str().to_owned());
+            manifest[section]
+                .as_object_mut()
+                .unwrap()
+                .values_mut()
+                .for_each(digest);
+        }
+        for single in ["storage", "tests"] {
+            if let Some(entry) = manifest.get_mut(single) {
+                digest(entry);
             }
         }
         self.write_json(&manifest_path, &manifest);
+    }
+
+    /// The fixture with a Phase 2 bundle (`tests/fixtures/phase2`): the `inspections` collection,
+    /// an inspection form that saves to it and calls `jobs.recordInspection`, and a button for
+    /// the same action. Tenant A is granted `jobs.read` and `inspections.write`; tenant D only
+    /// `jobs.read`; tenant C nothing; tenant B has no installation.
+    #[must_use]
+    pub fn phase2() -> Self {
+        let fixture = Self::new();
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/phase2");
+        for (from, to) in [
+            ("storage.json", "storage.json"),
+            ("inspection-panel.json", "ui/inspection-panel.json"),
+        ] {
+            fixture.write(
+                &format!("{BUNDLE}/{to}"),
+                &std::fs::read(source.join(from)).unwrap(),
+            );
+        }
+        fixture.edit_json("contract.json", |contract| {
+            contract["actions"]["jobs.recordInspection"] = serde_json::json!({
+                "version": "1.0.0",
+                "description": "Record a verified inspection checklist completion.",
+                "input": "RecordInspectionInput",
+                "output": "RecordInspectionOutput",
+                "permissions": ["inspections.write"]
+            });
+            contract["schemas"]["RecordInspectionInput"] = serde_json::json!({
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["jobId", "complete"],
+                "properties": {
+                    "jobId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "complete": { "type": "boolean" }
+                }
+            });
+            contract["schemas"]["RecordInspectionOutput"] = serde_json::json!({
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["recorded"],
+                "properties": { "recorded": { "type": "boolean" } }
+            });
+        });
+        fixture.edit_json(&format!("{BUNDLE}/manifest.json"), |manifest| {
+            manifest["permissions"] = serde_json::json!(["jobs.read", "inspections.write"]);
+            manifest["requires"]["actions"] =
+                serde_json::json!({ "jobs.recordInspection": "^1.0.0" });
+            manifest["storage"] = serde_json::json!({ "path": "storage.json", "digest": "" });
+        });
+        fixture.edit_json("adaptive.local.json", |config| {
+            config["installations"] = serde_json::json!([
+                { "tenantId": "tenant-a", "feature": "installation-compliance", "grants": ["jobs.read", "inspections.write"] },
+                { "tenantId": "tenant-c", "feature": "installation-compliance", "grants": [] },
+                { "tenantId": "tenant-d", "feature": "installation-compliance", "grants": ["jobs.read"] }
+            ]);
+        });
+        fixture.refresh_digests();
+        fixture
     }
 }
 
