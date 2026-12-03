@@ -134,6 +134,52 @@ Decided with it:
   runtime can never produce it (it is the SDK's verdict on a response), so it lives in the SDK's
   `SdkUnavailableKind` with `source: 'sdk'`, and the `evaluation-outcome` schema is unchanged.
 
+**Phase 2 additions (P2-P, 2026-12-03).** Eight documents joined v1, still before any
+deployment: `feature-storage`, `feature-record`, `panel-request`, `panel-resolution`,
+`submit-request`, `submit-response`, `submit-problem` and `action-audit-event`. Existing documents
+only widened: `ui-tree` gained record sources and the `form`, `checkbox`, `input`, `select`,
+`list` and `button` nodes; `slot-response` `data` may hold a record or `null` for a record key;
+`local-installation-config` gained two optional pins; `common` gained six definitions. No
+`$id` changed and no producer-visible field was removed or narrowed, so this is not a major bump.
+Receivers are upgraded first as usual: an older renderer refuses a tree with the new nodes and
+drops that panel (fail closed). Decided with it:
+
+- **Record schemas are a closed subset of 2020-12.** A collection's record schema may use only
+  per-type keywords, closed objects and arrays with `items`, and no `$ref`, combinators or `null`
+  type. Rust, Ajv strict mode and the compatibility check then agree by construction, and an
+  embedded schema can never fetch or reference anything. Widening the subset later is additive.
+- **Collection compatibility is strict.** A higher version may only add optional properties (and
+  indexes on them), raise `maxRecordBytes` and change descriptions and `maxRecordsPerTenant`.
+  Every other change, even a widened bound, is reported. Loosening a rule later only stops
+  reporting something, so it needs no major.
+- **The render path stays as it was; the submit path gets its own endpoint.** `slot-resolution`
+  keeps its Phase 1 shape: its `data` now lists the tree's resource keys only, and the SDK reads
+  record sources itself, substituting `slot.*` ids by the runtime's rules. What a submit needs
+  (collection definitions and the installation's grants) comes from `POST /v1/resolve-panel`
+  (`panel-request` → `panel-resolution`), called only before a submit or button press. This keeps
+  collection schemas off every render, keeps `slot-resolution` within 512 KiB, and adds no field
+  to a type the runtime constructs today (`ResolvedPanel`, `DataRequest`, `SlotResolution`), so
+  the runtime builds unchanged. The Rust `UiTree` therefore splits the wire `data` map into
+  `data` (resource calls) and `records` (record reads), like the panel types already do.
+- **System fields stay outside the record body.** A record is `{id, version, createdAt,
+  updatedAt, updatedBy, body}`, also where a record source binds in a slot response, so a body
+  field can never shadow `version`, and a form's `expectedVersion` is the bound record's
+  `version` (no separate per-form state).
+- **The browser names triggers, never actions.** A form submit sends `formId`, a button press
+  `buttonId` (buttons gained a required `id`, sharing one namespace with form ids). Action, input
+  mapping and record come from the authoritative tree.
+- **`runtimeVersion` stays required in `runtime-health`.** The health answer is unauthenticated,
+  but the runtime now answers `421` to unexpected `Host` names, so a rebinding page cannot read
+  it; only peers on the private network can, and they can fingerprint the runtime anyway. Making
+  the member optional would give health two shapes for little gain, and operators and the SDK's
+  diagnostics use it. If a deployment needs to hide it, a later version moves it behind a signed
+  request; removing it from the unauthenticated body would then be a major change.
+- **Digest pins in the local config are optional in v1.** `contractDigest` and `manifestDigest`
+  are new optional members, so existing configs stay valid. Making them required is a later,
+  receiver-first tightening.
+- **The submit route's errors are protocol documents.** `submit-problem` fixes the RFC 9457 members
+  and the `panel`, `current`, `errors` and `reasons` extensions, so the renderer can rely on them.
+
 ## Alternatives considered
 
 - **Unversioned `$id`s plus a `version` keyword.** Rejected: two incompatible schemas would share
@@ -167,8 +213,12 @@ Decided with it:
 ## Verification
 
 - `crates/protocol/tests/conformance.rs` and `packages/protocol/src/conformance.test.ts` run the
-  same 330 fixtures and 47 raw parse vectors (189 and 44 before Phase 1 added six documents; 162
-  and 27 before H3 added duplicate-name, restricted-character and number-form cases). Digests are
+  same 617 fixtures (111 valid, 506 invalid) and 47 raw parse vectors (330 before Phase 2 added
+  eight documents; 189 and 44 before Phase 1 added six; 162 and 27 before H3 added duplicate-name,
+  restricted-character and number-form cases). `crates/protocol/tests/compat.rs` and
+  `packages/protocol/src/compat.test.ts` assert the same 26 collection-compatibility and 16
+  tree-against-storage cases, and compile every fixture's record schemas (Rust meta-schema and
+  offline build, Ajv strict mode). Digests are
   recorded by TS and reproduced by Rust, and 40 of 42 were also cross-checked with Python's
   `json` module during WP-C. Current result: all pass.
 - `crates/protocol/tests/signing.rs` and `packages/protocol/src/signing.test.ts` assert the same

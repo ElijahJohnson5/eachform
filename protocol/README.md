@@ -423,6 +423,13 @@ network. The base path is `/v1`. Browsers never reach it: the host's same-origin
     every tenant, never mapped to "nothing installed"), `replay_cache_full` (the nonce cache is
     full of live nonces), `timeout` (handling exceeded the runtime's backstop).
   - `404` `not_found` and `405` `method_not_allowed`, before authentication.
+  - `421` `host_not_allowed` on `GET /v1/health` when the `Host` (or an absolute-form target)
+    is missing or is not an IP literal, `localhost`, `*.localhost`, a single-label name or a
+    name the operator allowed. A web page that rebinds its own DNS name to the runtime's address
+    therefore cannot read health. Signed routes ignore `Host`: the signature authenticates them.
+- Every response on a connection on which no request has yet passed the signature and nonce
+  checks (health, `401`, `404`, `405`, `421` and the `400`s sent before the signature check)
+  carries `Connection: close`, so only the host's signed connections are kept alive.
 - `401` (empty body): any authentication failure. Every cause gives the same response.
 - The SDK treats every non-200 response, a `200` without a valid response MAC ("Signed
   responses" below), a timeout or a transport error as `unavailable`, so a guarded operation
@@ -463,13 +470,20 @@ The runtime checks, in this order, and answers `401` with an empty body at the f
 
 1. All four headers are present once and match their patterns.
 2. The key ID is known.
-3. The timestamp is at most 30 s from the runtime's clock (`|timestamp − now| ≤ 30000`).
+3. The timestamp is at most 30 s from the runtime's clock (`|timestamp − now| ≤ 30000`) and
+   not older than the moment this runtime process started (the **start-time floor**). A previous
+   process may already have accepted an older request and its nonce memory is gone, so after a
+   restart a host whose clock runs behind can see `401`s for up to 30 s (fail closed).
 4. The signature matches the string to sign rebuilt from the received request. The comparison is
    constant time.
-5. The nonce was not seen in the last 60 s (twice the skew, so any older nonce already fails
-   step 3). A nonce is recorded only after step 4 succeeds, so unauthenticated requests cannot
-   fill the cache. The cache is bounded; when it is full the runtime answers `503` instead of
-   evicting live nonces.
+5. The nonce was not seen before while its timestamp is still acceptable. The runtime keeps a
+   nonce until `timestamp + 30 s`, the last moment step 3 would accept that timestamp; after
+   that, step 3 alone refuses a replay. (This is equivalent to "not seen in the last 60 s" for
+   every request step 3 accepts, and keeps a nonce about 30 s on average.) A nonce is recorded
+   only after step 4 succeeds, so unauthenticated requests cannot fill the cache. The cache is
+   bounded, and the runtime may partition it (it does, per key id and per tenant); when a
+   partition is full the runtime answers `503` `replay_cache_full` instead of evicting live
+   nonces. Replicas that share a key do not share nonces: give each replica its own key.
 
 **Keys.** The runtime reads `ADAPTIVE_RUNTIME_KEYS` = `id:hexsecret[,id:hexsecret]` and refuses to
 start if it is malformed: no whitespace, unique key IDs, secrets in lower-case hex of at least
@@ -529,7 +543,7 @@ response cannot be relabelled to another key.
 - **Never** a `401` (including a replayed nonce), and never the `400`s sent before the signature is
   checked (query string, `content-encoding`, an oversize or unreadable body). The runtime does not
   MAC anything about input it has not authenticated, so it is not a MAC oracle.
-- **Never** `GET /v1/health`, `404` or `405`, which are unauthenticated.
+- **Never** `GET /v1/health`, `404`, `405` or `421`, which are unauthenticated.
 
 **Verification in the SDK.** Before it parses or trusts anything, the SDK reads the body under
 its size limit, recomputes the string to sign from the request it sent (its own key ID, nonce,
@@ -557,6 +571,8 @@ response inputs. Nonce caching is the runtime's.
 **Health.** `GET /v1/health` is unauthenticated and returns only `status`, `protocol`,
 `installationState`, `runtimeVersion` and, when the state is `known`, `generation`. Its answer is
 not MACed, so it is advisory: the SDK reports it for operators and never bases a decision on it.
+A request with an unexpected `Host` gets `421` `host_not_allowed` instead. `runtimeVersion`
+stays required in v1 (ADR-0005, Phase 2 additions).
 
 ## Canonical JSON and digests
 
