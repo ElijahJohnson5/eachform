@@ -35,9 +35,10 @@ tracing-subscriber.workspace = true
 wasmparser.workspace = true
 wasmtime.workspace = true
 
-# Resource limits and parent-death signal for the compile-probe child process.
+# Resource limits and parent-death signal for the compile-probe child process; `fs` opens
+# configuration files without following symlinks or blocking on special files.
 [target.'cfg(unix)'.dependencies]
-rustix.workspace = true
+rustix = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 tempfile.workspace = true

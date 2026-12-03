@@ -186,9 +186,10 @@ async fn one_tenant_cannot_starve_other_tenants_guards() {
 /// blocks `open` forever, so a reload never returns: the runtime keeps serving the previous
 /// generation without reporting a failure, and (in the binary) every later SIGHUP queues behind
 /// the stuck one. The same open-after-canonicalize sequence is also the symlink TOCTOU window.
+/// Fixed in H4b: files are opened with `O_NOFOLLOW | O_NONBLOCK` and checked on the descriptor
+/// (`installations::read_file`), and the binary's reloads run under a watchdog.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "WP-P1R finding 8: a FIFO in the config tree hangs the reload forever"]
 async fn a_special_file_in_the_config_tree_fails_the_reload_promptly() {
     let server = Server::start(Fixture::new()).await;
     let fifo = server

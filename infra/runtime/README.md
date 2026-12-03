@@ -157,7 +157,14 @@ The runtime refuses to start if any of these fails (`Installations::load`):
   listed twice, every installed feature configured, and relative paths that cannot name `..`,
   `.`, hidden files or absolute paths.
 - After symlinks resolve, paths must stay inside the config directory, and bundle files inside
-  their bundle. Files are capped at their document's protocol byte limit before they are read.
+  their bundle. Each file is then opened without following a final symlink and without blocking
+  (`O_NOFOLLOW | O_NONBLOCK`). It must be a regular file (checked on the open descriptor, so a
+  FIFO or device fails at once instead of hanging the reload), and the descriptor's own path
+  (`/proc/self/fd` on Linux) must still be inside the directory. Swapping a path component for a
+  symlink between resolving and opening therefore cannot make the runtime read a file outside
+  the tree. Files are capped at their document's protocol byte limit before and while they are
+  read. Symlinks that stay inside the tree, such as Kubernetes ConfigMap `..data` links, keep
+  working.
 - The contract is a valid `contract-bundle` for the same app and environment, and every embedded
   schema compiles offline.
 - Each `manifest.json` is a valid `feature-manifest` whose `id` is its key. Every `ui`, `logic`,
