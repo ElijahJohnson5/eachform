@@ -3,14 +3,14 @@ import { cn } from 'cn';
 import * as React from 'react';
 
 const alertVariants = cva(
-  'relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-lg border px-4 py-3 text-sm has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>svg]:gap-x-3 [&>svg]:size-4 [&>svg]:translate-y-0.5',
+  'relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-lg border-l-3 px-4 py-3 text-sm has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>svg]:gap-x-3 [&>svg]:size-4 [&>svg]:translate-y-0.5',
   {
     variants: {
       variant: {
-        default: 'bg-card text-card-foreground',
-        destructive: 'bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90',
-        warning:
-          'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100',
+        default: 'border-l-graphite bg-surface text-ink ring-1 ring-rule ring-inset',
+        destructive: 'border-l-halted bg-halted-soft text-halted',
+        warning: 'border-l-drift bg-drift-soft text-ink [&>svg]:text-drift',
+        seal: 'border-l-seal bg-seal-soft text-ink [&>svg]:text-seal',
       },
     },
     defaultVariants: { variant: 'default' },
@@ -34,7 +34,11 @@ function Alert({
 
 function AlertTitle({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    <div data-slot="alert-title" className={cn('col-start-2 font-medium', className)} {...props} />
+    <div
+      data-slot="alert-title"
+      className={cn('col-start-2 font-semibold', className)}
+      {...props}
+    />
   );
 }
 
@@ -43,7 +47,7 @@ function AlertDescription({ className, ...props }: React.ComponentProps<'div'>) 
     <div
       data-slot="alert-description"
       className={cn(
-        'col-start-2 grid gap-1 text-sm text-muted-foreground [&_p]:leading-relaxed',
+        'col-start-2 grid gap-1.5 text-sm text-graphite [&_p]:leading-relaxed',
         className,
       )}
       {...props}
