@@ -67,4 +67,22 @@ jobs:
         if: failure()
         run: docker compose -f infra/compose.yml logs --no-color
 
+  reference-app:
+    name: Reference app (Next.js + Postgres)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: mise run infra:up
+      # Completion service (permissions, races, row lock), REST auth/RBAC and the batch path.
+      - run: mise run refapp:test
+      - name: Dump compose logs
+        if: failure()
+        run: docker compose -f infra/compose.yml logs --no-color
+
   # Phase 1 adds an `e2e` job for the cross-plane suite in tests/e2e, reusing `mise run infra:up`.
