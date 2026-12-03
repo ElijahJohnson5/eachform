@@ -27,6 +27,8 @@ pub(crate) enum Fault {
     CapabilityDenied(&'static str),
     /// Guest called WASI `proc_exit`.
     Exit(i32),
+    /// A host call needed more fuel than was left (host calls are metered too).
+    OutOfFuel,
 }
 
 /// Cooperative cancellation flag, observed by the guest at the next epoch tick (≤ 1 tick).

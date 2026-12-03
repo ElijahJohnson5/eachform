@@ -1,6 +1,7 @@
 //! Wasmtime engine, module verification/caching and a single guarded execution.
 
 use std::num::NonZeroUsize;
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
@@ -13,12 +14,13 @@ use wasmtime::{
     ValType, WasmFeatures,
 };
 
-use super::admission::{Admission, Refused};
+use super::admission::{Admission, Refused, Tenant};
 use super::cache::{CacheLimits, CacheStats, ModuleCache};
 use super::compile::{self, BudgetExceeded, CompileBudget, CompileSlots};
+use super::contract::sanitize_detail;
 use super::imports::{self, ALLOWED_IMPORTS};
 use super::kernel::Kernel;
-use super::limits::Limits;
+use super::limits::{Limits, LimitsError};
 use super::precheck::{ShapeError, ShapeLimits, check_shape};
 use super::state::{CancelToken, Fault, Limiter, StoreState};
 
@@ -36,9 +38,15 @@ pub struct EngineConfig {
     pub fuel: bool,
     /// Epoch tick; bounds timeout and cancellation latency.
     pub epoch_tick: Duration,
-    /// Maximum guest executions running at once; more queue (queue time counts against the
-    /// deadline). Defaults to the available parallelism.
+    /// Maximum guest executions running at once, which is also the maximum number of guest
+    /// worker threads (spawned on demand); more queue (queue time counts against the deadline).
+    /// Defaults to the available parallelism.
     pub max_concurrent: usize,
+    /// Maximum guest executions of one tenant (the validated envelope's `context.appId` and
+    /// `context.tenantId`) running at once; that tenant's further work waits in its own queue
+    /// while other tenants are served round-robin. `None` (default) is half of
+    /// [`Self::max_concurrent`], at least 1. `Some(n)` must be in `1..=max_concurrent`.
+    pub max_concurrent_per_tenant: Option<usize>,
     /// Budget for compiling a module the engine has not compiled before (H1a).
     pub compile: CompileBudget,
     /// Structural limits checked before compiling (H1a).
@@ -53,10 +61,50 @@ impl Default for EngineConfig {
             fuel: true,
             epoch_tick: Duration::from_millis(1),
             max_concurrent: thread::available_parallelism().map_or(4, NonZeroUsize::get),
+            max_concurrent_per_tenant: None,
             compile: CompileBudget::default(),
             shape: ShapeLimits::default(),
             cache: CacheLimits::default(),
         }
+    }
+}
+
+/// Accepted [`EngineConfig::epoch_tick`].
+pub const EPOCH_TICK_RANGE: RangeInclusive<Duration> =
+    Duration::from_micros(100)..=Duration::from_secs(1);
+/// Accepted [`EngineConfig::max_concurrent`].
+pub const MAX_CONCURRENT_RANGE: RangeInclusive<usize> = 1..=1024;
+
+impl EngineConfig {
+    /// Checks every field against its accepted range. [`SandboxEngine::new`] calls this and
+    /// returns the [`LimitsError`] (downcastable from the `wasmtime::Error`).
+    ///
+    /// # Errors
+    ///
+    /// The first field outside its range.
+    pub fn validate(&self) -> Result<(), LimitsError> {
+        LimitsError::check("epoch_tick", &self.epoch_tick, &EPOCH_TICK_RANGE)?;
+        LimitsError::check(
+            "max_concurrent",
+            &self.max_concurrent,
+            &MAX_CONCURRENT_RANGE,
+        )?;
+        if let Some(per_tenant) = self.max_concurrent_per_tenant {
+            LimitsError::check(
+                "max_concurrent_per_tenant",
+                &per_tenant,
+                &(1..=self.max_concurrent),
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The effective per-tenant concurrency cap.
+    #[must_use]
+    pub fn per_tenant_cap(&self) -> usize {
+        self.max_concurrent_per_tenant
+            .unwrap_or(self.max_concurrent / 2)
+            .clamp(1, self.max_concurrent.max(1))
     }
 }
 
@@ -122,6 +170,7 @@ impl std::fmt::Debug for SandboxEngine {
 impl SandboxEngine {
     /// Builds the engine with a minimal wasm feature set and starts the epoch ticker thread.
     pub fn new(config: EngineConfig) -> wasmtime::Result<Self> {
+        config.validate().map_err(wasmtime::Error::new)?;
         let engine = Engine::new(&wasm_config(config.fuel))?;
         let mut linker = Linker::new(&engine);
         imports::define(&mut linker)?;
@@ -138,7 +187,11 @@ impl SandboxEngine {
                 }
             })?;
 
-        let admission = Admission::new(config.max_concurrent);
+        let admission = Admission::new(
+            "guard-worker",
+            config.max_concurrent,
+            config.per_tenant_cap(),
+        );
         Ok(Self {
             inner: Arc::new(EngineInner {
                 engine,
@@ -343,7 +396,8 @@ pub struct RunStats {
     pub elapsed: Duration,
     /// Guest linear memory size at the end (bytes).
     pub linear_memory_bytes: usize,
-    /// Kernel arena bytes allocated.
+    /// Kernel bytes charged against [`Limits::max_kernel_bytes`]: block data rounded up to 16
+    /// bytes plus 48 bytes of bookkeeping per block.
     pub kernel_bytes: usize,
     /// Fuel consumed, when metering is on.
     pub fuel_consumed: Option<u64>,
@@ -354,7 +408,8 @@ pub struct RunStats {
 pub struct RunFailure {
     /// Contract failure class.
     pub kind: UnavailableKind,
-    /// Diagnostic (may contain guest-controlled text; keep it out of browser responses).
+    /// Diagnostic, sanitized by [`sanitize_detail`](super::sanitize_detail) (one line, no control
+    /// or bidi characters, bounded). May still quote guest text: keep it out of browser responses.
     pub detail: String,
 }
 
@@ -373,6 +428,12 @@ impl GuardModule {
 
     /// Runs the guest once on raw input bytes in a fresh instance. Does not validate the input
     /// or the output against the contract (see [`super::evaluate_guard`]).
+    ///
+    /// The guest runs on one of the engine's worker threads (fixed native stack, at most
+    /// [`EngineConfig::max_concurrent`] at once); this call blocks until it finishes, is
+    /// withdrawn from the queue at `deadline`/on `cancel`, or is interrupted at `deadline`. Safe
+    /// to call from any thread, whatever its stack size. Raw runs are not attributed to a tenant:
+    /// they share one admission bucket (capped like a tenant).
     pub fn run(
         &self,
         input: &[u8],
@@ -380,32 +441,61 @@ impl GuardModule {
         deadline: Instant,
         cancel: &CancelToken,
     ) -> (Result<Vec<u8>, RunFailure>, RunStats) {
+        if let Err(error) = limits.validate() {
+            let invalid = failure(
+                UnavailableKind::LimitExceeded,
+                format!("invalid limits: {error}"),
+            );
+            return (Err(invalid), RunStats::default());
+        }
+        let (result, stats) = self.run_then(&None, input.to_vec(), limits, deadline, cancel, |r| r);
+        (result.and_then(|r| r), stats)
+    }
+
+    /// [`Self::run`] for `tenant` on validated limits, then `then` on the raw result, both on the worker
+    /// (so the result is also decoded on a known stack). `Err` when the guest never ran.
+    pub(crate) fn run_then<T: Send + 'static>(
+        &self,
+        tenant: &Tenant,
+        input: Vec<u8>,
+        limits: &Limits,
+        deadline: Instant,
+        cancel: &CancelToken,
+        then: impl FnOnce(Result<Vec<u8>, RunFailure>) -> T + Send + 'static,
+    ) -> (Result<T, RunFailure>, RunStats) {
         let started = Instant::now();
-        let _permit = match self.engine.inner.admission.acquire(deadline, cancel) {
-            Ok(permit) => permit,
-            Err(Refused::Cancelled) => {
-                return (
-                    Err(failure(
-                        UnavailableKind::Cancelled,
-                        "cancelled while queued",
-                    )),
-                    RunStats::default(),
-                );
-            }
-            Err(Refused::Deadline) => {
-                let queued = failure(
-                    UnavailableKind::Timeout,
-                    "deadline passed while queued for a permit",
-                );
-                return (Err(queued), RunStats::default());
+        let job = {
+            let module = self.clone();
+            let limits = limits.clone();
+            let cancel = cancel.clone();
+            move || {
+                let (result, stats) = module.run_on_worker(input, &limits, deadline, &cancel);
+                (then(result), stats)
             }
         };
+        let admission = &self.engine.inner.admission;
+        let refused = match admission.execute(tenant, deadline, cancel, job) {
+            Ok((value, stats)) => {
+                // Queue and hand-off time count, as they count against the deadline.
+                let elapsed = started.elapsed();
+                return (Ok(value), RunStats { elapsed, ..stats });
+            }
+            Err(refused) => refused_failure(refused, "a guest worker"),
+        };
+        (Err(refused), RunStats::default())
+    }
+
+    /// One execution in a fresh store; runs on a worker thread (see [`Self::run`]).
+    fn run_on_worker(
+        &self,
+        input: Vec<u8>,
+        limits: &Limits,
+        deadline: Instant,
+        cancel: &CancelToken,
+    ) -> (Result<Vec<u8>, RunFailure>, RunStats) {
+        let started = Instant::now();
         let state = StoreState {
-            kernel: Kernel::new(
-                input.to_vec(),
-                limits.max_kernel_bytes,
-                limits.max_output_bytes,
-            ),
+            kernel: Kernel::new(input, limits.max_kernel_bytes, limits.max_output_bytes),
             limiter: Limiter::new(limits.max_memory_bytes),
             fault: None,
             deadline,
@@ -443,7 +533,7 @@ impl GuardModule {
         let stats = RunStats {
             elapsed: started.elapsed(),
             linear_memory_bytes: result.as_ref().map_or(0, |(_, mem)| *mem),
-            kernel_bytes: store.data().kernel.arena_bytes(),
+            kernel_bytes: store.data().kernel.charged_bytes(),
             fuel_consumed: fuel_budget.and_then(|b| store.get_fuel().ok().map(|left| b - left)),
         };
         let outcome = match result {
@@ -476,17 +566,37 @@ impl GuardModule {
     }
 }
 
+/// Every diagnostic goes through [`sanitize_detail`]: it may quote guest-controlled text.
 fn failure(kind: UnavailableKind, detail: impl Into<String>) -> RunFailure {
     RunFailure {
         kind,
-        detail: detail.into(),
+        detail: sanitize_detail(&detail.into()),
+    }
+}
+
+/// A job that never produced a result: `cancelled`/`timeout` while queued, or `trap` when no
+/// worker could run it.
+pub(crate) fn refused_failure(refused: Refused, queue: &str) -> RunFailure {
+    match refused {
+        Refused::Cancelled => failure(
+            UnavailableKind::Cancelled,
+            format!("cancelled while queued for {queue}"),
+        ),
+        Refused::Deadline => failure(
+            UnavailableKind::Timeout,
+            format!("deadline passed while queued for {queue}"),
+        ),
+        Refused::Failed(detail) => failure(UnavailableKind::Trap, detail),
     }
 }
 
 /// Guest returned normally: success needs rc 0, no error and an output.
 fn finish(state: &StoreState, rc: i32) -> Result<Vec<u8>, RunFailure> {
-    if let Some(error) = state.kernel.error() {
-        let text = String::from_utf8_lossy(&error[..error.len().min(512)]).into_owned();
+    if state.kernel.has_error() {
+        let text = state.kernel.error().map_or_else(
+            || "<error offset outside the kernel arena>".to_owned(),
+            |error| String::from_utf8_lossy(&error[..error.len().min(512)]).into_owned(),
+        );
         return Err(failure(
             UnavailableKind::Trap,
             format!("guest error (rc {rc}): {text}"),
@@ -535,6 +645,10 @@ fn classify(state: &StoreState, error: &wasmtime::Error) -> RunFailure {
         Some(Fault::CapabilityDenied(cap)) => {
             failure(UnavailableKind::Trap, format!("capability denied: {cap}"))
         }
+        Some(Fault::OutOfFuel) => failure(
+            UnavailableKind::Timeout,
+            "instruction budget (fuel) exhausted",
+        ),
         Some(Fault::Exit(code)) => {
             failure(UnavailableKind::Trap, format!("guest exited with {code}"))
         }
