@@ -1,12 +1,12 @@
 //! Request handling: routing, authentication, the three endpoints.
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use adaptive_protocol::{
     Binding, DataRequest, DataRequestTemplate, Document, Expression, GuardEnvelope, HealthStatus,
-    HookDefinition, Literal, PROTOCOL_VERSION, RuntimeHealth, SlotRequest, Stage, decode,
+    HookDefinition, Literal, PROTOCOL_VERSION, ResolvedPanel, RuntimeHealth, SlotRequest,
+    SlotResolution, Stage, decode,
 };
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Body, Bytes};
@@ -25,10 +25,6 @@ use super::host;
 use super::replay::{self, NonceCheck};
 use super::server::ConnectionHandle;
 use super::{ApiOptions, Runtime};
-use crate::drafts::{
-    self, DataSource, RecordRef, ResolvedAction, ResolvedForm, ResolvedPanel, ResolvedRecord,
-    ResolvedSource, SlotResolution,
-};
 use crate::installations::{Installation, Installations, semver};
 use crate::sandbox::{CancelToken, GuardOutcome, Limits, UnavailableKind, evaluate_hook};
 
@@ -439,15 +435,16 @@ fn fitting_panels(panels: &[ResolvedPanel], max_bytes: usize) -> usize {
 ///
 /// - its manifest's slot range does not admit the version, or the installation lacks a
 ///   permission the slot needs;
+/// - an action a form or button triggers is not admitted by `requires.actions`, is not in the
+///   contract, or needs a permission the installation lacks;
+/// - a collection the panel reads or saves is not granted (declared by the feature's storage);
 /// - a data resource is not in `requires.resources`, needs a permission the installation lacks,
 ///   or its substituted input does not match the resource's input schema;
-/// - a record source or `saveRecord` uses a collection the installation is not granted, or its
-///   substituted record id is not a valid record id;
-/// - an action a form or button triggers is not admitted by `requires.actions`, is not in the
-///   contract, or needs a permission the installation lacks.
+/// - a record source's or `saveRecord`'s substituted id is not a record id (also when the slot
+///   value is missing or `null`).
 ///
-/// Phase 2 panels also list the collections they use, their forms and the actions they may
-/// trigger (all checked here; the SDK checks them again).
+/// The panel is built by [`LoadedPanel::resolve`](crate::installations::LoadedPanel::resolve),
+/// the same function whose output was validated as a protocol `slot-resolution` at load.
 fn panel_for(
     installations: &Installations,
     install: &Installation,
@@ -479,87 +476,7 @@ fn panel_for(
     if !granted(slot_permissions) {
         return withheld("slot permission not granted");
     }
-    let mut collections = BTreeMap::new();
-    let mut record = |reference: &RecordRef| -> Result<ResolvedRecord, &'static str> {
-        let name = &reference.collection;
-        let Some(declared) = install.collection(name) else {
-            return Err("collection not declared by the feature's storage");
-        };
-        if !install.collection_granted(name) {
-            return Err("collection not granted");
-        }
-        let id = match expression_value(&reference.id, &request.slot_context) {
-            Value::String(id) if drafts::is_record_id(&id) => id,
-            _ => return Err("record id does not match the record id pattern"),
-        };
-        collections.insert(name.clone(), declared.clone());
-        Ok(ResolvedRecord {
-            collection: name.clone(),
-            id,
-        })
-    };
-
-    let mut data = BTreeMap::new();
-    for (key, source) in &panel.tree.data {
-        let template = match source {
-            DataSource::Resource(template) => template,
-            DataSource::Record(source) => match record(&source.record) {
-                Ok(record) => {
-                    data.insert(key.clone(), ResolvedSource::Record { record });
-                    continue;
-                }
-                Err(reason) => return withheld(reason),
-            },
-        };
-        if !manifest.requires.resources.contains_key(&template.resource) {
-            return withheld("resource not in requires.resources");
-        }
-        let Some(resource) = installations.resource(&template.resource) else {
-            return withheld("resource not in the contract");
-        };
-        if !granted(&resource.permissions) {
-            return withheld("resource permission not granted");
-        }
-        let call = substitute_slot_bindings(template, &request.slot_context);
-        let input = Value::Object(call.input);
-        if installations.validate(&resource.input, &input).is_err() {
-            return withheld("resource input does not match its schema");
-        }
-        let Value::Object(input) = input else {
-            return withheld("resource input is not an object");
-        };
-        data.insert(
-            key.clone(),
-            ResolvedSource::Resource(DataRequest {
-                resource: call.resource,
-                input,
-            }),
-        );
-    }
-
-    let mut forms = BTreeMap::new();
-    for form in &panel.summary.forms {
-        let save_record = match form.submit.save_record.as_ref().map(&mut record) {
-            None => None,
-            Some(Ok(record)) => Some(record),
-            Some(Err(reason)) => return withheld(reason),
-        };
-        let then_action = form
-            .submit
-            .then_action
-            .as_ref()
-            .map(|call| call.name.clone());
-        forms.insert(
-            form.id.clone(),
-            ResolvedForm {
-                save_record,
-                then_action,
-            },
-        );
-    }
-
-    let mut actions = BTreeMap::new();
-    for (name, _input) in panel.summary.actions() {
+    for name in panel.actions.keys() {
         let Some(action) = installations.action(name) else {
             return withheld("action not in the contract");
         };
@@ -574,23 +491,54 @@ fn panel_for(
         if !granted(&action.permissions) {
             return withheld("action permission not granted");
         }
-        actions.insert(
-            name.to_owned(),
-            ResolvedAction {
-                version: action.version.clone(),
-            },
-        );
+    }
+    if !panel
+        .collections
+        .keys()
+        .all(|name| install.collection_granted(name))
+    {
+        return withheld("collection not granted");
     }
 
-    Some(ResolvedPanel {
-        feature: feature.to_owned(),
-        panel_id: panel.panel_id.clone(),
-        tree: panel.tree.clone(),
-        data,
-        collections,
-        forms,
-        actions,
-    })
+    let resolved = panel.resolve(
+        feature,
+        |template| {
+            if !manifest.requires.resources.contains_key(&template.resource) {
+                return Err("resource not in requires.resources");
+            }
+            let Some(resource) = installations.resource(&template.resource) else {
+                return Err("resource not in the contract");
+            };
+            if !granted(&resource.permissions) {
+                return Err("resource permission not granted");
+            }
+            let input =
+                Value::Object(substitute_slot_bindings(template, &request.slot_context).input);
+            if installations.validate(&resource.input, &input).is_err() {
+                return Err("resource input does not match its schema");
+            }
+            match input {
+                Value::Object(input) => Ok(input),
+                _ => Err("resource input is not an object"),
+            }
+        },
+        |id| match expression_value(id, &request.slot_context) {
+            Value::String(id) if is_record_id(&id) => Ok(id),
+            _ => Err("record id does not match the record id pattern"),
+        },
+    );
+    match resolved {
+        Ok(panel) => Some(panel),
+        Err(reason) => withheld(reason),
+    }
+}
+
+/// Whether `id` is a protocol record id (`^[A-Za-z0-9_-]{1,64}$`).
+fn is_record_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 /// A literal, or a `slot.*` binding looked up in the slot context (missing gives `null`).

@@ -13,7 +13,7 @@ mod support;
 
 use std::sync::OnceLock;
 
-use adaptive_runtime::drafts::{self, SlotResolution};
+use adaptive_protocol::{SlotResolution, TreeTrigger, decode};
 use adaptive_runtime::installations::Installations;
 use adaptive_runtime::sandbox::{EngineConfig, SandboxEngine};
 use serde_json::{Value, json};
@@ -46,8 +46,30 @@ fn the_phase2_fixture_loads() {
     assert!(install.collection_granted("inspections"));
     assert!(!install.collection_granted("drafts"));
     let panel = install.panel("job.details.sidebar").unwrap();
-    assert_eq!(panel.summary.forms.len(), 1);
-    assert_eq!(panel.summary.buttons.len(), 1);
+    let triggers = panel.tree.triggers();
+    assert!(matches!(
+        triggers[0],
+        TreeTrigger::Form {
+            id: "inspection",
+            ..
+        }
+    ));
+    assert!(matches!(
+        triggers[1],
+        TreeTrigger::Button {
+            id: "mark-inspected",
+            ..
+        }
+    ));
+    assert_eq!(triggers.len(), 2);
+    assert_eq!(
+        panel.actions.keys().collect::<Vec<_>>(),
+        ["jobs.recordInspection"]
+    );
+    assert_eq!(
+        panel.collections.keys().collect::<Vec<_>>(),
+        ["inspections"]
+    );
     // The guard still loads next to the UI.
     assert_eq!(
         installations
@@ -80,7 +102,7 @@ fn inconsistent_phase2_bundles_are_refused() {
         (
             "storage not a feature-storage document",
             edit(STORAGE, |s| s["collections"]["Bad-Name"] = json!({})),
-            "storage `storage.json`: draft schema: /collections",
+            "storage `storage.json`: schema: /collections/Bad-Name",
         ),
         (
             "index on a non-scalar field",
@@ -89,35 +111,36 @@ fn inconsistent_phase2_bundles_are_refused() {
                     json!({ "type": "array" });
                 s["collections"]["inspections"]["indexes"] = json!(["tags"]);
             }),
-            "collection `inspections`: index `tags` is not a top-level",
+            "storage `storage.json`: schema: /collections/inspections/record/properties/tags",
         ),
         (
             "record source on an undeclared collection",
             edit(PANEL, |t| {
-                t["data"]["inspection"]["record"]["collection"] = json!("drafts");
+                t["data"]["draft"] = json!({ "record": { "collection": "drafts", "id": "fixed" } });
             }),
-            "data `inspection` uses collection `drafts`, which the feature's storage does not declare",
+            "the tree does not fit the feature's storage: unknown_collection at data.draft",
         ),
         (
             "record source without any storage",
             edit(MANIFEST, |m| {
                 m.as_object_mut().unwrap().remove("storage");
             }),
-            "data `inspection` uses collection `inspections`, but the manifest declares no storage",
+            "the tree reads or saves records, but the manifest declares no storage",
         ),
         (
             "saveRecord on an undeclared collection",
             edit(PANEL, |t| {
+                t["data"]["inspection"]["record"]["collection"] = json!("drafts");
                 form(t)["submit"]["saveRecord"]["collection"] = json!("drafts");
             }),
-            "form `inspection` saveRecord uses collection `drafts`",
+            "unknown_collection at data.inspection; unknown_collection at form.inspection",
         ),
         (
             "form field missing from the record schema",
             edit(PANEL, |t| {
                 form(t)["children"][2]["name"] = json!("remarks");
             }),
-            "field `remarks` is not a property of the collection's record schema",
+            "unknown_field at form.inspection.remarks",
         ),
         (
             "checkbox on a string property",
@@ -125,7 +148,7 @@ fn inconsistent_phase2_bundles_are_refused() {
                 s["collections"]["inspections"]["record"]["properties"]["photos"] =
                     json!({ "type": "string" });
             }),
-            "checkbox `photos` does not fit the record property: a checkbox needs `type: boolean`",
+            "field_type_mismatch at form.inspection.photos",
         ),
         (
             "text input longer than the property",
@@ -138,14 +161,40 @@ fn inconsistent_phase2_bundles_are_refused() {
                 s["collections"]["inspections"]["record"]["properties"]["notes"]["maxLength"] =
                     json!(100);
             }),
-            "the input allows 200 characters, the property at most 100",
+            "text input `notes` allows 200 characters, the property at most 100",
+        ),
+        (
+            "text input on an enumerated property",
+            edit(PANEL, |t| {
+                form(t)["children"][3] = json!({
+                    "type": "input", "name": "result", "label": "Result", "inputType": "text"
+                });
+            }),
+            "text input `result` edits an enumerated property; use a select",
+        ),
+        (
+            "text input without maxLength on a shorter property",
+            Box::new(|f: &Fixture| {
+                f.edit_json(PANEL, |t| {
+                    form(t)["children"][2]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("maxLength");
+                });
+                f.edit_json(STORAGE, |s| {
+                    s["collections"]["inspections"]["record"]["properties"]["notes"]["maxLength"] =
+                        json!(200);
+                });
+                f.refresh_digests();
+            }),
+            "text input `notes` allows 500 characters, the property at most 200",
         ),
         (
             "select option outside the enum",
             edit(PANEL, |t| {
                 form(t)["children"][3]["options"][1]["value"] = json!("skipped");
             }),
-            "option `skipped` is not in the property's `enum`",
+            "option_not_allowed at form.inspection.result",
         ),
         (
             "required property without a field",
@@ -153,7 +202,7 @@ fn inconsistent_phase2_bundles_are_refused() {
                 form(t)["children"].as_array_mut().unwrap().remove(1);
                 form(t)["submit"]["thenAction"]["input"]["complete"] = json!(true);
             }),
-            "required record property `wiring` has no field in the form",
+            "required_field_missing at form.inspection.wiring",
         ),
         (
             "thenAction not in requires.actions",
@@ -163,7 +212,7 @@ fn inconsistent_phase2_bundles_are_refused() {
         (
             "button action not in requires.actions",
             edit(PANEL, |t| button(t)["action"] = json!("jobs.approve")),
-            "button: action `jobs.approve` is not in requires.actions",
+            "button `mark-inspected`: action `jobs.approve` is not in requires.actions",
         ),
         (
             "action required but not declared by the contract",
@@ -188,7 +237,7 @@ fn inconsistent_phase2_bundles_are_refused() {
         (
             "action input field outside its schema",
             edit(PANEL, |t| button(t)["input"]["force"] = json!(true)),
-            "button: action `jobs.recordInspection` input field `force` is not in its input schema",
+            "button `mark-inspected`: action `jobs.recordInspection` input field `force` is not in its input schema",
         ),
         (
             "action input missing a required field",
@@ -206,7 +255,7 @@ fn inconsistent_phase2_bundles_are_refused() {
                 form(t)["submit"]["thenAction"]["input"]["complete"] =
                     json!({ "bind": "form.done" });
             }),
-            "binds `form.done`, which is not a field of the form",
+            "semantic: form `inspection` binds `form.done`, which is not one of its fields",
         ),
         (
             "field outside a form",
@@ -214,7 +263,7 @@ fn inconsistent_phase2_bundles_are_refused() {
                 let field = form(t)["children"][0].clone();
                 t["root"]["children"].as_array_mut().unwrap().push(field);
             }),
-            "as a Phase 2 draft tree: checkbox `photos` is outside a form",
+            "semantic: field `photos` is outside a form",
         ),
         (
             "unknown node type",
@@ -224,7 +273,7 @@ fn inconsistent_phase2_bundles_are_refused() {
                     .unwrap()
                     .push(json!({ "type": "iframe", "src": "https://example.com" }));
             }),
-            "ui `job.details.sidebar`: as a Phase 2 draft tree: draft schema: /root/children/4/type",
+            "ui `job.details.sidebar`: schema: /root",
         ),
     ];
     let mut failures = Vec::new();
@@ -250,6 +299,7 @@ fn inconsistent_phase2_bundles_are_refused() {
 fn the_binary_refuses_to_start_on_an_inconsistent_phase2_bundle() {
     let fixture = Fixture::phase2();
     fixture.edit_json(PANEL, |t| {
+        t["data"]["inspection"]["record"]["collection"] = json!("drafts");
         form(t)["submit"]["saveRecord"]["collection"] = json!("drafts");
     });
     fixture.refresh_digests();
@@ -262,7 +312,7 @@ fn the_binary_refuses_to_start_on_an_inconsistent_phase2_bundle() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("refusing to start"), "{stderr}");
-    assert!(stderr.contains("collection `drafts`"), "{stderr}");
+    assert!(stderr.contains("unknown_collection"), "{stderr}");
 }
 
 #[tokio::test]
@@ -280,7 +330,8 @@ async fn a_reload_onto_an_inconsistent_phase2_bundle_is_refused() {
     server.stop().await;
 }
 
-/// A signed `resolve-slot` whose 200 body carries a valid MAC, read as the draft resolution.
+/// A signed `resolve-slot` whose 200 body carries a valid MAC, decoded as the protocol's
+/// `slot-resolution` (all four stages, so every member matches its tree).
 async fn resolve(server: &Server, tenant: &str, slot_context: &Value) -> (SlotResolution, Value) {
     let body = support::slot_request(tenant, slot_context);
     let (signing, reply) = server.post_signed("/v1/resolve-slot", &body).await;
@@ -289,12 +340,8 @@ async fn resolve(server: &Server, tenant: &str, slot_context: &Value) -> (SlotRe
         support::response_mac_valid(&signing, &reply),
         "response MAC"
     );
-    let resolution: SlotResolution = serde_json::from_slice(&reply.body).unwrap();
+    let resolution: SlotResolution = decode(&reply.body).unwrap();
     assert_eq!(resolution.generation, support::GENERATION);
-    // Every served tree passes the draft checks again on the receiving side.
-    for panel in &resolution.panels {
-        drafts::decode_ui_tree(&serde_json::to_vec(&panel.tree).unwrap()).unwrap();
-    }
     (resolution, reply.json())
 }
 
@@ -397,7 +444,75 @@ async fn phase1_panels_keep_the_phase1_resolution_shape() {
         )
         .await;
     let panel = body["panels"][0].as_object().unwrap();
-    let keys: Vec<&str> = panel.keys().map(String::as_str).collect();
-    assert_eq!(keys.len(), 4, "{keys:?}");
+    let mut keys: Vec<&str> = panel.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["data", "feature", "panelId", "tree"]);
+    // Resource calls only, and the tree exactly as loaded.
+    assert_eq!(
+        panel["data"],
+        json!({ "job": { "resource": "jobs.get", "input": { "jobId": "job_123" } } })
+    );
+    assert_eq!(
+        panel["tree"],
+        server
+            .fixture
+            .json("features/installation-compliance/ui/inspection-panel.json")
+    );
+    server.stop().await;
+}
+
+/// The static e2e fixture (`tests/fixtures/phase2-local`) loads with its committed digests and
+/// config pins, and serves the canonical Phase 2 panel: record read, collection, form and both
+/// actions for tenant A, nothing for tenant D (no action grants) or tenant B (not installed).
+#[tokio::test]
+async fn the_static_phase2_fixture_serves_the_canonical_panel() {
+    let fixture = Fixture::phase2_local();
+    let config = fixture.json("adaptive.local.json");
+    assert!(config["contractDigest"].is_string());
+    assert!(config["features"]["installation-compliance"]["manifestDigest"].is_string());
+    let server = Server::start(fixture).await;
+    let request = |tenant: &str| support::slot_request(tenant, &json!({ "jobId": "job_123" }));
+    let body = server
+        .post_ok("/v1/resolve-slot", &request("tenant-a"))
+        .await;
+    assert_eq!(body["generation"], 1);
+    let panel = &body["panels"][0];
+    assert_eq!(panel["feature"], "installation-compliance");
+    assert_eq!(panel["panelId"], "inspection-panel");
+    assert_eq!(
+        panel["data"]["inspection"],
+        json!({ "record": { "collection": "inspections", "id": "job_123" } })
+    );
+    assert_eq!(
+        panel["forms"],
+        json!({
+            "inspection": {
+                "saveRecord": { "collection": "inspections", "id": "job_123" },
+                "thenAction": "jobs.recordInspection"
+            }
+        })
+    );
+    assert_eq!(
+        panel["actions"],
+        json!({
+            "jobs.recordInspection": { "version": "1.0.0" },
+            "jobs.requestApproval": { "version": "1.0.0" }
+        })
+    );
+    let declared = server
+        .fixture
+        .json("features/installation-compliance/storage.json");
+    assert_eq!(
+        panel["collections"]["inspections"],
+        declared["collections"]["inspections"]
+    );
+    for tenant in ["tenant-b", "tenant-d"] {
+        let body = server.post_ok("/v1/resolve-slot", &request(tenant)).await;
+        assert_eq!(body["panels"], json!([]), "{tenant}");
+    }
+    // A slot value that is not a record id withholds the panel.
+    let invalid = support::slot_request("tenant-a", &json!({ "jobId": "job 123" }));
+    let body = server.post_ok("/v1/resolve-slot", &invalid).await;
+    assert_eq!(body["panels"], json!([]));
     server.stop().await;
 }

@@ -26,18 +26,21 @@
 //!    is a valid `slot-resolution` panel.
 //! 6. Grants are a subset of the manifest's permissions and the contract's permissions.
 //!
-//! Phase 2 additions (draft documents from [`crate::drafts`] until P2-P makes them canonical):
+//! Phase 2 additions (the protocol's canonical Phase 2 documents):
 //!
-//! 7. A manifest's `storage` file is a valid `feature-storage` document (after its digest check).
-//! 8. UI trees that are not Phase 1 `ui-tree` documents are Phase 2 draft trees. Their record
-//!    sources and `saveRecord`s name collections the feature's storage declares; each form's
-//!    fields are compatible with its `saveRecord` collection's record schema (every field is a
-//!    property of a matching type, every required property has a field); every action a form
-//!    (`thenAction`) or button triggers is in `requires.actions` and the contract, every
-//!    permission it needs is requested by the manifest (so an installation can be granted it),
-//!    and its input names fields of the action's input schema and covers the required ones.
-//!    Whether an installation's grants cover the actions is decided per request by
-//!    `resolve-slot`, which withholds the panel otherwise (as for resources).
+//! 7. A manifest's `storage` file is a valid protocol `feature-storage` document (after its
+//!    digest check).
+//! 8. Every UI tree fits its feature's storage (`check_tree_storage`: record sources and
+//!    `saveRecord`s name declared collections, each saving form's fields are properties of a
+//!    matching type and cover the required ones) and the runtime's stricter text-input rules
+//!    (no text input on an enumerated property, none longer than the property's `maxLength`);
+//!    every action a form (`thenAction`) or button triggers is in `requires.actions` and the
+//!    contract, every permission it needs is requested by the manifest (so an installation can
+//!    be granted it), and its input names fields of the action's closed input schema and covers
+//!    the required ones. The panel as it will be served (record reads, collections, forms and
+//!    actions) passes the protocol's `slot-resolution` checks. Whether an installation's grants
+//!    cover the actions is decided per request by `resolve-slot`, which withholds the panel
+//!    otherwise (as for resources).
 
 pub mod semver;
 
@@ -48,16 +51,16 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use adaptive_protocol::{
-    ContractBundle, DataRequest, Document, Expression, FeatureManifest, FileRef, HookDefinition,
-    LocalInstallationConfig, MAX_UI_TREE_BYTES, OperationDefinition, ResolvedPanel, SlotDefinition,
-    SlotResolution, UiTree, canonical_json, decode, digest_bytes, parse_strict, validate_value,
+    CollectionDefinition, ContractBundle, DataRequest, DataRequestTemplate, Document, Expression,
+    FeatureManifest, FeatureStorage, FieldSchema, FileRef, HookDefinition, InputType, Literal,
+    LocalInstallationConfig, OperationDefinition, PROTOCOL_VERSION, RecordLocator, ResolvedAction,
+    ResolvedForm, ResolvedPanel, ResolvedRecord, SlotDefinition, SlotResolution, TreeTrigger,
+    UiNode, UiTree, canonical_json, check_tree_storage, decode, digest_bytes, parse_strict,
+    validate_value,
 };
 use jsonschema::{Draft, Validator};
 use serde_json::{Map, Value};
 
-use crate::drafts::{
-    self, Collection, DataSource, DraftUiTree, FeatureStorage, FieldKind, FormInfo, TreeSummary,
-};
 use crate::sandbox::{GuardModule, MAX_MODULE_BYTES, SandboxEngine};
 
 /// Largest `tests` file whose digest is checked.
@@ -110,10 +113,71 @@ pub struct LoadedFeature {
 pub struct LoadedPanel {
     /// The UI tree file's name without extension.
     pub panel_id: String,
-    /// The decoded tree: a Phase 1 `ui-tree`, or a Phase 2 draft tree.
-    pub tree: DraftUiTree,
-    /// Its forms and buttons (empty for Phase 1 trees).
-    pub summary: TreeSummary,
+    /// The decoded protocol `ui-tree`.
+    pub tree: UiTree,
+    /// Declarations of the collections the tree's record sources name (empty without any).
+    pub collections: BTreeMap<String, CollectionDefinition>,
+    /// Every action the tree's forms and buttons trigger, with the contract's version.
+    pub actions: BTreeMap<String, ResolvedAction>,
+}
+
+impl LoadedPanel {
+    /// The panel as served for one request: each resource call's input from `input`, each
+    /// record read's and `saveRecord`'s id from `record_id`, plus the panel's collections, forms
+    /// and actions. The first error either closure returns withholds the panel.
+    ///
+    /// # Errors
+    ///
+    /// The first error of `input` or `record_id`.
+    pub fn resolve<E>(
+        &self,
+        feature: &str,
+        mut input: impl FnMut(&DataRequestTemplate) -> Result<Map<String, Value>, E>,
+        mut record_id: impl FnMut(&Expression) -> Result<String, E>,
+    ) -> Result<ResolvedPanel, E> {
+        let mut data = BTreeMap::new();
+        for (key, template) in &self.tree.data {
+            let request = DataRequest {
+                resource: template.resource.clone(),
+                input: input(template)?,
+            };
+            data.insert(key.clone(), request);
+        }
+        let mut record = |locator: &RecordLocator| -> Result<ResolvedRecord, E> {
+            Ok(ResolvedRecord {
+                collection: locator.collection.clone(),
+                id: record_id(&locator.id)?,
+            })
+        };
+        let mut records = BTreeMap::new();
+        for (key, locator) in &self.tree.records {
+            records.insert(key.clone(), record(locator)?);
+        }
+        let mut forms = BTreeMap::new();
+        for trigger in self.tree.triggers() {
+            if let TreeTrigger::Form { id, submit } = trigger {
+                let save_record = submit.save_record.as_ref().map(&mut record).transpose()?;
+                let then_action = submit.then_action.as_ref().map(|call| call.name.clone());
+                forms.insert(
+                    id.to_owned(),
+                    ResolvedForm {
+                        save_record,
+                        then_action,
+                    },
+                );
+            }
+        }
+        Ok(ResolvedPanel {
+            feature: feature.to_owned(),
+            panel_id: self.panel_id.clone(),
+            tree: self.tree.clone(),
+            data,
+            records,
+            collections: self.collections.clone(),
+            forms,
+            actions: self.actions.clone(),
+        })
+    }
 }
 
 /// One feature installed for one tenant.
@@ -150,16 +214,16 @@ impl Installation {
 
     /// The feature's declaration of collection `name`, if its storage declares it.
     #[must_use]
-    pub fn collection(&self, name: &str) -> Option<&Collection> {
+    pub fn collection(&self, name: &str) -> Option<&CollectionDefinition> {
         self.feature.storage.as_ref()?.collections.get(name)
     }
 
     /// Whether this installation may read and write collection `name`.
     ///
-    /// Draft rule: the Phase 1 `local-installation-config` has no field for collection grants,
-    /// so installing a feature grants the collections its storage declares (ADR-0011 grants;
-    /// the SDK checks the same). When explicit collection grants arrive (P2-P, or the Phase 3
-    /// snapshots), this is the one place to change.
+    /// Declaring a collection in the feature's own storage is its grant (`protocol/README.md`,
+    /// "Slot resolutions"; the SDK applies the same rule): the `local-installation-config` has
+    /// no field for collection grants. When explicit grants arrive (Phase 3 snapshots), this is
+    /// the one place to change.
     #[must_use]
     pub fn collection_granted(&self, name: &str) -> bool {
         self.collection(name).is_some()
@@ -424,9 +488,9 @@ fn load_feature(
 
     let storage = match &manifest.storage {
         Some(file) => {
-            let bytes = read_pinned(&dir, file, drafts::STORAGE_LIMITS.max_bytes as u64)
+            let bytes = read_pinned(&dir, file, max_bytes(Document::FeatureStorage))
                 .map_err(|e| ConfigError::new(format!("storage: {e}")))?;
-            let storage = drafts::decode_storage(&bytes)
+            let storage: FeatureStorage = decode(&bytes)
                 .map_err(|e| ConfigError::new(format!("storage `{}`: {e}", file.path)))?;
             Some(storage)
         }
@@ -438,10 +502,16 @@ fn load_feature(
         let at = format!("ui `{slot}`");
         let bytes = read_pinned(&dir, file, max_bytes(Document::UiTree))
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
-        let panel = load_panel(id, panel_id(&file.path), &bytes, generation)
+        let mut panel = load_panel(panel_id(&file.path), &bytes)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
-        check_references(&manifest, storage.as_ref(), contract, &panel)
+        check_references(&manifest, storage.as_ref(), contract, &mut panel)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+        check_servable(id, &panel, generation).map_err(|e| {
+            ConfigError::new(format!(
+                "{at}: panel `{}` (id from the file name) cannot be served: {e}",
+                panel.panel_id
+            ))
+        })?;
         panels.insert(slot.clone(), panel);
     }
 
@@ -459,201 +529,194 @@ fn load_feature(
     })
 }
 
-/// Decodes a UI tree file as a Phase 1 `ui-tree` (the protocol's checks, exactly as in Phase 1)
-/// or, failing that, as a Phase 2 draft tree, and checks the panel built from it can be served.
-fn load_panel(
-    feature: &str,
-    panel_id: String,
-    bytes: &[u8],
-    generation: u64,
-) -> Result<LoadedPanel, String> {
-    let served =
-        |e: String| format!("panel `{panel_id}` (id from the file name) cannot be served: {e}");
-    match decode::<UiTree>(bytes) {
-        Ok(tree) => {
-            check_servable(feature, &panel_id, &tree, generation).map_err(served)?;
-            // The draft tree is a superset: the same JSON, read into the draft types.
-            let tree = serde_json::to_value(&tree)
-                .and_then(serde_json::from_value)
-                .map_err(|e| format!("ui-tree as a draft tree: {e}"))?;
-            Ok(LoadedPanel {
-                panel_id,
-                tree,
-                summary: TreeSummary::default(),
-            })
-        }
-        // A tree without Phase 2 constructs is held to the Phase 1 rules and their message.
-        Err(phase1) if !drafts::uses_phase2(bytes) => Err(phase1.to_string()),
-        Err(_) => {
-            let (tree, summary) = drafts::decode_ui_tree(bytes)
-                .map_err(|draft| format!("as a Phase 2 draft tree: {draft}"))?;
-            check_servable_draft(&panel_id, &tree).map_err(served)?;
-            Ok(LoadedPanel {
-                panel_id,
-                tree,
-                summary,
-            })
-        }
-    }
+/// Most code points a text input accepts without its own `maxLength` (`protocol/README.md`).
+const DEFAULT_TEXT_MAX_LENGTH: u32 = 500;
+
+/// Decodes a UI tree file as a protocol `ui-tree` (all four stages, Phase 1 and Phase 2 nodes
+/// alike). What the panel reads, writes and triggers is filled in by [`check_references`].
+fn load_panel(panel_id: String, bytes: &[u8]) -> Result<LoadedPanel, String> {
+    let tree: UiTree = decode(bytes).map_err(|e| e.to_string())?;
+    Ok(LoadedPanel {
+        panel_id,
+        tree,
+        collections: BTreeMap::new(),
+        actions: BTreeMap::new(),
+    })
 }
 
-/// The panel-level rules of a Phase 2 panel that the `slot-resolution` schema applies to Phase 1
-/// panels: a kebab-case panel id of at most 64 characters, and a tree of at most 16 KiB in
-/// canonical form.
-fn check_servable_draft(panel_id: &str, tree: &DraftUiTree) -> Result<(), String> {
-    let kebab = panel_id.len() <= 64
-        && panel_id.starts_with(|c: char| c.is_ascii_lowercase())
-        && panel_id.split('-').all(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        });
-    if !kebab {
-        return Err(format!("panel id `{panel_id}` is not kebab-case"));
-    }
-    let size = canonical_json(tree).map_err(|e| e.to_string())?.len();
-    if size > MAX_UI_TREE_BYTES {
-        return Err(format!(
-            "tree is {size} bytes in canonical form, limit is {MAX_UI_TREE_BYTES}"
-        ));
-    }
-    Ok(())
-}
-
-/// The panel's references to the manifest, the feature's storage and the contract: resources in
-/// `requires.resources`; record sources and `saveRecord`s on declared collections; form fields
-/// compatible with the saved collection; actions requested, declared and grantable.
+/// The panel's references to the manifest, the feature's storage and the contract, and what the
+/// panel will serve: resources in `requires.resources`; the tree fits the feature's storage
+/// (`check_tree_storage`: record sources and `saveRecord`s on declared collections, form fields
+/// compatible with the saved collection) plus the runtime's stricter text-input rules; every
+/// action requested, declared, grantable and given an input its schema accepts. Fills in the
+/// panel's `collections` and `actions`.
 fn check_references(
     manifest: &FeatureManifest,
     storage: Option<&FeatureStorage>,
     contract: &ContractBundle,
-    panel: &LoadedPanel,
+    panel: &mut LoadedPanel,
 ) -> Result<(), String> {
-    let collection = |name: &str, used: &str| {
-        let Some(storage) = storage else {
+    let tree = &panel.tree;
+    for (key, template) in &tree.data {
+        if !manifest.requires.resources.contains_key(&template.resource) {
             return Err(format!(
-                "{used} uses collection `{name}`, but the manifest declares no storage"
+                "data `{key}` uses resource `{}`, which is not in requires.resources",
+                template.resource
             ));
-        };
-        storage.collections.get(name).ok_or_else(|| {
-            format!("{used} uses collection `{name}`, which the feature's storage does not declare")
-        })
+        }
+    }
+    let triggers = tree.triggers();
+    let saves = triggers.iter().any(|trigger| {
+        matches!(trigger, TreeTrigger::Form { submit, .. } if submit.save_record.is_some())
+    });
+    let no_storage = FeatureStorage {
+        protocol: PROTOCOL_VERSION,
+        collections: BTreeMap::new(),
     };
-    for (key, source) in &panel.tree.data {
-        match source {
-            DataSource::Resource(template) => {
-                if !manifest.requires.resources.contains_key(&template.resource) {
+    let declared = match storage {
+        Some(storage) => storage,
+        None if saves || !tree.records.is_empty() => {
+            return Err(
+                "the tree reads or saves records, but the manifest declares no storage".into(),
+            );
+        }
+        None => &no_storage,
+    };
+    let issues = check_tree_storage(tree, declared);
+    if !issues.is_empty() {
+        let issues: Vec<String> = issues.iter().map(ToString::to_string).collect();
+        return Err(format!(
+            "the tree does not fit the feature's storage: {}",
+            issues.join("; ")
+        ));
+    }
+    check_text_inputs(&tree.root, declared)?;
+
+    let mut collections = BTreeMap::new();
+    for locator in tree.records.values() {
+        if let Some(collection) = declared.collections.get(&locator.collection) {
+            collections.insert(locator.collection.clone(), collection.clone());
+        }
+    }
+    let mut actions = BTreeMap::new();
+    for trigger in &triggers {
+        let (name, version) = match trigger {
+            TreeTrigger::Form { id, submit } => {
+                let Some(call) = &submit.then_action else {
+                    continue;
+                };
+                let version = check_action(manifest, contract, &call.name, &call.input)
+                    .map_err(|e| format!("form `{id}` thenAction: {e}"))?;
+                (call.name.clone(), version)
+            }
+            TreeTrigger::Button {
+                id, action, input, ..
+            } => {
+                let version = check_action(manifest, contract, action, input)
+                    .map_err(|e| format!("button `{id}`: {e}"))?;
+                ((*action).to_owned(), version)
+            }
+        };
+        actions.insert(name, ResolvedAction { version });
+    }
+    panel.collections = collections;
+    panel.actions = actions;
+    Ok(())
+}
+
+/// Text inputs of forms that save a record, beyond `check_tree_storage`: a text input never
+/// edits an enumerated (`enum`/`const`) property (a select does), and never accepts more code
+/// points than the property's `maxLength` (500 when the input sets none).
+fn check_text_inputs(node: &UiNode, storage: &FeatureStorage) -> Result<(), String> {
+    fn inputs<'a>(nodes: &'a [UiNode], out: &mut Vec<(&'a str, u32)>) {
+        for node in nodes {
+            match node {
+                UiNode::Input {
+                    name,
+                    input_type: InputType::Text,
+                    max_length,
+                    ..
+                } => out.push((name, max_length.unwrap_or(DEFAULT_TEXT_MAX_LENGTH))),
+                UiNode::Stack { children, .. } => inputs(children, out),
+                UiNode::When {
+                    then, otherwise, ..
+                } => {
+                    inputs(std::slice::from_ref(&**then), out);
+                    if let Some(otherwise) = otherwise {
+                        inputs(std::slice::from_ref(&**otherwise), out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    match node {
+        UiNode::Form {
+            id,
+            submit,
+            children,
+            ..
+        } => {
+            let Some(collection) = submit
+                .save_record
+                .as_ref()
+                .and_then(|target| storage.collections.get(&target.collection))
+            else {
+                return Ok(());
+            };
+            let mut found = Vec::new();
+            inputs(children, &mut found);
+            for (name, accepted) in found {
+                let Some(FieldSchema::String {
+                    allowed,
+                    constant,
+                    max_length,
+                    ..
+                }) = collection.record.properties.get(name)
+                else {
+                    continue;
+                };
+                if allowed.is_some() || constant.is_some() {
                     return Err(format!(
-                        "data `{key}` uses resource `{}`, which is not in requires.resources",
-                        template.resource
+                        "form `{id}`: text input `{name}` edits an enumerated property; use a select"
+                    ));
+                }
+                if let Some(limit) = max_length
+                    && accepted > *limit
+                {
+                    return Err(format!(
+                        "form `{id}`: text input `{name}` allows {accepted} characters, the property at most {limit}"
                     ));
                 }
             }
-            DataSource::Record(source) => {
-                collection(&source.record.collection, &format!("data `{key}`"))?;
-            }
-        }
-    }
-    for form in &panel.summary.forms {
-        if let Some(record) = &form.submit.save_record {
-            let used = format!("form `{}` saveRecord", form.id);
-            let declared = collection(&record.collection, &used)?;
-            check_form_fields(form, &record.collection, declared)?;
-        }
-        if let Some(call) = &form.submit.then_action {
-            check_action(manifest, contract, &call.name, &call.input)
-                .map_err(|e| format!("form `{}` thenAction: {e}", form.id))?;
-        }
-    }
-    for button in &panel.summary.buttons {
-        check_action(manifest, contract, &button.action, &button.input)
-            .map_err(|e| format!("button: {e}"))?;
-    }
-    Ok(())
-}
-
-/// A form saving into `collection`: every field is a record property of a compatible type, and
-/// every required property has a field.
-fn check_form_fields(form: &FormInfo, name: &str, collection: &Collection) -> Result<(), String> {
-    let at = format!("form `{}` (saves to collection `{name}`)", form.id);
-    let properties = collection.properties().cloned().unwrap_or_default();
-    for (field, kind) in &form.fields {
-        let Some(schema) = properties.get(field) else {
-            return Err(format!(
-                "{at}: field `{field}` is not a property of the collection's record schema"
-            ));
-        };
-        field_compatible(kind, schema).map_err(|why| {
-            format!(
-                "{at}: {} `{field}` does not fit the record property: {why}",
-                kind.label()
-            )
-        })?;
-    }
-    for required in collection.required() {
-        if !form.fields.contains_key(required) {
-            return Err(format!(
-                "{at}: required record property `{required}` has no field in the form"
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// Whether a field's values always have the property's JSON type (and, for selects and text
-/// inputs, its `enum` and `maxLength`). Properties without a `type` are refused: the runtime
-/// cannot check them.
-fn field_compatible(kind: &FieldKind, schema: &Value) -> Result<(), String> {
-    let types = drafts::schema_types(schema);
-    let has = |t: &str| types.iter().any(|declared| declared == t);
-    let enumerated: Option<Vec<&str>> = schema
-        .get("enum")
-        .and_then(Value::as_array)
-        .map(|values| values.iter().filter_map(Value::as_str).collect());
-    match kind {
-        FieldKind::Checkbox if has("boolean") => Ok(()),
-        FieldKind::Checkbox => Err("a checkbox needs `type: boolean`".into()),
-        FieldKind::Number if has("number") || has("integer") => Ok(()),
-        FieldKind::Number => Err("a number input needs `type: number` or `integer`".into()),
-        FieldKind::Text { max_length } => {
-            if !has("string") {
-                return Err("a text input needs `type: string`".into());
-            }
-            if enumerated.is_some() || schema.get("const").is_some() {
-                return Err("the property is an enumeration; use a select".into());
-            }
-            let limit = schema.get("maxLength").and_then(Value::as_u64);
-            match (max_length, limit) {
-                (Some(field), Some(limit)) if *field > limit => Err(format!(
-                    "the input allows {field} characters, the property at most {limit}"
-                )),
-                _ => Ok(()),
-            }
-        }
-        FieldKind::Select { options } => {
-            if !has("string") && enumerated.is_none() {
-                return Err("a select needs `type: string` or a string `enum`".into());
-            }
-            if let Some(allowed) = enumerated
-                && let Some(option) = options.iter().find(|o| !allowed.contains(&o.as_str()))
-            {
-                return Err(format!("option `{option}` is not in the property's `enum`"));
-            }
             Ok(())
         }
+        UiNode::Stack { children, .. } => children
+            .iter()
+            .try_for_each(|child| check_text_inputs(child, storage)),
+        UiNode::When {
+            then, otherwise, ..
+        } => {
+            check_text_inputs(then, storage)?;
+            otherwise
+                .as_deref()
+                .map_or(Ok(()), |otherwise| check_text_inputs(otherwise, storage))
+        }
+        UiNode::List { item, .. } => check_text_inputs(item, storage),
+        _ => Ok(()),
     }
 }
 
 /// An action a panel triggers: in `requires.actions`, declared by the contract, every permission
 /// it needs requested by the manifest, and an input that names only fields of the action's input
-/// schema (when that schema is closed) and covers its required ones.
+/// schema (when that schema is closed) and covers its required ones. Returns the contract's
+/// version of the action.
 fn check_action(
     manifest: &FeatureManifest,
     contract: &ContractBundle,
     name: &str,
     input: &BTreeMap<String, Expression>,
-) -> Result<(), String> {
+) -> Result<String, String> {
     if !manifest.requires.actions.contains_key(name) {
         return Err(format!("action `{name}` is not in requires.actions"));
     }
@@ -695,7 +758,7 @@ fn check_action(
             "action `{name}` input does not set required field `{missing}`"
         ));
     }
-    Ok(())
+    Ok(action.version.clone())
 }
 
 /// Every `requires` entry must name a contract primitive whose declared version is in range.
@@ -751,39 +814,25 @@ fn check_requirements(
     Ok(())
 }
 
-/// Validates the panel as it will be served, with every resource input still empty, as a
-/// protocol `slot-resolution`: the panel id pattern, the tree's canonical size, and data keys and
-/// resources matching the tree. Only the substituted inputs vary per request.
-fn check_servable(
-    feature: &str,
-    panel_id: &str,
-    tree: &UiTree,
-    generation: u64,
-) -> Result<(), String> {
-    let data = tree
-        .data
-        .iter()
-        .map(|(key, template)| {
-            let request = DataRequest {
-                resource: template.resource.clone(),
-                input: Map::new(),
-            };
-            (key.clone(), request)
-        })
-        .collect();
+/// Validates the panel as it will be served as a protocol `slot-resolution` (all four stages):
+/// the panel id pattern, the tree's canonical size, and requests, collections, forms and actions
+/// matching the tree (including `check_tree_storage` against the carried collections). Resource
+/// inputs are left empty and bound record ids get a placeholder; only those vary per request,
+/// and the served panel is built by the same [`LoadedPanel::resolve`].
+fn check_servable(feature: &str, panel: &LoadedPanel, generation: u64) -> Result<(), String> {
+    let probe = panel.resolve(
+        feature,
+        |_| Ok::<_, String>(Map::new()),
+        |id| match id {
+            Expression::Literal(Literal::String(id)) => Ok(id.clone()),
+            Expression::Literal(_) => Err("a record id literal is not a string".to_owned()),
+            Expression::Bind(_) => Ok("probe".to_owned()),
+        },
+    )?;
     let probe = SlotResolution {
         generation,
         trace_id: "0".repeat(32),
-        panels: vec![ResolvedPanel {
-            feature: feature.to_owned(),
-            panel_id: panel_id.to_owned(),
-            tree: tree.clone(),
-            data,
-            records: BTreeMap::new(),
-            collections: BTreeMap::new(),
-            forms: BTreeMap::new(),
-            actions: BTreeMap::new(),
-        }],
+        panels: vec![probe],
     };
     let value = serde_json::to_value(&probe).map_err(|e| e.to_string())?;
     validate_value(Document::SlotResolution, &value).map_err(|e| e.to_string())

@@ -1,0 +1,32 @@
+{
+  "protocol": 1,
+  "id": "installation-compliance",
+  "version": "2.0.0",
+  "description": "Phase 2 test bundle without a guard: a record-backed inspection form that calls jobs.recordInspection, and a button for jobs.requestApproval. Static, digests pinned; the e2e tests point the real runtime binary at it.",
+  "requires": {
+    "slots": {
+      "job.details.sidebar": "^1.0.0"
+    },
+    "resources": {
+      "jobs.get": "^1.0.0"
+    },
+    "actions": {
+      "jobs.recordInspection": "^1.0.0",
+      "jobs.requestApproval": "^1.0.0"
+    },
+    "hooks": {},
+    "components": {}
+  },
+  "permissions": ["jobs.read", "inspections.write", "approvals.request"],
+  "ui": {
+    "job.details.sidebar": {
+      "path": "ui/inspection-panel.json",
+      "digest": "sha256:fe415d71536e6a0d0171f86a1756220e60ce5c28b126e5b7a481106876ff0e1b"
+    }
+  },
+  "logic": {},
+  "storage": {
+    "path": "storage.json",
+    "digest": "sha256:2d7d9fd3c23b37a4fc31eb195b387e21498975766c84b864e1ebc8cfdfd26393"
+  }
+}

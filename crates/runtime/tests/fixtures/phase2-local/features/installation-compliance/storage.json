@@ -1,0 +1,38 @@
+{
+  "protocol": 1,
+  "collections": {
+    "inspections": {
+      "version": 1,
+      "description": "Checklist answers for one job.",
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["photos", "wiring"],
+        "properties": {
+          "photos": {
+            "type": "boolean"
+          },
+          "wiring": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail"]
+          },
+          "readingVolts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        }
+      },
+      "indexes": ["result"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000
+    }
+  }
+}

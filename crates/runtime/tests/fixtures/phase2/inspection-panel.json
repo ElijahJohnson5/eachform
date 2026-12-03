@@ -33,13 +33,13 @@
             "type": "checkbox",
             "name": "photos",
             "label": "Photos taken",
-            "value": { "bind": "data.inspection.photos" }
+            "value": { "bind": "data.inspection.body.photos" }
           },
           {
             "type": "checkbox",
             "name": "wiring",
             "label": "Wiring checked",
-            "value": { "bind": "data.inspection.wiring" }
+            "value": { "bind": "data.inspection.body.wiring" }
           },
           {
             "type": "input",
@@ -61,6 +61,7 @@
       },
       {
         "type": "button",
+        "id": "mark-inspected",
         "label": "Mark inspected",
         "action": "jobs.recordInspection",
         "input": { "jobId": { "bind": "slot.jobId" }, "complete": true },

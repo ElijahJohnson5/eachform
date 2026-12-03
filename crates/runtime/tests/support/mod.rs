@@ -160,6 +160,17 @@ impl Fixture {
         self.write_json(&manifest_path, &manifest);
     }
 
+    /// A copy of the static `tests/fixtures/phase2-local` installation, unchanged (its digests and
+    /// config pins are the committed ones): a guard-less Phase 2 bundle for tenant A (all
+    /// grants) and tenant D (`jobs.read` only); the e2e tests run the binary against it.
+    #[must_use]
+    pub fn phase2_local() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/phase2-local");
+        copy_dir(&source, dir.path());
+        Self { dir }
+    }
+
     /// The fixture with a Phase 2 bundle (`tests/fixtures/phase2`): the `inspections` collection,
     /// an inspection form that saves to it and calls `jobs.recordInspection`, and a button for
     /// the same action. Tenant A is granted `jobs.read` and `inspections.write`; tenant D only

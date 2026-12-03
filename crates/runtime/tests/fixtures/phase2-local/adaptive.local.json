@@ -1,0 +1,26 @@
+{
+  "protocol": 1,
+  "appId": "app_01JDQ7Z8V4K2M9N3P5R7T9W1XY",
+  "environment": "development",
+  "generation": 1,
+  "contract": "contract.json",
+  "contractDigest": "sha256:0552a6bb6020c92460bf191bf53934ffab990b15a057de832e7e44da63cbeb2c",
+  "features": {
+    "installation-compliance": {
+      "bundle": "features/installation-compliance",
+      "manifestDigest": "sha256:ee0387cf7215daaafd3b23c98a72690ca96fa15c2895b78d65559419042f8483"
+    }
+  },
+  "installations": [
+    {
+      "tenantId": "tenant-a",
+      "feature": "installation-compliance",
+      "grants": ["jobs.read", "inspections.write", "approvals.request"]
+    },
+    {
+      "tenantId": "tenant-d",
+      "feature": "installation-compliance",
+      "grants": ["jobs.read"]
+    }
+  ]
+}
