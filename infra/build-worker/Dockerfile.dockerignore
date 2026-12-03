@@ -1,0 +1,8 @@
+# Build context for infra/build-worker/Dockerfile (BuildKit reads <Dockerfile>.dockerignore).
+# Allow-list: only the guest SDK sources baked into the image. Never send target/,
+# node_modules/, infra/data/ or .env to the builder.
+*
+!packages/guest-sdk/src/
+**/*.test.ts
+**/node_modules
+**/dist

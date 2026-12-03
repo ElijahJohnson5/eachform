@@ -1,0 +1,20 @@
+{
+  "protocol": 1,
+  "app": "fieldservice",
+  "environment": {
+    "id": "0193a1b2-0000-7000-8000-00000000e2a1",
+    "name": "production"
+  },
+  "generation": 42,
+  "snapshot": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e",
+  "issuedAt": "2026-12-03T10:00:00Z",
+  "notAfter": "2026-12-04T10:00:00Z",
+  "tenants": {
+    "tenant-a": {
+      "hooks": ["job.beforeAssign", "job.beforeComplete"]
+    },
+    "tenant-b": {
+      "hooks": ["job.beforeComplete"]
+    }
+  }
+}

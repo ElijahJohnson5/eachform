@@ -1,0 +1,8 @@
+{
+  "protocol": 1,
+  "feature": "minimal",
+  "files": {
+    "feature.json": "e30=",
+    ".env.json": ""
+  }
+}

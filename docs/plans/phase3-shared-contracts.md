@@ -1,5 +1,92 @@
 # Phase 3 shared draft contracts
 
+> **Superseded (P3-P, 2026-12-03).** The canonical versions are now in
+> [`protocol/README.md`](../../protocol/README.md) (sections Builds and artifacts, Installations,
+> Signatures and Control-plane API bodies), [`protocol/schemas/`](../../protocol/schemas/) and
+> [`protocol/fixtures/`](../../protocol/fixtures/); where they differ from this draft, they win.
+> The signature choice and its evidence are in [docs/phase3/signing.md](../phase3/signing.md).
+> Differences from the draft below:
+>
+> **Signatures (§1)**
+>
+> - Parameter set SLH-DSA-SHA2-128s, wire name `slh-dsa-sha2-128s` (the only `alg` in v1). The
+>   FIPS 205 context string is the payload type (both Rust and Node support it), in addition to
+>   the `adaptive-signature-v1\n<payloadType>\n` message prefix.
+> - Signatures and public keys are canonical unpadded base64url with fixed lengths (10,475 and
+>   43 characters); the schema rejects other lengths and non-zero trailing bits.
+> - Key ids match `^[a-z0-9][a-z0-9-]{0,63}$`. Certificates: `purposes` 1–3 unique values;
+>   `notBefore` inclusive, `notAfter` exclusive; `keyId` must differ from `issuer`.
+> - Verification order and the typed error codes are fixed (README, Signatures): `invalid_envelope`,
+>   `wrong_payload_type`, `unknown_root`, `alg_mismatch`, `certificate_signature_invalid`,
+>   `invalid_certificate`, `issuer_mismatch`, `certificate_not_yet_valid`, `certificate_expired`,
+>   `wrong_purpose`, `key_mismatch`, `signature_invalid`, `invalid_payload`. Payload size is
+>   checked against the payload document's limit before the signature.
+> - New documents: `signed-envelope`, `key-certificate`, `trust-root` (1–16 roots, unique ids),
+>   `public-key` and `signing-key` (the private key file: `privateKey` 64 bytes + `publicKey`,
+>   mode 0600).
+>
+> **Source bundle (§2)**
+>
+> - "At most 4 levels deep" is 1–4 path segments. Values are canonical padded base64 of UTF-8
+>   text. `feature.json` is required. New: no two paths may differ only in ASCII case, and no
+>   path may also be a directory of another path.
+>
+> **Artifact descriptor and build report (§3)** (aligned with P3-M, main 57fa9c5)
+>
+> - File digests are the sha256 of the exact uploaded bytes, JSON files included.
+> - The manifest is always `manifest.json`; file paths are 1–4 segments ending in `.json` or
+>   `.wasm`, with the same case and directory rules as source paths. File sizes ≤ 64 MiB.
+> - `build.buildRunId` is a UUIDv7 (not a ULID). `build.toolchain` is a map of up to 16
+>   `name → version or digest` strings.
+> - Build report: stage `outcome` is `succeeded`, `failed` or `skipped`; diagnostics have an
+>   optional `column`; test names ≤ 128 characters. A `succeeded` report has no failed stage, no
+>   failed test and no error diagnostic. The report blob is referenced by the digest and size of
+>   its exact bytes (no canonical-bytes requirement).
+>
+> **Installation snapshot and index (§4, §5)**
+>
+> - `environment.id` is a UUIDv7. `issuedAt`/`notAfter` are `utcSeconds` (second precision; the
+>   control plane must truncate). Generations are 1 to 2^53 − 1. Limits: 4,096 installations,
+>   1,024 artifacts, 2 MiB.
+> - Index: every listed tenant has 1–64 hooks, sorted and unique.
+> - Helpers `installation_index_for` / `installationIndexFor` build the index from a snapshot and
+>   each artifact's manifest (`logic` keys).
+>
+> **Runtime sync and ack (§6)**
+>
+> - The `snapshots/latest` body is the `runtime-sync-response` document; its semantic stage checks
+>   the index names the snapshot's object digest, generation, app and environment.
+> - Ack: `activeGeneration`, `activeSnapshot` and `previousGeneration` are optional (they must be
+>   absent for `unknown`, present for `active`/`expired`); `previousGeneration` < `activeGeneration`;
+>   `lastError.code` matches `^[a-z][a-z0-9_]{0,63}$`; `killSwitch.entries` ≤ 512.
+> - Artifacts and blobs are served for the newest 10 generations only (P3-M).
+>
+> **Kill switch (§7)**
+>
+> - `deny` entries may carry an optional `reason`; `disable` entries require `reason`, and
+>   `overrideRequired`, when present, must be `true`. Both lists are optional (≤ 256 entries).
+>
+> **Management and build-worker API (§8, §9)** (aligned with P3-M)
+>
+> - Bodies have no `protocol` member. Times in them are `utcInstant` (fractional seconds allowed).
+> - `build-created` is `{buildRunId, state}`; `build-status` is `{id, state, attempts,
+>   artifactDigest?, report?}` (each optional value may also be `null`; `report` is the
+>   `build-report` document).
+> - The completion's `report` is a blob reference `{digest, size}`, uploaded first, equal to the
+>   descriptor's `build.report`; blob uploads carry the lease token in `x-adaptive-lease-token`.
+> - `installation-state` (the answer to installation `PUT`, `disable` and `rollback`) is `{id,
+>   tenant, feature, artifact, version, grants, collections, state: enabled|disabled,
+>   previousArtifact, observed: {generation, artifact, at}}`.
+> - `contract-registration` is `{id, digest}` with a UUIDv7 id; `draft-created` is `{revision,
+>   sourceDigest}`.
+>
+> **Health and outcomes (§10)**
+>
+> - `mode`, `state` and `notAfter` are optional health members (`state` is `active`/`expired`
+>   when known, `unknown` otherwise). Rust keeps the Phase 1/2 `RuntimeHealth` and adds
+>   `RuntimeHealthReport` with the new members. `snapshot_expired` and `state_unknown` are new
+>   `unavailable` kinds.
+
 **Status:** tentative draft for P3-P (protocol), P3-M (management), P3-B (build worker), P3-R
 (runtime), P3-S (SDK/CLI) and P3-U (UI). **P3-P owns the canonical versions.** Once they land in
 `protocol/README.md`, `protocol/schemas/` and `protocol/fixtures/`, those win. P3-P may change

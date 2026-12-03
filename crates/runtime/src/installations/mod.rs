@@ -45,6 +45,11 @@
 //!    cover the actions is decided per request by `resolve-slot`, which withholds the panel
 //!    otherwise (as for resources).
 
+//!
+//! The build worker (`crates/build-worker`) checks the artifacts it builds with the same rules:
+//! [`verify_feature_bundle`] runs rules 4, 5, 8 and 9 on one bundle directory, and
+//! [`contract_schemas`] compiles a contract's schemas as the runtime does.
+
 pub mod semver;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -109,6 +114,26 @@ pub struct LoadedFeature {
     panels: BTreeMap<String, LoadedPanel>,
     /// The verified `feature-storage` declaration, if the manifest has one.
     storage: Option<FeatureStorage>,
+}
+
+impl LoadedFeature {
+    /// The verified manifest.
+    #[must_use]
+    pub fn manifest(&self) -> &FeatureManifest {
+        &self.manifest
+    }
+
+    /// The loaded guard module for `hook` (none when verified without an engine).
+    #[must_use]
+    pub fn guard(&self, hook: &str) -> Option<&GuardModule> {
+        self.guards.get(hook)
+    }
+
+    /// The feature's panel for `slot`, if it has one.
+    #[must_use]
+    pub fn panel(&self, slot: &str) -> Option<&LoadedPanel> {
+        self.panels.get(slot)
+    }
 }
 
 /// A feature's UI for one slot.
@@ -459,6 +484,20 @@ fn load_contract(
             contract.app_id, contract.environment, config.app_id, config.environment
         ));
     }
+    let schemas =
+        contract_schemas(&contract).map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+    Ok((contract, schemas, digest))
+}
+
+/// Compiles every schema of `contract` the way the runtime validates against them (draft
+/// 2020-12, offline, formats not asserted), by key.
+///
+/// # Errors
+///
+/// The first schema that does not compile.
+pub fn contract_schemas(
+    contract: &ContractBundle,
+) -> Result<BTreeMap<String, Validator>, ConfigError> {
     let mut schemas = BTreeMap::new();
     for (key, schema) in &contract.schemas {
         let validator = jsonschema::options()
@@ -466,10 +505,36 @@ fn load_contract(
             .offline()
             .should_validate_formats(false)
             .build(&Value::Object(schema.clone()))
-            .map_err(|e| ConfigError::new(format!("{at}: schema `{key}` does not compile: {e}")))?;
+            .map_err(|e| ConfigError::new(format!("schema `{key}` does not compile: {e}")))?;
         schemas.insert(key.clone(), validator);
     }
-    Ok((contract, schemas, digest))
+    Ok(schemas)
+}
+
+/// Verifies one feature bundle directory (a `manifest.json` and the files it pins) against
+/// `contract`, with exactly the checks [`Installations::load`] applies to each configured
+/// feature (rules 4, 5, 8 and 9 of the module docs). The build worker uses it to check the
+/// artifacts it builds before they are published.
+///
+/// With `engine`, every guard module loads through [`SandboxEngine::load`] (shape pre-check and
+/// compile budget probe). Without it, the `logic` files are not read at all, so a build can check
+/// its manifest, UI trees and storage before anything is compiled.
+///
+/// # Errors
+///
+/// The first inconsistency found.
+pub fn verify_feature_bundle(
+    dir: &Path,
+    id: &str,
+    contract: &ContractBundle,
+    engine: Option<&SandboxEngine>,
+) -> Result<LoadedFeature, ConfigError> {
+    let dir = std::fs::canonicalize(dir)
+        .map_err(|e| ConfigError::new(format!("bundle directory: {e}")))?;
+    if !dir.is_dir() {
+        return fail("bundle is not a directory");
+    }
+    load_feature_dir(&dir, id, None, contract, 1, engine)
 }
 
 fn load_feature(
@@ -485,6 +550,19 @@ fn load_feature(
     if !dir.is_dir() {
         return fail("bundle is not a directory");
     }
+    load_feature_dir(&dir, id, manifest_pin, contract, generation, Some(engine))
+}
+
+/// [`load_feature`] on a resolved (canonical) bundle directory. `engine: None` skips the guards.
+fn load_feature_dir(
+    dir: &Path,
+    id: &str,
+    manifest_pin: Option<&str>,
+    contract: &ContractBundle,
+    generation: u64,
+    engine: Option<&SandboxEngine>,
+) -> Result<LoadedFeature, ConfigError> {
+    let dir = dir.to_path_buf();
     let bytes = read_inside(&dir, "manifest.json", max_bytes(Document::FeatureManifest))
         .map_err(|e| ConfigError::new(format!("manifest.json: {e}")))?;
     let manifest_digest = json_digest(&bytes);
@@ -505,13 +583,16 @@ fn load_feature(
     }
 
     let mut guards = BTreeMap::new();
-    for (hook, file) in &manifest.logic {
-        let wasm = read_pinned(&dir, file, MAX_MODULE_BYTES as u64)
-            .map_err(|e| ConfigError::new(format!("logic `{hook}`: {e}")))?;
-        let module = engine
-            .load(id, &wasm)
-            .map_err(|e| ConfigError::new(format!("logic `{hook}`: module rejected: {e}")))?;
-        guards.insert(hook.clone(), module);
+    // Without an engine (a build's pre-check) the guards are not built yet: they are skipped.
+    if let Some(engine) = engine {
+        for (hook, file) in &manifest.logic {
+            let wasm = read_pinned(&dir, file, MAX_MODULE_BYTES as u64)
+                .map_err(|e| ConfigError::new(format!("logic `{hook}`: {e}")))?;
+            let module = engine
+                .load(id, &wasm)
+                .map_err(|e| ConfigError::new(format!("logic `{hook}`: module rejected: {e}")))?;
+            guards.insert(hook.clone(), module);
+        }
     }
 
     let storage = match &manifest.storage {

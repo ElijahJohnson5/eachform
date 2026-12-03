@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/key-certificate.schema.json",
+  "title": "KeyCertificate",
+  "description": "An online signing key, certified by an offline root (payload type `adaptive/key-certificate`, signed directly by the root named in `issuer`). `purposes` says what the key may sign: `artifact` (`adaptive/artifact`), `snapshot` (`adaptive/installation-snapshot`), `index` (`adaptive/installation-index`). Valid from `notBefore` (inclusive) to `notAfter` (exclusive) at the verifier's clock. After schema validation (stage `semantic`): both times are real instants and `notAfter` is later than `notBefore`; `keyId` differs from `issuer`. Pre-parse limits: 4 KiB, depth 4.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "keyId",
+    "alg",
+    "publicKey",
+    "purposes",
+    "notBefore",
+    "notAfter",
+    "issuer"
+  ],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "keyId": { "$ref": "common.schema.json#/$defs/keyId" },
+    "alg": { "$ref": "common.schema.json#/$defs/signatureAlg" },
+    "publicKey": { "$ref": "common.schema.json#/$defs/publicKeyValue" },
+    "purposes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": { "type": "string", "enum": ["artifact", "snapshot", "index"] }
+    },
+    "notBefore": { "$ref": "common.schema.json#/$defs/utcSeconds" },
+    "notAfter": { "$ref": "common.schema.json#/$defs/utcSeconds" },
+    "issuer": { "$ref": "common.schema.json#/$defs/keyId" }
+  }
+}

@@ -95,6 +95,141 @@
       "schema": "submit-audit-event.schema.json",
       "maxBytes": 8192,
       "maxDepth": 4
+    },
+    "source-bundle": {
+      "schema": "source-bundle.schema.json",
+      "maxBytes": 1572864,
+      "maxDepth": 4
+    },
+    "artifact-descriptor": {
+      "schema": "artifact-descriptor.schema.json",
+      "maxBytes": 262144,
+      "maxDepth": 4
+    },
+    "build-report": {
+      "schema": "build-report.schema.json",
+      "maxBytes": 1048576,
+      "maxDepth": 16
+    },
+    "installation-snapshot": {
+      "schema": "installation-snapshot.schema.json",
+      "maxBytes": 2097152,
+      "maxDepth": 6
+    },
+    "installation-index": {
+      "schema": "installation-index.schema.json",
+      "maxBytes": 1048576,
+      "maxDepth": 6
+    },
+    "kill-switch-policy": {
+      "schema": "kill-switch-policy.schema.json",
+      "maxBytes": 65536,
+      "maxDepth": 4
+    },
+    "runtime-ack": {
+      "schema": "runtime-ack.schema.json",
+      "maxBytes": 8192,
+      "maxDepth": 4
+    },
+    "signed-envelope": {
+      "schema": "signed-envelope.schema.json",
+      "maxBytes": 2162688,
+      "maxDepth": 12
+    },
+    "key-certificate": {
+      "schema": "key-certificate.schema.json",
+      "maxBytes": 4096,
+      "maxDepth": 4
+    },
+    "trust-root": {
+      "schema": "trust-root.schema.json",
+      "maxBytes": 8192,
+      "maxDepth": 4
+    },
+    "public-key": {
+      "schema": "public-key.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "signing-key": {
+      "schema": "signing-key.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "runtime-sync-response": {
+      "schema": "runtime-sync-response.schema.json",
+      "maxBytes": 3276800,
+      "maxDepth": 13
+    },
+    "build-lease-request": {
+      "schema": "build-lease-request.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-lease": {
+      "schema": "build-lease.schema.json",
+      "maxBytes": 2752512,
+      "maxDepth": 66
+    },
+    "build-heartbeat-request": {
+      "schema": "build-heartbeat-request.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-heartbeat-response": {
+      "schema": "build-heartbeat-response.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-complete-request": {
+      "schema": "build-complete-request.schema.json",
+      "maxBytes": 327680,
+      "maxDepth": 6
+    },
+    "contract-registration": {
+      "schema": "contract-registration.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "draft-created": {
+      "schema": "draft-created.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-request": {
+      "schema": "build-request.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-created": {
+      "schema": "build-created.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "build-status": {
+      "schema": "build-status.schema.json",
+      "maxBytes": 1064960,
+      "maxDepth": 17
+    },
+    "approve-request": {
+      "schema": "approve-request.schema.json",
+      "maxBytes": 1024,
+      "maxDepth": 2
+    },
+    "installation-request": {
+      "schema": "installation-request.schema.json",
+      "maxBytes": 8192,
+      "maxDepth": 3
+    },
+    "installation-change-request": {
+      "schema": "installation-change-request.schema.json",
+      "maxBytes": 4096,
+      "maxDepth": 2
+    },
+    "installation-state": {
+      "schema": "installation-state.schema.json",
+      "maxBytes": 8192,
+      "maxDepth": 4
     }
   }
 }

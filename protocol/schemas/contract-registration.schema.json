@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/contract-registration.schema.json",
+  "title": "ContractRegistration",
+  "description": "Answer to `POST /api/v1/apps/{app}/environments/{env}/contracts` (body: a `contract-bundle`): the immutable contract snapshot's id and digest. Registering the same digest again is idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "digest"],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "digest": {
+      "$ref": "common.schema.json#/$defs/digest"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/runtime-sync-response.schema.json",
+  "title": "RuntimeSyncResponse",
+  "description": "`200` body of `GET /api/v1/runtime/snapshots/latest` (control plane -> runtime): the environment's latest snapshot envelope and its index envelope, sent with `ETag: \"<snapshot envelope digest>\"`. Like the other API bodies it has no `protocol` member (the path is versioned). Integrity comes from the signatures, which the runtime verifies before anything else. After schema validation (stage `semantic`): both envelopes pass the `signed-envelope` checks, and the index's payload names the snapshot payload's object digest, generation, app and environment. Pre-parse limits: 3200 KiB, depth 13.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["snapshot", "index"],
+  "properties": {
+    "snapshot": {
+      "allOf": [
+        { "$ref": "signed-envelope.schema.json" },
+        {
+          "type": "object",
+          "properties": {
+            "payloadType": { "type": "string", "const": "adaptive/installation-snapshot" }
+          }
+        }
+      ]
+    },
+    "index": {
+      "allOf": [
+        { "$ref": "signed-envelope.schema.json" },
+        {
+          "type": "object",
+          "properties": {
+            "payloadType": { "type": "string", "const": "adaptive/installation-index" }
+          }
+        }
+      ]
+    }
+  }
+}

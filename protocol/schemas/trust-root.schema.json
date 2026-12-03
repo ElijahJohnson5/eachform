@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/trust-root.schema.json",
+  "title": "TrustRoot",
+  "description": "The root public keys a runtime or host SDK trusts for signed envelopes. Several roots allow rotation: add the new root everywhere, certify online keys under it, then remove the old one. After schema validation (stage `semantic`): key ids are unique. Pre-parse limits: 8 KiB, depth 4.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "roots"],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "roots": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "title": "RootKey",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["keyId", "alg", "publicKey"],
+        "properties": {
+          "keyId": { "$ref": "common.schema.json#/$defs/keyId" },
+          "alg": { "$ref": "common.schema.json#/$defs/signatureAlg" },
+          "publicKey": { "$ref": "common.schema.json#/$defs/publicKeyValue" }
+        }
+      }
+    }
+  }
+}

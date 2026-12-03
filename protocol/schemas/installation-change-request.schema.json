@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/installation-change-request.schema.json",
+  "title": "InstallationChangeRequest",
+  "description": "Body of `POST …/installations/{tenant}/{feature}/disable` and `/rollback` (publisher role). Rollback installs the previous approved artifact as a new generation. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 4 KiB, depth 2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reason"],
+  "properties": {
+    "reason": {
+      "type": "string",
+      "$ref": "common.schema.json#/$defs/message",
+      "minLength": 1
+    }
+  }
+}

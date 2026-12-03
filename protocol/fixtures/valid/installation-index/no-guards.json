@@ -1,0 +1,13 @@
+{
+  "protocol": 1,
+  "app": "fieldservice",
+  "environment": {
+    "id": "0193a1b2-0000-7000-8000-00000000e2a1",
+    "name": "production"
+  },
+  "generation": 1,
+  "snapshot": "sha256:f5e456a3b05bdf0f52668fc51fa39853bd6504d7aacdfcb8b3131510199346f5",
+  "issuedAt": "2026-12-03T10:00:00Z",
+  "notAfter": "2026-12-04T10:00:00Z",
+  "tenants": {}
+}

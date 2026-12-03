@@ -1,0 +1,4 @@
+{
+  "artifactDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "grants": ["jobs.read", "inspections.write"]
+}

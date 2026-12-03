@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/installation-snapshot.schema.json",
+  "title": "InstallationSnapshot",
+  "description": "Desired installations of one environment at one generation (payload type `adaptive/installation-snapshot`), signed by the control plane and pulled by the runtime. Each installation is the managed equivalent of an `adaptive.local.json` installation with an artifact digest instead of a bundle path. `contract` is the digest of the environment's active contract snapshot (a `contract-bundle`). A tenant or feature that is not listed has nothing installed, and that state is known. After schema validation (stage `semantic`): `issuedAt` and `notAfter` are real instants and `notAfter` is later; installations are sorted by (tenant, feature) with no pair twice; `grants` and `collections` are sorted and unique; `artifacts` is sorted, unique and exactly the set of artifact digests the installations reference. Pre-parse limits: 2 MiB, depth 6.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "app",
+    "environment",
+    "generation",
+    "issuedAt",
+    "notAfter",
+    "contract",
+    "artifacts",
+    "installations"
+  ],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "app": { "$ref": "common.schema.json#/$defs/appSlug" },
+    "environment": { "$ref": "common.schema.json#/$defs/environmentRef" },
+    "generation": { "$ref": "common.schema.json#/$defs/generation" },
+    "issuedAt": { "$ref": "common.schema.json#/$defs/utcSeconds" },
+    "notAfter": {
+      "description": "End of the lease: `issuedAt` plus the environment's lease. The runtime never activates a snapshot at or after this instant, and stops executing it then.",
+      "$ref": "common.schema.json#/$defs/utcSeconds"
+    },
+    "contract": { "$ref": "common.schema.json#/$defs/digestRef" },
+    "artifacts": {
+      "description": "Sorted, unique artifact digests the installations reference: what the runtime downloads and verifies before activation.",
+      "type": "array",
+      "maxItems": 1024,
+      "items": { "$ref": "common.schema.json#/$defs/digest" }
+    },
+    "installations": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": { "$ref": "#/$defs/installation" }
+    }
+  },
+  "$defs": {
+    "installation": {
+      "title": "SnapshotInstallation",
+      "description": "One feature artifact installed for one tenant, with the permissions and collections granted to it (sorted, unique).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tenant", "feature", "artifact", "grants", "collections"],
+      "properties": {
+        "tenant": { "$ref": "common.schema.json#/$defs/opaqueId" },
+        "feature": { "$ref": "common.schema.json#/$defs/featureId" },
+        "artifact": { "$ref": "common.schema.json#/$defs/digest" },
+        "grants": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "common.schema.json#/$defs/permissionName" }
+        },
+        "collections": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "common.schema.json#/$defs/collectionName" }
+        }
+      }
+    }
+  }
+}

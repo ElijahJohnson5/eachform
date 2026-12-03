@@ -177,6 +177,10 @@ pub enum UnavailableKind {
     InvalidInput,
     /// Evaluation was cancelled by the host or the deadline owner before a result existed.
     Cancelled,
+    /// Managed mode: the active snapshot's lease ended (Phase 3).
+    SnapshotExpired,
+    /// Managed mode: no valid snapshot, e.g. a cold start (Phase 3).
+    StateUnknown,
 }
 
 // ---------------------------------------------------------------------------
@@ -1562,7 +1566,8 @@ impl LocalInstallation {
     }
 }
 
-/// Unauthenticated runtime health response.
+/// Unauthenticated runtime health response, Phase 1/2 shape (see
+/// [`crate::RuntimeHealthReport`] for the Phase 3 members).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "installationState",

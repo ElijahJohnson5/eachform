@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/public-key.schema.json",
+  "title": "PublicKey",
+  "description": "One public key file, as `adaptive-keytool` exports it for a root (to build a trust root) or an online key (to certify it). Pre-parse limits: 1 KiB, depth 2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "keyId", "alg", "publicKey"],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "keyId": { "$ref": "common.schema.json#/$defs/keyId" },
+    "alg": { "$ref": "common.schema.json#/$defs/signatureAlg" },
+    "publicKey": { "$ref": "common.schema.json#/$defs/publicKeyValue" }
+  }
+}

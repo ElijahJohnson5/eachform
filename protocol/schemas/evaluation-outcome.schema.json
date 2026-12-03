@@ -22,7 +22,7 @@
     },
     "unavailableKind": {
       "title": "UnavailableKind",
-      "description": "Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. input_too_large, invalid_input, not_verified and cancelled may apply to the whole invocation rather than to one feature.",
+      "description": "Why no valid guard result exists. invalid_input: the envelope failed validation (fail closed, not surfaced as a caller error). cancelled: the host or deadline owner cancelled the evaluation. snapshot_expired (Phase 3, managed mode): the active snapshot's lease ended, so no guard runs. state_unknown (Phase 3): the runtime has no valid snapshot (cold start). input_too_large, invalid_input, not_verified, cancelled, snapshot_expired and state_unknown may apply to the whole invocation rather than to one feature.",
       "type": "string",
       "enum": [
         "timeout",
@@ -32,7 +32,9 @@
         "input_too_large",
         "not_verified",
         "invalid_input",
-        "cancelled"
+        "cancelled",
+        "snapshot_expired",
+        "state_unknown"
       ]
     },
     "allowed": {

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/build-lease.schema.json",
+  "title": "BuildLease",
+  "description": "`200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-adaptive-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "buildRunId",
+    "leaseToken",
+    "leaseExpiresAt",
+    "attempt",
+    "app",
+    "feature",
+    "source",
+    "contract"
+  ],
+  "properties": {
+    "buildRunId": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "leaseToken": {
+      "description": "Opaque lease token issued by the control plane for one attempt (a secret: never logged).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$"
+    },
+    "leaseExpiresAt": {
+      "$ref": "common.schema.json#/$defs/utcInstant"
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "app": {
+      "$ref": "common.schema.json#/$defs/appSlug"
+    },
+    "feature": {
+      "$ref": "common.schema.json#/$defs/featureId"
+    },
+    "source": {
+      "$ref": "source-bundle.schema.json"
+    },
+    "contract": {
+      "$ref": "contract-bundle.schema.json"
+    }
+  }
+}

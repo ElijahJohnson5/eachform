@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::canonical::canonical_json;
+use crate::checks;
 use crate::compat::check_tree_storage;
 use crate::documents::Document;
 use crate::error::{ProtocolError, Stage};
@@ -52,6 +53,23 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::FeatureRecord => check_feature_record(value),
         Document::SubmitResponse => check_single_panel(value, PanelKind::Response),
         Document::SubmitProblem => check_submit_problem(value),
+        Document::SourceBundle => checks::check_source_bundle(value),
+        Document::ArtifactDescriptor => checks::check_artifact_descriptor(value),
+        Document::BuildReport => checks::check_build_report(value),
+        Document::InstallationSnapshot => checks::check_installation_snapshot(value),
+        Document::InstallationIndex => checks::check_installation_index(value),
+        Document::RuntimeAck => checks::check_runtime_ack(value),
+        Document::RuntimeHealth => checks::check_runtime_health(value),
+        Document::SignedEnvelope => checks::check_signed_envelope(value),
+        Document::KeyCertificate => checks::check_key_certificate(value),
+        Document::TrustRoot => checks::check_trust_root(value),
+        Document::SigningKey => checks::check_signing_key(value),
+        Document::RuntimeSyncResponse => checks::check_runtime_sync_response(value),
+        Document::BuildLease => checks::check_build_lease(value),
+        Document::BuildHeartbeatResponse => checks::check_build_heartbeat_response(value),
+        Document::BuildCompleteRequest => checks::check_build_complete_request(value),
+        Document::BuildStatus => checks::check_build_status(value),
+        Document::InstallationState => checks::check_installation_state(value),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome
@@ -60,7 +78,17 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         | Document::SubmitRequest
         | Document::ActionAuditEvent
         | Document::SubmitAuditEvent
-        | Document::RuntimeHealth => Ok(()),
+        | Document::KillSwitchPolicy
+        | Document::PublicKey
+        | Document::BuildLeaseRequest
+        | Document::BuildHeartbeatRequest
+        | Document::ContractRegistration
+        | Document::DraftCreated
+        | Document::BuildRequest
+        | Document::BuildCreated
+        | Document::ApproveRequest
+        | Document::InstallationRequest
+        | Document::InstallationChangeRequest => Ok(()),
     };
     result.map_err(|message| ProtocolError::new(Stage::Semantic, message))
 }

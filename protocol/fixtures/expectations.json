@@ -13,11 +13,68 @@
     "valid/action-audit-event/host-call-denied.json": {
       "digest": "sha256:2b1bb5e34e0aae9f9fd338b4a9696c617bc6d1ef17d608ec23c7dc9b439f6ad6"
     },
+    "valid/approve-request/digest.json": {
+      "digest": "sha256:c4dbd5626b2445e6efab274c119a6ee92c03e09d2dfe17727a38d947b0dc06cb"
+    },
+    "valid/artifact-descriptor/installation-compliance.json": {
+      "digest": "sha256:311b649c5b629ee6a7ee5fa68f347bde0154a6a2b50210de9064ed029c0e2d2c"
+    },
+    "valid/artifact-descriptor/minimal.json": {
+      "digest": "sha256:366b297190d1f462e6b4c359de7a1e635c1e42e83261ba736564560c2e1a3021"
+    },
+    "valid/build-complete-request/failed.json": {
+      "digest": "sha256:30198c2c4bdb8e1090820e439517f06d448a625596adf9d393797b09e47d9352"
+    },
+    "valid/build-complete-request/succeeded.json": {
+      "digest": "sha256:e0c285e6719a3b6200bd68c2ec1db072cc6f1e6d75b1a3d2f0702cea01f5423c"
+    },
+    "valid/build-created/queued.json": {
+      "digest": "sha256:4aa6ef99f6f4663dbfe9ab34aaf6e2b10b90b5cc3f790450c2d14db7bcbbf4ca"
+    },
+    "valid/build-heartbeat-request/token.json": {
+      "digest": "sha256:a76cb794d1ff426300956dc912c54aa0fd01104d6b379d470c0f5d83dd229599"
+    },
+    "valid/build-heartbeat-response/extended.json": {
+      "digest": "sha256:6fdea5a7e9d8f4bf1c898253e45c4d7b84f0f52f573fec2809f3cca86de94d06"
+    },
+    "valid/build-lease/first-attempt.json": {
+      "digest": "sha256:8d44affd3cb860685b8069bfd8c60d5eb95c8939a1816042402abd0ce45cb89f"
+    },
+    "valid/build-lease/whole-seconds.json": {
+      "digest": "sha256:527d92b6fbd3d3f8c2136433b77adea263430d60fb271cbc98e6fd4dfae9f330"
+    },
+    "valid/build-lease-request/worker.json": {
+      "digest": "sha256:99461c56dcee1884b292aa8d8e3c19fe52141442b612e986597c0fffac26ade3"
+    },
+    "valid/build-report/failed.json": {
+      "digest": "sha256:c775e28910ec39d7b36f8e4242f7eebf17de1dde0786a98997d21fd7d297703d"
+    },
+    "valid/build-report/succeeded.json": {
+      "digest": "sha256:863b230f4e29c311e3d936da93a3139080a08250e5424f87611a6f3ca5f79731"
+    },
+    "valid/build-request/production.json": {
+      "digest": "sha256:4f7174e45388c552e8ffce8c1025d1fe350a0cf5603262f51db18536d611a313"
+    },
+    "valid/build-status/queued-nulls.json": {
+      "digest": "sha256:66910fcec3f37eba23635a10afa8e658d81717118ff8285f71e852d758bd930e"
+    },
+    "valid/build-status/running-absent.json": {
+      "digest": "sha256:38a2b86f9b6cd089d8ab5eeacb5bf574717de28d2e0d01ce32dd00f405c49eee"
+    },
+    "valid/build-status/succeeded.json": {
+      "digest": "sha256:474df547358e3919d1456e046f2beb72409bb921b1cb8217aebd9237010c8ba8"
+    },
     "valid/contract-bundle/empty-sections.json": {
       "digest": "sha256:76f7f1692226e1e0f6a8d3d1a063ac931d4935a9e11612a48ce9068e2f407b62"
     },
     "valid/contract-bundle/reference-field-service.json": {
       "digest": "sha256:48001b9682a922604e6b02e8667c4f07778e2ddd3f8d16a36253e3d779b949f0"
+    },
+    "valid/contract-registration/created.json": {
+      "digest": "sha256:e2e3b18fa11b02a5c5ebdb253df3bf95c4812726887e3a90208f032324c2ead3"
+    },
+    "valid/draft-created/revision-1.json": {
+      "digest": "sha256:c29380528692809e63d3f8287830665a4cd2d26d4c92fa62428b999d957b6c9d"
     },
     "valid/evaluation-outcome/allowed-generation-0.json": {
       "digest": "sha256:f5aa45e0d219bffbe984e5ef76957db820749508b2d79ebc20e9dbce3d4be369"
@@ -54,6 +111,12 @@
     },
     "valid/evaluation-outcome/unavailable-not-verified-no-feature.json": {
       "digest": "sha256:4356bb127bb2f7487151dde9661ca2ca6c74296ea891374182e2f367bce0e9f5"
+    },
+    "valid/evaluation-outcome/unavailable-snapshot-expired.json": {
+      "digest": "sha256:cdd9436ab9b0a38185d47bdd93d73fec38d334523f8e76ae31874fba575a9734"
+    },
+    "valid/evaluation-outcome/unavailable-state-unknown.json": {
+      "digest": "sha256:f36acfdb92cb3c7e56a796e00aa23efa2e529ebfa4eee63f1ae1c38a43243696"
     },
     "valid/evaluation-outcome/unavailable-timeout.json": {
       "digest": "sha256:f7974496411850773dfebd72e6a38cb00ddb447c0e3b4c364d59c2f1be7d263d"
@@ -163,6 +226,33 @@
     "valid/guard-result/reason-code-64-chars.json": {
       "digest": "sha256:7f820c830ea3ffab9cad49c22925bf7263fcdc657f6bd74acce632443552695c"
     },
+    "valid/installation-change-request/reason.json": {
+      "digest": "sha256:964b11b6fb586a785be6880e16897e3331d98737257e2e36a5699d0a645a2e9c"
+    },
+    "valid/installation-index/no-guards.json": {
+      "digest": "sha256:f13844af6922790d0ac2f74aff13e5cc354c1e4c0ed05e853b6062ccff140615"
+    },
+    "valid/installation-index/two-tenants.json": {
+      "digest": "sha256:ec2d2759f478c4bdd644551a00fc9edc4dc1a30d43016c524a82f5f430555c1e"
+    },
+    "valid/installation-request/grants.json": {
+      "digest": "sha256:50f2c8d8dc508cea4c7e9896f28e89455c9166e95271dbd13f06857e20c5e82f"
+    },
+    "valid/installation-snapshot/generation-max-safe.json": {
+      "digest": "sha256:318c168ab0149d85900ae1ab6733de7682ea1c38fe58e74abfb29216a5a67029"
+    },
+    "valid/installation-snapshot/no-installations.json": {
+      "digest": "sha256:f5e456a3b05bdf0f52668fc51fa39853bd6504d7aacdfcb8b3131510199346f5"
+    },
+    "valid/installation-snapshot/two-tenants.json": {
+      "digest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
+    },
+    "valid/installation-state/never-observed.json": {
+      "digest": "sha256:363d677dc133f9f3205977ab757c2252261678b1eb49ef5e995a0192e947e965"
+    },
+    "valid/installation-state/observed.json": {
+      "digest": "sha256:1c8e297351b9db7567251a4bfe6bc9d235586d9aeaf8a5534a8c36ecdfd4fc67"
+    },
     "valid/job.beforeComplete@1.0.0.input/approval-null.json": {
       "digest": "sha256:521add551121cf9ac0e6d58aaf687f4cec5a5537e0e6bd76f2b0c4e13922014a"
     },
@@ -177,6 +267,21 @@
     },
     "valid/job.beforeComplete@1.0.0.input/value-max-safe-integer.json": {
       "digest": "sha256:891e28f73afa23a1bc8825620c49a9b0dfe228d79083c915fef999723cc08920"
+    },
+    "valid/key-certificate/index-only.json": {
+      "digest": "sha256:6c49c3498ee53d4a190b518730962b9827b2b6fffda1b84fcd21cdab0538f6ea"
+    },
+    "valid/key-certificate/online.json": {
+      "digest": "sha256:44ab021ccc81fc84cc1c5e1e1c835136c0bcf62fec8e12585f522675c1a095cb"
+    },
+    "valid/kill-switch-policy/deny-and-disable.json": {
+      "digest": "sha256:0032b0baa76ca1a172d374f2efb2383ee9927d4d890ec240cc7cefe03f8c7bf8"
+    },
+    "valid/kill-switch-policy/empty-lists.json": {
+      "digest": "sha256:99f60028ea67efdf7abae3853c2f86245e92ef0983afdb50400ef8a9dbad956d"
+    },
+    "valid/kill-switch-policy/empty.json": {
+      "digest": "sha256:6d76d6a408f17555266c5a2f6d163bf5188aeb7e60f114d5883ebe3946f75bb8"
     },
     "valid/local-installation-config/collection-grants.json": {
       "digest": "sha256:0c845687c133938f588b1f22d8b657f2e34cde8be5c6da1e714b5fa8221b3c87"
@@ -193,14 +298,53 @@
     "valid/local-installation-config/two-tenants-two-features.json": {
       "digest": "sha256:63cd614f2a6f59e8a95487fe597229bde1b7238e9f3e5bfb56192fd19b54d91e"
     },
+    "valid/public-key/root.json": {
+      "digest": "sha256:7de92aef643543c2a6112c2b323119ad03478c13c07e11eba655c10738948eea"
+    },
+    "valid/runtime-ack/active.json": {
+      "digest": "sha256:b54b65dc0e13acac8c694529bddbc65c0dd7aac14b419a2c8281a56c5e3ecd08"
+    },
+    "valid/runtime-ack/error-without-snapshot.json": {
+      "digest": "sha256:2efa71a6e0d191c23806ac2a766d9b1944c52a851910a13b888334fb4e7db40b"
+    },
+    "valid/runtime-ack/expired.json": {
+      "digest": "sha256:9e02b03d22c1e5c02b6be5bc7a91ac29276043c8f1d8ca303d5263c834b4b33e"
+    },
+    "valid/runtime-ack/unknown-cold-start.json": {
+      "digest": "sha256:3a03e5270042e07c261a72b60f018779326abe9d826f04aa9356ad0207498b50"
+    },
     "valid/runtime-health/known-generation-0.json": {
       "digest": "sha256:c99c2b76316d31f30ddba3c87c10f75ca45d60d07fcb633e0d5fe54548f8547a"
     },
     "valid/runtime-health/known.json": {
       "digest": "sha256:e6ee5a98921d067db5fcc8c5d5af6729df039f8469b513f1db55ef925bb23605"
     },
+    "valid/runtime-health/local-known.json": {
+      "digest": "sha256:e6a16984e3353447355733f73a069cd5cf5a42b68902e23c6f8b53ccc4bc0082"
+    },
+    "valid/runtime-health/managed-active.json": {
+      "digest": "sha256:560ed8104a5fafa7a71687002c26faa260ec3ba0da1f7ae92f3cf0812f7864e4"
+    },
+    "valid/runtime-health/managed-expired.json": {
+      "digest": "sha256:c998902e1293b74a819966a332a5b4548945cca30339ca0d53620f2d4b3cd11c"
+    },
+    "valid/runtime-health/managed-unknown.json": {
+      "digest": "sha256:47cbc5068c30f865c93ee2ec0b324baa53f45029790a7bbb1de2a7e308f9a21a"
+    },
     "valid/runtime-health/unknown.json": {
       "digest": "sha256:ee4f13bcdf565cf9b6f575e1c917a27e73651f1af6cbc31dce825f8de288e644"
+    },
+    "valid/runtime-sync-response/latest.json": {
+      "digest": "sha256:d90d2688d7e559cdf29d374148459a072cb57cc649db8ad5681f83d79ef9496f"
+    },
+    "valid/signed-envelope/key-certificate.json": {
+      "digest": "sha256:cd8bd702aa54a4cce2fef9d8881d55146d210e2ea03f76466bdd9ddf957cfa0a"
+    },
+    "valid/signed-envelope/snapshot.json": {
+      "digest": "sha256:520f1b77e35142393b25a91ea723881230d9800aa991ec5466603c357c347920"
+    },
+    "valid/signing-key/test-root.json": {
+      "digest": "sha256:773d304b3e0b0872352d2148469a7d3627ea8ee27740070a331c8abf34774a52"
     },
     "valid/slot-request/empty-slot-context.json": {
       "digest": "sha256:616481313ddc1d26b29db0e5f39f87a773ec9cd69eade31a81d2124b097ea0b4"
@@ -243,6 +387,12 @@
     },
     "valid/slot-response/two-panels.json": {
       "digest": "sha256:422541dccfa1bbbd702f7b18296c80221fb1ff2beb3280a20fc0285c7e5ec7b7"
+    },
+    "valid/source-bundle/installation-compliance.json": {
+      "digest": "sha256:1c8007ceea98d9e5589abb2e5a9b9b47a1a5ae91f2164d2b2601ab7f974659ef"
+    },
+    "valid/source-bundle/minimal.json": {
+      "digest": "sha256:82bc12591d11704b5aed8271e7212b793a28378f5f1ea4f773e25e87560d76b5"
     },
     "valid/submit-audit-event/button-refused-forbidden.json": {
       "digest": "sha256:0ce4c215c42f447b973931e62ead966f27373e475d44ea92025eed1ab1a309e0"
@@ -294,6 +444,9 @@
     },
     "valid/submit-response/refreshed-panel.json": {
       "digest": "sha256:bf8acbe741f5c7a71d6145a52dfb7da083c9842d66897d1eba68d82b81d07a49"
+    },
+    "valid/trust-root/two-roots.json": {
+      "digest": "sha256:1349b29c1f1e4c021b78929738018ccb4d95ac4b74401ac1f722e0d78be1d370"
     },
     "valid/ui-tree/all-node-types.json": {
       "digest": "sha256:5a5a6fb4e6ad8c7945359b614586022fd3cc6184d5ca51393581f1e32339dd73"
@@ -2429,6 +2582,654 @@
     "invalid/submit-audit-event/code-not-a-problem-code.json": {
       "stage": "schema",
       "reason": "codes are problem codes"
+    },
+    "invalid/source-bundle/path-dotdot.json": {
+      "stage": "schema",
+      "reason": "`..` segment"
+    },
+    "invalid/source-bundle/path-absolute.json": {
+      "stage": "schema",
+      "reason": "absolute path"
+    },
+    "invalid/source-bundle/path-backslash.json": {
+      "stage": "schema",
+      "reason": "backslash"
+    },
+    "invalid/source-bundle/path-hidden.json": {
+      "stage": "schema",
+      "reason": "hidden file"
+    },
+    "invalid/source-bundle/path-extension-js.json": {
+      "stage": "schema",
+      "reason": "only .json, .ts and .md"
+    },
+    "invalid/source-bundle/path-five-segments.json": {
+      "stage": "schema",
+      "reason": "more than 4 segments"
+    },
+    "invalid/source-bundle/path-empty-segment.json": {
+      "stage": "schema",
+      "reason": "empty segment"
+    },
+    "invalid/source-bundle/base64-bad-character.json": {
+      "stage": "schema",
+      "reason": "not base64 alphabet"
+    },
+    "invalid/source-bundle/no-files.json": {
+      "stage": "schema",
+      "reason": "at least one file"
+    },
+    "invalid/source-bundle/too-many-files.json": {
+      "stage": "schema",
+      "reason": "more than 64 files"
+    },
+    "invalid/source-bundle/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/source-bundle/base64-non-canonical.json": {
+      "stage": "semantic",
+      "reason": "non-zero bits after the last byte"
+    },
+    "invalid/source-bundle/base64-missing-padding.json": {
+      "stage": "semantic",
+      "reason": "padding required"
+    },
+    "invalid/source-bundle/no-feature-json.json": {
+      "stage": "semantic",
+      "reason": "feature.json is required"
+    },
+    "invalid/source-bundle/case-collision.json": {
+      "stage": "semantic",
+      "reason": "paths differ only in case"
+    },
+    "invalid/source-bundle/file-and-directory.json": {
+      "stage": "semantic",
+      "reason": "a.json is a file and a directory"
+    },
+    "invalid/source-bundle/not-utf8.json": {
+      "stage": "semantic",
+      "reason": "file is not UTF-8"
+    },
+    "invalid/source-bundle/utf8-surrogate.json": {
+      "stage": "semantic",
+      "reason": "UTF-8-encoded surrogate"
+    },
+    "invalid/artifact-descriptor/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/artifact-descriptor/app-uppercase.json": {
+      "stage": "schema",
+      "reason": "app slug pattern"
+    },
+    "invalid/artifact-descriptor/digest-uppercase.json": {
+      "stage": "schema",
+      "reason": "digest is lower-case hex"
+    },
+    "invalid/artifact-descriptor/files-empty.json": {
+      "stage": "schema",
+      "reason": "at least one file"
+    },
+    "invalid/artifact-descriptor/size-negative.json": {
+      "stage": "schema",
+      "reason": "size >= 0"
+    },
+    "invalid/artifact-descriptor/size-over-64mib.json": {
+      "stage": "schema",
+      "reason": "size <= 64 MiB"
+    },
+    "invalid/artifact-descriptor/path-dotdot.json": {
+      "stage": "schema",
+      "reason": "bundle path pattern"
+    },
+    "invalid/artifact-descriptor/toolchain-bad-name.json": {
+      "stage": "schema",
+      "reason": "toolchain name pattern"
+    },
+    "invalid/artifact-descriptor/manifest-not-in-files.json": {
+      "stage": "semantic",
+      "reason": "manifest.json is not in files"
+    },
+    "invalid/artifact-descriptor/manifest-digest-mismatch.json": {
+      "stage": "semantic",
+      "reason": "manifest digest differs from files"
+    },
+    "invalid/artifact-descriptor/manifest-size-mismatch.json": {
+      "stage": "semantic",
+      "reason": "manifest size differs from files"
+    },
+    "invalid/artifact-descriptor/path-case-collision.json": {
+      "stage": "semantic",
+      "reason": "paths differ only in case"
+    },
+    "invalid/artifact-descriptor/path-five-segments.json": {
+      "stage": "schema",
+      "reason": "more than 4 segments"
+    },
+    "invalid/artifact-descriptor/path-file-and-directory.json": {
+      "stage": "semantic",
+      "reason": "file and directory"
+    },
+    "invalid/build-report/stage-name-unknown.json": {
+      "stage": "schema",
+      "reason": "stage name enum"
+    },
+    "invalid/build-report/message-control-character.json": {
+      "stage": "schema",
+      "reason": "message forbids line feeds"
+    },
+    "invalid/build-report/message-bidi-override.json": {
+      "stage": "schema",
+      "reason": "message forbids bidi overrides"
+    },
+    "invalid/build-report/reproducible-string.json": {
+      "stage": "schema",
+      "reason": "boolean or null"
+    },
+    "invalid/build-report/reproducible-missing.json": {
+      "stage": "schema",
+      "reason": "required"
+    },
+    "invalid/build-report/line-zero.json": {
+      "stage": "schema",
+      "reason": "lines start at 1"
+    },
+    "invalid/build-report/test-name-empty.json": {
+      "stage": "schema",
+      "reason": "test name 1-128"
+    },
+    "invalid/build-report/succeeded-with-failed-test.json": {
+      "stage": "semantic",
+      "reason": "succeeded needs every test passed"
+    },
+    "invalid/build-report/succeeded-with-failed-stage.json": {
+      "stage": "semantic",
+      "reason": "succeeded needs no failed stage"
+    },
+    "invalid/build-report/succeeded-with-error.json": {
+      "stage": "semantic",
+      "reason": "succeeded needs no error diagnostic"
+    },
+    "invalid/installation-snapshot/generation-zero.json": {
+      "stage": "schema",
+      "reason": "generation >= 1"
+    },
+    "invalid/installation-snapshot/generation-over-max-safe.json": {
+      "stage": "schema",
+      "reason": "generation <= 2^53 - 1"
+    },
+    "invalid/installation-snapshot/issued-at-millis.json": {
+      "stage": "schema",
+      "reason": "second precision only"
+    },
+    "invalid/installation-snapshot/not-after-offset.json": {
+      "stage": "schema",
+      "reason": "Z offset only"
+    },
+    "invalid/installation-snapshot/environment-without-id.json": {
+      "stage": "schema",
+      "reason": "environment id required"
+    },
+    "invalid/installation-snapshot/protocol-2.json": {
+      "stage": "schema",
+      "reason": "protocol 1 only"
+    },
+    "invalid/installation-snapshot/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/installation-snapshot/tenant-bad-characters.json": {
+      "stage": "schema",
+      "reason": "opaque id pattern"
+    },
+    "invalid/installation-snapshot/installation-extra-member.json": {
+      "stage": "schema",
+      "reason": "closed installation"
+    },
+    "invalid/installation-snapshot/not-after-equals-issued-at.json": {
+      "stage": "semantic",
+      "reason": "notAfter must be later"
+    },
+    "invalid/installation-snapshot/not-after-before-issued-at.json": {
+      "stage": "semantic",
+      "reason": "notAfter must be later"
+    },
+    "invalid/installation-snapshot/issued-at-february-30.json": {
+      "stage": "semantic",
+      "reason": "date does not exist"
+    },
+    "invalid/installation-snapshot/installations-out-of-order.json": {
+      "stage": "semantic",
+      "reason": "sorted by (tenant, feature)"
+    },
+    "invalid/installation-snapshot/installation-twice.json": {
+      "stage": "semantic",
+      "reason": "(tenant, feature) once"
+    },
+    "invalid/installation-snapshot/grants-unsorted.json": {
+      "stage": "semantic",
+      "reason": "grants sorted"
+    },
+    "invalid/installation-snapshot/grants-duplicate.json": {
+      "stage": "semantic",
+      "reason": "grants unique"
+    },
+    "invalid/installation-snapshot/collections-unsorted.json": {
+      "stage": "semantic",
+      "reason": "collections sorted"
+    },
+    "invalid/installation-snapshot/artifacts-unsorted.json": {
+      "stage": "semantic",
+      "reason": "artifacts sorted"
+    },
+    "invalid/installation-snapshot/artifacts-unreferenced.json": {
+      "stage": "semantic",
+      "reason": "artifacts equals the referenced set"
+    },
+    "invalid/installation-snapshot/artifacts-missing.json": {
+      "stage": "semantic",
+      "reason": "artifacts equals the referenced set"
+    },
+    "invalid/installation-index/hooks-empty.json": {
+      "stage": "schema",
+      "reason": "a listed tenant has a guard"
+    },
+    "invalid/installation-index/hook-bad-name.json": {
+      "stage": "schema",
+      "reason": "hook name pattern"
+    },
+    "invalid/installation-index/snapshot-not-digest.json": {
+      "stage": "schema",
+      "reason": "snapshot is a digest"
+    },
+    "invalid/installation-index/tenant-extra-member.json": {
+      "stage": "schema",
+      "reason": "closed tenant entry"
+    },
+    "invalid/installation-index/hooks-unsorted.json": {
+      "stage": "semantic",
+      "reason": "hooks sorted"
+    },
+    "invalid/installation-index/hooks-duplicate.json": {
+      "stage": "semantic",
+      "reason": "hooks unique"
+    },
+    "invalid/installation-index/not-after-before-issued-at.json": {
+      "stage": "semantic",
+      "reason": "notAfter must be later"
+    },
+    "invalid/kill-switch-policy/override-false.json": {
+      "stage": "schema",
+      "reason": "overrideRequired is true when present"
+    },
+    "invalid/kill-switch-policy/disable-without-reason.json": {
+      "stage": "schema",
+      "reason": "disable needs a reason"
+    },
+    "invalid/kill-switch-policy/disable-empty-reason.json": {
+      "stage": "schema",
+      "reason": "reason is not empty"
+    },
+    "invalid/kill-switch-policy/deny-without-feature.json": {
+      "stage": "schema",
+      "reason": "feature required"
+    },
+    "invalid/kill-switch-policy/deny-unknown-member.json": {
+      "stage": "schema",
+      "reason": "closed entry"
+    },
+    "invalid/kill-switch-policy/hook-bad-name.json": {
+      "stage": "schema",
+      "reason": "hook name pattern"
+    },
+    "invalid/kill-switch-policy/reason-bidi-override.json": {
+      "stage": "schema",
+      "reason": "message rules"
+    },
+    "invalid/runtime-ack/state-unknown-value.json": {
+      "stage": "schema",
+      "reason": "state enum"
+    },
+    "invalid/runtime-ack/error-code-uppercase.json": {
+      "stage": "schema",
+      "reason": "code pattern"
+    },
+    "invalid/runtime-ack/instance-id-missing.json": {
+      "stage": "schema",
+      "reason": "instanceId required"
+    },
+    "invalid/runtime-ack/generation-zero.json": {
+      "stage": "schema",
+      "reason": "generations start at 1"
+    },
+    "invalid/runtime-ack/kill-switch-entries-negative.json": {
+      "stage": "schema",
+      "reason": "entries >= 0"
+    },
+    "invalid/runtime-ack/active-without-generation.json": {
+      "stage": "semantic",
+      "reason": "active names its generation"
+    },
+    "invalid/runtime-ack/generation-without-snapshot.json": {
+      "stage": "semantic",
+      "reason": "generation and snapshot together"
+    },
+    "invalid/runtime-ack/unknown-with-generation.json": {
+      "stage": "semantic",
+      "reason": "unknown has no generation"
+    },
+    "invalid/runtime-ack/previous-not-lower.json": {
+      "stage": "semantic",
+      "reason": "previous < active"
+    },
+    "invalid/runtime-ack/observed-at-february-30.json": {
+      "stage": "semantic",
+      "reason": "date does not exist"
+    },
+    "invalid/runtime-health/unknown-with-state-active.json": {
+      "stage": "schema",
+      "reason": "unknown state only"
+    },
+    "invalid/runtime-health/known-with-state-unknown.json": {
+      "stage": "schema",
+      "reason": "active or expired when known"
+    },
+    "invalid/runtime-health/mode-cloud.json": {
+      "stage": "schema",
+      "reason": "mode enum"
+    },
+    "invalid/runtime-health/unknown-with-not-after.json": {
+      "stage": "schema",
+      "reason": "notAfter only when known"
+    },
+    "invalid/runtime-health/not-after-february-30.json": {
+      "stage": "semantic",
+      "reason": "date does not exist"
+    },
+    "invalid/signed-envelope/payload-type-unknown.json": {
+      "stage": "schema",
+      "reason": "payload type enum"
+    },
+    "invalid/signed-envelope/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/signed-envelope/alg-unknown.json": {
+      "stage": "schema",
+      "reason": "slh-dsa-sha2-128s only"
+    },
+    "invalid/signed-envelope/signature-short.json": {
+      "stage": "schema",
+      "reason": "fixed signature length"
+    },
+    "invalid/signed-envelope/key-id-uppercase.json": {
+      "stage": "schema",
+      "reason": "key id pattern"
+    },
+    "invalid/signed-envelope/payload-not-object.json": {
+      "stage": "schema",
+      "reason": "payload is an object"
+    },
+    "invalid/signed-envelope/certificate-wrong-payload-type.json": {
+      "stage": "schema",
+      "reason": "certificate envelope is a key certificate"
+    },
+    "invalid/signed-envelope/certificate-missing.json": {
+      "stage": "semantic",
+      "reason": "non-certificate envelopes carry a certificate"
+    },
+    "invalid/signed-envelope/key-certificate-with-certificate.json": {
+      "stage": "semantic",
+      "reason": "a key certificate has no certificate"
+    },
+    "invalid/key-certificate/purposes-empty.json": {
+      "stage": "schema",
+      "reason": "at least one purpose"
+    },
+    "invalid/key-certificate/purpose-unknown.json": {
+      "stage": "schema",
+      "reason": "purpose enum"
+    },
+    "invalid/key-certificate/purposes-duplicate.json": {
+      "stage": "schema",
+      "reason": "unique purposes"
+    },
+    "invalid/key-certificate/public-key-non-canonical.json": {
+      "stage": "schema",
+      "reason": "canonical base64url"
+    },
+    "invalid/key-certificate/public-key-short.json": {
+      "stage": "schema",
+      "reason": "32-byte key"
+    },
+    "invalid/key-certificate/not-before-millis.json": {
+      "stage": "schema",
+      "reason": "second precision"
+    },
+    "invalid/key-certificate/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/key-certificate/not-after-equals-not-before.json": {
+      "stage": "semantic",
+      "reason": "notAfter later than notBefore"
+    },
+    "invalid/key-certificate/self-certified.json": {
+      "stage": "semantic",
+      "reason": "keyId differs from issuer"
+    },
+    "invalid/key-certificate/not-after-february-30.json": {
+      "stage": "semantic",
+      "reason": "date does not exist"
+    },
+    "invalid/trust-root/no-roots.json": {
+      "stage": "schema",
+      "reason": "at least one root"
+    },
+    "invalid/trust-root/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/trust-root/root-extra-member.json": {
+      "stage": "schema",
+      "reason": "closed root entry"
+    },
+    "invalid/trust-root/duplicate-key-id.json": {
+      "stage": "semantic",
+      "reason": "key ids unique"
+    },
+    "invalid/public-key/public-key-long.json": {
+      "stage": "schema",
+      "reason": "32-byte key"
+    },
+    "invalid/public-key/alg-unknown.json": {
+      "stage": "schema",
+      "reason": "slh-dsa-sha2-128s only"
+    },
+    "invalid/signing-key/private-key-short.json": {
+      "stage": "schema",
+      "reason": "64-byte key"
+    },
+    "invalid/signing-key/public-key-mismatch.json": {
+      "stage": "semantic",
+      "reason": "public key is the private key's public half"
+    },
+    "invalid/runtime-sync-response/swapped.json": {
+      "stage": "schema",
+      "reason": "payload types fixed per member"
+    },
+    "invalid/runtime-sync-response/index-missing.json": {
+      "stage": "schema",
+      "reason": "both envelopes"
+    },
+    "invalid/runtime-sync-response/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/runtime-sync-response/index-of-other-snapshot.json": {
+      "stage": "semantic",
+      "reason": "index names the snapshot digest"
+    },
+    "invalid/runtime-sync-response/generation-mismatch.json": {
+      "stage": "semantic",
+      "reason": "index belongs to the snapshot"
+    },
+    "invalid/runtime-sync-response/index-without-certificate.json": {
+      "stage": "semantic",
+      "reason": "signed-envelope checks"
+    },
+    "invalid/artifact-descriptor/manifest-path-other.json": {
+      "stage": "schema",
+      "reason": "the manifest is manifest.json"
+    },
+    "invalid/artifact-descriptor/path-extension-ts.json": {
+      "stage": "schema",
+      "reason": "only .json and .wasm"
+    },
+    "invalid/artifact-descriptor/build-run-id-ulid.json": {
+      "stage": "schema",
+      "reason": "build run ids are UUIDv7"
+    },
+    "invalid/installation-snapshot/environment-id-not-uuid7.json": {
+      "stage": "schema",
+      "reason": "environment ids are UUIDv7"
+    },
+    "invalid/build-lease/attempt-zero.json": {
+      "stage": "schema",
+      "reason": "attempts start at 1"
+    },
+    "invalid/build-lease/build-run-id-ulid.json": {
+      "stage": "schema",
+      "reason": "UUIDv7"
+    },
+    "invalid/build-lease/lease-token-short.json": {
+      "stage": "schema",
+      "reason": "token pattern"
+    },
+    "invalid/build-lease/expires-with-offset.json": {
+      "stage": "schema",
+      "reason": "Z offset"
+    },
+    "invalid/build-lease/source-invalid-schema.json": {
+      "stage": "schema",
+      "reason": "embedded source bundle is closed"
+    },
+    "invalid/build-lease/feature-mismatch.json": {
+      "stage": "semantic",
+      "reason": "source is for the leased feature"
+    },
+    "invalid/build-lease/source-without-feature-json.json": {
+      "stage": "semantic",
+      "reason": "embedded source bundle checks"
+    },
+    "invalid/build-lease/expires-february-30.json": {
+      "stage": "semantic",
+      "reason": "date does not exist"
+    },
+    "invalid/build-lease-request/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/build-heartbeat-request/missing-token.json": {
+      "stage": "schema",
+      "reason": "token required"
+    },
+    "invalid/build-heartbeat-response/date-only.json": {
+      "stage": "schema",
+      "reason": "instant pattern"
+    },
+    "invalid/build-heartbeat-response/april-31.json": {
+      "stage": "semantic",
+      "reason": "date does not exist"
+    },
+    "invalid/build-complete-request/report-inline.json": {
+      "stage": "schema",
+      "reason": "report is a blob reference"
+    },
+    "invalid/build-complete-request/outcome-unknown.json": {
+      "stage": "schema",
+      "reason": "outcome enum"
+    },
+    "invalid/build-complete-request/succeeded-without-descriptor.json": {
+      "stage": "semantic",
+      "reason": "descriptor with success"
+    },
+    "invalid/build-complete-request/failed-with-descriptor.json": {
+      "stage": "semantic",
+      "reason": "no descriptor with failure"
+    },
+    "invalid/build-complete-request/report-mismatch.json": {
+      "stage": "semantic",
+      "reason": "descriptor names the same report"
+    },
+    "invalid/build-complete-request/descriptor-semantic.json": {
+      "stage": "semantic",
+      "reason": "embedded descriptor checks"
+    },
+    "invalid/contract-registration/id-not-uuid.json": {
+      "stage": "schema",
+      "reason": "UUIDv7"
+    },
+    "invalid/draft-created/revision-zero.json": {
+      "stage": "schema",
+      "reason": "revisions start at 1"
+    },
+    "invalid/build-request/environment-uppercase.json": {
+      "stage": "schema",
+      "reason": "environment name pattern"
+    },
+    "invalid/build-created/state-unknown.json": {
+      "stage": "schema",
+      "reason": "state enum"
+    },
+    "invalid/build-status/attempts-negative.json": {
+      "stage": "schema",
+      "reason": "attempts >= 0"
+    },
+    "invalid/build-status/report-not-a-report.json": {
+      "stage": "schema",
+      "reason": "report is a build-report"
+    },
+    "invalid/build-status/artifact-while-running.json": {
+      "stage": "semantic",
+      "reason": "artifactDigest only when succeeded"
+    },
+    "invalid/build-status/report-semantic.json": {
+      "stage": "semantic",
+      "reason": "embedded report checks"
+    },
+    "invalid/approve-request/version-label.json": {
+      "stage": "schema",
+      "reason": "approval binds a digest"
+    },
+    "invalid/installation-request/grants-duplicate.json": {
+      "stage": "schema",
+      "reason": "unique grants"
+    },
+    "invalid/installation-request/collections-missing.json": {
+      "stage": "schema",
+      "reason": "collections required"
+    },
+    "invalid/installation-change-request/reason-empty.json": {
+      "stage": "schema",
+      "reason": "a reason is required"
+    },
+    "invalid/installation-change-request/reason-control-character.json": {
+      "stage": "schema",
+      "reason": "message rules"
+    },
+    "invalid/installation-state/state-unknown.json": {
+      "stage": "schema",
+      "reason": "enabled or disabled"
+    },
+    "invalid/installation-state/observed-missing-member.json": {
+      "stage": "schema",
+      "reason": "observed members are required (null when unknown)"
+    },
+    "invalid/installation-state/observed-at-february-30.json": {
+      "stage": "semantic",
+      "reason": "date does not exist"
     }
   }
 }

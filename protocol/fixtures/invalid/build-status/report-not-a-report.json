@@ -1,0 +1,9 @@
+{
+  "id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+  "state": "succeeded",
+  "attempts": 1,
+  "artifactDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "report": {
+    "outcome": "succeeded"
+  }
+}

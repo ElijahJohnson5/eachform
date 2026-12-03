@@ -1,0 +1,15 @@
+{
+  "protocol": 1,
+  "roots": [
+    {
+      "alg": "slh-dsa-sha2-128s",
+      "keyId": "root-2026a",
+      "publicKey": "NBkbi8JxND81CCZqpJC83tRoZh_wRFyXgAiMHX3nGTM"
+    },
+    {
+      "alg": "slh-dsa-sha2-128s",
+      "keyId": "root-2026b",
+      "publicKey": "wFzCqd-doioCJe9LY7p1_0mJBEynmJ1fCuA5ca_9NU0"
+    }
+  ]
+}

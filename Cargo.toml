@@ -10,6 +10,8 @@ publish = false
 
 [workspace.dependencies]
 adaptive-protocol = { path = "crates/protocol" }
+# The build worker verifies artifacts with the runtime's own bundle checks and guard sandbox.
+adaptive-runtime = { path = "crates/runtime" }
 # Shared: serde/serde_json are used by protocol and management alike.
 # Protocol (WP-C): schema validation, RFC 8785 canonical JSON, sha256 digests.
 # jsonschema: default features off = no HTTP/file `$ref` retrieval (schemas are embedded).
@@ -24,6 +26,15 @@ hmac = "=0.13.0"
 # Base64 for source bundles (Phase 3, P3-M). Already in the tree via laravel-rust at this
 # version; default features (std + its SIMD decoder) as laravel-rust uses them.
 base64 = "=0.23.1"
+# Phase 3 signatures (P3-P, ADR-0010): SLH-DSA-SHA2-128s. slh-dsa is a release candidate, pinned
+# exactly and used only inside adaptive_protocol::signature (docs/phase3/signing.md has the spike,
+# the NIST ACVP results and the fips205 fallback). It reuses the sha2/hmac/digest 0.11 stack above;
+# new in the tree: slh-dsa, sha3 0.11 and keccak 0.2. rand_core/getrandom/zeroize were already in
+# Cargo.lock: the OS RNG for key generation and hedged signing, and wiping private key bytes.
+slh-dsa = { version = "=0.2.0-rc.5", features = ["zeroize"] }
+rand_core = { version = "=0.10.1", default-features = false }
+getrandom = { version = "=0.4.3", default-features = false }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 
 # apps/management (Laravel Rust control plane). laravel-rust is beta: pinned exactly and bumped
 # by hand only after re-running the Phase 0 smoke tests (spec §3: no untested beta upgrades).
@@ -75,6 +86,12 @@ tracing-subscriber = { version = "=0.3.23", default-features = false, features =
 ] }
 tempfile = "=3.27.0"
 
+# Build worker (P3-B). Already in Cargo.lock at these versions (no new code in the tree):
+# tokio-rustls and rustls-native-certs give its control-plane client TLS 1.3 with aws-lc-rs
+# (ADR-0010; the provider comes from `rustls` above). It shares `base64` above with management.
+rustls-native-certs = "=0.8.5"
+tokio-rustls = { version = "=0.26.6", default-features = false }
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_debug_implementations = "warn"
@@ -112,6 +129,18 @@ opt-level = 2
 [profile.dev.package.wasmtime-environ]
 opt-level = 2
 [profile.dev.package.wasmtime-internal-cranelift]
+opt-level = 2
+
+# SLH-DSA signing is about 40x slower unoptimized (4.8 s per signature), which would make every
+# test that signs (protocol fixtures, keytool, management, runtime) crawl. Optimize the
+# signature code and its hash: slh-dsa's generics are instantiated in adaptive-protocol.
+[profile.dev.package.adaptive-protocol]
+opt-level = 2
+[profile.dev.package.slh-dsa]
+opt-level = 2
+[profile.dev.package.sha2]
+opt-level = 2
+[profile.dev.package.hybrid-array]
 opt-level = 2
 
 [profile.release]

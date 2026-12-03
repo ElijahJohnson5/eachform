@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/build-report.schema.json",
+  "title": "BuildReport",
+  "description": "What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "outcome", "stages", "diagnostics", "tests", "reproducible"],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "outcome": { "type": "string", "enum": ["succeeded", "failed"] },
+    "stages": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "outcome", "durationMs"],
+        "properties": {
+          "name": { "type": "string", "enum": ["validate", "compile", "test"] },
+          "outcome": { "type": "string", "enum": ["succeeded", "failed", "skipped"] },
+          "durationMs": { "$ref": "common.schema.json#/$defs/safeUint" }
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "code", "message"],
+        "properties": {
+          "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+          "file": { "$ref": "common.schema.json#/$defs/bundlePath" },
+          "line": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+          "column": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+          "code": { "$ref": "common.schema.json#/$defs/reasonCode" },
+          "message": { "$ref": "common.schema.json#/$defs/message" }
+        }
+      }
+    },
+    "tests": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "outcome"],
+        "properties": {
+          "name": {
+            "description": "Test name as written in the feature's acceptance fixtures (plain text, at most 128 code points).",
+            "type": "string",
+            "$ref": "common.schema.json#/$defs/message",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "outcome": { "type": "string", "enum": ["passed", "failed"] },
+          "expected": { "description": "Expected result (any JSON)." },
+          "actual": { "description": "Actual result (any JSON)." }
+        }
+      }
+    },
+    "reproducible": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
+  }
+}
