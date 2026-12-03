@@ -136,6 +136,14 @@ export type PanelId = string;
  * Opaque correlation ID shown to users and support in place of internal diagnostics: 32 lower-case hex characters (128 random bits).
  */
 export type DiagnosticId = string;
+/**
+ * Path relative to the config file's directory. Segments are [A-Za-z0-9_-] runs joined by single dots, separated by '/', so '.', '..', hidden files, absolute paths, backslashes and empty segments are impossible.
+ */
+export type RelativePath = string;
+/**
+ * Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Pre-parse limits: 4 KiB, depth 4.
+ */
+export type RuntimeHealth = RuntimeHealthKnown | RuntimeHealthUnknown;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -151,6 +159,8 @@ export interface DocumentTypes {
   'slot-request': SlotRequest;
   'slot-resolution': SlotResolution;
   'slot-response': SlotResponse;
+  'local-installation-config': LocalInstallationConfig;
+  'runtime-health': RuntimeHealth;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -617,4 +627,59 @@ export interface SlotPanel {
  */
 export interface ResourceOutput {
   [k: string]: unknown | undefined;
+}
+/**
+ * Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle digests) are the runtime's. Pre-parse limits: 256 KiB, depth 8.
+ */
+export interface LocalInstallationConfig {
+  protocol: ProtocolMajor;
+  appId: OpaqueId;
+  environment: EnvironmentName;
+  generation: SafeUint;
+  contract: RelativePath;
+  /**
+   * Feature bundle directories by feature ID. Each holds `manifest.json` (a `feature-manifest` whose `id` equals the key) and the files it references.
+   */
+  features: {
+    [k: string]: LocalFeatureSource | undefined;
+  };
+  /**
+   * @maxItems 1024
+   */
+  installations: LocalInstallation[];
+}
+export interface LocalFeatureSource {
+  bundle: RelativePath;
+}
+/**
+ * One feature installed for one tenant, with the permissions granted to it.
+ */
+export interface LocalInstallation {
+  tenantId: OpaqueId;
+  feature: FeatureId;
+  /**
+   * Granted permissions. Must be a subset of the manifest's `permissions` and of the contract's declared permissions (checked by the runtime).
+   *
+   * @maxItems 64
+   */
+  grants: PermissionName[];
+}
+/**
+ * Installation state is loaded; guards and slots can be evaluated.
+ */
+export interface RuntimeHealthKnown {
+  status: 'ok';
+  protocol: ProtocolMajor;
+  installationState: 'known';
+  generation: SafeUint;
+  runtimeVersion: Semver;
+}
+/**
+ * The process is up but installation state is not loaded; every guarded hook fails closed.
+ */
+export interface RuntimeHealthUnknown {
+  status: 'ok';
+  protocol: ProtocolMajor;
+  installationState: 'unknown';
+  runtimeVersion: Semver;
 }

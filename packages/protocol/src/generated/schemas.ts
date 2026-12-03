@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -32,7 +32,9 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "ui-tree",
   "slot-request",
   "slot-resolution",
-  "slot-response"
+  "slot-response",
+  "local-installation-config",
+  "runtime-health"
 ];
 
 /** Registry of validatable documents. */
@@ -96,6 +98,18 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "schemaId": "https://adaptive.invalid/protocol/v1/slot-response.schema.json",
     "maxBytes": 1048576,
     "maxDepth": 64
+  },
+  "local-installation-config": {
+    "schema": "local-installation-config.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
+    "maxBytes": 262144,
+    "maxDepth": 8
+  },
+  "runtime-health": {
+    "schema": "runtime-health.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/runtime-health.schema.json",
+    "maxBytes": 4096,
+    "maxDepth": 4
   }
 };
 
@@ -907,6 +921,108 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
+    "title": "LocalInstallationConfig",
+    "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle digests) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "appId",
+      "environment",
+      "generation",
+      "contract",
+      "features",
+      "installations"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "appId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "environment": {
+        "$ref": "common.schema.json#/$defs/environmentName"
+      },
+      "generation": {
+        "$ref": "common.schema.json#/$defs/safeUint"
+      },
+      "contract": {
+        "$ref": "#/$defs/relativePath"
+      },
+      "features": {
+        "description": "Feature bundle directories by feature ID. Each holds `manifest.json` (a `feature-manifest` whose `id` equals the key) and the files it references.",
+        "type": "object",
+        "maxProperties": 64,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/featureId"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/featureSource"
+        }
+      },
+      "installations": {
+        "type": "array",
+        "maxItems": 1024,
+        "items": {
+          "$ref": "#/$defs/installation"
+        }
+      }
+    },
+    "$defs": {
+      "relativePath": {
+        "title": "RelativePath",
+        "description": "Path relative to the config file's directory. Segments are [A-Za-z0-9_-] runs joined by single dots, separated by '/', so '.', '..', hidden files, absolute paths, backslashes and empty segments are impossible.",
+        "type": "string",
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*)*$"
+      },
+      "featureSource": {
+        "title": "LocalFeatureSource",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bundle"
+        ],
+        "properties": {
+          "bundle": {
+            "$ref": "#/$defs/relativePath"
+          }
+        }
+      },
+      "installation": {
+        "title": "LocalInstallation",
+        "description": "One feature installed for one tenant, with the permissions granted to it.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tenantId",
+          "feature",
+          "grants"
+        ],
+        "properties": {
+          "tenantId": {
+            "$ref": "common.schema.json#/$defs/opaqueId"
+          },
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "grants": {
+            "description": "Granted permissions. Must be a subset of the manifest's `permissions` and of the contract's declared permissions (checked by the runtime).",
+            "type": "array",
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "common.schema.json#/$defs/permissionName"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/reference/job.beforeComplete@1.0.0.input.schema.json",
     "title": "JobBeforeCompleteInput",
     "description": "Reference field-service app contract: input snapshot for hook job.beforeComplete 1.0.0 (spec 12). It belongs to the reference host contract and lives here as the shared Phase 0 fixture schema. Evidence fields are host-verified records read inside the completion transaction, never client-supplied flags.",
@@ -1004,6 +1120,82 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 }
               }
             ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/runtime-health.schema.json",
+    "title": "RuntimeHealth",
+    "description": "Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Pre-parse limits: 4 KiB, depth 4.",
+    "oneOf": [
+      {
+        "$ref": "#/$defs/known"
+      },
+      {
+        "$ref": "#/$defs/unknown"
+      }
+    ],
+    "$defs": {
+      "known": {
+        "title": "RuntimeHealthKnown",
+        "description": "Installation state is loaded; guards and slots can be evaluated.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "protocol",
+          "installationState",
+          "generation",
+          "runtimeVersion"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          },
+          "protocol": {
+            "$ref": "common.schema.json#/$defs/protocolMajor"
+          },
+          "installationState": {
+            "type": "string",
+            "const": "known"
+          },
+          "generation": {
+            "$ref": "common.schema.json#/$defs/safeUint"
+          },
+          "runtimeVersion": {
+            "$ref": "common.schema.json#/$defs/semver"
+          }
+        }
+      },
+      "unknown": {
+        "title": "RuntimeHealthUnknown",
+        "description": "The process is up but installation state is not loaded; every guarded hook fails closed.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "protocol",
+          "installationState",
+          "runtimeVersion"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          },
+          "protocol": {
+            "$ref": "common.schema.json#/$defs/protocolMajor"
+          },
+          "installationState": {
+            "type": "string",
+            "const": "unknown"
+          },
+          "runtimeVersion": {
+            "$ref": "common.schema.json#/$defs/semver"
           }
         }
       }

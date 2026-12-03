@@ -1,0 +1,9 @@
+{
+  "protocol": 1,
+  "appId": "app_fieldservice",
+  "environment": "development",
+  "generation": 0,
+  "contract": "contracts/fieldservice.contract.json",
+  "features": {},
+  "installations": []
+}

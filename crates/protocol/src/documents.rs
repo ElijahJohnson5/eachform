@@ -28,11 +28,15 @@ pub enum Document {
     SlotResolution,
     /// Same-origin slot route response, host SDK → browser (`slot-response`).
     SlotResponse,
+    /// Phase 1 local installation file (`local-installation-config`).
+    LocalInstallationConfig,
+    /// Unauthenticated runtime health response (`runtime-health`).
+    RuntimeHealth,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -43,6 +47,8 @@ impl Document {
         Self::SlotRequest,
         Self::SlotResolution,
         Self::SlotResponse,
+        Self::LocalInstallationConfig,
+        Self::RuntimeHealth,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -59,6 +65,8 @@ impl Document {
             Self::SlotRequest => "slot-request",
             Self::SlotResolution => "slot-resolution",
             Self::SlotResponse => "slot-response",
+            Self::LocalInstallationConfig => "local-installation-config",
+            Self::RuntimeHealth => "runtime-health",
         }
     }
 
@@ -84,6 +92,8 @@ impl Document {
             Self::SlotRequest => "slot-request.schema.json",
             Self::SlotResolution => "slot-resolution.schema.json",
             Self::SlotResponse => "slot-response.schema.json",
+            Self::LocalInstallationConfig => "local-installation-config.schema.json",
+            Self::RuntimeHealth => "runtime-health.schema.json",
         }
     }
 
@@ -108,6 +118,8 @@ impl Document {
             Self::SlotRequest => (64 * KIB, 32),
             Self::SlotResolution => (512 * KIB, 64),
             Self::SlotResponse => (1024 * KIB, 64),
+            Self::LocalInstallationConfig => (256 * KIB, 8),
+            Self::RuntimeHealth => (4 * KIB, 4),
         };
         Limits {
             max_bytes,
@@ -120,7 +132,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 11] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 13] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -166,6 +178,14 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 11] = [
     (
         "slot-response.schema.json",
         include_str!("../../../protocol/schemas/slot-response.schema.json"),
+    ),
+    (
+        "local-installation-config.schema.json",
+        include_str!("../../../protocol/schemas/local-installation-config.schema.json"),
+    ),
+    (
+        "runtime-health.schema.json",
+        include_str!("../../../protocol/schemas/runtime-health.schema.json"),
     ),
 ];
 

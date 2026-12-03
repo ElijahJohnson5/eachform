@@ -142,6 +142,24 @@
     "valid/job.beforeComplete@1.0.0.input/value-max-safe-integer.json": {
       "digest": "sha256:891e28f73afa23a1bc8825620c49a9b0dfe228d79083c915fef999723cc08920"
     },
+    "valid/local-installation-config/field-service.json": {
+      "digest": "sha256:a4eacc3bf3afaacfddd1ea5b8e7a6d9aef0063bc4da4f67ec46be8307301f336"
+    },
+    "valid/local-installation-config/no-installations.json": {
+      "digest": "sha256:23ea66616aaea86fa8b1801b30bca969f83b3f6109027cdb408d23c0c610e0c0"
+    },
+    "valid/local-installation-config/two-tenants-two-features.json": {
+      "digest": "sha256:63cd614f2a6f59e8a95487fe597229bde1b7238e9f3e5bfb56192fd19b54d91e"
+    },
+    "valid/runtime-health/known-generation-0.json": {
+      "digest": "sha256:c99c2b76316d31f30ddba3c87c10f75ca45d60d07fcb633e0d5fe54548f8547a"
+    },
+    "valid/runtime-health/known.json": {
+      "digest": "sha256:e6ee5a98921d067db5fcc8c5d5af6729df039f8469b513f1db55ef925bb23605"
+    },
+    "valid/runtime-health/unknown.json": {
+      "digest": "sha256:ee4f13bcdf565cf9b6f575e1c917a27e73651f1af6cbc31dce825f8de288e644"
+    },
     "valid/slot-request/empty-slot-context.json": {
       "digest": "sha256:616481313ddc1d26b29db0e5f39f87a773ec9cd69eade31a81d2124b097ea0b4"
     },
@@ -1115,6 +1133,122 @@
     "invalid/slot-response/too-deep.json": {
       "stage": "limits",
       "reason": "JSON depth > 64"
+    },
+    "invalid/local-installation-config/contract-path-traversal.json": {
+      "stage": "schema",
+      "reason": "no .."
+    },
+    "invalid/local-installation-config/bundle-path-traversal-inner.json": {
+      "stage": "schema",
+      "reason": "no .. segment"
+    },
+    "invalid/local-installation-config/bundle-path-absolute.json": {
+      "stage": "schema",
+      "reason": "no absolute path"
+    },
+    "invalid/local-installation-config/bundle-path-dot-segment.json": {
+      "stage": "schema",
+      "reason": "no . segment"
+    },
+    "invalid/local-installation-config/bundle-path-backslash.json": {
+      "stage": "schema",
+      "reason": "no backslash"
+    },
+    "invalid/local-installation-config/bundle-path-hidden.json": {
+      "stage": "schema",
+      "reason": "no hidden files"
+    },
+    "invalid/local-installation-config/bundle-path-trailing-slash.json": {
+      "stage": "schema",
+      "reason": "no empty segment"
+    },
+    "invalid/local-installation-config/bundle-path-windows-drive.json": {
+      "stage": "schema",
+      "reason": "no drive letters"
+    },
+    "invalid/local-installation-config/contract-path-empty.json": {
+      "stage": "schema",
+      "reason": "path not empty"
+    },
+    "invalid/local-installation-config/grant-invalid-name.json": {
+      "stage": "schema",
+      "reason": "grants are permission names"
+    },
+    "invalid/local-installation-config/grants-duplicate.json": {
+      "stage": "schema",
+      "reason": "grants unique"
+    },
+    "invalid/local-installation-config/feature-id-uppercase.json": {
+      "stage": "schema",
+      "reason": "feature id is kebab-case"
+    },
+    "invalid/local-installation-config/feature-extra-field.json": {
+      "stage": "schema",
+      "reason": "feature source is closed"
+    },
+    "invalid/local-installation-config/installation-missing-grants.json": {
+      "stage": "schema",
+      "reason": "grants are required"
+    },
+    "invalid/local-installation-config/missing-installations.json": {
+      "stage": "schema",
+      "reason": "installations are required"
+    },
+    "invalid/local-installation-config/generation-negative.json": {
+      "stage": "schema",
+      "reason": "generation is a safe uint"
+    },
+    "invalid/local-installation-config/protocol-2.json": {
+      "stage": "schema",
+      "reason": "protocol major 1 only"
+    },
+    "invalid/local-installation-config/extra-field-secrets.json": {
+      "stage": "schema",
+      "reason": "no secrets in the config"
+    },
+    "invalid/local-installation-config/duplicate-installation.json": {
+      "stage": "semantic",
+      "reason": "(tenantId, feature) unique"
+    },
+    "invalid/local-installation-config/installation-unknown-feature.json": {
+      "stage": "semantic",
+      "reason": "feature not listed in features"
+    },
+    "invalid/local-installation-config/too-deep.json": {
+      "stage": "limits",
+      "reason": "JSON depth 9 > 8"
+    },
+    "invalid/runtime-health/unknown-with-generation.json": {
+      "stage": "schema",
+      "reason": "generation only when known"
+    },
+    "invalid/runtime-health/known-without-generation.json": {
+      "stage": "schema",
+      "reason": "generation required when known"
+    },
+    "invalid/runtime-health/status-degraded.json": {
+      "stage": "schema",
+      "reason": "status is ok"
+    },
+    "invalid/runtime-health/installation-state-loading.json": {
+      "stage": "schema",
+      "reason": "known or unknown"
+    },
+    "invalid/runtime-health/extra-field-tenants.json": {
+      "stage": "schema",
+      "reason": "no sensitive state"
+    },
+    "invalid/runtime-health/runtime-version-v-prefix.json": {
+      "stage": "schema",
+      "reason": "semver"
+    },
+    "invalid/runtime-health/protocol-2.json": {
+      "stage": "schema",
+      "reason": "protocol major 1 only"
+    },
+    "invalid/runtime-health/too-deep.json": {
+      "stage": "limits",
+      "reason": "JSON depth > 4"
     }
   }
 }

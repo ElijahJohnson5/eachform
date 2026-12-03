@@ -50,6 +50,16 @@
       "schema": "slot-response.schema.json",
       "maxBytes": 1048576,
       "maxDepth": 64
+    },
+    "local-installation-config": {
+      "schema": "local-installation-config.schema.json",
+      "maxBytes": 262144,
+      "maxDepth": 8
+    },
+    "runtime-health": {
+      "schema": "runtime-health.schema.json",
+      "maxBytes": 4096,
+      "maxDepth": 4
     }
   }
 }

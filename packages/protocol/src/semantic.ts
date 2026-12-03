@@ -184,6 +184,24 @@ function checkPanels(document: unknown, resources: boolean): void {
   }
 }
 
+function checkLocalInstallationConfig(config: unknown): void {
+  const features = object(config, 'features');
+  const installations = isObject(config) ? config['installations'] : undefined;
+  const seen = new Set<string>();
+  const list = Array.isArray(installations) ? (installations as unknown[]) : [];
+  for (const [index, installation] of list.entries()) {
+    if (!isObject(installation)) continue;
+    const feature = installation['feature'];
+    if (!has(features, feature)) {
+      throw new Error(`installations[${index}].feature \`${String(feature)}\` is not in features`);
+    }
+    // Both members are pattern-restricted ASCII without spaces, so a space separates them.
+    const id = `${String(installation['tenantId'])} ${String(feature)}`;
+    if (seen.has(id)) throw new Error(`installations[${index}]: duplicate installation ${id}`);
+    seen.add(id);
+  }
+}
+
 /**
  * Runs the semantic checks for `name` on a schema-valid value.
  *
@@ -196,6 +214,7 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'ui-tree') checkUiTree(value);
     else if (name === 'slot-resolution') checkPanels(value, true);
     else if (name === 'slot-response') checkPanels(value, false);
+    else if (name === 'local-installation-config') checkLocalInstallationConfig(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

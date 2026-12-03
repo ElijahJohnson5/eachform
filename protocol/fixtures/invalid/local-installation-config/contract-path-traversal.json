@@ -1,0 +1,19 @@
+{
+  "protocol": 1,
+  "appId": "app_fieldservice",
+  "environment": "development",
+  "generation": 1,
+  "contract": "../contracts/fieldservice.contract.json",
+  "features": {
+    "installation-compliance": {
+      "bundle": "features/installation-compliance"
+    }
+  },
+  "installations": [
+    {
+      "tenantId": "tenant-a",
+      "feature": "installation-compliance",
+      "grants": ["jobs.read"]
+    }
+  ]
+}

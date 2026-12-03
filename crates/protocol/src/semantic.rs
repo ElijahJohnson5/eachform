@@ -30,11 +30,13 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::UiTree => check_ui_tree(value),
         Document::SlotResolution => check_panels(value, true),
         Document::SlotResponse => check_panels(value, false),
+        Document::LocalInstallationConfig => check_local_installation_config(value),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome
         | Document::JobBeforeCompleteInputV1
-        | Document::SlotRequest => Ok(()),
+        | Document::SlotRequest
+        | Document::RuntimeHealth => Ok(()),
     };
     result.map_err(|message| ProtocolError::new(Stage::Semantic, message))
 }
@@ -186,6 +188,32 @@ fn same_keys(a: &Map<String, Value>, b: &Map<String, Value>) -> bool {
     let a: BTreeSet<&String> = a.keys().collect();
     let b: BTreeSet<&String> = b.keys().collect();
     a == b
+}
+
+fn check_local_installation_config(config: &Value) -> Result<(), String> {
+    let features = object(config, "features")?;
+    let mut seen = BTreeSet::new();
+    for (index, installation) in array(config.get("installations")).iter().enumerate() {
+        let feature = installation
+            .get("feature")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if !features.contains_key(feature) {
+            return Err(format!(
+                "installations[{index}].feature `{feature}` is not in features"
+            ));
+        }
+        let tenant = installation
+            .get("tenantId")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if !seen.insert((tenant, feature)) {
+            return Err(format!(
+                "installations[{index}]: duplicate installation {tenant} {feature}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn object<'a>(value: &'a Value, key: &str) -> Result<&'a Map<String, Value>, String> {

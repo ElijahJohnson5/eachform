@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
+  "title": "LocalInstallationConfig",
+  "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle digests) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "appId",
+    "environment",
+    "generation",
+    "contract",
+    "features",
+    "installations"
+  ],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "appId": { "$ref": "common.schema.json#/$defs/opaqueId" },
+    "environment": { "$ref": "common.schema.json#/$defs/environmentName" },
+    "generation": { "$ref": "common.schema.json#/$defs/safeUint" },
+    "contract": { "$ref": "#/$defs/relativePath" },
+    "features": {
+      "description": "Feature bundle directories by feature ID. Each holds `manifest.json` (a `feature-manifest` whose `id` equals the key) and the files it references.",
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/featureId" },
+      "additionalProperties": { "$ref": "#/$defs/featureSource" }
+    },
+    "installations": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": { "$ref": "#/$defs/installation" }
+    }
+  },
+  "$defs": {
+    "relativePath": {
+      "title": "RelativePath",
+      "description": "Path relative to the config file's directory. Segments are [A-Za-z0-9_-] runs joined by single dots, separated by '/', so '.', '..', hidden files, absolute paths, backslashes and empty segments are impossible.",
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*)*$"
+    },
+    "featureSource": {
+      "title": "LocalFeatureSource",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bundle"],
+      "properties": {
+        "bundle": { "$ref": "#/$defs/relativePath" }
+      }
+    },
+    "installation": {
+      "title": "LocalInstallation",
+      "description": "One feature installed for one tenant, with the permissions granted to it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tenantId", "feature", "grants"],
+      "properties": {
+        "tenantId": { "$ref": "common.schema.json#/$defs/opaqueId" },
+        "feature": { "$ref": "common.schema.json#/$defs/featureId" },
+        "grants": {
+          "description": "Granted permissions. Must be a subset of the manifest's `permissions` and of the contract's declared permissions (checked by the runtime).",
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/permissionName" }
+        }
+      }
+    }
+  }
+}
