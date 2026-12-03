@@ -160,7 +160,8 @@ still refused, while the highest one itself can be re-activated.
   `unavailable` `not_verified` for a tenant with none) and every panel withheld. Invalid
   **later**: the previous policy stays and the ack reports `kill_switch_invalid`. Without
   `--policy-file` there is no kill switch.
-- In managed mode the ack's `killSwitch` member reports the policy's digest and entry count.
+- In managed mode the ack's `killSwitch` member reports the policy's digest and entry count, and an
+  ack is sent as soon as the policy or its error changes.
 
 ## Image
 
