@@ -25,6 +25,11 @@
 //!   hook budget (`timeout`).
 //!
 //! Error bodies other than 401 are `{"error": "<code>"}` and never echo request content.
+//!
+//! Every response to a request whose signature verified (200, the 400s and 503s after
+//! verification) carries `x-adaptive-key-id` and `x-adaptive-response-signature`, a MAC over the
+//! status and the exact body bytes sent, bound to that request (`protocol/README.md`, "Signed
+//! responses"). 401s, the 400s before verification, 404, 405 and health never do.
 
 pub mod auth;
 mod handlers;

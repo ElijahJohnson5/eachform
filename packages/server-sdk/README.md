@@ -9,10 +9,27 @@ receives (`contract-bundle`, `guard-envelope`, `evaluation-outcome`, `slot-reque
 (`SlotResponse`, `SlotPanel`, `UiTree`, `UiNode`, `RuntimeHealth`) are re-exported from there.
 
 `runtime.secret` is lowercase hex of at least 32 bytes, the same format as a secret in the
-runtime's `ADAPTIVE_RUNTIME_KEYS=id:hexsecret`, or raw bytes. Requests are signed with
-HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n` by the protocol's reference
-implementation (`@adaptive/protocol/signing`, specified under "Runtime private API" in
-`protocol/README.md`).
+runtime's `ADAPTIVE_RUNTIME_KEYS=id:hexsecret`, or raw bytes. The link is authenticated both ways
+by the protocol's reference implementation (`@adaptive/protocol/signing`, specified under
+"Runtime private API" in `protocol/README.md`), with symmetric primitives only:
+
+- Requests are signed with HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n`.
+- The runtime MACs its answer (`x-adaptive-response-signature`) under a key derived from the same
+  secret with HKDF-SHA256, binding the status, the exact response bytes and this request's key
+  id, nonce, timestamp, path and body hash. The SDK checks it in constant time before it parses
+  anything. A `200` without a valid MAC is `unavailable` / `unauthenticated_response` (logged at
+  `error`): whatever answered on the runtime's address was not the runtime. It never becomes
+  `allowed` or a panel.
+
+`runtime.url` must be a loopback origin (`127.0.0.0/8`, `[::1]`, `localhost`) or `https:`.
+Plain `http:` to any other host (e.g. `http://runtime:7171` on a compose network) is refused at
+construction unless you set `runtime.allowInsecureRemote: true`: requests and responses stay
+authenticated, but guard inputs and tenant and actor ids travel unencrypted. Make sure no global
+HTTP proxy (`NODE_USE_ENV_PROXY`, a global undici dispatcher) sits between the host and the
+runtime.
+
+`runtimeHealth()` probes the unauthenticated `GET /v1/health`. Its answer is not MACed, so use it
+for readiness and dashboards only, never to decide whether an operation may proceed.
 
 ```ts
 // adaptive.ts — server-only
@@ -29,6 +46,8 @@ export const adaptive = createAdaptiveServer({
   },
   // Tenant and actor from YOUR verified session. Return null when there is none.
   resolveContext: async (request) => getVerifiedHostContext(request),
+  // The app's public origin(s), exactly as browsers send `Origin`.
+  slotRoute: { allowedOrigins: [process.env.APP_ORIGIN!] },
   permissions: { 'jobs.read': { description: 'Read jobs' } },
 });
 
@@ -51,10 +70,13 @@ export const beforeComplete = adaptive.hook('job.beforeComplete', {
   deadlineMs: 100,
 });
 
+// Register resources first: a slot lists the ones its panels may read.
 adaptive.slot('job.details.sidebar', {
   version: '1.0.0',
   description: 'Sidebar of the job details page.',
   context: z.object({ jobId: z.string() }),
+  permissions: ['jobs.read'],
+  resources: ['jobs.get'], // host-side allowlist; default none
 });
 ```
 
@@ -78,7 +100,8 @@ const { digest } = await adaptive.writeContract('contracts/fieldservice.contract
 ## Guards fail closed
 
 `evaluateGuard` never throws and returns `allowed: true` only for a schema-valid `allowed`
-`evaluation-outcome` from the runtime, with the request's traceId, before the deadline. Everything
+`evaluation-outcome` from the runtime, with a valid response MAC for this request and the
+request's traceId, before the deadline. Everything
 else is `unavailable` and must block like a denial (`assertAllowed` throws `GuardDeniedError` or
 `GuardUnavailableError`). The deadline covers validation and the runtime round trip and is capped
 at the hook's `deadlineMs` (≤ 100 ms).
@@ -94,9 +117,11 @@ dropped, as `JSON.stringify` does.
 The handler accepts only `POST` with `content-type: application/json`, a body ≤ 16 KiB
 (configurable), and the header `x-adaptive-request: 1`. A cross-origin page cannot send that
 header without a CORS preflight, which the route never answers. It also rejects requests whose
-`Sec-Fetch-Site` is anything but `same-origin`, or whose `Origin` is not the route's own origin (or
-one of `slotRoute.allowedOrigins`). Tenant and actor always come from `resolveContext`; the body
-only names the slot and a context hint validated against the slot schema. Browsers receive
+`Sec-Fetch-Site` is anything but `same-origin`, or whose `Origin` is not one of
+`slotRoute.allowedOrigins`. Tenant and actor always come from `resolveContext`; the body
+only names the slot and a context hint validated against the slot schema. `resolveContext` runs before
+the slot name is looked up, so an anonymous caller gets the same `401` for registered and unknown
+slots. Browsers receive
 `{ panels }` or `{ error, diagnosticId? }`, never runtime URLs, credentials or raw errors.
 
 The request body `{ slot, slotContext }` is **not a protocol document**: its schema and limits
@@ -107,19 +132,55 @@ parser (no duplicate member names, no lone surrogates, no BOM).
 
 The runtime's `slot-resolution` is validated by `@adaptive/protocol` (schema, unique panels, tree
 limits, data keys equal to each tree's declared keys with the same resources), and so is the
-`slot-response` the route returns. For each panel, every data call must name a registered resource; its
+`slot-response` the route returns. For each panel, every data call must name a resource the slot
+allows (see below); its
 input is validated, `authorize` must return exactly `true`, then `resolve` runs and its output
 must be a JSON object that matches the output schema. If any call of a panel fails, the whole
 panel is dropped and logged under its `diagnosticId`: the browser never gets partial data. A
 runtime failure or invalid resolution is a `503 { error: 'unavailable', diagnosticId }`.
+
+**Bounded fan-out.** One slot request runs at most `slotRoute.maxConcurrentResourceCalls` host
+resource calls at once (default 8, up to 64; the rest wait in order) and at most
+`slotRoute.maxResourceCallsPerRequest` in total (default 32, up to 128; the protocol allows 16
+panels x 8 data keys). Panels are admitted whole, in resolution order: a panel whose calls no
+longer fit the budget is dropped (`resource_budget_exceeded`), a later smaller one may still fit.
+Each call's `resourceTimeoutMs` (default 2 s) starts when it gets a slot, so the worst case for one
+request is about `ceil(total / concurrent) x resourceTimeoutMs` (8 s by default). Once one call of
+a panel fails, its queued calls are skipped. A resolver that ignores its `signal` keeps running
+after its deadline, outside the cap: honour the signal.
+
+**Slot resource allowlist.** The runtime decides which installed features render in a slot and
+enforces their grants, but the host never runs a resource just because the runtime asked:
+`slot(name, { resources: [...] })` lists the registered resources that panels in that slot may
+read. A panel whose data names anything else is dropped (`resource_not_allowed_in_slot`) before
+any host code runs, so neither an impersonated runtime nor a compromised one (a sandbox escape)
+can widen what a slot exposes. Rules, checked at registration:
+
+- The default is no resources: only panels without data render.
+- Each listed resource must already be registered (register resources before slots).
+- Each listed resource's `permissions` must be a subset of the slot's `permissions`. The slot's
+  permissions are exported in the contract, so they state every permission that guards data the
+  slot can show; an installation the runtime admits to the slot holds all of them. If one
+  resource needs a scope that not every feature in the slot should need, put it in its own slot.
+- The allowlist is host configuration, not part of the contract or its digest.
+
+What it cannot do: the SDK still has no view of installations, so within the allowed resources it
+trusts the (authenticated) runtime about which feature asked. Per-actor `authorize` always runs.
 
 The host must additionally:
 
 - Authenticate in `resolveContext` from its own session (cookie, token) and return `null` without
   one. Never read tenant or actor from the body, query string or headers the browser controls.
 - Use `SameSite=Lax` or `Strict` session cookies and never enable CORS on this route.
-- Set `slotRoute.allowedOrigins` when a proxy or platform changes `request.url` (TLS termination,
-  internal host names); otherwise legitimate requests get 403.
+- Configure the app's public origin: `slotRoute: { allowedOrigins: [process.env.APP_ORIGIN] }`
+  (e.g. `https://app.example.com`, or `http://localhost:3000` in development; scheme, host and
+  port exactly as the browser sends `Origin`, validated at construction). Without it, the route
+  refuses every request that carries an `Origin` (403, logged at `error`; construction logs
+  `adaptive.slot.origins_not_configured`). The SDK never derives the expected origin from
+  `request.url` by default: frameworks build that from the `Host` header, which a DNS-rebinding
+  page controls. `slotRoute.trustHostHeader: true` restores that behaviour for setups whose
+  session is cookie-bound to the real origin (local development); it cannot be combined with
+  `allowedOrigins`.
 - Enforce authorization in each resource's `authorize` (it must return exactly `true`) and scope
   `resolve` to `tenantId`.
 - Rate-limit the route like any other authenticated endpoint, and keep runtime credentials in

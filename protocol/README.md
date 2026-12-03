@@ -207,17 +207,28 @@ network. The base path is `/v1`. Browsers never reach it: the host's same-origin
 
 - Request bodies go through the validation stages above. The runtime reads at most the
   document's `maxBytes`.
-- `200`: the request was evaluated. Evaluation failures, including invalid input, an unknown hook
-  and unknown installation state for a tenant, are `unavailable` outcomes with status 200. An
-  empty install set is `allowed` (or `panels: []`), but only when the installation state is
-  known.
-- `400` (empty body): malformed or oversize body, or a request target with a query string (the
-  API has no query parameters, and the query is not signed).
+- `200`: the request was evaluated. Evaluation failures are `unavailable` outcomes with status
+  200: a context for another app or environment, an unknown hook or hook version, input that does
+  not match the hook's schema (`invalid_input`), sandbox failures, and an evaluation that could not
+  start within the hook budget (`timeout`). An empty install set is `allowed` (or `panels: []`),
+  but only when the installation state is known.
+- Every other status except `401` has the body `{"error": "<code>"}`, which never echoes request
+  content:
+  - `400` before the signature is checked: `query_not_allowed` (the API has no query parameters,
+    and the query is not signed), `content_encoding_not_supported`, `body_too_large`,
+    `invalid_content_length`, `body_unreadable`, `body_timeout`.
+  - `400` after the signature verified: `invalid_envelope` (or `body_too_large` at the limits
+    stage) for `evaluate-guard`; `invalid_slot_request`, `context_mismatch` (another app or
+    environment), `unknown_slot`, `slot_version_mismatch` and `invalid_slot_context` for
+    `resolve-slot`.
+  - `503`: `installation_state_unknown` (no configuration loaded, or the last reload failed; for
+    every tenant, never mapped to "nothing installed"), `replay_cache_full` (the nonce cache is
+    full of live nonces), `timeout` (handling exceeded the runtime's backstop).
+  - `404` `not_found` and `405` `method_not_allowed`, before authentication.
 - `401` (empty body): any authentication failure. Every cause gives the same response.
-- `503` (empty body): installation state unknown (no configuration loaded), or the nonce cache is
-  full.
-- The SDK treats every non-200 response, timeout or transport error as `unavailable`, so a
-  guarded operation fails closed. A slot that cannot be resolved renders no panels.
+- The SDK treats every non-200 response, a `200` without a valid response MAC ("Signed
+  responses" below), a timeout or a transport error as `unavailable`, so a guarded operation
+  fails closed. A slot that cannot be resolved renders no panels.
 
 ### Signed requests
 
@@ -268,16 +279,86 @@ start if it is malformed: no whitespace, unique key IDs, secrets in lower-case h
 runtime, switch the SDK, then remove the old key. Secrets are never logged, never echoed in
 errors and never sent to browsers.
 
+### Signed responses
+
+The runtime authenticates every response it sends **after** a request passed steps 1–4 above
+(signature verified), so the SDK can tell the runtime's answer from anything else that answers
+on its address (a process that bound the port first, a DNS or hosts entry, a proxy, an on-path
+peer). Two headers, each sent once:
+
+| Header                          | Value                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------- |
+| `x-adaptive-key-id`             | The key ID the request was verified with                                        |
+| `x-adaptive-response-signature` | `v1=` + lower-case hex HMAC-SHA256 under the response key (`^v1=[0-9a-f]{64}$`) |
+
+**Response key.** HKDF-SHA256 (RFC 5869) of the key's secret, computed once per key:
+
+```text
+K_resp = HKDF-SHA256(salt = "adaptive/v1", IKM = secret, info = "adaptive/v1/response", L = 32)
+       = HMAC-SHA256(PRK, "adaptive/v1/response" || 0x01),  PRK = HMAC-SHA256("adaptive/v1", secret)
+```
+
+Salt and info are the ASCII bytes shown. The salt is fixed and public; it only separates this
+protocol's keys from any other use of the same secret. The response key is never the raw secret
+(which signs requests in v1), so a request signature and a response MAC never verify in each
+other's place, independent of the string formats.
+
+**Response string to sign.** The prefix line and eight fields, each followed by `\n` (also after
+the last one):
+
+```text
+adaptive-response-v1\nKEY_ID\nSTATUS\nMETHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256\nRESPONSE_BODY_SHA256\n
+```
+
+| Field                    | Rule                                                                                   |
+| ------------------------ | -------------------------------------------------------------------------------------- |
+| `KEY_ID`                 | The key ID the request was verified with, `^[a-z0-9-]{1,32}$`                          |
+| `STATUS`                 | The response status code in decimal, `100`–`599`                                       |
+| `METHOD` … `BODY_SHA256` | The request's string-to-sign fields, exactly as in the request scheme above            |
+| `RESPONSE_BODY_SHA256`   | Lower-case hex SHA-256 of the response body bytes exactly as sent (empty: `e3b0…b855`) |
+
+Fields are validated as for requests before they are joined. The MAC binds the answer to one
+request (its nonce, timestamp, path, method and body hash), so a recorded response, even a
+genuine `allowed`, verifies for no other request: the SDK draws a fresh nonce per request and
+needs no response cache. `STATUS` and `KEY_ID` are bound, so a 503 cannot be relabelled 200 and a
+response cannot be relabelled to another key.
+
+**Which responses carry it.**
+
+- **Always** a response to a verified request: every `200`, the `400`s found after verification
+  (an invalid document, a context for another app), and the `503`s (`replay_cache_full`,
+  `installation_state_unknown`, `timeout`).
+- **Never** a `401` (including a replayed nonce), and never the `400`s sent before the signature is
+  checked (query string, `content-encoding`, an oversize or unreadable body). The runtime does not
+  MAC anything about input it has not authenticated, so it is not a MAC oracle.
+- **Never** `GET /v1/health`, `404` or `405`, which are unauthenticated.
+
+**Verification in the SDK.** Before it parses or trusts anything, the SDK reads the body under
+its size limit, recomputes the string to sign from the request it sent (its own key ID, nonce,
+timestamp, path and body hash) and the exact received body bytes, and compares the tag in
+constant time. It also requires `x-adaptive-key-id` to equal the key ID it signed with. A `200`
+with a missing, malformed or wrong MAC is `unavailable` with the SDK-side kind
+`unauthenticated_response` (never `allowed`, never a panel). Every other status still fails
+closed whether or not it carries a valid MAC; a valid MAC only makes the runtime's error code
+trustworthy in diagnostics. The `traceId` check stays as a consistency check.
+
 **Reference implementations.** `adaptive_protocol::signing` (Rust) and
 `@adaptive/protocol/signing` (TypeScript, Node only: a separate subpath export on `node:crypto`
 that the main entry point never imports) provide the constants, `signingString`, `sign`,
-`verify`, `bodySha256Hex`, `parseTimestamp`, `isTimestampFresh` and `parseRuntimeKeys`. Both
-assert `fixtures/signing/vectors.json`, whose expected values were computed with Python's
-`hmac`: sign vectors, tampered requests and signatures, rejected inputs, the 30 s boundary and
-key-list parsing. Nonce caching is the runtime's.
+`verify`, `bodySha256Hex`, `parseTimestamp`, `isTimestampFresh` and `parseRuntimeKeys`, and for
+responses `ResponseKey::derive` / `deriveResponseKey`, `ResponseSigningInput::signing_string` /
+`responseSigningString`, `sign_response` / `signResponse` and `verify_response` /
+`verifyResponse` (constant time; a missing header is not valid). Both assert
+`fixtures/signing/vectors.json`, whose expected values were computed with Python's `hashlib` and
+`hmac` (and HKDF written by hand from RFC 5869, checked against its test cases): request sign
+vectors, tampered requests and signatures, rejected inputs, the 30 s boundary and key-list
+parsing; response keys, response sign vectors, tampered responses (each bound field, wrong key,
+relabelled key, a MAC under the raw secret, a missing header, wrong prefixes) and rejected
+response inputs. Nonce caching is the runtime's.
 
 **Health.** `GET /v1/health` is unauthenticated and returns only `status`, `protocol`,
-`installationState`, `runtimeVersion` and, when the state is `known`, `generation`.
+`installationState`, `runtimeVersion` and, when the state is `known`, `generation`. Its answer is
+not MACed, so it is advisory: the SDK reports it for operators and never bases a decision on it.
 
 ## Canonical JSON and digests
 

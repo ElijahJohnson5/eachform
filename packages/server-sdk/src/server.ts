@@ -26,7 +26,11 @@ import { callRuntime, resolveRuntimeConfig } from './runtime-client.ts';
 import type { ResolvedRuntime, RuntimeCallFailureKind, RuntimeConfig } from './runtime-client.ts';
 import { SchemaError, compileSchema } from './schema.ts';
 import type { CompiledSchema, InferValue, SchemaSource } from './schema.ts';
-import { handleSlotRequest, warmUpSlotValidators } from './slot-handler.ts';
+import {
+  handleSlotRequest,
+  validateSlotRouteOptions,
+  warmUpSlotValidators,
+} from './slot-handler.ts';
 import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.ts';
 import type { SchemaDirection } from './zod.ts';
 
@@ -118,10 +122,29 @@ export class AdaptiveServer {
     this.environment = options.environment;
     this.#logger = safeLogger(options.logger ?? consoleLogger);
     this.#strictSchemas = options.strictSchemas ?? false;
-    this.#slotRoute = { ...options.slotRoute };
+    try {
+      validateSlotRouteOptions(options.slotRoute ?? {});
+    } catch (error) {
+      throw new AdaptiveConfigError(error instanceof Error ? error.message : 'invalid slotRoute');
+    }
+    const allowedOrigins = options.slotRoute?.allowedOrigins;
+    this.#slotRoute = {
+      ...options.slotRoute,
+      ...(allowedOrigins ? { allowedOrigins: [...allowedOrigins] } : {}),
+    };
     this.#resolveContext = options.resolveContext;
     if (options.resolveContext !== undefined && typeof options.resolveContext !== 'function') {
       throw new AdaptiveConfigError('resolveContext must be a function');
+    }
+    if (
+      options.resolveContext !== undefined &&
+      allowedOrigins === undefined &&
+      options.slotRoute?.trustHostHeader !== true
+    ) {
+      this.#logger.warn('adaptive.slot.origins_not_configured', {
+        detail:
+          'slotRoute.allowedOrigins is not set: the slot route refuses every browser request that carries an Origin',
+      });
     }
     try {
       this.#runtime = options.runtime ? resolveRuntimeConfig(options.runtime) : undefined;
@@ -230,12 +253,15 @@ export class AdaptiveServer {
     const label = `slot ${name}`;
     this.#assertNew(this.#slots, name, label);
     const context = this.#schema(options.context, 'input', 'slot', name, 'context');
+    const permissions = [...(options.permissions ?? [])];
+    const resources = this.#slotResources(label, options.resources, permissions);
     const record: RegisteredSlot = {
       name,
       version: options.version,
       description: options.description,
       context: context.compiled,
-      permissions: [...(options.permissions ?? [])],
+      permissions,
+      resources,
     };
     this.#commit(
       label,
@@ -308,7 +334,11 @@ export class AdaptiveServer {
     return handleSlotRequest(this.#slotDependencies(), request);
   }
 
-  /** Probes `GET /v1/health` (unauthenticated). Never throws. */
+  /**
+   * Probes `GET /v1/health`. Never throws. The answer is unauthenticated (no response MAC), so
+   * it is advisory: use it for readiness checks and dashboards, never to decide whether an
+   * operation may proceed.
+   */
   async runtimeHealth(options: { readonly timeoutMs?: number } = {}): Promise<RuntimeHealthReport> {
     const started = Date.now();
     if (!this.#runtime) {
@@ -380,6 +410,44 @@ export class AdaptiveServer {
       logger: this.#logger,
       options: this.#slotRoute,
     };
+  }
+
+  /**
+   * Validates a slot's resource allowlist: an array of distinct names of resources registered
+   * already, each needing only permissions the slot itself requires.
+   */
+  #slotResources(
+    label: string,
+    resources: readonly string[] | undefined,
+    slotPermissions: readonly string[],
+  ): ReadonlySet<string> {
+    if (resources === undefined) return new Set();
+    if (!Array.isArray(resources)) {
+      throw new AdaptiveConfigError(`${label}: resources must be an array of resource names`);
+    }
+    const allowed = new Set<string>();
+    for (const name of resources) {
+      if (typeof name !== 'string') {
+        throw new AdaptiveConfigError(`${label}: resources must be an array of resource names`);
+      }
+      if (allowed.has(name)) {
+        throw new AdaptiveConfigError(`${label}: resource ${name} is listed twice`);
+      }
+      const resource = this.#resources.get(name);
+      if (!resource) {
+        throw new AdaptiveConfigError(
+          `${label}: resource ${name} is not registered (register resources before the slots that use them)`,
+        );
+      }
+      const missing = resource.permissions.filter((p) => !slotPermissions.includes(p));
+      if (missing.length > 0) {
+        throw new AdaptiveConfigError(
+          `${label}: resource ${name} needs permissions the slot does not require (${missing.join(', ')}); add them to the slot's permissions`,
+        );
+      }
+      allowed.add(name);
+    }
+    return allowed;
   }
 
   #assertNew(map: ReadonlyMap<string, unknown>, name: string, label: string): void {

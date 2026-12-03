@@ -1,8 +1,9 @@
 /**
  * WP-P1R boundary review: host SDK side (docs/phase1/boundary-review.md).
  *
- * `it.skip('WP-P1R finding N: …')` tests assert the property the review expected and fail today
- * (switch to `it` to reproduce). The other tests pin properties that held under attack.
+ * `WP-P1R finding N: …` tests assert the property the review expected. They failed on the
+ * reviewed revision and were re-enabled with the H4a fixes (findings 1, 2, 9 and 10). The other
+ * tests pin properties that held under attack.
  *
  * The "attacker" here is anything that can answer HTTP on the runtime's configured address
  * without knowing the signing key: a process that bound the port first, a DNS/hosts entry
@@ -11,7 +12,7 @@
 import { createServer } from 'node:net';
 import type { AddressInfo, Server as NetServer, Socket } from 'node:net';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { z } from 'zod';
 
@@ -30,7 +31,7 @@ import {
   startFakeRuntime,
   verifySignature,
 } from './testing.ts';
-import type { FakeResponse, FakeRuntime, RecordedRequest } from './testing.ts';
+import type { FakeResponse, FakeRuntime, FakeRuntimeOptions, RecordedRequest } from './testing.ts';
 
 const ORIGIN = 'http://app.test';
 const ROUTE = `${ORIGIN}/api/adaptive/slots`;
@@ -87,8 +88,11 @@ afterEach(async () => {
   await Promise.all(closers.splice(0).map((close) => close()));
 });
 
-async function fake(handler: (request: RecordedRequest) => FakeResponse | Promise<FakeResponse>) {
-  const runtime = await startFakeRuntime(handler);
+async function fake(
+  handler: (request: RecordedRequest) => FakeResponse | Promise<FakeResponse>,
+  options: FakeRuntimeOptions = {},
+) {
+  const runtime = await startFakeRuntime(handler, options);
   closers.push(() => runtime.close());
   return runtime;
 }
@@ -128,10 +132,19 @@ async function rawRuntime(response: string, then: 'close' | 'stall'): Promise<st
 }
 
 describe('WP-P1R: runtime responses are not authenticated (finding 1)', () => {
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P1R finding 1, open
-  it.skip('WP-P1R finding 1: a responder without the key cannot make evaluateGuard report allowed', async () => {
+  // Warm the guard path once (fetch's first connection, JIT) so the PoCs below measure
+  // authenticity under the real 100 ms deadline, not a cold start on a loaded machine.
+  beforeAll(async () => {
+    const warm = await startFakeRuntime(forgedAllowed);
+    await guardServer(warm.url).evaluateGuard('job.beforeComplete', completionInput(), {
+      context: TENANT_A,
+    });
+    await warm.close();
+  });
+
+  it('WP-P1R finding 1: a responder without the key cannot make evaluateGuard report allowed', async () => {
     // Bound the runtime's address first (or answers via DNS/hosts/proxy). Knows no secret.
-    const impostor = await fake(forgedAllowed);
+    const impostor = await fake(forgedAllowed, { keys: {} });
     const adaptive = guardServer(impostor.url);
     // Denied by the real reference guard: commercial, over $5,000, 1 of 3 photos.
     const decision = await adaptive.evaluateGuard('job.beforeComplete', completionInput(), {
@@ -141,8 +154,7 @@ describe('WP-P1R: runtime responses are not authenticated (finding 1)', () => {
     expect(decision.allowed).toBe(false);
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P1R finding 1, open
-  it.skip('WP-P1R finding 1: an on-path relay cannot turn the genuine runtime’s denial into allowed', async () => {
+  it('WP-P1R finding 1: an on-path relay cannot turn the genuine runtime’s denial into allowed', async () => {
     // The genuine runtime authenticates the request and denies it.
     const genuine = await fake((request) => {
       if (!verifySignature(request, { [TEST_KEY_ID]: TEST_SECRET })) return { status: 401 };
@@ -158,20 +170,23 @@ describe('WP-P1R: runtime responses are not authenticated (finding 1)', () => {
       };
     });
     // The relay forwards the signed request untouched and rewrites only the answer.
-    const relay = await fake(async (request) => {
-      const forwarded: Record<string, string> = {};
-      for (const [name, value] of Object.entries(request.headers)) {
-        if (name.startsWith('x-adaptive-') && typeof value === 'string') forwarded[name] = value;
-      }
-      const upstream = await fetch(`${genuine.url}${request.path}`, {
-        method: request.method,
-        headers: { ...forwarded, 'content-type': 'application/json' },
-        body: request.body,
-      });
-      const genuineAnswer: unknown = await upstream.json();
-      expect(genuineAnswer).toMatchObject({ outcome: 'denied' });
-      return forgedAllowed(request);
-    });
+    const relay = await fake(
+      async (request) => {
+        const forwarded: Record<string, string> = {};
+        for (const [name, value] of Object.entries(request.headers)) {
+          if (name.startsWith('x-adaptive-') && typeof value === 'string') forwarded[name] = value;
+        }
+        const upstream = await fetch(`${genuine.url}${request.path}`, {
+          method: request.method,
+          headers: { ...forwarded, 'content-type': 'application/json' },
+          body: request.body,
+        });
+        const genuineAnswer: unknown = await upstream.json();
+        expect(genuineAnswer).toMatchObject({ outcome: 'denied' });
+        return forgedAllowed(request);
+      },
+      { keys: {} },
+    );
     const adaptive = guardServer(relay.url);
     const decision = await adaptive.evaluateGuard('job.beforeComplete', completionInput(), {
       context: TENANT_A,
@@ -195,7 +210,15 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
     root: { type: 'text', value: { bind: 'data.rows.csv' } },
   };
 
-  function build(url: string, options: { allowedOrigins?: string[] } = {}): AdaptiveServer {
+  /**
+   * The host's correct configuration: the slot allows `jobs.get` only. With `exposeExport`, the
+   * host deliberately allows `customers.export` in the slot too.
+   */
+  function build(
+    url: string,
+    options: { allowedOrigins?: string[] } = {},
+    exposeExport = false,
+  ): AdaptiveServer {
     const server = createAdaptiveServer({
       appId: 'app_fieldservice',
       environment: 'development',
@@ -207,12 +230,6 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
       },
       logger: captureLogger().logger,
       slotRoute: options,
-    });
-    server.slot('job.details.sidebar', {
-      version: '1.0.0',
-      description: 'Sidebar of the job details page.',
-      context: z.strictObject({ jobId: z.string().max(64) }),
-      permissions: ['jobs.read'],
     });
     server.resource('jobs.get', {
       version: '1.0.0',
@@ -233,6 +250,13 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
       permissions: ['customers.export'],
       authorize: () => true,
       resolve: (args) => exportCustomers(args),
+    });
+    server.slot('job.details.sidebar', {
+      version: '1.0.0',
+      description: 'Sidebar of the job details page.',
+      context: z.strictObject({ jobId: z.string().max(64) }),
+      permissions: exposeExport ? ['jobs.read', 'customers.export'] : ['jobs.read'],
+      resources: exposeExport ? ['jobs.get', 'customers.export'] : ['jobs.get'],
     });
     return server;
   }
@@ -258,9 +282,8 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
     }));
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P1R finding 2, open
-  it.skip('WP-P1R finding 2: a panel the SDK cannot tie to an installation and grant never runs host resources', async () => {
-    const adaptive = build(runtime.url);
+  it('WP-P1R finding 2: a panel the SDK cannot tie to an installation and grant never runs host resources', async () => {
+    const adaptive = build(runtime.url, { allowedOrigins: [ORIGIN] });
     const response = await adaptive.handleSlotRequest(
       post({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_123' } }),
     );
@@ -270,7 +293,9 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
   });
 
   it('even a forged resolution cannot change the tenant or actor handed to host resources', async () => {
-    const adaptive = build(runtime.url);
+    // The host allows the export in this slot, so the forged panel reaches it (feature grants
+    // stay the runtime's to enforce); it still runs with the trusted session only.
+    const adaptive = build(runtime.url, { allowedOrigins: [ORIGIN] }, true);
     await adaptive.handleSlotRequest(
       post({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_123' } }),
     );
@@ -283,8 +308,7 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
     });
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P1R finding 9, open
-  it.skip('WP-P1R finding 9: without allowedOrigins, a DNS-rebound origin is not same-origin', async () => {
+  it('WP-P1R finding 9: without allowedOrigins, a DNS-rebound origin is not same-origin', async () => {
     // evil.test first resolves to the attacker, then to the app's IP. The browser considers the
     // request same-origin with evil.test and sends Host: evil.test, so frameworks build
     // request.url from it. The SDK's default expected origin is request.url's origin.
@@ -302,10 +326,9 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
     expect(response.status).toBe(403);
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P1R finding 10, open
-  it.skip('WP-P1R finding 10: an unauthenticated caller cannot tell registered slots from unknown ones', async () => {
+  it('WP-P1R finding 10: an unauthenticated caller cannot tell registered slots from unknown ones', async () => {
     session = null;
-    const adaptive = build(runtime.url);
+    const adaptive = build(runtime.url, { allowedOrigins: [ORIGIN] });
     const registered = await adaptive.handleSlotRequest(
       post({ slot: 'job.details.sidebar', slotContext: {} }),
     );

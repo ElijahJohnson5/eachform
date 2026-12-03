@@ -104,6 +104,36 @@ shape, so this is not a major bump. Three related questions were settled:
   (`/v1`). `runtime-health` does report `protocol`, so a probe can see which major the runtime
   speaks.
 
+**Response MAC (H4a, 2026-12-02).** The boundary review (`docs/phase1/boundary-review.md`,
+finding 1) showed that runtime responses were unauthenticated. v1 now adds a response MAC
+(`protocol/README.md`, "Signed responses"): HMAC-SHA256 under
+`K_resp = HKDF-SHA256(salt "adaptive/v1", secret, info "adaptive/v1/response", 32)` over
+`adaptive-response-v1` plus the key id, status, the request's method, path, timestamp, nonce and
+body hash, and the response body hash, in `x-adaptive-response-signature: v1=…`. Symmetric
+primitives only (no RSA or elliptic curves, so not TLS). This is a v1 addition, not a major bump:
+it adds response headers and changes no document. It is not optional, though: the SDK treats a
+`200` without a valid MAC as `unavailable`, so the runtime must be upgraded with (or before) the
+SDK. Nothing is deployed yet, so both ship together.
+
+Decided with it:
+
+- **The request key stays the raw secret in v1.** Key separation for requests (`K_req =
+  HKDF(…, "adaptive/v1/request")`) is deferred to the next request-scheme version (`v2=`, with
+  the next protocol major or any other request-string change, such as binding the key id).
+  Rationale: the response direction already uses a derived key, so request and response tags are
+  never under the same HMAC key; and the two strings are disjoint anyway (a request string starts
+  with `^[A-Z]{1,16}\n`, a response string with `adaptive-response-v1\n`). Switching now would
+  rewrite every request vector and the meaning of `v1=` for no security gain, while the SDK, the
+  runtime and the reference app are changing in parallel.
+- **The salt is a fixed public string, not empty.** Secrets are already ≥ 32 random bytes, so the
+  salt adds no entropy; a fixed, versioned salt ties derived keys to this protocol and version.
+- **Which responses are MACed.** Only answers to requests whose signature verified (200, later
+  400s, 503s). Never 401 or a pre-verification 400, so the runtime never MACs anything about
+  unauthenticated input. Health stays unauthenticated and advisory.
+- **The SDK-side kind `unauthenticated_response` is not a protocol `UnavailableKind`.** The
+  runtime can never produce it (it is the SDK's verdict on a response), so it lives in the SDK's
+  `SdkUnavailableKind` with `source: 'sdk'`, and the `evaluation-outcome` schema is unchanged.
+
 ## Alternatives considered
 
 - **Unversioned `$id`s plus a `version` keyword.** Rejected: two incompatible schemas would share
@@ -144,6 +174,11 @@ shape, so this is not a major bump. Three related questions were settled:
 - `crates/protocol/tests/signing.rs` and `packages/protocol/src/signing.test.ts` assert the same
   signed-request vectors (`protocol/fixtures/signing/vectors.json`), computed with Python's
   `hmac`. Current result: all pass.
+- The same files assert the response-MAC vectors (2 response keys, 6 sign, 32 verify and 20
+  invalid-input cases), computed with Python's `hashlib`/`hmac` and a hand-written RFC 5869 HKDF
+  (checked against RFC 5869 A.1 and A.3, which the Rust unit tests also assert). The TS side
+  derives keys with `node:crypto` `hkdfSync`, the Rust side with its own HKDF over the `hmac`
+  crate, so three implementations agree. Current result: all pass.
 - `protocol/fixtures/canonical/rfc8785.json` holds the RFC 8785 vectors and the Appendix B number
   table, and both languages pass them.
 - `mise run protocol:check` fails if the generated TS drifts from the schemas.

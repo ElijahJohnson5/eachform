@@ -10,9 +10,15 @@
  * A request is signed with HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n`.
  * Every field is checked against a strict pattern before it is joined, so no field can smuggle a
  * newline into another field's position.
+ *
+ * The runtime authenticates its answer to a verified request with HMAC-SHA256 under a response
+ * key derived from the same secret ({@link deriveResponseKey}, HKDF-SHA256) over
+ * `adaptive-response-v1\nKEY_ID\nSTATUS\nMETHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\nRESPONSE_BODY_SHA256_HEX\n`,
+ * sent as `x-adaptive-response-signature` ({@link responseSigningString}, {@link signResponse},
+ * {@link verifyResponse}).
  */
 
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 
 /** Header names, lower-case as they appear in HTTP/2 and in Node's `IncomingMessage`. */
 export const SIGNED_REQUEST_HEADERS = {
@@ -21,8 +27,22 @@ export const SIGNED_REQUEST_HEADERS = {
   nonce: 'x-adaptive-nonce',
   signature: 'x-adaptive-signature',
 } as const;
+/**
+ * Headers of an authenticated response: the key id the request was verified with, and `v1=` +
+ * the lower-case hex HMAC-SHA256 of the response string to sign under the response key.
+ */
+export const SIGNED_RESPONSE_HEADERS = {
+  keyId: 'x-adaptive-key-id',
+  signature: 'x-adaptive-response-signature',
+} as const;
 /** Prefix of the signature header value (scheme version 1). */
 export const SIGNATURE_PREFIX = 'v1=';
+/** First line of the response string to sign (scheme version 1). */
+export const RESPONSE_SIGNING_PREFIX = 'adaptive-response-v1';
+/** HKDF-SHA256 salt of the response key (fixed, public, ASCII). */
+export const RESPONSE_KEY_SALT = 'adaptive/v1';
+/** HKDF-SHA256 info of the response key (ASCII). */
+export const RESPONSE_KEY_INFO = 'adaptive/v1/response';
 /** Largest accepted distance between the request timestamp and the receiver's clock. */
 export const MAX_CLOCK_SKEW_MS = 30_000;
 /** Smallest accepted secret, in bytes. */
@@ -37,6 +57,8 @@ export type SigningField =
   | 'timestamp'
   | 'nonce'
   | 'bodySha256'
+  | 'status'
+  | 'responseBodySha256'
   | 'keyId'
   | 'secret'
   | 'runtimeKeys';
@@ -140,6 +162,84 @@ export function verify(secret: Uint8Array, input: string, signature: string): bo
   const expected = hmac(secret, input);
   const actual = Buffer.from(signature.slice(SIGNATURE_PREFIX.length), 'hex');
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+/**
+ * The key that MACs runtime responses: `HKDF-SHA256(salt = "adaptive/v1", IKM = secret,
+ * info = "adaptive/v1/response", L = 32)` (RFC 5869). A response is never MACed with the raw
+ * secret, which signs requests in v1. Treat the result as secret.
+ *
+ * @throws {SigningError} field `secret` if the secret is shorter than {@link MIN_SECRET_BYTES}
+ */
+export function deriveResponseKey(secret: Uint8Array): Uint8Array {
+  if (secret.length < MIN_SECRET_BYTES) throw new SigningError('secret');
+  return new Uint8Array(hkdfSync('sha256', secret, RESPONSE_KEY_SALT, RESPONSE_KEY_INFO, 32));
+}
+
+/**
+ * The fields of a response string to sign: the response's status and body hash, bound to the
+ * verified request it answers (key id, method, path, timestamp, nonce and body hash).
+ */
+export interface ResponseSigningInput {
+  /** The key id the request was verified with (echoed in `x-adaptive-key-id`). */
+  readonly keyId: string;
+  /** The response status, an integer in `100..=599`, written in decimal (three digits). */
+  readonly status: number;
+  readonly method: string;
+  /** The request path exactly as signed. */
+  readonly path: string;
+  /** The request's `x-adaptive-timestamp` (a number is written in decimal). */
+  readonly timestamp: number | string;
+  readonly nonce: string;
+  /** Lower-case hex SHA-256 of the request body bytes. */
+  readonly requestBodySha256: string;
+  /** Lower-case hex SHA-256 of the response body bytes exactly as received. */
+  readonly responseBodySha256: string;
+}
+
+/**
+ * The canonical response string to sign: `adaptive-response-v1` and the eight fields, each line
+ * followed by `\n`.
+ *
+ * @throws {SigningError} for the first field, in string order, that does not match its pattern
+ */
+export function responseSigningString(input: ResponseSigningInput): string {
+  if (!isKeyId(input.keyId)) throw new SigningError('keyId');
+  if (!(Number.isInteger(input.status) && input.status >= 100 && input.status <= 599)) {
+    throw new SigningError('status');
+  }
+  const request = signingString(
+    input.method,
+    input.path,
+    input.timestamp,
+    input.nonce,
+    input.requestBodySha256,
+  );
+  if (!SHA256_HEX.test(input.responseBodySha256)) throw new SigningError('responseBodySha256');
+  return `${RESPONSE_SIGNING_PREFIX}\n${input.keyId}\n${input.status}\n${request}${input.responseBodySha256}\n`;
+}
+
+/**
+ * The `x-adaptive-response-signature` value for a response string to sign: `v1=` + lower-case
+ * hex HMAC-SHA256 under `responseKey` (from {@link deriveResponseKey}).
+ *
+ * @throws {SigningError} field `secret` if the key is shorter than 32 bytes
+ */
+export function signResponse(responseKey: Uint8Array, input: string): string {
+  return sign(responseKey, input);
+}
+
+/**
+ * Whether `signature` (the header value; `null` or `undefined` when the header is missing) is
+ * valid for the response string to sign. The tag comparison is constant time. A missing or
+ * malformed header (wrong prefix, upper-case or wrong-length hex) is simply not valid.
+ */
+export function verifyResponse(
+  responseKey: Uint8Array,
+  input: string,
+  signature: string | null | undefined,
+): boolean {
+  return typeof signature === 'string' && verify(responseKey, input, signature);
 }
 
 /**

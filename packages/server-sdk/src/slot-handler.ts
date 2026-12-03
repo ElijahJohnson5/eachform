@@ -3,9 +3,10 @@
  * Fetch API, so any framework that speaks `Request`/`Response` can mount it.
  *
  * Request flow: method → CSRF header → same-origin (Sec-Fetch-Site, Origin) → content type →
- * size → strict JSON parse → known slot → trusted context from `resolveContext` (never the body)
- * → slot context schema → signed `resolve-slot` call → response validation → per panel:
- * registered resources only, `authorize` then `resolve` in-process, output schema check. A panel
+ * size → strict JSON parse → trusted context from `resolveContext` (never the body) → known slot
+ * → slot context schema → signed `resolve-slot` call → response MAC and validation → per panel:
+ * only resources the slot allows (host-side allowlist) and that are registered, `authorize` then
+ * `resolve` in-process (bounded: concurrent calls and calls per request), output schema check. A panel
  * with any failing resource is dropped and its diagnosticId logged; the page never breaks.
  *
  * The browser only ever sees `{ panels }` or `{ error, diagnosticId? }`. Runtime URLs,
@@ -39,7 +40,7 @@ import type { TrustedContext } from './context.ts';
 import { NotJsonError, isJsonObject, toJsonData } from './json-data.ts';
 import type { JsonObject, JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
-import type { AdaptiveLogger } from './logger.ts';
+import type { AdaptiveLogger, LogFields } from './logger.ts';
 import type { RegisteredResource, RegisteredSlot } from './registry.ts';
 import { callRuntime } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
@@ -52,17 +53,40 @@ export const CSRF_HEADER_VALUE = '1';
 /** Options for {@link AdaptiveServer.handleSlotRequest}. */
 export interface SlotRouteOptions {
   /**
-   * Origins (scheme://host[:port]) the browser may call from. Default: the origin of
-   * `request.url`. Set it when a proxy or platform rewrites the request URL (TLS termination,
-   * internal host names), e.g. `['https://app.example.com']`.
+   * The app's public origins (`scheme://host[:port]`, exactly as browsers send `Origin`), e.g.
+   * `['https://app.example.com']` or `[process.env.APP_ORIGIN]`. A request whose `Origin` is not
+   * listed gets 403. Required for browser requests: without it (or {@link trustHostHeader}),
+   * every request that carries an `Origin` is refused, because the request's own URL is built
+   * from the `Host` header, which a DNS-rebinding page controls.
    */
   readonly allowedOrigins?: readonly string[];
+  /**
+   * Opt-in to the pre-H4a default: accept an `Origin` equal to the origin of `request.url`.
+   * Frameworks build that URL from the `Host` header, so a DNS-rebinding page (`evil.test`
+   * resolving to the app) passes. Only for setups whose sessions are cookie-bound to the real
+   * origin, e.g. local development. Cannot be combined with {@link allowedOrigins}.
+   */
+  readonly trustHostHeader?: boolean;
   /** Maximum request body size in bytes. Default 16 KiB. */
   readonly maxBodyBytes?: number;
   /** Deadline for the `resolve-slot` runtime call. Default 1000 ms. */
   readonly runtimeTimeoutMs?: number;
-  /** Deadline for each resource's `authorize` + `resolve`. Default 2000 ms. */
+  /**
+   * Deadline for each resource's `authorize` + `resolve`, from the moment the call starts (after
+   * waiting for a concurrency slot). Default 2000 ms.
+   */
   readonly resourceTimeoutMs?: number;
+  /**
+   * Host resource calls (`authorize` + `resolve`) one slot request runs at once. Default 8,
+   * 1–64. The rest wait in order.
+   */
+  readonly maxConcurrentResourceCalls?: number;
+  /**
+   * Host resource calls one slot request may make in total. Default 32, 1–128 (the protocol
+   * allows 16 panels x 8 data keys). Panels are admitted whole, in resolution order; a panel
+   * whose calls do not fit is dropped (`resource_budget_exceeded`).
+   */
+  readonly maxResourceCallsPerRequest?: number;
 }
 
 export interface SlotHandlerDependencies {
@@ -82,6 +106,11 @@ export interface SlotHandlerDependencies {
 
 const DEFAULT_RUNTIME_TIMEOUT_MS = 1000;
 const DEFAULT_RESOURCE_TIMEOUT_MS = 2000;
+const DEFAULT_MAX_CONCURRENT_RESOURCE_CALLS = 8;
+const DEFAULT_MAX_RESOURCE_CALLS = 32;
+/** Upper bounds for the two settings (16 panels x 8 data keys is the protocol's maximum). */
+const MAX_CONCURRENT_RESOURCE_CALLS = 64;
+const MAX_RESOURCE_CALLS = 128;
 
 type ErrorCode =
   | 'method_not_allowed'
@@ -130,7 +159,55 @@ class RouteError extends Error {
   }
 }
 
-function checkSameOrigin(request: Request, allowed: readonly string[] | undefined): void {
+function checkBound(name: string, value: number | undefined, max: number): void {
+  if (value !== undefined && !(Number.isInteger(value) && value >= 1 && value <= max)) {
+    throw new TypeError(`slotRoute.${name} must be an integer from 1 to ${max}`);
+  }
+}
+
+/**
+ * Validates the slot route's origin and fan-out settings at construction.
+ *
+ * @throws {TypeError} naming the bad setting
+ */
+export function validateSlotRouteOptions(options: SlotRouteOptions): void {
+  const { allowedOrigins, trustHostHeader } = options;
+  if (trustHostHeader !== undefined && typeof trustHostHeader !== 'boolean') {
+    throw new TypeError('slotRoute.trustHostHeader must be a boolean');
+  }
+  checkBound(
+    'maxConcurrentResourceCalls',
+    options.maxConcurrentResourceCalls,
+    MAX_CONCURRENT_RESOURCE_CALLS,
+  );
+  checkBound('maxResourceCallsPerRequest', options.maxResourceCallsPerRequest, MAX_RESOURCE_CALLS);
+  if (allowedOrigins === undefined) return;
+  if (!Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
+    throw new TypeError('slotRoute.allowedOrigins must be a non-empty array of origins');
+  }
+  if (trustHostHeader) {
+    throw new TypeError('slotRoute.allowedOrigins and slotRoute.trustHostHeader are exclusive');
+  }
+  for (const origin of allowedOrigins) {
+    let parsed: URL | undefined;
+    try {
+      parsed = typeof origin === 'string' ? new URL(origin) : undefined;
+    } catch {
+      parsed = undefined;
+    }
+    const valid =
+      parsed !== undefined &&
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.origin === origin;
+    if (!valid) {
+      throw new TypeError(
+        `slotRoute.allowedOrigins: ${JSON.stringify(String(origin)).slice(0, 80)} is not an origin like https://app.example.com (scheme, host, optional port; no path or trailing slash)`,
+      );
+    }
+  }
+}
+
+function checkSameOrigin(request: Request, options: SlotRouteOptions): void {
   if (request.headers.get(CSRF_HEADER) !== CSRF_HEADER_VALUE) {
     throw new RouteError('forbidden', `missing ${CSRF_HEADER} header`);
   }
@@ -139,19 +216,25 @@ function checkSameOrigin(request: Request, allowed: readonly string[] | undefine
     throw new RouteError('forbidden', `sec-fetch-site is ${site.slice(0, 32)}`);
   }
   const origin = request.headers.get('origin');
-  if (origin !== null) {
-    let expected: readonly string[];
-    if (allowed && allowed.length > 0) {
-      expected = allowed;
-    } else {
-      try {
-        expected = [new URL(request.url).origin];
-      } catch {
-        expected = [];
-      }
+  if (origin === null) return;
+  let expected: readonly string[];
+  if (options.allowedOrigins !== undefined) {
+    expected = options.allowedOrigins;
+  } else if (options.trustHostHeader === true) {
+    try {
+      expected = [new URL(request.url).origin];
+    } catch {
+      expected = [];
     }
-    if (!expected.includes(origin)) throw new RouteError('forbidden', 'origin not allowed');
+  } else {
+    // Never derive the expected origin from the request (Host header) by default.
+    throw new RouteError(
+      'forbidden',
+      'slotRoute.allowedOrigins is not configured; refusing a browser request',
+      'error',
+    );
   }
+  if (!expected.includes(origin)) throw new RouteError('forbidden', 'origin not allowed');
 }
 
 function isJsonContentType(value: string | null): boolean {
@@ -198,12 +281,14 @@ async function withTimeout<T>(
 
 type DropReason =
   | 'unknown_resource'
+  | 'resource_not_allowed_in_slot'
   | 'invalid_resource_input'
   | 'unauthorized'
   | 'authorize_failed'
   | 'resolve_failed'
   | 'resource_timeout'
-  | 'invalid_resource_output';
+  | 'invalid_resource_output'
+  | 'resource_budget_exceeded';
 
 class PanelDrop extends Error {
   readonly reason: DropReason;
@@ -221,6 +306,8 @@ class PanelDrop extends Error {
 interface PanelScope {
   readonly deps: SlotHandlerDependencies;
   readonly slot: string;
+  /** The slot's host-side resource allowlist (`slot(name, { resources })`). */
+  readonly allowedResources: ReadonlySet<string>;
   readonly context: TrustedContext;
   readonly traceId: string;
   readonly resourceTimeoutMs: number;
@@ -287,10 +374,75 @@ async function callResource(
   return output;
 }
 
-async function resolvePanel(
+/** Runs at most `max` tasks at once; the rest wait in order. A finished task hands its slot on. */
+class Limiter {
+  readonly #max: number;
+  #active = 0;
+  readonly #waiting: (() => void)[] = [];
+
+  constructor(max: number) {
+    this.#max = max;
+  }
+
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    if (this.#active < this.#max) {
+      this.#active += 1;
+    } else {
+      await new Promise<void>((resolve) => this.#waiting.push(resolve));
+    }
+    try {
+      return await work();
+    } finally {
+      const next = this.#waiting.shift();
+      if (next) next();
+      else this.#active -= 1;
+    }
+  }
+}
+
+/** Host resource calls one slot request may still make. */
+interface CallBudget {
+  remaining: number;
+}
+
+/** A panel whose calls passed every check and fit the budget, ready to run. */
+interface PanelPlan {
+  readonly panel: ResolvedPanel;
+  readonly fields: LogFields;
+  readonly diagnosticId: string;
+  readonly entries: readonly (readonly [string, DataRequest])[];
+}
+
+function logDrop(scope: PanelScope, fields: LogFields, error: unknown): undefined {
+  if (error instanceof PanelDrop) {
+    scope.deps.logger.warn('adaptive.slot.panel_dropped', {
+      ...fields,
+      reason: error.reason,
+      resource: error.resource,
+      detail: error.detail,
+    });
+  } else {
+    scope.deps.logger.error('adaptive.slot.panel_dropped', {
+      ...fields,
+      reason: 'internal_error',
+      detail: describeError(error),
+    });
+  }
+  return undefined;
+}
+
+/**
+ * Checks every call of a panel before any runs, so a resource the slot does not allow never
+ * triggers host code, and reserves the panel's calls from the request budget (panels in
+ * resolution order; a panel that does not fit is dropped whole). Synchronous, so the budget is
+ * spent in a deterministic order. (The slot-resolution semantic check already guarantees that
+ * the data keys equal the tree's and name the same resources.)
+ */
+function planPanel(
   scope: PanelScope,
   panel: ResolvedPanel,
-): Promise<SlotPanel | undefined> {
+  budget: CallBudget,
+): PanelPlan | undefined {
   const diagnosticId = newDiagnosticId();
   const fields = {
     traceId: scope.traceId,
@@ -300,24 +452,61 @@ async function resolvePanel(
     panelId: panel.panelId,
   };
   try {
-    // Check every call before running any, so an unknown resource never triggers host code.
-    // (The slot-resolution semantic check already guarantees that the data keys equal the
-    // tree's and name the same resources.) Any failing call drops the whole panel: the browser
-    // never receives partial data.
     const entries: (readonly [string, DataRequest])[] = [];
     for (const [key, call] of Object.entries(panel.data)) {
       // Parsed JSON never holds `undefined`; the generated index signature only allows it.
       if (call === undefined) throw new Error(`data.${key} is undefined`);
+      // The host decides what a slot may expose, whatever the runtime asks for.
+      if (!scope.allowedResources.has(call.resource)) {
+        throw new PanelDrop('resource_not_allowed_in_slot', call.resource);
+      }
       if (!scope.deps.resources.has(call.resource)) {
         throw new PanelDrop('unknown_resource', call.resource);
       }
       entries.push([key, call]);
     }
+    if (entries.length > budget.remaining) {
+      throw new PanelDrop(
+        'resource_budget_exceeded',
+        undefined,
+        `${entries.length} calls, ${budget.remaining} left in this request`,
+      );
+    }
+    budget.remaining -= entries.length;
+    return { panel, fields, diagnosticId, entries };
+  } catch (error) {
+    return logDrop(scope, fields, error);
+  }
+}
+
+/**
+ * Runs a planned panel's calls through the request's limiter. Any failing call drops the whole
+ * panel (the browser never receives partial data), and its calls that have not started yet are
+ * skipped.
+ */
+async function runPanel(
+  scope: PanelScope,
+  limiter: Limiter,
+  plan: PanelPlan,
+): Promise<SlotPanel | undefined> {
+  const { panel, fields, diagnosticId } = plan;
+  let dropped = false;
+  try {
     const values = await Promise.all(
-      entries.map(
-        async ([key, call]) =>
-          [key, await callResource(scope, panel.feature, call.resource, call.input)] as const,
-      ),
+      plan.entries.map(async ([key, call]) => {
+        const value = await limiter.run(async () => {
+          // Promise.all already rejected with the first failure; this is never logged.
+          if (dropped) throw new PanelDrop('resolve_failed', call.resource, 'panel dropped');
+          try {
+            return await callResource(scope, panel.feature, call.resource, call.input);
+          } catch (error) {
+            // Set before the limiter hands this slot to the next queued call.
+            dropped = true;
+            throw error;
+          }
+        });
+        return [key, value] as const;
+      }),
     );
     scope.deps.logger.info('adaptive.slot.panel_served', fields);
     return {
@@ -328,21 +517,7 @@ async function resolvePanel(
       data: Object.fromEntries(values),
     };
   } catch (error) {
-    if (error instanceof PanelDrop) {
-      scope.deps.logger.warn('adaptive.slot.panel_dropped', {
-        ...fields,
-        reason: error.reason,
-        resource: error.resource,
-        detail: error.detail,
-      });
-    } else {
-      scope.deps.logger.error('adaptive.slot.panel_dropped', {
-        ...fields,
-        reason: 'internal_error',
-        detail: describeError(error),
-      });
-    }
-    return undefined;
+    return logDrop(scope, fields, error);
   }
 }
 
@@ -354,7 +529,7 @@ async function handle(
   if (request.method !== 'POST') {
     return json(405, { error: 'method_not_allowed' }, { allow: 'POST' });
   }
-  checkSameOrigin(request, deps.options.allowedOrigins);
+  checkSameOrigin(request, deps.options);
   if (!isJsonContentType(request.headers.get('content-type'))) {
     throw new RouteError('unsupported_media_type', 'content-type is not application/json');
   }
@@ -369,9 +544,8 @@ async function handle(
     throw error;
   }
 
-  const slot = deps.slots.get(body.slot);
-  if (!slot) throw new RouteError('unknown_slot', `slot ${body.slot} is not registered`);
-
+  // Authenticate before the slot lookup, so an anonymous caller gets the same 401 for registered
+  // and unknown slots and cannot enumerate the integration surface.
   if (!deps.resolveContext) {
     throw new RouteError('internal', 'resolveContext is not configured', 'error');
   }
@@ -384,6 +558,9 @@ async function handle(
   if (trusted === null || trusted === undefined) {
     throw new RouteError('unauthenticated', 'resolveContext returned no context');
   }
+
+  const slot = deps.slots.get(body.slot);
+  if (!slot) throw new RouteError('unknown_slot', `slot ${body.slot} is not registered`);
 
   const problems = slot.context.check(body.slotContext);
   if (problems) throw new RouteError('bad_request', `slotContext ${problems.join('; ')}`);
@@ -417,7 +594,9 @@ async function handle(
     signal: request.signal,
   });
   if (!result.ok) {
-    throw new RouteError('unavailable', `resolve-slot ${result.kind}: ${result.detail}`, 'warn');
+    // No panel and no host resource call without an authenticated resolution.
+    const level = result.kind === 'unauthenticated_response' ? 'error' : 'warn';
+    throw new RouteError('unavailable', `resolve-slot ${result.kind}: ${result.detail}`, level);
   }
   let resolution;
   try {
@@ -436,11 +615,23 @@ async function handle(
   const scope: PanelScope = {
     deps,
     slot: slot.name,
+    allowedResources: slot.resources,
     context: trusted,
     traceId,
     resourceTimeoutMs: deps.options.resourceTimeoutMs ?? DEFAULT_RESOURCE_TIMEOUT_MS,
   };
-  const panels = await Promise.all(resolution.panels.map((panel) => resolvePanel(scope, panel)));
+  // Bounded fan-out: at most `maxResourceCallsPerRequest` host resource calls per browser
+  // request (whole panels, in resolution order), at most `maxConcurrentResourceCalls` at once.
+  const budget: CallBudget = {
+    remaining: deps.options.maxResourceCallsPerRequest ?? DEFAULT_MAX_RESOURCE_CALLS,
+  };
+  const plans = resolution.panels.map((panel) => planPanel(scope, panel, budget));
+  const limiter = new Limiter(
+    deps.options.maxConcurrentResourceCalls ?? DEFAULT_MAX_CONCURRENT_RESOURCE_CALLS,
+  );
+  const panels = await Promise.all(
+    plans.map(async (plan) => (plan ? runPanel(scope, limiter, plan) : undefined)),
+  );
   const response: SlotResponse = {
     panels: panels.filter((panel): panel is SlotPanel => panel !== undefined),
   };

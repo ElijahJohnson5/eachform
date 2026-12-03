@@ -1,5 +1,5 @@
 {
-  "$comment": "Signed-request vectors for the runtime private API (protocol/README.md, 'Runtime private API'). Expected values were computed with Python's hashlib and hmac, independently of the Rust (adaptive_protocol::signing) and TS (@adaptive/protocol/signing) implementations, which both assert this file. `secrets` are hex. `sign`: request -> bodySha256, signingString, signature. `verify`: apply `change` to the `base` sign case after signing, recompute the string to sign from the changed request with the changed key, and verify the (possibly changed) signature. `invalidInputs`: signingString must reject the named field (error null: accepted). `timestamps`: freshness against `now` (ms), 30 s inclusive. `runtimeKeys`: ADAPTIVE_RUNTIME_KEYS parsing (keys null: rejected).",
+  "$comment": "Signed-request vectors for the runtime private API (protocol/README.md, 'Runtime private API'). Expected values were computed with Python's hashlib and hmac, independently of the Rust (adaptive_protocol::signing) and TS (@adaptive/protocol/signing) implementations, which both assert this file. `secrets` are hex. `sign`: request -> bodySha256, signingString, signature. `verify`: apply `change` to the `base` sign case after signing, recompute the string to sign from the changed request with the changed key, and verify the (possibly changed) signature. `invalidInputs`: signingString must reject the named field (error null: accepted). `timestamps`: freshness against `now` (ms), 30 s inclusive. `runtimeKeys`: ADAPTIVE_RUNTIME_KEYS parsing (keys null: rejected). Response MAC (v1 addition): `responseKeys`: HKDF-SHA256(salt, IKM = secret, info) -> 32-byte response key per secret, hex (HKDF written by hand from RFC 5869 and checked against its test cases A.1 and A.3). `responseSign`: response -> responseBodySha256, signingString, signature (HMAC-SHA256 under the response key of keyId). `responseVerify`: apply `change` to the `base` responseSign case (responseBodyHex replaces the body, signature null means the header is missing, verifyWith names the secret whose response key verifies, default keyId), rebuild the string to sign and verify. `responseInvalidInputs`: the response signing string must reject the named field (error null: accepted).",
   "secrets": {
     "k1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
     "rotated-2026": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -584,6 +584,589 @@
       "name": "trailing-newline",
       "value": "k1:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\n",
       "keys": null
+    }
+  ],
+  "responseKeys": {
+    "salt": "adaptive/v1",
+    "info": "adaptive/v1/response",
+    "keys": {
+      "k1": "7bd7b37ce9f227d7c6833e94c62b22245efa45d7cf01062179238e2c8ad8bde1",
+      "rotated-2026": "81424f724cc21140e7bf7c4a4c7cf90385df0c6621aeaa4cf39657004f91d2ce"
+    }
+  },
+  "responseSign": [
+    {
+      "name": "evaluate-guard-denied",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodyHex": "7b226f7574636f6d65223a2264656e696564222c22726561736f6e73223a5b7b2266656174757265223a22696e7374616c6c6174696f6e2d636f6d706c69616e6365222c22726561736f6e436f6465223a22636f6d706c69616e63652e70686f746f735f6d697373696e67227d5d2c2267656e65726174696f6e223a372c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336227d",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "signingString": "adaptive-response-v1\nk1\n200\nPOST\n/v1/evaluate-guard\n1796169600000\n8f3c2a1b9d4e5f60718293a4b5c6d7e8\n6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42\n4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe\n",
+      "signature": "v1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c"
+    },
+    {
+      "name": "resolve-slot-no-panels",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/resolve-slot",
+      "timestamp": "1796169600000",
+      "nonce": "00000000000000000000000000000000",
+      "requestBodySha256": "4cc0e8260054a72e76e4b6020d4a68861301db7d269a36f59708b9afb4d8fe10",
+      "responseBodyHex": "7b2267656e65726174696f6e223a372c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336222c2270616e656c73223a5b5d7d",
+      "responseBodySha256": "4ca34d77f15c833fe0dcea9f594abc8b8269d6f2b784426002199cb58f7963d4",
+      "signingString": "adaptive-response-v1\nk1\n200\nPOST\n/v1/resolve-slot\n1796169600000\n00000000000000000000000000000000\n4cc0e8260054a72e76e4b6020d4a68861301db7d269a36f59708b9afb4d8fe10\n4ca34d77f15c833fe0dcea9f594abc8b8269d6f2b784426002199cb58f7963d4\n",
+      "signature": "v1=443619b376395ee90aa63fb28fcb9979617b0542a2fd45c84031c69f2b42b2c1"
+    },
+    {
+      "name": "post-verification-400",
+      "keyId": "k1",
+      "status": 400,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodyHex": "7b226572726f72223a22696e76616c69645f656e76656c6f7065227d",
+      "responseBodySha256": "bbc24e9c889763699906e8032135c99904ed1c5e6bb3e18eab4e45304654c96e",
+      "signingString": "adaptive-response-v1\nk1\n400\nPOST\n/v1/evaluate-guard\n1796169600000\n8f3c2a1b9d4e5f60718293a4b5c6d7e8\n6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42\nbbc24e9c889763699906e8032135c99904ed1c5e6bb3e18eab4e45304654c96e\n",
+      "signature": "v1=dbecbee172014abd684baa739d381e1dc34fd717918ca24e2917dec3033e841f"
+    },
+    {
+      "name": "installation-state-unknown-503",
+      "keyId": "k1",
+      "status": 503,
+      "method": "POST",
+      "path": "/v1/resolve-slot",
+      "timestamp": "1796169600000",
+      "nonce": "00000000000000000000000000000000",
+      "requestBodySha256": "4cc0e8260054a72e76e4b6020d4a68861301db7d269a36f59708b9afb4d8fe10",
+      "responseBodyHex": "7b226572726f72223a22696e7374616c6c6174696f6e5f73746174655f756e6b6e6f776e227d",
+      "responseBodySha256": "44330cdd47486b1b5925b94fe94a0fa05a0a3e673156ed92ce930d03d79b1efd",
+      "signingString": "adaptive-response-v1\nk1\n503\nPOST\n/v1/resolve-slot\n1796169600000\n00000000000000000000000000000000\n4cc0e8260054a72e76e4b6020d4a68861301db7d269a36f59708b9afb4d8fe10\n44330cdd47486b1b5925b94fe94a0fa05a0a3e673156ed92ce930d03d79b1efd\n",
+      "signature": "v1=826d390329dcdc1581be3c73a4121ec8b63e2afeeed11f4b49dcddf209eb76e6"
+    },
+    {
+      "name": "empty-body",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "0",
+      "nonce": "ffffffffffffffffffffffffffffffff",
+      "requestBodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "responseBodyHex": "",
+      "responseBodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signingString": "adaptive-response-v1\nk1\n200\nPOST\n/v1/evaluate-guard\n0\nffffffffffffffffffffffffffffffff\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n",
+      "signature": "v1=3e0fd4c78f93a0b09086b2c5c840bcecefaef1c7574211823533060f9076dda9"
+    },
+    {
+      "name": "rotated-key-allowed",
+      "keyId": "rotated-2026",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "9007199254740991",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodyHex": "7b226f7574636f6d65223a22616c6c6f776564222c22726561736f6e73223a5b5d2c2267656e65726174696f6e223a372c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336227d",
+      "responseBodySha256": "a66688c88f7b3f0b4cfd386240f35cf86a167b1f190240222f79e36dcbebbfda",
+      "signingString": "adaptive-response-v1\nrotated-2026\n200\nPOST\n/v1/evaluate-guard\n9007199254740991\n8f3c2a1b9d4e5f60718293a4b5c6d7e8\n6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42\na66688c88f7b3f0b4cfd386240f35cf86a167b1f190240222f79e36dcbebbfda\n",
+      "signature": "v1=a8df1eda1c08153e8bf2dda6fcaaa74ec40e7de136cb6bd02e12f6a847be579a"
+    }
+  ],
+  "responseVerify": [
+    {
+      "name": "unchanged",
+      "base": "evaluate-guard-denied",
+      "change": {},
+      "valid": true
+    },
+    {
+      "name": "status-changed",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "status": 503
+      },
+      "valid": false
+    },
+    {
+      "name": "method-changed",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "method": "PUT"
+      },
+      "valid": false
+    },
+    {
+      "name": "path-changed",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "path": "/v1/resolve-slot"
+      },
+      "valid": false
+    },
+    {
+      "name": "timestamp-plus-one",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "timestamp": "1796169600001"
+      },
+      "valid": false
+    },
+    {
+      "name": "nonce-changed",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e9"
+      },
+      "valid": false
+    },
+    {
+      "name": "request-body-changed",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "requestBodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "valid": false
+    },
+    {
+      "name": "response-body-allowed-instead-of-denied",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "responseBodyHex": "7b226f7574636f6d65223a22616c6c6f776564222c22726561736f6e73223a5b5d2c2267656e65726174696f6e223a372c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336227d"
+      },
+      "valid": false
+    },
+    {
+      "name": "response-body-reformatted",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "responseBodyHex": "7b226f7574636f6d65223a2264656e696564222c22726561736f6e73223a5b7b2266656174757265223a22696e7374616c6c6174696f6e2d636f6d706c69616e6365222c22726561736f6e436f6465223a22636f6d706c69616e63652e70686f746f735f6d697373696e67227d5d2c2267656e65726174696f6e223a372c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336227d0a"
+      },
+      "valid": false
+    },
+    {
+      "name": "response-body-empty",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "responseBodyHex": ""
+      },
+      "valid": false
+    },
+    {
+      "name": "key-id-changed",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "keyId": "rotated-2026"
+      },
+      "valid": false
+    },
+    {
+      "name": "key-id-relabelled",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "keyId": "rotated-2026",
+        "verifyWith": "k1"
+      },
+      "valid": false
+    },
+    {
+      "name": "wrong-key",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "verifyWith": "rotated-2026"
+      },
+      "valid": false
+    },
+    {
+      "name": "mac-under-the-raw-secret",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": "v1=5e24d38baea2b783dd8b251f5bf967229a8b311db3e6e47e45f550a1ac93482c"
+      },
+      "valid": false
+    },
+    {
+      "name": "request-signature-as-response-signature",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": "v1=a189ed93cb38944f922c31b72a27697ce5ddf0ab090d4c3fde5ddf127d50a080"
+      },
+      "valid": false
+    },
+    {
+      "name": "signature-missing",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": null
+      },
+      "valid": false
+    },
+    {
+      "name": "signature-empty",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": ""
+      },
+      "valid": false
+    },
+    {
+      "name": "signature-without-prefix",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": "3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c"
+      },
+      "valid": false
+    },
+    {
+      "name": "signature-v2-prefix",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": "v2=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c"
+      },
+      "valid": false
+    },
+    {
+      "name": "signature-request-prefix-casing",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": "V1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c"
+      },
+      "valid": false
+    },
+    {
+      "name": "signature-upper-case-hex",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": "v1=3A2016941BA666A2FE4528C4E6F4A6B1C48800F3CABB57D96E2344D577A7D93C"
+      },
+      "valid": false
+    },
+    {
+      "name": "signature-truncated",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": "v1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d9"
+      },
+      "valid": false
+    },
+    {
+      "name": "signature-extended",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": "v1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c00"
+      },
+      "valid": false
+    },
+    {
+      "name": "signature-last-digit-flipped",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": "v1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d930"
+      },
+      "valid": false
+    },
+    {
+      "name": "signature-with-space",
+      "base": "evaluate-guard-denied",
+      "change": {
+        "signature": " v1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c"
+      },
+      "valid": false
+    },
+    {
+      "name": "resolve-slot-no-panels-unchanged",
+      "base": "resolve-slot-no-panels",
+      "change": {},
+      "valid": true
+    },
+    {
+      "name": "post-verification-400-unchanged",
+      "base": "post-verification-400",
+      "change": {},
+      "valid": true
+    },
+    {
+      "name": "installation-state-unknown-503-unchanged",
+      "base": "installation-state-unknown-503",
+      "change": {},
+      "valid": true
+    },
+    {
+      "name": "empty-body-unchanged",
+      "base": "empty-body",
+      "change": {},
+      "valid": true
+    },
+    {
+      "name": "rotated-key-allowed-unchanged",
+      "base": "rotated-key-allowed",
+      "change": {},
+      "valid": true
+    },
+    {
+      "name": "post-verification-400-relabelled-200",
+      "base": "post-verification-400",
+      "change": {
+        "status": 200
+      },
+      "valid": false
+    },
+    {
+      "name": "installation-state-unknown-503-relabelled-200",
+      "base": "installation-state-unknown-503",
+      "change": {
+        "status": 200
+      },
+      "valid": false
+    }
+  ],
+  "responseInvalidInputs": [
+    {
+      "name": "key-id-upper-case",
+      "keyId": "K1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "keyId"
+    },
+    {
+      "name": "key-id-empty",
+      "keyId": "",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "keyId"
+    },
+    {
+      "name": "key-id-33-chars",
+      "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "keyId"
+    },
+    {
+      "name": "key-id-with-newline",
+      "keyId": "k1\n200",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "keyId"
+    },
+    {
+      "name": "status-0",
+      "keyId": "k1",
+      "status": 0,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "status"
+    },
+    {
+      "name": "status-99",
+      "keyId": "k1",
+      "status": 99,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "status"
+    },
+    {
+      "name": "status-600",
+      "keyId": "k1",
+      "status": 600,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "status"
+    },
+    {
+      "name": "status-1000",
+      "keyId": "k1",
+      "status": 1000,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "status"
+    },
+    {
+      "name": "status-100",
+      "keyId": "k1",
+      "status": 100,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": null
+    },
+    {
+      "name": "status-599",
+      "keyId": "k1",
+      "status": 599,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": null
+    },
+    {
+      "name": "method-lower-case",
+      "keyId": "k1",
+      "status": 200,
+      "method": "post",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "method"
+    },
+    {
+      "name": "path-query",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard?x=1",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "path"
+    },
+    {
+      "name": "path-newline",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard\n200",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "path"
+    },
+    {
+      "name": "timestamp-leading-zero",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "01796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "timestamp"
+    },
+    {
+      "name": "nonce-upper-case",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8F3C2A1B9D4E5F60718293A4B5C6D7E8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "nonce"
+    },
+    {
+      "name": "request-body-hash-upper-case",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6BCCAB0B15A62FCE4B36FCE1FA9A49EEC115B2301CE35BBBC899532DFFC56E42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "bodySha256"
+    },
+    {
+      "name": "response-body-hash-upper-case",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4BB2F0652FFC634D8205A4146144F7541D866DBD833D0040438DB37DB8F126FE",
+      "error": "responseBodySha256"
+    },
+    {
+      "name": "response-body-hash-63-chars",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126f",
+      "error": "responseBodySha256"
+    },
+    {
+      "name": "response-body-hash-prefixed",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "sha256:4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": "responseBodySha256"
+    },
+    {
+      "name": "all-valid",
+      "keyId": "k1",
+      "status": 200,
+      "method": "POST",
+      "path": "/v1/evaluate-guard",
+      "timestamp": "1796169600000",
+      "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
+      "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
+      "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
+      "error": null
     }
   ]
 }

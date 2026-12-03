@@ -12,11 +12,18 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use adaptive_protocol::signing::{self, MIN_SECRET_BYTES, RUNTIME_KEYS_ENV};
+use adaptive_protocol::signing::{self, MIN_SECRET_BYTES, RUNTIME_KEYS_ENV, ResponseKey};
 
 /// The configured signing keys by key id. `Debug` lists the ids only.
 #[derive(Clone, Default)]
-pub struct Keys(BTreeMap<String, Vec<u8>>);
+pub struct Keys(BTreeMap<String, Key>);
+
+/// One key: the secret that verifies requests and the response key derived from it once.
+#[derive(Clone)]
+struct Key {
+    secret: Vec<u8>,
+    response: ResponseKey,
+}
 
 impl fmt::Debug for Keys {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -49,9 +56,15 @@ impl Keys {
         if spec.is_empty() {
             return Err(KeysError::Empty);
         }
-        signing::parse_runtime_keys(spec)
+        let secrets = signing::parse_runtime_keys(spec).map_err(|_| KeysError::Malformed)?;
+        secrets
+            .into_iter()
+            .map(|(id, secret)| {
+                let response = ResponseKey::derive(&secret).map_err(|_| KeysError::Malformed)?;
+                Ok((id, Key { secret, response }))
+            })
+            .collect::<Result<_, _>>()
             .map(Self)
-            .map_err(|_| KeysError::Malformed)
     }
 
     /// Whether `id` is configured.
@@ -66,7 +79,16 @@ impl Keys {
     pub fn verify(&self, id: &str, signing_string: &str, signature: &str) -> bool {
         self.0
             .get(id)
-            .is_some_and(|secret| signing::verify(secret, signing_string, signature))
+            .is_some_and(|key| signing::verify(&key.secret, signing_string, signature))
+    }
+
+    /// The `x-adaptive-response-signature` value for a response string to sign, under the
+    /// response key of `id` ([`signing::sign_response`]). `None` for an unknown key.
+    #[must_use]
+    pub fn sign_response(&self, id: &str, signing_string: &str) -> Option<String> {
+        self.0
+            .get(id)
+            .map(|key| signing::sign_response(&key.response, signing_string))
     }
 }
 
@@ -96,6 +118,19 @@ mod tests {
         assert!(!keys.verify("k1", &input, &signature.to_uppercase()));
         assert!(!keys.verify("k1", &input, &signature.replace("v1=", "v2=")));
         assert!(!keys.verify("k1", &input, "v1="));
+    }
+
+    #[test]
+    fn signs_responses_with_the_derived_key_of_the_named_key() {
+        let keys = Keys::parse(&format!("k1:{K1},k2:{}", "ab".repeat(32))).unwrap();
+        let input = "adaptive-response-v1\nk1\n200\n";
+        let signature = keys.sign_response("k1", input).unwrap();
+        let secret: Vec<u8> = (0..32).collect();
+        let derived = ResponseKey::derive(&secret).unwrap();
+        assert!(signing::verify_response(&derived, input, Some(&signature)));
+        assert_ne!(keys.sign_response("k2", input), Some(signature.clone()));
+        assert!(!keys.verify("k1", input, &signature));
+        assert_eq!(keys.sign_response("k3", input), None);
     }
 
     #[test]

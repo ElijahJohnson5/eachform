@@ -258,15 +258,24 @@ impl Server {
 
     /// Sends a correctly signed POST.
     pub async fn post(&self, path: &str, body: &[u8]) -> Reply {
-        let headers = sign_headers(&Signing::now(path, body));
-        send(self.addr, "POST", path, &headers, body).await
+        self.post_signed(path, body).await.1
     }
 
-    /// Sends a signed POST and decodes a 200 JSON body, which must be the route's canonical
-    /// protocol document (`evaluation-outcome` or `slot-resolution`, see [`Reply::document`]).
+    /// Sends a correctly signed POST and returns what was signed with the reply, so the
+    /// response MAC can be checked ([`response_mac_valid`]).
+    pub async fn post_signed(&self, path: &str, body: &[u8]) -> (Signing, Reply) {
+        let signing = Signing::now(path, body);
+        let reply = send(self.addr, "POST", path, &sign_headers(&signing), body).await;
+        (signing, reply)
+    }
+
+    /// Sends a signed POST and decodes a 200 JSON body, which must carry a valid response MAC
+    /// and be the route's canonical protocol document (`evaluation-outcome` or
+    /// `slot-resolution`, see [`Reply::document`]).
     pub async fn post_ok(&self, path: &str, body: &[u8]) -> Value {
-        let reply = self.post(path, body).await;
+        let (signing, reply) = self.post_signed(path, body).await;
         assert_eq!(reply.status, 200, "{path}: {}", reply.text());
+        assert!(response_mac_valid(&signing, &reply), "{path}: response MAC");
         match path {
             "/v1/evaluate-guard" => drop(reply.document::<EvaluationOutcome>()),
             "/v1/resolve-slot" => drop(reply.document::<SlotResolution>()),
@@ -323,6 +332,52 @@ pub fn sign_headers(signing: &Signing) -> Vec<(String, String)> {
         (signing::HEADER_NONCE.into(), signing.nonce.clone()),
         (signing::HEADER_SIGNATURE.into(), signature),
     ]
+}
+
+/// Whether `reply` carries a valid response MAC for the request `signing` describes, verified as
+/// the SDK does (`protocol/README.md`, "Signed responses"): the echoed key id is the one the
+/// request was signed with (exactly once), and `x-adaptive-response-signature` (exactly once)
+/// verifies over the status and the exact body bytes received.
+#[must_use]
+pub fn response_mac_valid(signing: &Signing, reply: &Reply) -> bool {
+    let single = |name: &str| {
+        let mut values = reply
+            .headers
+            .iter()
+            .filter(|(n, _)| n.eq_ignore_ascii_case(name));
+        match (values.next(), values.next()) {
+            (Some((_, value)), None) => Some(value.as_str()),
+            _ => None,
+        }
+    };
+    if single(signing::HEADER_KEY_ID) != Some(signing.key_id.as_str()) {
+        return false;
+    }
+    let Ok(key) = signing::ResponseKey::derive(&signing.secret) else {
+        return false;
+    };
+    let response_body_sha256 = signing::body_sha256_hex(&reply.body);
+    let input = signing::ResponseSigningInput {
+        key_id: &signing.key_id,
+        status: reply.status,
+        method: &signing.method,
+        path: &signing.path,
+        timestamp: &signing.timestamp,
+        nonce: &signing.nonce,
+        request_body_sha256: &signing::body_sha256_hex(&signing.body),
+        response_body_sha256: &response_body_sha256,
+    }
+    .signing_string();
+    input.is_ok_and(|input| {
+        signing::verify_response(&key, &input, single(signing::HEADER_RESPONSE_SIGNATURE))
+    })
+}
+
+/// Whether `reply` has neither response MAC header.
+#[must_use]
+pub fn unsigned_response(reply: &Reply) -> bool {
+    reply.header(signing::HEADER_RESPONSE_SIGNATURE).is_none()
+        && reply.header(signing::HEADER_KEY_ID).is_none()
 }
 
 /// Current Unix time in milliseconds.
