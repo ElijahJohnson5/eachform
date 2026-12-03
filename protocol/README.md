@@ -268,16 +268,86 @@ start if it is malformed: no whitespace, unique key IDs, secrets in lower-case h
 runtime, switch the SDK, then remove the old key. Secrets are never logged, never echoed in
 errors and never sent to browsers.
 
+### Signed responses
+
+The runtime authenticates every response it sends **after** a request passed steps 1–4 above
+(signature verified), so the SDK can tell the runtime's answer from anything else that answers
+on its address (a process that bound the port first, a DNS or hosts entry, a proxy, an on-path
+peer). Two headers, each sent once:
+
+| Header                          | Value                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------- |
+| `x-adaptive-key-id`             | The key ID the request was verified with                                        |
+| `x-adaptive-response-signature` | `v1=` + lower-case hex HMAC-SHA256 under the response key (`^v1=[0-9a-f]{64}$`) |
+
+**Response key.** HKDF-SHA256 (RFC 5869) of the key's secret, computed once per key:
+
+```text
+K_resp = HKDF-SHA256(salt = "adaptive/v1", IKM = secret, info = "adaptive/v1/response", L = 32)
+       = HMAC-SHA256(PRK, "adaptive/v1/response" || 0x01),  PRK = HMAC-SHA256("adaptive/v1", secret)
+```
+
+Salt and info are the ASCII bytes shown. The salt is fixed and public; it only separates this
+protocol's keys from any other use of the same secret. The response key is never the raw secret
+(which signs requests in v1), so a request signature and a response MAC never verify in each
+other's place, independent of the string formats.
+
+**Response string to sign.** The prefix line and eight fields, each followed by `\n` (also after
+the last one):
+
+```text
+adaptive-response-v1\nKEY_ID\nSTATUS\nMETHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256\nRESPONSE_BODY_SHA256\n
+```
+
+| Field                    | Rule                                                                                   |
+| ------------------------ | -------------------------------------------------------------------------------------- |
+| `KEY_ID`                 | The key ID the request was verified with, `^[a-z0-9-]{1,32}$`                          |
+| `STATUS`                 | The response status code in decimal, `100`–`599`                                       |
+| `METHOD` … `BODY_SHA256` | The request's string-to-sign fields, exactly as in the request scheme above            |
+| `RESPONSE_BODY_SHA256`   | Lower-case hex SHA-256 of the response body bytes exactly as sent (empty: `e3b0…b855`) |
+
+Fields are validated as for requests before they are joined. The MAC binds the answer to one
+request (its nonce, timestamp, path, method and body hash), so a recorded response, even a
+genuine `allowed`, verifies for no other request: the SDK draws a fresh nonce per request and
+needs no response cache. `STATUS` and `KEY_ID` are bound, so a 503 cannot be relabelled 200 and a
+response cannot be relabelled to another key.
+
+**Which responses carry it.**
+
+- **Always** a response to a verified request: every `200`, the `400`s found after verification
+  (an invalid document, a context for another app), and the `503`s (`replay_cache_full`,
+  `installation_state_unknown`, `timeout`).
+- **Never** a `401` (including a replayed nonce), and never the `400`s sent before the signature is
+  checked (query string, `content-encoding`, an oversize or unreadable body). The runtime does not
+  MAC anything about input it has not authenticated, so it is not a MAC oracle.
+- **Never** `GET /v1/health`, `404` or `405`, which are unauthenticated.
+
+**Verification in the SDK.** Before it parses or trusts anything, the SDK reads the body under
+its size limit, recomputes the string to sign from the request it sent (its own key ID, nonce,
+timestamp, path and body hash) and the exact received body bytes, and compares the tag in
+constant time. It also requires `x-adaptive-key-id` to equal the key ID it signed with. A `200`
+with a missing, malformed or wrong MAC is `unavailable` with the SDK-side kind
+`unauthenticated_response` (never `allowed`, never a panel). Every other status still fails
+closed whether or not it carries a valid MAC; a valid MAC only makes the runtime's error code
+trustworthy in diagnostics. The `traceId` check stays as a consistency check.
+
 **Reference implementations.** `adaptive_protocol::signing` (Rust) and
 `@adaptive/protocol/signing` (TypeScript, Node only: a separate subpath export on `node:crypto`
 that the main entry point never imports) provide the constants, `signingString`, `sign`,
-`verify`, `bodySha256Hex`, `parseTimestamp`, `isTimestampFresh` and `parseRuntimeKeys`. Both
-assert `fixtures/signing/vectors.json`, whose expected values were computed with Python's
-`hmac`: sign vectors, tampered requests and signatures, rejected inputs, the 30 s boundary and
-key-list parsing. Nonce caching is the runtime's.
+`verify`, `bodySha256Hex`, `parseTimestamp`, `isTimestampFresh` and `parseRuntimeKeys`, and for
+responses `ResponseKey::derive` / `deriveResponseKey`, `ResponseSigningInput::signing_string` /
+`responseSigningString`, `sign_response` / `signResponse` and `verify_response` /
+`verifyResponse` (constant time; a missing header is not valid). Both assert
+`fixtures/signing/vectors.json`, whose expected values were computed with Python's `hashlib` and
+`hmac` (and HKDF written by hand from RFC 5869, checked against its test cases): request sign
+vectors, tampered requests and signatures, rejected inputs, the 30 s boundary and key-list
+parsing; response keys, response sign vectors, tampered responses (each bound field, wrong key,
+relabelled key, a MAC under the raw secret, a missing header, wrong prefixes) and rejected
+response inputs. Nonce caching is the runtime's.
 
 **Health.** `GET /v1/health` is unauthenticated and returns only `status`, `protocol`,
-`installationState`, `runtimeVersion` and, when the state is `known`, `generation`.
+`installationState`, `runtimeVersion` and, when the state is `known`, `generation`. Its answer is
+not MACed, so it is advisory: the SDK reports it for operators and never bases a decision on it.
 
 ## Canonical JSON and digests
 

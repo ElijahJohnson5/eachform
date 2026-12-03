@@ -6,14 +6,20 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import {
+  RESPONSE_KEY_INFO,
+  RESPONSE_KEY_SALT,
   SigningError,
   bodySha256Hex,
+  deriveResponseKey,
   isTimestampFresh,
   parseRuntimeKeys,
   parseTimestamp,
+  responseSigningString,
   sign,
+  signResponse,
   signingString,
   verify,
+  verifyResponse,
 } from './signing.ts';
 
 interface Request {
@@ -139,6 +145,120 @@ describe('runtime keys', () => {
     // The message never echoes the value, which holds secrets.
     expect(message).toBe(c.keys === null ? 'invalid signing input: runtimeKeys' : undefined);
   });
+});
+
+interface Response {
+  name: string;
+  keyId: string;
+  status: number;
+  method: string;
+  path: string;
+  timestamp: string;
+  nonce: string;
+  requestBodySha256: string;
+  responseBodyHex: string;
+  responseBodySha256: string;
+  signingString: string;
+  signature: string | null;
+  verifyWith?: string;
+}
+interface ResponseVectors {
+  responseKeys: { salt: string; info: string; keys: Record<string, string> };
+  responseSign: Response[];
+  responseVerify: { name: string; base: string; change: Partial<Response>; valid: boolean }[];
+  responseInvalidInputs: (Omit<
+    Response,
+    'responseBodyHex' | 'signingString' | 'signature' | 'verifyWith'
+  > & { error: string | null })[];
+}
+const responseVectors: ResponseVectors = JSON.parse(
+  readFileSync(new URL('../../../protocol/fixtures/signing/vectors.json', import.meta.url), 'utf8'),
+);
+
+const responseKey = (keyId: string): Uint8Array => deriveResponseKey(secret(keyId));
+
+/** Response string to sign the SDK rebuilds from what it sent and received, or undefined. */
+function rebuildResponse(response: Response): string | undefined {
+  try {
+    return responseSigningString({
+      ...response,
+      responseBodySha256: bodySha256Hex(fromHex(response.responseBodyHex)),
+    });
+  } catch (error) {
+    if (error instanceof SigningError) return undefined;
+    throw error;
+  }
+}
+
+describe('response keys', () => {
+  it('derives the vectors’ keys with the documented salt and info', () => {
+    expect(responseVectors.responseKeys.salt).toBe(RESPONSE_KEY_SALT);
+    expect(responseVectors.responseKeys.info).toBe(RESPONSE_KEY_INFO);
+    const derived = Object.fromEntries(
+      Object.keys(responseVectors.responseKeys.keys).map((keyId) => [
+        keyId,
+        Buffer.from(responseKey(keyId)).toString('hex'),
+      ]),
+    );
+    expect(derived).toEqual(responseVectors.responseKeys.keys);
+  });
+
+  it('refuses a short secret', () => {
+    expect(() => deriveResponseKey(new Uint8Array(31))).toThrow(SigningError);
+  });
+});
+
+describe('response sign vectors', () => {
+  it.each(responseVectors.responseSign.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    expect(bodySha256Hex(fromHex(c.responseBodyHex))).toBe(c.responseBodySha256);
+    const input = responseSigningString(c);
+    expect(input).toBe(c.signingString);
+    expect(signResponse(responseKey(c.keyId), input)).toBe(c.signature);
+    expect(verifyResponse(responseKey(c.keyId), input, c.signature)).toBe(true);
+  });
+
+  it('accepts a numeric timestamp', () => {
+    const [c] = responseVectors.responseSign;
+    if (!c) throw new Error('no response sign vectors');
+    expect(responseSigningString({ ...c, timestamp: Number(c.timestamp) })).toBe(c.signingString);
+    expect(() => responseSigningString({ ...c, status: 200.5 })).toThrow(SigningError);
+  });
+
+  it('never accepts a request signature as a response signature, or the reverse', () => {
+    const [c] = responseVectors.responseSign;
+    if (!c?.signature) throw new Error('no response sign vectors');
+    expect(verify(secret(c.keyId), c.signingString, c.signature)).toBe(false);
+    const requestTag = sign(secret(c.keyId), c.signingString);
+    expect(verifyResponse(responseKey(c.keyId), c.signingString, requestTag)).toBe(false);
+  });
+});
+
+describe('tampered responses', () => {
+  it.each(responseVectors.responseVerify.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    const base = responseVectors.responseSign.find((s) => s.name === c.base);
+    if (!base) throw new Error(`unknown base ${c.base}`);
+    const response: Response = { ...base, ...c.change };
+    const input = rebuildResponse(response);
+    const key = responseKey(response.verifyWith ?? response.keyId);
+    const valid = input !== undefined && verifyResponse(key, input, response.signature);
+    expect(valid).toBe(c.valid);
+  });
+});
+
+describe('invalid response signing inputs', () => {
+  it.each(responseVectors.responseInvalidInputs.map((c) => [c.name, c] as const))(
+    '%s',
+    (_name, c) => {
+      let field: string | null = null;
+      try {
+        responseSigningString(c);
+      } catch (error) {
+        if (!(error instanceof SigningError)) throw error;
+        field = error.field;
+      }
+      expect(field).toBe(c.error);
+    },
+  );
 });
 
 describe('entry points', () => {
