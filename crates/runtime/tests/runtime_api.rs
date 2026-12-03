@@ -191,11 +191,51 @@ async fn authentication_failures_are_401_with_an_empty_body() {
         assert!(reply.body.is_empty(), "{label}: body {}", reply.text());
     }
 
-    // Signed requests also work with a query string (not part of the string to sign).
+    // The signed path never carries a query: a query string is a 400, signed or not.
     let signing = Signing::now(EVALUATE, &body);
     let path = format!("{EVALUATE}?debug=1");
     let reply = send(server.addr, "POST", &path, &sign_headers(&signing), &body).await;
+    assert_eq!(reply.status, 400, "{}", reply.text());
+    assert_eq!(reply.json()["error"], "query_not_allowed");
+
+    // v1 bodies are never content-encoded.
+    let signing = Signing::now(EVALUATE, &body);
+    let mut headers = sign_headers(&signing);
+    headers.push(("content-encoding".into(), "gzip".into()));
+    let reply = send(server.addr, "POST", EVALUATE, &headers, &body).await;
+    assert_eq!(reply.status, 400, "{}", reply.text());
+    assert_eq!(reply.json()["error"], "content_encoding_not_supported");
+
+    // The timestamp window is inclusive at 30 s (allow a little for the request in flight).
+    let mut signing = Signing::now(EVALUATE, &body);
+    signing.timestamp = (support::now_ms() - 29_000).to_string();
+    let reply = send(
+        server.addr,
+        "POST",
+        EVALUATE,
+        &sign_headers(&signing),
+        &body,
+    )
+    .await;
     assert_eq!(reply.status, 200, "{}", reply.text());
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_replay_cache_fails_closed_with_503() {
+    let options = support::ApiOptionsExt::with_replay_capacity(1);
+    let server = Server::start_with(Fixture::new(), options).await;
+    let body = envelope("tenant-b", &denied_input());
+    assert_eq!(server.post(EVALUATE, &body).await.status, 200);
+    // A second, valid request with a fresh nonce: the only slot holds a live nonce.
+    let reply = server.post(EVALUATE, &body).await;
+    assert_eq!(reply.status, 503, "{}", reply.text());
+    assert_eq!(reply.json()["error"], "replay_cache_full");
+    // An unsigned request is still a 401: nonces are recorded only after a valid signature.
+    assert_eq!(
+        send(server.addr, "POST", EVALUATE, &[], &body).await.status,
+        401
+    );
     server.stop().await;
 }
 

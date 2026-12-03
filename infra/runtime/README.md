@@ -29,13 +29,13 @@ cargo build -p adaptive-runtime
 ADAPTIVE_RUNTIME_KEYS=local:<64 hex> target/debug/adaptive-runtime serve --config path/to/adaptive.local.json
 ```
 
-| Variable                      | Default                                      | Meaning                                                                   |
-| ----------------------------- | -------------------------------------------- | ------------------------------------------------------------------------- |
-| `ADAPTIVE_RUNTIME_KEYS`       | (required)                                   | `id:hexsecret[,id:hexsecret]`; id `^[a-z0-9-]{1,32}$`, secret 32–64 bytes |
-| `ADAPTIVE_LOCAL_CONFIG`       | (image: `/etc/adaptive/adaptive.local.json`) | Config file when `--config` is not given                                  |
-| `ADAPTIVE_RUNTIME_LISTEN`     | `127.0.0.1:7171` (image: `0.0.0.0:7171`)     | Listen address when `--listen` is not given                               |
-| `ADAPTIVE_RUNTIME_LOG`        | `info`                                       | `error`, `warn`, `info`, `debug` or `trace`                               |
-| `ADAPTIVE_RUNTIME_LOG_FORMAT` | `text` (image: `json`)                       | Structured logs on stderr                                                 |
+| Variable                      | Default                                      | Meaning                                                                                |
+| ----------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `ADAPTIVE_RUNTIME_KEYS`       | (required)                                   | `id:hexsecret[,id:hexsecret]`; id `^[a-z0-9-]{1,32}$`, lowercase hex secret ≥ 32 bytes |
+| `ADAPTIVE_LOCAL_CONFIG`       | (image: `/etc/adaptive/adaptive.local.json`) | Config file when `--config` is not given                                               |
+| `ADAPTIVE_RUNTIME_LISTEN`     | `127.0.0.1:7171` (image: `0.0.0.0:7171`)     | Listen address when `--listen` is not given                                            |
+| `ADAPTIVE_RUNTIME_LOG`        | `info`                                       | `error`, `warn`, `info`, `debug` or `trace`                                            |
+| `ADAPTIVE_RUNTIME_LOG_FORMAT` | `text` (image: `json`)                       | Structured logs on stderr                                                              |
 
 Signals: `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests (10 s grace). `SIGHUP`
 reloads the configuration. If the reload fails, the installation state becomes `unknown` and
@@ -65,14 +65,17 @@ installed" (spec §10).
 | `POST /v1/evaluate-guard` | signed | `evaluation-outcome` | 400, 401, 405, 503 |
 | `POST /v1/resolve-slot`   | signed | `slot-resolution`    | 400, 401, 405, 503 |
 
-- **401, empty body:** a signature header is missing, malformed or repeated, the key is unknown,
-  the timestamp is more than 30 s off, the signature doesn't match, the nonce was already used,
-  or the replay cache is full (fail closed). The reason is logged, never returned.
-- **400 `{"error": …}`:** the body is over 64 KiB (checked against `content-length` before
-  reading and again while reading) or doesn't decode. For slots it is also returned for a context
-  from another app or environment, an unknown slot or slot version, or a `slotContext` that
-  doesn't match the slot's schema.
-- **503:** the installation state is unknown.
+- **401, empty body:** checked in the canonical order headers (missing, malformed or repeated) →
+  key (unknown) → timestamp (more than 30 s off; the bound is inclusive) → signature (constant
+  time) → nonce (already used in the last 60 s). Nonces are recorded only after a valid
+  signature. The reason is logged, never returned.
+- **400 `{"error": …}`:** a query string (the signed path never has one), a `content-encoding`
+  header, a body over 64 KiB (checked against `content-length` before reading and again while
+  reading), or a body that doesn't decode. For slots it is also returned for a context from
+  another app or environment, an unknown slot or slot version, or a `slotContext` that doesn't
+  match the slot's schema.
+- **503:** the installation state is unknown, or the bounded nonce cache is full of live nonces
+  (fail closed, nothing is evicted).
 - Guard evaluation failures are **200** `unavailable` outcomes. These include context from
   another app or environment, an unknown hook or hook version, input that doesn't match the
   hook's schema (`invalid_input`), sandbox failures, and no evaluation slot within the hook
@@ -83,7 +86,8 @@ installed" (spec §10).
 - Panels: a feature's panel is returned only if its manifest admits the slot version, the
   installation is granted every permission the slot and each data resource need, and each
   substituted resource input matches the resource's input schema. Otherwise it is withheld and
-  logged. The runtime never calls host resources.
+  logged. At most 16 panels per resolution (by feature id). The runtime never calls host
+  resources.
 - Logs carry the trace id, hook or slot, outcome kind, reason count and timing. They never carry
   request bodies, hook input, slot context or key material.
 
@@ -92,9 +96,11 @@ installed" (spec §10).
 The runtime refuses to start if any of these fails (`Installations::load`):
 
 - `adaptive.local.json` matches the draft shape: no unknown members or duplicate keys, protocol
-  1, generation from 1 to 2^53 − 1, valid ids, no tenant/feature or grant listed twice, and every
-  installed feature configured.
-- Paths are relative, with no `..`, `.` or empty segments. After symlinks resolve they must stay
+  1, generation at most 2^53 − 1, valid ids, at most 64 features, 1024 installations and 64
+  grants each, no tenant/feature or grant listed twice, and every installed feature configured.
+- Paths are relative: `[A-Za-z0-9_-]` runs joined by single dots, separated by `/` (no `..`,
+  `.`, hidden files, backslashes or empty segments, at most 256 bytes). After symlinks resolve
+  they must stay
   inside the config directory, and bundle files inside their bundle. Files are size-capped before
   they are read.
 - The contract is a valid `contract-bundle` for the same app and environment, and every embedded
@@ -104,5 +110,6 @@ The runtime refuses to start if any of these fails (`Installations::load`):
   canonical form for JSON files. Every `requires` entry names a contract primitive whose version
   is in range. Every requested permission is declared by the contract.
 - Guard modules load through the sandbox (shape pre-check and compile-budget probe). UI trees
-  validate against the draft subset (§3), and their data resources are in `requires.resources`.
+  validate against the `ui-tree` rules, their data resources are in `requires.resources`, and
+  each UI file's name (the panel id) is kebab-case.
 - Grants are a subset of the manifest's `permissions` and of the contract's permissions.

@@ -202,13 +202,36 @@ fn inconsistent_configurations_are_refused() {
             "manifest.json",
         ),
         (
+            "hidden path segment",
+            json_edit(CONFIG, |c| c["contract"] = json!(".contract.json")),
+            "segments must be",
+        ),
+        (
+            "panel file name is not kebab-case",
+            Box::new(|f: &Fixture| {
+                let ui = f.root().join(BUNDLE).join("ui");
+                std::fs::rename(
+                    ui.join("inspection-panel.json"),
+                    ui.join("Inspection_Panel.json"),
+                )
+                .unwrap();
+                f.edit_json(MANIFEST, |m| {
+                    m["ui"]["job.details.sidebar"]["path"] = json!("ui/Inspection_Panel.json");
+                });
+                f.refresh_digests();
+            }),
+            "is not kebab-case",
+        ),
+        (
             "unknown config member",
             json_edit(CONFIG, |c| c["extra"] = json!(true)),
             "unknown field",
         ),
         (
-            "generation zero",
-            json_edit(CONFIG, |c| c["generation"] = json!(0)),
+            "generation above 2^53 - 1",
+            json_edit(CONFIG, |c| {
+                c["generation"] = json!(9_007_199_254_740_992_u64)
+            }),
             "generation",
         ),
         (

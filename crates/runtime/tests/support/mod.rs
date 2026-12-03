@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use adaptive_protocol::digest_bytes;
-use adaptive_runtime::api::auth::{self, SignedParts};
+use adaptive_runtime::api::auth;
 use adaptive_runtime::api::{self, ApiOptions, Keys, Runtime};
 use adaptive_runtime::sandbox::{EngineConfig, Limits, SandboxEngine};
 use serde_json::Value;
@@ -181,6 +181,20 @@ pub fn test_options() -> ApiOptions {
     }
 }
 
+/// Variants of [`test_options`].
+pub struct ApiOptionsExt;
+
+impl ApiOptionsExt {
+    /// [`test_options`] with a replay cache of `capacity` nonces.
+    #[must_use]
+    pub fn with_replay_capacity(capacity: usize) -> ApiOptions {
+        ApiOptions {
+            replay_capacity: capacity,
+            ..test_options()
+        }
+    }
+}
+
 /// A runtime API server on an ephemeral loopback port.
 pub struct Server {
     /// Listening address.
@@ -284,19 +298,19 @@ impl Signing {
     }
 }
 
-/// The four auth headers for `signing`.
+/// The four auth headers for `signing`. The string to sign is assembled by hand (not with
+/// `auth::signing_string`) so tests can also sign deliberately malformed fields.
 #[must_use]
 pub fn sign_headers(signing: &Signing) -> Vec<(String, String)> {
-    let signature = auth::sign(
-        &signing.secret,
-        &SignedParts {
-            method: &signing.method,
-            path: &signing.path,
-            timestamp: &signing.timestamp,
-            nonce: &signing.nonce,
-            body: &signing.body,
-        },
+    let string_to_sign = format!(
+        "{}\n{}\n{}\n{}\n{}\n",
+        signing.method,
+        signing.path,
+        signing.timestamp,
+        signing.nonce,
+        auth::body_sha256_hex(&signing.body)
     );
+    let signature = auth::sign(&signing.secret, &string_to_sign).unwrap();
     vec![
         (auth::HEADER_KEY_ID.into(), signing.key_id.clone()),
         (auth::HEADER_TIMESTAMP.into(), signing.timestamp.clone()),

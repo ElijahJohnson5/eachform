@@ -7,14 +7,16 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use adaptive_protocol::{GuardEnvelope, HookDefinition, PROTOCOL_VERSION, Stage, decode};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Body, Bytes};
-use hyper::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, HeaderMap, HeaderValue};
+use hyper::header::{
+    CACHE_CONTROL, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, HeaderMap, HeaderValue,
+};
 use hyper::{Method, Request, Response, StatusCode};
 use serde::Serialize;
 use serde_json::Value;
 use tracing::{debug, info, warn};
 
-use super::auth::{self, SignedParts};
-use super::replay::NonceCheck;
+use super::auth;
+use super::replay::{self, NonceCheck};
 use super::wire_draft::{
     self, InstallationStateName, Panel, ResourceCall, RuntimeHealth, SlotRequest, SlotResolution,
 };
@@ -71,7 +73,15 @@ impl Runtime {
     {
         let options = &self.inner.options;
         let (parts, body) = request.into_parts();
-        let headers = match SignatureHeaders::from(&parts.headers, &self.inner.keys, options) {
+        // The signed path never carries a query, and v1 bodies are never content-encoded.
+        if parts.uri.query().is_some() {
+            return error(StatusCode::BAD_REQUEST, "query_not_allowed");
+        }
+        if parts.headers.contains_key(CONTENT_ENCODING) {
+            return error(StatusCode::BAD_REQUEST, "content_encoding_not_supported");
+        }
+        // Canonical order: headers, key, timestamp, signature, nonce.
+        let headers = match SignatureHeaders::from(&parts.headers, &self.inner.keys) {
             Ok(headers) => headers,
             Err(reason) => return unauthorized(reason, None),
         };
@@ -79,21 +89,25 @@ impl Runtime {
             Ok(body) => body,
             Err(response) => return response,
         };
-        let signed = SignedParts {
-            method: parts.method.as_str(),
-            path: parts.uri.path(),
-            timestamp: &headers.timestamp,
-            nonce: &headers.nonce,
-            body: &body,
+        let signing_string = auth::signing_string(
+            parts.method.as_str(),
+            parts.uri.path(),
+            &headers.timestamp,
+            &headers.nonce,
+            &auth::body_sha256_hex(&body),
+        );
+        let Ok(signing_string) = signing_string else {
+            return unauthorized("unsignable request", Some(&headers.key_id));
         };
         if !self
             .inner
             .keys
-            .verify(&headers.key_id, &headers.signature, &signed)
+            .verify(&headers.key_id, &signing_string, &headers.signature)
         {
             return unauthorized("signature mismatch", Some(&headers.key_id));
         }
-        let skew_ms = duration_ms(options.max_clock_skew);
+        // Recorded only after a valid signature, so unsigned traffic cannot fill the cache.
+        let now = now_ms();
         let check = self
             .inner
             .replay
@@ -102,14 +116,15 @@ impl Runtime {
             .check_and_insert(
                 &headers.key_id,
                 &headers.nonce,
-                headers.timestamp_ms.saturating_add(skew_ms),
-                now_ms(),
+                now.saturating_add(replay::NONCE_RETENTION_MS),
+                now,
             );
         match check {
             NonceCheck::Fresh => {}
             NonceCheck::Replayed => return unauthorized("nonce replayed", Some(&headers.key_id)),
             NonceCheck::Full => {
-                return unauthorized("replay cache full", Some(&headers.key_id));
+                warn!("replay cache full; refusing request");
+                return error(StatusCode::SERVICE_UNAVAILABLE, "replay_cache_full");
             }
         }
 
@@ -286,11 +301,20 @@ impl Runtime {
             return rejected("invalid_slot_context");
         }
 
-        let panels: Vec<Panel> = installations
+        let mut panels: Vec<Panel> = installations
             .installations(&request.context.tenant_id)
             .iter()
             .filter_map(|install| panel_for(installations, install, &request, &slot.permissions))
             .collect();
+        if panels.len() > wire_draft::MAX_PANELS {
+            warn!(
+                %trace_id,
+                slot = %request.slot,
+                installed = panels.len(),
+                "more panels than a slot resolution may carry; keeping the first by feature id"
+            );
+            panels.truncate(wire_draft::MAX_PANELS);
+        }
         info!(
             %trace_id,
             slot = %request.slot,
@@ -401,39 +425,33 @@ impl Drop for CancelOnDrop {
     }
 }
 
-/// The four signature headers, checked for shape, key, and clock skew (no body needed).
+/// The four signature headers, checked for shape, key and clock skew (no body needed).
 struct SignatureHeaders {
     key_id: String,
     timestamp: String,
-    timestamp_ms: u64,
     nonce: String,
     signature: String,
 }
 
 impl SignatureHeaders {
-    fn from(
-        headers: &HeaderMap,
-        keys: &auth::Keys,
-        options: &ApiOptions,
-    ) -> Result<Self, &'static str> {
+    fn from(headers: &HeaderMap, keys: &auth::Keys) -> Result<Self, &'static str> {
         let key_id = single(headers, auth::HEADER_KEY_ID)?;
         let timestamp = single(headers, auth::HEADER_TIMESTAMP)?;
         let nonce = single(headers, auth::HEADER_NONCE)?;
         let signature = single(headers, auth::HEADER_SIGNATURE)?;
-        if !auth::is_key_id(key_id) || !keys.contains(key_id) {
-            return Err("unknown key");
-        }
         if !auth::is_nonce(nonce) {
             return Err("malformed nonce");
         }
-        let timestamp_ms = auth::parse_timestamp(timestamp).ok_or("malformed timestamp")?;
-        if now_ms().abs_diff(timestamp_ms) > duration_ms(options.max_clock_skew) {
+        if !auth::is_key_id(key_id) || !keys.contains(key_id) {
+            return Err("unknown key");
+        }
+        let timestamp_ms = auth::parse_timestamp(timestamp).map_err(|_| "malformed timestamp")?;
+        if !auth::is_timestamp_fresh(timestamp_ms, now_ms()) {
             return Err("timestamp outside the allowed skew");
         }
         Ok(Self {
             key_id: key_id.to_owned(),
             timestamp: timestamp.to_owned(),
-            timestamp_ms,
             nonce: nonce.to_owned(),
             signature: signature.to_owned(),
         })

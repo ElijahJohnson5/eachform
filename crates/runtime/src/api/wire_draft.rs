@@ -26,30 +26,40 @@ use adaptive_protocol::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-/// Byte and depth limits of a `slot-request` (draft: same as the guard envelope).
+// Limits below follow P1-P's canonical `protocol/documents.json` and schemas
+// (`wp/p1p-protocol`).
+
+/// Byte and depth limits of a `slot-request` (64 KiB, depth 32).
 pub const SLOT_REQUEST_LIMITS: Limits = Document::GuardEnvelope.limits();
-/// Byte and depth limits of `adaptive.local.json` (draft; not fixed by the plan).
+/// Byte and depth limits of `adaptive.local.json` (256 KiB, depth 8).
 pub const LOCAL_CONFIG_LIMITS: Limits = Limits {
-    max_bytes: 1024 * 1024,
+    max_bytes: 256 * 1024,
     max_depth: 8,
 };
-/// Largest serialized UI tree (draft §3: 16 KiB).
+/// Largest serialized UI tree, raw and canonical (16 KiB).
 pub const UI_TREE_MAX_BYTES: usize = 16 * 1024;
-/// Most nodes in one UI tree (draft §3).
+/// Most nodes in one UI tree.
 pub const UI_TREE_MAX_NODES: usize = 200;
-/// Deepest node nesting in one UI tree, the root being depth 1 (draft §3).
+/// Deepest node nesting in one UI tree, the root being depth 1.
 pub const UI_TREE_MAX_DEPTH: usize = 12;
-/// Deepest condition nesting (draft §3).
+/// Deepest condition nesting (a `test` is depth 1).
 pub const UI_CONDITION_MAX_DEPTH: usize = 4;
-/// Longest string literal in a UI tree, in code points (draft §3, the `message` rule).
+/// Longest string literal in a UI tree, in code points (the `message` rule).
 pub const UI_STRING_MAX_CHARS: usize = 500;
-/// Most `data` entries in one UI tree (not fixed by the draft).
-pub const UI_TREE_MAX_DATA: usize = 16;
-/// Pre-parse limits of a UI tree file.
+/// Most `data` entries in one UI tree.
+pub const UI_TREE_MAX_DATA: usize = 8;
+/// Most fields in one data input.
+pub const UI_INPUT_MAX_FIELDS: usize = 32;
+/// Most children of a `stack` and items of a `keyValue`.
+pub const UI_MAX_CHILDREN: usize = 50;
+/// Most operands of `all` / `any`.
+pub const UI_MAX_OPERANDS: usize = 16;
+/// Most panels in one `slot-resolution`.
+pub const MAX_PANELS: usize = 16;
+/// Pre-parse limits of a UI tree file (16 KiB, depth 32).
 const UI_TREE_LIMITS: Limits = Limits {
     max_bytes: UI_TREE_MAX_BYTES,
-    // Node depth 12, plus `when` wrappers, condition objects and expression arrays.
-    max_depth: 64,
+    max_depth: 32,
 };
 
 // ---------------------------------------------------------------------------
@@ -162,7 +172,7 @@ pub struct RuntimeHealth {
     pub protocol: u32,
     /// Whether installations are known.
     pub installation_state: InstallationStateName,
-    /// Active generation; omitted while the state is unknown (the draft does not say).
+    /// Active generation; present exactly when the state is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generation: Option<u64>,
     /// Runtime crate version.
@@ -183,7 +193,7 @@ pub struct LocalConfig {
     pub app_id: String,
     /// Environment the runtime serves.
     pub environment: String,
-    /// Installation generation stamped on every outcome (1 to 2^53 - 1).
+    /// Installation generation stamped on every outcome (0 to 2^53 - 1).
     pub generation: u64,
     /// Contract bundle file, relative to the config file's directory.
     pub contract: String,
@@ -213,14 +223,18 @@ pub struct InstallationEntry {
     pub grants: Vec<String>,
 }
 
-/// Most features in one local config (not fixed by the draft).
+/// Most features in one local config.
 pub const MAX_FEATURES: usize = 64;
-/// Most installations in one local config (not fixed by the draft).
-pub const MAX_INSTALLATIONS: usize = 10_000;
+/// Most installations in one local config.
+pub const MAX_INSTALLATIONS: usize = 1024;
+/// Most grants in one installation.
+pub const MAX_GRANTS: usize = 64;
+/// Longest config-relative path.
+pub const MAX_RELATIVE_PATH_BYTES: usize = 256;
 
-/// Validates `adaptive.local.json`: protocol limits and strict parse, the draft shape, name
-/// patterns, bounds, and path syntax (no absolute paths, no `..`). Cross-references (contract,
-/// manifests, grants) are checked by the loader.
+/// Validates `adaptive.local.json`: protocol limits and strict parse, the canonical shape, name
+/// patterns, bounds, and path syntax. Cross-references to other files (contract, manifests,
+/// grants) are checked by the loader.
 ///
 /// # Errors
 ///
@@ -239,8 +253,8 @@ pub fn decode_local_config(bytes: &[u8]) -> Result<LocalConfig, String> {
     if !is_environment_name(&config.environment) {
         return Err("environment is not a valid environment name".into());
     }
-    if !(1..=MAX_SAFE_INTEGER).contains(&config.generation) {
-        return Err("generation must be between 1 and 2^53 - 1".into());
+    if config.generation > MAX_SAFE_INTEGER {
+        return Err("generation must be at most 2^53 - 1".into());
     }
     check_relative_path(&config.contract).map_err(|e| format!("contract: {e}"))?;
     if config.features.len() > MAX_FEATURES {
@@ -270,6 +284,9 @@ pub fn decode_local_config(bytes: &[u8]) -> Result<LocalConfig, String> {
         if !seen.insert((&entry.tenant_id, &entry.feature)) {
             return Err(format!("{at}: feature installed twice for the tenant"));
         }
+        if entry.grants.len() > MAX_GRANTS {
+            return Err(format!("{at}.grants: more than {MAX_GRANTS}"));
+        }
         let mut grants = BTreeSet::new();
         for grant in &entry.grants {
             if !is_primitive_name(grant) {
@@ -283,28 +300,38 @@ pub fn decode_local_config(bytes: &[u8]) -> Result<LocalConfig, String> {
     Ok(config)
 }
 
-/// Checks a config-relative path: non-empty, relative, `/`-separated, no `.`/`..`/empty
-/// segments, no backslashes or control characters. Symlinks are checked when the loader
+/// Checks a config-relative path against the canonical `relativePath` pattern
+/// `^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*)*$` (at most 256 bytes):
+/// segments are `[A-Za-z0-9_-]` runs joined by single dots, so `.`, `..`, hidden files, absolute
+/// paths, backslashes and empty segments are impossible. Symlinks are checked when the loader
 /// resolves the path.
 ///
 /// # Errors
 ///
 /// Why the path is refused.
 pub fn check_relative_path(path: &str) -> Result<(), String> {
-    if path.is_empty() || path.len() > 1024 {
-        return Err("path must be 1-1024 bytes".into());
+    if path.is_empty() || path.len() > MAX_RELATIVE_PATH_BYTES {
+        return Err(format!("path must be 1-{MAX_RELATIVE_PATH_BYTES} bytes"));
     }
     if path.starts_with('/') {
         return Err("absolute paths are not allowed".into());
     }
-    if path.contains('\\') || path.chars().any(char::is_control) {
-        return Err("backslashes and control characters are not allowed".into());
-    }
+    let run = |text: &str| {
+        !text.is_empty()
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    };
     for segment in path.split('/') {
-        match segment {
-            ".." => return Err("`..` is not allowed".into()),
-            "" | "." => return Err("empty and `.` segments are not allowed".into()),
-            _ => {}
+        if segment == ".." {
+            return Err("`..` is not allowed".into());
+        }
+        if !segment.split('.').all(run) {
+            return Err(
+                "segments must be [A-Za-z0-9_-] runs joined by single dots (no `.`, hidden files, \
+                 empty segments or backslashes)"
+                    .into(),
+            );
         }
     }
     Ok(())
@@ -342,40 +369,41 @@ pub fn decode_ui_tree(bytes: &[u8]) -> Result<UiTree, String> {
             "canonical form is {canonical_len} bytes, limit is {UI_TREE_MAX_BYTES}"
         ));
     }
-    let top = fields(&document, "ui-tree", &["protocol", "root"], &["data"])?;
+    let top = fields(&document, "ui-tree", &["protocol", "data", "root"], &[])?;
     if top.get("protocol").and_then(Value::as_u64) != Some(u64::from(PROTOCOL_VERSION)) {
         return Err("protocol must be 1".into());
     }
+    let section = top
+        .get("data")
+        .and_then(Value::as_object)
+        .ok_or("data must be an object")?;
+    if section.len() > UI_TREE_MAX_DATA {
+        return Err(format!("more than {UI_TREE_MAX_DATA} data entries"));
+    }
     let mut data = BTreeMap::new();
-    if let Some(section) = top.get("data") {
-        let section = section.as_object().ok_or("data must be an object")?;
-        if section.len() > UI_TREE_MAX_DATA {
-            return Err(format!("more than {UI_TREE_MAX_DATA} data entries"));
+    for (key, call) in section {
+        if !is_data_key(key) {
+            return Err(format!("data key `{key}` is not lowerCamelCase"));
         }
-        for (key, call) in section {
-            if !is_identifier(key) {
-                return Err(format!("data key `{key}` is not an identifier"));
-            }
-            let at = format!("data.{key}");
-            let call_fields = fields(call, &at, &["resource", "input"], &[])?;
-            let resource = call_fields
-                .get("resource")
-                .and_then(Value::as_str)
-                .filter(|name| is_primitive_name(name))
-                .ok_or_else(|| format!("{at}.resource is not a resource name"))?;
-            let input = call_fields.get("input").cloned().unwrap_or(Value::Null);
-            if !input.is_object() {
-                return Err(format!("{at}.input must be an object"));
-            }
-            check_template(&input, &at)?;
-            data.insert(
-                key.clone(),
-                ResourceCall {
-                    resource: resource.to_owned(),
-                    input,
-                },
-            );
-        }
+        let at = format!("data.{key}");
+        let call_fields = fields(call, &at, &["resource", "input"], &[])?;
+        let resource = call_fields
+            .get("resource")
+            .and_then(Value::as_str)
+            .filter(|name| is_primitive_name(name))
+            .ok_or_else(|| format!("{at}.resource is not a resource name"))?;
+        let input = call_fields
+            .get("input")
+            .and_then(Value::as_object)
+            .ok_or_else(|| format!("{at}.input must be an object"))?;
+        check_input(input, &at)?;
+        data.insert(
+            key.clone(),
+            ResourceCall {
+                resource: resource.to_owned(),
+                input: Value::Object(input.clone()),
+            },
+        );
     }
     let mut checker = TreeChecker {
         data_keys: data.keys().cloned().collect(),
@@ -424,21 +452,36 @@ fn bind_path(members: &Map<String, Value>) -> Option<&str> {
     }
 }
 
-/// A data input template: any JSON, where an object with a `bind` member must be exactly
-/// `{"bind": "slot.*"}`.
-fn check_template(value: &Value, at: &str) -> Result<(), String> {
-    match value {
-        Value::Object(members) if members.contains_key("bind") => match bind_path(members) {
-            Some(path) if is_bind_path(path) && path.starts_with("slot.") => Ok(()),
-            _ => Err(format!(
-                "{at}: data inputs may only bind `slot.*` paths as {{\"bind\": path}}"
-            )),
-        },
-        Value::Object(members) => members.values().try_for_each(|v| check_template(v, at)),
-        Value::Array(items) => items.iter().try_for_each(|v| check_template(v, at)),
-        Value::String(text) if !is_ui_text(text) => Err(format!("{at}: invalid string literal")),
-        _ => Ok(()),
+/// A data input: at most 32 fields named `^[A-Za-z][A-Za-z0-9_]*$` (≤ 64), each a literal
+/// (message-rule string, number, boolean, null) or exactly `{"bind": "slot.*"}`.
+fn check_input(input: &Map<String, Value>, at: &str) -> Result<(), String> {
+    if input.len() > UI_INPUT_MAX_FIELDS {
+        return Err(format!(
+            "{at}.input: more than {UI_INPUT_MAX_FIELDS} fields"
+        ));
     }
+    for (field, value) in input {
+        let mut chars = field.chars();
+        let named = field.len() <= 64
+            && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+            && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !named {
+            return Err(format!("{at}.input: `{field}` is not a field name"));
+        }
+        let ok = match value {
+            Value::String(text) => is_ui_text(text),
+            Value::Number(_) | Value::Bool(_) | Value::Null => true,
+            Value::Object(members) => bind_path(members)
+                .is_some_and(|path| path.starts_with("slot.") && is_bind_path(path)),
+            Value::Array(_) => false,
+        };
+        if !ok {
+            return Err(format!(
+                "{at}.input.{field}: must be a literal or {{\"bind\": \"slot.*\"}}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 struct TreeChecker {
@@ -467,7 +510,8 @@ impl TreeChecker {
                 let children = f
                     .get("children")
                     .and_then(Value::as_array)
-                    .ok_or("stack.children must be an array")?;
+                    .filter(|children| children.len() <= UI_MAX_CHILDREN)
+                    .ok_or("stack.children must be an array of at most 50 nodes")?;
                 children.iter().try_for_each(|c| self.node(c, depth + 1))
             }
             "text" | "badge" => {
@@ -486,9 +530,9 @@ impl TreeChecker {
                     return Err("alert.tone is required".into());
                 }
                 enum_field(f, "tone", &["info", "success", "warning", "danger"], &at)?;
-                self.expression(f.get("body"), &at)?;
+                plain_text(f.get("body"), "alert.body")?;
                 match f.get("title") {
-                    Some(title) => self.expression(Some(title), &at),
+                    Some(title) => plain_text(Some(title), "alert.title"),
                     None => Ok(()),
                 }
             }
@@ -497,10 +541,11 @@ impl TreeChecker {
                 let items = f
                     .get("items")
                     .and_then(Value::as_array)
-                    .ok_or("keyValue.items must be an array")?;
+                    .filter(|items| items.len() <= UI_MAX_CHILDREN)
+                    .ok_or("keyValue.items must be an array of at most 50 items")?;
                 for item in items {
                     let item = fields(item, "keyValue item", &["label", "value"], &[])?;
-                    self.expression(item.get("label"), &at)?;
+                    plain_text(item.get("label"), "keyValue label")?;
                     self.expression(item.get("value"), &at)?;
                 }
                 Ok(())
@@ -577,14 +622,24 @@ impl TreeChecker {
             "all" | "any" => {
                 let items = operand
                     .as_array()
-                    .filter(|items| !items.is_empty())
-                    .ok_or_else(|| format!("{at} takes a non-empty array"))?;
+                    .filter(|items| (1..=UI_MAX_OPERANDS).contains(&items.len()))
+                    .ok_or_else(|| format!("{at} takes 1-{UI_MAX_OPERANDS} conditions"))?;
                 items
                     .iter()
                     .try_for_each(|item| self.condition(Some(item), depth + 1))
             }
             other => Err(format!("unknown condition operator `{other}`")),
         }
+    }
+}
+
+/// A plain string under the `message` rules (alert body/title, keyValue label): no bindings.
+fn plain_text(value: Option<&Value>, at: &str) -> Result<(), String> {
+    match value {
+        Some(Value::String(text)) if is_ui_text(text) => Ok(()),
+        _ => Err(format!(
+            "{at} must be a plain string (at most 500 code points)"
+        )),
     }
 }
 
@@ -644,6 +699,17 @@ fn is_identifier(text: &str) -> bool {
     text.len() <= 64
         && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
         && chars.all(|c| c.is_ascii_alphanumeric())
+}
+
+/// Data keys: `^[a-z][A-Za-z0-9]*$`, at most 64 characters.
+fn is_data_key(key: &str) -> bool {
+    key.starts_with(|c: char| c.is_ascii_lowercase()) && is_identifier(key)
+}
+
+/// Panel ids: kebab-case like feature ids (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, ≤ 64).
+#[must_use]
+pub fn is_panel_id(id: &str) -> bool {
+    is_feature_id(id)
 }
 
 /// Primitive and permission names: `^[a-z][a-z0-9]*(\.[a-z][A-Za-z0-9]*){1,7}$`, ≤ 128.
@@ -765,6 +831,9 @@ mod tests {
             json!({ "type": "alert", "body": "x" }),
             json!({ "type": "when", "test": { "not": { "not": { "not": { "not": { "truthy": true } } } } }, "then": { "type": "text", "value": "x" } }),
             json!({ "type": "when", "test": { "gt": [1, "2"] }, "then": { "type": "text", "value": "x" } }),
+            json!({ "type": "alert", "tone": "info", "body": { "bind": "data.job.status" } }),
+            json!({ "type": "keyValue", "items": [{ "label": { "bind": "data.job.id" }, "value": 1 }] }),
+            json!({ "type": "text", "value": ["x"] }),
         ];
         for root in cases {
             assert!(decode_ui_tree(&tree(&root)).is_err(), "{root}");
@@ -786,13 +855,75 @@ mod tests {
     }
 
     #[test]
-    fn data_inputs_bind_only_slot_paths() {
-        let bad = json!({
-            "protocol": 1,
-            "data": { "job": { "resource": "jobs.get", "input": { "jobId": { "bind": "data.job.id" } } } },
-            "root": { "type": "text", "value": "x" }
-        });
-        assert!(decode_ui_tree(&serde_json::to_vec(&bad).unwrap()).is_err());
+    fn data_is_required_and_inputs_are_literals_or_slot_bindings() {
+        let with_data = |data: Value| {
+            serde_json::to_vec(&json!({
+                "protocol": 1,
+                "data": data,
+                "root": { "type": "text", "value": "x" }
+            }))
+            .unwrap()
+        };
+        assert!(decode_ui_tree(&with_data(json!({}))).is_ok());
+        let missing = json!({ "protocol": 1, "root": { "type": "text", "value": "x" } });
+        assert!(decode_ui_tree(&serde_json::to_vec(&missing).unwrap()).is_err());
+        for input in [
+            json!({ "jobId": { "bind": "data.job.id" } }),
+            json!({ "jobId": { "nested": 1 } }),
+            json!({ "jobId": [1] }),
+            json!({ "job id": 1 }),
+        ] {
+            let data = json!({ "job": { "resource": "jobs.get", "input": input } });
+            assert!(decode_ui_tree(&with_data(data)).is_err(), "{input}");
+        }
+        let upper = json!({ "Job": { "resource": "jobs.get", "input": {} } });
+        assert!(decode_ui_tree(&with_data(upper)).is_err());
+    }
+
+    /// P1-P's canonical fixtures for the draft documents, once they are on this
+    /// branch (or pointed at with `ADAPTIVE_PROTOCOL_FIXTURES`): every valid one decodes, every
+    /// invalid one is refused.
+    #[test]
+    fn canonical_fixtures_when_present() {
+        let root = std::env::var_os("ADAPTIVE_PROTOCOL_FIXTURES").map_or_else(
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../protocol/fixtures"),
+            std::path::PathBuf::from,
+        );
+        type Accepts = fn(&[u8]) -> bool;
+        let documents: [(&str, Accepts); 5] = [
+            ("ui-tree", |bytes| decode_ui_tree(bytes).is_ok()),
+            ("local-installation-config", |bytes| {
+                decode_local_config(bytes).is_ok()
+            }),
+            ("slot-request", |bytes| decode_slot_request(bytes).is_ok()),
+            // The runtime only produces these two; check that its types read the valid ones.
+            ("slot-resolution", |bytes| {
+                serde_json::from_slice::<SlotResolution>(bytes).is_ok()
+            }),
+            ("runtime-health", |bytes| {
+                serde_json::from_slice::<RuntimeHealth>(bytes).is_ok()
+            }),
+        ];
+        let mut failures = Vec::new();
+        for (document, accepts) in documents {
+            for (kind, expected) in [("valid", true), ("invalid", false)] {
+                let produced_only = matches!(document, "slot-resolution" | "runtime-health");
+                if produced_only && kind == "invalid" {
+                    continue;
+                }
+                let Ok(entries) = std::fs::read_dir(root.join(kind).join(document)) else {
+                    continue;
+                };
+                for entry in entries {
+                    let path = entry.unwrap().path();
+                    let bytes = std::fs::read(&path).unwrap();
+                    if accepts(&bytes) != expected {
+                        failures.push(path.display().to_string());
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
     }
 
     #[test]
@@ -825,7 +956,20 @@ mod tests {
     #[test]
     fn relative_paths() {
         assert!(check_relative_path("features/installation-compliance").is_ok());
-        for bad in ["", "/etc/passwd", "../x", "a/../b", "a//b", "./a", "a\\b"] {
+        assert!(check_relative_path("contracts/fieldservice.contract.json").is_ok());
+        for bad in [
+            "",
+            "/etc/passwd",
+            "../x",
+            "a/../b",
+            "a//b",
+            "./a",
+            "a\\b",
+            ".hidden",
+            "a..b",
+            "a/",
+            "a b",
+        ] {
             assert!(check_relative_path(bad).is_err(), "{bad}");
         }
     }

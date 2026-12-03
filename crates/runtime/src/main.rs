@@ -143,7 +143,7 @@ fn serve(flags: &Flags) -> ExitCode {
         }
     };
     // Never logged: the error names the key id at most.
-    let keys = match std::env::var(api::auth::KEYS_ENV) {
+    let keys = match std::env::var(api::auth::RUNTIME_KEYS_ENV) {
         Ok(spec) => Keys::parse(&spec),
         Err(_) => Keys::parse(""),
     };

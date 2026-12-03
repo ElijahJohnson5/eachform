@@ -7,15 +7,16 @@
 //! | `POST /v1/resolve-slot`   | signed | 200 `slot-resolution`         | 400, 401, 405, 503           |
 //! | anything else             | none   | —                             | 404                          |
 //!
-//! - **401** (empty body): any authentication failure ([`auth`]): missing or malformed header,
-//!   unknown key, timestamp more than 30 s off, bad signature, replayed nonce, or a full replay
-//!   cache (fail closed).
-//! - **400**: the body is larger than [`ApiOptions::max_body_bytes`] (checked against
-//!   `content-length` before reading and while reading), could not be read in time, or does not
-//!   decode as the route's document. For `resolve-slot` also: context for another app or
-//!   environment, unknown slot or slot version, `slotContext` not matching the slot's schema.
-//! - **503**: the installation state is unknown (configuration failed to reload). Never mapped to
-//!   "nothing installed".
+//! - **401** (empty body): any authentication failure ([`auth`]), checked in the canonical order
+//!   headers (missing, repeated or malformed) → key → timestamp (±30 s inclusive) → signature
+//!   (constant time) → nonce (already used within 60 s).
+//! - **400**: a query string (the signed path never has one), a `content-encoding` header, a body
+//!   larger than [`ApiOptions::max_body_bytes`] (checked against `content-length` before reading
+//!   and while reading) or not read in time, or a body that does not decode as the route's
+//!   document. For `resolve-slot` also: context for another app or environment, unknown slot or
+//!   slot version, `slotContext` not matching the slot's schema.
+//! - **503**: the installation state is unknown (configuration failed to reload; never mapped to
+//!   "nothing installed"), or the replay cache is full of live nonces (fail closed).
 //! - Evaluation failures are **200** `unavailable` outcomes: context for another app or
 //!   environment, unknown hook or hook version, input not matching the hook's schema
 //!   (`invalid_input`), sandbox failures, and an evaluation that could not be admitted within the
@@ -60,8 +61,6 @@ pub struct ApiOptions {
     pub body_read_timeout: Duration,
     /// Backstop for handling one request after its body is read.
     pub request_timeout: Duration,
-    /// Allowed distance between a request's timestamp and the runtime clock.
-    pub max_clock_skew: Duration,
     /// Unexpired nonces remembered for replay protection.
     pub replay_capacity: usize,
     /// Sandbox budgets. `total_timeout` and `timeout` are further capped by each hook's contract
@@ -85,7 +84,6 @@ impl Default for ApiOptions {
             header_read_timeout: Duration::from_secs(5),
             body_read_timeout: Duration::from_secs(5),
             request_timeout: Duration::from_secs(10),
-            max_clock_skew: auth::MAX_CLOCK_SKEW,
             replay_capacity: replay::DEFAULT_CAPACITY,
             limits: Limits::default(),
             contract_deadlines: true,

@@ -1,13 +1,17 @@
 //! Bounded nonce cache for replay protection.
 //!
-//! A signed request is accepted only within [`MAX_CLOCK_SKEW`](super::auth::MAX_CLOCK_SKEW) of
-//! its timestamp, so a nonce only has to be remembered until `timestamp + skew`: after that the
-//! timestamp check alone rejects a replay. Entries expire then. When the cache is full of
-//! unexpired entries, new requests are refused (fail closed) rather than evicting a nonce that
-//! could still be replayed.
+//! A signed request is accepted only within
+//! [`MAX_CLOCK_SKEW_MS`](super::auth::MAX_CLOCK_SKEW_MS) (30 s) of its timestamp, so a nonce is
+//! remembered for [`NONCE_RETENTION_MS`] (60 s, the whole acceptance window) after it was first
+//! seen; later the timestamp check alone rejects a replay. Nonces are recorded only after a valid
+//! signature. When the cache is full of unexpired entries, new requests are refused with 503
+//! (fail closed) rather than evicting a nonce that could still be replayed.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashSet};
+
+/// How long a nonce is remembered after it was first seen.
+pub const NONCE_RETENTION_MS: u64 = 60_000;
 
 /// Default capacity: 100k nonces ≈ 1,600 signed requests per second sustained over a 60 s window.
 pub const DEFAULT_CAPACITY: usize = 100_000;

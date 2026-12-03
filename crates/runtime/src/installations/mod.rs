@@ -365,13 +365,13 @@ fn load_feature(
                 ));
             }
         }
-        panels.insert(
-            slot.clone(),
-            LoadedPanel {
-                panel_id: panel_id(&file.path),
-                tree,
-            },
-        );
+        let panel_id = panel_id(&file.path);
+        if !wire_draft::is_panel_id(&panel_id) {
+            return fail(format!(
+                "{at}: panel id `{panel_id}` (the file name) is not kebab-case"
+            ));
+        }
+        panels.insert(slot.clone(), LoadedPanel { panel_id, tree });
     }
 
     for file in [&manifest.storage, &manifest.tests].into_iter().flatten() {
