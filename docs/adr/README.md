@@ -10,7 +10,7 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0002](0002-management-on-laravel-rust.md)           | Management on Laravel Rust (beta): scaffold, verified capabilities, gaps                              | tentative           |
 | [0003](0003-local-data-plane-runtime-sidecar.md)     | Customer-adjacent Rust runtime sidecar on a private network; no synchronous control-plane calls       | tentative           |
 | 0004                                                 | Guard ABI between TS guest (WASM) and Rust host                                                       | pending (WP-B)      |
-| 0005                                                 | Protocol schemas, canonical JSON, digests and versioning                                              | pending (WP-C)      |
+| [0005](0005-protocol-versioning.md)                  | Protocol schemas, canonical JSON, digests and versioning                                              | tentative           |
 | [0006](0006-pure-synchronous-guard-hooks.md)         | Pure synchronous guards (deny wins, fail closed) instead of workflow or mutation hooks in v0          | tentative           |
 | [0007](0007-declarative-ui-protocol.md)              | Declarative UI tree rendered through host component mappings; no feature DOM/JS                       | tentative           |
 | [0008](0008-versioning-revocation-offline-policy.md) | Digest-addressed artifacts, monotonic generations, rollback as new generation, 24h lease, kill switch | tentative           |
