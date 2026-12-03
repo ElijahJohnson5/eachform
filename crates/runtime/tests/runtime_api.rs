@@ -16,7 +16,10 @@
 
 mod support;
 
+use std::time::{Duration, SystemTime};
+
 use adaptive_protocol::RuntimeHealth;
+use adaptive_runtime::api::ApiOptions;
 use serde_json::{Value, json};
 use support::{
     APP_ID, BUNDLE, Fixture, GENERATION, Server, Signing, TRACE_ID, denied_input, envelope,
@@ -74,9 +77,63 @@ async fn health_is_public_and_routes_are_strict() {
     server.stop().await;
 }
 
+/// WP-P1R finding 12: health answers only for addresses, local and single-label names and
+/// configured hosts, so a page that rebinds its own DNS name to the runtime cannot read it.
+/// Signed routes ignore `Host`.
+#[tokio::test(flavor = "multi_thread")]
+async fn health_refuses_unexpected_host_names() {
+    let options = ApiOptions {
+        allowed_hosts: vec!["runtime.adaptive.svc.cluster.local".into()],
+        ..support::test_options()
+    };
+    let server = Server::start_with(Fixture::new(), options).await;
+    let health = |host: &str| {
+        format!("GET /v1/health HTTP/1.1\r\nhost: {host}\r\nconnection: close\r\n\r\n").into_bytes()
+    };
+    for host in [
+        "127.0.0.1:7171",
+        "localhost",
+        "runtime:7171",
+        "runtime.adaptive.svc.cluster.local:7171",
+    ] {
+        let reply = send_raw(server.addr, &health(host)).await;
+        assert_eq!(reply.status, 200, "{host}: {}", reply.text());
+    }
+    for host in ["evil.test:7171", "127.0.0.1.nip.io"] {
+        let reply = send_raw(server.addr, &health(host)).await;
+        assert_eq!(reply.status, 421, "{host}: {}", reply.text());
+        assert_eq!(reply.json(), json!({ "error": "host_not_allowed" }));
+    }
+    // HTTP/1.0 without Host.
+    let reply = send_raw(server.addr, b"GET /v1/health HTTP/1.0\r\n\r\n").await;
+    assert_eq!(reply.status, 421, "{}", reply.text());
+
+    // A signed request is served whatever `Host` says.
+    let body = envelope("tenant-a", &denied_input());
+    let mut request = format!(
+        "POST {EVALUATE} HTTP/1.1\r\nhost: evil.test\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: {}\r\n",
+        body.len()
+    );
+    for (name, value) in sign_headers(&Signing::now(EVALUATE, &body)) {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    request.push_str("\r\n");
+    let mut request = request.into_bytes();
+    request.extend_from_slice(&body);
+    let reply = send_raw(server.addr, &request).await;
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    server.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn authentication_failures_are_401_with_an_empty_body() {
-    let server = Server::start(Fixture::new()).await;
+    // A runtime that has been up for longer than the skew window, so the window's old edge is
+    // not cut off by the start-up floor (tested separately below).
+    let options = ApiOptions {
+        accept_timestamps_from: Some(SystemTime::now() - Duration::from_secs(120)),
+        ..support::test_options()
+    };
+    let server = Server::start_with(Fixture::new(), options).await;
     let body = envelope("tenant-b", &denied_input());
 
     // The valid request works (and proves the cases below fail for the stated reason only).
@@ -223,6 +280,50 @@ async fn authentication_failures_are_401_with_an_empty_body() {
     )
     .await;
     assert_eq!(reply.status, 200, "{}", reply.text());
+    server.stop().await;
+}
+
+/// The runtime accepts nothing stamped before it started (WP-P1R finding 6: a restart must not
+/// reopen the replay window), and an operator may tighten the protocol's 30 s skew.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_timestamp_window_starts_at_startup_and_can_be_tightened() {
+    let options = ApiOptions {
+        max_clock_skew: Duration::from_secs(5),
+        accept_timestamps_from: Some(SystemTime::now() - Duration::from_secs(120)),
+        ..support::test_options()
+    };
+    let server = Server::start_with(Fixture::new(), options).await;
+    let body = envelope("tenant-b", &denied_input());
+    for (offset, status) in [(-3_000_i64, 200), (-8_000, 401), (8_000, 401)] {
+        let mut signing = Signing::now(EVALUATE, &body);
+        signing.timestamp = support::now_ms().saturating_add_signed(offset).to_string();
+        let reply = send(
+            server.addr,
+            "POST",
+            EVALUATE,
+            &sign_headers(&signing),
+            &body,
+        )
+        .await;
+        assert_eq!(reply.status, status, "{offset} ms: {}", reply.text());
+    }
+    server.stop().await;
+
+    // Stamped one second before this runtime started: within the skew, still refused.
+    let stamped = support::now_ms() - 1_000;
+    let server = Server::start(Fixture::new()).await;
+    let mut signing = Signing::now(EVALUATE, &body);
+    signing.timestamp = stamped.to_string();
+    let reply = send(
+        server.addr,
+        "POST",
+        EVALUATE,
+        &sign_headers(&signing),
+        &body,
+    )
+    .await;
+    assert_eq!(reply.status, 401, "{}", reply.text());
+    assert!(reply.body.is_empty());
     server.stop().await;
 }
 

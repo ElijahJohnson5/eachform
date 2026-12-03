@@ -13,10 +13,13 @@
 //! | `ADAPTIVE_RUNTIME_KEYS`      | Signing keys, `id:hexsecret[,id:hexsecret]` (required)     |
 //! | `ADAPTIVE_RUNTIME_LOG`       | `error`, `warn`, `info` (default), `debug` or `trace`      |
 //! | `ADAPTIVE_RUNTIME_LOG_FORMAT`| `text` (default) or `json`                                 |
+//! | `ADAPTIVE_RUNTIME_ALLOWED_HOSTS` | Extra `Host` names health accepts, comma-separated     |
 //!
 //! `serve` refuses to start on an invalid configuration. `SIGHUP` reloads the configuration; a
-//! failed reload makes the installation state unknown (guard requests answer 503) until a reload
-//! succeeds. `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests.
+//! failed reload, or one that does not finish within 60 s, makes the installation state unknown
+//! (guard requests answer 503) until a reload succeeds. A configuration whose generation is lower
+//! than one already activated (or equal with different content) is refused and the active state
+//! kept. `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests.
 //!
 //! The hidden [`PROBE_SUBCOMMAND`] runs the sandbox's compile-budget probe: the runtime starts
 //! this binary as a resource-limited child to find out whether an untrusted module compiles
@@ -41,6 +44,7 @@ const CONFIG_ENV: &str = "ADAPTIVE_LOCAL_CONFIG";
 const LISTEN_ENV: &str = "ADAPTIVE_RUNTIME_LISTEN";
 const LOG_ENV: &str = "ADAPTIVE_RUNTIME_LOG";
 const LOG_FORMAT_ENV: &str = "ADAPTIVE_RUNTIME_LOG_FORMAT";
+const ALLOWED_HOSTS_ENV: &str = "ADAPTIVE_RUNTIME_ALLOWED_HOSTS";
 /// Blocking threads beyond the evaluation slots (configuration reloads, module compiles).
 const SPARE_BLOCKING_THREADS: usize = 4;
 const USAGE: &str =
@@ -161,7 +165,18 @@ fn serve(flags: &Flags) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let options = ApiOptions::default();
+    let allowed_hosts = std::env::var(ALLOWED_HOSTS_ENV).unwrap_or_default();
+    let allowed_hosts = match api::parse_allowed_hosts(&allowed_hosts) {
+        Ok(hosts) => hosts,
+        Err(message) => {
+            error!(%message, "invalid {ALLOWED_HOSTS_ENV}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let options = ApiOptions {
+        allowed_hosts,
+        ..ApiOptions::default()
+    };
     info!(config = %config.display(), "loading installations");
     let runtime = match Runtime::start(config, keys, engine, options.clone()) {
         Ok(runtime) => runtime,
@@ -241,11 +256,12 @@ async fn reload_on_hangup(runtime: Runtime) {
             warn!("cannot install the SIGHUP handler; reload is unavailable");
             return;
         };
+        let timeout = runtime.options().reload_timeout;
         while hangup.recv().await.is_some() {
             info!("SIGHUP received: reloading installations");
-            let runtime = runtime.clone();
-            // `reload` logs its own outcome.
-            let _ = tokio::task::spawn_blocking(move || runtime.reload()).await;
+            // Logs its own outcome. A reload that hangs (e.g. on a stalled filesystem) makes the
+            // state unknown after `reload_timeout`, so later SIGHUPs are not stuck behind it.
+            let _ = runtime.reload_with_timeout(timeout).await;
         }
     }
     #[cfg(not(unix))]

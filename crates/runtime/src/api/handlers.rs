@@ -22,7 +22,9 @@ use tracing::{debug, info, warn};
 use adaptive_protocol::signing::{self, SigningError};
 
 use super::auth::Keys;
+use super::host;
 use super::replay::{self, NonceCheck};
+use super::server::ConnectionHandle;
 use super::{ApiOptions, Runtime};
 use crate::installations::{Installation, Installations, semver};
 use crate::sandbox::{CancelToken, GuardOutcome, Limits, UnavailableKind, evaluate_hook};
@@ -52,7 +54,14 @@ impl Runtime {
         let path = request.uri().path().to_owned();
         let method = request.method().clone();
         let response = match (path.as_str(), &method) {
-            (HEALTH_PATH, &Method::GET) => self.health(),
+            (HEALTH_PATH, &Method::GET) => {
+                let allowed_hosts = &self.inner.options.allowed_hosts;
+                if host::allowed(request.headers(), request.uri(), allowed_hosts) {
+                    self.health()
+                } else {
+                    error(StatusCode::MISDIRECTED_REQUEST, "host_not_allowed")
+                }
+            }
             (EVALUATE_GUARD_PATH | RESOLVE_SLOT_PATH, &Method::POST) => {
                 let mut seal = None;
                 let response = self.authenticated(request, &mut seal).await;
@@ -105,6 +114,7 @@ impl Runtime {
             parts.uri.path(),
             &parts.headers,
             &self.inner.keys,
+            &self.inner.freshness,
         ) {
             Ok(headers) => headers,
             Err(reason) => return unauthorized(reason, None),
@@ -139,24 +149,35 @@ impl Runtime {
             nonce: headers.nonce.clone(),
             request_body_sha256: body_sha256,
         });
-        // Recorded only after a valid signature, so unsigned traffic cannot fill the cache.
-        let now = now_ms();
+        // Recorded only after a valid signature, so unsigned traffic cannot fill the cache;
+        // remembered while the timestamp is acceptable, in the key's and tenant's partition.
+        let tenant = replay::tenant_of(&body);
         let check = self
             .inner
             .replay
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .check_and_insert(
+            .check_and_insert_for(
                 &headers.key_id,
+                tenant.as_deref(),
                 &headers.nonce,
-                now.saturating_add(replay::NONCE_RETENTION_MS),
-                now,
+                self.inner.freshness.expiry(headers.timestamp_ms),
+                now_ms(),
             );
         match check {
-            NonceCheck::Fresh => {}
+            NonceCheck::Fresh => {
+                // A valid signed request: the connection leaves the unauthenticated budget.
+                if let Some(connection) = parts.extensions.get::<ConnectionHandle>() {
+                    connection.authenticate();
+                }
+            }
             NonceCheck::Replayed => return unauthorized("nonce replayed", Some(&headers.key_id)),
             NonceCheck::Full => {
-                warn!("replay cache full; refusing request");
+                warn!(key_id = %headers.key_id, "replay cache full for this tenant; refusing request");
+                return error(StatusCode::SERVICE_UNAVAILABLE, "replay_cache_full");
+            }
+            NonceCheck::KeyFull => {
+                warn!(key_id = %headers.key_id, "replay cache full for this key; refusing request");
                 return error(StatusCode::SERVICE_UNAVAILABLE, "replay_cache_full");
             }
         }
@@ -278,19 +299,20 @@ impl Runtime {
         let guards = installations.guards(&context.tenant_id, &envelope.hook, &hook.version);
         let limits = hook_limits(&self.inner.options, hook);
 
-        let permit = match tokio::time::timeout(
-            limits.total_timeout,
-            self.inner.evaluations.acquire(),
-        )
-        .await
-        {
-            Ok(Ok(permit)) => permit,
-            Ok(Err(_)) | Err(_) => {
-                return GuardOutcome::call_unavailable(
-                    UnavailableKind::Timeout,
-                    "no evaluation slot within the hook budget",
-                );
-            }
+        // Per-tenant admission before the global permit (WP-P1R finding 3, `admission`): a
+        // tenant's excess waits on its own gate, never in the global queue.
+        let tenant = format!("{} {}", context.app_id, context.tenant_id);
+        let admitted = tokio::time::timeout(limits.total_timeout, async {
+            let tenant_permit = self.inner.tenant_evaluations.acquire(&tenant).await?;
+            let permit = self.inner.evaluations.acquire().await.ok()?;
+            Some((tenant_permit, permit))
+        })
+        .await;
+        let Ok(Some(permit)) = admitted else {
+            return GuardOutcome::call_unavailable(
+                UnavailableKind::Timeout,
+                "no evaluation slot within the hook budget",
+            );
         };
         let cancel = CancelToken::new();
         let _cancel_on_drop = CancelOnDrop(cancel.clone());
@@ -514,21 +536,23 @@ impl Drop for CancelOnDrop {
 struct SignatureHeaders {
     key_id: String,
     timestamp: String,
+    timestamp_ms: u64,
     nonce: String,
     signature: String,
 }
 
 impl SignatureHeaders {
     /// Step 1 to 3 of the canonical order: every header present once and matching its pattern,
-    /// a known key, a fresh timestamp. The field patterns are the protocol's: the method, path,
-    /// timestamp and nonce are checked by building a string to sign with the empty body's hash,
-    /// before the body is read (the signature header's own shape is checked by
-    /// [`signing::verify`]).
+    /// a known key, a fresh timestamp (within the skew and not before the runtime started). The
+    /// field patterns are the protocol's: the method, path, timestamp and nonce are checked by
+    /// building a string to sign with the empty body's hash, before the body is read (the
+    /// signature header's own shape is checked by [`signing::verify`]).
     fn from(
         method: &str,
         path: &str,
         headers: &HeaderMap,
         keys: &Keys,
+        freshness: &replay::Freshness,
     ) -> Result<Self, &'static str> {
         let key_id = single(headers, signing::HEADER_KEY_ID)?;
         let timestamp = single(headers, signing::HEADER_TIMESTAMP)?;
@@ -546,12 +570,11 @@ impl SignatureHeaders {
         }
         let timestamp_ms =
             signing::parse_timestamp(timestamp).map_err(|_| "malformed timestamp")?;
-        if !signing::is_timestamp_fresh(timestamp_ms, now_ms()) {
-            return Err("timestamp outside the allowed skew");
-        }
+        freshness.check(timestamp_ms, now_ms())?;
         Ok(Self {
             key_id: key_id.to_owned(),
             timestamp: timestamp.to_owned(),
+            timestamp_ms,
             nonce: nonce.to_owned(),
             signature: signature.to_owned(),
         })

@@ -307,9 +307,9 @@ async fn only_the_canonical_route_spelling_is_evaluated() {
 /// signed traffic, and permits are taken before anything is known about the peer. Unauthenticated
 /// clients that keep connections busy (here: polling the public health route on keep-alive, which
 /// restarts the header timeout after every request) hold every slot indefinitely, so a signed
-/// guard request is never read and the SDK fails closed (`timeout`) for every tenant.
+/// guard request is never read and the SDK fails closed (`timeout`) for every tenant. Fixed in
+/// H4b: unauthenticated connections are never kept alive and have their own budget (`api::server`).
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "WP-P1R finding 4: unauthenticated keep-alive clients exhaust max_connections and starve signed guard requests"]
 async fn unauthenticated_clients_cannot_starve_signed_requests() {
     let options = ApiOptions {
         max_connections: 4,
