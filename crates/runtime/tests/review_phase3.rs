@@ -1,9 +1,8 @@
 //! P3-X security review of Phase 3: runtime managed mode and the kill switch. See
 //! `docs/phase3/security-review.md`.
 //!
-//! `#[ignore]`d tests assert the property the review expected and fail today; each names its
-//! finding (`P3X-n`). Run them with
-//! `cargo nextest run -p adaptive-runtime --test review_phase3 --run-ignored only`.
+//! Each test asserts the property the review expected and names its finding (`P3X-n`); they
+//! failed before H7 fixed the findings and are regression tests now.
 #![allow(
     clippy::expect_used,
     clippy::panic,

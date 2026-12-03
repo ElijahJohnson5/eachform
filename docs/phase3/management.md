@@ -150,9 +150,9 @@ as `#[policy]` abilities (`view`, `register_contracts`, `activate_contracts`, `p
    at the previous artifact.
 4. The framework scheduler exists in 0.1.4 (`#[schedule::tasks]`), so `src/console/mod.rs`
    schedules every minute, with `without_overlapping` on the database cache:
-   `snapshots-reissue`, `snapshots-deliver` (outbox sweep) and `builds-expire-leases`. The same
-   logic runs as console commands `snapshots:reissue`, `snapshots:deliver` and
-   `builds:expire-leases`. Run the scheduler with `schedule:work` locally (or `schedule:run`
+   `snapshots-reissue`, `snapshots-deliver` (outbox sweep) and `builds-expire-leases`, and
+   hourly `artifacts-resign` (H7). The same logic runs as console commands `snapshots:reissue`,
+   `snapshots:deliver`, `builds:expire-leases` and `artifacts:resign`. Run the scheduler with `schedule:work` locally (or `schedule:run`
    from cron every minute) next to `queue:work`: `mise run management:work` does both.
 
 ## Signing and protocol documents (P3-W)
@@ -191,6 +191,14 @@ container singleton built from three settings, all paths to files written by `ad
   valid and brings the next reissue (at half the lease) sooner. Once the certificate has expired,
   signing returns 503 and runtimes keep the last generation until its own `notAfter` (ADR-0008).
   `issuedAt`/`notAfter` are whole UTC seconds.
+- **Rotation and re-signing (H7).** Certificates last at most 400 days (ADR-0010). After the
+  online key or certificate changes, `artifacts:resign` (hourly, or run it right after a
+  rotation) signs every approved artifact that an installation names (current or previous) or
+  a retained generation contains again under the new certificate. The approval envelope stays
+  on the artifact; each re-signature is an append-only `artifact_signatures` row (audited
+  `artifact.resigned`), and `GET /runtime/artifacts/{digest}` serves the newest. Rotate at least
+  14 days before `notAfter`: runtimes fetch an envelope again within 14 days of its certificate's
+  end (ADR-0008, "Artifact envelopes outlive certificates").
 
 `mise run management:serve` and `management:work` depend on `keys:dev` and default the three
 variables to `target/dev-keys/{online.key,online.cert,trust-root}.json` unless they are set. Tests
@@ -375,6 +383,14 @@ signing is not configured) become form errors on a field (`web::on_field`); 403 
 error page. Membership changes are owner-only in `actions::members` (not an `Ability`, to leave
 P3-M's role table alone). Mutating routes are in the `web` group, so `PreventRequestForgery`
 applies (Inertia sends `X-XSRF-TOKEN`).
+
+**Sign-in hardening (H7, P3X-3).** Failed `POST /login` attempts are throttled, known and
+unknown emails alike (429): 5 a minute per email and client address, 30 an hour per email from
+anywhere (distributed guessing) and 100 an hour per address for any email (spraying). A success
+clears the first two. **Follow-up, not done:** multi-factor authentication for owners and
+publishers, who approve (sign) artifacts and change installations; a stolen password is still
+enough for those roles. Laravel Rust 0.1.4 has no MFA support, so it needs our own second
+factor. TOTP (HMAC) fits ADR-0010; WebAuthn passkeys are ECDSA and would need an ADR exception.
 
 Secrets are shown once: issuing a token, a runtime credential or a development invitation link renders the
 page from the `POST` itself, with history encryption, instead of flashing the secret through the

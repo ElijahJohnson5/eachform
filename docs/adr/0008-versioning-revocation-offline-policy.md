@@ -63,6 +63,39 @@ without the control plane. The policy persists across restarts and is reported i
 - Disabling a **required** guard changes vendor policy. It needs an explicit override flag, is
   logged as a privileged, audited operation, and never happens as an automatic fallback (§10).
 
+### The index must match its snapshot (H7, 2026-12-03)
+
+Security review P3X-4: the runtime serves the signed installation index to the SDK's outage
+bypass, so a signed index that omitted a guarded tenant would let that tenant proceed during an
+outage. Before activating a generation the runtime now recomputes the protocol's index of the
+snapshot (`installation_index_for`) and refuses the generation (`index_mismatch`, last-known-good
+kept) unless the signed index equals it. A signing bug or a compromised online key can no longer
+make the index disagree with the snapshot it is served beside.
+
+### Artifact envelopes outlive certificates (H7, 2026-12-03)
+
+Artifact envelopes are verified at the time of use (every sync, every restart) under the online
+certificate embedded in them, and online certificates last at most 400 days (ADR-0010). An
+artifact approved once would therefore stop verifying when its certificate ended, while
+installations still reference it. Invariant: **every artifact envelope the control plane serves
+verifies under a currently valid certificate.**
+
+- **Re-signing.** When the online key or its certificate changes, management signs every
+  approved artifact that an installation names (current or previous artifact) or a retained
+  generation contains again under the current certificate (`artifacts:resign`, scheduled
+  hourly). The object digest is unchanged; only the envelope is new. The approval envelope
+  stays on the artifact (immutable); each re-signature is an append-only `artifact_signatures`
+  row, audited as `artifact.resigned`, and the newest is the one runtimes are served.
+- **Runtime.** On each new generation, a cached envelope that no longer verifies, or whose
+  certificate ends within 14 days, is fetched again; the newest envelope that verifies (the
+  later certificate end) wins, and a soon-ending one keeps serving if nothing newer arrives.
+- **Operators** certify a new online key at least 14 days before the old certificate ends (the
+  signer warns from then on). Re-signing within the same certificate would not help, so it is
+  never done.
+- **Rejected alternative:** verifying artifact envelopes at the snapshot's `issuedAt` instead of
+  now. It would keep the "verify at use" rule only nominally: an envelope under an expired (and
+  possibly leaked) certificate would stay acceptable for as long as snapshots name it.
+
 ### Runtime outage and tenants without guards (decided 2026-12-02)
 
 When the runtime is unreachable, the host cannot tell "no guard installed" from "registry
@@ -101,7 +134,8 @@ tenant data beyond external tenant ids.
   small skew. Clock tampering by the host operator is out of scope, because that operator already
   controls the host.
 - Signing keys need rotation with overlapping trust and a way to distribute the trust root. Both
-  are open (see the threat model).
+  are open (see the threat model). Online key rotation itself is covered: installed artifacts are
+  re-signed under the new certificate (above).
 
 ## Verification
 
@@ -125,4 +159,6 @@ tenant data beyond external tenant ids.
 | Local kill switch works offline and is reported in `ack`                                                   | `kill_switch::{local_mode_deny_and_disable, an_invalid_file_at_start_denies_everything, managed_mode_applies_the_kill_switch_offline_and_reports_it}`; e2e `tests/e2e/src/phase3.e2e.ts` "f: the local kill switch…" (deny `kill_switch` while management is down; the management UI shows the policy's entry count once it is back)                                        | confirmed (P3-R, P3-E) |
 | Acks report state, generations, `lastError` and the kill switch                                            | `managed_sync::a_signed_snapshot_activates_and_is_acknowledged`, `managed_lifecycle::the_poll_loop_activates_acknowledges_and_stops`                                                                                                                                                                                                                                        | confirmed (P3-R)       |
 | A signed version installed through the control plane is activated and acknowledged                         | e2e `tests/e2e/src/phase3.e2e.ts` "a: install a signed version…" (CLI push and build in Docker, approval of the exact digest in the UI, install, runtime ack: desired == acknowledged generation in the UI; panel and guard in the app)                                                                                                                                     | confirmed (P3-E)       |
+| The signed index must equal the snapshot's index, else the generation is refused (P3X-4)                   | `crates/runtime/tests/review_phase3.rs::an_index_that_omits_a_guarded_tenant_is_refused`                                                                                                                                                                                                                                                                                    | confirmed (H7)         |
+| Installed artifacts are re-signed under a new certificate; the runtime renews soon-ending envelopes        | `apps/management/tests/artifact_signatures.rs`; `managed_sync::{a_cached_artifact_envelope_near_its_certificate_end_is_renewed, a_soon_ending_artifact_envelope_still_serves_without_a_newer_one}`                                                                                                                                                                          | confirmed (H7)         |
 | Runtime outage: tenants the signed index proves guardless proceed, everyone else fails closed              | `packages/server-sdk/src/installation-index.test.ts`; e2e `tests/e2e/src/phase3.e2e.ts` "g: runtime outage…" (runtime stopped: tenant B completes, tenant A 503, no panel)                                                                                                                                                                                                  | confirmed (P3-S, P3-E) |

@@ -77,32 +77,33 @@ Own stack: `COMPOSE_PROJECT_NAME=adaptive-p3x`, Postgres 54540, S3 8540, fresh
 
 ## 3. Findings
 
-| Id     | Severity | Area         | Summary                                                                                                                                                                 | PoC test                                                                                                 |
-| ------ | -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| P3X-1  | Medium   | Management   | Outside `APP_ENV=production`, an owner who adds an unknown email keeps that account's password and can use it in any other organization that later adds the same person | `apps/management/tests/review_phase3.rs::an_inviting_owner_cannot_sign_in_as_the_invitee_elsewhere`      |
-| P3X-2  | Medium   | Build worker | A guard with a top-level infinite loop keeps its compile container (2 CPUs, 1.5 GiB) running for ever if the worker dies mid-build; nothing sweeps old containers       | `crates/build-worker/tests/review_phase3.rs::a_killed_worker_leaves_no_build_container_running` (Docker) |
-| P3X-3  | Medium   | Management   | `POST /login` has no rate limit or lockout                                                                                                                              | `apps/management/tests/review_phase3.rs::repeated_failed_logins_are_throttled`                           |
-| P3X-4  | Low      | Runtime      | The runtime activates a snapshot whose signed index does not match its installations, and serves that index to the SDK's outage bypass                                  | `crates/runtime/tests/review_phase3.rs::an_index_that_omits_a_guarded_tenant_is_refused`                 |
-| P3X-5  | Low      | Build worker | A build that locks a directory nested deeper than 8 levels under `/out` leaves the whole output directory on the worker's disk                                          | `crates/build-worker/tests/review_phase3.rs::an_output_dir_with_a_locked_deep_directory_is_removed`      |
-| P3X-6  | Low      | Management   | The per-build upload quota is checked without a lock; parallel uploads store 90 MiB against a 64 MiB quota                                                              | `apps/management/tests/review_phase3.rs::concurrent_uploads_cannot_exceed_the_build_quota`               |
-| P3X-7  | Low      | Management   | One runtime credential registers unbounded runtime instances and can overwrite another instance's reported state                                                        | `apps/management/tests/review_phase3.rs::a_runtime_credential_cannot_create_unbounded_instances`         |
-| P3X-8  | Low      | Runtime      | A kill-switch policy edit that keeps the file's size and mtime is never read                                                                                            | `crates/runtime/tests/review_phase3.rs::a_policy_edit_with_the_same_size_and_mtime_takes_effect`         |
-| P3X-9  | Low      | Keytool      | A malformed private key file makes `adaptive-keytool` print the private key (JSON Schema errors quote the value)                                                        | `crates/keytool/tests/review_phase3.rs::a_malformed_private_key_file_is_never_echoed`                    |
-| P3X-10 | Low      | Build worker | A container exit code of 125-127 is classified as a Docker failure, so the build is abandoned without a report and re-leased                                            | `crates/build-worker/tests/review_phase3.rs::a_container_exit_code_of_126_is_the_builds_own` (Docker)    |
-| P3X-11 | Info     | Management   | No production path to issue, rotate or revoke the platform build-worker credential                                                                                      | none (a missing capability)                                                                              |
-| P3X-12 | Info     | Management   | Rollback re-enables an installation that was disabled                                                                                                                   | none (design question)                                                                                   |
-| P3X-13 | Info     | Signing      | Online key certificates may last up to 10 years (`--days` ≤ 3650) and verifiers set no ceiling                                                                          | none (policy)                                                                                            |
+| Id     | Severity | Area         | Summary                                                                                                                                                                 | PoC test                                                                                                 | Status (H7)                |
+| ------ | -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------- |
+| P3X-1  | Medium   | Management   | Outside `APP_ENV=production`, an owner who adds an unknown email keeps that account's password and can use it in any other organization that later adds the same person | `apps/management/tests/review_phase3.rs::an_inviting_owner_cannot_sign_in_as_the_invitee_elsewhere`      | fixed `6e1b1a3`            |
+| P3X-2  | Medium   | Build worker | A guard with a top-level infinite loop keeps its compile container (2 CPUs, 1.5 GiB) running for ever if the worker dies mid-build; nothing sweeps old containers       | `crates/build-worker/tests/review_phase3.rs::a_killed_worker_leaves_no_build_container_running` (Docker) | fixed `65c1e7e`            |
+| P3X-3  | Medium   | Management   | `POST /login` has no rate limit or lockout                                                                                                                              | `apps/management/tests/review_phase3.rs::repeated_failed_logins_are_throttled`                           | fixed `d3ba4d6`            |
+| P3X-4  | Low      | Runtime      | The runtime activates a snapshot whose signed index does not match its installations, and serves that index to the SDK's outage bypass                                  | `crates/runtime/tests/review_phase3.rs::an_index_that_omits_a_guarded_tenant_is_refused`                 | fixed `b95ef04`            |
+| P3X-5  | Low      | Build worker | A build that locks a directory nested deeper than 8 levels under `/out` leaves the whole output directory on the worker's disk                                          | `crates/build-worker/tests/review_phase3.rs::an_output_dir_with_a_locked_deep_directory_is_removed`      | fixed `acabe10`            |
+| P3X-6  | Low      | Management   | The per-build upload quota is checked without a lock; parallel uploads store 90 MiB against a 64 MiB quota                                                              | `apps/management/tests/review_phase3.rs::concurrent_uploads_cannot_exceed_the_build_quota`               | fixed `e0434da`            |
+| P3X-7  | Low      | Management   | One runtime credential registers unbounded runtime instances and can overwrite another instance's reported state                                                        | `apps/management/tests/review_phase3.rs::a_runtime_credential_cannot_create_unbounded_instances`         | fixed `cbfdde2`            |
+| P3X-8  | Low      | Runtime      | A kill-switch policy edit that keeps the file's size and mtime is never read                                                                                            | `crates/runtime/tests/review_phase3.rs::a_policy_edit_with_the_same_size_and_mtime_takes_effect`         | fixed `d2faa0d`            |
+| P3X-9  | Low      | Keytool      | A malformed private key file makes `adaptive-keytool` print the private key (JSON Schema errors quote the value)                                                        | `crates/keytool/tests/review_phase3.rs::a_malformed_private_key_file_is_never_echoed`                    | fixed `e04eae8`            |
+| P3X-10 | Low      | Build worker | A container exit code of 125-127 is classified as a Docker failure, so the build is abandoned without a report and re-leased                                            | `crates/build-worker/tests/review_phase3.rs::a_container_exit_code_of_126_is_the_builds_own` (Docker)    | fixed `65c1e7e`            |
+| P3X-11 | Info     | Management   | No production path to issue, rotate or revoke the platform build-worker credential                                                                                      | none (a missing capability)                                                                              | fixed `5b5c0f0`            |
+| P3X-12 | Info     | Management   | Rollback re-enables an installation that was disabled                                                                                                                   | none (design question)                                                                                   | fixed `3c5674f`            |
+| P3X-13 | Info     | Signing      | Online key certificates may last up to 10 years (`--days` ≤ 3650) and verifiers set no ceiling                                                                          | none (policy)                                                                                            | fixed `44c0df1`, `bcaacc4` |
 
-Run the PoCs (each fails today):
+All findings are fixed on `wp/h7-phase3-security` (H7); the Status column names the commits.
+The PoCs are no longer ignored: they run as regression tests in the normal suites and pass.
 
 ```sh
-cargo nextest run -p adaptive-runtime --test review_phase3 --run-ignored only      # needs mise run guests:build
-cargo nextest run -p adaptive-keytool --test review_phase3 --run-ignored only
-ADAPTIVE_BUILD_WORKER_DOCKER_TESTS=1 cargo nextest run -p adaptive-build-worker --test review_phase3 --run-ignored only
-mise run management:test -- --test review_phase3 --run-ignored only                # needs mise run infra:up
+cargo nextest run -p adaptive-runtime --test review_phase3      # needs mise run guests:build
+cargo nextest run -p adaptive-keytool --test review_phase3
+mise run build-worker:test                                       # Docker; includes review_phase3
+mise run management:test -- --test review_phase3                 # needs mise run infra:up
 ```
 
-Observed failures on 2026-12-03:
+Observed failures before the fixes (2026-12-03):
 
 | Id     | Observed                                                                          |
 | ------ | --------------------------------------------------------------------------------- |
@@ -616,8 +617,10 @@ Mostly from the build-worker sub-review, then re-read here.
   but not that the manifest's permissions and `requires` match the draft's `feature.json`, and
   it can't check the Wasm. The publisher's review of the permissions shown is the control.
   Documented; the comment that "the worker is untrusted" overstates it.
-- **Known items** (not re-reported): artifacts verified at `now`; deny-all as `not_verified`;
-  the Docker socket is root-equivalent; the ring TLS gap in the management DB pool.
+- **Known items** (not re-reported): artifacts verified at `now` (H7: installed artifacts are
+  now re-signed under each new certificate, ADR-0008); deny-all as `not_verified` (H7: now the
+  typed `unavailable` kind `kill_switch`); the Docker socket is root-equivalent; the ring TLS
+  gap in the management DB pool.
 
 ## 6. Gate
 

@@ -156,11 +156,12 @@ tests run a fake control plane (raw TCP) that signs with real SLH-DSA keys
   without installed features (a denial reason must name a feature), so the runtime answers
   `unavailable` with the dedicated kind `kill_switch` (was `not_verified`). The SDK fails closed
   on it and logs why.
-- **Protocol / management:** artifact envelopes are verified at `now`, on sync and on restart.
-  An artifact approved under an online certificate that has since expired can no longer be
-  installed or restored. Management clamps snapshot leases to the certificate but not artifacts;
-  either re-sign artifacts on certificate rotation or verify artifact envelopes at the snapshot's
-  `issuedAt`.
+- **Protocol / management (done in H7):** artifact envelopes are verified at `now`, on sync and
+  on restart. An artifact approved under an online certificate that has since expired could no
+  longer be installed or restored. Management now re-signs installed and retained artifacts
+  under each new certificate (`artifacts:resign`, hourly); the runtime fetches a cached envelope
+  again when it no longer verifies or its certificate ends within 14 days, and keeps the one
+  that ends later (ADR-0008, "Artifact envelopes outlive certificates").
 - **Management UI:** the integration guide (`environments/Guide.tsx`) now shows the shipped
   flags, but the environment id is not in its props, so it shows a placeholder.
 
