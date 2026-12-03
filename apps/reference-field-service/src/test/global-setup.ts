@@ -19,6 +19,7 @@ export async function setup(): Promise<void> {
   const pool = new Pool({ ...postgresTlsConfig(url), max: 1 });
   try {
     await pool.query('DROP SCHEMA IF EXISTS public CASCADE');
+    await pool.query('DROP SCHEMA IF EXISTS adaptive CASCADE');
     await pool.query('CREATE SCHEMA public');
     await migrate(pool);
   } finally {

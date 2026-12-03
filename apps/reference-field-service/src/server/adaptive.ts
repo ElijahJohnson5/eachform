@@ -8,10 +8,12 @@ import {
   type InferValue,
   type ResolvedContext,
 } from '@adaptive/server';
+import { postgresStore } from '@adaptive/server/storage/postgres';
 
+import { recordActionAudit } from './audit/action-audit.ts';
 import type { Actor } from './auth/actor.ts';
 import { authenticateRequest } from './auth/request-auth.ts';
-import { getDb } from './db/client.ts';
+import { getDb, getPool } from './db/client.ts';
 import { getJobForActor } from './jobs/queries.ts';
 
 // The app's Adaptive integration (server only): one slot, one read resource, one guard hook.
@@ -87,6 +89,18 @@ export const adaptive = createAdaptiveServer({
   // The browser slot route only accepts this exact origin (no Host-header guessing, so DNS
   // rebinding can't pass). Set APP_ORIGIN to the app's public origin in every environment.
   slotRoute: { allowedOrigins: [appOrigin()] },
+  // Feature records (the inspection checklist's answers) and action results, in the app's own
+  // Postgres: table adaptive.feature_storage (migration 0005), through the app's pool, created
+  // on first use (a build or the contract export has no database).
+  storage: postgresStore({
+    pool: {
+      query: (text, values) => getPool().query(text, values),
+      connect: () => getPool().connect(),
+    },
+    schema: 'adaptive',
+  }),
+  // One event per action call into the app's audit log.
+  onAudit: recordActionAudit,
 });
 
 adaptive.resource('jobs.get', {

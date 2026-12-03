@@ -21,6 +21,8 @@ export async function seed(db: Database): Promise<void> {
     await tx.execute(
       sql`TRUNCATE action_audit_events, job_approvals, job_checklists, job_photos, jobs, api_tokens, sessions, memberships, users, tenants CASCADE`,
     );
+    // Feature records and stored action results (Adaptive, migration 0005) belong to the data.
+    await tx.execute(sql`TRUNCATE adaptive.feature_storage`);
     await tx.insert(tenants).values(Object.values(TENANTS));
     const seedUsers = Object.values(USERS);
     await tx
