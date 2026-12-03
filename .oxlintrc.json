@@ -63,6 +63,24 @@
       "rules": {
         "import/no-default-export": "off"
       }
+    },
+    {
+      "files": ["apps/reference-field-service/**"],
+      "plugins": ["react", "jsx-a11y"],
+      "rules": {
+        "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "server-only"] }],
+        "react/react-in-jsx-scope": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/reference-field-service/app/**/page.tsx",
+        "apps/reference-field-service/app/**/layout.tsx",
+        "apps/reference-field-service/app/**/not-found.tsx"
+      ],
+      "rules": {
+        "import/no-default-export": "off"
+      }
     }
   ],
   "ignorePatterns": [
@@ -70,6 +88,8 @@
     "**/target/**",
     "**/generated/**",
     "infra/data/**",
-    "apps/management/public/build/**"
+    "apps/management/public/build/**",
+    "apps/reference-field-service/.next/**",
+    "apps/reference-field-service/next-env.d.ts"
   ]
 }

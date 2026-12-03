@@ -14,6 +14,8 @@
     "apps/management/CLAUDE.md",
     "apps/management/LICENSE.md",
     "apps/management/resources/views/**",
-    "apps/management/public/build/**"
+    "apps/management/public/build/**",
+    "apps/reference-field-service/.next/**",
+    "apps/reference-field-service/next-env.d.ts"
   ]
 }
