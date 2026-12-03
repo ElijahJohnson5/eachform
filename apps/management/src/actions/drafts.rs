@@ -1,6 +1,9 @@
 //! Feature drafts: each pushed source bundle (contracts §2) becomes an immutable revision.
 
+use std::collections::BTreeMap;
+
 use adaptive_protocol::SourceBundle;
+use adaptive_protocol::encoding::base64_decode;
 use laravel::db;
 use laravel::model::create;
 use serde_json::json;
@@ -157,4 +160,46 @@ fn validate(bundle: &SourceBundle, feature_slug: &str) -> laravel::Result<usize>
         total += bundle.file(path).map_or(0, |bytes| bytes.len());
     }
     Ok(total)
+}
+
+/// An application's features, by slug.
+pub async fn features(application: &HostApplication) -> laravel::Result<Vec<Feature>> {
+    Feature::query()
+        .filter(Feature::application_id.eq(application.id))
+        .order_by(Feature::slug.asc())
+        .get()
+        .await
+}
+
+/// A feature's draft revisions, newest first.
+pub async fn list(feature: &Feature) -> laravel::Result<Vec<FeatureDraft>> {
+    FeatureDraft::query()
+        .filter(FeatureDraft::feature_id.eq(feature.id))
+        .order_by(FeatureDraft::revision.desc())
+        .get()
+        .await
+}
+
+/// One revision of a feature.
+pub async fn revision(feature: &Feature, revision: i64) -> laravel::Result<Option<FeatureDraft>> {
+    FeatureDraft::query()
+        .filter(FeatureDraft::feature_id.eq(feature.id) & FeatureDraft::revision.eq(revision))
+        .first()
+        .await
+}
+
+/// A draft's files as text, by path. `push` accepted only UTF-8 files, so every file decodes.
+pub async fn files(draft: &FeatureDraft) -> laravel::Result<BTreeMap<String, String>> {
+    let bundle: SourceBundle = json::from_value(source(draft).await?)?;
+    bundle
+        .files
+        .into_iter()
+        .map(|(path, encoded)| {
+            let bytes = base64_decode(&encoded)
+                .ok_or_else(|| laravel::Error::msg(format!("draft {}: {path} is not base64", draft.id)))?;
+            let text = String::from_utf8(bytes)
+                .map_err(|_| laravel::Error::msg(format!("draft {}: {path} is not UTF-8", draft.id)))?;
+            Ok((path, text))
+        })
+        .collect()
 }

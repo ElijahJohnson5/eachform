@@ -1,7 +1,14 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::http::middleware::LimitBody;
 use laravel::prelude::*;
 
-use crate::http::handlers::{dashboard, organizations, sessions, welcome};
+use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
+use crate::http::handlers::{
+    applications, artifact_previews, audit_events, build_approvals, builds, contract_activations, contracts,
+    credentials, dashboard, draft_diffs, draft_previews, drafts, environment_leases, environments, features,
+    fixture_checks, installation_disables, installation_rollbacks, installations, integration_guides, members,
+    organizations, runtime_credentials, sessions, tenants, tokens, welcome,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -14,7 +21,65 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", sessions::destroy);
         route.get("/dashboard", dashboard::show);
-        route.get("/organizations/{organization}", organizations::show);
+        route.get("/organizations/{organization}", organizations::show_by_id);
+
+        // The management UI. Every handler resolves the organization through the signed-in
+        // user's membership (404 otherwise) and authorizes through the domain services.
+        route.prefix("/orgs/{org}").group(|route| {
+            route.get("/", organizations::show);
+            route.post("/applications", applications::store);
+            route.get("/members", members::index);
+            route.post("/members", members::store);
+            route.put("/members/{membership}", members::update);
+            route.delete("/members/{membership}", members::destroy);
+            route.get("/tokens", tokens::index);
+            route.post("/tokens", tokens::store);
+            route.delete("/credentials/{credential}", credentials::destroy);
+            route.get("/audit", audit_events::index);
+
+            route.prefix("/apps/{app}").group(|route| {
+                route.get("/", applications::show);
+                route.post("/environments", environments::store);
+                route.get("/builds/{build}", builds::show);
+                route.post("/builds/{build}/approval", build_approvals::store);
+                route.get("/artifacts/{digest}/preview", artifact_previews::show);
+
+                route.prefix("/environments/{environment}").group(|route| {
+                    route.get("/", environments::show);
+                    route.put("/lease", environment_leases::update);
+                    route.post("/tenants", tenants::store);
+                    route.get("/credentials", runtime_credentials::index);
+                    route.post("/credentials", runtime_credentials::store);
+                    route.get("/guide", integration_guides::show);
+                    route.get("/contracts", contracts::index);
+                    route.post("/contracts", contracts::store);
+                    route.get("/contracts/{digest}", contracts::show);
+                    route.post("/contracts/{digest}/activation", contract_activations::store);
+                    route.post("/fixture-checks", fixture_checks::store);
+                    route.get("/installations", installations::index);
+                    route.put("/installations/{tenant}/{feature}", installations::update);
+                    route.post(
+                        "/installations/{tenant}/{feature}/disable",
+                        installation_disables::store,
+                    );
+                    route.post(
+                        "/installations/{tenant}/{feature}/rollback",
+                        installation_rollbacks::store,
+                    );
+                });
+
+                route.prefix("/features/{feature}").group(|route| {
+                    route.get("/", features::show);
+                    route
+                        .post("/drafts", drafts::store)
+                        .middleware(LimitBody::bytes(MAX_BUNDLE_BODY_BYTES));
+                    route.get("/drafts/{revision}", drafts::show);
+                    route.get("/drafts/{revision}/diff", draft_diffs::show);
+                    route.get("/drafts/{revision}/preview", draft_previews::show);
+                    route.post("/drafts/{revision}/builds", builds::store);
+                });
+            });
+        });
     });
 
     route.fallback(async || laravel::abort(404));

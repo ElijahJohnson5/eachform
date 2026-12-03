@@ -32,6 +32,8 @@ export default defineConfig({
           include: ['packages/react-sdk/src/**/*.test.{ts,tsx}'],
         },
       },
+      // The management UI (jsdom, `@/` alias): its own config in apps/management.
+      'apps/management/vitest.config.ts',
     ],
   },
 });

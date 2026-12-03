@@ -40,6 +40,8 @@ PGSSLROOTCERT = "{{config_root}}/infra/data/tls/postgres/ca.crt"
 description = "Install dependencies and git hooks"
 run = [
   "test -f .env || cp .env.example .env",
+  # The management app's session and cookie key: random per checkout, only in the local .env.
+  "grep -q '^APP_KEY=.' .env || node -e \"process.stdout.write('\\nAPP_KEY=base64:' + require('node:crypto').randomBytes(32).toString('base64') + '\\n')\" >> .env",
   "pnpm install",
   "node packages/protocol/scripts/generate.ts",
   "cargo fetch",
