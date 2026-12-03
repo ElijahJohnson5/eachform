@@ -90,6 +90,11 @@
       "schema": "action-audit-event.schema.json",
       "maxBytes": 8192,
       "maxDepth": 4
+    },
+    "submit-audit-event": {
+      "schema": "submit-audit-event.schema.json",
+      "maxBytes": 8192,
+      "maxDepth": 4
     }
   }
 }

@@ -44,11 +44,13 @@ pub enum Document {
     SubmitProblem,
     /// One action invocation, host SDK → host `onAudit` (`action-audit-event`).
     ActionAuditEvent,
+    /// One submit route outcome, host SDK → host `onSubmitAudit` (`submit-audit-event`).
+    SubmitAuditEvent,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -67,6 +69,7 @@ impl Document {
         Self::SubmitResponse,
         Self::SubmitProblem,
         Self::ActionAuditEvent,
+        Self::SubmitAuditEvent,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -91,6 +94,7 @@ impl Document {
             Self::SubmitResponse => "submit-response",
             Self::SubmitProblem => "submit-problem",
             Self::ActionAuditEvent => "action-audit-event",
+            Self::SubmitAuditEvent => "submit-audit-event",
         }
     }
 
@@ -124,6 +128,7 @@ impl Document {
             Self::SubmitResponse => "submit-response.schema.json",
             Self::SubmitProblem => "submit-problem.schema.json",
             Self::ActionAuditEvent => "action-audit-event.schema.json",
+            Self::SubmitAuditEvent => "submit-audit-event.schema.json",
         }
     }
 
@@ -154,7 +159,7 @@ impl Document {
             Self::FeatureRecord => (72 * KIB, 32),
             Self::SubmitRequest => (16 * KIB, 16),
             Self::SubmitResponse | Self::SubmitProblem => (1024 * KIB, 64),
-            Self::ActionAuditEvent => (8 * KIB, 4),
+            Self::ActionAuditEvent | Self::SubmitAuditEvent => (8 * KIB, 4),
         };
         Limits {
             max_bytes,
@@ -167,7 +172,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 19] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 20] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -245,6 +250,10 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 19] = [
     (
         "action-audit-event.schema.json",
         include_str!("../../../protocol/schemas/action-audit-event.schema.json"),
+    ),
+    (
+        "submit-audit-event.schema.json",
+        include_str!("../../../protocol/schemas/submit-audit-event.schema.json"),
     ),
 ];
 

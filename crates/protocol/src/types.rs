@@ -1401,6 +1401,84 @@ pub enum TriggerKind {
     Button,
 }
 
+/// One outcome of the submit route, as reported to the host's `onSubmitAudit` callback.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SubmitAuditEvent {
+    /// Application ID.
+    pub app_id: String,
+    /// Environment name.
+    pub environment: String,
+    /// External tenant ID.
+    pub tenant_id: String,
+    /// Acting user ID.
+    pub actor_id: String,
+    /// Slot submitted to.
+    pub slot: String,
+    /// Feature of the panel, once found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<String>,
+    /// Panel id, once found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel_id: Option<String>,
+    /// The form or button, once found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<SubmitTrigger>,
+    /// The record the form saves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<AuditedRecord>,
+    /// Idempotency key of the attempt.
+    pub idempotency_key: String,
+    /// Outcome.
+    pub outcome: SubmitOutcome,
+    /// Problem code of a refusal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// W3C trace-id.
+    pub trace_id: String,
+    /// When the route answered (RFC 3339, milliseconds, UTC).
+    pub at: String,
+}
+
+impl WireDocument for SubmitAuditEvent {
+    const DOCUMENT: Document = Document::SubmitAuditEvent;
+}
+
+/// The form or button a submit named.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SubmitTrigger {
+    /// `form` or `button`.
+    pub kind: TriggerKind,
+    /// Form or button id.
+    pub id: String,
+}
+
+/// A record a submit wrote or would have written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuditedRecord {
+    /// Collection name.
+    pub collection: String,
+    /// Record id.
+    pub id: String,
+    /// Version written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
+}
+
+/// Outcome of a submit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubmitOutcome {
+    /// The record was written.
+    Written,
+    /// A transport retry of the same attempt found its write done.
+    Replayed,
+    /// The route refused the submit and wrote nothing.
+    Refused,
+}
+
 /// Outcome of an action invocation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

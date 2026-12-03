@@ -279,6 +279,7 @@ export interface DocumentTypes {
   'submit-response': SubmitResponse;
   'submit-problem': SubmitProblem;
   'action-audit-event': ActionAuditEvent;
+  'submit-audit-event': SubmitAuditEvent;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -1252,4 +1253,44 @@ export interface ActionTrigger {
   panelId: PanelId;
   kind: 'form' | 'button';
   id: TriggerId;
+}
+/**
+ * One outcome of the host's submit route for a signed-in user, as the server SDK reports it to the host's `onSubmitAudit` callback (spec 5.4 actor context, spec 11 audit): a feature record written (or found already written by the same attempt), or a refusal after the user was identified (the panel does not render for them, a record write was refused, values were invalid, a version conflict, a full collection). Action calls are reported separately as `action-audit-event`. Every member comes from the session, the server's configuration or the runtime's authenticated resolution, never from the request body; never raw values. `feature`, `panelId` and `trigger` are present once the panel and its form or button were found, `record` when the form saves a record. Pre-parse limits: 8 KiB, depth 4.
+ */
+export interface SubmitAuditEvent {
+  appId: OpaqueId;
+  environment: EnvironmentName;
+  tenantId: OpaqueId;
+  actorId: OpaqueId;
+  slot: PrimitiveName;
+  feature?: FeatureId;
+  panelId?: PanelId;
+  trigger?: SubmitTrigger;
+  record?: AuditedRecord;
+  idempotencyKey: IdempotencyKey;
+  /**
+   * `written`: the record was written; `replayed`: a transport retry of the same attempt found its write done; `refused`: the route refused the submit (`code` says why) and wrote nothing.
+   */
+  outcome: 'written' | 'replayed' | 'refused';
+  /**
+   * The problem code the user got, with `refused`, e.g. not_found, forbidden, invalid_values, version_conflict.
+   */
+  code?: string;
+  traceId: TraceId;
+  at: Timestamp;
+}
+/**
+ * The form or button of the panel the user submitted.
+ */
+export interface SubmitTrigger {
+  kind: 'form' | 'button';
+  id: TriggerId;
+}
+/**
+ * The feature record the form saves (from the authenticated resolution); `version` is the version written.
+ */
+export interface AuditedRecord {
+  collection: CollectionName;
+  id: RecordId;
+  version?: number;
 }

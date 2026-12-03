@@ -30,6 +30,7 @@ import { awaitWarmUp, callRuntime } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
 import type { StorageService } from './storage/feature-store.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
+import type { SubmitAuditSink } from './submit-audit.ts';
 
 /** Header the browser client must send. A cross-origin page cannot set it without a CORS preflight. */
 export const CSRF_HEADER = 'x-adaptive-request';
@@ -91,6 +92,8 @@ export interface SlotHandlerDependencies {
   readonly storage?: StorageService | undefined;
   /** The action path, for the submit route. */
   readonly actionDependencies?: ActionDependencies;
+  /** The host's sink for `submit-audit-event`s (record writes, refused submits). */
+  readonly onSubmitAudit?: SubmitAuditSink | undefined;
   readonly logger: Required<AdaptiveLogger>;
   readonly options: SlotRouteOptions;
   /** The construction-time connection warm-up while it runs (see `GuardDependencies`). */

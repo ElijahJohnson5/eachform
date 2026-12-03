@@ -25,6 +25,7 @@ export type {
   SweepActionResultsReport,
 } from './server.ts';
 export type { ActionOutcome, AuditSink } from './actions.ts';
+export type { SubmitAuditSink } from './submit-audit.ts';
 export type { ResolvedContext, TrustedContext } from './context.ts';
 export { Authorized, authorized } from './authorized.ts';
 export type { GuardCallOptions } from './guard.ts';

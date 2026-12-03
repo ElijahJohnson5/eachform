@@ -1,0 +1,22 @@
+{
+  "appId": "app_fieldservice",
+  "environment": "production",
+  "tenantId": "tenant-a",
+  "actorId": "user_tech_1",
+  "slot": "job.details.sidebar",
+  "feature": "installation-compliance",
+  "panelId": "inspection-panel",
+  "trigger": {
+    "kind": "form",
+    "id": "inspection"
+  },
+  "record": {
+    "collection": "inspections",
+    "id": "job_1",
+    "version": 3
+  },
+  "idempotencyKey": "0123456789abcdef0123456789abcdef",
+  "outcome": "replayed",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "at": "2026-12-03T09:15:43.001Z"
+}

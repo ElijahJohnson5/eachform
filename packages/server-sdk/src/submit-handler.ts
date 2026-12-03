@@ -88,6 +88,7 @@ import {
 import type { CheckedPanel, FieldNode, PanelScope } from './panels.ts';
 import { StorageConflictError, StorageError } from './storage/errors.ts';
 import type { FeatureRecord } from './storage/record.ts';
+import { SubmitTrail, actorFields, auditSubmit } from './submit-audit.ts';
 
 /** Largest submit body: the protocol's `submit-request` pre-parse limit. */
 export const SUBMIT_BODY_BYTES = 16_384;
@@ -253,6 +254,7 @@ function mapInput(
 // --- Flow ---------------------------------------------------------------------------------------
 
 interface Submission {
+  readonly trail: SubmitTrail;
   readonly deps: SlotHandlerDependencies;
   readonly actions: ActionDependencies;
   readonly scope: PanelScope;
@@ -413,7 +415,7 @@ async function submitForm(
   body: FormSubmission,
   form: FormNode,
 ): Promise<Response | SubmitResponse> {
-  const { checked, deps, scope, panel } = submission;
+  const { checked, deps, scope, panel, trail } = submission;
   // The render gate first (WP-P2R finding 7): a user who may not see the panel gets the same 404
   // whatever they send, learns nothing about the form or its record schema, and none of their
   // values reaches a validator.
@@ -422,6 +424,7 @@ async function submitForm(
   const { thenAction } = form.submit;
   // The record the runtime resolved for this form (its id substituted), never the browser's.
   const target: ResolvedRecord | undefined = panel.forms?.[form.id]?.saveRecord;
+  if (target) trail.record = { collection: target.collection, id: target.id };
   const store = checked.store;
   if (target) {
     if (body.expectedVersion === undefined) {
@@ -472,6 +475,7 @@ async function submitForm(
     }
     deps.logger.info('adaptive.submit.record_written', {
       traceId: scope.traceId,
+      ...actorFields(trail),
       feature: panel.feature,
       panelId: panel.panelId,
       formId: form.id,
@@ -479,6 +483,12 @@ async function submitForm(
       version,
       replayed,
     });
+    trail.record = {
+      collection: target.collection,
+      id: target.id,
+      ...(version === undefined ? {} : { version }),
+    };
+    await auditSubmit(deps, trail, scope.traceId, replayed ? 'replayed' : 'written');
   }
   return finish(submission, prepared);
 }
@@ -503,6 +513,7 @@ async function handle(
   deps: SlotHandlerDependencies,
   request: Request,
   traceId: string,
+  trail: SubmitTrail,
 ): Promise<Response> {
   const maxBodyBytes = Math.min(deps.options.maxBodyBytes ?? SUBMIT_BODY_BYTES, SUBMIT_BODY_BYTES);
   const bytes = await readBrowserPost(deps, request, maxBodyBytes);
@@ -516,8 +527,11 @@ async function handle(
 
   // Identity only from the session, before any name is looked up.
   const { trusted, host } = await authenticate(deps, request);
+  trail.context = trusted;
+  trail.idempotencyKey = body.idempotencyKey;
   const actions = deps.actionDependencies;
   if (!actions) throw new RouteError('internal', 'actions are not wired', 'error');
+  if (deps.slots.has(body.slot)) trail.slot = body.slot;
   const slot = lookUpSlot(deps, body.slot, body.slotContext);
   // The authoritative tree: what the runtime resolves for this tenant now, never the browser's.
   const resolution = await resolveSlot(deps, request, slot, trusted, body.slotContext, traceId);
@@ -525,6 +539,8 @@ async function handle(
     (candidate) => candidate.feature === body.feature && candidate.panelId === body.panelId,
   );
   if (!panel) throw new RouteError('not_found', 'panel is not in the resolution');
+  trail.feature = panel.feature;
+  trail.panelId = panel.panelId;
 
   const scope: PanelScope = {
     deps,
@@ -547,6 +563,7 @@ async function handle(
   }
 
   const submission = (trigger: FormNode | ButtonNode): Submission => ({
+    trail,
     deps,
     actions,
     scope,
@@ -569,11 +586,13 @@ async function handle(
     const form = findForm(panel.tree.root, body.formId);
     if (!form) throw new RouteError('not_found', 'no such form in the panel');
     trigger = form;
+    trail.trigger = { kind: 'form', id: form.id };
     result = await submitForm(submission(form), body, form);
   } else {
     const button = findButton(panel.tree.root, body.buttonId);
     if (!button) throw new RouteError('not_found', 'no such button in the panel');
     trigger = button;
+    trail.trigger = { kind: 'button', id: button.id };
     result = await pressButton(submission(button), button);
   }
   if (result instanceof Response) return result;
@@ -610,8 +629,9 @@ export async function handleSubmitRequest(
   request: Request,
 ): Promise<Response> {
   const traceId = newTraceId();
+  const trail = new SubmitTrail();
   try {
-    return await handle(deps, request, traceId);
+    return await handle(deps, request, traceId, trail);
   } catch (error) {
     const routeError =
       error instanceof RouteError
@@ -625,9 +645,12 @@ export async function handleSubmitRequest(
     deps.logger[routeError.level]('adaptive.submit.request_failed', {
       traceId,
       diagnosticId,
+      ...actorFields(trail),
       code: routeError.code,
       detail: routeError.log,
     });
+    // A refusal of an identified user is audited; one before the session is known is not.
+    await auditSubmit(deps, trail, traceId, 'refused', routeError.code);
     let extra: Readonly<Record<string, unknown>> = {};
     if (routeError instanceof Conflict) extra = routeError.extra;
     else if (routeError instanceof InvalidValues && routeError.errors.length > 0) {

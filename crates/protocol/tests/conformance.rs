@@ -11,8 +11,8 @@ use adaptive_protocol::{
     ActionAuditEvent, ContractBundle, Digest, Document, EvaluationOutcome, FeatureManifest,
     FeatureRecord, FeatureStorage, GuardEnvelope, GuardResult, JobBeforeCompleteInput, JobKind,
     LocalInstallationConfig, RuntimeHealth, SlotRequest, SlotResolution, SlotResponse,
-    SubmitProblem, SubmitRequest, SubmitResponse, UiTree, WireDocument, canonical_json, decode,
-    digest_json, parse_document, validate_value,
+    SubmitAuditEvent, SubmitProblem, SubmitRequest, SubmitResponse, UiTree, WireDocument,
+    canonical_json, decode, digest_json, parse_document, validate_value,
 };
 use serde_json::{Value, json};
 
@@ -78,6 +78,7 @@ fn typed_round_trip(doc: Document, bytes: &[u8]) -> Digest {
         Document::SubmitResponse => typed_digest::<SubmitResponse>(bytes),
         Document::SubmitProblem => typed_digest::<SubmitProblem>(bytes),
         Document::ActionAuditEvent => typed_digest::<ActionAuditEvent>(bytes),
+        Document::SubmitAuditEvent => typed_digest::<SubmitAuditEvent>(bytes),
     }
 }
 

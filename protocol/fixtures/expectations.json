@@ -244,6 +244,18 @@
     "valid/slot-response/two-panels.json": {
       "digest": "sha256:422541dccfa1bbbd702f7b18296c80221fb1ff2beb3280a20fc0285c7e5ec7b7"
     },
+    "valid/submit-audit-event/button-refused-forbidden.json": {
+      "digest": "sha256:0ce4c215c42f447b973931e62ead966f27373e475d44ea92025eed1ab1a309e0"
+    },
+    "valid/submit-audit-event/record-replayed.json": {
+      "digest": "sha256:e1f5c2f78bb1f198bcdcc878c9d18a34a7ed2f56411b53a1dc79ed58c06c518b"
+    },
+    "valid/submit-audit-event/record-written.json": {
+      "digest": "sha256:a923ca0f9a1b70b51f8e09845f8ca68221ac3e70bec29cbd4b63700a4cf6abc5"
+    },
+    "valid/submit-audit-event/refused-not-found.json": {
+      "digest": "sha256:4d46d41606e29ec7182f479a8ebef6d65a3fe13edbea5830aa91935cc9350e3b"
+    },
     "valid/submit-problem/action-blocked.json": {
       "digest": "sha256:79f79f829b8ddad2b075f27d3d4c3354be4cfbe77af3326876f74f98dfd4bc2b"
     },
@@ -2389,6 +2401,34 @@
     "invalid/action-audit-event/duration-negative.json": {
       "stage": "schema",
       "reason": "durations are safe unsigned integers"
+    },
+    "invalid/submit-audit-event/raw-values.json": {
+      "stage": "schema",
+      "reason": "never raw values"
+    },
+    "invalid/submit-audit-event/outcome-deleted.json": {
+      "stage": "schema",
+      "reason": "outcome is written, replayed or refused"
+    },
+    "invalid/submit-audit-event/missing-actor.json": {
+      "stage": "schema",
+      "reason": "actor is required"
+    },
+    "invalid/submit-audit-event/record-id-slash.json": {
+      "stage": "schema",
+      "reason": "record ids are record ids"
+    },
+    "invalid/submit-audit-event/record-version-0.json": {
+      "stage": "schema",
+      "reason": "versions start at 1"
+    },
+    "invalid/submit-audit-event/trigger-kind-link.json": {
+      "stage": "schema",
+      "reason": "trigger is a form or a button"
+    },
+    "invalid/submit-audit-event/code-not-a-problem-code.json": {
+      "stage": "schema",
+      "reason": "codes are problem codes"
     }
   }
 }

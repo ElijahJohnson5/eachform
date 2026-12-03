@@ -6,36 +6,37 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 
 ## Layout
 
-| Path                                                           | What                                                              |
-| -------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `documents.json`                                               | Registry: document name → schema file + pre-parse limits          |
-| `schemas/common.schema.json`                                   | Shared definitions (names, semver, digests, IDs, host context)    |
-| `schemas/contract-bundle.schema.json`                          | Host contract bundle (spec §4.5)                                  |
-| `schemas/feature-manifest.schema.json`                         | Feature manifest, canonical JSON form (spec §5.1)                 |
-| `schemas/guard-envelope.schema.json`                           | Guard input envelope, host → runtime → guest (spec §5.2)          |
-| `schemas/guard-result.schema.json`                             | Pure guard output, guest → runtime                                |
-| `schemas/evaluation-outcome.schema.json`                       | Aggregated guard outcome, runtime → host SDK                      |
-| `schemas/reference/job.beforeComplete@1.0.0.input.schema.json` | Reference app hook input (spec §12)                               |
-| `schemas/ui-tree.schema.json`                                  | Declarative UI tree for one feature panel (Phase 1 subset)        |
-| `schemas/slot-request.schema.json`                             | Slot resolution request, host SDK → runtime                       |
-| `schemas/slot-resolution.schema.json`                          | Panels with resource calls and record reads, runtime → host SDK   |
-| `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser               |
-| `schemas/local-installation-config.schema.json`                | `adaptive.local.json`, the runtime's Phase 1 installation file    |
-| `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                         |
-| `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)            |
-| `schemas/feature-record.schema.json`                           | One stored record: system fields and `body`                       |
-| `schemas/submit-request.schema.json`                           | Form submit or button press, browser → host SDK                   |
-| `schemas/submit-response.schema.json`                          | `200` of the submit route: the refreshed panel                    |
-| `schemas/submit-problem.schema.json`                           | Every other answer of the submit route (RFC 9457)                 |
-| `schemas/action-audit-event.schema.json`                       | One action invocation, as passed to the host's `onAudit`          |
-| `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name           |
-| `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one |
-| `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture   |
-| `fixtures/raw/parse.json`                                      | Byte-exact parse vectors (BOM, bad UTF-8, surrogates, …) as hex   |
-| `fixtures/canonical/rfc8785.json`                              | RFC 8785 canonicalization and number vectors                      |
-| `fixtures/signing/vectors.json`                                | Signed-request vectors (see Runtime private API)                  |
-| `fixtures/compatibility/collections.json`                      | Collection compatibility cases (see Feature storage)              |
-| `fixtures/compatibility/ui-tree-storage.json`                  | Tree against storage cases (see UI trees)                         |
+| Path                                                           | What                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `documents.json`                                               | Registry: document name → schema file + pre-parse limits           |
+| `schemas/common.schema.json`                                   | Shared definitions (names, semver, digests, IDs, host context)     |
+| `schemas/contract-bundle.schema.json`                          | Host contract bundle (spec §4.5)                                   |
+| `schemas/feature-manifest.schema.json`                         | Feature manifest, canonical JSON form (spec §5.1)                  |
+| `schemas/guard-envelope.schema.json`                           | Guard input envelope, host → runtime → guest (spec §5.2)           |
+| `schemas/guard-result.schema.json`                             | Pure guard output, guest → runtime                                 |
+| `schemas/evaluation-outcome.schema.json`                       | Aggregated guard outcome, runtime → host SDK                       |
+| `schemas/reference/job.beforeComplete@1.0.0.input.schema.json` | Reference app hook input (spec §12)                                |
+| `schemas/ui-tree.schema.json`                                  | Declarative UI tree for one feature panel (Phase 1 subset)         |
+| `schemas/slot-request.schema.json`                             | Slot resolution request, host SDK → runtime                        |
+| `schemas/slot-resolution.schema.json`                          | Panels with resource calls and record reads, runtime → host SDK    |
+| `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser                |
+| `schemas/local-installation-config.schema.json`                | `adaptive.local.json`, the runtime's Phase 1 installation file     |
+| `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                          |
+| `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)             |
+| `schemas/feature-record.schema.json`                           | One stored record: system fields and `body`                        |
+| `schemas/submit-request.schema.json`                           | Form submit or button press, browser → host SDK                    |
+| `schemas/submit-response.schema.json`                          | `200` of the submit route: the refreshed panel                     |
+| `schemas/submit-problem.schema.json`                           | Every other answer of the submit route (RFC 9457)                  |
+| `schemas/action-audit-event.schema.json`                       | One action invocation, as passed to the host's `onAudit`           |
+| `schemas/submit-audit-event.schema.json`                       | One record write or refused submit, for the host's `onSubmitAudit` |
+| `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name            |
+| `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one  |
+| `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture    |
+| `fixtures/raw/parse.json`                                      | Byte-exact parse vectors (BOM, bad UTF-8, surrogates, …) as hex    |
+| `fixtures/canonical/rfc8785.json`                              | RFC 8785 canonicalization and number vectors                       |
+| `fixtures/signing/vectors.json`                                | Signed-request vectors (see Runtime private API)                   |
+| `fixtures/compatibility/collections.json`                      | Collection compatibility cases (see Feature storage)               |
+| `fixtures/compatibility/ui-tree-storage.json`                  | Tree against storage cases (see UI trees)                          |
 
 ## Validation stages and limits
 
@@ -69,6 +70,7 @@ stage name.
 | `submit-response`                | 1 MiB     | 64        | The panel passes the `slot-response` panel checks                                                                                                                       |
 | `submit-problem`                 | 1 MiB     | 64        | `current` exactly with `version_conflict` (409); `errors` only with `invalid_values` (422); `reasons` only with `action_blocked`; panel checks                          |
 | `action-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                         |
+| `submit-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                         |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -391,7 +393,11 @@ share one namespace in a tree. The host server SDK:
    buttons `data.*` from data it resolves again. Host `authorize` runs first; the call is
    idempotent per (tenant, action, key);
 5. reports the call to the host's `onAudit` as an `action-audit-event` (actor, action, trigger,
-   input digest, outcome, the `code` of a refusal or failure, trace id, never raw input);
+   input digest, outcome, the `code` of a refusal or failure, trace id, never raw input), and
+   every record write (`written`, or `replayed` for a retry of the same attempt) and every
+   refusal after the user was identified (`refused` with the problem `code`) to the host's
+   `onSubmitAudit` as a `submit-audit-event` (tenant, actor, slot, feature, panel, form or
+   button, record collection, id and version, idempotency key, trace id; never values);
 6. answers `200` with a `submit-response` (`{"panel": …}`, the refreshed panel or `null`), or a
    `submit-problem`.
 

@@ -51,6 +51,7 @@ import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.t
 import type { StorageAdapter } from './storage/adapter.ts';
 import { StorageService } from './storage/feature-store.ts';
 import { PATTERNS } from './storage/keys.ts';
+import type { SubmitAuditSink } from './submit-audit.ts';
 import { handleSubmitRequest } from './submit-handler.ts';
 import type { SchemaDirection } from './zod.ts';
 
@@ -100,6 +101,17 @@ export interface AdaptiveServerOptions<THost = undefined> {
    * (`adaptive.action.audit_failed`) and does not undo the call.
    */
   readonly onAudit?: AuditSink | undefined;
+  /**
+   * Receives one protocol `submit-audit-event` per feature record the submit route writes
+   * (`written`, or `replayed` for a transport retry of the same attempt) and per submit it
+   * refuses after the user was identified (`refused` with the problem `code`: the panel does not
+   * render for them, a write `records.authorize` refused, invalid values, a version conflict, ...):
+   * tenant, actor, slot, feature, panel, form or button, record (collection, id, version), key,
+   * trace id; never values. Action calls go to `onAudit`. A throw is logged
+   * (`adaptive.submit.audit_failed`) and does not change the answer. Optional: without it, record
+   * writes and refusals are only logged (with tenant and actor ids).
+   */
+  readonly onSubmitAudit?: SubmitAuditSink | undefined;
   /**
    * Most stored action results (idempotency entries, kept 24 h) one tenant may hold, 1 to
    * 10 000 000. A call with a new key beyond it is refused (`action_quota_exceeded`, 429) after
@@ -198,6 +210,7 @@ export class AdaptiveServer<THost = undefined> {
   readonly #storage: StorageAdapter | undefined;
   readonly #idempotency: IdempotencyPort | undefined;
   readonly #onAudit: AuditSink | undefined;
+  readonly #onSubmitAudit: SubmitAuditSink | undefined;
   readonly #permissions = new Map<string, { readonly description: string }>();
   readonly #resources = new Map<string, RegisteredResource>();
   readonly #actions = new Map<string, RegisteredAction>();
@@ -238,6 +251,10 @@ export class AdaptiveServer<THost = undefined> {
       throw new AdaptiveConfigError('onAudit must be a function');
     }
     this.#onAudit = options.onAudit;
+    if (options.onSubmitAudit !== undefined && typeof options.onSubmitAudit !== 'function') {
+      throw new AdaptiveConfigError('onSubmitAudit must be a function');
+    }
+    this.#onSubmitAudit = options.onSubmitAudit;
     const storage = options.storage;
     if (
       storage !== undefined &&
@@ -756,6 +773,7 @@ export class AdaptiveServer<THost = undefined> {
       actions: this.#actions,
       storage: this.#storageService,
       actionDependencies: this.#actionDependencies(),
+      onSubmitAudit: this.#onSubmitAudit,
       logger: this.#logger,
       options: this.#slotRoute,
       pendingWarmUp: () => this.#warmUp,

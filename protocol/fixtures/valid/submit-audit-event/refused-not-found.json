@@ -1,0 +1,12 @@
+{
+  "appId": "app_fieldservice",
+  "environment": "production",
+  "tenantId": "tenant-a",
+  "actorId": "user_tech_1",
+  "slot": "job.details.sidebar",
+  "idempotencyKey": "fedcba9876543210fedcba9876543210",
+  "outcome": "refused",
+  "code": "not_found",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "at": "2026-12-03T09:16:00.000Z"
+}

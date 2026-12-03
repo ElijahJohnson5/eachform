@@ -12,6 +12,7 @@ import type {
   FeatureStorage,
   FormNode,
   ResolvedPanel,
+  SubmitAuditEvent,
   UiTree,
 } from '@adaptive/protocol';
 import { vi } from 'vitest';
@@ -239,6 +240,8 @@ export interface Phase2Fixture {
   readonly capture: CapturingLogger;
   /** Every audit event, each validated as a protocol `action-audit-event`. */
   readonly audits: ActionAuditEvent[];
+  /** Every submit audit event, each validated as a protocol `submit-audit-event`. */
+  readonly submitAudits: SubmitAuditEvent[];
   readonly server: AdaptiveServer;
   /** Mutable per test: what `resolveContext` returns. */
   session: TrustedContext | null;
@@ -283,6 +286,7 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
   const storage = faultyStore();
   const capture = captureLogger();
   const audits: ActionAuditEvent[] = [];
+  const submitAudits: SubmitAuditEvent[] = [];
   const authorizeJob = vi.fn<(args: JobArgs) => unknown>(() => true);
   const resolveJob = vi.fn<(args: JobArgs) => unknown>(({ input }) => ({
     id: input.jobId,
@@ -323,6 +327,10 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
     onAudit: (event) => {
       validateValue('action-audit-event', event);
       audits.push(event);
+    },
+    onSubmitAudit: (event) => {
+      validateValue('submit-audit-event', event);
+      submitAudits.push(event);
     },
     logger: capture.logger,
     ...options.server,
@@ -382,6 +390,7 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
     storage,
     capture,
     audits,
+    submitAudits,
     get session() {
       return state.session;
     },

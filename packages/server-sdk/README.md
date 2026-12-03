@@ -7,6 +7,7 @@ storage, host actions, record data sources and submit route on the canonical Pha
 (`protocol/README.md`). Every protocol document the SDK sends or receives (`contract-bundle`,
 `guard-envelope`, `evaluation-outcome`, `slot-request`, `slot-resolution`, `slot-response`,
 `feature-storage`, `submit-request`, `submit-response`, `submit-problem`, `action-audit-event`,
+`submit-audit-event`,
 `runtime-health`) is typed and validated by `@adaptive/protocol` (limits → parse → schema →
 semantic); the document types the host sees (`SlotResponse`, `SlotPanel`, `UiTree`, `UiNode`,
 `SubmitRequest`, `SubmitResponse`, `SubmitProblem`, `ActionAuditEvent`, `CollectionDefinition`,
@@ -348,6 +349,19 @@ audited, refused ones too; an unknown action name or input that is not JSON is a
 programming error, refused and logged but not audited (there is no action version or input
 digest to record). A throwing `onAudit` is logged (`adaptive.action.audit_failed`) and does not
 undo a call whose effect is committed.
+
+**Record writes and refused submits** (WP-P2R finding 8) go to `onSubmitAudit` as protocol
+`submit-audit-event` documents (`SubmitAuditEvent`): `tenantId`, `actorId`, `slot`, and once
+found `feature`, `panelId`, `trigger` (`form` or `button` and its id) and `record` (`collection`,
+`id`, the `version` written), the `idempotencyKey`, `outcome` (`written`, `replayed` for a
+transport retry of the same attempt, or `refused` with the problem `code`: the panel does not
+render for the user, `records.authorize` refused the write, invalid values, a version conflict, a
+full collection, ...), `traceId` and `at`; never values. Refusals before the session is known
+(CSRF, origin, no session) and for unregistered slots are not audited (no actor or slot to name).
+It is a separate sink so that an `onAudit` written for action events keeps receiving only those.
+Without it, record writes are only logged (`adaptive.submit.record_written`, and refusals as
+`adaptive.submit.request_failed`, both with `tenantId` and `actorId`); a throwing sink is logged
+(`adaptive.submit.audit_failed`) and does not change the answer.
 
 **Errors** are `ActionError` (`code`, `status`, `traceId`, `diagnosticId?`, `toProblemDetails()`,
 `toResponse()` as `application/problem+json`):
