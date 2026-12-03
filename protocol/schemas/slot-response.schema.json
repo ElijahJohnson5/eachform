@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/slot-response.schema.json",
+  "title": "SlotResponse",
+  "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` values are resource outputs, validated by the server SDK against each resource's output schema, not by this schema. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys. Pre-parse limits: 1 MiB, depth 64.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["panels"],
+  "properties": {
+    "panels": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/panel" }
+    }
+  },
+  "$defs": {
+    "panel": {
+      "title": "SlotPanel",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature", "panelId", "diagnosticId", "tree", "data"],
+      "properties": {
+        "feature": { "$ref": "common.schema.json#/$defs/featureId" },
+        "panelId": { "$ref": "common.schema.json#/$defs/panelId" },
+        "diagnosticId": { "$ref": "common.schema.json#/$defs/diagnosticId" },
+        "tree": { "$ref": "ui-tree.schema.json" },
+        "data": {
+          "description": "Resolved resource output by data key.",
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": { "$ref": "ui-tree.schema.json#/$defs/dataKey" },
+          "additionalProperties": { "$ref": "#/$defs/resourceOutput" }
+        }
+      }
+    },
+    "resourceOutput": {
+      "title": "ResourceOutput",
+      "description": "One resource's output, already validated by the server SDK against the resource's output schema.",
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}

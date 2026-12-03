@@ -12,6 +12,11 @@
       "@adaptive/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./signing": {
+      "@adaptive/source": "./src/signing.ts",
+      "types": "./dist/signing.d.ts",
+      "node": "./dist/signing.js"
     }
   },
   "scripts": {

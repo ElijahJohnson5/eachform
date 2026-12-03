@@ -1,0 +1,81 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "stack",
+                "children": [
+                  {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "stack",
+                        "children": [
+                          {
+                            "type": "stack",
+                            "children": [
+                              {
+                                "type": "stack",
+                                "children": [
+                                  {
+                                    "type": "stack",
+                                    "children": [
+                                      {
+                                        "type": "stack",
+                                        "children": [
+                                          {
+                                            "type": "when",
+                                            "test": {
+                                              "all": [
+                                                {
+                                                  "all": [
+                                                    {
+                                                      "all": [
+                                                        {
+                                                          "eq": [
+                                                            {
+                                                              "bind": "slot.a"
+                                                            },
+                                                            1
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "then": {
+                                              "type": "text",
+                                              "value": "deep"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

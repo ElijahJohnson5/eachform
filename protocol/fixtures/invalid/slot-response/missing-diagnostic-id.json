@@ -1,0 +1,69 @@
+{
+  "panels": [
+    {
+      "feature": "installation-compliance",
+      "panelId": "inspection-panel",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation compliance",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "gt": [
+                  {
+                    "bind": "data.job.valueCents"
+                  },
+                  500000
+                ]
+              },
+              "then": {
+                "type": "alert",
+                "tone": "warning",
+                "body": "Over $5,000: photos, checklist and supervisor approval required"
+              }
+            },
+            {
+              "type": "keyValue",
+              "items": [
+                {
+                  "label": "Status",
+                  "value": {
+                    "bind": "data.job.status"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "data": {
+        "job": {
+          "id": "job_123",
+          "kind": "commercial",
+          "valueCents": 650000,
+          "status": "in_progress",
+          "photoCount": 2,
+          "checklistComplete": false,
+          "supervisorApproved": false
+        }
+      }
+    }
+  ]
+}

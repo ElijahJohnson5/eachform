@@ -1,3 +1,4 @@
+import { canonicalBytes } from './canonical.ts';
 import { ProtocolError } from './errors.ts';
 import type { DocumentName } from './generated/schemas.ts';
 
@@ -74,6 +75,133 @@ function checkFeatureManifest(manifest: unknown): void {
   }
 }
 
+/** Most nodes in one UI tree. */
+export const MAX_UI_TREE_NODES = 200;
+/** Deepest node in a UI tree; the root is depth 1. */
+export const MAX_UI_TREE_DEPTH = 12;
+/** Deepest condition nesting in a `when` test; the test itself is depth 1. */
+export const MAX_CONDITION_DEPTH = 4;
+/** Largest canonical (RFC 8785) size of a UI tree embedded in a slot resolution or response. */
+export const MAX_UI_TREE_BYTES: number = 16 * 1024;
+
+const NODE_CHILDREN = ['then', 'else'] as const;
+
+function checkExpression(expression: unknown, dataKeys: JsonObject): void {
+  if (!isObject(expression)) return;
+  const path = expression['bind'];
+  if (typeof path !== 'string') return;
+  const [root, key] = path.split('.');
+  if (root === 'data' && !has(dataKeys, key)) {
+    throw new Error(`binding \`${path}\` names undeclared data key \`${String(key)}\``);
+  }
+}
+
+function checkCondition(condition: unknown, depth: number, dataKeys: JsonObject): void {
+  if (depth > MAX_CONDITION_DEPTH) {
+    throw new Error(`condition nesting exceeds ${MAX_CONDITION_DEPTH}`);
+  }
+  if (!isObject(condition)) return;
+  for (const [operator, operand] of Object.entries(condition)) {
+    if (operator === 'not') {
+      checkCondition(operand, depth + 1, dataKeys);
+    } else if (operator === 'all' || operator === 'any') {
+      for (const item of Array.isArray(operand) ? (operand as unknown[]) : []) {
+        checkCondition(item, depth + 1, dataKeys);
+      }
+    } else if (operator === 'truthy') {
+      checkExpression(operand, dataKeys);
+    } else {
+      for (const item of Array.isArray(operand) ? (operand as unknown[]) : []) {
+        checkExpression(item, dataKeys);
+      }
+    }
+  }
+}
+
+/**
+ * Checks a schema-valid `ui-tree`: node count, node depth, condition depth and that every
+ * `data.<key>` binding names a declared data key.
+ */
+function checkUiTree(tree: unknown): void {
+  const dataKeys = object(tree, 'data');
+  let count = 0;
+  const visit = (node: unknown, depth: number): void => {
+    count += 1;
+    if (count > MAX_UI_TREE_NODES) throw new Error(`more than ${MAX_UI_TREE_NODES} nodes`);
+    if (depth > MAX_UI_TREE_DEPTH) throw new Error(`node depth exceeds ${MAX_UI_TREE_DEPTH}`);
+    if (!isObject(node)) return;
+    checkExpression(node['value'], dataKeys);
+    const items = node['items'];
+    for (const item of Array.isArray(items) ? (items as unknown[]) : []) {
+      if (isObject(item)) checkExpression(item['value'], dataKeys);
+    }
+    if (node['type'] === 'when') checkCondition(node['test'], 1, dataKeys);
+    const children = node['children'];
+    for (const child of Array.isArray(children) ? (children as unknown[]) : []) {
+      visit(child, depth + 1);
+    }
+    for (const field of NODE_CHILDREN) {
+      if (Object.hasOwn(node, field)) visit(node[field], depth + 1);
+    }
+  };
+  visit(isObject(tree) ? tree['root'] : undefined, 1);
+}
+
+/** Panels in a slot resolution or slot response; `resources` compares resource names too. */
+function checkPanels(document: unknown, resources: boolean): void {
+  const panels = isObject(document) ? document['panels'] : undefined;
+  const seen = new Set<string>();
+  for (const [index, panel] of (Array.isArray(panels) ? (panels as unknown[]) : []).entries()) {
+    if (!isObject(panel)) continue;
+    const id = `${String(panel['feature'])}/${String(panel['panelId'])}`;
+    if (seen.has(id)) throw new Error(`panels[${index}]: duplicate panel ${id}`);
+    seen.add(id);
+    const tree = panel['tree'];
+    try {
+      checkUiTree(tree);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`panels[${index}].tree: ${detail}`, { cause: error });
+    }
+    if (canonicalBytes(tree).length > MAX_UI_TREE_BYTES) {
+      throw new Error(`panels[${index}].tree is larger than ${MAX_UI_TREE_BYTES} bytes`);
+    }
+    const declared = object(tree, 'data');
+    const data = object(panel, 'data');
+    const declaredKeys = Object.keys(declared).toSorted();
+    if (declaredKeys.join('\n') !== Object.keys(data).toSorted().join('\n')) {
+      throw new Error(`panels[${index}].data keys differ from the tree's data keys`);
+    }
+    if (!resources) continue;
+    for (const key of declaredKeys) {
+      const template = declared[key];
+      const request = data[key];
+      const expected = isObject(template) ? template['resource'] : undefined;
+      if (!isObject(request) || request['resource'] !== expected) {
+        throw new Error(`panels[${index}].data.${key} is not a call to ${String(expected)}`);
+      }
+    }
+  }
+}
+
+function checkLocalInstallationConfig(config: unknown): void {
+  const features = object(config, 'features');
+  const installations = isObject(config) ? config['installations'] : undefined;
+  const seen = new Set<string>();
+  const list = Array.isArray(installations) ? (installations as unknown[]) : [];
+  for (const [index, installation] of list.entries()) {
+    if (!isObject(installation)) continue;
+    const feature = installation['feature'];
+    if (!has(features, feature)) {
+      throw new Error(`installations[${index}].feature \`${String(feature)}\` is not in features`);
+    }
+    // Both members are pattern-restricted ASCII without spaces, so a space separates them.
+    const id = `${String(installation['tenantId'])} ${String(feature)}`;
+    if (seen.has(id)) throw new Error(`installations[${index}]: duplicate installation ${id}`);
+    seen.add(id);
+  }
+}
+
 /**
  * Runs the semantic checks for `name` on a schema-valid value.
  *
@@ -83,6 +211,10 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
   try {
     if (name === 'contract-bundle') checkContractBundle(value);
     else if (name === 'feature-manifest') checkFeatureManifest(value);
+    else if (name === 'ui-tree') checkUiTree(value);
+    else if (name === 'slot-resolution') checkPanels(value, true);
+    else if (name === 'slot-response') checkPanels(value, false);
+    else if (name === 'local-installation-config') checkLocalInstallationConfig(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

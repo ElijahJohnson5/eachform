@@ -1,0 +1,19 @@
+{
+  "protocol": 1,
+  "data": {
+    "job": {
+      "resource": "jobs.get",
+      "input": {
+        "jobId": {
+          "bind": "slot.jobId"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "text",
+    "value": {
+      "bind": "data.job.__proto__"
+    }
+  }
+}

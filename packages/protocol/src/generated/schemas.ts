@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -28,7 +28,13 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "guard-envelope",
   "guard-result",
   "evaluation-outcome",
-  "job.beforeComplete@1.0.0.input"
+  "job.beforeComplete@1.0.0.input",
+  "ui-tree",
+  "slot-request",
+  "slot-resolution",
+  "slot-response",
+  "local-installation-config",
+  "runtime-health"
 ];
 
 /** Registry of validatable documents. */
@@ -68,6 +74,42 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "schemaId": "https://adaptive.invalid/protocol/v1/reference/job.beforeComplete@1.0.0.input.schema.json",
     "maxBytes": 65536,
     "maxDepth": 31
+  },
+  "ui-tree": {
+    "schema": "ui-tree.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/ui-tree.schema.json",
+    "maxBytes": 16384,
+    "maxDepth": 32
+  },
+  "slot-request": {
+    "schema": "slot-request.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/slot-request.schema.json",
+    "maxBytes": 65536,
+    "maxDepth": 32
+  },
+  "slot-resolution": {
+    "schema": "slot-resolution.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/slot-resolution.schema.json",
+    "maxBytes": 524288,
+    "maxDepth": 64
+  },
+  "slot-response": {
+    "schema": "slot-response.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/slot-response.schema.json",
+    "maxBytes": 1048576,
+    "maxDepth": 64
+  },
+  "local-installation-config": {
+    "schema": "local-installation-config.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
+    "maxBytes": 262144,
+    "maxDepth": 8
+  },
+  "runtime-health": {
+    "schema": "runtime-health.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/runtime-health.schema.json",
+    "maxBytes": 4096,
+    "maxDepth": 4
   }
 };
 
@@ -166,6 +208,19 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "description": "W3C Trace Context trace-id: 32 lower-case hex characters.",
         "type": "string",
         "pattern": "^[0-9a-f]{32}$"
+      },
+      "diagnosticId": {
+        "title": "DiagnosticId",
+        "description": "Opaque correlation ID shown to users and support in place of internal diagnostics: 32 lower-case hex characters (128 random bits).",
+        "type": "string",
+        "pattern": "^[0-9a-f]{32}$"
+      },
+      "panelId": {
+        "title": "PanelId",
+        "description": "Identifier of one UI panel within a feature (kebab-case slug), e.g. inspection-panel.",
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
       },
       "reasonCode": {
         "title": "ReasonCode",
@@ -866,6 +921,108 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
+    "title": "LocalInstallationConfig",
+    "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle digests) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "appId",
+      "environment",
+      "generation",
+      "contract",
+      "features",
+      "installations"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "appId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "environment": {
+        "$ref": "common.schema.json#/$defs/environmentName"
+      },
+      "generation": {
+        "$ref": "common.schema.json#/$defs/safeUint"
+      },
+      "contract": {
+        "$ref": "#/$defs/relativePath"
+      },
+      "features": {
+        "description": "Feature bundle directories by feature ID. Each holds `manifest.json` (a `feature-manifest` whose `id` equals the key) and the files it references.",
+        "type": "object",
+        "maxProperties": 64,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/featureId"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/featureSource"
+        }
+      },
+      "installations": {
+        "type": "array",
+        "maxItems": 1024,
+        "items": {
+          "$ref": "#/$defs/installation"
+        }
+      }
+    },
+    "$defs": {
+      "relativePath": {
+        "title": "RelativePath",
+        "description": "Path relative to the config file's directory. Segments are [A-Za-z0-9_-] runs joined by single dots, separated by '/', so '.', '..', hidden files, absolute paths, backslashes and empty segments are impossible.",
+        "type": "string",
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*)*$"
+      },
+      "featureSource": {
+        "title": "LocalFeatureSource",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bundle"
+        ],
+        "properties": {
+          "bundle": {
+            "$ref": "#/$defs/relativePath"
+          }
+        }
+      },
+      "installation": {
+        "title": "LocalInstallation",
+        "description": "One feature installed for one tenant, with the permissions granted to it.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tenantId",
+          "feature",
+          "grants"
+        ],
+        "properties": {
+          "tenantId": {
+            "$ref": "common.schema.json#/$defs/opaqueId"
+          },
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "grants": {
+            "description": "Granted permissions. Must be a subset of the manifest's `permissions` and of the contract's declared permissions (checked by the runtime).",
+            "type": "array",
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "common.schema.json#/$defs/permissionName"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/reference/job.beforeComplete@1.0.0.input.schema.json",
     "title": "JobBeforeCompleteInput",
     "description": "Reference field-service app contract: input snapshot for hook job.beforeComplete 1.0.0 (spec 12). It belongs to the reference host contract and lives here as the shared Phase 0 fixture schema. Evidence fields are host-verified records read inside the completion transaction, never client-supplied flags.",
@@ -963,6 +1120,802 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 }
               }
             ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/runtime-health.schema.json",
+    "title": "RuntimeHealth",
+    "description": "Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Pre-parse limits: 4 KiB, depth 4.",
+    "oneOf": [
+      {
+        "$ref": "#/$defs/known"
+      },
+      {
+        "$ref": "#/$defs/unknown"
+      }
+    ],
+    "$defs": {
+      "known": {
+        "title": "RuntimeHealthKnown",
+        "description": "Installation state is loaded; guards and slots can be evaluated.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "protocol",
+          "installationState",
+          "generation",
+          "runtimeVersion"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          },
+          "protocol": {
+            "$ref": "common.schema.json#/$defs/protocolMajor"
+          },
+          "installationState": {
+            "type": "string",
+            "const": "known"
+          },
+          "generation": {
+            "$ref": "common.schema.json#/$defs/safeUint"
+          },
+          "runtimeVersion": {
+            "$ref": "common.schema.json#/$defs/semver"
+          }
+        }
+      },
+      "unknown": {
+        "title": "RuntimeHealthUnknown",
+        "description": "The process is up but installation state is not loaded; every guarded hook fails closed.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "protocol",
+          "installationState",
+          "runtimeVersion"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          },
+          "protocol": {
+            "$ref": "common.schema.json#/$defs/protocolMajor"
+          },
+          "installationState": {
+            "type": "string",
+            "const": "unknown"
+          },
+          "runtimeVersion": {
+            "$ref": "common.schema.json#/$defs/semver"
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/slot-request.schema.json",
+    "title": "SlotRequest",
+    "description": "Slot resolution request (host server SDK -> runtime, `POST /v1/resolve-slot`). The host SDK builds `context` from its verified session, never from browser input. `slotContext` is a hint, not a credential; the runtime validates it against the slot's `context` schema from the contract bundle. Pre-parse limits: 64 KiB, depth 32.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "slot",
+      "slotVersion",
+      "context",
+      "slotContext"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "slot": {
+        "$ref": "common.schema.json#/$defs/primitiveName"
+      },
+      "slotVersion": {
+        "$ref": "common.schema.json#/$defs/semver"
+      },
+      "context": {
+        "$ref": "common.schema.json#/$defs/hostContext"
+      },
+      "slotContext": {
+        "description": "Slot-specific context. Its shape is defined by the slot's context schema in the host contract.",
+        "type": "object",
+        "additionalProperties": true
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/slot-resolution.schema.json",
+    "title": "SlotResolution",
+    "description": "Panels installed for one slot and tenant (runtime -> host server SDK). The runtime never calls host resources: each panel lists the resource calls it needs, with slot bindings already substituted, and the host SDK resolves them with its own resolvers and authorization. Every resource must be in the feature manifest's requires.resources and granted to the installation (runtime enforces, SDK re-checks). No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys with the same resource names. Pre-parse limits: 512 KiB, depth 64.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "generation",
+      "traceId",
+      "panels"
+    ],
+    "properties": {
+      "generation": {
+        "$ref": "common.schema.json#/$defs/safeUint"
+      },
+      "traceId": {
+        "$ref": "common.schema.json#/$defs/traceId"
+      },
+      "panels": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+          "$ref": "#/$defs/panel"
+        }
+      }
+    },
+    "$defs": {
+      "panel": {
+        "title": "ResolvedPanel",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "panelId",
+          "tree",
+          "data"
+        ],
+        "properties": {
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "panelId": {
+            "$ref": "common.schema.json#/$defs/panelId"
+          },
+          "tree": {
+            "$ref": "ui-tree.schema.json"
+          },
+          "data": {
+            "description": "Resource calls by data key, with concrete input.",
+            "type": "object",
+            "maxProperties": 8,
+            "propertyNames": {
+              "$ref": "ui-tree.schema.json#/$defs/dataKey"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/dataRequest"
+            }
+          }
+        }
+      },
+      "dataRequest": {
+        "title": "DataRequest",
+        "description": "One resource call to make in the host process. `input` is validated by the host SDK against the resource's input schema.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resource",
+          "input"
+        ],
+        "properties": {
+          "resource": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/slot-response.schema.json",
+    "title": "SlotResponse",
+    "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` values are resource outputs, validated by the server SDK against each resource's output schema, not by this schema. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys. Pre-parse limits: 1 MiB, depth 64.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "panels"
+    ],
+    "properties": {
+      "panels": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+          "$ref": "#/$defs/panel"
+        }
+      }
+    },
+    "$defs": {
+      "panel": {
+        "title": "SlotPanel",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "panelId",
+          "diagnosticId",
+          "tree",
+          "data"
+        ],
+        "properties": {
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "panelId": {
+            "$ref": "common.schema.json#/$defs/panelId"
+          },
+          "diagnosticId": {
+            "$ref": "common.schema.json#/$defs/diagnosticId"
+          },
+          "tree": {
+            "$ref": "ui-tree.schema.json"
+          },
+          "data": {
+            "description": "Resolved resource output by data key.",
+            "type": "object",
+            "maxProperties": 8,
+            "propertyNames": {
+              "$ref": "ui-tree.schema.json#/$defs/dataKey"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/resourceOutput"
+            }
+          }
+        }
+      },
+      "resourceOutput": {
+        "title": "ResourceOutput",
+        "description": "One resource's output, already validated by the server SDK against the resource's output schema.",
+        "type": "object",
+        "additionalProperties": true
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/ui-tree.schema.json",
+    "title": "UiTree",
+    "description": "Declarative UI tree for one feature panel (spec 5.5, Phase 1 minimal subset). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls the panel needs; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output) and `slot.*` (slot context); a missing value is null. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), and every `data.<key>` binding names a key declared in `data`. Pre-parse limits: 16 KiB, depth 32.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "data",
+      "root"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "data": {
+        "description": "Resource calls by data key, possibly empty. A key is the first path segment after `data.` in bindings.",
+        "type": "object",
+        "maxProperties": 8,
+        "propertyNames": {
+          "$ref": "#/$defs/dataKey"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/dataRequestTemplate"
+        }
+      },
+      "root": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "$defs": {
+      "dataKey": {
+        "title": "DataKey",
+        "description": "Name under which a resource result is bound (lowerCamelCase), e.g. job.",
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][A-Za-z0-9]*$"
+      },
+      "inputField": {
+        "title": "InputField",
+        "description": "Top-level field name of a resource input.",
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+      },
+      "dataRequestTemplate": {
+        "title": "DataRequestTemplate",
+        "description": "One resource call. `input` maps input fields to literals or `{bind: \"slot.*\"}`; the runtime substitutes the bindings from the slot context (a missing value becomes null) and the host SDK validates the result against the resource's input schema.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resource",
+          "input"
+        ],
+        "properties": {
+          "resource": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "input": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "$ref": "#/$defs/inputField"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/inputValue"
+            }
+          }
+        }
+      },
+      "inputValue": {
+        "title": "InputValue",
+        "description": "A literal or a slot-context binding.",
+        "anyOf": [
+          {
+            "$ref": "#/$defs/literal"
+          },
+          {
+            "$ref": "#/$defs/slotBinding"
+          }
+        ]
+      },
+      "slotBinding": {
+        "title": "SlotBinding",
+        "description": "Lookup of a slot-context field.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bind"
+        ],
+        "properties": {
+          "bind": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^slot(\\.[A-Za-z][A-Za-z0-9]*){1,6}$"
+          }
+        }
+      },
+      "binding": {
+        "title": "Binding",
+        "description": "Lookup of a resolved resource value (`data.<key>...`) or a slot-context field (`slot...`). Segments are object member names (no array indices); renderers look up own members only. A missing value is null.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bind"
+        ],
+        "properties": {
+          "bind": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^(data|slot)(\\.[A-Za-z][A-Za-z0-9]*){1,6}$"
+          }
+        }
+      },
+      "literal": {
+        "title": "Literal",
+        "description": "String (under the `message` character rules), number, boolean or null.",
+        "anyOf": [
+          {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "expression": {
+        "title": "Expression",
+        "description": "A literal or a binding. Nothing is evaluated as code.",
+        "anyOf": [
+          {
+            "$ref": "#/$defs/literal"
+          },
+          {
+            "$ref": "#/$defs/binding"
+          }
+        ]
+      },
+      "condition": {
+        "title": "Condition",
+        "description": "Boolean test. eq/ne compare JSON values strictly (same type and value, no coercion); gt/lt are false unless the left value is a number; truthy is false for null, false, 0 and the empty string and true otherwise. Nested at most 4 deep (stage `semantic`).",
+        "oneOf": [
+          {
+            "$ref": "#/$defs/eqCondition"
+          },
+          {
+            "$ref": "#/$defs/neCondition"
+          },
+          {
+            "$ref": "#/$defs/gtCondition"
+          },
+          {
+            "$ref": "#/$defs/ltCondition"
+          },
+          {
+            "$ref": "#/$defs/truthyCondition"
+          },
+          {
+            "$ref": "#/$defs/notCondition"
+          },
+          {
+            "$ref": "#/$defs/allCondition"
+          },
+          {
+            "$ref": "#/$defs/anyCondition"
+          }
+        ]
+      },
+      "eqCondition": {
+        "title": "EqCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eq"
+        ],
+        "properties": {
+          "eq": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/expression"
+              },
+              {
+                "$ref": "#/$defs/expression"
+              }
+            ],
+            "minItems": 2,
+            "items": false
+          }
+        }
+      },
+      "neCondition": {
+        "title": "NeCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ne"
+        ],
+        "properties": {
+          "ne": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/expression"
+              },
+              {
+                "$ref": "#/$defs/expression"
+              }
+            ],
+            "minItems": 2,
+            "items": false
+          }
+        }
+      },
+      "gtCondition": {
+        "title": "GtCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "gt"
+        ],
+        "properties": {
+          "gt": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/expression"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "minItems": 2,
+            "items": false
+          }
+        }
+      },
+      "ltCondition": {
+        "title": "LtCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lt"
+        ],
+        "properties": {
+          "lt": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/expression"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "minItems": 2,
+            "items": false
+          }
+        }
+      },
+      "truthyCondition": {
+        "title": "TruthyCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "truthy"
+        ],
+        "properties": {
+          "truthy": {
+            "$ref": "#/$defs/expression"
+          }
+        }
+      },
+      "notCondition": {
+        "title": "NotCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "not"
+        ],
+        "properties": {
+          "not": {
+            "$ref": "#/$defs/condition"
+          }
+        }
+      },
+      "allCondition": {
+        "title": "AllCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "all"
+        ],
+        "properties": {
+          "all": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/$defs/condition"
+            }
+          }
+        }
+      },
+      "anyCondition": {
+        "title": "AnyCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "any"
+        ],
+        "properties": {
+          "any": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/$defs/condition"
+            }
+          }
+        }
+      },
+      "node": {
+        "title": "UiNode",
+        "description": "One UI node, discriminated by `type`. At most 200 per tree and 12 deep (stage `semantic`).",
+        "oneOf": [
+          {
+            "$ref": "#/$defs/stackNode"
+          },
+          {
+            "$ref": "#/$defs/textNode"
+          },
+          {
+            "$ref": "#/$defs/badgeNode"
+          },
+          {
+            "$ref": "#/$defs/alertNode"
+          },
+          {
+            "$ref": "#/$defs/keyValueNode"
+          },
+          {
+            "$ref": "#/$defs/whenNode"
+          }
+        ]
+      },
+      "stackNode": {
+        "title": "StackNode",
+        "description": "Vertical stack of child nodes.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "children"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "stack"
+          },
+          "children": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/$defs/node"
+            }
+          },
+          "gap": {
+            "type": "string",
+            "enum": [
+              "sm",
+              "md",
+              "lg"
+            ]
+          }
+        }
+      },
+      "textNode": {
+        "title": "TextNode",
+        "description": "Plain text. Strings render as-is, numbers and booleans in their RFC 8785 text form; null, objects and arrays render nothing.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "value"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "text"
+          },
+          "value": {
+            "$ref": "#/$defs/expression"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "default",
+              "muted",
+              "strong"
+            ]
+          }
+        }
+      },
+      "badgeNode": {
+        "title": "BadgeNode",
+        "description": "Short status label.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "value"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "badge"
+          },
+          "value": {
+            "$ref": "#/$defs/expression"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "neutral",
+              "success",
+              "warning",
+              "danger"
+            ]
+          }
+        }
+      },
+      "alertNode": {
+        "title": "AlertNode",
+        "description": "Callout with a fixed body and optional title.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "tone",
+          "body"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "alert"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "info",
+              "success",
+              "warning",
+              "danger"
+            ]
+          },
+          "body": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/message"
+          }
+        }
+      },
+      "keyValueNode": {
+        "title": "KeyValueNode",
+        "description": "List of labelled values.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "items"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "keyValue"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/$defs/keyValueItem"
+            }
+          }
+        }
+      },
+      "keyValueItem": {
+        "title": "KeyValueItem",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "value": {
+            "$ref": "#/$defs/expression"
+          }
+        }
+      },
+      "whenNode": {
+        "title": "WhenNode",
+        "description": "Renders `then` if `test` holds, otherwise `else` (or nothing).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "test",
+          "then"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "when"
+          },
+          "test": {
+            "$ref": "#/$defs/condition"
+          },
+          "then": {
+            "$ref": "#/$defs/node"
+          },
+          "else": {
+            "$ref": "#/$defs/node"
           }
         }
       }

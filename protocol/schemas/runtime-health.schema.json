@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/runtime-health.schema.json",
+  "title": "RuntimeHealth",
+  "description": "Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Pre-parse limits: 4 KiB, depth 4.",
+  "oneOf": [{ "$ref": "#/$defs/known" }, { "$ref": "#/$defs/unknown" }],
+  "$defs": {
+    "known": {
+      "title": "RuntimeHealthKnown",
+      "description": "Installation state is loaded; guards and slots can be evaluated.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "protocol", "installationState", "generation", "runtimeVersion"],
+      "properties": {
+        "status": { "type": "string", "const": "ok" },
+        "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+        "installationState": { "type": "string", "const": "known" },
+        "generation": { "$ref": "common.schema.json#/$defs/safeUint" },
+        "runtimeVersion": { "$ref": "common.schema.json#/$defs/semver" }
+      }
+    },
+    "unknown": {
+      "title": "RuntimeHealthUnknown",
+      "description": "The process is up but installation state is not loaded; every guarded hook fails closed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "protocol", "installationState", "runtimeVersion"],
+      "properties": {
+        "status": { "type": "string", "const": "ok" },
+        "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+        "installationState": { "type": "string", "const": "unknown" },
+        "runtimeVersion": { "$ref": "common.schema.json#/$defs/semver" }
+      }
+    }
+  }
+}

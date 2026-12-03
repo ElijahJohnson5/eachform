@@ -20,17 +20,35 @@ pub enum Document {
     EvaluationOutcome,
     /// Reference app hook input `job.beforeComplete@1.0.0.input`.
     JobBeforeCompleteInputV1,
+    /// Declarative UI tree for one feature panel (`ui-tree`).
+    UiTree,
+    /// Slot resolution request, host SDK → runtime (`slot-request`).
+    SlotRequest,
+    /// Panels for a slot, runtime → host SDK (`slot-resolution`).
+    SlotResolution,
+    /// Same-origin slot route response, host SDK → browser (`slot-response`).
+    SlotResponse,
+    /// Phase 1 local installation file (`local-installation-config`).
+    LocalInstallationConfig,
+    /// Unauthenticated runtime health response (`runtime-health`).
+    RuntimeHealth,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 12] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
         Self::GuardResult,
         Self::EvaluationOutcome,
         Self::JobBeforeCompleteInputV1,
+        Self::UiTree,
+        Self::SlotRequest,
+        Self::SlotResolution,
+        Self::SlotResponse,
+        Self::LocalInstallationConfig,
+        Self::RuntimeHealth,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -43,6 +61,12 @@ impl Document {
             Self::GuardResult => "guard-result",
             Self::EvaluationOutcome => "evaluation-outcome",
             Self::JobBeforeCompleteInputV1 => "job.beforeComplete@1.0.0.input",
+            Self::UiTree => "ui-tree",
+            Self::SlotRequest => "slot-request",
+            Self::SlotResolution => "slot-resolution",
+            Self::SlotResponse => "slot-response",
+            Self::LocalInstallationConfig => "local-installation-config",
+            Self::RuntimeHealth => "runtime-health",
         }
     }
 
@@ -64,6 +88,12 @@ impl Document {
             Self::JobBeforeCompleteInputV1 => {
                 "reference/job.beforeComplete@1.0.0.input.schema.json"
             }
+            Self::UiTree => "ui-tree.schema.json",
+            Self::SlotRequest => "slot-request.schema.json",
+            Self::SlotResolution => "slot-resolution.schema.json",
+            Self::SlotResponse => "slot-response.schema.json",
+            Self::LocalInstallationConfig => "local-installation-config.schema.json",
+            Self::RuntimeHealth => "runtime-health.schema.json",
         }
     }
 
@@ -84,6 +114,12 @@ impl Document {
             Self::GuardResult => (16 * KIB, 4),
             Self::EvaluationOutcome => (64 * KIB, 8),
             Self::JobBeforeCompleteInputV1 => (64 * KIB, 31),
+            Self::UiTree => (16 * KIB, 32),
+            Self::SlotRequest => (64 * KIB, 32),
+            Self::SlotResolution => (512 * KIB, 64),
+            Self::SlotResponse => (1024 * KIB, 64),
+            Self::LocalInstallationConfig => (256 * KIB, 8),
+            Self::RuntimeHealth => (4 * KIB, 4),
         };
         Limits {
             max_bytes,
@@ -96,7 +132,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 7] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 13] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -126,6 +162,30 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 7] = [
         include_str!(
             "../../../protocol/schemas/reference/job.beforeComplete@1.0.0.input.schema.json"
         ),
+    ),
+    (
+        "ui-tree.schema.json",
+        include_str!("../../../protocol/schemas/ui-tree.schema.json"),
+    ),
+    (
+        "slot-request.schema.json",
+        include_str!("../../../protocol/schemas/slot-request.schema.json"),
+    ),
+    (
+        "slot-resolution.schema.json",
+        include_str!("../../../protocol/schemas/slot-resolution.schema.json"),
+    ),
+    (
+        "slot-response.schema.json",
+        include_str!("../../../protocol/schemas/slot-response.schema.json"),
+    ),
+    (
+        "local-installation-config.schema.json",
+        include_str!("../../../protocol/schemas/local-installation-config.schema.json"),
+    ),
+    (
+        "runtime-health.schema.json",
+        include_str!("../../../protocol/schemas/runtime-health.schema.json"),
     ),
 ];
 

@@ -1,0 +1,88 @@
+{
+  "protocol": 1,
+  "data": {
+    "job": {
+      "resource": "jobs.get",
+      "input": {
+        "jobId": {
+          "bind": "slot.jobId"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "stack",
+                "children": [
+                  {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "stack",
+                        "children": [
+                          {
+                            "type": "stack",
+                            "children": [
+                              {
+                                "type": "stack",
+                                "children": [
+                                  {
+                                    "type": "stack",
+                                    "children": [
+                                      {
+                                        "type": "stack",
+                                        "children": [
+                                          {
+                                            "type": "when",
+                                            "test": {
+                                              "all": [
+                                                {
+                                                  "any": [
+                                                    {
+                                                      "not": {
+                                                        "eq": [
+                                                          {
+                                                            "bind": "data.job.status"
+                                                          },
+                                                          "done"
+                                                        ]
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "then": {
+                                              "type": "text",
+                                              "value": "deep"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "when",
+    "test": {
+      "eq": [1, 1, 1]
+    },
+    "then": {
+      "type": "text",
+      "value": "x"
+    }
+  }
+}

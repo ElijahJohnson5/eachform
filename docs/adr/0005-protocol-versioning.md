@@ -87,6 +87,23 @@ is required, even when empty, so one logical document has exactly one canonical 
 String lengths, array sizes and property counts are enforced by the schema. Size and depth are
 enforced before parsing.
 
+**Phase 1 additions (P1-P, 2026-12-02).** Six documents joined v1 before any deployment:
+`ui-tree`, `slot-request`, `slot-resolution`, `slot-response`, `local-installation-config` and
+`runtime-health`. They are new document types on new endpoints, and no existing document changed
+shape, so this is not a major bump. Three related questions were settled:
+
+- The Phase 1 draft asked to make the slot `context` schema reference required. The contract
+  bundle schema has required it since it was introduced, so nothing changed. A fixture now pins
+  the requirement.
+- Signed runtime requests carry their own scheme version, the `v1=` prefix of
+  `x-adaptive-signature`, independent of the protocol major. A different MAC or string to sign
+  becomes `v2=`, and a receiver may accept both while senders migrate. The string to sign has no
+  protocol-major field because the signed body already carries it.
+- Responses (`slot-resolution`, `slot-response`) have no `protocol` member, like
+  `evaluation-outcome`: the receiver chose the endpoint, and the endpoint path carries the major
+  (`/v1`). `runtime-health` does report `protocol`, so a probe can see which major the runtime
+  speaks.
+
 ## Alternatives considered
 
 - **Unversioned `$id`s plus a `version` keyword.** Rejected: two incompatible schemas would share
@@ -120,10 +137,13 @@ enforced before parsing.
 ## Verification
 
 - `crates/protocol/tests/conformance.rs` and `packages/protocol/src/conformance.test.ts` run the
-  same 189 fixtures and 44 raw parse vectors (162 and 27 before H3 added duplicate-name,
-  restricted-character and number-form cases). Digests are recorded by TS and reproduced by Rust,
-  and 40 of 42 were also cross-checked with Python's `json` module during WP-C. Current result:
-  all pass.
+  same 330 fixtures and 47 raw parse vectors (189 and 44 before Phase 1 added six documents; 162
+  and 27 before H3 added duplicate-name, restricted-character and number-form cases). Digests are
+  recorded by TS and reproduced by Rust, and 40 of 42 were also cross-checked with Python's
+  `json` module during WP-C. Current result: all pass.
+- `crates/protocol/tests/signing.rs` and `packages/protocol/src/signing.test.ts` assert the same
+  signed-request vectors (`protocol/fixtures/signing/vectors.json`), computed with Python's
+  `hmac`. Current result: all pass.
 - `protocol/fixtures/canonical/rfc8785.json` holds the RFC 8785 vectors and the Appendix B number
   table, and both languages pass them.
 - `mise run protocol:check` fails if the generated TS drifts from the schemas.

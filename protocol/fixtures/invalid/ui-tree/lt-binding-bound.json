@@ -1,0 +1,19 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "when",
+    "test": {
+      "lt": [
+        1,
+        {
+          "bind": "slot.a"
+        }
+      ]
+    },
+    "then": {
+      "type": "text",
+      "value": "x"
+    }
+  }
+}

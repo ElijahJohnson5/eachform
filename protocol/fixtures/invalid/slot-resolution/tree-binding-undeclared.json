@@ -1,0 +1,21 @@
+{
+  "generation": 1,
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "panels": [
+    {
+      "feature": "installation-compliance",
+      "panelId": "inspection-panel",
+      "tree": {
+        "protocol": 1,
+        "data": {},
+        "root": {
+          "type": "text",
+          "value": {
+            "bind": "data.job.id"
+          }
+        }
+      },
+      "data": {}
+    }
+  ]
+}

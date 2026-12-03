@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Number, Value};
 
 use crate::documents::Document;
 
@@ -430,4 +430,393 @@ pub struct FileRef {
     pub path: String,
     /// `sha256:` digest of the file.
     pub digest: String,
+}
+
+// ---------------------------------------------------------------------------
+// UI tree
+// ---------------------------------------------------------------------------
+
+/// Declarative UI tree for one feature panel (Phase 1 minimal subset).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UiTree {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Resource calls by data key.
+    pub data: BTreeMap<String, DataRequestTemplate>,
+    /// Root node.
+    pub root: UiNode,
+}
+
+impl WireDocument for UiTree {
+    const DOCUMENT: Document = Document::UiTree;
+}
+
+/// One resource call declared by a UI tree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DataRequestTemplate {
+    /// Resource name, e.g. `jobs.get`.
+    pub resource: String,
+    /// Input fields: literals or `slot.*` bindings (the schema allows nothing else here).
+    pub input: BTreeMap<String, Expression>,
+}
+
+/// A literal or a binding.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Expression {
+    /// `{"bind": "data.job.status"}`.
+    Bind(Binding),
+    /// String, number, boolean or null.
+    Literal(Literal),
+}
+
+/// Lookup of a `data.*` or `slot.*` path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Binding {
+    /// Dot-separated path.
+    pub bind: String,
+}
+
+/// Literal value in a UI tree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Literal {
+    /// `null`.
+    Null,
+    /// `true` or `false`.
+    Bool(bool),
+    /// Any finite number.
+    Number(Number),
+    /// Text under the `message` character rules.
+    String(String),
+}
+
+/// Boolean test in a `when` node.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Condition {
+    /// Strict JSON equality.
+    Eq([Expression; 2]),
+    /// Strict JSON inequality.
+    Ne([Expression; 2]),
+    /// Left is a number greater than the bound.
+    Gt(Expression, Number),
+    /// Left is a number less than the bound.
+    Lt(Expression, Number),
+    /// Not null, false, 0 or the empty string.
+    Truthy(Expression),
+    /// Negation.
+    Not(Box<Condition>),
+    /// Every condition holds.
+    All(Vec<Condition>),
+    /// At least one condition holds.
+    Any(Vec<Condition>),
+}
+
+/// One UI node.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum UiNode {
+    /// Vertical stack.
+    Stack {
+        /// Child nodes.
+        children: Vec<UiNode>,
+        /// Spacing between children.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gap: Option<StackGap>,
+    },
+    /// Plain text.
+    Text {
+        /// Text value.
+        value: Expression,
+        /// Emphasis.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tone: Option<TextTone>,
+    },
+    /// Short status label.
+    Badge {
+        /// Label value.
+        value: Expression,
+        /// Colour role.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tone: Option<BadgeTone>,
+    },
+    /// Callout.
+    Alert {
+        /// Colour role.
+        tone: AlertTone,
+        /// Body text.
+        body: String,
+        /// Title text.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+    },
+    /// Labelled values.
+    KeyValue {
+        /// Rows.
+        items: Vec<KeyValueItem>,
+    },
+    /// Conditional.
+    When {
+        /// Test.
+        test: Condition,
+        /// Rendered when the test holds.
+        then: Box<UiNode>,
+        /// Rendered otherwise.
+        #[serde(default, rename = "else", skip_serializing_if = "Option::is_none")]
+        otherwise: Option<Box<UiNode>>,
+    },
+}
+
+/// One row of a `keyValue` node.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeyValueItem {
+    /// Row label.
+    pub label: String,
+    /// Row value.
+    pub value: Expression,
+}
+
+/// Spacing of a stack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StackGap {
+    /// Small.
+    Sm,
+    /// Medium.
+    Md,
+    /// Large.
+    Lg,
+}
+
+/// Emphasis of a text node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextTone {
+    /// Normal text.
+    Default,
+    /// De-emphasized.
+    Muted,
+    /// Emphasized.
+    Strong,
+}
+
+/// Colour role of a badge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BadgeTone {
+    /// Neutral.
+    Neutral,
+    /// Success.
+    Success,
+    /// Warning.
+    Warning,
+    /// Danger.
+    Danger,
+}
+
+/// Colour role of an alert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AlertTone {
+    /// Information.
+    Info,
+    /// Success.
+    Success,
+    /// Warning.
+    Warning,
+    /// Danger.
+    Danger,
+}
+
+// ---------------------------------------------------------------------------
+// Slots (runtime private API and same-origin route)
+// ---------------------------------------------------------------------------
+
+/// Slot resolution request (host SDK → runtime).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlotRequest {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Slot name, e.g. `job.details.sidebar`.
+    pub slot: String,
+    /// Slot contract version.
+    pub slot_version: String,
+    /// Trusted context from the host's verified session.
+    pub context: HostContext,
+    /// Slot context hint; validate it against the slot's context schema.
+    pub slot_context: Map<String, Value>,
+}
+
+impl WireDocument for SlotRequest {
+    const DOCUMENT: Document = Document::SlotRequest;
+}
+
+/// Panels installed for one slot and tenant (runtime → host SDK).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlotResolution {
+    /// Pinned installation generation.
+    pub generation: u64,
+    /// W3C trace-id.
+    pub trace_id: String,
+    /// Panels, possibly none.
+    pub panels: Vec<ResolvedPanel>,
+}
+
+impl WireDocument for SlotResolution {
+    const DOCUMENT: Document = Document::SlotResolution;
+}
+
+/// One panel with the resource calls the host must make for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolvedPanel {
+    /// Feature ID.
+    pub feature: String,
+    /// Panel ID within the feature.
+    pub panel_id: String,
+    /// UI tree.
+    pub tree: UiTree,
+    /// Resource calls by data key (exactly the tree's data keys).
+    pub data: BTreeMap<String, DataRequest>,
+}
+
+/// Resource call with concrete input.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DataRequest {
+    /// Resource name.
+    pub resource: String,
+    /// Input; validate it against the resource's input schema.
+    pub input: Map<String, Value>,
+}
+
+/// Same-origin slot route response (host SDK → browser).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlotResponse {
+    /// Panels to render, possibly none.
+    pub panels: Vec<SlotPanel>,
+}
+
+impl WireDocument for SlotResponse {
+    const DOCUMENT: Document = Document::SlotResponse;
+}
+
+/// One panel with resolved resource output.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlotPanel {
+    /// Feature ID.
+    pub feature: String,
+    /// Panel ID within the feature.
+    pub panel_id: String,
+    /// Correlation ID for logs and support.
+    pub diagnostic_id: String,
+    /// UI tree.
+    pub tree: UiTree,
+    /// Resource output by data key (exactly the tree's data keys).
+    pub data: BTreeMap<String, Map<String, Value>>,
+}
+
+// ---------------------------------------------------------------------------
+// Runtime configuration and health
+// ---------------------------------------------------------------------------
+
+/// Phase 1 local installation file (`adaptive.local.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalInstallationConfig {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Application ID.
+    pub app_id: String,
+    /// Environment name.
+    pub environment: String,
+    /// Installation generation.
+    pub generation: u64,
+    /// Contract bundle path, relative to the config file's directory.
+    pub contract: String,
+    /// Feature bundle directories by feature ID.
+    pub features: BTreeMap<String, LocalFeatureSource>,
+    /// Installations.
+    pub installations: Vec<LocalInstallation>,
+}
+
+impl WireDocument for LocalInstallationConfig {
+    const DOCUMENT: Document = Document::LocalInstallationConfig;
+}
+
+/// Where a feature bundle lives.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalFeatureSource {
+    /// Bundle directory, relative to the config file's directory.
+    pub bundle: String,
+}
+
+/// One feature installed for one tenant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalInstallation {
+    /// External tenant ID.
+    pub tenant_id: String,
+    /// Feature ID (a key of `features`).
+    pub feature: String,
+    /// Granted permissions.
+    pub grants: Vec<String>,
+}
+
+/// Unauthenticated runtime health response.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "installationState",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum RuntimeHealth {
+    /// Installation state is loaded.
+    Known {
+        /// Always `ok`.
+        status: HealthStatus,
+        /// Protocol major version (1).
+        protocol: u32,
+        /// Loaded installation generation.
+        generation: u64,
+        /// Runtime semver.
+        runtime_version: String,
+    },
+    /// Installation state is not loaded; guarded hooks fail closed.
+    Unknown {
+        /// Always `ok`.
+        status: HealthStatus,
+        /// Protocol major version (1).
+        protocol: u32,
+        /// Runtime semver.
+        runtime_version: String,
+    },
+}
+
+impl WireDocument for RuntimeHealth {
+    const DOCUMENT: Document = Document::RuntimeHealth;
+}
+
+/// Process status in a health response.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HealthStatus {
+    /// The process is serving requests.
+    Ok,
 }

@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "text",
+    "value": {
+      "bind": "env.SECRET"
+    }
+  }
+}

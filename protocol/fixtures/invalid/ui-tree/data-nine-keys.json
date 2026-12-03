@@ -1,0 +1,45 @@
+{
+  "protocol": 1,
+  "data": {
+    "d0": {
+      "resource": "jobs.get",
+      "input": {}
+    },
+    "d1": {
+      "resource": "jobs.get",
+      "input": {}
+    },
+    "d2": {
+      "resource": "jobs.get",
+      "input": {}
+    },
+    "d3": {
+      "resource": "jobs.get",
+      "input": {}
+    },
+    "d4": {
+      "resource": "jobs.get",
+      "input": {}
+    },
+    "d5": {
+      "resource": "jobs.get",
+      "input": {}
+    },
+    "d6": {
+      "resource": "jobs.get",
+      "input": {}
+    },
+    "d7": {
+      "resource": "jobs.get",
+      "input": {}
+    },
+    "d8": {
+      "resource": "jobs.get",
+      "input": {}
+    }
+  },
+  "root": {
+    "type": "text",
+    "value": "x"
+  }
+}
