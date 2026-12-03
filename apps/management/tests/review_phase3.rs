@@ -1,0 +1,163 @@
+//! P3-X security review of Phase 3: the management control plane. See
+//! `docs/phase3/security-review.md`.
+//!
+//! `#[ignore]`d tests assert the property the review expected and fail today; each names its
+//! finding (`P3X-n`). Run them with
+//! `mise run management:test -- --test review_phase3 --run-ignored only`.
+
+mod support;
+
+use app::models::{BuildRunBlob, RuntimeInstance};
+use laravel::inertia::AssertablePage;
+use laravel::storage;
+use laravel::testing::prelude::*;
+use support::*;
+
+fn text_prop(page: &AssertablePage, path: &str) -> laravel::Result<String> {
+    page.prop(path)
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| laravel::Error::msg(format!("no text prop {path}")))
+}
+
+/// P3X-1: outside `APP_ENV=production` (exactly), adding an unknown email creates a
+/// platform-wide user and shows its password to the inviting owner. Accounts are global and
+/// `members::add` attaches any existing account without consent, so when another organization
+/// later adds the same person, the first owner already holds a working password for them and
+/// acts in the other organization with the role it granted. Staging, demo and "prod"-named
+/// deployments are all "not production".
+#[laravel::test]
+#[ignore = "P3X-1: an owner who created an account outside production keeps its password"]
+async fn an_inviting_owner_cannot_sign_in_as_the_invitee_elsewhere(app: Application) -> laravel::Result<()> {
+    let acme = fixture_named("acme", "fieldservice").await;
+    let globex = fixture_named("globex", "billing").await;
+
+    // Acme's owner adds the victim (unknown so far) and reads the generated password.
+    let page = app
+        .post("/orgs/acme/members")
+        .acting_as(&acme.owner)
+        .form([("email", "victim@corp.test"), ("name", "Victim"), ("role", "viewer")])
+        .await;
+    page.assert_ok();
+    let password = text_prop(&page.assert_inertia(), "invited.password")?;
+
+    // Later Globex adds the same person as a publisher: the existing account is attached.
+    let page = app
+        .post("/orgs/globex/members")
+        .acting_as(&globex.owner)
+        .form([("email", "victim@corp.test"), ("role", "publisher")])
+        .await;
+    page.assert_ok();
+    page.assert_inertia().missing("invited");
+
+    // Acme's owner signs in as the victim and reaches Globex.
+    let login = app
+        .post("/login")
+        .form([("email", "victim@corp.test"), ("password", password.as_str())])
+        .await;
+    let globex_page = app.get("/orgs/globex/members").with_cookies_from(&login).await;
+    assert!(
+        login.status().as_u16() != 302 || globex_page.status().as_u16() != 200,
+        "the inviting owner of another organization signed in as the invitee and reached globex \
+         (login {}, /orgs/globex/members {})",
+        login.status(),
+        globex_page.status()
+    );
+    Ok(())
+}
+
+/// P3X-3: `POST /login` has no rate limit (only `RedirectIfAuthenticated`; the web group
+/// installs no `Throttle`). Online password guessing against any account, owners included, is
+/// bounded only by request throughput.
+#[laravel::test]
+#[ignore = "P3X-3: POST /login is not rate limited"]
+async fn repeated_failed_logins_are_throttled(app: Application) -> laravel::Result<()> {
+    let fx = fixture().await;
+    let mut statuses = Vec::new();
+    for attempt in 0..30 {
+        let response = app
+            .post("/login")
+            .from("/login")
+            .form([
+                ("email", fx.owner.email.as_str()),
+                ("password", format!("guess-{attempt}").as_str()),
+            ])
+            .await;
+        statuses.push(response.status().as_u16());
+    }
+    assert!(
+        statuses.contains(&429),
+        "30 wrong passwords in a row were never throttled: {statuses:?}"
+    );
+    Ok(())
+}
+
+/// P3X-6: `build_worker::upload` checks the per-build count and byte quotas before the
+/// write, without a lock, and the locked transaction afterwards re-checks only the lease. Parallel
+/// uploads under one lease all pass the check: three 30 MiB blobs (90 MiB) are stored against a
+/// 64 MiB per-build quota. Blobs written before a refused transaction also stay in the store (no
+/// garbage collection). Needs the platform build-worker credential and a live lease.
+#[laravel::test]
+#[ignore = "P3X-6: concurrent uploads exceed the per-build byte quota"]
+async fn concurrent_uploads_cannot_exceed_the_build_quota(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("s3")?;
+    let fx = fixture().await;
+    activate_contract(&app, &fx).await;
+    let (revision, _) = push_draft(&app, &fx, "1.1.0").await;
+    let run = queue_build(&app, &fx, revision).await;
+    let leased = lease(&app, &fx).await;
+    let token = leased["leaseToken"].as_str().unwrap_or_default().to_owned();
+
+    let blob = |fill: u8| vec![fill; 30 * 1024 * 1024];
+    let (one, two, three) = (blob(1), blob(2), blob(3));
+    let (a, b, c) = tokio::join!(
+        upload(&app, &fx, run, &token, &one),
+        upload(&app, &fx, run, &token, &two),
+        upload(&app, &fx, run, &token, &three),
+    );
+    let statuses = [a.status().as_u16(), b.status().as_u16(), c.status().as_u16()];
+    let stored: i64 = BuildRunBlob::query()
+        .filter(BuildRunBlob::build_run_id.eq(run))
+        .get()
+        .await?
+        .iter()
+        .map(|blob| blob.size)
+        .sum();
+    assert!(
+        stored <= 64 * 1024 * 1024,
+        "{stored} bytes recorded against a 64 MiB quota (statuses {statuses:?})"
+    );
+    Ok(())
+}
+
+/// P3X-7: every ack with a new `instanceId` creates a `runtime_instances` row (and an audit
+/// event), with no cap, and an ack that reuses another instance's id overwrites its reported
+/// state. A runtime credential (held at the customer site, often shared by several runtimes)
+/// can bury the real instances (the environment page shows the newest 100) or make a broken
+/// runtime look active.
+#[laravel::test]
+#[ignore = "P3X-7: a runtime credential creates unbounded instance rows"]
+async fn a_runtime_credential_cannot_create_unbounded_instances(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("s3")?;
+    let fx = fixture().await;
+    activate_contract(&app, &fx).await;
+    for n in 0..150 {
+        app.post("/api/v1/runtime/ack")
+            .token(&fx.runtime_token)
+            .json(json!({
+                "protocol": 1,
+                "instanceId": format!("rt-flood-{n}"),
+                "runtimeVersion": "0.1.0",
+                "state": "unknown",
+                "observedAt": "2026-12-03T10:00:00Z"
+            }))
+            .await
+            .assert_no_content();
+    }
+    let instances = RuntimeInstance::query().count().await?;
+    assert!(
+        instances <= 100,
+        "{instances} runtime instances registered by one credential"
+    );
+    Ok(())
+}
