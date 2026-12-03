@@ -1,6 +1,6 @@
 # Phase 3 plan: registry, builds, approval, signed artifacts and install sync
 
-**Status:** in progress · **Date:** 2026-12-03 · **Spec:** §3 (Topology), §5.1, §6, §7, §8, §9
+**Status:** complete; gate report: [phase3/gate-report.md](../phase3/gate-report.md) · **Date:** 2026-12-03 · **Spec:** §3 (Topology), §5.1, §6, §7, §8, §9
 (build plane only), §10 (Rollout, outage and rollback), §11, §15 (Management, Publishing), §14
 Phase 3 · **Builds on:** `phase2-gate` · **Contracts:** [phase3-shared-contracts.md](phase3-shared-contracts.md)
 

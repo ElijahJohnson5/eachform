@@ -2,7 +2,7 @@
 
 Infrastructure for delivering customer-specific features into B2B SaaS apps without forks.
 Spec: `docs/spec/adaptive-software-implementation-plan.md`. Plan and work packages:
-`docs/plans/implementation-plan.md`. **Phase 3 in progress** (plan: `docs/plans/phase3-plan.md`; Phase 2 gate report: `docs/phase2/gate-report.md`).
+`docs/plans/implementation-plan.md`. **Phase 3 complete** (gate report: `docs/phase3/gate-report.md`); next: Phase 4 (contract snapshots, diff, CI gate).
 
 ## Repo map
 
