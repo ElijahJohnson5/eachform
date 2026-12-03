@@ -40,6 +40,7 @@ pub mod replay;
 mod server;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -110,6 +111,10 @@ pub struct ApiOptions {
     pub contract_deadlines: bool,
     /// Time in-flight requests get to finish after shutdown starts.
     pub shutdown_grace: Duration,
+    /// Watchdog for [`Runtime::reload_with_timeout`]: a reload that has not finished by then
+    /// makes the installation state unknown (fail closed) instead of leaving the previous
+    /// generation reported as known while the reload hangs (WP-P1R finding 8).
+    pub reload_timeout: Duration,
 }
 
 impl Default for ApiOptions {
@@ -134,6 +139,7 @@ impl Default for ApiOptions {
             limits: Limits::default(),
             contract_deadlines: true,
             shutdown_grace: Duration::from_secs(10),
+            reload_timeout: Duration::from_secs(60),
         }
     }
 }
@@ -146,6 +152,33 @@ impl ApiOptions {
         let global = self.max_inflight_evaluations.max(1);
         self.max_inflight_evaluations_per_tenant
             .clamp(1, global.saturating_sub(1).max(1))
+    }
+}
+
+/// At most this many reloads run at once: one that hangs past its watchdog, and the next. Any
+/// further reload fails (state unknown) until one of them finishes.
+const MAX_RUNNING_RELOADS: usize = 2;
+
+/// Reload bookkeeping, under one lock with the state change.
+#[derive(Debug, Default)]
+struct Reloads {
+    /// The most recent reload attempt; an older attempt finishing late is discarded.
+    latest: u64,
+}
+
+/// Counts a reload as running until dropped (also if loading panics).
+struct RunningReload(Runtime);
+
+impl RunningReload {
+    fn enter(runtime: Runtime) -> Self {
+        runtime.inner.reloads_running.fetch_add(1, Ordering::AcqRel);
+        Self(runtime)
+    }
+}
+
+impl Drop for RunningReload {
+    fn drop(&mut self) {
+        self.0.inner.reloads_running.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -173,6 +206,8 @@ struct Inner {
     state: RwLock<State>,
     replay: Mutex<replay::ReplayCache>,
     freshness: replay::Freshness,
+    reloads: Mutex<Reloads>,
+    reloads_running: AtomicUsize,
     evaluations: Semaphore,
     tenant_evaluations: admission::TenantGates,
 }
@@ -230,6 +265,8 @@ impl Runtime {
                 keys,
                 engine,
                 config_path: config_path.to_path_buf(),
+                reloads: Mutex::new(Reloads { latest: 0 }),
+                reloads_running: AtomicUsize::new(0),
                 state: RwLock::new(state),
             }),
         }
@@ -237,25 +274,97 @@ impl Runtime {
 
     /// Reloads the configuration file. On success the new generation becomes active for new
     /// requests (in-flight requests keep the one they pinned); on failure the state becomes
-    /// **unknown** (guards answer 503) until a later reload succeeds. Blocking.
+    /// **unknown** (guards answer 503) until a later reload succeeds. Blocking; the binary uses
+    /// [`Self::reload_with_timeout`].
     ///
     /// # Errors
     ///
     /// The configuration is invalid.
     pub fn reload(&self) -> Result<u64, ConfigError> {
-        match Installations::load(&self.inner.config_path, &self.inner.engine) {
-            Ok(installations) => {
-                let generation = installations.generation();
-                self.set_state(State::Known(Arc::new(installations)));
-                tracing::info!(generation, "installations reloaded");
-                Ok(generation)
-            }
-            Err(error) => {
-                self.set_state(State::Unknown);
-                tracing::error!(%error, "installation reload failed; installation state is unknown");
-                Err(error)
-            }
+        let attempt = self.begin_reload();
+        let loaded = Installations::load(&self.inner.config_path, &self.inner.engine);
+        self.finish_reload(attempt, loaded)
+    }
+
+    /// [`Self::reload`] on a blocking thread, with a watchdog: if loading has not finished
+    /// within `timeout` the state becomes **unknown** at once and the late result, whatever it
+    /// is, is discarded (WP-P1R finding 8). While a hung load still runs, one more reload may
+    /// start; beyond that, reloads fail until one finishes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::reload`], or the reload timed out or could not start.
+    pub async fn reload_with_timeout(&self, timeout: Duration) -> Result<u64, ConfigError> {
+        let attempt = self.begin_reload();
+        if self.inner.reloads_running.load(Ordering::Acquire) >= MAX_RUNNING_RELOADS {
+            return self.fail_reload(
+                attempt,
+                ConfigError::new("earlier reloads are still running"),
+            );
         }
+        let running = RunningReload::enter(self.clone());
+        let task = tokio::task::spawn_blocking(move || {
+            let inner = &running.0.inner;
+            Installations::load(&inner.config_path, &inner.engine)
+        });
+        match tokio::time::timeout(timeout, task).await {
+            Ok(Ok(loaded)) => self.finish_reload(attempt, loaded),
+            Ok(Err(_)) => self.fail_reload(attempt, ConfigError::new("the reload task failed")),
+            Err(_) => self.fail_reload(
+                attempt,
+                ConfigError::new(format!(
+                    "the reload did not finish within {} ms",
+                    timeout.as_millis()
+                )),
+            ),
+        }
+    }
+
+    fn begin_reload(&self) -> u64 {
+        let mut reloads = self.lock_reloads();
+        reloads.latest += 1;
+        reloads.latest
+    }
+
+    /// Activates `loaded` if `attempt` is still the latest reload; makes the state unknown if
+    /// loading failed.
+    fn finish_reload(
+        &self,
+        attempt: u64,
+        loaded: Result<Installations, ConfigError>,
+    ) -> Result<u64, ConfigError> {
+        let installations = match loaded {
+            Ok(installations) => installations,
+            Err(error) => return self.fail_reload(attempt, error),
+        };
+        let reloads = self.lock_reloads();
+        if reloads.latest != attempt {
+            tracing::warn!("a newer reload started; discarding this one");
+            return Err(ConfigError::new("superseded by a newer reload"));
+        }
+        let generation = installations.generation();
+        self.set_state(State::Known(Arc::new(installations)));
+        tracing::info!(generation, "installations reloaded");
+        Ok(generation)
+    }
+
+    /// Makes the state unknown, unless a newer reload has started since `attempt`.
+    fn fail_reload(&self, attempt: u64, error: ConfigError) -> Result<u64, ConfigError> {
+        let reloads = self.lock_reloads();
+        if reloads.latest == attempt {
+            self.set_state(State::Unknown);
+            tracing::error!(%error, "installation reload failed; installation state is unknown");
+        } else {
+            tracing::warn!(%error, "a superseded installation reload failed");
+        }
+        Err(error)
+    }
+
+    fn lock_reloads(&self) -> std::sync::MutexGuard<'_, Reloads> {
+        self.inner
+            .reloads
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The active installations, or `None` while the state is unknown.

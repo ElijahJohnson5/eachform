@@ -15,8 +15,8 @@
 //! | `ADAPTIVE_RUNTIME_LOG_FORMAT`| `text` (default) or `json`                                 |
 //!
 //! `serve` refuses to start on an invalid configuration. `SIGHUP` reloads the configuration; a
-//! failed reload makes the installation state unknown (guard requests answer 503) until a reload
-//! succeeds. `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests.
+//! failed reload, or one that does not finish within 60 s, makes the installation state unknown
+//! (guard requests answer 503) until a reload succeeds. `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests.
 //!
 //! The hidden [`PROBE_SUBCOMMAND`] runs the sandbox's compile-budget probe: the runtime starts
 //! this binary as a resource-limited child to find out whether an untrusted module compiles
@@ -241,11 +241,12 @@ async fn reload_on_hangup(runtime: Runtime) {
             warn!("cannot install the SIGHUP handler; reload is unavailable");
             return;
         };
+        let timeout = runtime.options().reload_timeout;
         while hangup.recv().await.is_some() {
             info!("SIGHUP received: reloading installations");
-            let runtime = runtime.clone();
-            // `reload` logs its own outcome.
-            let _ = tokio::task::spawn_blocking(move || runtime.reload()).await;
+            // Logs its own outcome. A reload that hangs (e.g. on a stalled filesystem) makes the
+            // state unknown after `reload_timeout`, so later SIGHUPs are not stuck behind it.
+            let _ = runtime.reload_with_timeout(timeout).await;
         }
     }
     #[cfg(not(unix))]

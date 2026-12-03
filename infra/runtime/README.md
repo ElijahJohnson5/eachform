@@ -40,8 +40,10 @@ ADAPTIVE_RUNTIME_KEYS=local:<64 hex> target/debug/adaptive-runtime serve --confi
 | `ADAPTIVE_RUNTIME_LOG_FORMAT` | `text` (image: `json`)                       | Structured logs on stderr                                                              |
 
 Signals: `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests (10 s grace). `SIGHUP`
-reloads the configuration. If the reload fails, the installation state becomes `unknown` and
-guard and slot requests answer 503 until a reload succeeds. There is no fallback to "nothing
+reloads the configuration. If the reload fails, or does not finish within 60 s (a watchdog, for
+example against a stalled filesystem), the installation state becomes `unknown` and guard and
+slot requests answer 503 until a reload succeeds. A reload that finishes after its watchdog is
+discarded, and later SIGHUPs are not queued behind it. There is no fallback to "nothing
 installed" (spec §10).
 
 ## Image
