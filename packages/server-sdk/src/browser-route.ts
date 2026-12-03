@@ -100,6 +100,8 @@ export interface SlotHandlerDependencies {
   readonly pendingWarmUp?: () => Promise<unknown> | undefined;
   /** Origins already explained in an `adaptive.slot.origin_rejected` log line (per server). */
   readonly rejectedOrigins?: Set<string>;
+  /** Receives the generation of each authenticated slot resolution (installation index). */
+  readonly observeGeneration?: (generation: number) => void;
 }
 
 export const DEFAULT_RUNTIME_TIMEOUT_MS = 1000;
@@ -448,5 +450,6 @@ export async function resolveSlot(
       'warn',
     );
   }
+  deps.observeGeneration?.(resolution.generation);
   return resolution;
 }

@@ -38,11 +38,43 @@ export type SdkUnavailableKind =
   | 'unauthenticated_response'
   | 'internal_error';
 
-/** The runtime allowed the operation. The only decision with `allowed: true`. */
-export interface AllowedDecision extends AllowedOutcome {
+/** The runtime allowed the operation. */
+export interface RuntimeAllowedDecision extends AllowedOutcome {
   readonly allowed: true;
   readonly source: 'runtime';
 }
+
+/**
+ * The runtime was down (see {@link RuntimeOutageKind}), and the cached signed installation
+ * index proves that the tenant has no guard on the hook, so the operation proceeds as the runtime
+ * would have let it (ADR-0008, "Runtime outage and tenants without guards"). Only with
+ * `installationIndex` configured (opt-in). Logged as `adaptive.guard.outage_bypass`.
+ */
+export interface IndexAllowedDecision {
+  readonly allowed: true;
+  readonly source: 'installation-index';
+  readonly outcome: 'allowed';
+  readonly reasons: readonly DenialReason[];
+  /** Generation of the installation index that proved the absence of guards. */
+  readonly generation: number;
+  readonly traceId: string;
+  /** Why the runtime gave no answer, for logs. */
+  readonly outage: { readonly kind: RuntimeOutageKind; readonly detail: string };
+}
+
+/**
+ * The SDK-side failures that count as a runtime outage for the installation-index bypass: no
+ * connection (`runtime_unreachable`), no complete answer before the deadline (`timeout`), a 5xx
+ * (`runtime_rejected`, except the runtime's own authenticated `installation_state_unknown`) or a
+ * 200 without a valid response MAC (`unauthenticated_response`).
+ */
+export type RuntimeOutageKind = Extract<
+  SdkUnavailableKind,
+  'runtime_unreachable' | 'timeout' | 'runtime_rejected' | 'unauthenticated_response'
+>;
+
+/** The operation may proceed: `allowed: true`. */
+export type AllowedDecision = RuntimeAllowedDecision | IndexAllowedDecision;
 
 /** At least one installed guard denied. */
 export interface DeniedDecision extends DeniedOutcome {
@@ -73,10 +105,13 @@ export interface SdkUnavailableDecision {
 /**
  * Result of {@link AdaptiveServer.evaluateGuard}: the runtime's `evaluation-outcome` plus
  * `allowed` and `source`. `allowed` is `true` only for a schema-valid `allowed` outcome from
- * the runtime whose traceId matches the request.
+ * the runtime whose traceId matches the request, or (with `installationIndex` configured) for a
+ * runtime outage during which the signed installation index proves the tenant has no guard on the
+ * hook (`source: 'installation-index'`).
  */
 export type GuardDecision =
-  | AllowedDecision
+  | RuntimeAllowedDecision
+  | IndexAllowedDecision
   | DeniedDecision
   | RuntimeUnavailableDecision
   | SdkUnavailableDecision;
