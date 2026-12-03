@@ -10,6 +10,7 @@ interface Props {
   org: OrgContext;
   app: AppRef;
   environment: EnvironmentRef;
+  environmentId: string;
   controlPlaneUrl: string;
   activeContract: string | null;
   runtimeCredentials: string[];
@@ -19,6 +20,7 @@ export default function Guide({
   org,
   app,
   environment,
+  environmentId,
   controlPlaneUrl,
   activeContract,
   runtimeCredentials,
@@ -44,23 +46,42 @@ export default function Guide({
     'ADAPTIVE_RUNTIME_URL=http://127.0.0.1:7171',
     'ADAPTIVE_RUNTIME_KEY_ID=host-1',
     'ADAPTIVE_RUNTIME_SECRET=<the same hex secret>',
+    '# Optional outage bypass: the signed installation index (verified against your trust root)',
+    'ADAPTIVE_TRUST_ROOT=/etc/adaptive/trust-root.json',
+    `ADAPTIVE_ENVIRONMENT_ID=${environmentId}`,
   ].join('\n');
   const sdk = [
-    "import { createAdaptiveServer, runtimeFromEnv } from '@adaptive/server';",
+    "import { createAdaptiveServer, installationIndexFromEnv, runtimeFromEnv } from '@adaptive/server';",
     '',
     '// Tenant and actor always come from your own session, never from the browser.',
     'export const adaptive = createAdaptiveServer({',
     `  appId: '${app.slug}',`,
     `  environment: '${env}',`,
     '  runtime: runtimeFromEnv(),',
+    '  // Omit to fail closed on every runtime outage (the default).',
+    '  installationIndex: installationIndexFromEnv(),',
     '  resolveContext: async (request) => trustedContextFromYourSession(request),',
     '  slotRoute: { allowedOrigins: [process.env.APP_ORIGIN] },',
     '});',
   ].join('\n');
+  const appEnv = `--app ${app.slug} --env ${env}`;
   const cli = [
-    `adaptive login --control-plane ${controlPlaneUrl}   # with a CLI token from "CLI tokens"`,
-    `adaptive contracts push --app ${app.slug} --environment ${env}`,
+    '# A CLI token from "CLI tokens"; stdin keeps it out of ps. CI sets ADAPTIVE_API_URL and',
+    '# ADAPTIVE_TOKEN instead of logging in.',
+    `printf '%s' "$TOKEN" | adaptive login --api-url ${controlPlaneUrl} --token-stdin`,
+    '# contract.json: the bundle your backend writes with adaptive.writeContract(file)',
+    `adaptive contracts push contract.json ${appEnv}`,
+    `adaptive contracts activate <sha256:digest> ${appEnv}   # publisher`,
+  ].join('\n');
+  const ship = [
     `adaptive feature push ./features/<feature> --app ${app.slug}`,
+    `adaptive build start --app ${app.slug} --feature <feature> --revision <n> --env ${env} --wait`,
+    '# publisher: the digest must equal the build artifact digest',
+    'adaptive release approve <build-id> --digest <sha256:artifact> --trust-root trust-root.json',
+    `adaptive install <tenant> <feature> ${appEnv} --artifact <sha256:artifact> \\`,
+    '  --grant <permission> --collection <collection>',
+    `adaptive disable <tenant> <feature> ${appEnv} --reason "<why>"`,
+    `adaptive rollback <tenant> <feature> ${appEnv} --reason "<why>"`,
   ].join('\n');
 
   return (
@@ -76,11 +97,11 @@ export default function Guide({
         description={`Connect ${app.name} (${env}) to Adaptive. This page holds no secrets: credentials are shown once when issued.`}
       />
       <Alert>
-        <AlertTitle>Managed-mode flags are tentative</AlertTitle>
+        <AlertTitle>Runtime flags are tentative</AlertTitle>
         <AlertDescription>
-          The runtime's managed mode and the CLI commands land with the Phase 3 runtime and SDK work
-          packages; the flag names below follow the Phase 3 plan and may change. The SDK variables
-          are current.
+          The runtime's managed mode lands with the Phase 3 runtime work package; its flag names
+          below follow the Phase 3 plan and may change. The SDK settings and the CLI commands are
+          current.
         </AlertDescription>
       </Alert>
 
@@ -129,6 +150,18 @@ export default function Guide({
       >
         <CodeBlock code={hostEnv} />
         <CodeBlock code={sdk} />
+        <p className="text-sm text-muted-foreground">
+          With <code>installationIndex</code>, a guarded operation proceeds during a runtime outage
+          only for a tenant that the cached, signed installation index proves has no guard on that
+          hook. Everyone else fails closed, and an answer from the runtime always decides.
+        </p>
+      </Section>
+
+      <Section
+        title="4. Ship a feature"
+        description="Push source, build it, approve the artifact by digest and install it for a tenant."
+      >
+        <CodeBlock code={ship} />
       </Section>
 
       <Section title="Trust root" description="How the runtime and SDK know a snapshot is genuine.">
