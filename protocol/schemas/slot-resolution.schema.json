@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/slot-resolution.schema.json",
+  "title": "SlotResolution",
+  "description": "Panels installed for one slot and tenant (runtime -> host server SDK). The runtime never calls host resources: each panel lists the resource calls it needs, with slot bindings already substituted, and the host SDK resolves them with its own resolvers and authorization. Every resource must be in the feature manifest's requires.resources and granted to the installation (runtime enforces, SDK re-checks). No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys with the same resource names. Pre-parse limits: 512 KiB, depth 64.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["generation", "traceId", "panels"],
+  "properties": {
+    "generation": { "$ref": "common.schema.json#/$defs/safeUint" },
+    "traceId": { "$ref": "common.schema.json#/$defs/traceId" },
+    "panels": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/panel" }
+    }
+  },
+  "$defs": {
+    "panel": {
+      "title": "ResolvedPanel",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature", "panelId", "tree", "data"],
+      "properties": {
+        "feature": { "$ref": "common.schema.json#/$defs/featureId" },
+        "panelId": { "$ref": "common.schema.json#/$defs/panelId" },
+        "tree": { "$ref": "ui-tree.schema.json" },
+        "data": {
+          "description": "Resource calls by data key, with concrete input.",
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": { "$ref": "ui-tree.schema.json#/$defs/dataKey" },
+          "additionalProperties": { "$ref": "#/$defs/dataRequest" }
+        }
+      }
+    },
+    "dataRequest": {
+      "title": "DataRequest",
+      "description": "One resource call to make in the host process. `input` is validated by the host SDK against the resource's input schema.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resource", "input"],
+      "properties": {
+        "resource": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "input": { "type": "object", "additionalProperties": true }
+      }
+    }
+  }
+}

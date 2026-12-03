@@ -1,3 +1,4 @@
+import { canonicalBytes } from './canonical.ts';
 import { ProtocolError } from './errors.ts';
 import type { DocumentName } from './generated/schemas.ts';
 
@@ -146,6 +147,43 @@ function checkUiTree(tree: unknown): void {
   visit(isObject(tree) ? tree['root'] : undefined, 1);
 }
 
+/** Panels in a slot resolution or slot response; `resources` compares resource names too. */
+function checkPanels(document: unknown, resources: boolean): void {
+  const panels = isObject(document) ? document['panels'] : undefined;
+  const seen = new Set<string>();
+  for (const [index, panel] of (Array.isArray(panels) ? (panels as unknown[]) : []).entries()) {
+    if (!isObject(panel)) continue;
+    const id = `${String(panel['feature'])}/${String(panel['panelId'])}`;
+    if (seen.has(id)) throw new Error(`panels[${index}]: duplicate panel ${id}`);
+    seen.add(id);
+    const tree = panel['tree'];
+    try {
+      checkUiTree(tree);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`panels[${index}].tree: ${detail}`, { cause: error });
+    }
+    if (canonicalBytes(tree).length > MAX_UI_TREE_BYTES) {
+      throw new Error(`panels[${index}].tree is larger than ${MAX_UI_TREE_BYTES} bytes`);
+    }
+    const declared = object(tree, 'data');
+    const data = object(panel, 'data');
+    const declaredKeys = Object.keys(declared).toSorted();
+    if (declaredKeys.join('\n') !== Object.keys(data).toSorted().join('\n')) {
+      throw new Error(`panels[${index}].data keys differ from the tree's data keys`);
+    }
+    if (!resources) continue;
+    for (const key of declaredKeys) {
+      const template = declared[key];
+      const request = data[key];
+      const expected = isObject(template) ? template['resource'] : undefined;
+      if (!isObject(request) || request['resource'] !== expected) {
+        throw new Error(`panels[${index}].data.${key} is not a call to ${String(expected)}`);
+      }
+    }
+  }
+}
+
 /**
  * Runs the semantic checks for `name` on a schema-valid value.
  *
@@ -156,6 +194,8 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     if (name === 'contract-bundle') checkContractBundle(value);
     else if (name === 'feature-manifest') checkFeatureManifest(value);
     else if (name === 'ui-tree') checkUiTree(value);
+    else if (name === 'slot-resolution') checkPanels(value, true);
+    else if (name === 'slot-response') checkPanels(value, false);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

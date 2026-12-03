@@ -1,0 +1,94 @@
+{
+  "generation": 9007199254740991,
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "panels": [
+    {
+      "feature": "installation-compliance",
+      "panelId": "inspection-panel",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation compliance",
+              "tone": "strong"
+            },
+            {
+              "type": "when",
+              "test": {
+                "gt": [
+                  {
+                    "bind": "data.job.valueCents"
+                  },
+                  500000
+                ]
+              },
+              "then": {
+                "type": "alert",
+                "tone": "warning",
+                "body": "Over $5,000: photos, checklist and supervisor approval required"
+              }
+            },
+            {
+              "type": "keyValue",
+              "items": [
+                {
+                  "label": "Status",
+                  "value": {
+                    "bind": "data.job.status"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "data": {
+        "job": {
+          "resource": "jobs.get",
+          "input": {
+            "jobId": "job_123"
+          }
+        }
+      }
+    },
+    {
+      "feature": "job-notes",
+      "panelId": "notes",
+      "tree": {
+        "protocol": 1,
+        "data": {},
+        "root": {
+          "type": "text",
+          "value": "No data needed"
+        }
+      },
+      "data": {}
+    },
+    {
+      "feature": "installation-compliance",
+      "panelId": "summary",
+      "tree": {
+        "protocol": 1,
+        "data": {},
+        "root": {
+          "type": "text",
+          "value": "No data needed"
+        }
+      },
+      "data": {}
+    }
+  ]
+}

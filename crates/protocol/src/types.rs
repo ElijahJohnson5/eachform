@@ -637,3 +637,95 @@ pub enum AlertTone {
     /// Danger.
     Danger,
 }
+
+// ---------------------------------------------------------------------------
+// Slots (runtime private API and same-origin route)
+// ---------------------------------------------------------------------------
+
+/// Slot resolution request (host SDK → runtime).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlotRequest {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Slot name, e.g. `job.details.sidebar`.
+    pub slot: String,
+    /// Slot contract version.
+    pub slot_version: String,
+    /// Trusted context from the host's verified session.
+    pub context: HostContext,
+    /// Slot context hint; validate it against the slot's context schema.
+    pub slot_context: Map<String, Value>,
+}
+
+impl WireDocument for SlotRequest {
+    const DOCUMENT: Document = Document::SlotRequest;
+}
+
+/// Panels installed for one slot and tenant (runtime → host SDK).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlotResolution {
+    /// Pinned installation generation.
+    pub generation: u64,
+    /// W3C trace-id.
+    pub trace_id: String,
+    /// Panels, possibly none.
+    pub panels: Vec<ResolvedPanel>,
+}
+
+impl WireDocument for SlotResolution {
+    const DOCUMENT: Document = Document::SlotResolution;
+}
+
+/// One panel with the resource calls the host must make for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolvedPanel {
+    /// Feature ID.
+    pub feature: String,
+    /// Panel ID within the feature.
+    pub panel_id: String,
+    /// UI tree.
+    pub tree: UiTree,
+    /// Resource calls by data key (exactly the tree's data keys).
+    pub data: BTreeMap<String, DataRequest>,
+}
+
+/// Resource call with concrete input.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DataRequest {
+    /// Resource name.
+    pub resource: String,
+    /// Input; validate it against the resource's input schema.
+    pub input: Map<String, Value>,
+}
+
+/// Same-origin slot route response (host SDK → browser).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlotResponse {
+    /// Panels to render, possibly none.
+    pub panels: Vec<SlotPanel>,
+}
+
+impl WireDocument for SlotResponse {
+    const DOCUMENT: Document = Document::SlotResponse;
+}
+
+/// One panel with resolved resource output.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlotPanel {
+    /// Feature ID.
+    pub feature: String,
+    /// Panel ID within the feature.
+    pub panel_id: String,
+    /// Correlation ID for logs and support.
+    pub diagnostic_id: String,
+    /// UI tree.
+    pub tree: UiTree,
+    /// Resource output by data key (exactly the tree's data keys).
+    pub data: BTreeMap<String, Map<String, Value>>,
+}

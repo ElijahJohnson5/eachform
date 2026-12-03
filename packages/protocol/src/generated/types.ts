@@ -128,6 +128,14 @@ export type Condition =
   | NotCondition
   | AllCondition
   | AnyCondition;
+/**
+ * Identifier of one UI panel within a feature (kebab-case slug), e.g. inspection-panel.
+ */
+export type PanelId = string;
+/**
+ * Opaque correlation ID shown to users and support in place of internal diagnostics: 32 lower-case hex characters (128 random bits).
+ */
+export type DiagnosticId = string;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -140,6 +148,9 @@ export interface DocumentTypes {
   'evaluation-outcome': EvaluationOutcome;
   'job.beforeComplete@1.0.0.input': JobBeforeCompleteInput;
   'ui-tree': UiTree;
+  'slot-request': SlotRequest;
+  'slot-resolution': SlotResolution;
+  'slot-response': SlotResponse;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -533,4 +544,77 @@ export interface AnyCondition {
    * @maxItems 16
    */
   any: [Condition, ...Condition[]];
+}
+/**
+ * Slot resolution request (host server SDK -> runtime, `POST /v1/resolve-slot`). The host SDK builds `context` from its verified session, never from browser input. `slotContext` is a hint, not a credential; the runtime validates it against the slot's `context` schema from the contract bundle. Pre-parse limits: 64 KiB, depth 32.
+ */
+export interface SlotRequest {
+  protocol: ProtocolMajor;
+  slot: PrimitiveName;
+  slotVersion: Semver;
+  context: HostContext;
+  /**
+   * Slot-specific context. Its shape is defined by the slot's context schema in the host contract.
+   */
+  slotContext: {
+    [k: string]: unknown | undefined;
+  };
+}
+/**
+ * Panels installed for one slot and tenant (runtime -> host server SDK). The runtime never calls host resources: each panel lists the resource calls it needs, with slot bindings already substituted, and the host SDK resolves them with its own resolvers and authorization. Every resource must be in the feature manifest's requires.resources and granted to the installation (runtime enforces, SDK re-checks). No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys with the same resource names. Pre-parse limits: 512 KiB, depth 64.
+ */
+export interface SlotResolution {
+  generation: SafeUint;
+  traceId: TraceId;
+  /**
+   * @maxItems 16
+   */
+  panels: ResolvedPanel[];
+}
+export interface ResolvedPanel {
+  feature: FeatureId;
+  panelId: PanelId;
+  tree: UiTree;
+  /**
+   * Resource calls by data key, with concrete input.
+   */
+  data: {
+    [k: string]: DataRequest | undefined;
+  };
+}
+/**
+ * One resource call to make in the host process. `input` is validated by the host SDK against the resource's input schema.
+ */
+export interface DataRequest {
+  resource: PrimitiveName;
+  input: {
+    [k: string]: unknown | undefined;
+  };
+}
+/**
+ * Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` values are resource outputs, validated by the server SDK against each resource's output schema, not by this schema. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys. Pre-parse limits: 1 MiB, depth 64.
+ */
+export interface SlotResponse {
+  /**
+   * @maxItems 16
+   */
+  panels: SlotPanel[];
+}
+export interface SlotPanel {
+  feature: FeatureId;
+  panelId: PanelId;
+  diagnosticId: DiagnosticId;
+  tree: UiTree;
+  /**
+   * Resolved resource output by data key.
+   */
+  data: {
+    [k: string]: ResourceOutput | undefined;
+  };
+}
+/**
+ * One resource's output, already validated by the server SDK against the resource's output schema.
+ */
+export interface ResourceOutput {
+  [k: string]: unknown | undefined;
 }

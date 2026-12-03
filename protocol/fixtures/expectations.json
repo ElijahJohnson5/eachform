@@ -142,6 +142,36 @@
     "valid/job.beforeComplete@1.0.0.input/value-max-safe-integer.json": {
       "digest": "sha256:891e28f73afa23a1bc8825620c49a9b0dfe228d79083c915fef999723cc08920"
     },
+    "valid/slot-request/empty-slot-context.json": {
+      "digest": "sha256:616481313ddc1d26b29db0e5f39f87a773ec9cd69eade31a81d2124b097ea0b4"
+    },
+    "valid/slot-request/job-details-sidebar.json": {
+      "digest": "sha256:d82e6a041a006898690d118b1adf62cd091be999aaed5daed7caf36e9e349225"
+    },
+    "valid/slot-request/nested-slot-context.json": {
+      "digest": "sha256:05d85e4ced139f5b48acad015a0f245a946c0b41b586700fdd26d45249f80440"
+    },
+    "valid/slot-resolution/input-null-for-missing-slot-field.json": {
+      "digest": "sha256:b1a4b3711546de018679407f9668c8f3ae16798d4ac8d813bd795d811b7f095e"
+    },
+    "valid/slot-resolution/inspection-panel.json": {
+      "digest": "sha256:42c93811a5dc369ca271b3dbc7e549df320269a30c454e71534b247c9a01528c"
+    },
+    "valid/slot-resolution/no-panels.json": {
+      "digest": "sha256:3d8184d356fb959916c514b34805ea7c80a5306750798d14f4fac9f9da79615a"
+    },
+    "valid/slot-resolution/three-panels.json": {
+      "digest": "sha256:6bd16a66c12ce34920e812955ed276ecccde649eec518db41eb4bf68120e9320"
+    },
+    "valid/slot-response/inspection-panel.json": {
+      "digest": "sha256:6d16977b5d58e3d15db44115300329edbeaaf1ca7f73ce9ecd72f4e27511ea9f"
+    },
+    "valid/slot-response/no-panels.json": {
+      "digest": "sha256:100d7579ca83e45b53d1b04f0a291f5d64978df280d6d7f0d2a43d2c4fd9097b"
+    },
+    "valid/slot-response/two-panels.json": {
+      "digest": "sha256:422541dccfa1bbbd702f7b18296c80221fb1ff2beb3280a20fc0285c7e5ec7b7"
+    },
     "valid/ui-tree/all-node-types.json": {
       "digest": "sha256:5a5a6fb4e6ad8c7945359b614586022fd3cc6184d5ca51393581f1e32339dd73"
     },
@@ -929,6 +959,162 @@
     "invalid/ui-tree/extra-top-level-field.json": {
       "stage": "schema",
       "reason": "no extra top-level fields"
+    },
+    "invalid/slot-request/missing-context.json": {
+      "stage": "schema",
+      "reason": "context is required"
+    },
+    "invalid/slot-request/missing-slot-context.json": {
+      "stage": "schema",
+      "reason": "slotContext is required"
+    },
+    "invalid/slot-request/context-extra-field.json": {
+      "stage": "schema",
+      "reason": "hostContext is closed"
+    },
+    "invalid/slot-request/actor-missing-roles.json": {
+      "stage": "schema",
+      "reason": "actor needs roles"
+    },
+    "invalid/slot-request/slot-context-array.json": {
+      "stage": "schema",
+      "reason": "slotContext is an object"
+    },
+    "invalid/slot-request/slot-name-single-segment.json": {
+      "stage": "schema",
+      "reason": "slot is a primitive name"
+    },
+    "invalid/slot-request/slot-version-v-prefix.json": {
+      "stage": "schema",
+      "reason": "semver"
+    },
+    "invalid/slot-request/protocol-2.json": {
+      "stage": "schema",
+      "reason": "protocol major 1 only"
+    },
+    "invalid/slot-request/trace-id-uppercase.json": {
+      "stage": "schema",
+      "reason": "trace id lower-case hex"
+    },
+    "invalid/slot-request/extra-field.json": {
+      "stage": "schema",
+      "reason": "no top-level tenant override"
+    },
+    "invalid/slot-request/too-deep-slot-context.json": {
+      "stage": "limits",
+      "reason": "JSON depth 33 > 32"
+    },
+    "invalid/slot-resolution/missing-generation.json": {
+      "stage": "schema",
+      "reason": "generation is required"
+    },
+    "invalid/slot-resolution/generation-negative.json": {
+      "stage": "schema",
+      "reason": "generation is a safe uint"
+    },
+    "invalid/slot-resolution/panel-missing-data.json": {
+      "stage": "schema",
+      "reason": "data is required"
+    },
+    "invalid/slot-resolution/panel-missing-tree.json": {
+      "stage": "schema",
+      "reason": "tree is required"
+    },
+    "invalid/slot-resolution/panel-id-uppercase.json": {
+      "stage": "schema",
+      "reason": "panelId is kebab-case"
+    },
+    "invalid/slot-resolution/panel-extra-field-tenant.json": {
+      "stage": "schema",
+      "reason": "panel is closed"
+    },
+    "invalid/slot-resolution/tree-unknown-node.json": {
+      "stage": "schema",
+      "reason": "tree is a ui-tree"
+    },
+    "invalid/slot-resolution/data-input-array.json": {
+      "stage": "schema",
+      "reason": "input is an object"
+    },
+    "invalid/slot-resolution/data-request-extra-field.json": {
+      "stage": "schema",
+      "reason": "data request is closed"
+    },
+    "invalid/slot-resolution/seventeen-panels.json": {
+      "stage": "schema",
+      "reason": "panels max 16"
+    },
+    "invalid/slot-resolution/duplicate-panel.json": {
+      "stage": "semantic",
+      "reason": "(feature, panelId) unique"
+    },
+    "invalid/slot-resolution/data-key-not-in-tree.json": {
+      "stage": "semantic",
+      "reason": "data keys equal the tree's"
+    },
+    "invalid/slot-resolution/data-missing-tree-key.json": {
+      "stage": "semantic",
+      "reason": "data keys equal the tree's"
+    },
+    "invalid/slot-resolution/data-resource-mismatch.json": {
+      "stage": "semantic",
+      "reason": "resource differs from the tree's template"
+    },
+    "invalid/slot-resolution/tree-binding-undeclared.json": {
+      "stage": "semantic",
+      "reason": "ui-tree semantic checks apply"
+    },
+    "invalid/slot-resolution/tree-node-depth-13.json": {
+      "stage": "semantic",
+      "reason": "ui-tree node depth applies"
+    },
+    "invalid/slot-resolution/tree-over-16-kib.json": {
+      "stage": "semantic",
+      "reason": "embedded tree canonical form over 16 KiB"
+    },
+    "invalid/slot-resolution/too-deep.json": {
+      "stage": "limits",
+      "reason": "JSON depth > 64"
+    },
+    "invalid/slot-response/missing-diagnostic-id.json": {
+      "stage": "schema",
+      "reason": "diagnosticId is required"
+    },
+    "invalid/slot-response/diagnostic-id-short.json": {
+      "stage": "schema",
+      "reason": "diagnosticId is 32 hex"
+    },
+    "invalid/slot-response/data-value-array.json": {
+      "stage": "schema",
+      "reason": "resource output is an object"
+    },
+    "invalid/slot-response/runtime-url.json": {
+      "stage": "schema",
+      "reason": "no runtime URL"
+    },
+    "invalid/slot-response/panel-signature.json": {
+      "stage": "schema",
+      "reason": "no credentials in a panel"
+    },
+    "invalid/slot-response/generation-leaked.json": {
+      "stage": "schema",
+      "reason": "response is closed"
+    },
+    "invalid/slot-response/duplicate-panel.json": {
+      "stage": "semantic",
+      "reason": "(feature, panelId) unique"
+    },
+    "invalid/slot-response/data-key-missing.json": {
+      "stage": "semantic",
+      "reason": "data keys equal the tree's"
+    },
+    "invalid/slot-response/tree-condition-depth-5.json": {
+      "stage": "semantic",
+      "reason": "ui-tree condition depth applies"
+    },
+    "invalid/slot-response/too-deep.json": {
+      "stage": "limits",
+      "reason": "JSON depth > 64"
     }
   }
 }

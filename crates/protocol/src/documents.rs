@@ -22,11 +22,17 @@ pub enum Document {
     JobBeforeCompleteInputV1,
     /// Declarative UI tree for one feature panel (`ui-tree`).
     UiTree,
+    /// Slot resolution request, host SDK → runtime (`slot-request`).
+    SlotRequest,
+    /// Panels for a slot, runtime → host SDK (`slot-resolution`).
+    SlotResolution,
+    /// Same-origin slot route response, host SDK → browser (`slot-response`).
+    SlotResponse,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 10] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -34,6 +40,9 @@ impl Document {
         Self::EvaluationOutcome,
         Self::JobBeforeCompleteInputV1,
         Self::UiTree,
+        Self::SlotRequest,
+        Self::SlotResolution,
+        Self::SlotResponse,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -47,6 +56,9 @@ impl Document {
             Self::EvaluationOutcome => "evaluation-outcome",
             Self::JobBeforeCompleteInputV1 => "job.beforeComplete@1.0.0.input",
             Self::UiTree => "ui-tree",
+            Self::SlotRequest => "slot-request",
+            Self::SlotResolution => "slot-resolution",
+            Self::SlotResponse => "slot-response",
         }
     }
 
@@ -69,6 +81,9 @@ impl Document {
                 "reference/job.beforeComplete@1.0.0.input.schema.json"
             }
             Self::UiTree => "ui-tree.schema.json",
+            Self::SlotRequest => "slot-request.schema.json",
+            Self::SlotResolution => "slot-resolution.schema.json",
+            Self::SlotResponse => "slot-response.schema.json",
         }
     }
 
@@ -90,6 +105,9 @@ impl Document {
             Self::EvaluationOutcome => (64 * KIB, 8),
             Self::JobBeforeCompleteInputV1 => (64 * KIB, 31),
             Self::UiTree => (16 * KIB, 32),
+            Self::SlotRequest => (64 * KIB, 32),
+            Self::SlotResolution => (512 * KIB, 64),
+            Self::SlotResponse => (1024 * KIB, 64),
         };
         Limits {
             max_bytes,
@@ -102,7 +120,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 8] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 11] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -136,6 +154,18 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 8] = [
     (
         "ui-tree.schema.json",
         include_str!("../../../protocol/schemas/ui-tree.schema.json"),
+    ),
+    (
+        "slot-request.schema.json",
+        include_str!("../../../protocol/schemas/slot-request.schema.json"),
+    ),
+    (
+        "slot-resolution.schema.json",
+        include_str!("../../../protocol/schemas/slot-resolution.schema.json"),
+    ),
+    (
+        "slot-response.schema.json",
+        include_str!("../../../protocol/schemas/slot-response.schema.json"),
     ),
 ];
 

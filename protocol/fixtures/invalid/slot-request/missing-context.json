@@ -1,0 +1,8 @@
+{
+  "protocol": 1,
+  "slot": "job.details.sidebar",
+  "slotVersion": "1.0.0",
+  "slotContext": {
+    "jobId": "job_123"
+  }
+}

@@ -1,8 +1,11 @@
 //! Cross-reference checks that JSON Schema cannot express. Run only on schema-valid values;
 //! mirrored in `packages/protocol/src/semantic.ts`.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Map, Value};
 
+use crate::canonical::canonical_json;
 use crate::documents::Document;
 use crate::error::{ProtocolError, Stage};
 
@@ -25,10 +28,13 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::ContractBundle => check_contract_bundle(value),
         Document::FeatureManifest => check_feature_manifest(value),
         Document::UiTree => check_ui_tree(value),
+        Document::SlotResolution => check_panels(value, true),
+        Document::SlotResponse => check_panels(value, false),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome
-        | Document::JobBeforeCompleteInputV1 => Ok(()),
+        | Document::JobBeforeCompleteInputV1
+        | Document::SlotRequest => Ok(()),
     };
     result.map_err(|message| ProtocolError::new(Stage::Semantic, message))
 }
@@ -132,6 +138,54 @@ fn check_ui_tree(tree: &Value) -> Result<(), String> {
         count: 0,
     };
     walk.visit(tree.get("root").unwrap_or(&Value::Null), 1)
+}
+
+/// Panels in a slot resolution or slot response; `resources` compares resource names too.
+fn check_panels(document: &Value, resources: bool) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
+    for (index, panel) in array(document.get("panels")).iter().enumerate() {
+        let feature = panel.get("feature").and_then(Value::as_str).unwrap_or("");
+        let panel_id = panel.get("panelId").and_then(Value::as_str).unwrap_or("");
+        if !seen.insert((feature, panel_id)) {
+            return Err(format!(
+                "panels[{index}]: duplicate panel {feature}/{panel_id}"
+            ));
+        }
+        let tree = panel.get("tree").unwrap_or(&Value::Null);
+        check_ui_tree(tree).map_err(|err| format!("panels[{index}].tree: {err}"))?;
+        let size = canonical_json(tree).map_err(|err| err.to_string())?.len();
+        if size > MAX_UI_TREE_BYTES {
+            return Err(format!(
+                "panels[{index}].tree is larger than {MAX_UI_TREE_BYTES} bytes"
+            ));
+        }
+        let declared = object(tree, "data")?;
+        let data = object(panel, "data")?;
+        if !same_keys(declared, data) {
+            return Err(format!(
+                "panels[{index}].data keys differ from the tree's data keys"
+            ));
+        }
+        if !resources {
+            continue;
+        }
+        for (key, template) in declared {
+            let expected = template.get("resource");
+            let actual = data.get(key).and_then(|request| request.get("resource"));
+            if expected.is_none() || actual != expected {
+                return Err(format!(
+                    "panels[{index}].data.{key} is not a call to the tree's resource"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn same_keys(a: &Map<String, Value>, b: &Map<String, Value>) -> bool {
+    let a: BTreeSet<&String> = a.keys().collect();
+    let b: BTreeSet<&String> = b.keys().collect();
+    a == b
 }
 
 fn object<'a>(value: &'a Value, key: &str) -> Result<&'a Map<String, Value>, String> {

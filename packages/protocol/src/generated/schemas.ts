@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -29,7 +29,10 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "guard-result",
   "evaluation-outcome",
   "job.beforeComplete@1.0.0.input",
-  "ui-tree"
+  "ui-tree",
+  "slot-request",
+  "slot-resolution",
+  "slot-response"
 ];
 
 /** Registry of validatable documents. */
@@ -75,6 +78,24 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "schemaId": "https://adaptive.invalid/protocol/v1/ui-tree.schema.json",
     "maxBytes": 16384,
     "maxDepth": 32
+  },
+  "slot-request": {
+    "schema": "slot-request.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/slot-request.schema.json",
+    "maxBytes": 65536,
+    "maxDepth": 32
+  },
+  "slot-resolution": {
+    "schema": "slot-resolution.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/slot-resolution.schema.json",
+    "maxBytes": 524288,
+    "maxDepth": 64
+  },
+  "slot-response": {
+    "schema": "slot-response.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/slot-response.schema.json",
+    "maxBytes": 1048576,
+    "maxDepth": 64
   }
 };
 
@@ -173,6 +194,19 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "description": "W3C Trace Context trace-id: 32 lower-case hex characters.",
         "type": "string",
         "pattern": "^[0-9a-f]{32}$"
+      },
+      "diagnosticId": {
+        "title": "DiagnosticId",
+        "description": "Opaque correlation ID shown to users and support in place of internal diagnostics: 32 lower-case hex characters (128 random bits).",
+        "type": "string",
+        "pattern": "^[0-9a-f]{32}$"
+      },
+      "panelId": {
+        "title": "PanelId",
+        "description": "Identifier of one UI panel within a feature (kebab-case slug), e.g. inspection-panel.",
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
       },
       "reasonCode": {
         "title": "ReasonCode",
@@ -972,6 +1006,187 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             ]
           }
         }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/slot-request.schema.json",
+    "title": "SlotRequest",
+    "description": "Slot resolution request (host server SDK -> runtime, `POST /v1/resolve-slot`). The host SDK builds `context` from its verified session, never from browser input. `slotContext` is a hint, not a credential; the runtime validates it against the slot's `context` schema from the contract bundle. Pre-parse limits: 64 KiB, depth 32.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "slot",
+      "slotVersion",
+      "context",
+      "slotContext"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "slot": {
+        "$ref": "common.schema.json#/$defs/primitiveName"
+      },
+      "slotVersion": {
+        "$ref": "common.schema.json#/$defs/semver"
+      },
+      "context": {
+        "$ref": "common.schema.json#/$defs/hostContext"
+      },
+      "slotContext": {
+        "description": "Slot-specific context. Its shape is defined by the slot's context schema in the host contract.",
+        "type": "object",
+        "additionalProperties": true
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/slot-resolution.schema.json",
+    "title": "SlotResolution",
+    "description": "Panels installed for one slot and tenant (runtime -> host server SDK). The runtime never calls host resources: each panel lists the resource calls it needs, with slot bindings already substituted, and the host SDK resolves them with its own resolvers and authorization. Every resource must be in the feature manifest's requires.resources and granted to the installation (runtime enforces, SDK re-checks). No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys with the same resource names. Pre-parse limits: 512 KiB, depth 64.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "generation",
+      "traceId",
+      "panels"
+    ],
+    "properties": {
+      "generation": {
+        "$ref": "common.schema.json#/$defs/safeUint"
+      },
+      "traceId": {
+        "$ref": "common.schema.json#/$defs/traceId"
+      },
+      "panels": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+          "$ref": "#/$defs/panel"
+        }
+      }
+    },
+    "$defs": {
+      "panel": {
+        "title": "ResolvedPanel",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "panelId",
+          "tree",
+          "data"
+        ],
+        "properties": {
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "panelId": {
+            "$ref": "common.schema.json#/$defs/panelId"
+          },
+          "tree": {
+            "$ref": "ui-tree.schema.json"
+          },
+          "data": {
+            "description": "Resource calls by data key, with concrete input.",
+            "type": "object",
+            "maxProperties": 8,
+            "propertyNames": {
+              "$ref": "ui-tree.schema.json#/$defs/dataKey"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/dataRequest"
+            }
+          }
+        }
+      },
+      "dataRequest": {
+        "title": "DataRequest",
+        "description": "One resource call to make in the host process. `input` is validated by the host SDK against the resource's input schema.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resource",
+          "input"
+        ],
+        "properties": {
+          "resource": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/slot-response.schema.json",
+    "title": "SlotResponse",
+    "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` values are resource outputs, validated by the server SDK against each resource's output schema, not by this schema. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys. Pre-parse limits: 1 MiB, depth 64.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "panels"
+    ],
+    "properties": {
+      "panels": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+          "$ref": "#/$defs/panel"
+        }
+      }
+    },
+    "$defs": {
+      "panel": {
+        "title": "SlotPanel",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "panelId",
+          "diagnosticId",
+          "tree",
+          "data"
+        ],
+        "properties": {
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "panelId": {
+            "$ref": "common.schema.json#/$defs/panelId"
+          },
+          "diagnosticId": {
+            "$ref": "common.schema.json#/$defs/diagnosticId"
+          },
+          "tree": {
+            "$ref": "ui-tree.schema.json"
+          },
+          "data": {
+            "description": "Resolved resource output by data key.",
+            "type": "object",
+            "maxProperties": 8,
+            "propertyNames": {
+              "$ref": "ui-tree.schema.json#/$defs/dataKey"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/resourceOutput"
+            }
+          }
+        }
+      },
+      "resourceOutput": {
+        "title": "ResourceOutput",
+        "description": "One resource's output, already validated by the server SDK against the resource's output schema.",
+        "type": "object",
+        "additionalProperties": true
       }
     }
   },

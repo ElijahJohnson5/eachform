@@ -35,6 +35,21 @@
       "schema": "ui-tree.schema.json",
       "maxBytes": 16384,
       "maxDepth": 32
+    },
+    "slot-request": {
+      "schema": "slot-request.schema.json",
+      "maxBytes": 65536,
+      "maxDepth": 32
+    },
+    "slot-resolution": {
+      "schema": "slot-resolution.schema.json",
+      "maxBytes": 524288,
+      "maxDepth": 64
+    },
+    "slot-response": {
+      "schema": "slot-response.schema.json",
+      "maxBytes": 1048576,
+      "maxDepth": 64
     }
   }
 }
