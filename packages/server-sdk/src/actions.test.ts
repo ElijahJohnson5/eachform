@@ -9,6 +9,7 @@ import { ActionError, AdaptiveConfigError } from './errors.ts';
 import type { ActionCallArgs, ActionRunArgs } from './registry.ts';
 import { createAdaptiveServer } from './server.ts';
 import type { AdaptiveServerOptions } from './server.ts';
+import type { StorageAdapter } from './storage/adapter.ts';
 import { faultyStore } from './test-phase2.ts';
 import type { FaultyStore } from './test-phase2.ts';
 import { captureLogger } from './testing.ts';
@@ -248,8 +249,11 @@ describe('idempotency', () => {
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls.map((call) => call[0].tenantId)).toEqual(['tenant-a', 'tenant-b']);
     const keys = storage.inner.keys();
+    // One entry per tenant, and each tenant's own count of live entries (its quota).
     expect(keys).toEqual([
+      'adaptive/v1/app_fieldservice/development/tenant-a/_sys/action-count/n',
       `adaptive/v1/app_fieldservice/development/tenant-a/_sys/actions/jobs.recordInspection/${KEY}`,
+      'adaptive/v1/app_fieldservice/development/tenant-b/_sys/action-count/n',
       `adaptive/v1/app_fieldservice/development/tenant-b/_sys/actions/jobs.recordInspection/${KEY}`,
     ]);
   });
@@ -344,6 +348,222 @@ describe('idempotency', () => {
       handle.invoke(input, { context: TENANT_A, idempotencyKey: 'short' }),
     );
     expect(error.code).toBe('invalid_action_input');
+  });
+});
+
+/** Every commit fails while `down` is set (a storage outage after `run`). */
+function outage(store: FaultyStore): { down: boolean; adapter: StorageAdapter } {
+  const state = { down: false };
+  return {
+    get down() {
+      return state.down;
+    },
+    set down(value) {
+      state.down = value;
+    },
+    adapter: {
+      get: (key) => store.get(key),
+      scan: (prefix, options) => store.scan(prefix, options),
+      commit: (ops) => (state.down ? Promise.reject(new Error('storage down')) : store.commit(ops)),
+    },
+  };
+}
+
+function at(iso: string): void {
+  vi.setSystemTime(new Date(iso));
+}
+
+function keyOf(n: number): string {
+  return n.toString(16).padStart(32, '0');
+}
+
+/** The tenant's idempotency entries. */
+function entries(tenant = 'tenant-a'): string[] {
+  return storage.inner.keys().filter((key) => key.includes(`/${tenant}/_sys/actions/`));
+}
+
+/** The tenant's live entry count (its quota counter). */
+async function liveCount(tenant = 'tenant-a'): Promise<number> {
+  const entry = await storage.inner.get(
+    `adaptive/v1/app_fieldservice/development/${tenant}/_sys/action-count/n`,
+  );
+  if (!entry) return 0;
+  const parsed: { count: number } = JSON.parse(new TextDecoder().decode(entry.value));
+  return parsed.count;
+}
+
+describe('outcome unknown (WP-P2R finding 3)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    at('2026-12-03T10:00:00Z');
+  });
+
+  it('retries storing the result, so a short blip loses nothing', async () => {
+    const { handle } = build();
+    run.mockImplementation(({ input: value }) => {
+      storage.failNext = 'commit';
+      return { recorded: true, jobId: value.jobId };
+    });
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY });
+    at('2026-12-03T11:00:00Z');
+    await expect(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY })).resolves.toEqual(
+      { recorded: true, jobId: 'job_1' },
+    );
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('never runs again when the result could not be stored at all', async () => {
+    const broken = outage(storage);
+    const { handle } = build({ storage: broken.adapter });
+    run.mockImplementation(({ input: value }) => {
+      broken.down = true;
+      return { recorded: true, jobId: value.jobId };
+    });
+    // The effect committed; the caller gets the output.
+    await expect(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY })).resolves.toEqual(
+      { recorded: true, jobId: 'job_1' },
+    );
+    expect(capture.events.map((event) => event.event)).toContain(
+      'adaptive.action.result_not_stored',
+    );
+    broken.down = false;
+    // During the lease: in progress. After it (timeoutMs + 60 s): unknown, for 24 h.
+    const during = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(during.code).toBe('action_in_progress');
+    for (const time of ['2026-12-03T10:01:01Z', '2026-12-04T09:00:00Z']) {
+      at(time);
+      // oxlint-disable-next-line no-await-in-loop -- one retry after the other
+      const after = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+      expect(after.code).toBe('action_outcome_unknown');
+      expect(after.status).toBe(409);
+    }
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(audits.map((event) => [event.outcome, event.code])).toEqual([
+      ['succeeded', undefined],
+      ['failed', 'action_in_progress'],
+      ['failed', 'action_outcome_unknown'],
+      ['failed', 'action_outcome_unknown'],
+    ]);
+  });
+
+  it('records an output too large to store as unknown: the caller gets it, a replay never runs', async () => {
+    const big = 'x'.repeat(70 * 1024);
+    const { handle } = build();
+    run.mockImplementation(({ input: value }) => ({ recorded: true, jobId: value.jobId + big }));
+    const output = await handle.invoke(
+      { jobId: 'job_1', note: 'n' },
+      { context: TENANT_A, idempotencyKey: KEY },
+    );
+    expect(output).toMatchObject({ recorded: true });
+    expect(capture.events.map((event) => event.event)).toContain(
+      'adaptive.action.output_too_large',
+    );
+    const replay = await refused(
+      handle.invoke({ jobId: 'job_1', note: 'n' }, { context: TENANT_A, idempotencyKey: KEY }),
+    );
+    expect(replay.code).toBe('action_outcome_unknown');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('records invalid output as unknown at once (no lease to wait for)', async () => {
+    const { handle } = build();
+    run.mockReturnValue({ recorded: 'yes' });
+    const error = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(error.code).toBe('action_failed');
+    const replay = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(replay.code).toBe('action_outcome_unknown');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns a timed-out call into unknown once its lease runs out, never a second run', async () => {
+    run.mockImplementationOnce(() => new Promise(() => undefined));
+    const { handle } = build();
+    expect(
+      (await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }))).code,
+    ).toBe('action_timeout');
+    at('2026-12-03T10:05:00Z');
+    const later = await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(later.code).toBe('action_outcome_unknown');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the key go only after 24 hours of retention', async () => {
+    run.mockImplementationOnce(() => new Promise(() => undefined));
+    const { handle } = build();
+    await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    at('2026-12-04T10:00:00Z');
+    expect(
+      (await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }))).code,
+    ).toBe('action_outcome_unknown');
+    at('2026-12-04T10:02:00Z');
+    await expect(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY })).resolves.toEqual(
+      { recorded: true, jobId: 'job_1' },
+    );
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('retention and quota (WP-P2R finding 4)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    at('2026-12-03T10:00:00Z');
+  });
+
+  it('counts live entries per tenant and refuses new keys beyond the quota', async () => {
+    const { handle } = build({ maxActionResultsPerTenant: 3 });
+    for (let n = 0; n < 3; n += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- sequential calls
+      await handle.invoke(input, { context: TENANT_A, idempotencyKey: keyOf(n) });
+    }
+    expect(await liveCount()).toBe(3);
+    const error = await refused(
+      handle.invoke(input, { context: TENANT_A, idempotencyKey: keyOf(3) }),
+    );
+    expect(error.code).toBe('action_quota_exceeded');
+    expect(error.status).toBe(429);
+    // A replay of a stored key still works, and another tenant has its own quota.
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: keyOf(0) });
+    await handle.invoke(input, { context: TENANT_B, idempotencyKey: keyOf(3) });
+    expect(run).toHaveBeenCalledTimes(4);
+    // A day later the expired entries make room (swept before refusing).
+    at('2026-12-04T10:00:01Z');
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: keyOf(4) });
+    expect(entries()).toHaveLength(1);
+    expect(await liveCount()).toBe(1);
+  });
+
+  it('a released key gives its quota back', async () => {
+    const { handle } = build();
+    run.mockImplementationOnce(() => {
+      throw new Error('host db down');
+    });
+    await refused(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }));
+    expect(entries()).toEqual([]);
+    expect(await liveCount()).toBe(0);
+  });
+
+  it('sweepActionResults deletes only expired entries, page by page', async () => {
+    const { server, handle } = build();
+    for (let n = 0; n < 70; n += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- sequential calls
+      await handle.invoke(input, { context: TENANT_A, idempotencyKey: keyOf(n) });
+    }
+    at('2026-12-04T09:00:00Z');
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: keyOf(100) });
+    at('2026-12-04T10:00:01Z');
+    const report = await server.sweepActionResults({ tenantId: 'tenant-a' });
+    expect(report).toEqual({ deleted: 70, scanned: 71, complete: true });
+    expect(entries()).toHaveLength(1);
+    expect(await liveCount()).toBe(1);
+    await expect(server.sweepActionResults({ tenantId: 'tenant-a', maxPages: 0 })).rejects.toThrow(
+      AdaptiveConfigError,
+    );
+  });
+
+  it('rejects an invalid quota', () => {
+    for (const quota of [0, 1.5, 10_000_001]) {
+      expect(() => build({ maxActionResultsPerTenant: quota })).toThrow(AdaptiveConfigError);
+    }
   });
 });
 

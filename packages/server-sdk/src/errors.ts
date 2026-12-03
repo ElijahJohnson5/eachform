@@ -291,10 +291,15 @@ export function problemResponse(
  * - `action_denied` (403): the host's `authorize` did not return exactly `true` or `authorized(…)`
  * - `idempotency_conflict` (409): the key was already used with other input or by another actor
  * - `action_in_progress` (409): a call with the same key is still running (retry later)
+ * - `action_outcome_unknown` (409): a call with the same key may have taken effect, but its
+ *   result was not stored (it timed out, its process stopped, or storage failed after `run`):
+ *   the SDK will not run it again under this key; check your records before a new attempt
+ * - `action_quota_exceeded` (429): the tenant holds its quota of stored action results
  * - `action_failed` (500): `authorize` or `run` threw, or `run` returned output that fails the
  *   output schema
  * - `action_timeout` (504): `run` did not finish within the action's `timeoutMs`; whether its
- *   effect happened is unknown, so the key stays locked until its lease expires
+ *   effect happened is unknown, so the key is never run again (`action_in_progress`, then
+ *   `action_outcome_unknown`)
  * - `action_unavailable` (503): no `onAudit` or `storage` is configured, or storage failed
  */
 export type ActionErrorCode =
@@ -303,6 +308,8 @@ export type ActionErrorCode =
   | 'action_denied'
   | 'idempotency_conflict'
   | 'action_in_progress'
+  | 'action_outcome_unknown'
+  | 'action_quota_exceeded'
   | 'action_failed'
   | 'action_timeout'
   | 'action_unavailable';
@@ -330,6 +337,17 @@ const ACTION_ERRORS: Readonly<
     status: 409,
     title: 'Action in progress',
     detail: 'The same request is still being processed. Try again shortly.',
+  },
+  action_outcome_unknown: {
+    status: 409,
+    title: 'Outcome unknown',
+    detail:
+      'This request may already have taken effect, but its result is unknown. Check before trying again.',
+  },
+  action_quota_exceeded: {
+    status: 429,
+    title: 'Too many actions',
+    detail: 'Too many actions were recorded recently. Try again later.',
   },
   action_failed: {
     status: 500,

@@ -86,8 +86,12 @@ function recordKeys(): string[] {
   return f.storage.inner.keys().filter((key) => key.includes('/r/'));
 }
 
+/**
+ * Idempotency entries. (The review counted every `/_sys/` key; since H6 each tenant also has one
+ * fixed counter of its live entries, `/_sys/action-count/n`, for the quota of finding 4.)
+ */
 function systemKeys(): string[] {
-  return f.storage.inner.keys().filter((key) => key.includes('/_sys/'));
+  return f.storage.inner.keys().filter((key) => key.includes('/_sys/actions/'));
 }
 
 /** The fixture form without `thenAction`: a pure record write. */
@@ -256,8 +260,7 @@ describe('WP-P2R finding 2: record sources and saves have no per-actor authoriza
 });
 
 describe('WP-P2R finding 3: a result that was not stored lets the same key run again', () => {
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 3: fails on the reviewed revision
-  it.skip('WP-P2R finding 3: one idempotency key never runs the action twice', async () => {
+  it('WP-P2R finding 3: one idempotency key never runs the action twice', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-03T10:00:00Z'));
     // The storage blip hits the commit that stores the result (after `run` committed its
@@ -273,20 +276,48 @@ describe('WP-P2R finding 3: a result that was not stored lets the same key run a
     };
     expect((await submit(press)).status).toBe(200);
     expect(f.runRecord).toHaveBeenCalledTimes(1);
-    expect(
-      f.capture.events.some((event) => event.event === 'adaptive.action.result_not_stored'),
-    ).toBe(true);
+    // The review also expected `adaptive.action.result_not_stored` here: since H6 the SDK
+    // retries storing the result, so a one-commit blip loses nothing and is not logged (the
+    // outage case below is).
     // The pending lease (timeoutMs 500 + 60 s) runs out; the client (or anyone replaying the
     // captured body) retries the same attempt with the same key.
     vi.setSystemTime(new Date('2026-12-03T10:01:01Z'));
     expect((await submit(press)).status).toBe(200);
     expect(f.runRecord).toHaveBeenCalledTimes(1);
   });
+
+  it('an outage that outlasts the retries leaves the key unknown, never absent', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-03T10:00:00Z'));
+    f.runRecord.mockImplementation(({ input }) => {
+      f.storage.failCommits = true;
+      return { recorded: input.complete };
+    });
+    const press = {
+      formId: 'inspection',
+      values: { photos: true, wiring: true },
+      expectedVersion: null,
+    };
+    expect((await submit(press)).status).toBe(200);
+    f.storage.failCommits = false;
+    expect(
+      f.capture.events.some((event) => event.event === 'adaptive.action.result_not_stored'),
+    ).toBe(true);
+    // After the lease the same attempt gets a distinct, audited answer: never a second run.
+    vi.setSystemTime(new Date('2026-12-03T10:01:01Z'));
+    const retry = await submit(press);
+    expect(retry.status).toBe(409);
+    expect(retry.body['code']).toBe('action_outcome_unknown');
+    expect(f.runRecord).toHaveBeenCalledTimes(1);
+    expect(f.audits.map((event) => event.code ?? event.outcome)).toEqual([
+      'succeeded',
+      'action_outcome_unknown',
+    ]);
+  });
 });
 
 describe('WP-P2R finding 4: idempotency entries are never removed', () => {
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P2R finding 4: fails on the reviewed revision
-  it.skip('WP-P2R finding 4: expired idempotency entries do not accumulate without bound', async () => {
+  it('WP-P2R finding 4: expired idempotency entries do not accumulate without bound', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-03T10:00:00Z'));
     for (let index = 0; index < 20; index += 1) {

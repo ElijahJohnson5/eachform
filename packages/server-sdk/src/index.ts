@@ -22,6 +22,7 @@ export type {
   AdaptiveServerOptions,
   GuardHook,
   RuntimeHealthReport,
+  SweepActionResultsReport,
 } from './server.ts';
 export type { ActionOutcome, AuditSink } from './actions.ts';
 export type { ResolvedContext, TrustedContext } from './context.ts';

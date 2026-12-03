@@ -163,6 +163,8 @@ export function formPanel(
 export interface FaultyStore extends StorageAdapter {
   readonly inner: MemoryStore;
   failNext: 'get' | 'commit' | undefined;
+  /** While `true`, every commit fails (a storage outage). */
+  failCommits: boolean;
   readonly commits: number;
   /** Every key and its decoded JSON value, in key order. */
   dump(): Promise<Map<string, unknown>>;
@@ -173,6 +175,7 @@ export function faultyStore(inner: MemoryStore = memoryStore()): FaultyStore {
   const store: FaultyStore = {
     inner,
     failNext: undefined,
+    failCommits: false,
     get commits() {
       return commits;
     },
@@ -184,6 +187,7 @@ export function faultyStore(inner: MemoryStore = memoryStore()): FaultyStore {
       return inner.get(key);
     },
     commit(ops) {
+      if (store.failCommits) return Promise.reject(new Error('storage down'));
       if (store.failNext === 'commit') {
         store.failNext = undefined;
         return Promise.reject(new Error('storage down'));

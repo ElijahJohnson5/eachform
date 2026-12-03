@@ -223,6 +223,15 @@ export function schemaRegistryKey(scope: KeyScope, feature: string, collection: 
   ]);
 }
 
+/** The prefix of every {@link systemKey} of one tenant and namespace (ends with `/`). */
+export function systemPrefix(scope: KeyScope, tenantId: string, namespace: string): string {
+  return `${join([
+    tenantPrefix(scope, tenantId).slice(0, -1),
+    '_sys',
+    segment('namespace', namespace),
+  ])}/`;
+}
+
 /**
  * A tenant-scoped key for SDK internals outside feature collections (for example action
  * idempotency results): `<tenant>/_sys/<namespace>/<parts…>`. `namespace` is kebab-case;

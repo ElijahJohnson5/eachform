@@ -100,6 +100,22 @@ export interface AdaptiveServerOptions<THost = undefined> {
    * (`adaptive.action.audit_failed`) and does not undo the call.
    */
   readonly onAudit?: AuditSink | undefined;
+  /**
+   * Most stored action results (idempotency entries, kept 24 h) one tenant may hold, 1 to
+   * 10 000 000. A call with a new key beyond it is refused (`action_quota_exceeded`, 429) after
+   * a sweep of the tenant's expired entries could not make room. Default 100 000.
+   */
+  readonly maxActionResultsPerTenant?: number | undefined;
+}
+
+/** Result of {@link AdaptiveServer.sweepActionResults}. */
+export interface SweepActionResultsReport {
+  /** Expired entries deleted. */
+  readonly deleted: number;
+  /** Entries looked at. */
+  readonly scanned: number;
+  /** `true` when the sweep went through all of the tenant's entries. */
+  readonly complete: boolean;
 }
 
 /** Options of {@link ActionHandle.invoke}: a call from host code instead of a panel. */
@@ -234,8 +250,21 @@ export class AdaptiveServer<THost = undefined> {
       throw new AdaptiveConfigError('storage must be a storage adapter ({ get, commit, scan })');
     }
     this.#storage = storage;
+    const quota = options.maxActionResultsPerTenant;
+    if (
+      quota !== undefined &&
+      (typeof quota !== 'number' || !Number.isSafeInteger(quota) || quota < 1 || quota > 10_000_000)
+    ) {
+      throw new AdaptiveConfigError(
+        'maxActionResultsPerTenant must be an integer from 1 to 10000000',
+      );
+    }
     this.#idempotency = storage
-      ? storageIdempotencyPort(storage, { appId: this.appId, environment: this.environment })
+      ? storageIdempotencyPort(
+          storage,
+          { appId: this.appId, environment: this.environment },
+          quota === undefined ? {} : { maxEntriesPerTenant: quota },
+        )
       : undefined;
     if (options.resolveContext !== undefined && typeof options.resolveContext !== 'function') {
       throw new AdaptiveConfigError('resolveContext must be a function');
@@ -517,6 +546,36 @@ export class AdaptiveServer<THost = undefined> {
    * versions, descriptions, schemas and permissions only — never resolvers, secrets or the
    * runtime URL. The digest does not depend on registration order.
    */
+  /**
+   * Deletes a tenant's expired action results (idempotency entries past their 24 h retention),
+   * from the first one, at most `maxPages` pages of 64 entries. Calls with new keys already sweep their tenant (at most
+   * once a minute per process) and expired entries are taken over when their key returns, so
+   * this is for a periodic job that also cleans up tenants that went quiet.
+   *
+   * @throws {AdaptiveConfigError} without `storage`; the adapter's error when storage fails
+   */
+  async sweepActionResults(options: {
+    readonly tenantId: string;
+    readonly maxPages?: number;
+  }): Promise<SweepActionResultsReport> {
+    const port = this.#idempotency;
+    if (!port) throw new AdaptiveConfigError('sweepActionResults needs storage');
+    const maxPages = options.maxPages ?? 16;
+    if (!Number.isSafeInteger(maxPages) || maxPages < 1 || maxPages > 10_000) {
+      throw new AdaptiveConfigError('maxPages must be an integer from 1 to 10000');
+    }
+    let deleted = 0;
+    let scanned = 0;
+    for (let page = 0; page < maxPages; page += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- pages follow one another
+      const result = await port.sweep(options.tenantId, Date.now(), page === 0);
+      deleted += result.deleted;
+      scanned += result.scanned;
+      if (result.wrapped) return { deleted, scanned, complete: true };
+    }
+    return { deleted, scanned, complete: false };
+  }
+
   exportContract(): ExportedContract {
     return exportBundle(this.#sources(), this.schemaWarnings());
   }

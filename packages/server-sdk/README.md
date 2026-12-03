@@ -307,17 +307,34 @@ is the protocol's `idempotencyKey`, 32 lower-case hex characters, from host code
    (`adaptive/v1/<app>/<env>/<tenant>/_sys/actions/<action>/<key>`, never colliding with feature
    records): a key whose result is stored replays it without running `run` again; a key
    used with other input or by another actor is `idempotency_conflict`; a key whose call still
-   runs is `action_in_progress`. Results are kept 24 h (expired entries are overwritten lazily);
+   runs is `action_in_progress`; a key whose outcome is unknown (below) is
+   `action_outcome_unknown`. Entries are kept 24 h, then cleaned up (below);
 4. `run` with `authorized`, `idempotencyKey` and a `signal`, within `timeoutMs` (default 10 s);
 5. the output validated against `output` and stored for the key;
 6. one **audit event** to `onAudit`.
 
-`run` throwing releases the key, so a retry runs again. `run` timing out, or returning output that
-fails its schema, keeps the key leased (`timeoutMs` + 60 s): its effect may have happened, so
-retries get `action_in_progress` until the lease ends. For effects that must happen once even
-across such a timeout, also pass `idempotencyKey` to your own write (a unique column). Without
-`storage` or `onAudit`, every action call fails closed (`action_unavailable`), and registration
-warns once.
+`run` throwing releases the key, so a retry runs again. Once `run` returned, or may still return,
+its effect may have happened, and **the key never runs again while it is retained** (WP-P2R
+finding 3): when `run` times out, returns output that is not JSON, fails its schema or is larger
+than 64 KiB of canonical JSON (`MAX_STORED_OUTPUT_BYTES`: it cannot be replayed), or the result
+cannot be stored (retried 3 times), the key is **outcome unknown**. Retries get
+`action_in_progress` while the call's lease (`timeoutMs` + 60 s) runs, then
+`409 action_outcome_unknown` (audited) for 24 h; the key is recorded as unknown at once when
+storage allows it, and a lease that runs out (a crashed process, a storage outage) turns unknown by
+itself, so nothing ever falls back to "absent". Logged as `adaptive.action.outcome_unknown`,
+`adaptive.action.result_not_stored` or `adaptive.action.output_too_large`; alert on them. For
+effects that must happen once, also pass `idempotencyKey` to your own write (a unique column) and
+check it before a new attempt. Without `storage` or `onAudit`, every action call fails closed
+(`action_unavailable`), and registration warns once.
+
+**Retention and quota** (WP-P2R finding 4). Entries are deleted 24 h after they complete (a pending
+one 24 h after its lease): an expired key is taken over when it returns, calls with new keys sweep
+one page (64 entries) of their tenant's expired entries at most once a minute per process, and
+`await adaptive.sweepActionResults({ tenantId, maxPages? })` sweeps a tenant from the start for a
+periodic job (tenants that went quiet). Each tenant's live entries are counted (one counter key,
+`…/<tenant>/_sys/action-count/n`, changed in the same atomic commit) against
+`maxActionResultsPerTenant` (default 100 000): a new key beyond it is
+`429 action_quota_exceeded` once a sweep could not make room.
 
 **Audit events** are protocol `action-audit-event` documents (`ActionAuditEvent` from
 `@adaptive/protocol`): `appId`, `environment`, `tenantId`, `actorId`, `action`, `actionVersion`,
@@ -335,16 +352,18 @@ undo a call whose effect is committed.
 **Errors** are `ActionError` (`code`, `status`, `traceId`, `diagnosticId?`, `toProblemDetails()`,
 `toResponse()` as `application/problem+json`):
 
-| Code                   | Status | When                                                         |
-| ---------------------- | ------ | ------------------------------------------------------------ |
-| `unknown_action`       | 404    | not registered                                               |
-| `invalid_action_input` | 422    | not JSON, fails the input schema, malformed key              |
-| `action_denied`        | 403    | `authorize` refused                                          |
-| `idempotency_conflict` | 409    | key used with other input or by another actor                |
-| `action_in_progress`   | 409    | a call with this key is running (or timed out, lease active) |
-| `action_failed`        | 500    | `authorize` or `run` threw, or invalid output                |
-| `action_timeout`       | 504    | `run` missed its deadline; the effect is unknown             |
-| `action_unavailable`   | 503    | no `storage`/`onAudit`, or storage failed                    |
+| Code                     | Status | When                                                         |
+| ------------------------ | ------ | ------------------------------------------------------------ |
+| `unknown_action`         | 404    | not registered                                               |
+| `invalid_action_input`   | 422    | not JSON, fails the input schema, malformed key              |
+| `action_denied`          | 403    | `authorize` refused                                          |
+| `idempotency_conflict`   | 409    | key used with other input or by another actor                |
+| `action_in_progress`     | 409    | a call with this key is running (or timed out, lease active) |
+| `action_outcome_unknown` | 409    | a call with this key may have taken effect; never run again  |
+| `action_quota_exceeded`  | 429    | the tenant holds `maxActionResultsPerTenant` live results    |
+| `action_failed`          | 500    | `authorize` or `run` threw, or invalid output                |
+| `action_timeout`         | 504    | `run` missed its deadline; the effect is unknown             |
+| `action_unavailable`     | 503    | no `storage`/`onAudit`, or storage failed                    |
 
 ## Feature records in panels
 
