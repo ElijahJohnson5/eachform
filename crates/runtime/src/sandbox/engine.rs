@@ -27,7 +27,7 @@ use super::state::{CancelToken, Fault, Limiter, StoreState};
 /// Export the host calls: `evaluate() -> i32` (0 = success).
 pub const GUARD_EXPORT: &str = "evaluate";
 /// Largest module accepted for verification.
-pub const MAX_MODULE_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_MODULE_BYTES: usize = adaptive_protocol::MAX_BLOB_BYTES as usize;
 /// Largest wasm stack a guest may use.
 pub const MAX_WASM_STACK_BYTES: usize = 512 * 1024;
 

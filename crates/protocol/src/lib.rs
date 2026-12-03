@@ -74,6 +74,12 @@ use serde_json::{Number, Value};
 /// Protocol major version spoken by this crate.
 pub const PROTOCOL_VERSION: u32 = 1;
 
+/// Largest single content-addressed blob, in bytes (32 MiB): an artifact file, a build report, a
+/// source bundle or an envelope. The schemas' `blobRef.size` maximum is this number; management
+/// refuses larger uploads, the build worker larger outputs and the runtime larger downloads and
+/// modules.
+pub const MAX_BLOB_BYTES: u64 = 32 * 1024 * 1024;
+
 /// Largest integer that is exactly representable as an IEEE 754 double (2^53 - 1).
 pub const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 

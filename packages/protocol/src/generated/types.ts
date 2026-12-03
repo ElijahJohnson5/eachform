@@ -1450,7 +1450,7 @@ export interface ArtifactDescriptor {
   };
 }
 /**
- * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 64 MiB).
+ * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 32 MiB, `MAX_BLOB_BYTES`: the same for every file, report, bundle and envelope).
  */
 export interface BlobRef {
   digest: Digest;
@@ -1469,7 +1469,7 @@ export interface DigestRef1 {
   digest: Digest;
 }
 /**
- * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 64 MiB).
+ * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its exact bytes as uploaded (for a JSON file too, never of re-canonicalized JSON) and its size in bytes (at most 32 MiB, `MAX_BLOB_BYTES`: the same for every file, report, bundle and envelope).
  */
 export interface BlobRef1 {
   digest: Digest;

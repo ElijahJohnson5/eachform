@@ -26,7 +26,7 @@ use crate::support::{blobs, digest, json, paths};
 pub const MAX_BLOBS_PER_BUILD: i64 = 256;
 /// What one build may upload in total: twice the per-blob cap, the same total the build worker
 /// collects from a build's output.
-pub const MAX_BYTES_PER_BUILD: i64 = 64 * 1024 * 1024;
+pub const MAX_BYTES_PER_BUILD: i64 = 2 * adaptive_protocol::MAX_BLOB_BYTES as i64;
 pub const MAX_ARTIFACT_FILES: usize = 128;
 pub const ARTIFACT_EXTENSIONS: &[&str] = &[".json", ".wasm"];
 pub const MAX_COMPLETION_BYTES: usize = 256 * 1024;

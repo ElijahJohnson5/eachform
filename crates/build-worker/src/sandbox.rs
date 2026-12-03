@@ -38,7 +38,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use adaptive_runtime::sandbox::MAX_MODULE_BYTES;
+use adaptive_protocol::MAX_BLOB_BYTES;
 use serde::Deserialize;
 
 use crate::diag::{Diagnostic, sanitize_message};
@@ -136,10 +136,10 @@ impl Default for OutputLimits {
     fn default() -> Self {
         Self {
             max_entries: 64,
-            // The runtime's module cap: a larger file could never load, and the control plane
-            // refuses blobs over it (management `MAX_BLOB_BYTES`, the same 32 MiB).
-            max_file_bytes: MAX_MODULE_BYTES as u64,
-            max_total_bytes: 2 * MAX_MODULE_BYTES as u64,
+            // The protocol's blob cap (also the runtime's module cap): a larger file could never
+            // be uploaded or loaded.
+            max_file_bytes: MAX_BLOB_BYTES,
+            max_total_bytes: 2 * MAX_BLOB_BYTES,
             max_depth: 2,
         }
     }

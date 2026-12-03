@@ -222,8 +222,9 @@ typed protocol values (`BuildLease`, `BuildHeartbeatResponse`, `BuildCreated`, `
 - Environment ids are lower-case UUIDv7; the semver range matcher is `adaptive_protocol::semver`
   (`support/semver.rs` is gone).
 
-**Blob cap.** One uploaded blob is at most 32 MiB (`support::blobs::MAX_BLOB_BYTES`), the
-runtime's per-module limit (`MAX_MODULE_BYTES`), and one build's uploads at most 64 MiB. The build
+**Blob cap.** One uploaded blob is at most 32 MiB (`support::blobs::MAX_BLOB_BYTES`, which is
+`adaptive_protocol::MAX_BLOB_BYTES`, the schemas' `blobRef.size` maximum and the runtime's
+per-module limit), and one build's uploads at most 64 MiB. The build
 worker uses the same caps (it used 32 MiB, management 16 MiB).
 
 ### Smoke (2026-12-03, `adaptive-p3w` stack)
@@ -439,10 +440,8 @@ cover them with the test signer).
 - **P3-P (done, used by P3-W):** the Rust `EnvelopeSigner`, envelope and sync verification,
   canonical schemas for every body and the semver matcher.
 - **Protocol (P3-W requests):**
-  - `blobRef.size` and the descriptor's file sizes allow 64 MiB, but no module above the runtime's
-    32 MiB (`sandbox::MAX_MODULE_BYTES`) can load. A shared per-file constant in
-    `adaptive-protocol` (and the schema maximum) at 32 MiB would let management, the worker and
-    the runtime use one number instead of three copies.
+  - Done in H7: `adaptive_protocol::MAX_BLOB_BYTES` (32 MiB) is the schemas' `blobRef.size`
+    and descriptor file-size maximum, and management, the worker and the runtime all use it.
   - README §snapshot says `notAfter` (= `issuedAt` + lease). Management clamps it to the signing
     certificate's `notAfter`, so it should read "≤ `issuedAt` + lease, and ≤ the signing
     certificate's `notAfter`".

@@ -32,7 +32,7 @@ adaptive-runtime serve [--config <adaptive.local.json>] [--policy-file <path>] [
 | `--allow-plain-http` | `ADAPTIVE_ALLOW_PLAIN_HTTP=1`      | off; `http://` is always allowed to loopback addresses |
 
 Fixed: request timeout 30 s, blob download 300 s, heartbeat ack every 300 s, backoff 1 s doubling
-to 300 s (×[0.5, 1) jitter), blob cap 64 MiB.
+to 300 s (×[0.5, 1) jitter), blob cap 32 MiB (`adaptive_protocol::MAX_BLOB_BYTES`).
 
 ## Sync and acceptance
 

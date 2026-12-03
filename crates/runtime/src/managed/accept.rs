@@ -47,7 +47,7 @@ use crate::installations::{
 use crate::sandbox::{SandboxEngine, sanitize_detail};
 
 /// Largest blob (an artifact file), as the `artifact-descriptor` schema allows.
-pub(crate) const MAX_BLOB_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_BLOB_BYTES: u64 = adaptive_protocol::MAX_BLOB_BYTES;
 
 /// Why a generation was not activated: reported in the next ack's `lastError`.
 #[derive(Debug, Clone, PartialEq, Eq)]

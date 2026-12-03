@@ -544,7 +544,8 @@ representable.
 **Installation snapshot** (`installation-snapshot`, payload type `adaptive/installation-snapshot`).
 The desired state of one environment at one `generation` (1 to 2^53 − 1, strictly increasing per
 environment), bound to the app slug and the environment (`{id, name}`), with `issuedAt`,
-`notAfter` (= `issuedAt` + the environment's lease, ADR-0008) and the digest of the active
+`notAfter` (at most `issuedAt` + the environment's lease, ADR-0008, and never later than the
+signing certificate's `notAfter`: management clamps the lease to it) and the digest of the active
 contract snapshot. Each installation is the managed equivalent of an `adaptive.local.json`
 installation with an artifact digest instead of a bundle path. A tenant or feature that is not
 listed has nothing installed, and that state is known.

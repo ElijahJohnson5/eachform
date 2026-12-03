@@ -2678,9 +2678,9 @@
       "stage": "schema",
       "reason": "size >= 0"
     },
-    "invalid/artifact-descriptor/size-over-64mib.json": {
+    "invalid/artifact-descriptor/size-over-32mib.json": {
       "stage": "schema",
-      "reason": "size <= 64 MiB"
+      "reason": "size <= 32 MiB (MAX_BLOB_BYTES)"
     },
     "invalid/artifact-descriptor/path-dotdot.json": {
       "stage": "schema",

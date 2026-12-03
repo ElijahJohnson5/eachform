@@ -270,3 +270,35 @@ fn guard_cases_follow_the_reference_rule() {
         validate_value(Document::GuardResult, expected).unwrap();
     }
 }
+
+/// Every blob size maximum in the schemas is the shared `MAX_BLOB_BYTES`.
+#[test]
+fn blob_size_maximums_are_max_blob_bytes() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../protocol/schemas");
+    let mut seen = 0;
+    for name in ["common.schema.json", "artifact-descriptor.schema.json"] {
+        let text = std::fs::read_to_string(root.join(name)).unwrap();
+        let value: Value = serde_json::from_str(&text).unwrap();
+        let mut stack = vec![&value];
+        while let Some(node) = stack.pop() {
+            match node {
+                Value::Object(map) => {
+                    if let Some(Value::Object(size)) = map.get("size")
+                        && let Some(max) = size.get("maximum")
+                    {
+                        assert_eq!(
+                            max.as_u64(),
+                            Some(adaptive_protocol::MAX_BLOB_BYTES),
+                            "{name}"
+                        );
+                        seen += 1;
+                    }
+                    stack.extend(map.values());
+                }
+                Value::Array(items) => stack.extend(items),
+                _ => {}
+            }
+        }
+    }
+    assert!(seen >= 2);
+}

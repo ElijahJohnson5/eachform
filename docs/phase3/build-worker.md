@@ -370,8 +370,9 @@ The worker now speaks `adaptive-protocol`'s types end to end (`src/report.rs` re
   that fails the protocol's checks fails the build with `artifact.invalid` instead of being sent.
 - **Control plane bodies:** `BuildLease`, `BuildLeaseRequest`, `BuildHeartbeatRequest`/`Response`,
   `BuildCompleteRequest`. The build run id is a UUIDv7.
-- **Caps:** one artifact file (and one blob upload) is at most 32 MiB, the runtime's
-  `sandbox::MAX_MODULE_BYTES`; one build's outputs at most 64 MiB. Management uses the same caps
+- **Caps:** one artifact file (and one blob upload) is at most 32 MiB,
+  `adaptive_protocol::MAX_BLOB_BYTES` (also the schemas' `blobRef.size` maximum and the runtime's
+  `sandbox::MAX_MODULE_BYTES`); one build's outputs at most 64 MiB. Management uses the same caps
   (it allowed 16 MiB per blob before, so a valid 17–32 MiB module could not have been uploaded).
 
 ## Runtime API added (`crates/runtime`, own commit)
