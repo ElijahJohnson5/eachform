@@ -1,6 +1,7 @@
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 
 import { ProtocolError } from './errors.ts';
+import { parseStrictJson } from './strict-json.ts';
 
 /** Byte and depth limits for one wire document. */
 export interface Limits {
@@ -71,10 +72,11 @@ export function toBytes(input: Uint8Array | string): Uint8Array {
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 /**
- * Parses UTF-8 bytes as I-JSON (RFC 7493) with the same acceptance as `serde_json` in
- * crates/protocol: invalid UTF-8, a byte-order mark, lone surrogates (escaped or not) and numbers
- * outside the double range are rejected. Duplicate member names are not detected (the last one
- * wins, as in serde_json); see the protocol README.
+ * Parses UTF-8 bytes as strict I-JSON (RFC 7493) with the same acceptance as `parse_strict` in
+ * crates/protocol: invalid UTF-8, a byte-order mark, lone surrogates (escaped or not), numbers
+ * outside the double range, trailing data and duplicate member names (at any depth, compared
+ * after unescaping) are rejected. See {@link parseStrictJson} and the JSON profile in the
+ * protocol README.
  *
  * @throws {ProtocolError} stage `parse`
  */
@@ -85,31 +87,5 @@ export function parseJson(bytes: Uint8Array): unknown {
   } catch {
     throw new ProtocolError('parse', 'input is not valid UTF-8');
   }
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch (error) {
-    throw new ProtocolError('parse', error instanceof Error ? error.message : 'invalid JSON');
-  }
-  assertIJson(value);
-  return value;
-}
-
-function assertIJson(root: unknown): void {
-  const pending: unknown[] = [root];
-  while (pending.length > 0) {
-    const value = pending.pop();
-    if (typeof value === 'number') {
-      if (!Number.isFinite(value)) throw new ProtocolError('parse', 'number out of range');
-    } else if (typeof value === 'string') {
-      if (!value.isWellFormed()) throw new ProtocolError('parse', 'lone surrogate in string');
-    } else if (Array.isArray(value)) {
-      pending.push(...(value as unknown[]));
-    } else if (value !== null && typeof value === 'object') {
-      for (const [key, member] of Object.entries(value)) {
-        if (!key.isWellFormed()) throw new ProtocolError('parse', 'lone surrogate in key');
-        pending.push(member);
-      }
-    }
-  }
+  return parseStrictJson(text);
 }

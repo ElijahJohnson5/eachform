@@ -84,6 +84,27 @@ means a PoC in this branch reproduces it; "theoretical" means derived from code 
 Finding 15 was added by the orchestrator when this review was merged after WP-B2. The review was
 written against the pre-WP-B2 sandbox, whose own parser rejected duplicate keys.
 
+**Status after H3 (protocol JSON profile hardening, branch `wp/h3-protocol-json-hardening`).**
+The rows above are unchanged and show what the review found. The protocol side of these findings
+was addressed as follows:
+
+- **15: fixed.** The protocol `parse` stage rejects duplicate member names at every depth in Rust
+  and TS (`crates/protocol/src/json.rs`, `packages/protocol/src/strict-json.ts`). Names are
+  compared after unescaping. `review_f15_duplicate_keys_in_guest_output_are_rejected` is no
+  longer ignored. `review_held_envelope_edge_cases` now expects a duplicate inside `input` to be
+  `invalid_input`. Raw parse vectors cover every document type.
+- **13: wire part fixed.** The `message` and `description` schema patterns forbid C0/C1
+  controls, U+2028/U+2029, bidi embeddings, overrides and isolates, and invisible format
+  characters (`description` still allows LF). Rust and TS agree on the new fixtures. Still open
+  outside the protocol: escaping `detail` when it is logged, and rendering `message` as text. The
+  protocol README states that escaping is the renderer's job.
+- **14: documented.** The JSON profile is in `protocol/README.md`. Canonical output was already
+  correct: RFC 8785 writes `9e15` as `9000000000000000`, and the `.0` form came from
+  `serde_json`'s display of an `f64`. Raw parse vectors now pin integral number forms. Number
+  growth under canonicalization is inherent to RFC 8785 and remains bounded by the runtime's
+  re-check. Lone surrogates still make an envelope `invalid_input`. The host SDK must reject or
+  replace them before sending, as the profile says; that SDK work is not done yet.
+
 ## 4. Properties that held
 
 Each row is an attack that did not work. Tests marked † are new in `review_sandbox.rs`; the others

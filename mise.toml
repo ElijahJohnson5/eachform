@@ -124,9 +124,13 @@ run = "cargo nextest run -p adaptive-runtime --features extism-comparison --test
 description = "Dependency advisories, licenses, bans and sources"
 run = "cargo deny --locked check"
 
+[tasks."rust:test-protocol-features"]
+description = "Protocol tests with serde_json's arbitrary_precision/preserve_order (enabled by Laravel Rust in full-workspace builds)"
+run = "cargo nextest run -p adaptive-protocol --locked --features serde_json/arbitrary_precision,serde_json/preserve_order"
+
 [tasks.rust]
 description = "All Rust checks"
-depends = ["rust:fmt", "rust:lint", "rust:test", "rust:deny"]
+depends = ["rust:fmt", "rust:lint", "rust:test", "rust:test-protocol-features", "rust:deny"]
 
 # --- Management (Laravel Rust) ------------------------------------------------
 # Needs `mise run infra:up`. Not part of `check`; CI runs it in the `management` job.

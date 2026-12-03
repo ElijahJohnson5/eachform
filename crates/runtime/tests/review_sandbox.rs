@@ -667,8 +667,8 @@ fn review_held_envelope_edge_cases() {
         );
     }
 
-    // Canonicalization can expand numbers (9e15 -> 9000000000000000.0); the expanded form is
-    // re-checked against the input limit.
+    // Canonicalization can expand numbers (RFC 8785 writes 9e15 as 9000000000000000); the
+    // expanded form is re-checked against the input limit.
     // (`input` must be an object since WP-B2, so the numbers sit in a field.)
     let expand = with_input(&format!(r#"{{"v":[{}]}}"#, vec!["9e15"; 5_000].join(",")));
     assert!(expand.len() < relaxed().max_input_bytes);
@@ -682,19 +682,25 @@ fn review_held_envelope_edge_cases() {
     assert_kind(&outcome, UnavailableKind::InputTooLarge);
     assert_eq!(stats.elapsed, Duration::ZERO);
 
-    // Duplicate keys inside `input`: currently last wins, and the guest sees only the canonical
-    // form. Flip this assertion when finding 15 (reject duplicates) is fixed.
-    let canonical = canonical_envelope(with_input(r#"{"a":1,"a":2}"#).as_bytes(), 65_536).unwrap();
-    let text = String::from_utf8(canonical).unwrap();
-    assert!(text.contains(r#""input":{"a":2}"#), "{text}");
+    // Duplicate keys inside `input` are rejected at the protocol parse stage (finding 15), so
+    // the envelope is `invalid_input` and the guest never runs.
+    let duplicate = with_input(r#"{"a":1,"a":2}"#);
+    assert!(canonical_envelope(duplicate.as_bytes(), 65_536).is_err());
+    let (outcome, stats) = evaluate_guard_with(
+        &module,
+        duplicate.as_bytes(),
+        &relaxed(),
+        &CancelToken::new(),
+        None,
+    );
+    assert_kind(&outcome, UnavailableKind::InvalidInput);
+    assert_eq!(stats.elapsed, Duration::ZERO);
 }
 
 /// Duplicate member names in guest output must be rejected. The spike's own parser rejected them;
-/// since the sandbox decodes with `adaptive-protocol` (WP-B2) they are last-wins, matching the
-/// protocol's documented known gap. Re-enable once the protocol rejects duplicates in both
-/// languages.
+/// WP-B2 made them last-wins by switching to `adaptive-protocol`, whose parse stage rejects them
+/// in both languages since H3.
 #[test]
-#[ignore = "WP-B-R finding 15: duplicate keys in guest output are last-wins since WP-B2"]
 fn review_f15_duplicate_keys_in_guest_output_are_rejected() {
     for bytes in [
         br#"{"allowed":true,"allowed":true}"#.as_slice(),

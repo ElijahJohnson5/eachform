@@ -16,6 +16,7 @@ import {
   MAX_ENVELOPE_BYTES,
   MAX_MESSAGE_CODE_POINTS,
   MAX_RESULT_BYTES,
+  MESSAGE_PATTERN,
   REASON_CODE_PATTERN,
   serializeGuardResult,
   SUPPORTED_PROTOCOL_VERSION,
@@ -53,6 +54,7 @@ describe('guest-side limits', () => {
   it('equal the protocol schema and registry', () => {
     expect(REASON_CODE_PATTERN.source).toBe(commonDefinition('reasonCode', 'pattern'));
     expect(MAX_MESSAGE_CODE_POINTS).toBe(commonDefinition('message', 'maxLength'));
+    expect(MESSAGE_PATTERN.source).toBe(commonDefinition('message', 'pattern'));
     expect(MAX_RESULT_BYTES).toBe(DOCUMENTS['guard-result'].maxBytes);
     expect(MAX_ENVELOPE_BYTES).toBe(DOCUMENTS['guard-envelope'].maxBytes);
   });

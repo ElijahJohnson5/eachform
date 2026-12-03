@@ -13,6 +13,15 @@ import type { GuardResult } from './guard.ts';
 export const REASON_CODE_PATTERN: RegExp = /^[a-z0-9_.-]{1,64}$/;
 /** Maximum `message` length in Unicode code points (`common.schema.json#/$defs/message`). */
 export const MAX_MESSAGE_CODE_POINTS = 500;
+
+/**
+ * `message` pattern (`common.schema.json#/$defs/message`): no control, bidi or invisible format
+ * characters. Copied rather than imported so the guest bundle stays free of protocol code.
+ */
+export const MESSAGE_PATTERN: RegExp =
+  // oxlint-disable-next-line no-control-regex -- forbidding control characters is the point
+  /^[^\u0000-\u001F\u007F-\u009F\u200B\u2028-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB\u{E0000}-\u{E01EF}]*$/u;
+
 /** Maximum serialized result size in UTF-8 bytes (`documents.json`, `guard-result`). */
 export const MAX_RESULT_BYTES: number = 16 * 1024;
 /** Maximum serialized envelope size in UTF-8 bytes (`documents.json`; enforced by the host). */
@@ -76,6 +85,11 @@ export function serializeGuardResult(value: unknown): string {
     if (typeof message !== 'string' || codePointLength(message) > MAX_MESSAGE_CODE_POINTS) {
       throw new TypeError(
         `guard result "message" must be a string of at most ${MAX_MESSAGE_CODE_POINTS} characters`,
+      );
+    }
+    if (!MESSAGE_PATTERN.test(message)) {
+      throw new TypeError(
+        'guard result "message" must not contain control, bidi or invisible format characters',
       );
     }
     result.message = message;

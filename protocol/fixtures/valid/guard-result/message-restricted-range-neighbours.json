@@ -1,0 +1,4 @@
+{
+  "allowed": false,
+  "message": " ~\u00a0\u200a\u200c\u200d\u2027\u202f\u205f\u2070\ufefe\ufff8\ufffc\udb3f\udfff\udb40\uddf0 u{E0000}-u{E01EF} \\u0000"
+}
