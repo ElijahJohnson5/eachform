@@ -174,6 +174,16 @@ run = [
   "cargo bench -p adaptive-runtime --bench guard_eval --locked",
 ]
 
+[tasks."bench:guard-e2e"]
+description = "End-to-end guard latency: @adaptive/server → signed HTTP → release runtime → sandbox → response MAC (cold, warm p50/p95/p99 at 50 rps and unpaced, 1 and 3 guards)"
+depends = ["feature:bundle"]
+# Starts its own runtime on 127.0.0.1:$BENCH_RUNTIME_PORT (default 7200) with a throwaway key;
+# writes target/bench-guard-e2e/results.json. Results: docs/phase2/latency.md.
+run = [
+  "cargo build -q --release -p adaptive-runtime --bin adaptive-runtime --locked",
+  "node --conditions=@adaptive/source tests/bench/src/guard-e2e.ts",
+]
+
 # --- Runtime sidecar (P1-C) -------------------------------------------------
 [tasks."runtime:serve"]
 description = "Run the runtime sidecar on 127.0.0.1:7171 (needs ADAPTIVE_RUNTIME_KEYS; config: ADAPTIVE_LOCAL_CONFIG, default the infra/runtime example)"
