@@ -1,0 +1,196 @@
+use laravel::auth::Authenticated;
+use laravel::inertia::{self, Page};
+use laravel::prelude::*;
+use laravel::time::Timestamp;
+use serde::Serialize;
+
+use crate::actions::access::Trace;
+use crate::actions::installations::{self, DesiredInstallation};
+use crate::actions::{drafts, environments, releases, snapshots};
+use crate::http::web::{self, AppRef, EnvironmentRef, OrgContext};
+use crate::models::{Artifact, DesiredState, ExternalTenant, User};
+use crate::support::names::Names;
+
+#[laravel::input]
+#[validate(authenticated)]
+#[derive(Debug)]
+pub struct InstallForm {
+    #[validate(required, max_length(71))]
+    artifact_digest: String,
+    #[serde(default)]
+    #[validate(max_items(64))]
+    grants: Vec<String>,
+    #[serde(default)]
+    #[validate(max_items(64))]
+    collections: Vec<String>,
+    #[validate(max_length(1000))]
+    reason: Option<String>,
+}
+
+/// An approved artifact a publisher can install, and whether the active contract satisfies it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Installable {
+    pub digest: String,
+    pub version: String,
+    pub permissions: Names,
+    pub collections: Names,
+    pub compatible: bool,
+    pub approved_at: Option<Timestamp>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeatureColumn {
+    pub slug: String,
+    pub installable: Vec<Installable>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cell {
+    pub tenant: String,
+    pub feature: String,
+    pub artifact_digest: String,
+    pub version: String,
+    pub previous_artifact: Option<String>,
+    pub grants: Names,
+    pub collections: Names,
+    pub desired_state: DesiredState,
+    pub observed_generation: Option<i64>,
+    pub observed_artifact: Option<String>,
+    pub observed_at: Option<Timestamp>,
+    pub changed_at: Timestamp,
+    /// The generation that first published the current desired state; `None` while pending.
+    pub carried_by: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexProps {
+    pub org: OrgContext,
+    pub app: AppRef,
+    pub environment: EnvironmentRef,
+    pub tenants: Vec<ExternalTenant>,
+    pub features: Vec<FeatureColumn>,
+    pub installations: Vec<Cell>,
+    pub desired_generation: Option<i64>,
+    pub pending_publications: u64,
+}
+
+/// Generations searched for the one that carried each change.
+const GENERATIONS_SEARCHED: u64 = 200;
+
+/// `GET …/environments/{environment}/installations`: tenant × feature, desired and observed.
+pub async fn index(
+    user: Authenticated<User>,
+    Params((org, app, name)): Params<(String, String, String)>,
+) -> laravel::Result<Page> {
+    let (member, organization) = web::member(&user, &org).await?;
+    let (application, environment) = member.environment(&app, &name).await?;
+    let tenants = environments::tenants(&environment).await?;
+    let features = drafts::features(&application).await?;
+    let installed = installations::for_environment(&environment).await?;
+    let generations = snapshots::recent(&environment, GENERATIONS_SEARCHED).await?;
+
+    let mut columns = Vec::new();
+    for feature in &features {
+        let mut installable = Vec::new();
+        for artifact in releases::artifacts(feature.id).await? {
+            if !artifact.is_approved() {
+                continue;
+            }
+            let compatible = installations::require_compatible(&environment, &artifact).await.is_ok();
+            installable.push(Installable {
+                permissions: artifact.requested_permissions(),
+                digest: artifact.digest,
+                version: artifact.version,
+                collections: artifact.collections,
+                compatible,
+                approved_at: artifact.approved_at,
+            });
+        }
+        columns.push(FeatureColumn {
+            slug: feature.slug.clone(),
+            installable,
+        });
+    }
+
+    let mut cells = Vec::new();
+    for installation in installed {
+        let (Some(tenant), Some(feature)) = (
+            tenants.iter().find(|tenant| tenant.id == installation.tenant_id),
+            features.iter().find(|feature| feature.id == installation.feature_id),
+        ) else {
+            continue;
+        };
+        let Some(artifact) = Artifact::find(installation.artifact_id).await? else {
+            continue;
+        };
+        let previous_artifact = match installation.previous_artifact_id {
+            Some(id) => Artifact::find(id).await?.map(|artifact| artifact.digest),
+            None => None,
+        };
+        cells.push(Cell {
+            tenant: tenant.external_id.clone(),
+            feature: feature.slug.clone(),
+            artifact_digest: artifact.digest,
+            version: artifact.version,
+            previous_artifact,
+            grants: installation.grants,
+            collections: installation.collections,
+            desired_state: installation.desired_state,
+            observed_generation: installation.observed_generation,
+            observed_artifact: installation.observed_artifact_digest,
+            observed_at: installation.observed_at,
+            changed_at: installation.updated_at,
+            carried_by: snapshots::carried_by(&generations, installation.updated_at),
+        });
+    }
+
+    Ok(inertia::render(
+        "installations/Index",
+        IndexProps {
+            org: web::context(&member, &organization),
+            app: AppRef::from(&application),
+            environment: EnvironmentRef::from(&environment),
+            desired_generation: generations.first().map(|snapshot| snapshot.generation),
+            pending_publications: snapshots::pending(&environment).await?,
+            tenants,
+            features: columns,
+            installations: cells,
+        },
+    ))
+}
+
+/// `PUT …/installations/{tenant}/{feature}` (publishers and owners): installs or moves the
+/// feature for the tenant at an approved artifact with a subset of its requested grants.
+pub async fn update(
+    user: Authenticated<User>,
+    Params((org, app, name, tenant, feature)): Params<(String, String, String, String, String)>,
+    Valid(form): Valid<InstallForm>,
+) -> laravel::Result<Redirect> {
+    let (member, _) = web::member(&user, &org).await?;
+    web::on_field(
+        installations::put(
+            &member,
+            &Trace::new(),
+            (&app, &name, &tenant, &feature),
+            DesiredInstallation {
+                artifact_digest: form.artifact_digest,
+                grants: form.grants,
+                collections: form.collections,
+                reason: form.reason,
+            },
+        )
+        .await,
+        "artifact_digest",
+    )?;
+    inertia::flash(
+        "toast",
+        format!("Installed {feature} for {tenant}; a new generation is being published."),
+    )?;
+    Ok(Redirect::to(format!(
+        "/orgs/{org}/apps/{app}/environments/{name}/installations"
+    )))
+}
