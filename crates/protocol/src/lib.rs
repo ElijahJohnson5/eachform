@@ -18,6 +18,7 @@ mod error;
 mod json;
 mod limits;
 mod semantic;
+pub mod signing;
 mod types;
 mod validate;
 
