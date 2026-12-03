@@ -111,9 +111,8 @@ async fn start(fixture: &Fixture, engine: EngineConfig, options: ApiOptions) -> 
 /// (or whose users simply send many guarded requests) therefore holds every permit, and every
 /// other tenant's guard, even one with no guard installed at all, ends `unavailable`/`timeout`
 /// ("no evaluation slot within the hook budget"). The per-tenant cap of the sandbox never gets a
-/// chance to apply.
+/// chance to apply. Fixed in H4b: per-tenant admission before the global permit (`api::admission`).
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "WP-P1R finding 3: one tenant holds every evaluation permit and other tenants' guards time out"]
 async fn one_tenant_cannot_starve_other_tenants_guards() {
     let fixture = Fixture::new();
     // Tenant A runs a slow guard: the hostile test guest in `loop` mode, stopped by its deadline.

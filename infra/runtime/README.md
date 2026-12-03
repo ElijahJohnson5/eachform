@@ -88,8 +88,11 @@ installed" (spec §10).
   hook's schema (`invalid_input`), sandbox failures, and no evaluation slot within the hook
   budget (`timeout`). An empty install set is `allowed`.
 - Per hook: `min(100 ms, contract deadlineMs)` in total and 50 ms per guard, at most 8 guards
-  (ADR-0006). At most 64 evaluations are in flight; the sandbox's own per-tenant admission
-  queues them.
+  (ADR-0006). At most 64 evaluations are in flight, and at most 8 of one tenant (app and
+  tenant id from the envelope). A tenant's ninth request waits on that tenant's own gate, not
+  in the shared queue, and ends `unavailable` (`timeout`) if its hook budget runs out there, so
+  one busy tenant cannot take every evaluation slot from the others. The sandbox's own
+  per-tenant admission then queues and runs the admitted jobs.
 - Panels: a feature's panel is returned only if its manifest admits the slot version, the
   installation is granted every permission the slot and each data resource need, and each
   substituted resource input matches the resource's input schema. Otherwise it is withheld and

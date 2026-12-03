@@ -278,19 +278,20 @@ impl Runtime {
         let guards = installations.guards(&context.tenant_id, &envelope.hook, &hook.version);
         let limits = hook_limits(&self.inner.options, hook);
 
-        let permit = match tokio::time::timeout(
-            limits.total_timeout,
-            self.inner.evaluations.acquire(),
-        )
-        .await
-        {
-            Ok(Ok(permit)) => permit,
-            Ok(Err(_)) | Err(_) => {
-                return GuardOutcome::call_unavailable(
-                    UnavailableKind::Timeout,
-                    "no evaluation slot within the hook budget",
-                );
-            }
+        // Per-tenant admission before the global permit (WP-P1R finding 3, `admission`): a
+        // tenant's excess waits on its own gate, never in the global queue.
+        let tenant = format!("{} {}", context.app_id, context.tenant_id);
+        let admitted = tokio::time::timeout(limits.total_timeout, async {
+            let tenant_permit = self.inner.tenant_evaluations.acquire(&tenant).await?;
+            let permit = self.inner.evaluations.acquire().await.ok()?;
+            Some((tenant_permit, permit))
+        })
+        .await;
+        let Ok(Some(permit)) = admitted else {
+            return GuardOutcome::call_unavailable(
+                UnavailableKind::Timeout,
+                "no evaluation slot within the hook budget",
+            );
         };
         let cancel = CancelToken::new();
         let _cancel_on_drop = CancelOnDrop(cancel.clone());

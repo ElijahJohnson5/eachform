@@ -31,6 +31,7 @@
 //! status and the exact body bytes sent, bound to that request (`protocol/README.md`, "Signed
 //! responses"). 401s, the 400s before verification, 404, 405 and health never do.
 
+mod admission;
 pub mod auth;
 mod handlers;
 pub mod replay;
@@ -61,6 +62,12 @@ pub struct ApiOptions {
     /// own admission queues and runs it). A request that cannot start within its hook budget is
     /// `unavailable` (`timeout`).
     pub max_inflight_evaluations: usize,
+    /// Guard evaluations of one tenant (the decoded envelope's `appId` and `tenantId`) in flight
+    /// or waiting for a global permit at once. A tenant's further requests wait on their own
+    /// gate, holding nothing shared, so one tenant cannot hold every global permit (WP-P1R
+    /// finding 3; see `admission`). Capped at `max_inflight_evaluations − 1` (at least 1), so
+    /// there is always a permit another tenant can take.
+    pub max_inflight_evaluations_per_tenant: usize,
     /// Time to receive a request's headers (also bounds idle keep-alive connections).
     pub header_read_timeout: Duration,
     /// Time to receive a request's body.
@@ -87,6 +94,7 @@ impl Default for ApiOptions {
                 .max_bytes,
             max_connections: 256,
             max_inflight_evaluations: 64,
+            max_inflight_evaluations_per_tenant: 8,
             header_read_timeout: Duration::from_secs(5),
             body_read_timeout: Duration::from_secs(5),
             request_timeout: Duration::from_secs(10),
@@ -95,6 +103,17 @@ impl Default for ApiOptions {
             contract_deadlines: true,
             shutdown_grace: Duration::from_secs(10),
         }
+    }
+}
+
+impl ApiOptions {
+    /// [`Self::max_inflight_evaluations_per_tenant`] as enforced: at least 1, and below the
+    /// global permit count whenever there is more than one permit.
+    #[must_use]
+    pub fn effective_per_tenant_evaluations(&self) -> usize {
+        let global = self.max_inflight_evaluations.max(1);
+        self.max_inflight_evaluations_per_tenant
+            .clamp(1, global.saturating_sub(1).max(1))
     }
 }
 
@@ -122,6 +141,7 @@ struct Inner {
     state: RwLock<State>,
     replay: Mutex<replay::ReplayCache>,
     evaluations: Semaphore,
+    tenant_evaluations: admission::TenantGates,
 }
 
 impl Runtime {
@@ -158,6 +178,9 @@ impl Runtime {
             inner: Arc::new(Inner {
                 replay: Mutex::new(replay::ReplayCache::new(options.replay_capacity)),
                 evaluations: Semaphore::new(options.max_inflight_evaluations.max(1)),
+                tenant_evaluations: admission::TenantGates::new(
+                    options.effective_per_tenant_evaluations(),
+                ),
                 options,
                 keys,
                 engine,
