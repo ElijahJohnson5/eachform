@@ -2,17 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://adaptive.invalid/protocol/v1/slot-resolution.schema.json",
   "title": "SlotResolution",
-  "description": "Panels installed for one slot and tenant (runtime -> host server SDK). The runtime never calls host resources: each panel lists the resource calls it needs, with slot bindings already substituted, and the host SDK resolves them with its own resolvers and authorization. Every resource must be in the feature manifest's requires.resources and granted to the installation (runtime enforces, SDK re-checks). No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys with the same resource names. Pre-parse limits: 512 KiB, depth 64.",
+  "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal), `collections` names exactly the tree's record collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
   "type": "object",
   "additionalProperties": false,
   "required": ["generation", "traceId", "panels"],
   "properties": {
-    "generation": { "$ref": "common.schema.json#/$defs/safeUint" },
-    "traceId": { "$ref": "common.schema.json#/$defs/traceId" },
+    "generation": {
+      "$ref": "common.schema.json#/$defs/safeUint"
+    },
+    "traceId": {
+      "$ref": "common.schema.json#/$defs/traceId"
+    },
     "panels": {
       "type": "array",
       "maxItems": 16,
-      "items": { "$ref": "#/$defs/panel" }
+      "items": {
+        "$ref": "#/$defs/panel"
+      }
     }
   },
   "$defs": {
@@ -22,15 +28,68 @@
       "additionalProperties": false,
       "required": ["feature", "panelId", "tree", "data"],
       "properties": {
-        "feature": { "$ref": "common.schema.json#/$defs/featureId" },
-        "panelId": { "$ref": "common.schema.json#/$defs/panelId" },
-        "tree": { "$ref": "ui-tree.schema.json" },
+        "feature": {
+          "$ref": "common.schema.json#/$defs/featureId"
+        },
+        "panelId": {
+          "$ref": "common.schema.json#/$defs/panelId"
+        },
+        "tree": {
+          "$ref": "ui-tree.schema.json"
+        },
         "data": {
-          "description": "Resource calls by data key, with concrete input.",
+          "description": "Data sources by data key (exactly the tree's keys): resource calls with concrete input, and record reads with a concrete id.",
           "type": "object",
           "maxProperties": 8,
-          "propertyNames": { "$ref": "ui-tree.schema.json#/$defs/dataKey" },
-          "additionalProperties": { "$ref": "#/$defs/dataRequest" }
+          "propertyNames": {
+            "$ref": "ui-tree.schema.json#/$defs/dataKey"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/dataRequest"
+              },
+              {
+                "$ref": "#/$defs/recordRequest"
+              }
+            ]
+          }
+        },
+        "collections": {
+          "description": "Declarations, from the feature's storage, of the collections the tree's record sources name (its forms save only to those). Omitted when empty.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 4,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/collectionName"
+          },
+          "additionalProperties": {
+            "$ref": "feature-storage.schema.json#/$defs/collection"
+          }
+        },
+        "forms": {
+          "description": "What submitting each of the tree's forms writes and triggers, by form id. Omitted when the tree has no form.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 4,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/resolvedForm"
+          }
+        },
+        "actions": {
+          "description": "Every action the tree's forms and buttons may trigger, each admitted by the manifest and granted to the installation, with its contract version. Omitted when empty.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 20,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/resolvedAction"
+          }
         }
       }
     },
@@ -41,8 +100,68 @@
       "additionalProperties": false,
       "required": ["resource", "input"],
       "properties": {
-        "resource": { "$ref": "common.schema.json#/$defs/primitiveName" },
-        "input": { "type": "object", "additionalProperties": true }
+        "resource": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    },
+    "recordRequest": {
+      "title": "RecordRequest",
+      "description": "One record for the host SDK to read from the feature's storage for the current tenant; a record that does not exist binds as null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record"],
+      "properties": {
+        "record": {
+          "$ref": "#/$defs/resolvedRecord"
+        }
+      }
+    },
+    "resolvedRecord": {
+      "title": "ResolvedRecord",
+      "description": "A record of a declared collection, with its id substituted from the slot context.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["collection", "id"],
+      "properties": {
+        "collection": {
+          "$ref": "common.schema.json#/$defs/collectionName"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/recordId"
+        }
+      }
+    },
+    "resolvedForm": {
+      "title": "ResolvedForm",
+      "description": "What submitting one form writes (`saveRecord`, with its id substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "saveRecord": {
+          "$ref": "#/$defs/resolvedRecord"
+        },
+        "thenAction": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        }
+      }
+    },
+    "resolvedAction": {
+      "title": "ResolvedAction",
+      "description": "An action a panel may trigger.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "$ref": "common.schema.json#/$defs/semver",
+          "description": "The contract's version of the action."
+        }
       }
     }
   }

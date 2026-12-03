@@ -1,0 +1,72 @@
+{
+  "protocol": 1,
+  "data": {
+    "job": { "resource": "jobs.get", "input": { "jobId": { "bind": "slot.jobId" } } },
+    "inspection": { "record": { "collection": "inspections", "id": { "bind": "slot.jobId" } } }
+  },
+  "root": {
+    "type": "stack",
+    "children": [
+      { "type": "text", "value": "Installation compliance", "tone": "strong" },
+      {
+        "type": "when",
+        "test": { "gt": [{ "bind": "data.job.valueCents" }, 500000] },
+        "then": {
+          "type": "alert",
+          "tone": "warning",
+          "body": "Over $5,000: photos, checklist and supervisor approval required"
+        }
+      },
+      {
+        "type": "form",
+        "id": "inspection",
+        "submitLabel": "Save checklist",
+        "submit": {
+          "saveRecord": { "collection": "inspections", "id": { "bind": "slot.jobId" } },
+          "thenAction": {
+            "name": "jobs.recordInspection",
+            "input": { "jobId": { "bind": "slot.jobId" }, "complete": { "bind": "form.wiring" } }
+          }
+        },
+        "children": [
+          {
+            "type": "checkbox",
+            "name": "photos",
+            "label": "Photos taken",
+            "value": { "bind": "data.inspection.body.photos" }
+          },
+          {
+            "type": "checkbox",
+            "name": "wiring",
+            "label": "Wiring checked",
+            "value": { "bind": "data.inspection.body.wiring" }
+          },
+          {
+            "type": "input",
+            "name": "notes",
+            "label": "Notes",
+            "inputType": "text",
+            "maxLength": 200
+          },
+          {
+            "type": "select",
+            "name": "result",
+            "label": "Result",
+            "options": [
+              { "value": "pass", "label": "Pass" },
+              { "value": "fail", "label": "Fail" }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "button",
+        "id": "mark-inspected",
+        "label": "Mark inspected",
+        "action": "jobs.recordInspection",
+        "input": { "jobId": { "bind": "slot.jobId" }, "complete": true },
+        "confirm": "Record the inspection now?"
+      }
+    ]
+  }
+}

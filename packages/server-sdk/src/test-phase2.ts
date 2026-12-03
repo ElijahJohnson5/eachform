@@ -1,30 +1,39 @@
 /**
  * Shared fixtures for this package's Phase 2 tests (record sources, the submit route): an
  * inspection form backed by feature storage, a host action and a button, served by the public
- * fake runtime. Test-only; not exported from the package.
+ * fake runtime as canonical `slot-resolution` panels. Test-only; not exported from the package.
  */
 
+import { validateValue } from '@adaptive/protocol';
+import type {
+  ActionAuditEvent,
+  ButtonNode,
+  CollectionDefinition,
+  FeatureStorage,
+  FormNode,
+  ResolvedPanel,
+  UiTree,
+} from '@adaptive/protocol';
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { z } from 'zod';
 
-import type { ActionAuditEvent } from './actions.ts';
 import type { TrustedContext } from './context.ts';
-import { startFakeRuntime } from './fake-runtime.ts';
-import type { FakeRuntime } from './fake-runtime.ts';
-import { adapterRecordPort } from './feature-store.ts';
-import type { RecordScope } from './feature-store.ts';
+import { resolveInstalledPanel, startFakeRuntime } from './fake-runtime.ts';
+import type { FakeInstalledPanel, FakeRuntime } from './fake-runtime.ts';
 import type { JsonObject } from './json-data.ts';
-import type { CollectionDeclaration, DraftResolvedPanel, DraftUiTree } from './phase2-draft.ts';
 import type { ActionCallArgs, ActionRunArgs, ResourceCallArgs } from './registry.ts';
-import { createAdaptiveServer } from './server.ts';
+import { createAdaptiveServer, featureStorage } from './server.ts';
 import type { AdaptiveServer, AdaptiveServerOptions } from './server.ts';
-import { memoryStorage } from './test-memory-storage.ts';
-import type { MemoryStorage } from './test-memory-storage.ts';
+import type { StorageAdapter } from './storage/adapter.ts';
+import { memoryStore } from './storage/memory.ts';
+import type { MemoryStore } from './storage/memory.ts';
 import { captureLogger } from './testing.ts';
 import type { CapturingLogger } from './testing.ts';
 
 export const ORIGIN = 'http://app.test';
+export const APP_ID = 'app_fieldservice';
+export const ENVIRONMENT = 'development';
 export const FEATURE = 'installation-compliance';
 export const PANEL_ID = 'inspection-panel';
 export const SLOT = 'job.details.sidebar';
@@ -37,7 +46,7 @@ export const TENANT_B: TrustedContext = {
   actor: { id: 'user-9', roles: ['technician'] },
 };
 
-export const INSPECTIONS: CollectionDeclaration = {
+export const INSPECTIONS: CollectionDefinition = {
   version: 1,
   record: {
     type: 'object',
@@ -51,10 +60,14 @@ export const INSPECTIONS: CollectionDeclaration = {
       count: { type: 'integer', minimum: 0, maximum: 100 },
     },
   },
+  indexes: ['result'],
   maxRecordBytes: 1024,
+  maxRecordsPerTenant: 1000,
 };
 
-export const FORM = {
+export const STORAGE: FeatureStorage = { protocol: 1, collections: { inspections: INSPECTIONS } };
+
+export const FORM: FormNode = {
   type: 'form',
   id: 'inspection',
   submitLabel: 'Save inspection',
@@ -74,13 +87,13 @@ export const FORM = {
       type: 'checkbox',
       name: 'photos',
       label: 'Photos taken',
-      value: { bind: 'data.inspection.photos' },
+      value: { bind: 'data.inspection.body.photos' },
     },
     {
       type: 'checkbox',
       name: 'wiring',
       label: 'Wiring checked',
-      value: { bind: 'data.inspection.wiring' },
+      value: { bind: 'data.inspection.body.wiring' },
     },
     { type: 'input', name: 'notes', label: 'Notes', inputType: 'text', maxLength: 200 },
     { type: 'input', name: 'count', label: 'Count', inputType: 'number', min: 0, max: 100 },
@@ -94,18 +107,18 @@ export const FORM = {
       ],
     },
   ],
-} as const;
+};
 
-export const BUTTON = {
+export const BUTTON: ButtonNode = {
   type: 'button',
   id: 'request-review',
   label: 'Request review',
   action: 'jobs.requestReview',
   input: { jobId: { bind: 'slot.jobId' }, status: { bind: 'data.job.status' } },
   confirm: 'Ask a supervisor to review this job?',
-} as const;
+};
 
-export const TREE: DraftUiTree = {
+export const TREE: UiTree = {
   protocol: 1,
   data: {
     job: { resource: 'jobs.get', input: { jobId: { bind: 'slot.jobId' } } },
@@ -117,28 +130,72 @@ export const TREE: DraftUiTree = {
   },
 };
 
+/** The feature's panel as installed (the fake resolves it per call, like the runtime). */
+export const INSTALLED: FakeInstalledPanel = {
+  feature: FEATURE,
+  panelId: PANEL_ID,
+  tree: TREE,
+  storage: STORAGE,
+};
+
 /**
- * The resolved panel the runtime sends for `jobId` (bindings substituted). `overrides` may hold
- * anything (also invalid panels, for negative tests): the fake validates what it sends.
+ * The canonical panel the runtime sends for `jobId`. `overrides` may hold anything (also invalid
+ * panels, for negative tests): the fake validates what it sends.
  */
 export function formPanel(
   jobId = 'job_1',
   overrides: Readonly<Record<string, unknown>> = {},
-): DraftResolvedPanel {
-  const panel: DraftResolvedPanel = JSON.parse(
-    JSON.stringify({
-      feature: FEATURE,
-      panelId: PANEL_ID,
-      tree: TREE,
-      data: {
-        job: { resource: 'jobs.get', input: { jobId } },
-        inspection: { record: { collection: 'inspections', id: jobId } },
-      },
-      collections: { inspections: INSPECTIONS },
-      ...overrides,
-    }),
-  );
-  return panel;
+): ResolvedPanel {
+  const resolved = resolveInstalledPanel(INSTALLED, { jobId });
+  if (!resolved) throw new Error(`${jobId} is not a record id`);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fake validates it
+  return JSON.parse(JSON.stringify({ ...resolved, ...overrides })) as ResolvedPanel;
+}
+
+/** A memory store whose next `get`/`commit` can fail, and that counts commits. */
+export interface FaultyStore extends StorageAdapter {
+  readonly inner: MemoryStore;
+  failNext: 'get' | 'commit' | undefined;
+  readonly commits: number;
+  /** Every key and its decoded JSON value, in key order. */
+  dump(): Promise<Map<string, unknown>>;
+}
+
+export function faultyStore(inner: MemoryStore = memoryStore()): FaultyStore {
+  let commits = 0;
+  const store: FaultyStore = {
+    inner,
+    failNext: undefined,
+    get commits() {
+      return commits;
+    },
+    get(key) {
+      if (store.failNext === 'get') {
+        store.failNext = undefined;
+        return Promise.reject(new Error('storage down'));
+      }
+      return inner.get(key);
+    },
+    commit(ops) {
+      if (store.failNext === 'commit') {
+        store.failNext = undefined;
+        return Promise.reject(new Error('storage down'));
+      }
+      commits += 1;
+      return inner.commit(ops);
+    },
+    scan: (prefix, options) => inner.scan(prefix, options),
+    async dump() {
+      const out = new Map<string, unknown>();
+      for (const key of inner.keys()) {
+        // oxlint-disable-next-line no-await-in-loop -- test helper, order matters
+        const entry = await inner.get(key);
+        if (entry) out.set(key, JSON.parse(new TextDecoder().decode(entry.value)));
+      }
+      return out;
+    },
+  };
+  return store;
 }
 
 const RecordInspectionInput: z.ZodType<RecordInput> = z.strictObject({
@@ -167,8 +224,9 @@ type ReviewRunArgs = ActionRunArgs<ReviewInputValue, undefined, unknown>;
 
 export interface Phase2Fixture {
   readonly runtime: FakeRuntime;
-  readonly storage: MemoryStorage;
+  readonly storage: FaultyStore;
   readonly capture: CapturingLogger;
+  /** Every audit event, each validated as a protocol `action-audit-event`. */
   readonly audits: ActionAuditEvent[];
   readonly server: AdaptiveServer;
   /** Mutable per test: what `resolveContext` returns. */
@@ -179,8 +237,15 @@ export interface Phase2Fixture {
   readonly runRecord: Mock<(args: RecordRunArgs) => unknown>;
   readonly authorizeReview: Mock<(args: ActionCallArgs<unknown>) => unknown>;
   readonly runReview: Mock<(args: ReviewRunArgs) => unknown>;
-  /** Writes a record as the SDK would, for tenant/feature `scope`. */
-  seed(value: JsonObject, scope?: Partial<RecordScope>, id?: string): Promise<number>;
+  /**
+   * Writes a record through the server's feature store, as a form would (actor `seed`), for
+   * tenant A and the panel's feature unless `scope` says otherwise. Returns its version.
+   */
+  seed(
+    body: JsonObject,
+    scope?: { readonly tenantId?: string; readonly feature?: string },
+    id?: string,
+  ): Promise<number>;
   close(): Promise<void>;
 }
 
@@ -192,7 +257,7 @@ export interface FixtureOptions {
 
 export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase2Fixture> {
   const runtime = await startFakeRuntime();
-  const storage = memoryStorage();
+  const storage = faultyStore();
   const capture = captureLogger();
   const audits: ActionAuditEvent[] = [];
   const authorizeJob = vi.fn<(args: JobArgs) => unknown>(() => true);
@@ -208,8 +273,8 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
   const state: { session: TrustedContext | null } = { session: TENANT_A };
 
   const server = createAdaptiveServer({
-    appId: 'app_fieldservice',
-    environment: 'development',
+    appId: APP_ID,
+    environment: ENVIRONMENT,
     runtime: runtime.config,
     resolveContext: () => state.session,
     permissions: {
@@ -220,6 +285,7 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
     slotRoute: { allowedOrigins: [ORIGIN] },
     storage,
     onAudit: (event) => {
+      validateValue('action-audit-event', event);
       audits.push(event);
     },
     logger: capture.logger,
@@ -282,31 +348,23 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
     authorizeReview,
     runReview,
     server,
-    async seed(value, scope = {}, id = 'job_1') {
-      const port = adapterRecordPort(storage);
-      const recordScope: RecordScope = {
-        appId: 'app_fieldservice',
-        environment: 'development',
-        tenantId: TENANT_A.tenantId,
-        feature: FEATURE,
-        ...scope,
-      };
-      const current = await port.get(recordScope, 'inspections', id);
-      const result = await port.put(
-        recordScope,
-        'inspections',
-        id,
-        value,
-        current?.version ?? null,
-        'seed',
-      );
-      if (!result.ok) throw new Error('seed conflict');
-      return result.record.version;
+    async seed(body, scope = {}, id = 'job_1') {
+      const service = featureStorage(server);
+      if (!service) throw new Error('the fixture server has no storage');
+      const store = service
+        .featureStore(
+          { tenantId: scope.tenantId ?? TENANT_A.tenantId, actor: { id: 'seed', roles: [] } },
+          { id: scope.feature ?? FEATURE, storage: STORAGE },
+        )
+        .collection('inspections');
+      const current = await store.get(id);
+      const written = await store.save(id, body, { expectedVersion: current?.version ?? null });
+      return written.version;
     },
     close: () => runtime.close(),
   };
 
-  runtime.panels = () => [formPanel()];
+  runtime.panels = () => [INSTALLED];
   return fixture;
 }
 

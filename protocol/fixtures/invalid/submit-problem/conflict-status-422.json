@@ -1,0 +1,197 @@
+{
+  "type": "about:blank",
+  "title": "Changed by someone else",
+  "status": 422,
+  "detail": "This record was changed after you opened it. Review the current values.",
+  "code": "version_conflict",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "current": {
+    "version": 4,
+    "value": {
+      "photosTaken": true,
+      "wiringChecked": true
+    }
+  },
+  "panel": {
+    "feature": "installation-compliance",
+    "panelId": "inspection-panel",
+    "diagnosticId": "9f86d081884c7d659a2feaa0c55ad015",
+    "tree": {
+      "protocol": 1,
+      "data": {
+        "job": {
+          "resource": "jobs.get",
+          "input": {
+            "jobId": {
+              "bind": "slot.jobId"
+            }
+          }
+        },
+        "inspection": {
+          "record": {
+            "collection": "inspections",
+            "id": {
+              "bind": "slot.jobId"
+            }
+          }
+        }
+      },
+      "root": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "text",
+            "value": "Installation inspection",
+            "tone": "strong"
+          },
+          {
+            "type": "when",
+            "test": {
+              "truthy": {
+                "bind": "data.inspection.version"
+              }
+            },
+            "then": {
+              "type": "keyValue",
+              "items": [
+                {
+                  "label": "Last saved",
+                  "value": {
+                    "bind": "data.inspection.updatedAt"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "form",
+            "id": "inspection",
+            "submitLabel": "Save inspection",
+            "submit": {
+              "saveRecord": {
+                "collection": "inspections",
+                "id": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "thenAction": {
+                "name": "jobs.recordInspection",
+                "input": {
+                  "jobId": {
+                    "bind": "slot.jobId"
+                  },
+                  "photosTaken": {
+                    "bind": "form.photosTaken"
+                  },
+                  "wiringChecked": {
+                    "bind": "form.wiringChecked"
+                  },
+                  "source": "feature"
+                }
+              }
+            },
+            "children": [
+              {
+                "type": "checkbox",
+                "name": "photosTaken",
+                "label": "Photos taken",
+                "value": {
+                  "bind": "data.inspection.body.photosTaken"
+                }
+              },
+              {
+                "type": "checkbox",
+                "name": "wiringChecked",
+                "label": "Wiring checked",
+                "value": {
+                  "bind": "data.inspection.body.wiringChecked"
+                }
+              },
+              {
+                "type": "select",
+                "name": "result",
+                "label": "Result",
+                "options": [
+                  {
+                    "value": "pass",
+                    "label": "Pass"
+                  },
+                  {
+                    "value": "fail",
+                    "label": "Fail"
+                  },
+                  {
+                    "value": "n/a",
+                    "label": "Not applicable"
+                  }
+                ],
+                "value": {
+                  "bind": "data.inspection.body.result"
+                }
+              },
+              {
+                "type": "input",
+                "inputType": "text",
+                "name": "notes",
+                "label": "Notes",
+                "maxLength": 500,
+                "value": {
+                  "bind": "data.inspection.body.notes"
+                }
+              },
+              {
+                "type": "input",
+                "inputType": "number",
+                "name": "readingVolts",
+                "label": "Reading (V)",
+                "min": 0,
+                "max": 1000,
+                "value": {
+                  "bind": "data.inspection.body.readingVolts"
+                }
+              }
+            ]
+          },
+          {
+            "type": "button",
+            "id": "request-approval",
+            "label": "Request supervisor approval",
+            "action": "jobs.requestApproval",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              },
+              "valueCents": {
+                "bind": "data.job.valueCents"
+              },
+              "urgent": false
+            },
+            "confirm": "Send an approval request to the supervisor?"
+          }
+        ]
+      }
+    },
+    "data": {
+      "job": {
+        "id": "job_123",
+        "kind": "commercial",
+        "valueCents": 650000,
+        "status": "in_progress"
+      },
+      "inspection": {
+        "id": "job_123",
+        "version": 3,
+        "createdAt": "2026-12-01T08:00:00.000Z",
+        "updatedAt": "2026-12-03T09:15:42.123Z",
+        "updatedBy": "user_tech_1",
+        "body": {
+          "photosTaken": true,
+          "wiringChecked": false,
+          "result": "pass",
+          "notes": "Panel labelled.",
+          "readingVolts": 229.5
+        }
+      }
+    }
+  }
+}

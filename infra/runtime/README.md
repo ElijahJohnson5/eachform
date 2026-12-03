@@ -124,8 +124,25 @@ installed" (spec §10).
 - Panels: a feature's panel is returned only if its manifest admits the slot version, the
   installation is granted every permission the slot and each data resource need, and each
   substituted resource input matches the resource's input schema. Otherwise it is withheld and
-  logged. At most 16 panels per resolution (by feature id). The runtime never calls host
-  resources.
+  logged. At most 16 panels per resolution (by feature id), and only as many as fit in the
+  protocol's 512 KiB `slot-resolution` limit. The runtime never calls host resources.
+- Phase 2 panels (see "Phase 2 bundles" below) are also withheld when an action a form or
+  button triggers is not admitted by `requires.actions` or needs a permission the installation
+  lacks, a collection the panel uses is not granted, or a substituted record id does not match
+  `^[A-Za-z0-9_-]{1,64}$` (also when the slot value is missing or `null`). A served panel is
+  the protocol's canonical `slot-resolution` panel (`protocol/README.md`, "Slot resolutions"):
+  - `data.<key>` is `{"record": {"collection", "id"}}` for a record source, with the id
+    substituted from the slot context like a resource input. The SDK reads the record, and a
+    missing record binds as `null`.
+  - `collections`: the declarations (from the feature's storage) of the collections the tree's
+    record sources name, so the SDK validates writes without reading the bundle.
+  - `forms`: per form id, the `saveRecord` with its id substituted and the `thenAction` name.
+  - `actions`: every action the panel may trigger, with the contract version, all granted.
+
+  The three members are omitted when empty, so Phase 1 panels keep exactly the Phase 1 shape.
+  The tree itself is served as loaded: bindings, including `form.*` in `thenAction.input`, stay
+  for the SDK and the renderer. The runtime stays stateless and never reads or writes records.
+
 - Logs carry the trace id, hook or slot, outcome kind, reason count and timing. They never carry
   request bodies, hook input, slot context or key material.
 
@@ -193,6 +210,45 @@ The runtime refuses to start if any of these fails (`Installations::load`):
   panel id) is kebab-case and the tree is at most 16 KiB in canonical form.
 - Grants are a subset of the manifest's `permissions` and of the contract's permissions.
 
+### Phase 2 bundles
+
+Feature storage lives in the host's server SDK (ADR-0011); the runtime only checks the
+declarations and tells the SDK what a panel may read, write and trigger. Every document is the
+protocol's canonical one (`adaptive_protocol`: `feature-storage`, `ui-tree`, `slot-resolution`).
+On top of the rules above, the runtime refuses to start or reload when:
+
+- the manifest's `storage` file does not match its digest or is not a valid protocol
+  `feature-storage` document (closed record schemas, at most 16 collections, indexes on
+  top-level string, integer or boolean properties, required `maxRecordBytes` and
+  `maxRecordsPerTenant`);
+- a UI tree is not a valid protocol `ui-tree` (Phase 1 and Phase 2 nodes alike: forms, fields,
+  lists, buttons and record sources follow the protocol's placement and count rules);
+- the tree does not fit its feature's storage by the protocol's `check_tree_storage`: a record
+  source or `saveRecord` names a collection the storage does not declare (or the manifest has no
+  storage), a saving form's field is not a property of a matching type, a select offers an
+  option the property does not allow, or a required property has no field;
+- a saving form's text input edits an enumerated (`enum`/`const`) property, or accepts more code
+  points than the property's `maxLength` (500 when the input sets none). These two are the
+  runtime's own, stricter than `check_tree_storage`;
+- an action triggered by a form's `thenAction` or a `button` is not in `requires.actions` or the
+  contract, needs a permission the manifest does not request (so no installation could be
+  granted it), or its input names a field outside the action's closed input schema or misses a
+  required one;
+- the panel as it will be served (`LoadedPanel::resolve`, with empty resource inputs and a
+  placeholder for bound record ids) is not a valid protocol `slot-resolution` panel. Requests
+  build the served panel with the same function, so the runtime never serves a panel the SDK
+  would reject.
+
+Whether a particular installation's grants cover an action is decided per request
+(`resolve-slot` withholds the panel), like resources in Phase 1. Declaring a collection in the
+feature's own storage is its grant (the config has no field for collection grants;
+`Installation::collection_granted` is the one place to change when explicit grants arrive). The
+slot's action allowlist (`slot(name, { actions })`) is not in the contract bundle, so the
+runtime cannot check it; the SDK does.
+
+`crates/runtime/tests/fixtures/phase2-local` is a static Phase 2 installation (no guard, committed
+digests and config pins) that the e2e tests run the binary against.
+
 On reload, generations only move forward (spec §10; WP-P1R finding 13). A configuration whose
 `generation` is lower than the highest one this process has activated is refused, and so is a
 configuration with that same generation but different content. Content is the canonical JSON of
@@ -205,35 +261,21 @@ persist the highest generation, so after a restart it starts from whatever the f
 (persisting the last acknowledged state arrives with signed snapshots, Phase 3).
 
 Digests bind bundle files to their `manifest.json`, but whoever can write a bundle directory can
-rewrite the manifest and its digests together. Digests therefore detect corruption, not
-tampering, until the config can pin each manifest and the contract by digest (see "Open protocol
-items").
+rewrite the manifest and its digests together. The config therefore pins the contract and each
+manifest by digest: an optional `contractDigest` next to `contract` and an optional
+`manifestDigest` per feature source, protocol digests over the file's RFC 8785 canonical form
+(so reformatting a file keeps its pin). The runtime refuses a configuration whose contract or
+manifest does not match its pin, at start and on reload (a failed reload leaves the installation
+state unknown, so every tenant fails closed). Set both pins wherever the config writer is not the
+bundle writer; once they are set, a swapped manifest, or a swapped bundle file re-pinned in it,
+is refused.
 
 ## Open protocol items
 
-Runtime-side fixes for the WP-P1R boundary review (H4b) that touch the protocol are recorded here
-for the protocol owner. The runtime keeps to the current protocol until they are decided.
+Runtime-side fixes for the WP-P1R boundary review (H4b) that touch the protocol. The start-up
+floor, nonce retention, `421 host_not_allowed` and `Connection: close` rules are now in
+`protocol/README.md` (P2-P), and the config's digest pins are enforced (above). Still open:
 
 - **Clock skew.** ±30 s is fixed by `adaptive_protocol::signing::MAX_CLOCK_SKEW_MS`. A smaller
   bound, for example ±5 s with NTP, would give six times the replay-cache capacity. The runtime
   can already tighten it locally (`max_clock_skew`).
-- **Start-up floor.** The runtime now refuses timestamps older than its own start (finding 6).
-  `protocol/README.md` step 3 should say so.
-- **Nonce retention.** Step 5 of `protocol/README.md` says "not seen in the last 60 s". The
-  runtime now remembers a nonce until `timestamp + skew`, which is equivalent for every request
-  the timestamp check accepts, and partitions the cache by key id and tenant.
-- **Digest pinning in `local-installation-config` (finding 13).** The schema allows only
-  `bundle` in a feature source and no contract digest (`additionalProperties: false`), so the
-  config cannot pin `manifest.json` or the contract yet. Proposed: an optional
-  `manifestDigest` in `LocalFeatureSource` and an optional `contractDigest` next to
-  `contract`, both protocol `digest` values over the file's canonical JSON. The runtime would
-  refuse a mismatch. Once they are required, a bundle writer who is not the config writer can
-  no longer swap a manifest.
-- **Health (finding 12).** The runtime now answers 421 `host_not_allowed` on health for
-  unexpected `Host` names (DNS rebinding). `protocol/README.md` lists `404` and `405` as the
-  errors sent before authentication; it should add `421` `host_not_allowed` (unauthenticated,
-  so never MACed). It could also say that responses on a connection without a verified request
-  carry `Connection: close` (finding 4). The `runtime-health` schema requires `runtimeVersion` and,
-  when the state is known, `generation`. If the owner wants the unauthenticated body to reveal
-  less, make `runtimeVersion` optional (or move it behind a signed request) in the schema; the
-  runtime then stops sending it.

@@ -1,10 +1,11 @@
 // The browser client's submit route: request shape, idempotency keys, the one automatic retry,
-// and how answers (refreshed panel, 409, problem details, failures) are read.
+// and how answers (submit-response, submit-problem, failures) are read.
 import { describe, expect, it, vi } from 'vitest';
 
 import { SubmitRequestError, createBrowserClient, parseProblem } from './client.ts';
-import type { ActionTrigger, FormSubmission, SubmitOutcome } from './client.ts';
+import type { ButtonPressSubmission, FormSubmission, SubmitOutcome } from './client.ts';
 import { inspectionPanel } from './test-fixtures.ts';
+import { problem as problemAnswer } from './test-harness.ts';
 
 const submission: FormSubmission = {
   slot: 'job.details.sidebar',
@@ -16,18 +17,20 @@ const submission: FormSubmission = {
   expectedVersion: 3,
 };
 
-const trigger: ActionTrigger = {
+const press: ButtonPressSubmission = {
   slot: 'job.details.sidebar',
   slotContext: { jobId: 'job_1' },
   feature: 'installation-compliance',
   panelId: 'inspection-panel',
-  action: 'jobs.approve',
-  trigger: '/root/children/1',
+  buttonId: 'approve',
 };
 
 function json(body: unknown, status = 200, type = 'application/json'): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': type } });
 }
+
+/** A `submit-response` with no panel (it no longer renders). */
+const done = (): Response => json({ panel: null });
 
 type FetchMock = ReturnType<typeof vi.fn<typeof fetch>>;
 
@@ -66,8 +69,8 @@ async function failure(promise: Promise<unknown> | undefined): Promise<SubmitReq
 }
 
 describe('submitForm: request', () => {
-  it('POSTs the draft body to the same-origin submit route with the CSRF header', async () => {
-    const fetchMock = sequence(json(inspectionPanel(null)));
+  it('POSTs the submit-request to the same-origin submit route with the CSRF header', async () => {
+    const fetchMock = sequence(done());
     await submitWith(fetchMock);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -97,13 +100,20 @@ describe('submitForm: request', () => {
   });
 
   it('sends expectedVersion null for a record that does not exist yet', async () => {
-    const fetchMock = sequence(json(inspectionPanel(null)));
+    const fetchMock = sequence(done());
     await client(fetchMock).submitForm?.({ ...submission, expectedVersion: null });
     expect(bodies(fetchMock)[0]?.['expectedVersion']).toBeNull();
   });
 
+  it('leaves expectedVersion out for a form that saves no record', async () => {
+    const fetchMock = sequence(done());
+    const { expectedVersion: _version, ...withoutVersion } = submission;
+    await client(fetchMock).submitForm?.(withoutVersion);
+    expect(Object.hasOwn(bodies(fetchMock)[0] ?? {}, 'expectedVersion')).toBe(false);
+  });
+
   it('uses a custom same-origin submit endpoint and refuses absolute ones', async () => {
-    const fetchMock = sequence(json(inspectionPanel(null)));
+    const fetchMock = sequence(done());
     await createBrowserClient({ fetch: fetchMock, submitEndpoint: '/x/submit' }).submitForm?.(
       submission,
     );
@@ -114,7 +124,7 @@ describe('submitForm: request', () => {
   });
 
   it('generates a fresh 128-bit key for every submit attempt', async () => {
-    const fetchMock = sequence(...Array.from({ length: 20 }, () => json(inspectionPanel(null))));
+    const fetchMock = sequence(...Array.from({ length: 20 }, () => done()));
     const browser = client(fetchMock);
     const keys = new Set<unknown>();
     for (let i = 0; i < 20; i += 1) {
@@ -136,8 +146,19 @@ describe('submitForm: request', () => {
       { ...submission, formId: 'Inspection' },
       { ...submission, values: { 'bad name': true } },
       { ...submission, values: { n: Number.NaN } },
+      { ...submission, values: { n: null } },
+      { ...submission, values: { n: [true] } },
+      { ...submission, values: { n: { a: 1 } } },
+      { ...submission, values: { n: 'x'.repeat(501) } },
+      { ...submission, values: { n: '\uD800' } },
+      {
+        ...submission,
+        values: Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`v${i}`, true])),
+      },
+      { ...submission, slotContext: { a: [[[[[[[[[[[[[[[1]]]]]]]]]]]]]]] } },
       { ...submission, expectedVersion: 0 },
       { ...submission, expectedVersion: 1.5 },
+      { ...submission, expectedVersion: 2 ** 53 },
     ];
     for (const item of bad) {
       // oxlint-disable-next-line no-await-in-loop -- independent cases, in order
@@ -148,8 +169,8 @@ describe('submitForm: request', () => {
 
   it('refuses a body over 16 KiB', async () => {
     const fetchMock = sequence();
-    const values = { notes: 'x'.repeat(16 * 1024) };
-    const error = await failure(client(fetchMock).submitForm?.({ ...submission, values }));
+    const slotContext = { jobId: 'x'.repeat(16 * 1024) };
+    const error = await failure(client(fetchMock).submitForm?.({ ...submission, slotContext }));
     expect(error.code).toBe('too_large');
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -157,7 +178,7 @@ describe('submitForm: request', () => {
 
 describe('submitForm: automatic retry', () => {
   it('retries a network failure once with the same idempotency key', async () => {
-    const fetchMock = sequence(new TypeError('Failed to fetch'), json(inspectionPanel(null)));
+    const fetchMock = sequence(new TypeError('Failed to fetch'), done());
     const outcome = await submitWith(fetchMock);
     expect(outcome?.kind).toBe('ok');
     const [first, second] = bodies(fetchMock);
@@ -166,7 +187,7 @@ describe('submitForm: automatic retry', () => {
   });
 
   it.each([502, 503, 504])('retries a %i once with the same key', async (status) => {
-    const fetchMock = sequence(json({ title: 'busy' }, status), json(inspectionPanel(null)));
+    const fetchMock = sequence(json({ title: 'busy' }, status), done());
     expect((await submitWith(fetchMock))?.kind).toBe('ok');
     const [first, second] = bodies(fetchMock);
     expect(second?.['idempotencyKey']).toBe(first?.['idempotencyKey']);
@@ -179,11 +200,14 @@ describe('submitForm: automatic retry', () => {
   });
 
   it('gives up after one retry: the last status is the answer', async () => {
-    const fetchMock = sequence(json({}, 503), json({ detail: 'Try later.' }, 503));
+    const fetchMock = sequence(
+      json({}, 503),
+      problemAnswer(503, { code: 'runtime_unavailable', detail: 'Try later.' }),
+    );
     const outcome = await submitWith(fetchMock);
     expect(outcome).toMatchObject({
       kind: 'rejected',
-      problem: { status: 503, detail: 'Try later.' },
+      problem: { status: 503, code: 'runtime_unavailable', detail: 'Try later.' },
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -208,16 +232,35 @@ describe('submitForm: automatic retry', () => {
 });
 
 describe('submitForm: answers', () => {
-  it('returns the refreshed panel, bare or wrapped in { panel }', async () => {
+  it('returns the refreshed panel of a submit-response, validated', async () => {
     const refreshed = inspectionPanel({ version: 4, photos: true, wiring: false });
-    expect(await submitWith(sequence(json(refreshed)))).toMatchObject({
+    const outcome = await submitWith(sequence(json({ panel: refreshed })));
+    expect(outcome).toMatchObject({
       kind: 'ok',
-      panel: refreshed,
+      panel: {
+        feature: 'installation-compliance',
+        data: { inspection: { version: 4, body: { photos: true, wiring: false } } },
+      },
     });
-    expect(await submitWith(sequence(json({ panel: refreshed })))).toMatchObject({
+    expect(await submitWith(sequence(json({ panel: null })))).toMatchObject({
       kind: 'ok',
-      panel: refreshed,
+      panel: null,
     });
+  });
+
+  it('marks a success answer that is not a submit-response as unusable', async () => {
+    const refreshed = inspectionPanel({ version: 4, photos: true, wiring: false });
+    for (const body of [
+      refreshed,
+      { panel: refreshed, extra: 1 },
+      { panel: { ...refreshed, forms: {} } },
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- independent cases, in order
+      expect(await submitWith(sequence(json(body)))).toMatchObject({
+        kind: 'ok',
+        panel: undefined,
+      });
+    }
   });
 
   it('rejects a success answer that is not JSON', async () => {
@@ -233,105 +276,148 @@ describe('submitForm: answers', () => {
     expect((await failure(submitWith(sequence(broken)))).code).toBe('bad_json');
   });
 
-  it('reads a 409 as a conflict with the current record', async () => {
-    const record = { id: 'job_1', version: 5, photos: false, wiring: true };
+  it('reads a version_conflict as a conflict with the current record and panel', async () => {
+    const current = { version: 5, value: { photos: false, wiring: true } };
+    const refreshed = inspectionPanel({ version: 5, photos: false, wiring: true });
+    const outcome = await submitWith(sequence(problemAnswer(409, { current, panel: refreshed })));
+    expect(outcome).toMatchObject({
+      kind: 'conflict',
+      current,
+      problem: { status: 409, code: 'version_conflict', panel: { panelId: 'inspection-panel' } },
+    });
+  });
+
+  it('reads a conflict whose record is gone, and other 409s as refusals', async () => {
+    expect(await submitWith(sequence(problemAnswer(409)))).toMatchObject({
+      kind: 'conflict',
+      current: null,
+    });
+    const busy = problemAnswer(409, { code: 'action_in_progress', detail: 'Still saving.' });
+    expect(await submitWith(sequence(busy))).toMatchObject({
+      kind: 'rejected',
+      problem: { status: 409, code: 'action_in_progress', detail: 'Still saving.' },
+    });
+    // Not a problem document: no code, so not a version conflict either.
+    expect(await submitWith(sequence(new Response('', { status: 409 })))).toMatchObject({
+      kind: 'rejected',
+      problem: { status: 409, fieldErrors: [], reasons: [] },
+    });
+  });
+
+  it('reads invalid_values problems with field errors', async () => {
+    const errors = [
+      { field: 'photos', message: 'Upload the photos first.' },
+      { field: 'wiring', message: 'Check the wiring.' },
+    ];
     const outcome = await submitWith(
-      sequence(json({ title: 'Conflict', status: 409, record }, 409, 'application/problem+json')),
+      sequence(problemAnswer(422, { detail: 'Two answers need attention.', errors })),
     );
-    expect(outcome).toMatchObject({ kind: 'conflict', record, problem: { status: 409 } });
-  });
-
-  it('reads a 409 without a usable record', async () => {
-    const outcome = await submitWith(sequence(new Response('', { status: 409 })));
-    expect(outcome).toMatchObject({ kind: 'conflict', record: null });
-  });
-
-  it('reads 422 problem details with field errors', async () => {
-    const problem = {
-      type: 'about:blank',
-      title: 'Invalid values',
-      status: 422,
-      detail: 'Two answers need attention.',
-      code: 'invalid_values',
-      errors: [
-        { field: 'photos', message: 'Upload the photos first.' },
-        { pointer: '/values/wiring' },
-        { pointer: '/slot' },
-        { field: 'Bad Name', message: 'x' },
-        'nonsense',
-      ],
-    };
-    const outcome = await submitWith(sequence(json(problem, 422, 'application/problem+json')));
     expect(outcome).toEqual({
       kind: 'rejected',
       idempotencyKey: outcome?.idempotencyKey,
       problem: {
         status: 422,
-        title: 'Invalid values',
-        detail: 'Two answers need attention.',
         code: 'invalid_values',
-        fieldErrors: [
-          { field: 'photos', message: 'Upload the photos first.' },
-          { field: 'wiring' },
-        ],
+        title: 'Request refused',
+        detail: 'Two answers need attention.',
+        traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+        fieldErrors: errors,
+        reasons: [],
       },
+    });
+  });
+
+  it('reads action_blocked problems with their guard reasons', async () => {
+    const reasons = [
+      { feature: 'installation-compliance', code: 'photos', message: '3 photos required.' },
+    ];
+    const outcome = await submitWith(
+      sequence(problemAnswer(403, { code: 'action_blocked', reasons, panel: null })),
+    );
+    expect(outcome).toMatchObject({
+      kind: 'rejected',
+      problem: { code: 'action_blocked', reasons, panel: null },
     });
   });
 });
 
 describe('parseProblem', () => {
-  it('drops text that breaks the message rules and anything not problem-shaped', () => {
-    expect(
-      parseProblem(422, {
-        title: 'a‮b',
-        detail: 'x'.repeat(501),
-        code: '<script>',
-        errors: [{ field: 'photos', message: 'line\nbreak' }],
-      }),
-    ).toEqual({ status: 422, fieldErrors: [{ field: 'photos' }] });
-    expect(parseProblem(500, ['x'])).toEqual({ status: 500, fieldErrors: [] });
-    expect(parseProblem(500, null)).toEqual({ status: 500, fieldErrors: [] });
+  const valid = {
+    type: 'about:blank',
+    title: 'Invalid values',
+    status: 422,
+    detail: 'Check the answers.',
+    code: 'invalid_values',
+    traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+  };
+
+  it('uses nothing from a body that is not a valid submit-problem', () => {
+    const bare = { status: 422, fieldErrors: [], reasons: [] };
+    for (const body of [
+      { ...valid, title: 'a\u202Eb' },
+      { ...valid, detail: 'x'.repeat(501) },
+      { ...valid, code: '<script>' },
+      { ...valid, errors: [{ field: 'photos', message: 'line\nbreak' }] },
+      { ...valid, errors: [{ pointer: '/values/wiring', message: 'x' }] },
+      { ...valid, errors: [] },
+      { ...valid, stack: 'Error: at x' },
+      { ...valid, current: null },
+      { ...valid, reasons: [{ feature: 'f', code: 'c', message: 'm' }] },
+      ['x'],
+      null,
+    ]) {
+      expect(parseProblem(422, body)).toEqual(bare);
+    }
   });
 
-  it('reads at most 32 field errors', () => {
-    const errors = Array.from({ length: 100 }, () => ({ field: 'photos' }));
-    expect(parseProblem(422, { errors }).fieldErrors).toHaveLength(32);
+  it('uses nothing when the body names another status than the answer', () => {
+    expect(parseProblem(500, valid)).toEqual({ status: 500, fieldErrors: [], reasons: [] });
+  });
+
+  it('reads at most 32 field errors: more make the problem unusable', () => {
+    const errors = Array.from({ length: 33 }, () => ({ field: 'photos', message: 'x' }));
+    expect(parseProblem(422, { ...valid, errors }).code).toBeUndefined();
+    expect(parseProblem(422, { ...valid, errors: errors.slice(1) }).fieldErrors).toHaveLength(32);
   });
 });
 
-describe('triggerAction', () => {
-  it('POSTs the action and the button pointer, never its input', async () => {
-    const fetchMock = sequence(json(inspectionPanel(null)));
-    const outcome = await client(fetchMock).triggerAction?.(trigger);
+describe('pressButton', () => {
+  it('POSTs the button id only, never an action or its input', async () => {
+    const fetchMock = sequence(done());
+    const outcome = await client(fetchMock).pressButton?.(press);
     expect(outcome?.kind).toBe('ok');
     const [body] = bodies(fetchMock);
-    expect(body).toEqual({ ...trigger, idempotencyKey: outcome?.idempotencyKey });
+    expect(body).toEqual({ ...press, idempotencyKey: outcome?.idempotencyKey });
+    expect(Object.keys(body ?? {}).toSorted()).toEqual([
+      'buttonId',
+      'feature',
+      'idempotencyKey',
+      'panelId',
+      'slot',
+      'slotContext',
+    ]);
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/adaptive/submit');
   });
 
-  it('refuses a malformed trigger', async () => {
+  it('refuses a malformed button id', async () => {
     const fetchMock = sequence();
     const browser = client(fetchMock);
     for (const item of [
-      { ...trigger, action: 'approve' },
-      { ...trigger, trigger: 'children/1' },
-      { ...trigger, trigger: '/root/../x' },
+      { ...press, buttonId: 'Approve' },
+      { ...press, buttonId: '/root/children/1' },
+      { ...press, buttonId: 'a'.repeat(65) },
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- independent cases, in order
-      expect((await failure(browser.triggerAction?.(item))).code).toBe('invalid_request');
+      expect((await failure(browser.pressButton?.(item))).code).toBe('invalid_request');
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('retries with the same key and uses a new key per trigger', async () => {
-    const fetchMock = sequence(
-      new TypeError('offline'),
-      json(inspectionPanel(null)),
-      json(inspectionPanel(null)),
-    );
+  it('retries with the same key and uses a new key per press', async () => {
+    const fetchMock = sequence(new TypeError('offline'), done(), done());
     const browser = client(fetchMock);
-    await browser.triggerAction?.(trigger);
-    await browser.triggerAction?.(trigger);
+    await browser.pressButton?.(press);
+    await browser.pressButton?.(press);
     const [first, retry, next] = bodies(fetchMock).map((body) => body['idempotencyKey']);
     expect(retry).toBe(first);
     expect(next).not.toBe(first);

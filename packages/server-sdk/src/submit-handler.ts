@@ -1,39 +1,53 @@
 /**
- * Same-origin submit route (draft §4): a user submits a feature form or presses a feature button.
+ * Same-origin submit route (`protocol/README.md`, "Submitting"): a user submits a feature form or
+ * presses a feature button. The body is a protocol `submit-request`; the answer a
+ * `submit-response` (200) or a `submit-problem`.
  *
  * Flow: the slot route's protections unchanged (`browser-route.ts`: method, CSRF header, same
  * origin, content type, 16 KiB, strict parse; tenant and actor from `resolveContext` before any
  * lookup) → the slot and its context schema → **re-resolve the slot through the runtime**
- * (signed, response MAC checked) for the authoritative tree; nothing the browser says about the
- * tree is used, only the names it picks → the panel by (feature, panelId) in that resolution →
- * every host-side panel check (`panels.ts`: allowlisted resources and actions, declared
- * collections, form/schema fit) → the form or button by id → (after the cheap value checks) the
- * panel must **render for this user now**: every resource's per-actor `authorize` passes and the
- * stored record is valid, so a form never writes the record of something its user may not see.
+ * (`resolve-slot`, signed, response MAC checked, validated as a protocol `slot-resolution`) for
+ * the authoritative tree; nothing the browser says about the tree is used, only the names it
+ * picks → the panel by (feature, panelId) in that resolution → every host-side panel check
+ * (`panels.ts`: allowlisted and registered resources and actions) → the form or button by id →
+ * (after the cheap value checks) the panel must **render for this user now**: every resource's
+ * per-actor `authorize` passes and its records read, so a form never writes the record of
+ * something its user may not see.
  *
- * A form: values only for the form's own fields, typed like the fields, then the collection
- * schema and size → `thenAction` input mapped from literals, `slot.*` and `form.*` → host
- * `authorize` (refusal: nothing is written) → record write with compare-and-set against
- * `expectedVersion` (409 with the current record on conflict) → the action, idempotent by key →
- * 200 with the refreshed panel. A button: its input mapped from literals, `slot.*` and `data.*`
- * (data resolved by the SDK, never sent by the browser) → the full action path → 200 with the
- * refreshed panel.
+ * A form: values only for the form's own fields, typed like the fields, then the collection's
+ * record schema and size (the feature store's write-time validation) → `thenAction` input
+ * mapped from literals, `slot.*` and `form.*` → host `authorize` (refusal: nothing is written) →
+ * record write through the feature store with compare-and-set against `expectedVersion` (409
+ * with the current record on conflict), at the record the runtime resolved for the form
+ * (`forms[formId].saveRecord`) → the action, idempotent by key → 200 with the refreshed panel. A
+ * button: its input mapped from literals, `slot.*` and `data.*` (data resolved by the SDK, never
+ * sent by the browser) → the full action path → 200 with the refreshed panel.
  *
  * **Ordering and atomicity.** Feature storage and the host's tables are different stores, so the
  * record write and the action cannot commit atomically. The record is written first and the
- * action second (draft §4), and the action is authorized before the write, so the common refusal
- * leaves nothing behind. If the action fails after the write (it throws, times out, storage for
- * its result fails), the record stays written: feature data is non-authoritative (spec §12) and
- * the host's tables hold the authoritative effect, which did not happen or is unknown. The
- * answer is the action's problem details **with the refreshed panel**, which shows the saved
- * record and its new version, so the UI stays consistent and the user can simply submit again
- * (a new attempt: new key, the new version). A transport retry of the same attempt (same key)
- * is safe: a write whose stored result already equals it (same body, same actor, exactly one
- * version later) counts as done, and the action replays its stored result or runs if it never
- * completed.
+ * action second, and the action is authorized before the write, so the common refusal leaves
+ * nothing behind. If the action fails after the write (it throws, times out, storage for its
+ * result fails), the record stays written: feature data is non-authoritative (spec §12) and the
+ * host's tables hold the authoritative effect, which did not happen or is unknown. The answer is
+ * the action's problem details **with the refreshed panel**, which shows the saved record and its
+ * new version, so the UI stays consistent and the user can simply submit again (a new attempt:
+ * new key, the new version). A transport retry of the same attempt (same key) is safe: a write
+ * whose stored result already equals it (same body, same actor, exactly one version later)
+ * counts as done, and the action replays its stored result or runs if it never completed.
  */
 
-import { ProtocolError, canonicalize } from '@adaptive/protocol';
+import { ProtocolError, canonicalize, parseDocument, validateValue } from '@adaptive/protocol';
+import type {
+  ButtonNode,
+  FieldError,
+  FormNode,
+  FormSubmission,
+  ResolvedPanel,
+  ResolvedRecord,
+  SlotPanel,
+  SubmitRequest,
+  SubmitResponse,
+} from '@adaptive/protocol';
 
 import { executeAction, prepareAction } from './actions.ts';
 import type { ActionCall, ActionDependencies, PreparedAction } from './actions.ts';
@@ -52,35 +66,26 @@ import {
 import type { RouteErrorCode, SlotHandlerDependencies } from './browser-route.ts';
 import { newDiagnosticId, newTraceId } from './context.ts';
 import { ActionError, problemResponse } from './errors.ts';
-import type { RecordScope, StoredRecord } from './feature-store.ts';
 import type { JsonObject, JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
 import {
   PanelDrop,
   checkPanel,
   evaluate,
-  findTrigger,
+  findButton,
+  findForm,
   formFields,
   logDrop,
   panelFields,
   planPanel,
   runPanel,
 } from './panels.ts';
-import type { CheckedPanel, PanelScope } from './panels.ts';
-import {
-  SUBMIT_REQUEST_LIMITS,
-  parseSubmitRequest,
-  validateDraftSlotResponse,
-} from './phase2-draft.ts';
-import type {
-  ButtonNode,
-  DraftResolvedPanel,
-  DraftSlotPanel,
-  FieldNode,
-  FormNode,
-  SubmitRequest,
-  SubmitResponse,
-} from './phase2-draft.ts';
+import type { CheckedPanel, FieldNode, PanelScope } from './panels.ts';
+import { StorageConflictError, StorageError } from './storage/errors.ts';
+import type { FeatureRecord } from './storage/record.ts';
+
+/** Largest submit body: the protocol's `submit-request` pre-parse limit. */
+export const SUBMIT_BODY_BYTES = 16_384;
 
 const TITLES: Readonly<Record<RouteErrorCode, string>> = {
   method_not_allowed: 'Method not allowed',
@@ -93,6 +98,8 @@ const TITLES: Readonly<Record<RouteErrorCode, string>> = {
   unauthenticated: 'Not signed in',
   invalid_values: 'Invalid values',
   version_conflict: 'Changed by someone else',
+  record_limit: 'Limit reached',
+  busy: 'Busy',
   unavailable: 'Unavailable',
   internal: 'Internal error',
 };
@@ -108,17 +115,29 @@ const DETAILS: Readonly<Record<RouteErrorCode, string>> = {
   unauthenticated: 'Sign in and try again.',
   invalid_values: 'Some values are not valid.',
   version_conflict: 'This record was changed after you opened it. Review the current values.',
+  record_limit: 'No more records can be saved here.',
+  busy: 'Too many changes at once. Try again.',
   unavailable: 'This cannot be done right now. Try again later.',
   internal: 'Something went wrong.',
 };
 
-/** Thrown with the extra problem members (current record, refreshed panel) of a 409. */
+/** Thrown with the extra problem members of a 409 (current record, refreshed panel). */
 class Conflict extends RouteError {
   readonly extra: Readonly<Record<string, unknown>>;
 
   constructor(log: string, extra: Readonly<Record<string, unknown>>) {
     super('version_conflict', log);
     this.extra = extra;
+  }
+}
+
+/** Thrown with the field errors of a 422 (protocol `submit-problem` `errors`). */
+class InvalidValues extends RouteError {
+  readonly errors: readonly FieldError[];
+
+  constructor(log: string, errors: readonly FieldError[]) {
+    super('invalid_values', log);
+    this.errors = errors;
   }
 }
 
@@ -147,42 +166,73 @@ function problem(
 
 const DEFAULT_MAX_TEXT = 500;
 
-/** Why a value does not fit its field (no value in the message). */
+/** Why a value does not fit its field, as plain text for the user (never the value). */
 function fieldProblem(field: FieldNode, value: JsonValue): string | undefined {
-  if (field.type === 'checkbox') return typeof value === 'boolean' ? undefined : 'not a boolean';
+  if (field.type === 'checkbox')
+    return typeof value === 'boolean' ? undefined : 'Must be checked or unchecked.';
   if (field.type === 'select') {
     return typeof value === 'string' && field.options.some((option) => option.value === value)
       ? undefined
-      : 'not one of the options';
+      : 'Choose one of the options.';
   }
   if (field.inputType === 'number') {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return 'not a number';
-    if (field.min !== undefined && value < field.min) return 'below min';
-    if (field.max !== undefined && value > field.max) return 'above max';
+    if (typeof value !== 'number' || !Number.isFinite(value)) return 'Must be a number.';
+    if (field.min !== undefined && value < field.min) return `Must be at least ${field.min}.`;
+    if (field.max !== undefined && value > field.max) return `Must be at most ${field.max}.`;
     return undefined;
   }
-  if (typeof value !== 'string') return 'not a string';
+  if (typeof value !== 'string') return 'Must be text.';
+  const max = field.maxLength ?? DEFAULT_MAX_TEXT;
   // Code points, as JSON Schema `maxLength` counts them.
   // oxlint-disable-next-line typescript/no-misused-spread -- code points on purpose
-  return [...value].length > (field.maxLength ?? DEFAULT_MAX_TEXT) ? 'too long' : undefined;
+  return [...value].length > max ? `Must be at most ${max} characters.` : undefined;
 }
 
 /**
  * The submitted values, accepted only for the form's own fields and typed like them.
  *
- * @throws {RouteError} `invalid_values`
+ * @throws {RouteError} `invalid_values` (with field errors)
  */
-function checkValues(form: FormNode, values: Readonly<Record<string, JsonValue>>): JsonObject {
+function checkValues(
+  form: FormNode,
+  values: Readonly<Record<string, JsonValue | undefined>>,
+): JsonObject {
   const fields = new Map(formFields(form).map((field) => [field.name, field]));
   const accepted: JsonObject = {};
+  const errors: FieldError[] = [];
   for (const [name, value] of Object.entries(values)) {
+    if (value === undefined) continue; // parsed JSON never holds undefined
     const field = fields.get(name);
+    // A name the form does not have: refuse the whole submit without naming it back.
     if (!field) throw new RouteError('invalid_values', `${name} is not a field of form ${form.id}`);
-    const problemText = fieldProblem(field, value);
-    if (problemText) throw new RouteError('invalid_values', `${name}: ${problemText}`);
-    accepted[name] = value;
+    const message = fieldProblem(field, value);
+    if (message) errors.push({ field: name, message });
+    else accepted[name] = value;
+  }
+  if (errors.length > 0) {
+    throw new InvalidValues(`fields ${errors.map((error) => error.field).join(', ')}`, errors);
   }
   return accepted;
+}
+
+const FIELD_PATH = /^\/([a-z][a-zA-Z0-9]{0,31})(?:\/|$)/;
+const REQUIRED = /^\/? ?must have required property '([a-z][a-zA-Z0-9]{0,31})'$/;
+
+/**
+ * Field errors from the record schema's validation details (`/path message`), for the fields
+ * they name. Messages are the SDK's own; schema messages and values are never echoed.
+ */
+function schemaFieldErrors(details: readonly string[], form: FormNode): FieldError[] {
+  const fields = new Set(formFields(form).map((field) => field.name));
+  const errors = new Map<string, string>();
+  for (const detail of details) {
+    const [path = '', ...rest] = detail.split(' ');
+    const required = REQUIRED.exec(`${path} ${rest.join(' ')}`.trim());
+    const field = required?.[1] ?? FIELD_PATH.exec(path)?.[1];
+    if (field === undefined || !fields.has(field) || errors.has(field)) continue;
+    errors.set(field, required ? 'This field is required.' : 'This value is not allowed.');
+  }
+  return [...errors].map(([field, message]) => ({ field, message }));
 }
 
 /** Maps an action input template (literals and bindings) against trusted sources. */
@@ -201,14 +251,13 @@ interface Submission {
   readonly deps: SlotHandlerDependencies;
   readonly actions: ActionDependencies;
   readonly scope: PanelScope;
-  readonly panel: DraftResolvedPanel;
+  readonly panel: ResolvedPanel;
   readonly checked: CheckedPanel;
-  readonly body: SubmitRequest;
   readonly call: ActionCall;
 }
 
 /** The panel as the slot route would serve it now, or `undefined` if it no longer renders. */
-async function refresh(submission: Submission): Promise<DraftSlotPanel | undefined> {
+async function refresh(submission: Submission): Promise<SlotPanel | undefined> {
   const { scope, panel, deps } = submission;
   const plan = planPanel(scope, panel, {
     remaining: deps.options.maxResourceCallsPerRequest ?? DEFAULT_MAX_RESOURCE_CALLS,
@@ -220,7 +269,7 @@ async function refresh(submission: Submission): Promise<DraftSlotPanel | undefin
   const served = await runPanel(scope, limiter, plan);
   if (!served) return undefined;
   try {
-    validateDraftSlotResponse({ panels: [served] });
+    validateValue('slot-response', { panels: [served] });
   } catch (error) {
     deps.logger.error('adaptive.submit.panel_invalid', {
       traceId: scope.traceId,
@@ -234,9 +283,9 @@ async function refresh(submission: Submission): Promise<DraftSlotPanel | undefin
 /**
  * The panel as it renders for this user right now, or a 404: a submit is accepted only for a
  * panel the user can see, so every resource's per-actor `authorize` gates the write too (a form
- * never writes the record of a job its user may not read) and the stored record is valid.
+ * never writes the record of a job its user may not read).
  */
-async function rendersNow(submission: Submission): Promise<DraftSlotPanel> {
+async function rendersNow(submission: Submission): Promise<SlotPanel> {
   const panel = await refresh(submission);
   if (!panel) throw new RouteError('not_found', 'the panel does not render for this user');
   return panel;
@@ -274,43 +323,72 @@ async function finish(
     }
   }
   const panel = await refresh(submission);
-  const response: SubmitResponse = { panel: panel ?? null };
-  return response;
+  return { panel: panel ?? null };
 }
 
+/** Whether `current` is exactly this write already done (a transport retry of the attempt). */
 function sameWrite(
-  current: StoredRecord | null,
+  current: FeatureRecord | null,
   expectedVersion: number | null,
   actorId: string,
-  value: JsonObject,
+  body: JsonObject,
 ): boolean {
   return (
     current !== null &&
     current.version === (expectedVersion ?? 0) + 1 &&
     current.updatedBy === actorId &&
-    canonicalize(current.value) === canonicalize(value)
+    canonicalize(current.body) === canonicalize(body)
   );
+}
+
+/**
+ * Maps a feature store failure on the submit path to the route's answer.
+ *
+ * - `invalid_record`, `record_too_large`: 422 `invalid_values` (field errors where the schema
+ *   names a field of the form)
+ * - `record_limit`: 409 `record_limit`
+ * - `busy`: 503 `busy` (retry)
+ * - anything else (an incompatible or invalid collection, a corrupt stored record, a backend
+ *   failure): 500 `internal`; the panel's own read would have dropped it
+ */
+function storageFailure(error: unknown, form: FormNode): RouteError {
+  if (!(error instanceof StorageError)) {
+    return new RouteError('unavailable', `record write ${describeError(error)}`, 'error');
+  }
+  switch (error.code) {
+    case 'invalid_record':
+      return new InvalidValues('record schema', schemaFieldErrors(error.details, form));
+    case 'record_too_large':
+      return new InvalidValues('record too large', []);
+    case 'record_limit':
+      return new RouteError('record_limit', error.message);
+    case 'busy':
+      return new RouteError('busy', error.message, 'warn');
+    default:
+      return new RouteError('internal', `record ${error.code}: ${error.message}`, 'error');
+  }
 }
 
 async function submitForm(
   submission: Submission,
+  body: FormSubmission,
   form: FormNode,
 ): Promise<Response | SubmitResponse> {
-  const { body, checked, deps, scope, panel } = submission;
-  const values = checkValues(form, body.values ?? {});
-  const { saveRecord, thenAction } = form.submit;
-  const target = checked.formTargets.find((candidate) => candidate.form.id === form.id);
-  if (saveRecord) {
+  const { checked, deps, scope, panel } = submission;
+  const values = checkValues(form, body.values);
+  const { thenAction } = form.submit;
+  // The record the runtime resolved for this form (its id substituted), never the browser's.
+  const target: ResolvedRecord | undefined = panel.forms?.[form.id]?.saveRecord;
+  const store = checked.store;
+  if (target) {
     if (body.expectedVersion === undefined) {
       throw new RouteError('bad_request', 'expectedVersion is required to save a record');
     }
-    const collection = checked.collections.get(saveRecord.collection);
-    if (!collection || !target)
-      throw new RouteError('internal', 'form target not checked', 'error');
-    const problems = collection.check(values);
-    if (problems) throw new RouteError('invalid_values', `record ${problems.join('; ')}`);
-    if (new TextEncoder().encode(canonicalize(values)).length > collection.maxRecordBytes) {
-      throw new RouteError('invalid_values', 'record too large');
+    if (!store) throw new RouteError('unavailable', 'storage is not configured', 'error');
+    try {
+      await store.collection(target.collection).validate(values);
+    } catch (error) {
+      throw storageFailure(error, form);
     }
   } else if (body.expectedVersion !== undefined) {
     throw new RouteError('bad_request', 'expectedVersion without saveRecord');
@@ -320,41 +398,33 @@ async function submitForm(
   // Authorize the action before anything is written: a refusal leaves no record behind.
   let prepared: PreparedAction | undefined;
   if (thenAction) {
-    const input = mapInput(thenAction.input, { slot: body.slotContext, form: values });
+    const input = mapInput(thenAction.input, { slot: scope.slotContext, form: values });
     const result = await prepare(submission, thenAction.name, input);
     if (result instanceof Response) return result;
     prepared = result;
   }
 
-  if (saveRecord && target && body.expectedVersion !== undefined) {
-    const records = deps.records;
-    if (!records) throw new RouteError('unavailable', 'storage is not configured', 'error');
-    const recordScope: RecordScope = {
-      appId: deps.appId,
-      environment: deps.environment,
-      tenantId: scope.context.tenantId,
-      feature: panel.feature,
-    };
+  if (target && store && body.expectedVersion !== undefined) {
+    const expectedVersion = body.expectedVersion;
     const actorId = scope.context.actor.id;
-    let written;
+    let version: number | undefined;
+    let replayed = false;
     try {
-      written = await records.put(
-        recordScope,
-        target.collection,
-        target.id,
-        values,
-        body.expectedVersion,
-        actorId,
-      );
+      const written = await store
+        .collection(target.collection)
+        .save(target.id, values, { expectedVersion });
+      ({ version } = written);
     } catch (error) {
-      throw new RouteError('unavailable', `record write ${describeError(error)}`, 'error');
-    }
-    if (!written.ok && !sameWrite(written.current, body.expectedVersion, actorId, values)) {
-      const { current } = written;
-      throw new Conflict(`expected ${String(body.expectedVersion)}`, {
-        current: current ? { version: current.version, value: current.value } : null,
-        panel: (await refresh(submission)) ?? null,
-      });
+      if (!(error instanceof StorageConflictError)) throw storageFailure(error, form);
+      const { current } = error;
+      if (!sameWrite(current, expectedVersion, actorId, values)) {
+        throw new Conflict(`expected ${String(expectedVersion)}`, {
+          current: current ? { version: current.version, value: current.body } : null,
+          panel: (await refresh(submission)) ?? null,
+        });
+      }
+      version = current?.version;
+      replayed = true;
     }
     deps.logger.info('adaptive.submit.record_written', {
       traceId: scope.traceId,
@@ -362,8 +432,8 @@ async function submitForm(
       panelId: panel.panelId,
       formId: form.id,
       collection: target.collection,
-      version: written.ok ? written.record.version : written.current?.version,
-      replayed: !written.ok,
+      version,
+      replayed,
     });
   }
   return finish(submission, prepared);
@@ -373,16 +443,16 @@ async function pressButton(
   submission: Submission,
   button: ButtonNode,
 ): Promise<Response | SubmitResponse> {
-  const { body } = submission;
-  if (body.values !== undefined || body.expectedVersion !== undefined) {
-    throw new RouteError('bad_request', 'values or expectedVersion sent for a button');
-  }
   // `data.*` inputs come from the SDK's own resolution of the panel, never from the browser.
   const { data } = await rendersNow(submission);
-  const input = mapInput(button.input, { slot: body.slotContext, data });
+  const input = mapInput(button.input, { slot: submission.scope.slotContext, data });
   const prepared = await prepare(submission, button.action, input);
   if (prepared instanceof Response) return prepared;
   return finish(submission, prepared);
+}
+
+function isForm(body: SubmitRequest): body is FormSubmission {
+  return Object.hasOwn(body, 'formId');
 }
 
 async function handle(
@@ -390,11 +460,11 @@ async function handle(
   request: Request,
   traceId: string,
 ): Promise<Response> {
-  const maxBodyBytes = deps.options.maxBodyBytes ?? SUBMIT_REQUEST_LIMITS.maxBytes;
+  const maxBodyBytes = Math.min(deps.options.maxBodyBytes ?? SUBMIT_BODY_BYTES, SUBMIT_BODY_BYTES);
   const bytes = await readBrowserPost(deps, request, maxBodyBytes);
   let body: SubmitRequest;
   try {
-    body = parseSubmitRequest(bytes, maxBodyBytes);
+    body = parseDocument('submit-request', bytes);
   } catch (error) {
     if (error instanceof ProtocolError) throw new RouteError('bad_request', `body ${error.stage}`);
     throw error;
@@ -431,13 +501,13 @@ async function handle(
     }
     throw new RouteError('not_found', 'the panel fails the host checks');
   }
-  const submission: Submission = {
+
+  const submission = (trigger: FormNode | ButtonNode): Submission => ({
     deps,
     actions,
     scope,
     panel,
     checked,
-    body,
     call: {
       context: trusted,
       host,
@@ -446,19 +516,28 @@ async function handle(
       feature: panel.feature,
       slot: slot.name,
       panelId: panel.panelId,
+      trigger: { kind: trigger.type, id: trigger.id },
     },
-  };
-
-  const trigger =
-    body.formId === undefined
-      ? findTrigger(panel.tree.root, 'button', body.buttonId ?? '')
-      : findTrigger(panel.tree.root, 'form', body.formId);
-  if (!trigger) throw new RouteError('not_found', 'no such form or button in the panel');
-  const result =
-    trigger.type === 'form'
-      ? await submitForm(submission, trigger)
-      : await pressButton(submission, trigger);
+  });
+  let trigger: FormNode | ButtonNode;
+  let result: Response | SubmitResponse;
+  if (isForm(body)) {
+    const form = findForm(panel.tree.root, body.formId);
+    if (!form) throw new RouteError('not_found', 'no such form in the panel');
+    trigger = form;
+    result = await submitForm(submission(form), body, form);
+  } else {
+    const button = findButton(panel.tree.root, body.buttonId);
+    if (!button) throw new RouteError('not_found', 'no such button in the panel');
+    trigger = button;
+    result = await pressButton(submission(button), button);
+  }
   if (result instanceof Response) return result;
+  try {
+    validateValue('submit-response', result);
+  } catch (error) {
+    throw new RouteError('internal', `submit-response invalid: ${describeError(error)}`, 'error');
+  }
   deps.logger.info('adaptive.submit.succeeded', {
     traceId,
     slot: slot.name,
@@ -478,8 +557,9 @@ async function handle(
 }
 
 /**
- * The submit route handler. Never throws: failures are `application/problem+json` (RFC 9457)
- * with a stable `code`, the `traceId` and, for server-side failures, a `diagnosticId`.
+ * The submit route handler. Never throws: failures are `application/problem+json` (protocol
+ * `submit-problem`, RFC 9457) with a stable `code`, the `traceId` and, for server-side failures,
+ * a `diagnosticId`.
  */
 export async function handleSubmitRequest(
   deps: SlotHandlerDependencies,
@@ -493,7 +573,10 @@ export async function handleSubmitRequest(
       error instanceof RouteError
         ? error
         : new RouteError('internal', describeError(error), 'error');
-    const exposeDiagnostic = routeError.code === 'unavailable' || routeError.code === 'internal';
+    const exposeDiagnostic =
+      routeError.code === 'unavailable' ||
+      routeError.code === 'internal' ||
+      routeError.code === 'busy';
     const diagnosticId = exposeDiagnostic ? newDiagnosticId() : undefined;
     deps.logger[routeError.level]('adaptive.submit.request_failed', {
       traceId,
@@ -501,11 +584,11 @@ export async function handleSubmitRequest(
       code: routeError.code,
       detail: routeError.log,
     });
-    return problem(
-      routeError.code,
-      traceId,
-      diagnosticId,
-      routeError instanceof Conflict ? routeError.extra : {},
-    );
+    let extra: Readonly<Record<string, unknown>> = {};
+    if (routeError instanceof Conflict) extra = routeError.extra;
+    else if (routeError instanceof InvalidValues && routeError.errors.length > 0) {
+      extra = { errors: routeError.errors.slice(0, 32) };
+    }
+    return problem(routeError.code, traceId, diagnosticId, extra);
   }
 }

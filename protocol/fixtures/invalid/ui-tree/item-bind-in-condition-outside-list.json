@@ -1,0 +1,21 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "when",
+        "test": {
+          "truthy": {
+            "bind": "item"
+          }
+        },
+        "then": {
+          "type": "text",
+          "value": 1
+        }
+      }
+    ]
+  }
+}

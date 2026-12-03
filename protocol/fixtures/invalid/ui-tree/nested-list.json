@@ -1,0 +1,27 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "list",
+        "items": {
+          "bind": "slot.jobs"
+        },
+        "item": {
+          "type": "list",
+          "items": {
+            "bind": "slot.tags"
+          },
+          "item": {
+            "type": "text",
+            "value": {
+              "bind": "item"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

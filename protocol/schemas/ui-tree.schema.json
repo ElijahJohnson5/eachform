@@ -2,20 +2,28 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://adaptive.invalid/protocol/v1/ui-tree.schema.json",
   "title": "UiTree",
-  "description": "Declarative UI tree for one feature panel (spec 5.5, Phase 1 minimal subset). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls the panel needs; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output) and `slot.*` (slot context); a missing value is null. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), and every `data.<key>` binding names a key declared in `data`. Pre-parse limits: 16 KiB, depth 32.",
+  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output or record), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "data", "root"],
   "properties": {
-    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "protocol": {
+      "$ref": "common.schema.json#/$defs/protocolMajor"
+    },
     "data": {
-      "description": "Resource calls by data key, possibly empty. A key is the first path segment after `data.` in bindings.",
+      "description": "Data sources by data key, possibly empty: resource calls and record reads. A key is the first path segment after `data.` in bindings.",
       "type": "object",
       "maxProperties": 8,
-      "propertyNames": { "$ref": "#/$defs/dataKey" },
-      "additionalProperties": { "$ref": "#/$defs/dataRequestTemplate" }
+      "propertyNames": {
+        "$ref": "#/$defs/dataKey"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/dataSource"
+      }
     },
-    "root": { "$ref": "#/$defs/node" }
+    "root": {
+      "$ref": "#/$defs/node"
+    }
   },
   "$defs": {
     "dataKey": {
@@ -24,6 +32,57 @@
       "type": "string",
       "maxLength": 64,
       "pattern": "^[a-z][A-Za-z0-9]*$"
+    },
+    "dataSource": {
+      "title": "DataSource",
+      "description": "A resource call or a record read.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/dataRequestTemplate"
+        },
+        {
+          "$ref": "#/$defs/recordSource"
+        }
+      ]
+    },
+    "recordSource": {
+      "title": "RecordSource",
+      "description": "Reads one record of the feature's own storage, for the current tenant. The runtime substitutes a `slot.*` id from the slot context (a value that is not a record id, also a missing or null one, withholds the panel) and passes the read to the host SDK in the `slot-resolution`. The data key binds to the whole record (system fields and `body`), or to null when it does not exist.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record"],
+      "properties": {
+        "record": {
+          "$ref": "#/$defs/recordLocator"
+        }
+      }
+    },
+    "recordLocator": {
+      "title": "RecordLocator",
+      "description": "One record of a collection declared in the feature's storage, by literal id or slot-context binding.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["collection", "id"],
+      "properties": {
+        "collection": {
+          "$ref": "common.schema.json#/$defs/collectionName"
+        },
+        "id": {
+          "$ref": "#/$defs/recordIdValue"
+        }
+      }
+    },
+    "recordIdValue": {
+      "title": "RecordIdValue",
+      "description": "A literal record id or a slot-context binding.",
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/recordId"
+        },
+        {
+          "$ref": "#/$defs/slotBinding"
+        }
+      ]
     },
     "inputField": {
       "title": "InputField",
@@ -39,19 +98,32 @@
       "additionalProperties": false,
       "required": ["resource", "input"],
       "properties": {
-        "resource": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "resource": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
         "input": {
           "type": "object",
           "maxProperties": 32,
-          "propertyNames": { "$ref": "#/$defs/inputField" },
-          "additionalProperties": { "$ref": "#/$defs/inputValue" }
+          "propertyNames": {
+            "$ref": "#/$defs/inputField"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/inputValue"
+          }
         }
       }
     },
     "inputValue": {
       "title": "InputValue",
       "description": "A literal or a slot-context binding.",
-      "anyOf": [{ "$ref": "#/$defs/literal" }, { "$ref": "#/$defs/slotBinding" }]
+      "anyOf": [
+        {
+          "$ref": "#/$defs/literal"
+        },
+        {
+          "$ref": "#/$defs/slotBinding"
+        }
+      ]
     },
     "slotBinding": {
       "title": "SlotBinding",
@@ -81,33 +153,94 @@
         }
       }
     },
+    "itemBinding": {
+      "title": "ItemBinding",
+      "description": "Lookup in the current list element (`item` alone is the element itself). Only inside a list's `item` node (stage `semantic`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bind"],
+      "properties": {
+        "bind": {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^item(\\.[A-Za-z][A-Za-z0-9]*){0,6}$"
+        }
+      }
+    },
+    "formBinding": {
+      "title": "FormBinding",
+      "description": "The submitted value of a field of the enclosing form. Only in a form's `thenAction.input`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bind"],
+      "properties": {
+        "bind": {
+          "type": "string",
+          "pattern": "^form\\.[a-z][a-zA-Z0-9]{0,31}$"
+        }
+      }
+    },
     "literal": {
       "title": "Literal",
       "description": "String (under the `message` character rules), number, boolean or null.",
       "anyOf": [
-        { "$ref": "common.schema.json#/$defs/message" },
-        { "type": "number" },
-        { "type": "boolean" },
-        { "type": "null" }
+        {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "expression": {
       "title": "Expression",
-      "description": "A literal or a binding. Nothing is evaluated as code.",
-      "anyOf": [{ "$ref": "#/$defs/literal" }, { "$ref": "#/$defs/binding" }]
+      "description": "A literal or a binding (`data.*`, `slot.*`, or `item.*` inside a list item). Nothing is evaluated as code.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/literal"
+        },
+        {
+          "$ref": "#/$defs/binding"
+        },
+        {
+          "$ref": "#/$defs/itemBinding"
+        }
+      ]
     },
     "condition": {
       "title": "Condition",
       "description": "Boolean test. eq/ne compare JSON values strictly (same type and value, no coercion); gt/lt are false unless the left value is a number; truthy is false for null, false, 0 and the empty string and true otherwise. Nested at most 4 deep (stage `semantic`).",
       "oneOf": [
-        { "$ref": "#/$defs/eqCondition" },
-        { "$ref": "#/$defs/neCondition" },
-        { "$ref": "#/$defs/gtCondition" },
-        { "$ref": "#/$defs/ltCondition" },
-        { "$ref": "#/$defs/truthyCondition" },
-        { "$ref": "#/$defs/notCondition" },
-        { "$ref": "#/$defs/allCondition" },
-        { "$ref": "#/$defs/anyCondition" }
+        {
+          "$ref": "#/$defs/eqCondition"
+        },
+        {
+          "$ref": "#/$defs/neCondition"
+        },
+        {
+          "$ref": "#/$defs/gtCondition"
+        },
+        {
+          "$ref": "#/$defs/ltCondition"
+        },
+        {
+          "$ref": "#/$defs/truthyCondition"
+        },
+        {
+          "$ref": "#/$defs/notCondition"
+        },
+        {
+          "$ref": "#/$defs/allCondition"
+        },
+        {
+          "$ref": "#/$defs/anyCondition"
+        }
       ]
     },
     "eqCondition": {
@@ -118,7 +251,14 @@
       "properties": {
         "eq": {
           "type": "array",
-          "prefixItems": [{ "$ref": "#/$defs/expression" }, { "$ref": "#/$defs/expression" }],
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/expression"
+            },
+            {
+              "$ref": "#/$defs/expression"
+            }
+          ],
           "minItems": 2,
           "items": false
         }
@@ -132,7 +272,14 @@
       "properties": {
         "ne": {
           "type": "array",
-          "prefixItems": [{ "$ref": "#/$defs/expression" }, { "$ref": "#/$defs/expression" }],
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/expression"
+            },
+            {
+              "$ref": "#/$defs/expression"
+            }
+          ],
           "minItems": 2,
           "items": false
         }
@@ -146,7 +293,14 @@
       "properties": {
         "gt": {
           "type": "array",
-          "prefixItems": [{ "$ref": "#/$defs/expression" }, { "type": "number" }],
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/expression"
+            },
+            {
+              "type": "number"
+            }
+          ],
           "minItems": 2,
           "items": false
         }
@@ -160,7 +314,14 @@
       "properties": {
         "lt": {
           "type": "array",
-          "prefixItems": [{ "$ref": "#/$defs/expression" }, { "type": "number" }],
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/expression"
+            },
+            {
+              "type": "number"
+            }
+          ],
           "minItems": 2,
           "items": false
         }
@@ -172,7 +333,9 @@
       "additionalProperties": false,
       "required": ["truthy"],
       "properties": {
-        "truthy": { "$ref": "#/$defs/expression" }
+        "truthy": {
+          "$ref": "#/$defs/expression"
+        }
       }
     },
     "notCondition": {
@@ -181,7 +344,9 @@
       "additionalProperties": false,
       "required": ["not"],
       "properties": {
-        "not": { "$ref": "#/$defs/condition" }
+        "not": {
+          "$ref": "#/$defs/condition"
+        }
       }
     },
     "allCondition": {
@@ -194,7 +359,9 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/condition" }
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
         }
       }
     },
@@ -208,7 +375,9 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
-          "items": { "$ref": "#/$defs/condition" }
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
         }
       }
     },
@@ -216,12 +385,45 @@
       "title": "UiNode",
       "description": "One UI node, discriminated by `type`. At most 200 per tree and 12 deep (stage `semantic`).",
       "oneOf": [
-        { "$ref": "#/$defs/stackNode" },
-        { "$ref": "#/$defs/textNode" },
-        { "$ref": "#/$defs/badgeNode" },
-        { "$ref": "#/$defs/alertNode" },
-        { "$ref": "#/$defs/keyValueNode" },
-        { "$ref": "#/$defs/whenNode" }
+        {
+          "$ref": "#/$defs/stackNode"
+        },
+        {
+          "$ref": "#/$defs/textNode"
+        },
+        {
+          "$ref": "#/$defs/badgeNode"
+        },
+        {
+          "$ref": "#/$defs/alertNode"
+        },
+        {
+          "$ref": "#/$defs/keyValueNode"
+        },
+        {
+          "$ref": "#/$defs/whenNode"
+        },
+        {
+          "$ref": "#/$defs/formNode"
+        },
+        {
+          "$ref": "#/$defs/checkboxNode"
+        },
+        {
+          "$ref": "#/$defs/textInputNode"
+        },
+        {
+          "$ref": "#/$defs/numberInputNode"
+        },
+        {
+          "$ref": "#/$defs/selectNode"
+        },
+        {
+          "$ref": "#/$defs/listNode"
+        },
+        {
+          "$ref": "#/$defs/buttonNode"
+        }
       ]
     },
     "stackNode": {
@@ -231,13 +433,21 @@
       "additionalProperties": false,
       "required": ["type", "children"],
       "properties": {
-        "type": { "type": "string", "const": "stack" },
+        "type": {
+          "type": "string",
+          "const": "stack"
+        },
         "children": {
           "type": "array",
           "maxItems": 50,
-          "items": { "$ref": "#/$defs/node" }
+          "items": {
+            "$ref": "#/$defs/node"
+          }
         },
-        "gap": { "type": "string", "enum": ["sm", "md", "lg"] }
+        "gap": {
+          "type": "string",
+          "enum": ["sm", "md", "lg"]
+        }
       }
     },
     "textNode": {
@@ -247,9 +457,17 @@
       "additionalProperties": false,
       "required": ["type", "value"],
       "properties": {
-        "type": { "type": "string", "const": "text" },
-        "value": { "$ref": "#/$defs/expression" },
-        "tone": { "type": "string", "enum": ["default", "muted", "strong"] }
+        "type": {
+          "type": "string",
+          "const": "text"
+        },
+        "value": {
+          "$ref": "#/$defs/expression"
+        },
+        "tone": {
+          "type": "string",
+          "enum": ["default", "muted", "strong"]
+        }
       }
     },
     "badgeNode": {
@@ -259,9 +477,17 @@
       "additionalProperties": false,
       "required": ["type", "value"],
       "properties": {
-        "type": { "type": "string", "const": "badge" },
-        "value": { "$ref": "#/$defs/expression" },
-        "tone": { "type": "string", "enum": ["neutral", "success", "warning", "danger"] }
+        "type": {
+          "type": "string",
+          "const": "badge"
+        },
+        "value": {
+          "$ref": "#/$defs/expression"
+        },
+        "tone": {
+          "type": "string",
+          "enum": ["neutral", "success", "warning", "danger"]
+        }
       }
     },
     "alertNode": {
@@ -271,10 +497,20 @@
       "additionalProperties": false,
       "required": ["type", "tone", "body"],
       "properties": {
-        "type": { "type": "string", "const": "alert" },
-        "tone": { "type": "string", "enum": ["info", "success", "warning", "danger"] },
-        "body": { "$ref": "common.schema.json#/$defs/message" },
-        "title": { "$ref": "common.schema.json#/$defs/message" }
+        "type": {
+          "type": "string",
+          "const": "alert"
+        },
+        "tone": {
+          "type": "string",
+          "enum": ["info", "success", "warning", "danger"]
+        },
+        "body": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/message"
+        }
       }
     },
     "keyValueNode": {
@@ -284,11 +520,16 @@
       "additionalProperties": false,
       "required": ["type", "items"],
       "properties": {
-        "type": { "type": "string", "const": "keyValue" },
+        "type": {
+          "type": "string",
+          "const": "keyValue"
+        },
         "items": {
           "type": "array",
           "maxItems": 50,
-          "items": { "$ref": "#/$defs/keyValueItem" }
+          "items": {
+            "$ref": "#/$defs/keyValueItem"
+          }
         }
       }
     },
@@ -298,8 +539,12 @@
       "additionalProperties": false,
       "required": ["label", "value"],
       "properties": {
-        "label": { "$ref": "common.schema.json#/$defs/message" },
-        "value": { "$ref": "#/$defs/expression" }
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "value": {
+          "$ref": "#/$defs/expression"
+        }
       }
     },
     "whenNode": {
@@ -309,11 +554,332 @@
       "additionalProperties": false,
       "required": ["type", "test", "then"],
       "properties": {
-        "type": { "type": "string", "const": "when" },
-        "test": { "$ref": "#/$defs/condition" },
-        "then": { "$ref": "#/$defs/node" },
-        "else": { "$ref": "#/$defs/node" }
+        "type": {
+          "type": "string",
+          "const": "when"
+        },
+        "test": {
+          "$ref": "#/$defs/condition"
+        },
+        "then": {
+          "$ref": "#/$defs/node"
+        },
+        "else": {
+          "$ref": "#/$defs/node"
+        }
       }
+    },
+    "formNode": {
+      "title": "FormNode",
+      "description": "A form: its children, which hold its fields, and a submit control labelled `submitLabel` (the renderer's default label otherwise). Submitting saves the fields to a record and/or calls a host action. At most 4 per tree, not nested and not inside a list item (stage `semantic`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "submit", "children"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "form"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/triggerId"
+        },
+        "submit": {
+          "$ref": "#/$defs/formSubmit"
+        },
+        "children": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "submitLabel": {
+          "$ref": "common.schema.json#/$defs/message"
+        }
+      }
+    },
+    "formSubmit": {
+      "title": "FormSubmit",
+      "description": "What submitting does, in this order: write the record (compare-and-set against the version the browser saw), then call the host action. At least one of the two. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "saveRecord": {
+          "$ref": "#/$defs/recordLocator"
+        },
+        "thenAction": {
+          "$ref": "#/$defs/thenAction"
+        }
+      }
+    },
+    "thenAction": {
+      "title": "ThenAction",
+      "description": "Host action called after a successful record write (or alone). `input` maps action input fields to literals, `slot.*` bindings or `form.<field>` values of this form; the host SDK builds it on the server from the authoritative tree and validates it against the action's input schema.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "input"],
+      "properties": {
+        "name": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "input": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "$ref": "#/$defs/inputField"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/thenActionValue"
+          }
+        }
+      }
+    },
+    "thenActionValue": {
+      "title": "ThenActionValue",
+      "description": "A literal, a slot-context binding or a submitted form value.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/literal"
+        },
+        {
+          "$ref": "#/$defs/slotBinding"
+        },
+        {
+          "$ref": "#/$defs/formBinding"
+        }
+      ]
+    },
+    "checkboxNode": {
+      "title": "CheckboxNode",
+      "description": "Boolean form field. Checked initially only if `value` is (or binds to) `true`. Submits `true` or `false`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "label"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "checkbox"
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ]
+        }
+      }
+    },
+    "textInputNode": {
+      "title": "TextInputNode",
+      "description": "Single-line text form field, at most `maxLength` code points (500 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "label", "inputType"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "input"
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "inputType": {
+          "type": "string",
+          "const": "text"
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/message"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ]
+        }
+      }
+    },
+    "numberInputNode": {
+      "title": "NumberInputNode",
+      "description": "Number form field, bounded by `min` and `max` when present. Starts with `value` if it is (or binds to) a number, else empty. Submits a number, or nothing when empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "label", "inputType"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "input"
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "inputType": {
+          "type": "string",
+          "const": "number"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ]
+        }
+      }
+    },
+    "optionValue": {
+      "title": "OptionValue",
+      "description": "Value a select option submits (1-64 code points, `message` character rules).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u200B\\u2028-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB\\u{E0000}-\\u{E01EF}]*$"
+    },
+    "selectOption": {
+      "title": "SelectOption",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "label"],
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/optionValue"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        }
+      }
+    },
+    "selectNode": {
+      "title": "SelectNode",
+      "description": "Choice of one option. Starts with `value` if it is (or binds to) one of the option values, else nothing selected. Submits the selected option's value, or nothing. Option values are unique (stage `semantic`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "label", "options"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "select"
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/selectOption"
+          }
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/optionValue"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ]
+        }
+      }
+    },
+    "listNode": {
+      "title": "ListNode",
+      "description": "Renders `item` once per element of the array `items` binds to, for at most the first 100 elements; anything but an array renders nothing. Inside `item`, `item.*` reads the element. Lists do not nest (stage `semantic`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "items", "item"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "list"
+        },
+        "items": {
+          "$ref": "#/$defs/binding"
+        },
+        "item": {
+          "$ref": "#/$defs/node"
+        }
+      }
+    },
+    "buttonNode": {
+      "title": "ButtonNode",
+      "description": "Triggers one host action, after the user confirms `confirm` when present. `input` maps action input fields to literals or `data.*`/`slot.*` bindings, which the host SDK evaluates on the server against the authoritative tree and freshly resolved data. Not inside forms or list items (stage `semantic`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "label", "action", "input"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "button"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/triggerId"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "action": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "input": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "$ref": "#/$defs/inputField"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/buttonInputValue"
+          }
+        },
+        "confirm": {
+          "$ref": "common.schema.json#/$defs/message"
+        }
+      }
+    },
+    "buttonInputValue": {
+      "title": "ButtonInputValue",
+      "description": "A literal or a `data.*`/`slot.*` binding.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/literal"
+        },
+        {
+          "$ref": "#/$defs/binding"
+        }
+      ]
     }
   }
 }

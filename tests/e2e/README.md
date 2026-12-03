@@ -27,5 +27,17 @@ E2E_VERBOSE=1 mise run e2e         # also print runtime and app logs
 | `slots.e2e.ts`      | 3 (no panel for tenant B), 4 (panel with `jobs.get` data, no leaks), 6 (route security) |
 | `outage.e2e.ts`     | 5 (runtime down, wrong key, hung; tenant B too), batch included                         |
 | `browser.e2e.ts`    | 1 (server action), 3 and 4 (rendered page), 6 (the browser only talks to the app)       |
+| `phase2.e2e.ts`     | Phase 2 canonical flow (below)                                                          |
+
+`phase2.e2e.ts` covers the canonical Phase 2 flow without the reference app (P2-E adds it there):
+`@adaptive/server` with a SQLite storage adapter resolves the slot through the real runtime binary
+loaded with `crates/runtime/tests/fixtures/phase2-local` (its own process, its own key), and the
+`@adaptive/react` browser client sends every request and parses every answer. It checks a record
+source binding `null` and then the whole record, a form submit (create from `null`, update by
+version), a stale version (409 with the current record), invalid values (422 field errors), a
+button whose action input comes from SDK-resolved data, an idempotent replay of one attempt, and
+tenant isolation (no panel, no submit and no stored key for another tenant). It needs
+`target/debug/adaptive-runtime` and is skipped, with a warning, when it is missing
+(`E2E_RUNTIME=compose` does not build it).
 
 Files are `*.e2e.ts` so the root Vitest config (`mise run check`) doesn't pick them up.

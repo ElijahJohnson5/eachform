@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -34,7 +34,13 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "slot-resolution",
   "slot-response",
   "local-installation-config",
-  "runtime-health"
+  "runtime-health",
+  "feature-storage",
+  "feature-record",
+  "submit-request",
+  "submit-response",
+  "submit-problem",
+  "action-audit-event"
 ];
 
 /** Registry of validatable documents. */
@@ -110,11 +116,165 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "schemaId": "https://adaptive.invalid/protocol/v1/runtime-health.schema.json",
     "maxBytes": 4096,
     "maxDepth": 4
+  },
+  "feature-storage": {
+    "schema": "feature-storage.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/feature-storage.schema.json",
+    "maxBytes": 65536,
+    "maxDepth": 32
+  },
+  "feature-record": {
+    "schema": "feature-record.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/feature-record.schema.json",
+    "maxBytes": 73728,
+    "maxDepth": 32
+  },
+  "submit-request": {
+    "schema": "submit-request.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/submit-request.schema.json",
+    "maxBytes": 16384,
+    "maxDepth": 16
+  },
+  "submit-response": {
+    "schema": "submit-response.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/submit-response.schema.json",
+    "maxBytes": 1048576,
+    "maxDepth": 64
+  },
+  "submit-problem": {
+    "schema": "submit-problem.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/submit-problem.schema.json",
+    "maxBytes": 1048576,
+    "maxDepth": 64
+  },
+  "action-audit-event": {
+    "schema": "action-audit-event.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/action-audit-event.schema.json",
+    "maxBytes": 8192,
+    "maxDepth": 4
   }
 };
 
 /** Every schema in protocol/schemas, sorted by path. */
 export const SCHEMAS: readonly SchemaDocument[] = [
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/action-audit-event.schema.json",
+    "title": "ActionAuditEvent",
+    "description": "One host action invocation as the server SDK reports it to the host's `onAudit` callback (spec 4.5). Records who did what, where and with which outcome, and a digest of the input, never raw input values. `trigger` is absent when host code called the action directly. `code` names the refusal or failure (the problem code the caller got), `diagnosticId` the server log entry of a failure. Pre-parse limits: 8 KiB, depth 4.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "appId",
+      "environment",
+      "tenantId",
+      "actorId",
+      "action",
+      "actionVersion",
+      "inputDigest",
+      "idempotencyKey",
+      "outcome",
+      "traceId",
+      "at"
+    ],
+    "properties": {
+      "appId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "environment": {
+        "$ref": "common.schema.json#/$defs/environmentName"
+      },
+      "tenantId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "actorId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "action": {
+        "$ref": "common.schema.json#/$defs/primitiveName"
+      },
+      "actionVersion": {
+        "$ref": "common.schema.json#/$defs/semver"
+      },
+      "trigger": {
+        "$ref": "#/$defs/trigger"
+      },
+      "inputDigest": {
+        "$ref": "common.schema.json#/$defs/digest",
+        "description": "sha256 of the action input's RFC 8785 canonical form."
+      },
+      "idempotencyKey": {
+        "$ref": "common.schema.json#/$defs/idempotencyKey"
+      },
+      "outcome": {
+        "description": "`succeeded`: run returned valid output; `replayed`: a stored result for the key was returned without running; `denied`: authorize refused; `invalid_input`: the input failed the action's input schema; `blocked`: a guard blocked it; `failed`: the call did not complete: authorize or run threw, timed out (its effect is unknown) or returned invalid output, the idempotency key was in use or conflicted, or storage failed (`code` says which).",
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "replayed",
+          "denied",
+          "invalid_input",
+          "blocked",
+          "failed"
+        ]
+      },
+      "code": {
+        "description": "Problem code of a refused or failed call, e.g. action_denied, idempotency_conflict, action_timeout.",
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
+      "traceId": {
+        "$ref": "common.schema.json#/$defs/traceId"
+      },
+      "at": {
+        "$ref": "common.schema.json#/$defs/timestamp"
+      },
+      "durationMs": {
+        "description": "Milliseconds from receiving the call to its outcome.",
+        "$ref": "common.schema.json#/$defs/safeUint"
+      },
+      "diagnosticId": {
+        "description": "Server log entry of a failure.",
+        "$ref": "common.schema.json#/$defs/diagnosticId"
+      }
+    },
+    "$defs": {
+      "trigger": {
+        "title": "ActionTrigger",
+        "description": "The feature panel control that invoked the action.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "slot",
+          "panelId",
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "slot": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "panelId": {
+            "$ref": "common.schema.json#/$defs/panelId"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "form",
+              "button"
+            ]
+          },
+          "id": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          }
+        }
+      }
+    }
+  },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/common.schema.json",
@@ -221,6 +381,43 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "type": "string",
         "maxLength": 64,
         "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+      },
+      "collectionName": {
+        "title": "CollectionName",
+        "description": "Name of a feature storage collection (lowerCamelCase, 1-32 characters), e.g. inspections.",
+        "type": "string",
+        "pattern": "^[a-z][a-zA-Z0-9]{0,31}$"
+      },
+      "fieldName": {
+        "title": "FieldName",
+        "description": "Name of a record field, and of the form field that edits it (lowerCamelCase, 1-32 characters), e.g. photosTaken.",
+        "type": "string",
+        "pattern": "^[a-z][a-zA-Z0-9]{0,31}$"
+      },
+      "recordId": {
+        "title": "RecordId",
+        "description": "Identifier of one record within a collection and tenant: 1-64 characters of [A-Za-z0-9_-].",
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "triggerId": {
+        "title": "TriggerId",
+        "description": "Identifier of a form or button in a UI tree (kebab-case, at most 64 characters), unique among the tree's forms and buttons, e.g. inspection.",
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+      },
+      "idempotencyKey": {
+        "title": "IdempotencyKey",
+        "description": "Key that makes one submit attempt idempotent: 32 lower-case hex characters (128 random bits), generated by the browser per attempt and reused when that attempt is retried.",
+        "type": "string",
+        "pattern": "^[0-9a-f]{32}$"
+      },
+      "timestamp": {
+        "title": "Timestamp",
+        "description": "UTC instant in RFC 3339 form with exactly millisecond precision and a `Z` offset, as ECMAScript `Date.prototype.toISOString` writes it, e.g. 2026-12-03T09:15:00.000Z.",
+        "type": "string",
+        "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}Z$"
       },
       "reasonCode": {
         "title": "ReasonCode",
@@ -749,7 +946,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/feature-manifest.schema.json",
     "title": "FeatureManifest",
-    "description": "Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at collection schemas for runtime-owned feature storage, `tests` at acceptance fixtures. After schema validation (stage `semantic`): at least one of `ui` and `logic` is non-empty, `ui` keys appear in requires.slots and `logic` keys in requires.hooks. Pre-parse limits: 64 KiB, depth 16.",
+    "description": "Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. After schema validation (stage `semantic`): at least one of `ui` and `logic` is non-empty, `ui` keys appear in requires.slots and `logic` keys in requires.hooks. Pre-parse limits: 64 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -843,6 +1040,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         }
       },
       "storage": {
+        "description": "The feature's `feature-storage` document. Without it the feature has no collections, so its UI trees cannot use record sources or save records.",
         "$ref": "common.schema.json#/$defs/fileRef"
       },
       "tests": {
@@ -860,6 +1058,448 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "additionalProperties": {
           "$ref": "common.schema.json#/$defs/semverRange"
         }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/feature-record.schema.json",
+    "title": "FeatureRecord",
+    "description": "One stored record as the host server SDK returns it: system fields the SDK manages, and the `body` the collection's record schema describes (validated by the SDK against that schema, not by this one). A record source binds to this shape. After schema validation (stage `semantic`): `updatedAt` is not before `createdAt`, and the body's canonical form is at most 64 KiB. Pre-parse limits: 72 KiB, depth 32.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "version",
+      "createdAt",
+      "updatedAt",
+      "updatedBy",
+      "body"
+    ],
+    "properties": {
+      "id": {
+        "$ref": "common.schema.json#/$defs/recordId"
+      },
+      "version": {
+        "description": "Optimistic version: 1 when created, incremented by every write.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "createdAt": {
+        "$ref": "common.schema.json#/$defs/timestamp"
+      },
+      "updatedAt": {
+        "$ref": "common.schema.json#/$defs/timestamp"
+      },
+      "updatedBy": {
+        "$ref": "common.schema.json#/$defs/opaqueId",
+        "description": "Actor id of the last write."
+      },
+      "body": {
+        "description": "Record fields, as the collection's record schema describes them.",
+        "type": "object",
+        "additionalProperties": true
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/feature-storage.schema.json",
+    "title": "FeatureStorage",
+    "description": "Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean. Pre-parse limits: 64 KiB, depth 32.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "collections"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "collections": {
+        "description": "Collections by name, possibly none.",
+        "type": "object",
+        "maxProperties": 16,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/collectionName"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/collection"
+        }
+      }
+    },
+    "$defs": {
+      "collection": {
+        "title": "CollectionDefinition",
+        "description": "One collection. `maxRecordBytes` bounds the RFC 8785 canonical UTF-8 size of a record body (system fields excluded); `maxRecordsPerTenant` bounds how many records one tenant may create.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "record",
+          "indexes",
+          "maxRecordBytes",
+          "maxRecordsPerTenant"
+        ],
+        "properties": {
+          "version": {
+            "description": "Collection schema version, starting at 1. A higher version must be an additive change of the previous one.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "record": {
+            "$ref": "#/$defs/recordSchema"
+          },
+          "indexes": {
+            "description": "Top-level scalar fields (string, integer or boolean) the SDK keeps an equality index for. The only fields a query may filter on.",
+            "type": "array",
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "common.schema.json#/$defs/fieldName"
+            }
+          },
+          "maxRecordBytes": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 65536
+          },
+          "maxRecordsPerTenant": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          }
+        }
+      },
+      "recordSchema": {
+        "title": "RecordSchema",
+        "description": "JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "additionalProperties",
+          "properties"
+        ],
+        "properties": {
+          "$schema": {
+            "type": "string",
+            "const": "https://json-schema.org/draft/2020-12/schema"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "type": {
+            "type": "string",
+            "const": "object"
+          },
+          "additionalProperties": {
+            "type": "boolean",
+            "const": false
+          },
+          "properties": {
+            "$ref": "#/$defs/fieldProperties"
+          },
+          "required": {
+            "$ref": "#/$defs/requiredFields"
+          }
+        }
+      },
+      "fieldProperties": {
+        "title": "FieldProperties",
+        "type": "object",
+        "maxProperties": 64,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/fieldSchema"
+        }
+      },
+      "requiredFields": {
+        "title": "RequiredFields",
+        "type": "array",
+        "maxItems": 64,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        }
+      },
+      "fieldSchema": {
+        "title": "FieldSchema",
+        "description": "Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords.",
+        "oneOf": [
+          {
+            "$ref": "#/$defs/stringField"
+          },
+          {
+            "$ref": "#/$defs/numberField"
+          },
+          {
+            "$ref": "#/$defs/integerField"
+          },
+          {
+            "$ref": "#/$defs/booleanField"
+          },
+          {
+            "$ref": "#/$defs/arrayField"
+          },
+          {
+            "$ref": "#/$defs/objectField"
+          }
+        ]
+      },
+      "stringField": {
+        "title": "StringField",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "string"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "enum": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          "const": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "minLength": {
+            "$ref": "#/$defs/lengthBound"
+          },
+          "maxLength": {
+            "$ref": "#/$defs/lengthBound"
+          },
+          "pattern": {
+            "description": "ECMAScript regular expression (`u` flag), compiled by the host SDK. Annotation-only for the protocol.",
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      },
+      "numberField": {
+        "title": "NumberField",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "number"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "enum": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": {
+              "type": "number"
+            }
+          },
+          "const": {
+            "type": "number"
+          },
+          "minimum": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "exclusiveMinimum": {
+            "type": "number"
+          },
+          "exclusiveMaximum": {
+            "type": "number"
+          },
+          "multipleOf": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "integerField": {
+        "title": "IntegerField",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "integer"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "enum": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": {
+              "type": "integer"
+            }
+          },
+          "const": {
+            "type": "integer"
+          },
+          "minimum": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "exclusiveMinimum": {
+            "type": "number"
+          },
+          "exclusiveMaximum": {
+            "type": "number"
+          },
+          "multipleOf": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "booleanField": {
+        "title": "BooleanField",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "boolean"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "const": {
+            "type": "boolean"
+          }
+        }
+      },
+      "arrayField": {
+        "title": "ArrayField",
+        "description": "An array whose every item matches `items` (required, so arrays are closed too).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "items"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "array"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "items": {
+            "$ref": "#/$defs/fieldSchema"
+          },
+          "minItems": {
+            "$ref": "#/$defs/itemBound"
+          },
+          "maxItems": {
+            "$ref": "#/$defs/itemBound"
+          },
+          "uniqueItems": {
+            "type": "boolean"
+          }
+        }
+      },
+      "objectField": {
+        "title": "ObjectField",
+        "description": "A nested closed object.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "additionalProperties",
+          "properties"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "object"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "additionalProperties": {
+            "type": "boolean",
+            "const": false
+          },
+          "properties": {
+            "$ref": "#/$defs/fieldProperties"
+          },
+          "required": {
+            "$ref": "#/$defs/requiredFields"
+          }
+        }
+      },
+      "lengthBound": {
+        "title": "LengthBound",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 65536
+      },
+      "itemBound": {
+        "title": "ItemBound",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000
       }
     }
   },
@@ -923,7 +1563,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
     "title": "LocalInstallationConfig",
-    "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle digests) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
+    "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -950,6 +1590,10 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "contract": {
         "$ref": "#/$defs/relativePath"
+      },
+      "contractDigest": {
+        "description": "Optional pin: sha256 over the RFC 8785 canonical form of the `contract` file. The runtime refuses a contract that does not match.",
+        "$ref": "common.schema.json#/$defs/digest"
       },
       "features": {
         "description": "Feature bundle directories by feature ID. Each holds `manifest.json` (a `feature-manifest` whose `id` equals the key) and the files it references.",
@@ -988,8 +1632,13 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "properties": {
           "bundle": {
             "$ref": "#/$defs/relativePath"
+          },
+          "manifestDigest": {
+            "description": "Optional pin: sha256 over the RFC 8785 canonical form of the bundle's `manifest.json`. The runtime refuses a manifest that does not match, so whoever writes bundles cannot swap a manifest the config writer pinned.",
+            "$ref": "common.schema.json#/$defs/digest"
           }
-        }
+        },
+        "description": "Where a feature bundle lives, optionally pinned by its manifest's digest."
       },
       "installation": {
         "title": "LocalInstallation",
@@ -1239,7 +1888,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/slot-resolution.schema.json",
     "title": "SlotResolution",
-    "description": "Panels installed for one slot and tenant (runtime -> host server SDK). The runtime never calls host resources: each panel lists the resource calls it needs, with slot bindings already substituted, and the host SDK resolves them with its own resolvers and authorization. Every resource must be in the feature manifest's requires.resources and granted to the installation (runtime enforces, SDK re-checks). No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys with the same resource names. Pre-parse limits: 512 KiB, depth 64.",
+    "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal), `collections` names exactly the tree's record collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1284,14 +1933,57 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "$ref": "ui-tree.schema.json"
           },
           "data": {
-            "description": "Resource calls by data key, with concrete input.",
+            "description": "Data sources by data key (exactly the tree's keys): resource calls with concrete input, and record reads with a concrete id.",
             "type": "object",
             "maxProperties": 8,
             "propertyNames": {
               "$ref": "ui-tree.schema.json#/$defs/dataKey"
             },
             "additionalProperties": {
-              "$ref": "#/$defs/dataRequest"
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/dataRequest"
+                },
+                {
+                  "$ref": "#/$defs/recordRequest"
+                }
+              ]
+            }
+          },
+          "collections": {
+            "description": "Declarations, from the feature's storage, of the collections the tree's record sources name (its forms save only to those). Omitted when empty.",
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 4,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/collectionName"
+            },
+            "additionalProperties": {
+              "$ref": "feature-storage.schema.json#/$defs/collection"
+            }
+          },
+          "forms": {
+            "description": "What submitting each of the tree's forms writes and triggers, by form id. Omitted when the tree has no form.",
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 4,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/triggerId"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/resolvedForm"
+            }
+          },
+          "actions": {
+            "description": "Every action the tree's forms and buttons may trigger, each admitted by the manifest and granted to the installation, with its contract version. Omitted when empty.",
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 20,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/primitiveName"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/resolvedAction"
             }
           }
         }
@@ -1314,6 +2006,68 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "additionalProperties": true
           }
         }
+      },
+      "recordRequest": {
+        "title": "RecordRequest",
+        "description": "One record for the host SDK to read from the feature's storage for the current tenant; a record that does not exist binds as null.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record"
+        ],
+        "properties": {
+          "record": {
+            "$ref": "#/$defs/resolvedRecord"
+          }
+        }
+      },
+      "resolvedRecord": {
+        "title": "ResolvedRecord",
+        "description": "A record of a declared collection, with its id substituted from the slot context.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collection",
+          "id"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "common.schema.json#/$defs/collectionName"
+          },
+          "id": {
+            "$ref": "common.schema.json#/$defs/recordId"
+          }
+        }
+      },
+      "resolvedForm": {
+        "title": "ResolvedForm",
+        "description": "What submitting one form writes (`saveRecord`, with its id substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).",
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "saveRecord": {
+            "$ref": "#/$defs/resolvedRecord"
+          },
+          "thenAction": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          }
+        }
+      },
+      "resolvedAction": {
+        "title": "ResolvedAction",
+        "description": "An action a panel may trigger.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "common.schema.json#/$defs/semver",
+            "description": "The contract's version of the action."
+          }
+        }
       }
     }
   },
@@ -1321,7 +2075,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/slot-response.schema.json",
     "title": "SlotResponse",
-    "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` values are resource outputs, validated by the server SDK against each resource's output schema, not by this schema. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, and each panel's `data` has exactly the tree's data keys. Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object and every record key null or a valid `feature-record` (schema and semantic checks). Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1362,14 +2116,14 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "$ref": "ui-tree.schema.json"
           },
           "data": {
-            "description": "Resolved resource output by data key.",
+            "description": "By data key: resource output, or a record (null when it does not exist).",
             "type": "object",
             "maxProperties": 8,
             "propertyNames": {
               "$ref": "ui-tree.schema.json#/$defs/dataKey"
             },
             "additionalProperties": {
-              "$ref": "#/$defs/resourceOutput"
+              "$ref": "#/$defs/dataValue"
             }
           }
         }
@@ -1379,6 +2133,317 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "description": "One resource's output, already validated by the server SDK against the resource's output schema.",
         "type": "object",
         "additionalProperties": true
+      },
+      "dataValue": {
+        "title": "PanelDataValue",
+        "description": "Resource output (an object), or for a record source a `feature-record` or null; which one is checked against the tree at stage `semantic`.",
+        "anyOf": [
+          {
+            "$ref": "#/$defs/resourceOutput"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/submit-problem.schema.json",
+    "title": "SubmitProblem",
+    "description": "Every non-`200` body of the submit route (`application/problem+json`, RFC 9457), host server SDK -> browser. `code` is stable; `title` and `detail` are plain text for the user. Extension members: `panel` (the refreshed panel, when the SDK could build one, so the UI shows what was saved), `current` (with `version_conflict`: the record as stored now, null if it was deleted), `errors` (with `invalid_values`: per-field messages) and `reasons` (with `action_blocked`: the guard denials that blocked the action). Never contains runtime URLs, credentials, stack traces or raw input. After schema validation (stage `semantic`): `current` is present exactly with `version_conflict` (status 409), `errors` only with `invalid_values` (status 422), `reasons` only with `action_blocked`, and `panel` passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "type",
+      "title",
+      "status",
+      "detail",
+      "code",
+      "traceId"
+    ],
+    "properties": {
+      "type": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[\\x21-\\x7E]+$"
+      },
+      "title": {
+        "$ref": "common.schema.json#/$defs/message"
+      },
+      "status": {
+        "type": "integer",
+        "minimum": 400,
+        "maximum": 599
+      },
+      "detail": {
+        "$ref": "common.schema.json#/$defs/message"
+      },
+      "code": {
+        "$ref": "#/$defs/problemCode"
+      },
+      "traceId": {
+        "$ref": "common.schema.json#/$defs/traceId"
+      },
+      "diagnosticId": {
+        "$ref": "common.schema.json#/$defs/diagnosticId"
+      },
+      "panel": {
+        "anyOf": [
+          {
+            "$ref": "slot-response.schema.json#/$defs/panel"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "current": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/currentRecord"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "errors": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 32,
+        "items": {
+          "$ref": "#/$defs/fieldError"
+        }
+      },
+      "reasons": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 16,
+        "items": {
+          "$ref": "#/$defs/blockReason"
+        }
+      }
+    },
+    "$defs": {
+      "problemCode": {
+        "title": "ProblemCode",
+        "description": "Stable machine-readable code, e.g. version_conflict, invalid_values, action_denied (see `protocol/README.md`, Submitting).",
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
+      "currentRecord": {
+        "title": "CurrentRecord",
+        "description": "The record as stored now: its version and body.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "value"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "value": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "fieldError": {
+        "title": "FieldError",
+        "description": "Why one submitted field was refused.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "message"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/message"
+          }
+        }
+      },
+      "blockReason": {
+        "title": "BlockReason",
+        "description": "One guard denial, with defaults filled in by the SDK.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "code": {
+            "$ref": "common.schema.json#/$defs/reasonCode"
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/message"
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/submit-request.schema.json",
+    "title": "SubmitRequest",
+    "description": "Body of the host's same-origin submit route, `POST /api/adaptive/submit` (browser React SDK -> host server SDK), for a form submit or a button press. It names the trigger only (`formId` or `buttonId`): the SDK derives tenant and actor from its verified session, re-resolves the slot through the runtime (`resolve-slot`) and takes the action, its input mapping and the record from that authoritative tree, never from the browser. Same CSRF header and origin rules as the slot route. Pre-parse limits: 16 KiB, depth 16.",
+    "oneOf": [
+      {
+        "$ref": "#/$defs/formSubmission"
+      },
+      {
+        "$ref": "#/$defs/buttonPress"
+      }
+    ],
+    "$defs": {
+      "formSubmission": {
+        "title": "FormSubmission",
+        "description": "A form submit. `values` holds the fields the browser rendered (see `protocol/README.md`, UI trees); the SDK checks them against the form's fields and the collection's record schema. `expectedVersion` is required when the form has `saveRecord` (the `version` of the record it showed, or null to create it) and absent otherwise (checked by the SDK, which has the tree).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "slotContext",
+          "feature",
+          "panelId",
+          "formId",
+          "values",
+          "idempotencyKey"
+        ],
+        "properties": {
+          "slot": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "slotContext": {
+            "description": "The slot context the panel was rendered with; validated against the slot's context schema again. A hint, never a credential.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "panelId": {
+            "$ref": "common.schema.json#/$defs/panelId"
+          },
+          "idempotencyKey": {
+            "$ref": "common.schema.json#/$defs/idempotencyKey"
+          },
+          "formId": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          },
+          "values": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/fieldName"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/fieldValue"
+            }
+          },
+          "expectedVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "buttonPress": {
+        "title": "ButtonPress",
+        "description": "A button press.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "slotContext",
+          "feature",
+          "panelId",
+          "buttonId",
+          "idempotencyKey"
+        ],
+        "properties": {
+          "slot": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "slotContext": {
+            "description": "The slot context the panel was rendered with; validated against the slot's context schema again. A hint, never a credential.",
+            "type": "object",
+            "additionalProperties": true
+          },
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "panelId": {
+            "$ref": "common.schema.json#/$defs/panelId"
+          },
+          "idempotencyKey": {
+            "$ref": "common.schema.json#/$defs/idempotencyKey"
+          },
+          "buttonId": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          }
+        }
+      },
+      "fieldValue": {
+        "title": "SubmittedValue",
+        "description": "A checkbox's boolean, a text input's string (at most 500 code points) or a number input's number; a select submits its option's string.",
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 500
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/submit-response.schema.json",
+    "title": "SubmitResponse",
+    "description": "`200` body of the submit route (host server SDK -> browser): the refreshed panel after the record write and the action, in the `slot-response` panel shape, or null when the panel no longer renders for this user. Failures are `submit-problem` documents. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "panel"
+    ],
+    "properties": {
+      "panel": {
+        "anyOf": [
+          {
+            "$ref": "slot-response.schema.json#/$defs/panel"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     }
   },
@@ -1386,7 +2451,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/ui-tree.schema.json",
     "title": "UiTree",
-    "description": "Declarative UI tree for one feature panel (spec 5.5, Phase 1 minimal subset). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls the panel needs; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output) and `slot.*` (slot context); a missing value is null. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), and every `data.<key>` binding names a key declared in `data`. Pre-parse limits: 16 KiB, depth 32.",
+    "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output or record), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1399,14 +2464,14 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "$ref": "common.schema.json#/$defs/protocolMajor"
       },
       "data": {
-        "description": "Resource calls by data key, possibly empty. A key is the first path segment after `data.` in bindings.",
+        "description": "Data sources by data key, possibly empty: resource calls and record reads. A key is the first path segment after `data.` in bindings.",
         "type": "object",
         "maxProperties": 8,
         "propertyNames": {
           "$ref": "#/$defs/dataKey"
         },
         "additionalProperties": {
-          "$ref": "#/$defs/dataRequestTemplate"
+          "$ref": "#/$defs/dataSource"
         }
       },
       "root": {
@@ -1420,6 +2485,62 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "type": "string",
         "maxLength": 64,
         "pattern": "^[a-z][A-Za-z0-9]*$"
+      },
+      "dataSource": {
+        "title": "DataSource",
+        "description": "A resource call or a record read.",
+        "oneOf": [
+          {
+            "$ref": "#/$defs/dataRequestTemplate"
+          },
+          {
+            "$ref": "#/$defs/recordSource"
+          }
+        ]
+      },
+      "recordSource": {
+        "title": "RecordSource",
+        "description": "Reads one record of the feature's own storage, for the current tenant. The runtime substitutes a `slot.*` id from the slot context (a value that is not a record id, also a missing or null one, withholds the panel) and passes the read to the host SDK in the `slot-resolution`. The data key binds to the whole record (system fields and `body`), or to null when it does not exist.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record"
+        ],
+        "properties": {
+          "record": {
+            "$ref": "#/$defs/recordLocator"
+          }
+        }
+      },
+      "recordLocator": {
+        "title": "RecordLocator",
+        "description": "One record of a collection declared in the feature's storage, by literal id or slot-context binding.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collection",
+          "id"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "common.schema.json#/$defs/collectionName"
+          },
+          "id": {
+            "$ref": "#/$defs/recordIdValue"
+          }
+        }
+      },
+      "recordIdValue": {
+        "title": "RecordIdValue",
+        "description": "A literal record id or a slot-context binding.",
+        "anyOf": [
+          {
+            "$ref": "common.schema.json#/$defs/recordId"
+          },
+          {
+            "$ref": "#/$defs/slotBinding"
+          }
+        ]
       },
       "inputField": {
         "title": "InputField",
@@ -1497,6 +2618,37 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           }
         }
       },
+      "itemBinding": {
+        "title": "ItemBinding",
+        "description": "Lookup in the current list element (`item` alone is the element itself). Only inside a list's `item` node (stage `semantic`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bind"
+        ],
+        "properties": {
+          "bind": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^item(\\.[A-Za-z][A-Za-z0-9]*){0,6}$"
+          }
+        }
+      },
+      "formBinding": {
+        "title": "FormBinding",
+        "description": "The submitted value of a field of the enclosing form. Only in a form's `thenAction.input`.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bind"
+        ],
+        "properties": {
+          "bind": {
+            "type": "string",
+            "pattern": "^form\\.[a-z][a-zA-Z0-9]{0,31}$"
+          }
+        }
+      },
       "literal": {
         "title": "Literal",
         "description": "String (under the `message` character rules), number, boolean or null.",
@@ -1517,13 +2669,16 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "expression": {
         "title": "Expression",
-        "description": "A literal or a binding. Nothing is evaluated as code.",
+        "description": "A literal or a binding (`data.*`, `slot.*`, or `item.*` inside a list item). Nothing is evaluated as code.",
         "anyOf": [
           {
             "$ref": "#/$defs/literal"
           },
           {
             "$ref": "#/$defs/binding"
+          },
+          {
+            "$ref": "#/$defs/itemBinding"
           }
         ]
       },
@@ -1732,6 +2887,27 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           {
             "$ref": "#/$defs/whenNode"
+          },
+          {
+            "$ref": "#/$defs/formNode"
+          },
+          {
+            "$ref": "#/$defs/checkboxNode"
+          },
+          {
+            "$ref": "#/$defs/textInputNode"
+          },
+          {
+            "$ref": "#/$defs/numberInputNode"
+          },
+          {
+            "$ref": "#/$defs/selectNode"
+          },
+          {
+            "$ref": "#/$defs/listNode"
+          },
+          {
+            "$ref": "#/$defs/buttonNode"
           }
         ]
       },
@@ -1918,6 +3094,358 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "$ref": "#/$defs/node"
           }
         }
+      },
+      "formNode": {
+        "title": "FormNode",
+        "description": "A form: its children, which hold its fields, and a submit control labelled `submitLabel` (the renderer's default label otherwise). Submitting saves the fields to a record and/or calls a host action. At most 4 per tree, not nested and not inside a list item (stage `semantic`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id",
+          "submit",
+          "children"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "form"
+          },
+          "id": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          },
+          "submit": {
+            "$ref": "#/$defs/formSubmit"
+          },
+          "children": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/$defs/node"
+            }
+          },
+          "submitLabel": {
+            "$ref": "common.schema.json#/$defs/message"
+          }
+        }
+      },
+      "formSubmit": {
+        "title": "FormSubmit",
+        "description": "What submitting does, in this order: write the record (compare-and-set against the version the browser saw), then call the host action. At least one of the two. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version.",
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "saveRecord": {
+            "$ref": "#/$defs/recordLocator"
+          },
+          "thenAction": {
+            "$ref": "#/$defs/thenAction"
+          }
+        }
+      },
+      "thenAction": {
+        "title": "ThenAction",
+        "description": "Host action called after a successful record write (or alone). `input` maps action input fields to literals, `slot.*` bindings or `form.<field>` values of this form; the host SDK builds it on the server from the authoritative tree and validates it against the action's input schema.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "input"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "input": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "$ref": "#/$defs/inputField"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/thenActionValue"
+            }
+          }
+        }
+      },
+      "thenActionValue": {
+        "title": "ThenActionValue",
+        "description": "A literal, a slot-context binding or a submitted form value.",
+        "anyOf": [
+          {
+            "$ref": "#/$defs/literal"
+          },
+          {
+            "$ref": "#/$defs/slotBinding"
+          },
+          {
+            "$ref": "#/$defs/formBinding"
+          }
+        ]
+      },
+      "checkboxNode": {
+        "title": "CheckboxNode",
+        "description": "Boolean form field. Checked initially only if `value` is (or binds to) `true`. Submits `true` or `false`.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "name",
+          "label"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "checkbox"
+          },
+          "name": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "$ref": "#/$defs/binding"
+              }
+            ]
+          }
+        }
+      },
+      "textInputNode": {
+        "title": "TextInputNode",
+        "description": "Single-line text form field, at most `maxLength` code points (500 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "name",
+          "label",
+          "inputType"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "input"
+          },
+          "name": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "inputType": {
+            "type": "string",
+            "const": "text"
+          },
+          "maxLength": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/message"
+              },
+              {
+                "$ref": "#/$defs/binding"
+              }
+            ]
+          }
+        }
+      },
+      "numberInputNode": {
+        "title": "NumberInputNode",
+        "description": "Number form field, bounded by `min` and `max` when present. Starts with `value` if it is (or binds to) a number, else empty. Submits a number, or nothing when empty.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "name",
+          "label",
+          "inputType"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "input"
+          },
+          "name": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "inputType": {
+            "type": "string",
+            "const": "number"
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "$ref": "#/$defs/binding"
+              }
+            ]
+          }
+        }
+      },
+      "optionValue": {
+        "title": "OptionValue",
+        "description": "Value a select option submits (1-64 code points, `message` character rules).",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u200B\\u2028-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB\\u{E0000}-\\u{E01EF}]*$"
+      },
+      "selectOption": {
+        "title": "SelectOption",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "value",
+          "label"
+        ],
+        "properties": {
+          "value": {
+            "$ref": "#/$defs/optionValue"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          }
+        }
+      },
+      "selectNode": {
+        "title": "SelectNode",
+        "description": "Choice of one option. Starts with `value` if it is (or binds to) one of the option values, else nothing selected. Submits the selected option's value, or nothing. Option values are unique (stage `semantic`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "name",
+          "label",
+          "options"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "select"
+          },
+          "name": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "options": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/$defs/selectOption"
+            }
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/optionValue"
+              },
+              {
+                "$ref": "#/$defs/binding"
+              }
+            ]
+          }
+        }
+      },
+      "listNode": {
+        "title": "ListNode",
+        "description": "Renders `item` once per element of the array `items` binds to, for at most the first 100 elements; anything but an array renders nothing. Inside `item`, `item.*` reads the element. Lists do not nest (stage `semantic`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "items",
+          "item"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "list"
+          },
+          "items": {
+            "$ref": "#/$defs/binding"
+          },
+          "item": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      },
+      "buttonNode": {
+        "title": "ButtonNode",
+        "description": "Triggers one host action, after the user confirms `confirm` when present. `input` maps action input fields to literals or `data.*`/`slot.*` bindings, which the host SDK evaluates on the server against the authoritative tree and freshly resolved data. Not inside forms or list items (stage `semantic`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id",
+          "label",
+          "action",
+          "input"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "button"
+          },
+          "id": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "action": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "input": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "$ref": "#/$defs/inputField"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/buttonInputValue"
+            }
+          },
+          "confirm": {
+            "$ref": "common.schema.json#/$defs/message"
+          }
+        }
+      },
+      "buttonInputValue": {
+        "title": "ButtonInputValue",
+        "description": "A literal or a `data.*`/`slot.*` binding.",
+        "anyOf": [
+          {
+            "$ref": "#/$defs/literal"
+          },
+          {
+            "$ref": "#/$defs/binding"
+          }
+        ]
       }
     }
   }

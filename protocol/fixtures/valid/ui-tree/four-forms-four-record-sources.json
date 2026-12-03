@@ -1,0 +1,138 @@
+{
+  "protocol": 1,
+  "data": {
+    "r0": {
+      "record": {
+        "collection": "c0",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "r1": {
+      "record": {
+        "collection": "c1",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "r2": {
+      "record": {
+        "collection": "c2",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "r3": {
+      "record": {
+        "collection": "c3",
+        "id": {
+          "bind": "slot.jobId"
+        }
+      }
+    },
+    "job": {
+      "resource": "jobs.get",
+      "input": {
+        "jobId": {
+          "bind": "slot.jobId"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "form",
+        "id": "form-0",
+        "submit": {
+          "saveRecord": {
+            "collection": "c0",
+            "id": {
+              "bind": "slot.jobId"
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "checkbox",
+            "name": "done",
+            "label": "Done",
+            "value": {
+              "bind": "data.r0.body.done"
+            }
+          }
+        ]
+      },
+      {
+        "type": "form",
+        "id": "form-1",
+        "submit": {
+          "saveRecord": {
+            "collection": "c1",
+            "id": {
+              "bind": "slot.jobId"
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "checkbox",
+            "name": "done",
+            "label": "Done",
+            "value": {
+              "bind": "data.r1.body.done"
+            }
+          }
+        ]
+      },
+      {
+        "type": "form",
+        "id": "form-2",
+        "submit": {
+          "saveRecord": {
+            "collection": "c2",
+            "id": {
+              "bind": "slot.jobId"
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "checkbox",
+            "name": "done",
+            "label": "Done",
+            "value": {
+              "bind": "data.r2.body.done"
+            }
+          }
+        ]
+      },
+      {
+        "type": "form",
+        "id": "form-3",
+        "submit": {
+          "saveRecord": {
+            "collection": "c3",
+            "id": {
+              "bind": "slot.jobId"
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "checkbox",
+            "name": "done",
+            "label": "Done",
+            "value": {
+              "bind": "data.r3.body.done"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

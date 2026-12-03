@@ -18,6 +18,12 @@ export type * from './generated/types.ts';
 export type { DocumentName, DocumentSpec, SchemaDocument } from './generated/schemas.ts';
 export { DOCUMENT_NAMES, DOCUMENTS, SCHEMA_BASE_URI, SCHEMAS } from './generated/schemas.ts';
 export type { Digest } from './canonical.ts';
+export type { Issue, IssueCode } from './compat.ts';
+export {
+  checkCollectionCompatibility,
+  checkStorageCompatibility,
+  checkTreeStorage,
+} from './compat.ts';
 export {
   DIGEST_PREFIX,
   canonicalBytes,
@@ -30,7 +36,13 @@ export { ProtocolError } from './errors.ts';
 export type { Limits } from './json.ts';
 export { checkLimits, parseJson } from './json.ts';
 export {
+  MAX_BUTTONS,
   MAX_CONDITION_DEPTH,
+  MAX_FORM_FIELDS,
+  MAX_FORMS,
+  MAX_LIST_ITEMS,
+  MAX_RECORD_BODY_BYTES,
+  MAX_RECORD_SOURCES,
   MAX_UI_TREE_BYTES,
   MAX_UI_TREE_DEPTH,
   MAX_UI_TREE_NODES,

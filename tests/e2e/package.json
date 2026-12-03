@@ -2,13 +2,15 @@
   "name": "@adaptive/e2e",
   "version": "0.0.0",
   "private": true,
-  "description": "Phase 1 exit-gate tests: reference app + real runtime + Postgres + a real browser.",
+  "description": "Exit-gate tests: reference app + real runtime + Postgres + a real browser (Phase 1), and the Phase 2 SDK flow against the real runtime.",
   "type": "module",
   "scripts": {
     "test": "vitest run"
   },
   "devDependencies": {
     "@adaptive/protocol": "workspace:*",
+    "@adaptive/react": "workspace:*",
+    "@adaptive/server": "workspace:*",
     "@types/node": "catalog:",
     "playwright": "catalog:",
     "vitest": "catalog:"

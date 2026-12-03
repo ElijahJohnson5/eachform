@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/submit-request.schema.json",
+  "title": "SubmitRequest",
+  "description": "Body of the host's same-origin submit route, `POST /api/adaptive/submit` (browser React SDK -> host server SDK), for a form submit or a button press. It names the trigger only (`formId` or `buttonId`): the SDK derives tenant and actor from its verified session, re-resolves the slot through the runtime (`resolve-slot`) and takes the action, its input mapping and the record from that authoritative tree, never from the browser. Same CSRF header and origin rules as the slot route. Pre-parse limits: 16 KiB, depth 16.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/formSubmission"
+    },
+    {
+      "$ref": "#/$defs/buttonPress"
+    }
+  ],
+  "$defs": {
+    "formSubmission": {
+      "title": "FormSubmission",
+      "description": "A form submit. `values` holds the fields the browser rendered (see `protocol/README.md`, UI trees); the SDK checks them against the form's fields and the collection's record schema. `expectedVersion` is required when the form has `saveRecord` (the `version` of the record it showed, or null to create it) and absent otherwise (checked by the SDK, which has the tree).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slot",
+        "slotContext",
+        "feature",
+        "panelId",
+        "formId",
+        "values",
+        "idempotencyKey"
+      ],
+      "properties": {
+        "slot": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "slotContext": {
+          "description": "The slot context the panel was rendered with; validated against the slot's context schema again. A hint, never a credential.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "feature": {
+          "$ref": "common.schema.json#/$defs/featureId"
+        },
+        "panelId": {
+          "$ref": "common.schema.json#/$defs/panelId"
+        },
+        "idempotencyKey": {
+          "$ref": "common.schema.json#/$defs/idempotencyKey"
+        },
+        "formId": {
+          "$ref": "common.schema.json#/$defs/triggerId"
+        },
+        "values": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/fieldValue"
+          }
+        },
+        "expectedVersion": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "buttonPress": {
+      "title": "ButtonPress",
+      "description": "A button press.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot", "slotContext", "feature", "panelId", "buttonId", "idempotencyKey"],
+      "properties": {
+        "slot": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "slotContext": {
+          "description": "The slot context the panel was rendered with; validated against the slot's context schema again. A hint, never a credential.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "feature": {
+          "$ref": "common.schema.json#/$defs/featureId"
+        },
+        "panelId": {
+          "$ref": "common.schema.json#/$defs/panelId"
+        },
+        "idempotencyKey": {
+          "$ref": "common.schema.json#/$defs/idempotencyKey"
+        },
+        "buttonId": {
+          "$ref": "common.schema.json#/$defs/triggerId"
+        }
+      }
+    },
+    "fieldValue": {
+      "title": "SubmittedValue",
+      "description": "A checkbox's boolean, a text input's string (at most 500 code points) or a number input's number; a select submits its option's string.",
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 500
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    }
+  }
+}

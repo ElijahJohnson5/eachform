@@ -573,11 +573,32 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
 
+  tests/bench:
+    devDependencies:
+      '@adaptive/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@adaptive/server':
+        specifier: workspace:*
+        version: link:../../packages/server-sdk
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0))
+
   tests/e2e:
     devDependencies:
       '@adaptive/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@adaptive/react':
+        specifier: workspace:*
+        version: link:../../packages/react-sdk
+      '@adaptive/server':
+        specifier: workspace:*
+        version: link:../../packages/server-sdk
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11

@@ -1,13 +1,20 @@
+import { validateValue } from '@adaptive/protocol';
+import type { SlotResponse } from '@adaptive/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { DraftSlotResponse } from './phase2-draft.ts';
+import { featureStorage } from './server.ts';
+import { collectionKeys } from './storage/keys.ts';
 import {
+  APP_ID,
   BUTTON,
+  ENVIRONMENT,
   FEATURE,
   FORM,
   INSPECTIONS,
+  INSTALLED,
   PANEL_ID,
   SLOT,
+  STORAGE,
   TENANT_A,
   TENANT_B,
   TREE,
@@ -32,7 +39,9 @@ async function slotPanels(slotContext: Record<string, unknown> = { jobId: 'job_1
     browserPost('/api/adaptive/slots', { slot: SLOT, slotContext }),
   );
   expect(response.status).toBe(200);
-  const body: DraftSlotResponse = JSON.parse(await response.text());
+  const body: SlotResponse = JSON.parse(await response.text());
+  // Every answer is a canonical slot-response, whatever the panels hold.
+  validateValue('slot-response', body);
   return body.panels;
 }
 
@@ -43,18 +52,30 @@ function dropReasons(): unknown[] {
 }
 
 describe('record data sources', () => {
-  it('binds a missing record as null and tells the form to create it', async () => {
+  it('binds a missing record as null', async () => {
     const [panel] = await slotPanels();
     expect(panel?.data).toEqual({ job: { id: 'job_1', status: 'in_progress' }, inspection: null });
-    expect(panel?.forms).toEqual({ inspection: { expectedVersion: null } });
     expect(panel?.tree).toEqual(TREE);
+    expect(Object.keys(panel ?? {}).toSorted()).toEqual([
+      'data',
+      'diagnosticId',
+      'feature',
+      'panelId',
+      'tree',
+    ]);
   });
 
-  it('binds the stored record body and its version', async () => {
+  it('binds the whole stored record: system fields and body', async () => {
     const version = await f.seed({ photos: true, wiring: false });
     const [panel] = await slotPanels();
-    expect(panel?.data['inspection']).toEqual({ photos: true, wiring: false });
-    expect(panel?.forms).toEqual({ inspection: { expectedVersion: version } });
+    expect(panel?.data['inspection']).toEqual({
+      id: 'job_1',
+      version,
+      createdAt: expect.stringMatching(/Z$/),
+      updatedAt: expect.stringMatching(/Z$/),
+      updatedBy: 'seed',
+      body: { photos: true, wiring: false },
+    });
   });
 
   it('reads only the trusted tenant: the same id in another tenant is invisible', async () => {
@@ -63,7 +84,7 @@ describe('record data sources', () => {
     expect(panel?.data['inspection']).toBeNull();
     f.session = TENANT_B;
     const [other] = await slotPanels();
-    expect(other?.data['inspection']).toEqual({ photos: true, wiring: true });
+    expect(other?.data['inspection']).toMatchObject({ body: { photos: true, wiring: true } });
     expect(f.runtime.slotCalls.map((call) => call.context.tenantId)).toEqual([
       TENANT_A.tenantId,
       TENANT_B.tenantId,
@@ -76,29 +97,24 @@ describe('record data sources', () => {
     expect(panel?.data['inspection']).toBeNull();
   });
 
-  it('binds null for a record id the runtime could not substitute', async () => {
-    f.runtime.panels = () => [
-      formPanel('job_1', {
-        data: {
-          job: { resource: 'jobs.get', input: { jobId: 'job_1' } },
-          inspection: { record: { collection: 'inspections', id: null } },
-        },
-      }),
-    ];
-    const [panel] = await slotPanels();
-    expect(panel?.data['inspection']).toBeNull();
+  it('serves nothing for a slot value that is not a record id (the runtime withholds it)', async () => {
+    expect(await slotPanels({ jobId: 'job 1' })).toEqual([]);
+    expect(f.resolveJob).not.toHaveBeenCalled();
   });
 
-  it('drops the panel when the feature does not declare the collection', async () => {
-    f.runtime.panels = () => [formPanel('job_1', { collections: {} })];
-    expect(await slotPanels()).toEqual([]);
-    expect(dropReasons()).toEqual(['collection_not_declared']);
+  it('refuses a resolution whose collections do not match its record reads (503)', async () => {
+    f.runtime.panels = () => [formPanel('job_1', { collections: undefined })];
+    const response = await f.server.handleSlotRequest(
+      browserPost('/api/adaptive/slots', { slot: SLOT, slotContext: { jobId: 'job_1' } }),
+    );
+    // The fake validates its own answer like the SDK does: it cannot even send this.
+    expect(response.status).toBe(503);
     expect(f.resolveJob).not.toHaveBeenCalled();
   });
 
   it('drops only that panel when storage fails, never partial data', async () => {
     f.runtime.panels = () => [
-      formPanel(),
+      INSTALLED,
       {
         feature: 'other-feature',
         panelId: 'hello',
@@ -112,10 +128,61 @@ describe('record data sources', () => {
     expect(dropReasons()).toEqual(['record_read_failed']);
   });
 
-  it('drops the panel for a stored record that fails the collection schema', async () => {
-    await f.seed({ photos: 'yes' });
+  it('drops the panel for a stored record that is not an SDK envelope (corrupt_record)', async () => {
+    await slotPanels(); // registers the collection
+    const key = collectionKeys(
+      { appId: APP_ID, environment: ENVIRONMENT },
+      TENANT_A.tenantId,
+      FEATURE,
+      'inspections',
+    ).record('job_1');
+    await f.storage.inner.commit([
+      {
+        key,
+        value: new TextEncoder().encode(JSON.stringify({ id: 'job_1', body: {} })),
+        expectedVersion: null,
+      },
+    ]);
     expect(await slotPanels()).toEqual([]);
-    expect(dropReasons()).toEqual(['invalid_record']);
+    expect(
+      f.capture.events.find((event) => event.fields['reason'] === 'record_read_failed'),
+    ).toMatchObject({ fields: { detail: 'corrupt_record' } });
+  });
+
+  it('keeps serving records written by a newer additive version after a rollback', async () => {
+    await slotPanels(); // version 1 is registered first
+    const v2 = {
+      ...INSPECTIONS,
+      version: 2,
+      record: {
+        ...INSPECTIONS.record,
+        properties: { ...INSPECTIONS.record.properties, inspector: { type: 'string' as const } },
+      },
+    };
+    const service = featureStorage(f.server);
+    await service
+      ?.featureStore(TENANT_A, {
+        id: FEATURE,
+        storage: { protocol: 1, collections: { inspections: v2 } },
+      })
+      .collection('inspections')
+      .save('job_1', { photos: true, wiring: true, inspector: 'ana' }, { expectedVersion: null });
+    // The feature is rolled back: the runtime serves version 1 again.
+    const [panel] = await slotPanels();
+    expect(panel?.data['inspection']).toMatchObject({
+      body: { photos: true, wiring: true, inspector: 'ana' },
+    });
+    expect(dropReasons()).toEqual([]);
+  });
+
+  it('drops the panel for an incompatible collection version', async () => {
+    await slotPanels();
+    const changed = { ...INSPECTIONS, maxRecordsPerTenant: 5 }; // same version, other definition
+    f.runtime.panels = () => [
+      { ...INSTALLED, storage: { protocol: 1, collections: { inspections: changed } } },
+    ];
+    expect(await slotPanels()).toEqual([]);
+    expect(dropReasons()).toEqual(['invalid_collection']);
   });
 
   it('drops record panels without a storage adapter', async () => {
@@ -123,37 +190,6 @@ describe('record data sources', () => {
     f = await phase2Fixture({ server: { storage: undefined } });
     expect(await slotPanels()).toEqual([]);
     expect(dropReasons()).toEqual(['storage_not_configured']);
-  });
-
-  it('drops the panel for a collection schema that is not a closed object', async () => {
-    f.runtime.panels = () => [
-      formPanel('job_1', {
-        collections: { inspections: { ...INSPECTIONS, record: { type: 'object' } } },
-      }),
-    ];
-    expect(await slotPanels()).toEqual([]);
-    expect(dropReasons()).toEqual(['invalid_collection_schema']);
-  });
-
-  it('drops the panel when a form field does not fit the record schema', async () => {
-    const tree = {
-      ...TREE,
-      root: {
-        ...FORM,
-        children: [
-          ...FORM.children,
-          { type: 'checkbox', name: 'extra', label: 'Not in the schema' },
-        ],
-      },
-    };
-    f.runtime.panels = () => [formPanel('job_1', { tree })];
-    expect(await slotPanels()).toEqual([]);
-    expect(dropReasons()).toEqual(['form_schema_mismatch']);
-  });
-
-  it('drops the panel when the form target id is not a valid record id', async () => {
-    expect(await slotPanels({ jobId: 'job 1' })).toEqual([]);
-    expect(dropReasons()).toEqual(['invalid_record_id']);
   });
 
   it('counts record reads against the per-request budget', async () => {
@@ -172,22 +208,14 @@ describe('record data sources', () => {
         { record: { collection: 'inspections', id: { bind: 'slot.jobId' } } },
       ]),
     );
-    const resolved = Object.fromEntries(
-      ['a', 'b', 'c', 'd', 'e'].map((key) => [
-        key,
-        { record: { collection: 'inspections', id: 'job_1' } },
-      ]),
-    );
     f.runtime.panels = () => [
       {
         feature: FEATURE,
         panelId: PANEL_ID,
         tree: { protocol: 1, data, root: { type: 'text', value: 'x' } },
-        data: resolved,
-        collections: { inspections: INSPECTIONS },
+        storage: STORAGE,
       },
     ];
-    // The fake validates its own answer like the runtime would: it cannot even send this.
     const response = await f.server.handleSlotRequest(
       browserPost('/api/adaptive/slots', { slot: SLOT, slotContext: { jobId: 'job_1' } }),
     );
@@ -211,9 +239,16 @@ describe('action references in panels', () => {
     expect(dropReasons()).toEqual(['action_not_allowed_in_slot']);
   });
 
+  it('drops a panel whose action version differs from the registered one', async () => {
+    f.runtime.panels = () => [{ ...INSTALLED, actionVersions: { 'jobs.requestReview': '2.0.0' } }];
+    expect(await slotPanels()).toEqual([]);
+    expect(dropReasons()).toEqual(['action_version_mismatch']);
+  });
+
   it('renders buttons and forms whose actions are allowlisted, without running them', async () => {
     const [panel] = await slotPanels();
     expect(JSON.stringify(panel?.tree)).toContain(BUTTON.id);
+    expect(JSON.stringify(panel?.tree)).toContain(FORM.id);
     expect(f.runRecord).not.toHaveBeenCalled();
     expect(f.runReview).not.toHaveBeenCalled();
   });

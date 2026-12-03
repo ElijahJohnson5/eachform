@@ -1,6 +1,7 @@
 /**
- * Browser client for the host's same-origin routes: the slot route (`slot-response`,
- * protocol/README.md) and the submit route for forms and action buttons (Phase 2 draft §4).
+ * Browser client for the host's same-origin routes: the slot route (`slot-response`) and the
+ * submit route for forms and action buttons (`submit-request` → `submit-response` or
+ * `submit-problem`; protocol/README.md, "Submitting").
  *
  * The browser only ever talks to the host app, with the host's own session cookie. It never sees
  * runtime URLs or credentials: the host server resolves tenant and actor from its session, asks
@@ -9,20 +10,32 @@
  */
 
 import {
-  DRAFT_LIMITS,
-  FIELD_NAME_PATTERN,
-  FORM_ID_PATTERN,
-  IDEMPOTENCY_KEY_PATTERN,
-} from './draft.ts';
-import type { ActionTriggerBody, FormSubmitBody } from './draft.ts';
-import {
   FEATURE_ID_PATTERN,
+  FIELD_NAME_PATTERN,
+  IDEMPOTENCY_KEY_PATTERN,
   LIMITS,
   PANEL_ID_PATTERN,
   PRIMITIVE_NAME_PATTERN,
+  TRIGGER_ID_PATTERN,
 } from './protocol.ts';
-import type { JsonObject, SlotResponseEnvelope } from './protocol.ts';
-import { isJsonObject, isMessage, isPlainObject, validateSlotResponse } from './validate.ts';
+import type {
+  BlockReason,
+  ButtonPress,
+  CurrentRecord,
+  FieldError,
+  FormSubmission as FormSubmissionDocument,
+  JsonObject,
+  JsonValue,
+  SlotResponseEnvelope,
+  ValidPanel,
+} from './protocol.ts';
+import {
+  isJsonObject,
+  isPlainObject,
+  validateSlotResponse,
+  validateSubmitProblem,
+  validateSubmitResponse,
+} from './validate.ts';
 
 /** Header the server SDK requires on slot requests. A cross-site form cannot set it (CSRF guard). */
 export const ADAPTIVE_REQUEST_HEADER = 'x-adaptive-request';
@@ -53,53 +66,75 @@ interface SubmissionOrigin {
   readonly panelId: string;
 }
 
-/** A form submission (draft §4), without the idempotency key the client adds per attempt. */
+/**
+ * A form submission (`submit-request`, form variant), without the idempotency key the client
+ * adds per attempt.
+ */
 export interface FormSubmission extends SubmissionOrigin {
   readonly formId: string;
-  /** Field values by field name. */
+  /** Field values by field name: booleans, strings (at most 500 characters) and numbers. */
   readonly values: JsonObject;
-  /** Version of the record being saved, or `null` when there is none yet. */
-  readonly expectedVersion: number | null;
-}
-
-/** A button's action trigger, without the idempotency key the client adds per attempt. */
-export interface ActionTrigger extends SubmissionOrigin {
-  readonly action: string;
-  /** JSON pointer of the button in the panel's tree, e.g. `/root/children/2`. */
-  readonly trigger: string;
-}
-
-/** A field-level error from a problem-details response. */
-export interface FieldProblem {
-  /** The form field it belongs to. */
-  readonly field: string;
-  /** Text for the user (protocol `message` rules), when the server sent one. */
-  readonly message?: string;
+  /**
+   * With `saveRecord`: the `version` of the record the form showed, or `null` to create it.
+   * Left out (`undefined`) when the form saves no record.
+   */
+  readonly expectedVersion?: number | null;
 }
 
 /**
- * The parts of an RFC 9457 problem-details response the browser shows. Every text is checked
- * against the protocol `message` rules and dropped otherwise; it is rendered as text only.
+ * A button press (`submit-request`, button variant), without the idempotency key. It names the
+ * button only: the server takes the action and its input from its own copy of the tree.
+ */
+export interface ButtonPressSubmission extends SubmissionOrigin {
+  readonly buttonId: string;
+}
+
+/**
+ * What the browser uses of a non-`200` answer. When the body is a valid `submit-problem` for the
+ * answer's status, every member is filled from it; otherwise only `status` is set and the UI
+ * shows its own text (`code` is then absent). Texts are protocol `message` strings, shown as text.
  */
 export interface SubmitProblem {
+  /** The HTTP status. */
   readonly status: number;
+  readonly code?: string;
   readonly title?: string;
   readonly detail?: string;
-  readonly code?: string;
-  readonly fieldErrors: readonly FieldProblem[];
+  readonly traceId?: string;
+  readonly diagnosticId?: string;
+  /** Field errors (`invalid_values`). */
+  readonly fieldErrors: readonly FieldError[];
+  /** Guard denials that blocked the action (`action_blocked`). */
+  readonly reasons: readonly BlockReason[];
+  /**
+   * The refreshed panel, validated: absent when the server sent none, `null` when the panel no
+   * longer renders. Check that it is the same feature and panel before showing it.
+   */
+  readonly panel?: ValidPanel | null;
 }
 
 export type SubmitOutcome =
-  /** Done. `panel` is the refreshed panel (validate it with `validatePanel` before use). */
-  | { readonly kind: 'ok'; readonly panel: unknown; readonly idempotencyKey: string }
-  /** The record changed since it was loaded (409); `record` is the current one, if sent. */
+  /**
+   * Done (`submit-response`). `panel` is the refreshed panel, already validated; `null` when it
+   * no longer renders for this user; `undefined` when the answer was not a valid
+   * `submit-response` (the change was accepted: reload the slot).
+   */
+  | {
+      readonly kind: 'ok';
+      readonly panel: ValidPanel | null | undefined;
+      readonly idempotencyKey: string;
+    }
+  /**
+   * `version_conflict` (409): the record changed since it was loaded. `current` is the stored
+   * record's version and body (`null` if it is gone); `problem.panel` shows it when sent.
+   */
   | {
       readonly kind: 'conflict';
-      readonly record: JsonObject | null;
+      readonly current: CurrentRecord | null;
       readonly problem: SubmitProblem;
       readonly idempotencyKey: string;
     }
-  /** Any other refusal (422 validation, 403, 5xx after the retry, ...). */
+  /** Any other refusal (422 `invalid_values`, 403, `action_blocked`, 5xx after the retry, ...). */
   | { readonly kind: 'rejected'; readonly problem: SubmitProblem; readonly idempotencyKey: string };
 
 export interface SubmitOptions {
@@ -116,8 +151,8 @@ export interface AdaptiveBrowserClient {
    * custom slot-only client keeps working: forms then report that they cannot submit.
    */
   submitForm?(submission: FormSubmission, options?: SubmitOptions): Promise<SubmitOutcome>;
-  /** Triggers a button's action; same key, retry and outcome rules as {@link submitForm}. */
-  triggerAction?(trigger: ActionTrigger, options?: SubmitOptions): Promise<SubmitOutcome>;
+  /** Presses an action button; same key, retry and outcome rules as {@link submitForm}. */
+  pressButton?(press: ButtonPressSubmission, options?: SubmitOptions): Promise<SubmitOutcome>;
 }
 
 export interface BrowserClientOptions {
@@ -155,7 +190,7 @@ export class SlotRequestError extends Error {
 }
 
 export type SubmitRequestErrorCode =
-  /** The submission itself is malformed or over 16 KiB; nothing was sent. */
+  /** The submission itself is malformed, over 16 KiB or nested deeper than 16; nothing was sent. */
   | 'invalid_request'
   | 'too_large'
   /** No answer, also after the automatic retry. The values are kept for another attempt. */
@@ -260,58 +295,69 @@ export function newIdempotencyKey(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** At most this many field errors are read from one problem response. */
-const MAX_FIELD_PROBLEMS = DRAFT_LIMITS.maxFormFields;
-
-/** `/values/<field>` (a JSON pointer into the submit body) or a bare field name. */
-function problemField(entry: Readonly<Record<string, unknown>>): string | undefined {
-  const field = entry['field'];
-  if (typeof field === 'string' && FIELD_NAME_PATTERN.test(field)) return field;
-  const pointer = entry['pointer'];
-  if (typeof pointer !== 'string') return undefined;
-  const match = /^\/values\/([a-z][a-zA-Z0-9]{0,31})$/.exec(pointer);
-  return match?.[1];
-}
-
 /**
- * Problem details (RFC 9457) as far as the browser uses them: `title`, `detail`, `code` and
- * field errors in `errors: [{ field | pointer: "/values/<field>", message }]` (**tentative**:
- * the draft names problem details without fixing the field-error shape). Anything else, or any
- * text that breaks the `message` rules, is ignored.
+ * The problem the browser uses for a non-`200` answer with `body`: the validated
+ * `submit-problem` when the body is one and its `status` is the answer's; otherwise just the
+ * status (the UI then shows its own text).
  */
 export function parseProblem(status: number, body: unknown): SubmitProblem {
-  if (!isPlainObject(body)) return { status, fieldErrors: [] };
-  const text = (key: string): { readonly [key: string]: string } => {
-    const value = body[key];
-    return isMessage(value) && value.length > 0 ? { [key]: value } : {};
-  };
-  const code = body['code'];
-  const fieldErrors: FieldProblem[] = [];
-  const errors = body['errors'];
-  if (Array.isArray(errors)) {
-    for (const entry of errors.slice(0, MAX_FIELD_PROBLEMS)) {
-      if (!isPlainObject(entry)) continue;
-      const field = problemField(entry);
-      if (field === undefined) continue;
-      const message = entry['message'];
-      fieldErrors.push(isMessage(message) && message.length > 0 ? { field, message } : { field });
-    }
+  const result = validateSubmitProblem(body);
+  if (!result.ok || result.value.status !== status) {
+    return { status, fieldErrors: [], reasons: [] };
   }
+  const problem = result.value;
   return {
     status,
-    ...text('title'),
-    ...text('detail'),
-    ...(typeof code === 'string' && /^[a-z][a-z0-9_.-]{0,63}$/.test(code) ? { code } : {}),
-    fieldErrors,
+    code: problem.code,
+    title: problem.title,
+    detail: problem.detail,
+    traceId: problem.traceId,
+    ...(problem.diagnosticId === undefined ? {} : { diagnosticId: problem.diagnosticId }),
+    fieldErrors: problem.errors ?? [],
+    reasons: problem.reasons ?? [],
+    ...(problem.panel === undefined ? {} : { panel: problem.panel }),
   };
 }
+
+function codePoints(text: string): number {
+  let count = 0;
+  for (const _ of text) count += 1;
+  return count;
+}
+
+/** A submitted value: a boolean, a finite number or a well-formed string of <= 500 code points. */
+function isSubmittedValue(value: JsonValue | undefined): value is string | number | boolean {
+  if (typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  return (
+    typeof value === 'string' &&
+    value.isWellFormed() &&
+    codePoints(value) <= LIMITS.maxSubmittedStringLength
+  );
+}
+
+/** `values` as the protocol's submitted values, or `null` if any entry is not one. */
+function submittedValues(values: unknown): Record<string, string | number | boolean> | null {
+  if (!isJsonObject(values)) return null;
+  const entries = Object.entries(values);
+  if (entries.length > LIMITS.maxSubmittedValues) return null;
+  const out: Record<string, string | number | boolean> = {};
+  for (const [name, value] of entries) {
+    if (!FIELD_NAME_PATTERN.test(name) || !isSubmittedValue(value)) return null;
+    out[name] = value;
+  }
+  return out;
+}
+
+const isTriggerId = (id: unknown): id is string =>
+  typeof id === 'string' && id.length <= LIMITS.maxIdLength && TRIGGER_ID_PATTERN.test(id);
 
 function checkOrigin(origin: SubmissionOrigin): void {
   if (
     typeof origin.slot !== 'string' ||
     origin.slot.length > LIMITS.maxPrimitiveNameLength ||
     !PRIMITIVE_NAME_PATTERN.test(origin.slot) ||
-    !isPlainObject(origin.slotContext) ||
+    !isJsonObject(origin.slotContext) ||
     typeof origin.feature !== 'string' ||
     origin.feature.length > LIMITS.maxIdLength ||
     !FEATURE_ID_PATTERN.test(origin.feature) ||
@@ -323,16 +369,18 @@ function checkOrigin(origin: SubmissionOrigin): void {
   }
 }
 
-function formBody(submission: FormSubmission, idempotencyKey: string): FormSubmitBody {
+function formBody(submission: FormSubmission, idempotencyKey: string): FormSubmissionDocument {
   checkOrigin(submission);
   const { expectedVersion } = submission;
+  const values = submittedValues(submission.values);
   if (
-    typeof submission.formId !== 'string' ||
-    submission.formId.length > LIMITS.maxIdLength ||
-    !FORM_ID_PATTERN.test(submission.formId) ||
-    !isJsonObject(submission.values) ||
-    !Object.keys(submission.values).every((name) => FIELD_NAME_PATTERN.test(name)) ||
-    !(expectedVersion === null || (Number.isSafeInteger(expectedVersion) && expectedVersion >= 1))
+    !isTriggerId(submission.formId) ||
+    values === null ||
+    !(
+      expectedVersion === undefined ||
+      expectedVersion === null ||
+      (Number.isSafeInteger(expectedVersion) && expectedVersion >= 1)
+    )
   ) {
     throw new SubmitRequestError('invalid_request', 'form submission is malformed');
   }
@@ -342,30 +390,23 @@ function formBody(submission: FormSubmission, idempotencyKey: string): FormSubmi
     feature: submission.feature,
     panelId: submission.panelId,
     formId: submission.formId,
-    values: submission.values,
-    expectedVersion,
+    values,
+    ...(expectedVersion === undefined ? {} : { expectedVersion }),
     idempotencyKey,
   };
 }
 
-function actionBody(trigger: ActionTrigger, idempotencyKey: string): ActionTriggerBody {
-  checkOrigin(trigger);
-  if (
-    typeof trigger.action !== 'string' ||
-    trigger.action.length > LIMITS.maxPrimitiveNameLength ||
-    !PRIMITIVE_NAME_PATTERN.test(trigger.action) ||
-    typeof trigger.trigger !== 'string' ||
-    !/^\/root(\/[A-Za-z0-9]+){0,64}$/.test(trigger.trigger)
-  ) {
-    throw new SubmitRequestError('invalid_request', 'action trigger is malformed');
+function buttonBody(press: ButtonPressSubmission, idempotencyKey: string): ButtonPress {
+  checkOrigin(press);
+  if (!isTriggerId(press.buttonId)) {
+    throw new SubmitRequestError('invalid_request', 'button press is malformed');
   }
   return {
-    slot: trigger.slot,
-    slotContext: trigger.slotContext,
-    feature: trigger.feature,
-    panelId: trigger.panelId,
-    action: trigger.action,
-    trigger: trigger.trigger,
+    slot: press.slot,
+    slotContext: press.slotContext,
+    feature: press.feature,
+    panelId: press.panelId,
+    buttonId: press.buttonId,
     idempotencyKey,
   };
 }
@@ -410,13 +451,16 @@ export function createBrowserClient(options: BrowserClientOptions = {}): Adaptiv
 
   /** One submit attempt: one key, at most one automatic retry with that same key. */
   const submit = async (
-    body: FormSubmitBody | ActionTriggerBody,
+    body: FormSubmissionDocument | ButtonPress,
     signal: AbortSignal | undefined,
   ): Promise<SubmitOutcome> => {
     const { idempotencyKey } = body;
     const text = JSON.stringify(body);
-    if (encoder.encode(text).byteLength > DRAFT_LIMITS.maxSubmitBytes) {
+    if (encoder.encode(text).byteLength > LIMITS.maxSubmitBytes) {
       throw new SubmitRequestError('too_large', 'submission is larger than 16 KiB');
+    }
+    if (exceedsDepth(text, LIMITS.maxSubmitDepth)) {
+      throw new SubmitRequestError('invalid_request', 'submission nests deeper than 16');
     }
     /** One request; `undefined` for a network failure (an abort is rethrown). */
     const send = async (): Promise<Response | undefined> => {
@@ -439,26 +483,17 @@ export function createBrowserClient(options: BrowserClientOptions = {}): Adaptiv
 
     if (response.ok) {
       const read = await readJson(response, false);
-      if (!read.ok) throw new SubmitRequestError(read.code, 'submit route did not answer a panel');
-      // The draft returns "the refreshed panel"; accept it bare or as `{ panel }`.
-      const value = read.value;
-      const panel =
-        isPlainObject(value) && Object.keys(value).length === 1 && Object.hasOwn(value, 'panel')
-          ? value['panel']
-          : value;
-      return { kind: 'ok', panel, idempotencyKey };
+      if (!read.ok) throw new SubmitRequestError(read.code, 'submit route did not answer JSON');
+      const result = validateSubmitResponse(read.value);
+      return { kind: 'ok', panel: result.ok ? result.value.panel : undefined, idempotencyKey };
     }
     const read = await readJson(response, true);
-    const parsed = read.ok ? read.value : null;
-    const problem = parseProblem(response.status, parsed);
-    if (response.status === 409) {
-      const record = isPlainObject(parsed) ? parsed['record'] : undefined;
-      return {
-        kind: 'conflict',
-        record: isJsonObject(record) ? record : null,
-        problem,
-        idempotencyKey,
-      };
+    const answer = read.ok ? read.value : null;
+    const problem = parseProblem(response.status, answer);
+    if (problem.code === 'version_conflict') {
+      const result = validateSubmitProblem(answer);
+      const current = result.ok ? (result.value.current ?? null) : null;
+      return { kind: 'conflict', current, problem, idempotencyKey };
     }
     return { kind: 'rejected', problem, idempotencyKey };
   };
@@ -518,9 +553,9 @@ export function createBrowserClient(options: BrowserClientOptions = {}): Adaptiv
       return submit(formBody(submission, key), submitOptions.signal);
     },
 
-    async triggerAction(trigger, submitOptions = {}) {
+    async pressButton(press, submitOptions = {}) {
       const key = newIdempotencyKey();
-      return submit(actionBody(trigger, key), submitOptions.signal);
+      return submit(buttonBody(press, key), submitOptions.signal);
     },
   };
 }

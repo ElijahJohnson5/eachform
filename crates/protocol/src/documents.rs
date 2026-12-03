@@ -32,11 +32,23 @@ pub enum Document {
     LocalInstallationConfig,
     /// Unauthenticated runtime health response (`runtime-health`).
     RuntimeHealth,
+    /// Collections a feature stores records in (`feature-storage`).
+    FeatureStorage,
+    /// One stored record (`feature-record`).
+    FeatureRecord,
+    /// Form submit or button press, browser → host SDK (`submit-request`).
+    SubmitRequest,
+    /// `200` body of the submit route, host SDK → browser (`submit-response`).
+    SubmitResponse,
+    /// Non-`200` body of the submit route, host SDK → browser (`submit-problem`).
+    SubmitProblem,
+    /// One action invocation, host SDK → host `onAudit` (`action-audit-event`).
+    ActionAuditEvent,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 18] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -49,6 +61,12 @@ impl Document {
         Self::SlotResponse,
         Self::LocalInstallationConfig,
         Self::RuntimeHealth,
+        Self::FeatureStorage,
+        Self::FeatureRecord,
+        Self::SubmitRequest,
+        Self::SubmitResponse,
+        Self::SubmitProblem,
+        Self::ActionAuditEvent,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -67,6 +85,12 @@ impl Document {
             Self::SlotResponse => "slot-response",
             Self::LocalInstallationConfig => "local-installation-config",
             Self::RuntimeHealth => "runtime-health",
+            Self::FeatureStorage => "feature-storage",
+            Self::FeatureRecord => "feature-record",
+            Self::SubmitRequest => "submit-request",
+            Self::SubmitResponse => "submit-response",
+            Self::SubmitProblem => "submit-problem",
+            Self::ActionAuditEvent => "action-audit-event",
         }
     }
 
@@ -94,6 +118,12 @@ impl Document {
             Self::SlotResponse => "slot-response.schema.json",
             Self::LocalInstallationConfig => "local-installation-config.schema.json",
             Self::RuntimeHealth => "runtime-health.schema.json",
+            Self::FeatureStorage => "feature-storage.schema.json",
+            Self::FeatureRecord => "feature-record.schema.json",
+            Self::SubmitRequest => "submit-request.schema.json",
+            Self::SubmitResponse => "submit-response.schema.json",
+            Self::SubmitProblem => "submit-problem.schema.json",
+            Self::ActionAuditEvent => "action-audit-event.schema.json",
         }
     }
 
@@ -120,6 +150,11 @@ impl Document {
             Self::SlotResponse => (1024 * KIB, 64),
             Self::LocalInstallationConfig => (256 * KIB, 8),
             Self::RuntimeHealth => (4 * KIB, 4),
+            Self::FeatureStorage => (64 * KIB, 32),
+            Self::FeatureRecord => (72 * KIB, 32),
+            Self::SubmitRequest => (16 * KIB, 16),
+            Self::SubmitResponse | Self::SubmitProblem => (1024 * KIB, 64),
+            Self::ActionAuditEvent => (8 * KIB, 4),
         };
         Limits {
             max_bytes,
@@ -132,7 +167,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 13] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 19] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -186,6 +221,30 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 13] = [
     (
         "runtime-health.schema.json",
         include_str!("../../../protocol/schemas/runtime-health.schema.json"),
+    ),
+    (
+        "feature-storage.schema.json",
+        include_str!("../../../protocol/schemas/feature-storage.schema.json"),
+    ),
+    (
+        "feature-record.schema.json",
+        include_str!("../../../protocol/schemas/feature-record.schema.json"),
+    ),
+    (
+        "submit-request.schema.json",
+        include_str!("../../../protocol/schemas/submit-request.schema.json"),
+    ),
+    (
+        "submit-response.schema.json",
+        include_str!("../../../protocol/schemas/submit-response.schema.json"),
+    ),
+    (
+        "submit-problem.schema.json",
+        include_str!("../../../protocol/schemas/submit-problem.schema.json"),
+    ),
+    (
+        "action-audit-event.schema.json",
+        include_str!("../../../protocol/schemas/action-audit-event.schema.json"),
     ),
 ];
 

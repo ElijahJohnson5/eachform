@@ -1,0 +1,47 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "form",
+        "id": "a",
+        "submit": {
+          "thenAction": {
+            "name": "jobs.x",
+            "input": {
+              "v": {
+                "bind": "form.other"
+              }
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "checkbox",
+            "name": "mine",
+            "label": "Mine"
+          }
+        ]
+      },
+      {
+        "type": "form",
+        "id": "b",
+        "submit": {
+          "thenAction": {
+            "name": "jobs.y",
+            "input": {}
+          }
+        },
+        "children": [
+          {
+            "type": "checkbox",
+            "name": "other",
+            "label": "Other"
+          }
+        ]
+      }
+    ]
+  }
+}

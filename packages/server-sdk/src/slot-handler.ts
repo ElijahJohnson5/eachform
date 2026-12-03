@@ -18,6 +18,7 @@
  */
 
 import { ProtocolError, validateValue } from '@adaptive/protocol';
+import type { SlotResponse } from '@adaptive/protocol';
 
 import {
   DEFAULT_RESOURCE_TIMEOUT_MS,
@@ -39,12 +40,6 @@ import { newDiagnosticId, newTraceId } from './context.ts';
 import { describeError } from './logger.ts';
 import { resolvePanels } from './panels.ts';
 import type { PanelScope } from './panels.ts';
-import {
-  validateDraftSlotResolution,
-  validateDraftSlotResponse,
-  warmUpDraftValidators,
-} from './phase2-draft.ts';
-import type { DraftSlotResponse } from './phase2-draft.ts';
 
 export { CSRF_HEADER, CSRF_HEADER_VALUE, validateSlotRouteOptions } from './browser-route.ts';
 export type { SlotHandlerDependencies, SlotRouteOptions } from './browser-route.ts';
@@ -80,7 +75,7 @@ async function handle(
     traceId,
     resourceTimeoutMs: deps.options.resourceTimeoutMs ?? DEFAULT_RESOURCE_TIMEOUT_MS,
   };
-  const response: DraftSlotResponse = { panels: await resolvePanels(scope, resolution.panels) };
+  const response: SlotResponse = { panels: await resolvePanels(scope, resolution.panels) };
   deps.logger.debug('adaptive.slot.resolved', {
     traceId,
     slot: slot.name,
@@ -89,7 +84,7 @@ async function handle(
     dropped: resolution.panels.length - response.panels.length,
   });
   try {
-    validateDraftSlotResponse(response);
+    validateValue('slot-response', response);
   } catch (error) {
     throw new RouteError('internal', `slot-response invalid: ${describeError(error)}`, 'error');
   }
@@ -101,9 +96,11 @@ export function warmUpSlotValidators(): void {
   const warmUps = [
     () => validateBrowserSlotRequest({}),
     () => validateValue('slot-request', {}),
-    () => validateDraftSlotResolution({}),
-    () => validateDraftSlotResponse({}),
-    () => warmUpDraftValidators(),
+    () => validateValue('slot-resolution', {}),
+    () => validateValue('slot-response', {}),
+    () => validateValue('submit-request', {}),
+    () => validateValue('submit-response', {}),
+    () => validateValue('feature-storage', {}),
   ];
   for (const warmUp of warmUps) {
     try {

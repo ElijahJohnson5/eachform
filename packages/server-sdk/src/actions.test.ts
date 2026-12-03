@@ -1,15 +1,16 @@
+import { validateValue } from '@adaptive/protocol';
+import type { ActionAuditEvent } from '@adaptive/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { z } from 'zod';
 
-import type { ActionAuditEvent } from './actions.ts';
 import { authorized } from './authorized.ts';
 import { ActionError, AdaptiveConfigError } from './errors.ts';
 import type { ActionCallArgs, ActionRunArgs } from './registry.ts';
 import { createAdaptiveServer } from './server.ts';
 import type { AdaptiveServerOptions } from './server.ts';
-import { memoryStorage } from './test-memory-storage.ts';
-import type { MemoryStorage } from './test-memory-storage.ts';
+import { faultyStore } from './test-phase2.ts';
+import type { FaultyStore } from './test-phase2.ts';
 import { captureLogger } from './testing.ts';
 import type { CapturingLogger } from './testing.ts';
 
@@ -22,7 +23,7 @@ const Input = z.strictObject({ jobId: z.string().max(64), note: z.string().max(2
 const Output = z.strictObject({ recorded: z.boolean(), jobId: z.string() });
 type In = z.infer<typeof Input>;
 
-let storage: MemoryStorage;
+let storage: FaultyStore;
 let audits: ActionAuditEvent[];
 let capture: CapturingLogger;
 type AuthorizeFn = (args: ActionCallArgs<In>) => unknown;
@@ -48,6 +49,7 @@ function build(options: Partial<AdaptiveServerOptions> = {}) {
     permissions: { 'inspections.write': { description: 'Record inspections' } },
     storage,
     onAudit: (event) => {
+      validateValue('action-audit-event', event);
       audits.push(event);
     },
     logger: capture.logger,
@@ -68,7 +70,7 @@ function build(options: Partial<AdaptiveServerOptions> = {}) {
 }
 
 beforeEach(() => {
-  storage = memoryStorage();
+  storage = faultyStore();
   audits = [];
   capture = captureLogger();
   authorize = vi.fn<AuthorizeFn>(() => true);
@@ -245,9 +247,11 @@ describe('idempotency', () => {
     await handle.invoke(input, { context: TENANT_B, idempotencyKey: KEY });
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls.map((call) => call[0].tenantId)).toEqual(['tenant-a', 'tenant-b']);
-    const keys = [...storage.dump().keys()];
-    expect(keys.some((key) => key.includes('/tenant-a/'))).toBe(true);
-    expect(keys.some((key) => key.includes('/tenant-b/'))).toBe(true);
+    const keys = storage.inner.keys();
+    expect(keys).toEqual([
+      `adaptive/v1/app_fieldservice/development/tenant-a/_sys/actions/jobs.recordInspection/${KEY}`,
+      `adaptive/v1/app_fieldservice/development/tenant-b/_sys/actions/jobs.recordInspection/${KEY}`,
+    ]);
   });
 
   it('refuses a key reused with other input or by another actor', async () => {
@@ -344,7 +348,7 @@ describe('idempotency', () => {
 });
 
 describe('audit', () => {
-  it('records actor, action, scope, input digest, outcome and trace id, never raw input', async () => {
+  it('emits a protocol action-audit-event: actor, action, digest, outcome, never raw input', async () => {
     const { handle } = build();
     await handle.invoke(input, {
       context: TENANT_A,
@@ -353,22 +357,19 @@ describe('audit', () => {
     });
     expect(audits).toHaveLength(1);
     const [event] = audits;
-    expect(event).toMatchObject({
-      type: 'adaptive.action',
+    expect(event).toEqual({
+      appId: 'app_fieldservice',
+      environment: 'development',
+      tenantId: 'tenant-a',
+      actorId: TENANT_A.actor.id,
       action: 'jobs.recordInspection',
       actionVersion: '1.0.0',
-      outcome: 'succeeded',
-      actor: TENANT_A.actor,
-      scope: {
-        appId: 'app_fieldservice',
-        environment: 'development',
-        tenantId: 'tenant-a',
-        feature: null,
-        slot: null,
-        panelId: null,
-      },
+      inputDigest: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
       idempotencyKey: KEY,
+      outcome: 'succeeded',
       traceId: 'b'.repeat(32),
+      at: expect.stringMatching(/Z$/),
+      durationMs: expect.any(Number),
     });
     expect(event?.inputDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(JSON.stringify(audits)).not.toContain(SECRET_NOTE);
@@ -388,6 +389,33 @@ describe('audit', () => {
       ['failed', 'action_failed'],
     ]);
     expect(audits[1]?.diagnosticId).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('folds conflicts, timeouts and storage failures into failed, keeping the code', async () => {
+    run.mockImplementationOnce(() => new Promise(() => undefined));
+    const { handle } = build();
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }).catch(() => undefined);
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY }).catch(() => undefined);
+    storage.failNext = 'get';
+    const other = 'fedcba9876543210fedcba9876543210';
+    await handle.invoke(input, { context: TENANT_A, idempotencyKey: other }).catch(() => undefined);
+    expect(audits.map((a) => [a.outcome, a.code])).toEqual([
+      ['failed', 'action_timeout'],
+      ['failed', 'action_in_progress'],
+      ['failed', 'action_unavailable'],
+    ]);
+  });
+
+  it('does not audit calls that have no action or no JSON input (host code errors)', async () => {
+    const { handle } = build();
+    const cyclic: Record<string, unknown> = { jobId: 'job_1' };
+    cyclic['self'] = cyclic;
+    const error = await refused(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- not JSON on purpose
+      handle.invoke(cyclic as unknown as In, { context: TENANT_A, idempotencyKey: KEY }),
+    );
+    expect(error.code).toBe('invalid_action_input');
+    expect(audits).toEqual([]);
   });
 
   it('logs an onAudit failure without undoing the call', async () => {

@@ -13,5 +13,9 @@
     "rewriteRelativeImportExtensions": false
   },
   "include": ["src", "vitest.config.ts"],
-  "references": [{ "path": "../../apps/reference-field-service" }]
+  "references": [
+    { "path": "../../apps/reference-field-service" },
+    { "path": "../../packages/server-sdk" },
+    { "path": "../../packages/react-sdk/tsconfig.lib.json" }
+  ]
 }

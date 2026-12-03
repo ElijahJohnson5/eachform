@@ -1,0 +1,15 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "text",
+        "value": {
+          "bind": "Item.x"
+        }
+      }
+    ]
+  }
+}

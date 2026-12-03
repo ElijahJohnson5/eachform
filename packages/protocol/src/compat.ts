@@ -1,0 +1,256 @@
+// Checks between two documents, which no single document's validation can express. Mirrors
+// crates/protocol/src/compat.rs; both assert protocol/fixtures/compatibility/*.json.
+//
+// Every check returns all issues it finds, in a fixed order, so both languages report the same
+// list for the same input. An empty list means compatible. Run them only on documents that
+// passed validation.
+
+import { canonicalize } from './canonical.ts';
+import type {
+  CheckboxNode,
+  CollectionDefinition,
+  FeatureStorage,
+  FieldSchema,
+  FormNode,
+  NumberInputNode,
+  SelectNode,
+  TextInputNode,
+  UiNode,
+  UiTree,
+} from './generated/types.ts';
+
+/** Why two documents are not compatible (same codes as the Rust `IssueCode`). */
+export type IssueCode =
+  | 'collection_removed'
+  | 'version_decreased'
+  | 'same_version_changed'
+  | 'property_removed'
+  | 'property_changed'
+  | 'required_added'
+  | 'required_removed'
+  | 'index_removed'
+  | 'index_on_existing_field'
+  | 'max_record_bytes_decreased'
+  | 'unknown_collection'
+  | 'unknown_field'
+  | 'field_type_mismatch'
+  | 'option_not_allowed'
+  | 'required_field_missing';
+
+/** One incompatibility and where it is. */
+export interface Issue {
+  readonly code: IssueCode;
+  /**
+   * Where. Storage checks: `<collection>` or `<collection>.<field>`. Tree checks: `data.<key>`,
+   * `form.<id>` or `form.<id>.<field>`.
+   */
+  readonly at: string;
+}
+
+/** Whether two values have the same RFC 8785 canonical form. */
+function same(a: unknown, b: unknown): boolean {
+  return canonicalize(a) === canonicalize(b);
+}
+
+/** Sorted by UTF-16 code units, which equals Rust's byte order for the ASCII names used here. */
+const sorted = (values: Iterable<string>): string[] => [...values].toSorted();
+
+/** Members of `a` that are not in `b`, sorted. */
+function difference(a: readonly string[], b: readonly string[]): string[] {
+  const other = new Set(b);
+  return sorted(new Set(a.filter((value) => !other.has(value))));
+}
+
+/**
+ * Checks that `next` may replace `previous` for the collection `name` while records written
+ * under `previous` stay valid and indexed.
+ *
+ * - A lower version is `version_decreased` (nothing else is compared).
+ * - The same version must be the same definition (canonical JSON), else `same_version_changed`.
+ * - A higher version must be additive: every previous property is kept with a canonically
+ *   identical schema, `required` is unchanged, every previous index is kept, a new index names
+ *   a new property, and `maxRecordBytes` does not decrease. New optional properties, new
+ *   indexes on them, descriptions and `maxRecordsPerTenant` may change freely.
+ */
+export function checkCollectionCompatibility(
+  name: string,
+  previous: CollectionDefinition,
+  next: CollectionDefinition,
+): Issue[] {
+  if (next.version < previous.version) return [{ code: 'version_decreased', at: name }];
+  if (next.version === previous.version) {
+    return same(previous, next) ? [] : [{ code: 'same_version_changed', at: name }];
+  }
+  const issues: Issue[] = [];
+  const at = (field: string): string => `${name}.${field}`;
+  const before = previous.record.properties;
+  const after = next.record.properties;
+  for (const field of sorted(Object.keys(before))) {
+    if (!Object.hasOwn(after, field)) {
+      issues.push({ code: 'property_removed', at: at(field) });
+    } else if (!same(before[field], after[field])) {
+      issues.push({ code: 'property_changed', at: at(field) });
+    }
+  }
+  const previousRequired = previous.record.required ?? [];
+  const nextRequired = next.record.required ?? [];
+  for (const field of difference(nextRequired, previousRequired)) {
+    issues.push({ code: 'required_added', at: at(field) });
+  }
+  for (const field of difference(previousRequired, nextRequired)) {
+    issues.push({ code: 'required_removed', at: at(field) });
+  }
+  for (const field of difference(previous.indexes, next.indexes)) {
+    issues.push({ code: 'index_removed', at: at(field) });
+  }
+  for (const field of difference(next.indexes, previous.indexes)) {
+    if (Object.hasOwn(before, field))
+      issues.push({ code: 'index_on_existing_field', at: at(field) });
+  }
+  if (next.maxRecordBytes < previous.maxRecordBytes) {
+    issues.push({ code: 'max_record_bytes_decreased', at: name });
+  }
+  return issues;
+}
+
+/**
+ * Checks a feature's next storage against its previous one: no collection is removed and every
+ * kept collection passes {@link checkCollectionCompatibility}. New collections are allowed.
+ * Collections are compared in name order.
+ */
+export function checkStorageCompatibility(previous: FeatureStorage, next: FeatureStorage): Issue[] {
+  const issues: Issue[] = [];
+  for (const name of sorted(Object.keys(previous.collections))) {
+    const collection = previous.collections[name];
+    const nextCollection = next.collections[name];
+    if (collection === undefined) continue;
+    if (nextCollection === undefined || !Object.hasOwn(next.collections, name)) {
+      issues.push({ code: 'collection_removed', at: name });
+    } else {
+      issues.push(...checkCollectionCompatibility(name, collection, nextCollection));
+    }
+  }
+  return issues;
+}
+
+type FieldNode = CheckboxNode | TextInputNode | NumberInputNode | SelectNode;
+
+/** The fields among `nodes` and their descendants, in document order. */
+function collectFields(nodes: readonly UiNode[], out: FieldNode[]): void {
+  for (const node of nodes) {
+    switch (node.type) {
+      case 'checkbox':
+      case 'input':
+      case 'select':
+        out.push(node);
+        break;
+      case 'stack':
+      case 'form':
+        collectFields(node.children, out);
+        break;
+      case 'when':
+        collectFields(node.else === undefined ? [node.then] : [node.then, node.else], out);
+        break;
+      case 'list':
+        collectFields([node.item], out);
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+/** The forms in a tree, in document order. */
+function collectForms(node: UiNode, out: FormNode[]): void {
+  switch (node.type) {
+    case 'form':
+      out.push(node);
+      break;
+    case 'stack':
+      for (const child of node.children) collectForms(child, out);
+      break;
+    case 'when':
+      collectForms(node.then, out);
+      if (node.else !== undefined) collectForms(node.else, out);
+      break;
+    case 'list':
+      collectForms(node.item, out);
+      break;
+    default:
+      break;
+  }
+}
+
+/** Whether `field` can hold values of `property`; records `option_not_allowed` for a select. */
+function fieldFits(field: FieldNode, property: FieldSchema, at: string, issues: Issue[]): boolean {
+  if (field.type === 'checkbox') return property.type === 'boolean';
+  if (field.type === 'input' && field.inputType === 'text') return property.type === 'string';
+  if (field.type === 'input') return property.type === 'number' || property.type === 'integer';
+  if (property.type !== 'string') return false;
+  const allowed = property.enum;
+  const constant = property.const;
+  const ok = field.options.every(
+    (option) =>
+      (allowed === undefined || allowed.includes(option.value)) &&
+      (constant === undefined || constant === option.value),
+  );
+  if (!ok) issues.push({ code: 'option_not_allowed', at });
+  return true;
+}
+
+/**
+ * Checks a UI tree against the storage of its feature (both documents valid):
+ *
+ * - every record source names a declared collection (`unknown_collection` at `data.<key>`, in
+ *   key order);
+ * - for every form with `saveRecord`, in document order: the collection is declared
+ *   (`unknown_collection` at `form.<id>`); each field, in document order, names a property
+ *   (`unknown_field`) whose type it can hold (`field_type_mismatch`): a checkbox a `boolean`, a
+ *   text input a `string`, a number input a `number` or `integer`, a select a `string` whose
+ *   `enum`/`const` allow every option (`option_not_allowed`); then every required property, in
+ *   name order, has a field (`required_field_missing`). Fields are at `form.<id>.<field>`.
+ *
+ * Forms without `saveRecord` are not compared: their values only feed `thenAction`.
+ */
+export function checkTreeStorage(tree: UiTree, storage: FeatureStorage): Issue[] {
+  const issues: Issue[] = [];
+  for (const key of sorted(Object.keys(tree.data))) {
+    const source = tree.data[key];
+    if (source === undefined || !('record' in source)) continue;
+    if (!Object.hasOwn(storage.collections, source.record.collection)) {
+      issues.push({ code: 'unknown_collection', at: `data.${key}` });
+    }
+  }
+  const forms: FormNode[] = [];
+  collectForms(tree.root, forms);
+  for (const form of forms) {
+    const target = form.submit.saveRecord;
+    if (target === undefined) continue;
+    const collection = Object.hasOwn(storage.collections, target.collection)
+      ? storage.collections[target.collection]
+      : undefined;
+    if (collection === undefined) {
+      issues.push({ code: 'unknown_collection', at: `form.${form.id}` });
+      continue;
+    }
+    const properties = collection.record.properties;
+    const fields: FieldNode[] = [];
+    collectFields(form.children, fields);
+    for (const field of fields) {
+      const at = `form.${form.id}.${field.name}`;
+      const property = Object.hasOwn(properties, field.name) ? properties[field.name] : undefined;
+      if (property === undefined) {
+        issues.push({ code: 'unknown_field', at });
+      } else if (!fieldFits(field, property, at, issues)) {
+        issues.push({ code: 'field_type_mismatch', at });
+      }
+    }
+    const names = new Set(fields.map((field) => field.name));
+    for (const property of sorted(new Set(collection.record.required ?? []))) {
+      if (!names.has(property)) {
+        issues.push({ code: 'required_field_missing', at: `form.${form.id}.${property}` });
+      }
+    }
+  }
+  return issues;
+}

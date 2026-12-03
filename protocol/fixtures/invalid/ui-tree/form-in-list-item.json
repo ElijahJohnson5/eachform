@@ -1,0 +1,26 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "list",
+        "items": {
+          "bind": "slot.jobs"
+        },
+        "item": {
+          "type": "form",
+          "id": "per-item",
+          "submit": {
+            "thenAction": {
+              "name": "jobs.x",
+              "input": {}
+            }
+          },
+          "children": []
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/feature-storage.schema.json",
+  "title": "FeatureStorage",
+  "description": "Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean. Pre-parse limits: 64 KiB, depth 32.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "collections"],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "collections": {
+      "description": "Collections by name, possibly none.",
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/collectionName" },
+      "additionalProperties": { "$ref": "#/$defs/collection" }
+    }
+  },
+  "$defs": {
+    "collection": {
+      "title": "CollectionDefinition",
+      "description": "One collection. `maxRecordBytes` bounds the RFC 8785 canonical UTF-8 size of a record body (system fields excluded); `maxRecordsPerTenant` bounds how many records one tenant may create.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "record", "indexes", "maxRecordBytes", "maxRecordsPerTenant"],
+      "properties": {
+        "version": {
+          "description": "Collection schema version, starting at 1. A higher version must be an additive change of the previous one.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "record": { "$ref": "#/$defs/recordSchema" },
+        "indexes": {
+          "description": "Top-level scalar fields (string, integer or boolean) the SDK keeps an equality index for. The only fields a query may filter on.",
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/fieldName" }
+        },
+        "maxRecordBytes": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 65536
+        },
+        "maxRecordsPerTenant": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      }
+    },
+    "recordSchema": {
+      "title": "RecordSchema",
+      "description": "JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "additionalProperties", "properties"],
+      "properties": {
+        "$schema": { "type": "string", "const": "https://json-schema.org/draft/2020-12/schema" },
+        "title": { "$ref": "common.schema.json#/$defs/message" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "type": { "type": "string", "const": "object" },
+        "additionalProperties": { "type": "boolean", "const": false },
+        "properties": { "$ref": "#/$defs/fieldProperties" },
+        "required": { "$ref": "#/$defs/requiredFields" }
+      }
+    },
+    "fieldProperties": {
+      "title": "FieldProperties",
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/fieldName" },
+      "additionalProperties": { "$ref": "#/$defs/fieldSchema" }
+    },
+    "requiredFields": {
+      "title": "RequiredFields",
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/fieldName" }
+    },
+    "fieldSchema": {
+      "title": "FieldSchema",
+      "description": "Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords.",
+      "oneOf": [
+        { "$ref": "#/$defs/stringField" },
+        { "$ref": "#/$defs/numberField" },
+        { "$ref": "#/$defs/integerField" },
+        { "$ref": "#/$defs/booleanField" },
+        { "$ref": "#/$defs/arrayField" },
+        { "$ref": "#/$defs/objectField" }
+      ]
+    },
+    "stringField": {
+      "title": "StringField",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "const": "string" },
+        "title": { "$ref": "common.schema.json#/$defs/message" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "enum": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": { "type": "string", "maxLength": 500 }
+        },
+        "const": { "type": "string", "maxLength": 500 },
+        "minLength": { "$ref": "#/$defs/lengthBound" },
+        "maxLength": { "$ref": "#/$defs/lengthBound" },
+        "pattern": {
+          "description": "ECMAScript regular expression (`u` flag), compiled by the host SDK. Annotation-only for the protocol.",
+          "type": "string",
+          "maxLength": 512
+        }
+      }
+    },
+    "numberField": {
+      "title": "NumberField",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "const": "number" },
+        "title": { "$ref": "common.schema.json#/$defs/message" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "enum": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": { "type": "number" }
+        },
+        "const": { "type": "number" },
+        "minimum": { "type": "number" },
+        "maximum": { "type": "number" },
+        "exclusiveMinimum": { "type": "number" },
+        "exclusiveMaximum": { "type": "number" },
+        "multipleOf": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "integerField": {
+      "title": "IntegerField",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "const": "integer" },
+        "title": { "$ref": "common.schema.json#/$defs/message" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "enum": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": { "type": "integer" }
+        },
+        "const": { "type": "integer" },
+        "minimum": { "type": "number" },
+        "maximum": { "type": "number" },
+        "exclusiveMinimum": { "type": "number" },
+        "exclusiveMaximum": { "type": "number" },
+        "multipleOf": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "booleanField": {
+      "title": "BooleanField",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "const": "boolean" },
+        "title": { "$ref": "common.schema.json#/$defs/message" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "const": { "type": "boolean" }
+      }
+    },
+    "arrayField": {
+      "title": "ArrayField",
+      "description": "An array whose every item matches `items` (required, so arrays are closed too).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "items"],
+      "properties": {
+        "type": { "type": "string", "const": "array" },
+        "title": { "$ref": "common.schema.json#/$defs/message" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "items": { "$ref": "#/$defs/fieldSchema" },
+        "minItems": { "$ref": "#/$defs/itemBound" },
+        "maxItems": { "$ref": "#/$defs/itemBound" },
+        "uniqueItems": { "type": "boolean" }
+      }
+    },
+    "objectField": {
+      "title": "ObjectField",
+      "description": "A nested closed object.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "additionalProperties", "properties"],
+      "properties": {
+        "type": { "type": "string", "const": "object" },
+        "title": { "$ref": "common.schema.json#/$defs/message" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "additionalProperties": { "type": "boolean", "const": false },
+        "properties": { "$ref": "#/$defs/fieldProperties" },
+        "required": { "$ref": "#/$defs/requiredFields" }
+      }
+    },
+    "lengthBound": {
+      "title": "LengthBound",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65536
+    },
+    "itemBound": {
+      "title": "ItemBound",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000
+    }
+  }
+}

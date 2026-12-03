@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   INSPECTION_SOURCE,
   JOB_REQUEST,
+  asRecord,
   buttonNode,
   checkboxNode,
   formNode,
@@ -15,11 +16,12 @@ import {
   panel,
   treeWith,
 } from './test-fixtures.ts';
-import { deferred, harness, json, problem, renderSlot } from './test-harness.ts';
+import { deferred, harness, problem, refreshedAnswer, renderSlot } from './test-harness.ts';
 
 afterEach(cleanup);
 
-const RECORD = { id: 'job_1', version: 3, photos: false, wiring: false };
+/** The stored inspection ({@link asRecord} shorthand). */
+const RECORD = { version: 3, photos: false, wiring: false };
 
 const focused = (): Element | null => document.activeElement;
 const attr = (element: Element | null, name: string): string | null =>
@@ -68,7 +70,7 @@ function fullPanel(): Record<string, unknown> {
       },
       { job: JOB_REQUEST, inspection: INSPECTION_SOURCE },
     ),
-    data: { job: {}, inspection: RECORD },
+    data: { job: {}, inspection: asRecord(RECORD) },
   });
 }
 
@@ -93,7 +95,7 @@ describe('keyboard', () => {
 
   it('submits with Enter in a text field, once', async () => {
     const h = harness([fullPanel()]);
-    h.answer(json(fullPanel()));
+    h.answer(refreshedAnswer(fullPanel()));
     renderSlot(h);
     const notes = await screen.findByRole('textbox', { name: 'Notes' });
     await userEvent.type(notes, 'All good{Enter}');
@@ -105,7 +107,7 @@ describe('keyboard', () => {
 
   it('toggles a checkbox with Space and submits with Enter on the submit button', async () => {
     const h = harness([inspectionPanel(RECORD)]);
-    h.answer(json(inspectionPanel({ ...RECORD, version: 4, photos: true })));
+    h.answer(refreshedAnswer(inspectionPanel({ ...RECORD, version: 4, photos: true })));
     renderSlot(h);
     await screen.findByRole('checkbox', { name: 'Photos uploaded' });
     await userEvent.tab();
@@ -129,7 +131,9 @@ describe('keyboard', () => {
     await userEvent.keyboard('{Enter}');
     expect(focused()).toBe(save);
     expect(attr(save, 'aria-disabled')).toBe('true');
-    await act(async () => answer.resolve(json(inspectionPanel({ ...RECORD, version: 4 }))));
+    await act(async () =>
+      answer.resolve(refreshedAnswer(inspectionPanel({ ...RECORD, version: 4 }))),
+    );
     await waitFor(() => expect(attr(save, 'aria-disabled')).toBeNull());
     expect(focused()).toBe(screen.getByRole('button', { name: 'Save checklist' }));
   });
@@ -160,7 +164,7 @@ describe('keyboard', () => {
 
   it('confirms with Shift+Tab to the action and Enter', async () => {
     const h = harness([fullPanel()]);
-    h.answer(json(fullPanel()));
+    h.answer(refreshedAnswer(fullPanel()));
     renderSlot(h);
     const approve = await screen.findByRole('button', { name: 'Approve job' });
     approve.focus();
@@ -171,7 +175,7 @@ describe('keyboard', () => {
     );
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(h.submits()).toHaveLength(1));
-    expect(h.submits()[0]).toMatchObject({ action: 'jobs.approve', trigger: '/root/children/1' });
+    expect(h.submits()[0]).toMatchObject({ buttonId: 'approve' });
     await waitFor(() =>
       expect(focused()).toBe(screen.getByRole('button', { name: 'Approve job' })),
     );
@@ -244,12 +248,14 @@ describe('screen readers', () => {
   it('announces progress and success politely and conflicts assertively', async () => {
     const h = harness([inspectionPanel(RECORD)]);
     const answer = deferred();
-    h.answer(answer.promise, problem(409, { record: { ...RECORD, version: 5 } }));
+    h.answer(answer.promise, problem(409));
     renderSlot(h);
     await userEvent.click(await screen.findByRole('button', { name: 'Save checklist' }));
     expect(screen.getByRole('status').textContent).toBe('Saving…');
     expect(screen.queryByRole('alert')).toBeNull();
-    await act(async () => answer.resolve(json(inspectionPanel({ ...RECORD, version: 4 }))));
+    await act(async () =>
+      answer.resolve(refreshedAnswer(inspectionPanel({ ...RECORD, version: 4 }))),
+    );
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Saved.'));
 
     await userEvent.click(screen.getByRole('button', { name: 'Save checklist' }));

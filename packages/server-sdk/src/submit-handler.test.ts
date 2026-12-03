@@ -1,8 +1,10 @@
+import { validateValue } from '@adaptive/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   FEATURE,
   INSPECTIONS,
+  INSTALLED,
   PANEL_ID,
   SLOT,
   TENANT_A,
@@ -58,12 +60,21 @@ interface Answer {
   readonly contentType: string | null;
   readonly body: Record<string, unknown> & {
     code?: string;
-    panel?: {
-      data: Record<string, unknown>;
-      forms?: Record<string, { expectedVersion: number | null }>;
-    } | null;
+    panel?: { data: { [key: string]: unknown; inspection?: RecordView | null } } | null;
     current?: { version: number; value: Record<string, unknown> } | null;
+    errors?: { field: string; message: string }[];
   };
+}
+
+/** What a test reads of a bound record (the protocol checked the rest). */
+interface RecordView {
+  readonly version?: number;
+  readonly body?: Record<string, unknown>;
+}
+
+/** The bound inspection record of a refreshed panel. */
+function inspection(answer: Answer): RecordView | null {
+  return answer.body.panel?.data.inspection ?? null;
 }
 
 async function submit(
@@ -78,16 +89,18 @@ async function submit(
       : new Request(request.url, { ...init, headers: request.headers }),
   );
   const text = await response.text();
-  return {
-    status: response.status,
-    contentType: response.headers.get('content-type'),
-    body: text === '' ? {} : JSON.parse(text),
-  };
+  const contentType = response.headers.get('content-type');
+  const parsed: unknown = text === '' ? {} : JSON.parse(text);
+  // Every answer is a protocol document: a submit-response or a submit-problem.
+  if (response.status === 200) validateValue('submit-response', parsed);
+  else if (contentType === 'application/problem+json') validateValue('submit-problem', parsed);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated just above
+  return { status: response.status, contentType, body: parsed as Answer['body'] };
 }
 
 /** Keys of stored feature records (not idempotency entries). */
 function recordKeys(): string[] {
-  return [...f.storage.dump().keys()].filter((key) => key.includes('/inspections/r/'));
+  return f.storage.inner.keys().filter((key) => key.includes('/inspections/r/'));
 }
 
 describe('same-origin protections (shared with the slot route)', () => {
@@ -175,9 +188,15 @@ describe('identity and the authoritative tree', () => {
     expect(f.authorizeRecord).not.toHaveBeenCalled();
   });
 
-  it('refuses a collection the feature does not declare', async () => {
-    f.runtime.panels = () => [formPanel('job_1', { collections: {} })];
-    expect((await submit(formBody())).status).toBe(404);
+  it('refuses a resolution that does not carry the collection it writes (503)', async () => {
+    f.runtime.panels = () => [formPanel('job_1', { collections: undefined })];
+    expect((await submit(formBody())).status).toBe(503);
+    expect(recordKeys()).toEqual([]);
+  });
+
+  it('answers 404 when the slot value is not a record id (the runtime withholds the panel)', async () => {
+    const answer = await submit(formBody({ slotContext: { jobId: 'job 1' } }));
+    expect(answer.status).toBe(404);
     expect(recordKeys()).toEqual([]);
   });
 
@@ -206,17 +225,28 @@ describe('identity and the authoritative tree', () => {
 
 describe('values', () => {
   it.each([
-    ['a field outside the form', { photos: true, wiring: true, approved: true }],
-    ['a checkbox that is not a boolean', { photos: 'yes', wiring: true }],
-    ['a select value outside its options', { photos: true, wiring: true, result: 'maybe' }],
-    ['a number above max', { photos: true, wiring: true, count: 101 }],
-    ['text over maxLength', { photos: true, wiring: true, notes: 'x'.repeat(201) }],
-    ['a missing required field (collection schema)', { photos: true }],
-    ['a fractional count (collection schema: integer)', { photos: true, wiring: true, count: 1.5 }],
-  ])('rejects %s with 422 and writes nothing', async (_, values) => {
+    ['a field outside the form', { photos: true, wiring: true, approved: true }, undefined],
+    ['a checkbox that is not a boolean', { photos: 'yes', wiring: true }, 'photos'],
+    [
+      'a select value outside its options',
+      { photos: true, wiring: true, result: 'maybe' },
+      'result',
+    ],
+    ['a number above max', { photos: true, wiring: true, count: 101 }, 'count'],
+    ['text over maxLength', { photos: true, wiring: true, notes: 'x'.repeat(201) }, 'notes'],
+    ['a missing required field (collection schema)', { photos: true }, 'wiring'],
+    [
+      'a fractional count (collection schema: integer)',
+      { photos: true, wiring: true, count: 1.5 },
+      'count',
+    ],
+  ])('rejects %s with 422 and writes nothing', async (_, values, field) => {
     const answer = await submit(formBody({ values }));
     expect(answer.status).toBe(422);
     expect(answer.body.code).toBe('invalid_values');
+    expect(answer.body.errors?.map((error) => error.field)).toEqual(
+      field === undefined ? undefined : [field],
+    );
     expect(recordKeys()).toEqual([]);
     expect(f.authorizeRecord).not.toHaveBeenCalled();
   });
@@ -236,6 +266,19 @@ describe('values', () => {
     );
     expect(answer.status).toBe(422);
   });
+
+  it("answers 409 record_limit when the tenant's collection is full", async () => {
+    const full = { ...INSPECTIONS, maxRecordsPerTenant: 1 };
+    f.runtime.panels = () => [
+      { ...INSTALLED, storage: { protocol: 1, collections: { inspections: full } } },
+    ];
+    expect((await submit(formBody({ slotContext: { jobId: 'job_2' } }))).status).toBe(200);
+    const refused = await submit(formBody({ idempotencyKey: KEY_2 }));
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe('record_limit');
+    expect(refused.body.current).toBeUndefined();
+    expect(f.runRecord).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('write, then action', () => {
@@ -244,12 +287,12 @@ describe('write, then action', () => {
       formBody({ values: { photos: true, wiring: false, result: 'pass' } }),
     );
     expect(answer.status).toBe(200);
-    expect(answer.body.panel?.data['inspection']).toEqual({
-      photos: true,
-      wiring: false,
-      result: 'pass',
+    expect(inspection(answer)).toMatchObject({
+      id: 'job_1',
+      version: 1,
+      updatedBy: TENANT_A.actor.id,
+      body: { photos: true, wiring: false, result: 'pass' },
     });
-    expect(answer.body.panel?.forms).toEqual({ inspection: { expectedVersion: 1 } });
     expect(f.runRecord).toHaveBeenCalledTimes(1);
     const args = f.runRecord.mock.calls[0]?.[0];
     expect(args?.input).toEqual({ jobId: 'job_1', complete: true, source: 'panel' });
@@ -257,8 +300,11 @@ describe('write, then action', () => {
     expect(args?.slot).toBe(SLOT);
     expect(args?.idempotencyKey).toBe(KEY);
     // The record is written before the action runs.
-    expect(f.audits.map((event) => [event.outcome, event.scope.panelId])).toEqual([
-      ['succeeded', PANEL_ID],
+    expect(f.audits.map((event) => [event.outcome, event.trigger])).toEqual([
+      [
+        'succeeded',
+        { feature: FEATURE, slot: SLOT, panelId: PANEL_ID, kind: 'form', id: 'inspection' },
+      ],
     ]);
   });
 
@@ -266,7 +312,7 @@ describe('write, then action', () => {
     const version = await f.seed({ photos: false, wiring: false });
     const answer = await submit(formBody({ expectedVersion: version }));
     expect(answer.status).toBe(200);
-    expect(answer.body.panel?.forms).toEqual({ inspection: { expectedVersion: version + 1 } });
+    expect(inspection(answer)?.version).toBe(version + 1);
   });
 
   it('answers 409 with the current record on a version conflict, and runs nothing', async () => {
@@ -276,7 +322,7 @@ describe('write, then action', () => {
     expect(answer.status).toBe(409);
     expect(answer.body.code).toBe('version_conflict');
     expect(answer.body.current).toEqual({ version, value: { photos: true, wiring: false } });
-    expect(answer.body.panel?.forms).toEqual({ inspection: { expectedVersion: version } });
+    expect(inspection(answer)?.version).toBe(version);
     expect(f.runRecord).not.toHaveBeenCalled();
   });
 
@@ -305,8 +351,7 @@ describe('write, then action', () => {
     const failed = await submit(formBody());
     expect(failed.status).toBe(500);
     expect(failed.body.code).toBe('action_failed');
-    expect(failed.body.panel?.data['inspection']).toEqual({ photos: true, wiring: true });
-    expect(failed.body.panel?.forms).toEqual({ inspection: { expectedVersion: 1 } });
+    expect(inspection(failed)).toMatchObject({ version: 1, body: { photos: true, wiring: true } });
     // The user submits again: a new attempt with the version the panel shows.
     const retried = await submit(formBody({ expectedVersion: 1, idempotencyKey: KEY_2 }));
     expect(retried.status).toBe(200);
@@ -321,9 +366,11 @@ describe('write, then action', () => {
     expect(replay.body.panel?.data).toEqual(first.body.panel?.data);
     expect(f.runRecord).toHaveBeenCalledTimes(1);
     expect(f.audits.map((event) => event.outcome)).toEqual(['succeeded', 'replayed']);
-    expect(f.storage.dump().get(recordKeys()[0] ?? '')).toMatchObject({ value: { photos: true } });
-    expect(first.body.panel?.forms).toEqual({ inspection: { expectedVersion: 1 } });
-    expect(replay.body.panel?.forms).toEqual({ inspection: { expectedVersion: 1 } });
+    expect((await f.storage.dump()).get(recordKeys()[0] ?? '')).toMatchObject({
+      body: { photos: true },
+    });
+    expect(inspection(first)?.version).toBe(1);
+    expect(inspection(replay)?.version).toBe(1);
   });
 
   it('keeps tenants independent: the same key in another tenant runs and writes again', async () => {
@@ -350,8 +397,9 @@ describe('write, then action', () => {
     expect(f.audits).toHaveLength(1);
     expect(f.audits[0]).toMatchObject({
       action: 'jobs.recordInspection',
-      actor: TENANT_A.actor,
-      scope: { tenantId: TENANT_A.tenantId, feature: FEATURE, slot: SLOT, panelId: PANEL_ID },
+      tenantId: TENANT_A.tenantId,
+      actorId: TENANT_A.actor.id,
+      trigger: { feature: FEATURE, slot: SLOT, panelId: PANEL_ID, kind: 'form', id: 'inspection' },
       traceId: expect.stringMatching(/^[0-9a-f]{32}$/),
       inputDigest: expect.stringMatching(/^sha256:/),
     });
@@ -367,6 +415,22 @@ describe('buttons', () => {
     expect(f.runReview.mock.calls[0]?.[0].input).toEqual({ jobId: 'job_1', status: 'in_progress' });
     expect(answer.body.panel?.data['job']).toEqual({ id: 'job_1', status: 'in_progress' });
     expect(recordKeys()).toEqual([]);
+    expect(f.audits.map((event) => event.trigger)).toEqual([
+      { feature: FEATURE, slot: SLOT, panelId: PANEL_ID, kind: 'button', id: 'request-review' },
+    ]);
+  });
+
+  it('replays a repeated press with the same key: one run, the stored result', async () => {
+    expect((await submit(buttonBody())).status).toBe(200);
+    expect((await submit(buttonBody())).status).toBe(200);
+    expect(f.runReview).toHaveBeenCalledTimes(1);
+    expect(f.audits.map((event) => event.outcome)).toEqual(['succeeded', 'replayed']);
+  });
+
+  it('refuses the browser naming the action or its trigger (400)', async () => {
+    const legacy = buttonBody({ action: 'jobs.requestReview', trigger: '/root/children/2' });
+    expect((await submit(legacy)).status).toBe(400);
+    expect(f.runReview).not.toHaveBeenCalled();
   });
 
   it('rejects values or expectedVersion for a button', async () => {

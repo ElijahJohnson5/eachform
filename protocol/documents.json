@@ -60,6 +60,36 @@
       "schema": "runtime-health.schema.json",
       "maxBytes": 4096,
       "maxDepth": 4
+    },
+    "feature-storage": {
+      "schema": "feature-storage.schema.json",
+      "maxBytes": 65536,
+      "maxDepth": 32
+    },
+    "feature-record": {
+      "schema": "feature-record.schema.json",
+      "maxBytes": 73728,
+      "maxDepth": 32
+    },
+    "submit-request": {
+      "schema": "submit-request.schema.json",
+      "maxBytes": 16384,
+      "maxDepth": 16
+    },
+    "submit-response": {
+      "schema": "submit-response.schema.json",
+      "maxBytes": 1048576,
+      "maxDepth": 64
+    },
+    "submit-problem": {
+      "schema": "submit-problem.schema.json",
+      "maxBytes": 1048576,
+      "maxDepth": 64
+    },
+    "action-audit-event": {
+      "schema": "action-audit-event.schema.json",
+      "maxBytes": 8192,
+      "maxDepth": 4
     }
   }
 }

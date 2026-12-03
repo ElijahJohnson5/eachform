@@ -1,0 +1,186 @@
+{
+  "protocol": 1,
+  "data": {},
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "form",
+        "id": "wide",
+        "submit": {
+          "thenAction": {
+            "name": "jobs.update",
+            "input": {}
+          }
+        },
+        "children": [
+          {
+            "type": "checkbox",
+            "name": "f0",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f1",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f2",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f3",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f4",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f5",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f6",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f7",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f8",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f9",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f10",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f11",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f12",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f13",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f14",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f15",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f16",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f17",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f18",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f19",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f20",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f21",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f22",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f23",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f24",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f25",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f26",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f27",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f28",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f29",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f30",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f31",
+            "label": "x"
+          },
+          {
+            "type": "checkbox",
+            "name": "f32",
+            "label": "x"
+          }
+        ]
+      }
+    ]
+  }
+}

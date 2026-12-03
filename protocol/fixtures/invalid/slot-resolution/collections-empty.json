@@ -1,0 +1,63 @@
+{
+  "generation": 7,
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "panels": [
+    {
+      "feature": "installation-compliance",
+      "panelId": "inspection-panel",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "job": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "bind": "slot.jobId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "children": [
+            {
+              "type": "text",
+              "value": "Installation inspection",
+              "tone": "strong"
+            },
+            {
+              "type": "button",
+              "id": "request-approval",
+              "label": "Request supervisor approval",
+              "action": "jobs.requestApproval",
+              "input": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                },
+                "valueCents": {
+                  "bind": "data.job.valueCents"
+                },
+                "urgent": false
+              },
+              "confirm": "Send an approval request to the supervisor?"
+            }
+          ]
+        }
+      },
+      "data": {
+        "job": {
+          "resource": "jobs.get",
+          "input": {
+            "jobId": "job_123"
+          }
+        }
+      },
+      "actions": {
+        "jobs.requestApproval": {
+          "version": "1.0.0"
+        }
+      },
+      "collections": {}
+    }
+  ]
+}

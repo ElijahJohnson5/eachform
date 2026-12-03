@@ -23,7 +23,7 @@ export type {
   GuardHook,
   RuntimeHealthReport,
 } from './server.ts';
-export type { ActionAuditEvent, ActionOutcome, AuditSink } from './actions.ts';
+export type { ActionOutcome, AuditSink } from './actions.ts';
 export type { ResolvedContext, TrustedContext } from './context.ts';
 export { Authorized, authorized } from './authorized.ts';
 export type { GuardCallOptions } from './guard.ts';
@@ -82,16 +82,6 @@ export type { SlotRouteOptions } from './slot-handler.ts';
 export { consoleLogger } from './logger.ts';
 export type { AdaptiveLogger, LogFields } from './logger.ts';
 export type { JsonObject, JsonValue } from './json-data.ts';
-// Phase 2 draft contracts (docs/plans/phase2-shared-contracts.md); canonical types replace them.
-export type {
-  DraftSlotPanel,
-  DraftSlotResponse,
-  DraftUiNode,
-  DraftUiTree,
-  FormState,
-  SubmitRequest,
-  SubmitResponse,
-} from './phase2-draft.ts';
 
 // Feature storage (ADR-0011): the adapter contract and the record types. Adapters live in
 // `@adaptive/server/storage/{postgres,redis,sqlite,memory}`, the conformance suite in
@@ -104,7 +94,7 @@ export type {
   StorageAdapter,
   StoredEntry,
 } from './storage/adapter.ts';
-export type { CollectionDeclaration, FeatureStorageDeclaration } from './storage/declaration.ts';
+export type { CollectionDefinition, FeatureStorage } from '@adaptive/protocol';
 export { StorageConflictError, StorageError } from './storage/errors.ts';
 export type { StorageErrorCode } from './storage/errors.ts';
 export type {
@@ -117,4 +107,15 @@ export type {
 export type { FeatureRecord, RecordPage } from './storage/record.ts';
 // Protocol documents the host sees (slot route responses, health probes), re-exported for
 // convenience; `@adaptive/protocol` is the source of truth.
-export type { RuntimeHealth, SlotPanel, SlotResponse, UiNode, UiTree } from '@adaptive/protocol';
+export type {
+  ActionAuditEvent,
+  FeatureRecord as ProtocolFeatureRecord,
+  RuntimeHealth,
+  SlotPanel,
+  SlotResponse,
+  SubmitProblem,
+  SubmitRequest,
+  SubmitResponse,
+  UiNode,
+  UiTree,
+} from '@adaptive/protocol';

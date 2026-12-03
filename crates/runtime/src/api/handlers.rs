@@ -1,11 +1,10 @@
 //! Request handling: routing, authentication, the three endpoints.
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use adaptive_protocol::{
-    Binding, DataRequest, DataRequestTemplate, Expression, GuardEnvelope, HealthStatus,
+    Binding, DataRequest, DataRequestTemplate, Document, Expression, GuardEnvelope, HealthStatus,
     HookDefinition, Literal, PROTOCOL_VERSION, ResolvedPanel, RuntimeHealth, SlotRequest,
     SlotResolution, Stage, decode,
 };
@@ -39,6 +38,10 @@ pub(crate) const RESOLVE_SLOT_PATH: &str = "/v1/resolve-slot";
 /// Most panels in one `slot-resolution`: the schema's `maxItems` for `panels`
 /// (`protocol/schemas/slot-resolution.schema.json`; a test pins the two together).
 const MAX_PANELS: usize = 16;
+
+/// Largest serialized `slot-resolution`: the protocol's pre-parse limit, less room for the
+/// envelope (generation and trace id).
+const MAX_RESOLUTION_BYTES: usize = Document::SlotResolution.limits().max_bytes - 1024;
 
 /// A response body.
 pub(crate) type ResponseBody = Full<Bytes>;
@@ -372,6 +375,19 @@ impl Runtime {
             );
             panels.truncate(MAX_PANELS);
         }
+        // Phase 2 panels carry collection declarations, so sixteen of them could exceed the
+        // receiver's byte limit; keep the first that fit, like the panel cap.
+        let fitting = fitting_panels(&panels, MAX_RESOLUTION_BYTES);
+        if fitting < panels.len() {
+            warn!(
+                %trace_id,
+                slot = %request.slot,
+                installed = panels.len(),
+                kept = fitting,
+                "panels exceed the slot resolution byte limit; keeping the first by feature id"
+            );
+            panels.truncate(fitting);
+        }
         info!(
             %trace_id,
             slot = %request.slot,
@@ -401,10 +417,34 @@ fn hook_limits(options: &ApiOptions, hook: &HookDefinition) -> Limits {
     limits
 }
 
+/// How many of `panels`, from the first, fit in `max_bytes` of serialized resolution.
+fn fitting_panels(panels: &[ResolvedPanel], max_bytes: usize) -> usize {
+    let mut total = 0_usize;
+    for (index, panel) in panels.iter().enumerate() {
+        // A panel that cannot be serialized cannot be sent either.
+        let size = serde_json::to_vec(panel).map_or(usize::MAX, |bytes| bytes.len() + 1);
+        total = total.saturating_add(size);
+        if total > max_bytes {
+            return index;
+        }
+    }
+    panels.len()
+}
+
 /// The feature's panel for the requested slot, or `None` if it has none or must be withheld:
-/// its manifest's slot range does not admit the version, the installation lacks a permission the
-/// slot or a data resource needs, a resource is not in `requires.resources`, or a substituted
-/// resource input does not match the resource's input schema.
+///
+/// - its manifest's slot range does not admit the version, or the installation lacks a
+///   permission the slot needs;
+/// - an action a form or button triggers is not admitted by `requires.actions`, is not in the
+///   contract, or needs a permission the installation lacks;
+/// - a collection the panel reads or saves is not granted (declared by the feature's storage);
+/// - a data resource is not in `requires.resources`, needs a permission the installation lacks,
+///   or its substituted input does not match the resource's input schema;
+/// - a record source's or `saveRecord`'s substituted id is not a record id (also when the slot
+///   value is missing or `null`).
+///
+/// The panel is built by [`LoadedPanel::resolve`](crate::installations::LoadedPanel::resolve),
+/// the same function whose output was validated as a protocol `slot-resolution` at load.
 fn panel_for(
     installations: &Installations,
     install: &Installation,
@@ -424,6 +464,7 @@ fn panel_for(
         None
     };
     let manifest = install.manifest();
+    let granted = |permissions: &[String]| permissions.iter().all(|p| install.grants().contains(p));
     let admits = manifest
         .requires
         .slots
@@ -432,49 +473,80 @@ fn panel_for(
     if !admits {
         return withheld("slot version not admitted by the manifest");
     }
-    if !slot_permissions
-        .iter()
-        .all(|p| install.grants().contains(p))
-    {
+    if !granted(slot_permissions) {
         return withheld("slot permission not granted");
     }
-    let mut data = BTreeMap::new();
-    for (key, template) in &panel.tree.data {
-        if !manifest.requires.resources.contains_key(&template.resource) {
-            return withheld("resource not in requires.resources");
-        }
-        let Some(resource) = installations.resource(&template.resource) else {
-            return withheld("resource not in the contract");
+    for name in panel.actions.keys() {
+        let Some(action) = installations.action(name) else {
+            return withheld("action not in the contract");
         };
-        if !resource
-            .permissions
-            .iter()
-            .all(|p| install.grants().contains(p))
-        {
-            return withheld("resource permission not granted");
+        let admitted = manifest
+            .requires
+            .actions
+            .get(name)
+            .is_some_and(|range| semver::satisfies(range, &action.version));
+        if !admitted {
+            return withheld("action not admitted by requires.actions");
         }
-        let call = substitute_slot_bindings(template, &request.slot_context);
-        let input = Value::Object(call.input);
-        if installations.validate(&resource.input, &input).is_err() {
-            return withheld("resource input does not match its schema");
+        if !granted(&action.permissions) {
+            return withheld("action permission not granted");
         }
-        let Value::Object(input) = input else {
-            return withheld("resource input is not an object");
-        };
-        data.insert(
-            key.clone(),
-            DataRequest {
-                resource: call.resource,
-                input,
-            },
-        );
     }
-    Some(ResolvedPanel {
-        feature: feature.to_owned(),
-        panel_id: panel.panel_id.clone(),
-        tree: panel.tree.clone(),
-        data,
-    })
+    if !panel
+        .collections
+        .keys()
+        .all(|name| install.collection_granted(name))
+    {
+        return withheld("collection not granted");
+    }
+
+    let resolved = panel.resolve(
+        feature,
+        |template| {
+            if !manifest.requires.resources.contains_key(&template.resource) {
+                return Err("resource not in requires.resources");
+            }
+            let Some(resource) = installations.resource(&template.resource) else {
+                return Err("resource not in the contract");
+            };
+            if !granted(&resource.permissions) {
+                return Err("resource permission not granted");
+            }
+            let input =
+                Value::Object(substitute_slot_bindings(template, &request.slot_context).input);
+            if installations.validate(&resource.input, &input).is_err() {
+                return Err("resource input does not match its schema");
+            }
+            match input {
+                Value::Object(input) => Ok(input),
+                _ => Err("resource input is not an object"),
+            }
+        },
+        |id| match expression_value(id, &request.slot_context) {
+            Value::String(id) if is_record_id(&id) => Ok(id),
+            _ => Err("record id does not match the record id pattern"),
+        },
+    );
+    match resolved {
+        Ok(panel) => Some(panel),
+        Err(reason) => withheld(reason),
+    }
+}
+
+/// Whether `id` is a protocol record id (`^[A-Za-z0-9_-]{1,64}$`).
+fn is_record_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// A literal, or a `slot.*` binding looked up in the slot context (missing gives `null`).
+fn expression_value(expression: &Expression, slot_context: &Map<String, Value>) -> Value {
+    match expression {
+        Expression::Bind(Binding { bind }) => slot_value(bind, slot_context),
+        Expression::Literal(literal) => literal_value(literal),
+    }
 }
 
 /// The resource call of a UI tree data template, with its `{"bind": "slot.<field>…"}` inputs

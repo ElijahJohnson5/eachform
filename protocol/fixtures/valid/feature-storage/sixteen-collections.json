@@ -1,0 +1,181 @@
+{
+  "protocol": 1,
+  "collections": {
+    "c0": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c1": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c2": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c3": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c4": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c5": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c6": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c7": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c8": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c9": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c10": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c11": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c12": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c13": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c14": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    },
+    "c15": {
+      "version": 1,
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "indexes": [],
+      "maxRecordBytes": 2,
+      "maxRecordsPerTenant": 1
+    }
+  }
+}

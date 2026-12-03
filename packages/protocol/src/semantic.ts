@@ -1,6 +1,9 @@
-import { canonicalBytes } from './canonical.ts';
+import { canonicalBytes, canonicalize } from './canonical.ts';
+import { checkTreeStorage } from './compat.ts';
 import { ProtocolError } from './errors.ts';
 import type { DocumentName } from './generated/schemas.ts';
+import type { FeatureStorage, UiTree } from './generated/types.ts';
+import { validateSchema } from './validate.ts';
 
 // Cross-reference checks JSON Schema cannot express. Run only on schema-valid values; mirrors
 // crates/protocol/src/semantic.rs.
@@ -83,113 +86,411 @@ export const MAX_UI_TREE_DEPTH = 12;
 export const MAX_CONDITION_DEPTH = 4;
 /** Largest canonical (RFC 8785) size of a UI tree embedded in a slot resolution or response. */
 export const MAX_UI_TREE_BYTES: number = 16 * 1024;
+/** Most record sources in one UI tree. */
+export const MAX_RECORD_SOURCES = 4;
+/** Most forms in one UI tree. */
+export const MAX_FORMS = 4;
+/** Most fields in one form. */
+export const MAX_FORM_FIELDS = 32;
+/** Most buttons in one UI tree. */
+export const MAX_BUTTONS = 16;
+/** Most list elements a renderer renders (the rest are not shown). */
+export const MAX_LIST_ITEMS = 100;
+/** Largest canonical (RFC 8785) size of a record body (the largest `maxRecordBytes`). */
+export const MAX_RECORD_BODY_BYTES: number = 64 * 1024;
 
 const NODE_CHILDREN = ['then', 'else'] as const;
 
-function checkExpression(expression: unknown, dataKeys: JsonObject): void {
-  if (!isObject(expression)) return;
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? (value as unknown[]) : []);
+
+function bindPath(expression: unknown): string | undefined {
+  if (!isObject(expression)) return undefined;
   const path = expression['bind'];
-  if (typeof path !== 'string') return;
-  const [root, key] = path.split('.');
-  if (root === 'data' && !has(dataKeys, key)) {
-    throw new Error(`binding \`${path}\` names undeclared data key \`${String(key)}\``);
-  }
+  return typeof path === 'string' ? path : undefined;
 }
 
-function checkCondition(condition: unknown, depth: number, dataKeys: JsonObject): void {
-  if (depth > MAX_CONDITION_DEPTH) {
-    throw new Error(`condition nesting exceeds ${MAX_CONDITION_DEPTH}`);
+/** The fields of the form being walked. */
+interface FormScope {
+  readonly id: string;
+  readonly fields: Set<string>;
+}
+
+class TreeWalk {
+  count = 0;
+  forms = 0;
+  buttons = 0;
+  readonly triggers = new Set<string>();
+  form: FormScope | undefined = undefined;
+  inListItem = false;
+
+  readonly data: JsonObject;
+
+  constructor(data: JsonObject) {
+    this.data = data;
   }
-  if (!isObject(condition)) return;
-  for (const [operator, operand] of Object.entries(condition)) {
-    if (operator === 'not') {
-      checkCondition(operand, depth + 1, dataKeys);
-    } else if (operator === 'all' || operator === 'any') {
-      for (const item of Array.isArray(operand) ? (operand as unknown[]) : []) {
-        checkCondition(item, depth + 1, dataKeys);
+
+  /** A `data.<key>` binding names a declared key; `item.*` appears only inside list items. */
+  checkExpression(expression: unknown): void {
+    const path = bindPath(expression);
+    if (path === undefined) return;
+    const [root, key] = path.split('.');
+    if (root === 'data' && !has(this.data, key)) {
+      throw new Error(`binding \`${path}\` names undeclared data key \`${String(key)}\``);
+    }
+    if (root === 'item' && !this.inListItem) {
+      throw new Error(`binding \`${path}\` is outside a list item`);
+    }
+  }
+
+  checkCondition(condition: unknown, depth: number): void {
+    if (depth > MAX_CONDITION_DEPTH) {
+      throw new Error(`condition nesting exceeds ${MAX_CONDITION_DEPTH}`);
+    }
+    if (!isObject(condition)) return;
+    for (const [operator, operand] of Object.entries(condition)) {
+      if (operator === 'not') {
+        this.checkCondition(operand, depth + 1);
+      } else if (operator === 'all' || operator === 'any') {
+        for (const item of list(operand)) this.checkCondition(item, depth + 1);
+      } else if (operator === 'truthy') {
+        this.checkExpression(operand);
+      } else {
+        for (const item of list(operand)) this.checkExpression(item);
       }
-    } else if (operator === 'truthy') {
-      checkExpression(operand, dataKeys);
-    } else {
-      for (const item of Array.isArray(operand) ? (operand as unknown[]) : []) {
-        checkExpression(item, dataKeys);
+    }
+  }
+
+  addTrigger(id: unknown): void {
+    const key = String(id);
+    if (this.triggers.has(key)) throw new Error(`form or button id \`${key}\` is used twice`);
+    this.triggers.add(key);
+  }
+
+  visit(node: unknown, depth: number): void {
+    this.count += 1;
+    if (this.count > MAX_UI_TREE_NODES) throw new Error(`more than ${MAX_UI_TREE_NODES} nodes`);
+    if (depth > MAX_UI_TREE_DEPTH) throw new Error(`node depth exceeds ${MAX_UI_TREE_DEPTH}`);
+    if (!isObject(node)) return;
+    this.checkExpression(node['value']);
+    for (const item of list(node['items'])) {
+      if (isObject(item)) this.checkExpression(item['value']);
+    }
+    const type = node['type'];
+    if (type === 'when') {
+      this.checkCondition(node['test'], 1);
+    } else if (type === 'form') {
+      this.visitForm(node, depth);
+      return;
+    } else if (type === 'checkbox' || type === 'input' || type === 'select') {
+      this.visitField(node);
+    } else if (type === 'list') {
+      if (this.inListItem) throw new Error('lists cannot nest');
+      this.checkExpression(node['items']);
+      this.inListItem = true;
+      this.visit(node['item'], depth + 1);
+      this.inListItem = false;
+      return;
+    } else if (type === 'button') {
+      if (this.form !== undefined) throw new Error('a button cannot be inside a form');
+      if (this.inListItem) throw new Error('a button cannot be inside a list item');
+      this.buttons += 1;
+      if (this.buttons > MAX_BUTTONS) throw new Error(`more than ${MAX_BUTTONS} buttons`);
+      this.addTrigger(node['id']);
+      const input = node['input'];
+      for (const value of Object.values(isObject(input) ? input : {})) this.checkExpression(value);
+    }
+    for (const child of list(node['children'])) this.visit(child, depth + 1);
+    for (const field of NODE_CHILDREN) {
+      if (Object.hasOwn(node, field)) this.visit(node[field], depth + 1);
+    }
+  }
+
+  visitForm(node: JsonObject, depth: number): void {
+    if (this.form !== undefined) throw new Error('forms cannot nest');
+    if (this.inListItem) throw new Error('a form cannot be inside a list item');
+    this.forms += 1;
+    if (this.forms > MAX_FORMS) throw new Error(`more than ${MAX_FORMS} forms`);
+    const id = String(node['id']);
+    this.addTrigger(id);
+    const scope: FormScope = { id, fields: new Set() };
+    this.form = scope;
+    for (const child of list(node['children'])) this.visit(child, depth + 1);
+    this.form = undefined;
+    const submit = isObject(node['submit']) ? node['submit'] : {};
+    if (Object.hasOwn(submit, 'saveRecord')) {
+      const target = canonicalize(submit['saveRecord']);
+      const matches = Object.values(this.data).some(
+        (source) =>
+          isObject(source) &&
+          Object.hasOwn(source, 'record') &&
+          canonicalize(source['record']) === target,
+      );
+      if (!matches) {
+        throw new Error(
+          `form \`${id}\` saves a record that is not one of the tree's record sources`,
+        );
       }
+    }
+    const action = submit['thenAction'];
+    const input = isObject(action) && isObject(action['input']) ? action['input'] : {};
+    for (const value of Object.values(input)) {
+      const path = bindPath(value);
+      if (path?.startsWith('form.') === true && !scope.fields.has(path.slice('form.'.length))) {
+        throw new Error(`form \`${id}\` binds \`${path}\`, which is not one of its fields`);
+      }
+    }
+  }
+
+  visitField(node: JsonObject): void {
+    const name = String(node['name']);
+    if (this.inListItem) throw new Error(`field \`${name}\` cannot be inside a list item`);
+    const form = this.form;
+    if (form === undefined) throw new Error(`field \`${name}\` is outside a form`);
+    if (form.fields.has(name))
+      throw new Error(`form \`${form.id}\` has two fields named \`${name}\``);
+    form.fields.add(name);
+    if (form.fields.size > MAX_FORM_FIELDS) {
+      throw new Error(`form \`${form.id}\` has more than ${MAX_FORM_FIELDS} fields`);
+    }
+    if (node['type'] === 'select') {
+      const values = new Set<unknown>();
+      for (const option of list(node['options'])) {
+        const value = isObject(option) ? option['value'] : undefined;
+        if (values.has(value)) throw new Error(`select \`${name}\` repeats an option value`);
+        values.add(value);
+      }
+      const initial = node['value'];
+      if (typeof initial === 'string' && !values.has(initial)) {
+        throw new Error(`select \`${name}\` starts with a value that is not an option`);
+      }
+    }
+    const { min, max } = node;
+    if (typeof min === 'number' && typeof max === 'number' && min > max) {
+      throw new Error(`input \`${name}\` has min > max`);
     }
   }
 }
 
 /**
- * Checks a schema-valid `ui-tree`: node count, node depth, condition depth and that every
- * `data.<key>` binding names a declared data key.
+ * Checks a schema-valid `ui-tree`: node count and depth, condition depth, data keys, record
+ * sources, forms, fields, lists and buttons (see the schema's description).
  */
 function checkUiTree(tree: unknown): void {
-  const dataKeys = object(tree, 'data');
-  let count = 0;
-  const visit = (node: unknown, depth: number): void => {
-    count += 1;
-    if (count > MAX_UI_TREE_NODES) throw new Error(`more than ${MAX_UI_TREE_NODES} nodes`);
-    if (depth > MAX_UI_TREE_DEPTH) throw new Error(`node depth exceeds ${MAX_UI_TREE_DEPTH}`);
-    if (!isObject(node)) return;
-    checkExpression(node['value'], dataKeys);
-    const items = node['items'];
-    for (const item of Array.isArray(items) ? (items as unknown[]) : []) {
-      if (isObject(item)) checkExpression(item['value'], dataKeys);
-    }
-    if (node['type'] === 'when') checkCondition(node['test'], 1, dataKeys);
-    const children = node['children'];
-    for (const child of Array.isArray(children) ? (children as unknown[]) : []) {
-      visit(child, depth + 1);
-    }
-    for (const field of NODE_CHILDREN) {
-      if (Object.hasOwn(node, field)) visit(node[field], depth + 1);
-    }
-  };
-  visit(isObject(tree) ? tree['root'] : undefined, 1);
+  const data = object(tree, 'data');
+  const records = Object.values(data).filter(
+    (source) => isObject(source) && Object.hasOwn(source, 'record'),
+  );
+  if (records.length > MAX_RECORD_SOURCES) {
+    throw new Error(`more than ${MAX_RECORD_SOURCES} record sources`);
+  }
+  new TreeWalk(data).visit(isObject(tree) ? tree['root'] : undefined, 1);
 }
 
-/** Panels in a slot resolution or slot response; `resources` compares resource names too. */
-function checkPanels(document: unknown, resources: boolean): void {
+/**
+ * Checks a schema-valid `feature-record`: `updatedAt` is not before `createdAt` (the fixed
+ * timestamp format orders like its text) and the body is at most 64 KiB in canonical form.
+ */
+function checkFeatureRecord(record: unknown): void {
+  const created = isObject(record) ? String(record['createdAt']) : '';
+  const updated = isObject(record) ? String(record['updatedAt']) : '';
+  if (updated < created) throw new Error('updatedAt is before createdAt');
+  const body = isObject(record) ? record['body'] : null;
+  if (canonicalBytes(body).length > MAX_RECORD_BODY_BYTES) {
+    throw new Error(`the record body is larger than ${MAX_RECORD_BODY_BYTES} bytes`);
+  }
+}
+
+const sameKeys = (a: Iterable<string>, b: Iterable<string>): boolean =>
+  [...a].toSorted().join('\n') === [...b].toSorted().join('\n');
+
+/**
+ * Which document a panel belongs to: `resolution` (slot-resolution: resource calls, record reads,
+ * collections, forms and actions) or `response` (slot-response, submit-response and
+ * submit-problem: resource output and records in `data`).
+ */
+type PanelKind = 'resolution' | 'response';
+
+/** Checks one panel against its tree. */
+function checkPanel(panel: JsonObject, at: string, kind: PanelKind): void {
+  const tree = panel['tree'];
+  try {
+    checkUiTree(tree);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`${at}.tree: ${detail}`, { cause: error });
+  }
+  if (canonicalBytes(tree).length > MAX_UI_TREE_BYTES) {
+    throw new Error(`${at}.tree is larger than ${MAX_UI_TREE_BYTES} bytes`);
+  }
+  const sources = object(tree, 'data');
+  const records = new Map<string, JsonObject>();
+  for (const [key, source] of Object.entries(sources)) {
+    if (isObject(source) && isObject(source['record'])) records.set(key, source['record']);
+  }
+  const data = object(panel, 'data');
+  if (!sameKeys(Object.keys(data), Object.keys(sources))) {
+    throw new Error(`${at}.data keys differ from the tree's data keys`);
+  }
+  if (kind === 'response') checkResponseData(data, records, at);
+  else checkResolution(panel, tree, sources, records, at);
+}
+
+/** `slot-response` data: an object per resource key, `null` or a `feature-record` per record key. */
+function checkResponseData(
+  data: JsonObject,
+  records: ReadonlyMap<string, JsonObject>,
+  at: string,
+): void {
+  for (const [key, value] of Object.entries(data)) {
+    if (!records.has(key)) {
+      if (!isObject(value)) throw new Error(`${at}.data.${key} is not a resource output object`);
+    } else if (value !== null) {
+      try {
+        validateSchema('feature-record', value);
+        checkFeatureRecord(value);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`${at}.data.${key} is not a record: ${detail}`, { cause: error });
+      }
+    }
+  }
+}
+
+/** An optional object member of a resolved panel (omitted when empty). */
+const optionalObject = (value: JsonObject, key: string): JsonObject => {
+  const member = value[key];
+  return isObject(member) ? member : {};
+};
+
+/** The forms and buttons of a (semantically valid) tree, in document order. */
+function collectTriggers(
+  node: unknown,
+  forms: Map<string, JsonObject>,
+  actions: Set<string>,
+): void {
+  if (!isObject(node)) return;
+  if (node['type'] === 'form') {
+    const submit = isObject(node['submit']) ? node['submit'] : {};
+    forms.set(String(node['id']), submit);
+    const then = submit['thenAction'];
+    if (isObject(then)) actions.add(String(then['name']));
+    return;
+  }
+  if (node['type'] === 'button') {
+    actions.add(String(node['action']));
+    return;
+  }
+  for (const child of list(node['children'])) collectTriggers(child, forms, actions);
+  for (const field of [...NODE_CHILDREN, 'item']) collectTriggers(node[field], forms, actions);
+}
+
+/**
+ * `slot-resolution` panel: requests match the tree's sources; `collections`, `forms` and
+ * `actions` are exactly what the tree uses.
+ */
+function checkResolution(
+  panel: JsonObject,
+  tree: unknown,
+  sources: JsonObject,
+  records: ReadonlyMap<string, JsonObject>,
+  at: string,
+): void {
+  const data = object(panel, 'data');
+  for (const [key, source] of Object.entries(sources)) {
+    const request = data[key];
+    const locator = records.get(key);
+    if (locator !== undefined) {
+      const record = isObject(request) ? request['record'] : undefined;
+      if (!isObject(record)) throw new Error(`${at}.data.${key} is not a record read`);
+      if (record['collection'] !== locator['collection']) {
+        throw new Error(`${at}.data.${key} reads another collection than the tree's`);
+      }
+      if (typeof locator['id'] === 'string' && record['id'] !== locator['id']) {
+        throw new Error(`${at}.data.${key} changes the tree's literal record id`);
+      }
+    } else if (
+      !isObject(request) ||
+      !isObject(source) ||
+      request['resource'] !== source['resource']
+    ) {
+      throw new Error(`${at}.data.${key} is not a call to the tree's resource`);
+    }
+  }
+
+  const collections = optionalObject(panel, 'collections');
+  const named = new Set([...records.values()].map((locator) => String(locator['collection'])));
+  if (!sameKeys(Object.keys(collections), named)) {
+    throw new Error(`${at}.collections differ from the tree's record collections`);
+  }
+  // Schema-valid, so the shapes are the generated types.
+  const storage: unknown = { protocol: 1, collections };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the schema stage checked both
+  const [issue] = checkTreeStorage(tree as UiTree, storage as FeatureStorage);
+  if (issue !== undefined) {
+    throw new Error(`${at}: tree and collections differ: ${issue.code} at ${issue.at}`);
+  }
+
+  const forms = optionalObject(panel, 'forms');
+  const treeForms = new Map<string, JsonObject>();
+  const triggered = new Set<string>();
+  collectTriggers(isObject(tree) ? tree['root'] : undefined, treeForms, triggered);
+  if (!sameKeys(Object.keys(forms), treeForms.keys())) {
+    throw new Error(`${at}.forms differ from the tree's forms`);
+  }
+  for (const [id, submit] of treeForms) {
+    const resolved = optionalObject(forms, id);
+    const target = submit['saveRecord'];
+    const saved = resolved['saveRecord'];
+    if (isObject(target) !== isObject(saved)) {
+      throw new Error(`${at}.forms.${id}.saveRecord differs from the tree's form`);
+    }
+    if (isObject(target)) {
+      const key = [...records].find(
+        ([, locator]) => canonicalize(locator) === canonicalize(target),
+      );
+      const request = key === undefined ? undefined : data[key[0]];
+      const read = isObject(request) ? request['record'] : undefined;
+      if (read === undefined || canonicalize(read) !== canonicalize(saved)) {
+        throw new Error(`${at}.forms.${id}.saveRecord is not the record its source reads`);
+      }
+    }
+    const then = submit['thenAction'];
+    const action = isObject(then) ? then['name'] : undefined;
+    if (resolved['thenAction'] !== action) {
+      throw new Error(`${at}.forms.${id}.thenAction differs from the tree's form`);
+    }
+  }
+
+  const actions = optionalObject(panel, 'actions');
+  if (!sameKeys(Object.keys(actions), triggered)) {
+    throw new Error(`${at}.actions differ from the actions the tree triggers`);
+  }
+}
+
+/** Panels in a slot resolution or slot response: unique (feature, panelId), each checked. */
+function checkPanels(document: unknown, kind: PanelKind): void {
   const panels = isObject(document) ? document['panels'] : undefined;
   const seen = new Set<string>();
-  for (const [index, panel] of (Array.isArray(panels) ? (panels as unknown[]) : []).entries()) {
+  for (const [index, panel] of list(panels).entries()) {
     if (!isObject(panel)) continue;
     const id = `${String(panel['feature'])}/${String(panel['panelId'])}`;
     if (seen.has(id)) throw new Error(`panels[${index}]: duplicate panel ${id}`);
     seen.add(id);
-    const tree = panel['tree'];
-    try {
-      checkUiTree(tree);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      throw new Error(`panels[${index}].tree: ${detail}`, { cause: error });
-    }
-    if (canonicalBytes(tree).length > MAX_UI_TREE_BYTES) {
-      throw new Error(`panels[${index}].tree is larger than ${MAX_UI_TREE_BYTES} bytes`);
-    }
-    const declared = object(tree, 'data');
-    const data = object(panel, 'data');
-    const declaredKeys = Object.keys(declared).toSorted();
-    if (declaredKeys.join('\n') !== Object.keys(data).toSorted().join('\n')) {
-      throw new Error(`panels[${index}].data keys differ from the tree's data keys`);
-    }
-    if (!resources) continue;
-    for (const key of declaredKeys) {
-      const template = declared[key];
-      const request = data[key];
-      const expected = isObject(template) ? template['resource'] : undefined;
-      if (!isObject(request) || request['resource'] !== expected) {
-        throw new Error(`panels[${index}].data.${key} is not a call to ${String(expected)}`);
-      }
-    }
+    checkPanel(panel, `panels[${index}]`, kind);
   }
+}
+
+/** The single `panel` of a submit response or problem, when not null. */
+function checkSinglePanel(document: unknown, kind: PanelKind): void {
+  const panel = isObject(document) ? document['panel'] : undefined;
+  if (isObject(panel)) checkPanel(panel, 'panel', kind);
 }
 
 function checkLocalInstallationConfig(config: unknown): void {
   const features = object(config, 'features');
   const installations = isObject(config) ? config['installations'] : undefined;
   const seen = new Set<string>();
-  const list = Array.isArray(installations) ? (installations as unknown[]) : [];
-  for (const [index, installation] of list.entries()) {
+  for (const [index, installation] of list(installations).entries()) {
     if (!isObject(installation)) continue;
     const feature = installation['feature'];
     if (!has(features, feature)) {
@@ -202,6 +503,75 @@ function checkLocalInstallationConfig(config: unknown): void {
   }
 }
 
+/** Field types an index may name. */
+const INDEXABLE_TYPES: ReadonlySet<unknown> = new Set(['string', 'integer', 'boolean']);
+
+/**
+ * Every `required` entry of a record or field schema, and of the schemas nested in it, names one
+ * of its `properties`.
+ */
+function checkRequiredFields(schema: unknown, path: string): void {
+  if (!isObject(schema)) return;
+  const properties = isObject(schema['properties']) ? schema['properties'] : undefined;
+  const required = schema['required'];
+  for (const field of Array.isArray(required) ? (required as unknown[]) : []) {
+    if (properties === undefined || !has(properties, field)) {
+      throw new Error(`${path}.required: \`${String(field)}\` is not a property`);
+    }
+  }
+  for (const [name, property] of Object.entries(properties ?? {})) {
+    checkRequiredFields(property, `${path}.properties.${name}`);
+  }
+  if (Object.hasOwn(schema, 'items')) checkRequiredFields(schema['items'], `${path}.items`);
+}
+
+/**
+ * Checks a schema-valid `feature-storage`: `required` names declared properties at every level,
+ * and indexes name top-level scalar properties.
+ */
+function checkFeatureStorage(storage: unknown): void {
+  for (const [name, collection] of Object.entries(object(storage, 'collections'))) {
+    const record = isObject(collection) ? collection['record'] : undefined;
+    checkRequiredFields(record, `collections.${name}.record`);
+    const properties = object(record, 'properties');
+    const indexes = isObject(collection) ? collection['indexes'] : undefined;
+    for (const field of Array.isArray(indexes) ? (indexes as unknown[]) : []) {
+      const schema = has(properties, field) ? properties[String(field)] : undefined;
+      if (!isObject(schema)) {
+        throw new Error(`collections.${name}.indexes: \`${String(field)}\` is not a property`);
+      }
+      if (!INDEXABLE_TYPES.has(schema['type'])) {
+        throw new Error(
+          `collections.${name}.indexes: \`${String(field)}\` is a ${String(schema['type'])}, not a string, integer or boolean`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Checks a schema-valid `submit-problem`: `current` exactly with `version_conflict` (409),
+ * `errors` only with `invalid_values` (422), `reasons` only with `action_blocked`, and the
+ * refreshed panel passes the `slot-response` panel checks.
+ */
+function checkSubmitProblem(problem: unknown): void {
+  const details = isObject(problem) ? problem : {};
+  const code = details['code'];
+  const status = details['status'];
+  const conflict = code === 'version_conflict';
+  if (conflict !== Object.hasOwn(details, 'current')) {
+    throw new Error('`current` is present exactly with version_conflict');
+  }
+  if (conflict && status !== 409) throw new Error('version_conflict has status 409');
+  if (Object.hasOwn(details, 'errors') && (code !== 'invalid_values' || status !== 422)) {
+    throw new Error('`errors` only with invalid_values (422)');
+  }
+  if (Object.hasOwn(details, 'reasons') && code !== 'action_blocked') {
+    throw new Error('`reasons` only with action_blocked');
+  }
+  checkSinglePanel(problem, 'response');
+}
+
 /**
  * Runs the semantic checks for `name` on a schema-valid value.
  *
@@ -212,9 +582,13 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     if (name === 'contract-bundle') checkContractBundle(value);
     else if (name === 'feature-manifest') checkFeatureManifest(value);
     else if (name === 'ui-tree') checkUiTree(value);
-    else if (name === 'slot-resolution') checkPanels(value, true);
-    else if (name === 'slot-response') checkPanels(value, false);
+    else if (name === 'slot-resolution') checkPanels(value, 'resolution');
+    else if (name === 'slot-response') checkPanels(value, 'response');
     else if (name === 'local-installation-config') checkLocalInstallationConfig(value);
+    else if (name === 'feature-storage') checkFeatureStorage(value);
+    else if (name === 'feature-record') checkFeatureRecord(value);
+    else if (name === 'submit-response') checkSinglePanel(value, 'response');
+    else if (name === 'submit-problem') checkSubmitProblem(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }
