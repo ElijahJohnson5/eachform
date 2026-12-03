@@ -458,9 +458,11 @@ impl Runtime {
         self.report_kill_switch_issues();
     }
 
-    /// Re-reads the kill switch file if it changed. `true` when a new policy is now in force;
-    /// an invalid file keeps the previous policy (see [`Self::kill_switch_error`]).
+    /// Re-reads the kill switch file if it changed. `true` when the policy in force or its
+    /// error changed, so an ack should report it; an invalid file keeps the previous policy
+    /// (see [`Self::kill_switch_error`]).
     pub fn poll_kill_switch(&self) -> bool {
+        let before = self.kill_switch();
         let changed = self
             .inner
             .kill_switch
@@ -468,7 +470,7 @@ impl Runtime {
             .unwrap_or_else(PoisonError::into_inner)
             .as_mut()
             .is_some_and(KillSwitchFile::poll);
-        if changed {
+        if changed && !Arc::ptr_eq(&before, &self.kill_switch()) {
             self.report_kill_switch_issues();
         }
         changed

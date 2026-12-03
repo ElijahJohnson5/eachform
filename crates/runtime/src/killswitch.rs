@@ -224,8 +224,9 @@ impl KillSwitchFile {
         file
     }
 
-    /// Re-reads the file if it changed. `Ok(true)` when a new policy is in force; an invalid
-    /// file keeps the previous policy and records the error.
+    /// Re-reads the file if it changed. `true` when something an ack reports changed: a new
+    /// policy is in force, the file turned invalid (the previous policy stays, the error is
+    /// recorded) or a recorded error cleared.
     pub fn poll(&mut self) -> bool {
         let Ok(metadata) = std::fs::metadata(&self.path) else {
             return self.fail("the policy file is missing".to_owned());
@@ -243,9 +244,9 @@ impl KillSwitchFile {
                     .as_ref()
                     .is_some_and(|known| known.digest == fingerprint.digest);
                 self.fingerprint = Some(fingerprint);
-                self.error = None;
+                let error_cleared = self.error.take().is_some();
                 if same && !self.current.denies_everything() {
-                    return false;
+                    return error_cleared;
                 }
                 info!(path = %self.path.display(), entries = policy.status().map_or(0, |s| s.entries), "kill switch changed");
                 self.current = Arc::new(policy);
@@ -255,15 +256,17 @@ impl KillSwitchFile {
         }
     }
 
+    /// Records an invalid file; `true` when the error is new (an ack should report it).
     fn fail(&mut self, message: String) -> bool {
-        if self.error.as_deref() != Some(message.as_str()) {
+        let new = self.error.as_deref() != Some(message.as_str());
+        if new {
             error!(path = %self.path.display(), %message, "kill switch file invalid; the previous policy stays in force");
         }
         // Forget the fingerprint so a later valid write is read even if it restores the old
         // size and time.
         self.fingerprint = None;
         self.error = Some(message);
-        false
+        new
     }
 
     /// The policy in force.
@@ -335,9 +338,14 @@ mod tests {
         assert!(!file.current().denies_everything());
         assert!(!file.poll(), "unchanged");
         std::fs::write(&path, b"{not json").unwrap();
-        assert!(!file.poll());
+        assert!(file.poll(), "a new error is reported");
+        assert!(!file.poll(), "the same error is reported once");
         assert!(file.error().is_some());
         assert!(!file.current().denies_everything(), "previous policy kept");
+        std::fs::write(&path, br#"{"protocol":1}"#).unwrap();
+        assert!(file.poll(), "the error cleared, same policy");
+        assert!(file.error().is_none());
+        assert!(!file.poll(), "unchanged again");
         std::fs::write(&path, br#"{"protocol":1,"deny":[{"feature":"f"}]}"#).unwrap();
         assert!(file.poll());
         assert!(file.error().is_none());

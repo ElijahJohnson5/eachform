@@ -111,7 +111,11 @@ async fn local_mode_deny_and_disable() {
 
     // An invalid file later keeps the previous policy and reports it.
     std::fs::write(&policy, b"{\"protocol\":1,\"disable\":[{}]}").unwrap();
-    assert!(!server.runtime.poll_kill_switch());
+    assert!(
+        server.runtime.poll_kill_switch(),
+        "a new error is worth an ack"
+    );
+    assert!(!server.runtime.poll_kill_switch(), "once");
     let (code, _) = server.runtime.kill_switch_error().unwrap();
     assert_eq!(code, "kill_switch_invalid");
     let outcome = server
@@ -202,7 +206,10 @@ async fn managed_mode_applies_the_kill_switch_offline_and_reports_it() {
 
     // An invalid policy later is reported in the ack.
     std::fs::write(&policy, b"{").unwrap();
-    assert!(!runtime.runtime.poll_kill_switch());
+    assert!(
+        runtime.runtime.poll_kill_switch(),
+        "the binary acks a new error at once"
+    );
     world.plane.set_down(false);
     let ack = runtime.syncer.ack().await.unwrap();
     let error = ack.last_error.unwrap();
