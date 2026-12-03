@@ -8,6 +8,14 @@ import { ProtocolError } from './errors.ts';
 import type { DocumentName } from './generated/schemas.ts';
 import { parseUtcSeconds } from './utc.ts';
 
+/**
+ * Longest validity window of a key certificate, in days (ADR-0010; Rust
+ * `MAX_CERTIFICATE_LIFETIME_DAYS`). Verifiers refuse a longer window even when the root signed it.
+ */
+export const MAX_CERTIFICATE_LIFETIME_DAYS = 400;
+/** {@link MAX_CERTIFICATE_LIFETIME_DAYS} in seconds: `notAfter - notBefore` may not exceed it. */
+export const MAX_CERTIFICATE_LIFETIME_SECONDS: number = MAX_CERTIFICATE_LIFETIME_DAYS * 86_400;
+
 /** Largest decoded source file. */
 export const MAX_SOURCE_FILE_BYTES: number = 256 * 1024;
 /** Largest decoded source bundle (all files). */
@@ -236,8 +244,13 @@ export function checkSignedEnvelope(envelope: unknown): void {
 
 /** Checks a schema-valid `key-certificate`. */
 export function checkKeyCertificate(certificate: unknown): void {
-  if (timeOf(certificate, 'notAfter') <= timeOf(certificate, 'notBefore')) {
+  const notBefore = timeOf(certificate, 'notBefore');
+  const notAfter = timeOf(certificate, 'notAfter');
+  if (notAfter <= notBefore) {
     throw new Error('notAfter is not later than notBefore');
+  }
+  if (notAfter - notBefore > MAX_CERTIFICATE_LIFETIME_SECONDS) {
+    throw new Error(`the certificate is valid for more than ${MAX_CERTIFICATE_LIFETIME_DAYS} days`);
   }
   if (strOf(certificate, 'keyId') === strOf(certificate, 'issuer')) {
     throw new Error('a key cannot certify itself');

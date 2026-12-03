@@ -272,8 +272,18 @@ pub(crate) fn check_signed_envelope(envelope: &Value) -> Check {
 
 /// Checks a schema-valid `key-certificate`.
 pub(crate) fn check_key_certificate(certificate: &Value) -> Check {
-    if time_of(certificate, "notAfter")? <= time_of(certificate, "notBefore")? {
+    let (not_before, not_after) = (
+        time_of(certificate, "notBefore")?,
+        time_of(certificate, "notAfter")?,
+    );
+    if not_after <= not_before {
         return Err("notAfter is not later than notBefore".to_owned());
+    }
+    if not_after - not_before > crate::signature::MAX_CERTIFICATE_LIFETIME_SECONDS {
+        return Err(format!(
+            "the certificate is valid for more than {} days",
+            crate::signature::MAX_CERTIFICATE_LIFETIME_DAYS
+        ));
     }
     if str_of(certificate, "keyId") == str_of(certificate, "issuer") {
         return Err("a key cannot certify itself".to_owned());

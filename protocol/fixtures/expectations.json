@@ -271,6 +271,9 @@
     "valid/key-certificate/index-only.json": {
       "digest": "sha256:6c49c3498ee53d4a190b518730962b9827b2b6fffda1b84fcd21cdab0538f6ea"
     },
+    "valid/key-certificate/lifetime-400-days.json": {
+      "digest": "sha256:ddbbfe45d09e1542b96e99d40315e48d6655dd006ffe3f657c8e5deef824812f"
+    },
     "valid/key-certificate/online.json": {
       "digest": "sha256:44ab021ccc81fc84cc1c5e1e1c835136c0bcf62fec8e12585f522675c1a095cb"
     },
@@ -3014,6 +3017,10 @@
     "invalid/key-certificate/not-after-equals-not-before.json": {
       "stage": "semantic",
       "reason": "notAfter later than notBefore"
+    },
+    "invalid/key-certificate/lifetime-over-400-days.json": {
+      "stage": "semantic",
+      "reason": "validity window at most 400 days"
     },
     "invalid/key-certificate/self-certified.json": {
       "stage": "semantic",

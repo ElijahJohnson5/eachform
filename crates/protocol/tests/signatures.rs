@@ -478,6 +478,22 @@ fn generate() -> BTreeMap<String, Value> {
         Some("semantic"),
         "A root certified itself as an online key (keyId equals issuer).",
     ));
+    let mut long_cert = serde_json::to_value(&online_cert).unwrap();
+    long_cert["notAfter"] = json!("2028-01-05T00:00:01Z");
+    let long_certified = raw_envelope(&root_a, PayloadType::KeyCertificate, &long_cert, None);
+    cases.push(Case::invalid(
+        "certificate-lifetime-over-400-days",
+        to_value(&raw_envelope(
+            &online,
+            PayloadType::InstallationSnapshot,
+            &snapshot,
+            Some(&long_certified),
+        )),
+        PayloadType::InstallationSnapshot,
+        "invalid_certificate",
+        Some("semantic"),
+        "The root signed a certificate valid for 400 days and one second (ADR-0010 caps it at 400 days).",
+    ));
     let mut bad_key = serde_json::to_value(&online_cert).unwrap();
     let mut public = bad_key["publicKey"].as_str().unwrap().to_owned();
     public.pop();

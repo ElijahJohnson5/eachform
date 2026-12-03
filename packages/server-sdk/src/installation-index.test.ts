@@ -69,8 +69,12 @@ const signed: Record<string, SignedEnvelope> = {};
 // SLH-DSA-SHA2-128s signatures take a few hundred ms each (more on a loaded machine), so every
 // envelope is signed once here.
 beforeAll(() => {
-  authority = createTestSigningAuthority();
-  const untrusted = createTestSigningAuthority({ rootKeyId: 'other-root' });
+  // The tests run on a fixed clock (2026-12-03), so the certificates are pinned around it.
+  authority = createTestSigningAuthority({ notBefore: '2026-12-01T00:00:00Z' });
+  const untrusted = createTestSigningAuthority({
+    rootKeyId: 'other-root',
+    notBefore: '2026-12-01T00:00:00Z',
+  });
   const shortCertificate = createTestSigningAuthority({
     rootKeyId: 'short-root',
     notAfter: '2026-12-03T18:00:00Z',
