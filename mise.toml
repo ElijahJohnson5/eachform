@@ -50,9 +50,14 @@ run = "tsc -b"
 description = "Run TS tests (vitest)"
 run = "vitest run"
 
+[tasks."ts:management"]
+description = "Typecheck and build the management frontend (Inertia React, Vite)"
+dir = "apps/management"
+run = ["pnpm run types:check", "pnpm run build"]
+
 [tasks.ts]
 description = "All TypeScript checks"
-depends = ["ts:fmt", "ts:lint", "ts:typecheck", "ts:test"]
+depends = ["ts:fmt", "ts:lint", "ts:typecheck", "ts:test", "ts:management"]
 
 # --- Rust -------------------------------------------------------------------
 [tasks."rust:fmt"]
@@ -65,7 +70,8 @@ run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
 
 [tasks."rust:test"]
 description = "Run Rust tests (nextest)"
-run = "cargo nextest run --workspace --locked --no-tests=warn"
+# apps/management's tests boot the app against Postgres; they run in `management:test`.
+run = "cargo nextest run --workspace --exclude management --locked --no-tests=warn"
 
 [tasks."rust:deny"]
 description = "Dependency advisories, licenses, bans and sources"
@@ -74,6 +80,26 @@ run = "cargo deny --locked check"
 [tasks.rust]
 description = "All Rust checks"
 depends = ["rust:fmt", "rust:lint", "rust:test", "rust:deny"]
+
+# --- Management (Laravel Rust) ------------------------------------------------
+# Needs `mise run infra:up`. Not part of `check` until CI starts the compose services.
+[tasks."management:test"]
+description = "Laravel Rust smoke tests for apps/management against compose Postgres + S3"
+depends = ["ts:management"]
+run = "cargo nextest run -p management --locked"
+
+[tasks."management:test".env]
+# refresh_database creates one database copy per parallel test (CREATE DATABASE), which the
+# adaptive_control role may not do, so tests connect as the local superuser to their own
+# adaptive_control_test* databases. Dev-only credentials from .env.
+DATABASE_URL = "postgres://{{env.POSTGRES_SUPERUSER}}:{{env.POSTGRES_SUPERUSER_PASSWORD}}@127.0.0.1:{{env.POSTGRES_PORT}}/adaptive_control_test"
+# Laravel's `s3` disk reads AWS_*; point it at the local SeaweedFS bucket.
+AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}"
+AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}"
+AWS_DEFAULT_REGION = "{{env.S3_REGION}}"
+AWS_BUCKET = "{{env.S3_BUCKET}}"
+AWS_ENDPOINT = "{{env.S3_ENDPOINT}}"
+AWS_USE_PATH_STYLE_ENDPOINT = "true"
 
 # --- Repo-wide --------------------------------------------------------------
 [tasks."repo:lint"]
