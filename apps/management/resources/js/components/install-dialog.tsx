@@ -2,7 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { FieldError } from '@/components/common.tsx';
+import { Digest, FieldError } from '@/components/common.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { formatTime, shortDigest } from '@/lib/format.ts';
+import { formatTime } from '@/lib/format.ts';
 
 export interface Installable {
   digest: string;
@@ -100,9 +100,12 @@ export function InstallDialog({
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
           <fieldset className="grid gap-1.5">
-            <legend className="mb-1 text-sm font-medium">Approved artifact</legend>
+            <legend className="mb-1 text-sm font-semibold">Approved artifact</legend>
             {installable.map((artifact) => (
-              <label key={artifact.digest} className="flex items-start gap-2 text-sm">
+              <label
+                key={artifact.digest}
+                className="flex cursor-pointer items-start gap-3 rounded-md border border-rule px-3 py-2.5 text-sm has-checked:border-seal has-checked:bg-seal-soft/60 has-disabled:cursor-not-allowed has-disabled:opacity-70"
+              >
                 <input
                   type="radio"
                   name={`${id}-artifact`}
@@ -110,14 +113,16 @@ export function InstallDialog({
                   checked={form.data.artifact_digest === artifact.digest}
                   onChange={() => form.setData('artifact_digest', artifact.digest)}
                   disabled={!artifact.compatible}
-                  className="mt-1"
+                  className="mt-1 accent-seal"
                 />
-                <span>
-                  <strong>{artifact.version}</strong>{' '}
-                  <code className="text-xs">{shortDigest(artifact.digest)}</code>{' '}
-                  <span className="text-xs text-muted-foreground">
-                    approved {formatTime(artifact.approvedAt)}
-                  </span>{' '}
+                <span className="grid gap-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <strong className="font-mono">{artifact.version}</strong>
+                    <Digest value={artifact.digest} copy={false} />
+                  </span>
+                  <span className="text-xs text-graphite">
+                    Approved {formatTime(artifact.approvedAt)}
+                  </span>
                   {!artifact.compatible && (
                     <Badge variant="warning">incompatible with the active contract</Badge>
                   )}
@@ -185,15 +190,16 @@ function Choices({
   onToggle: (name: string) => void;
 }) {
   return (
-    <fieldset className="grid gap-1">
-      <legend className="mb-1 text-sm font-medium">{legend}</legend>
+    <fieldset className="grid gap-1.5">
+      <legend className="mb-1 text-sm font-semibold">{legend}</legend>
       {names.length === 0 ? (
-        <p className="text-sm text-muted-foreground">The artifact requests none.</p>
+        <p className="text-sm text-graphite">The artifact requests none.</p>
       ) : (
         names.map((name) => (
-          <label key={name} className="flex items-center gap-2 text-sm">
+          <label key={name} className="flex w-fit items-center gap-2 text-sm">
             <input
               type="checkbox"
+              className="size-4 accent-seal"
               checked={chosen.includes(name)}
               onChange={() => onToggle(name)}
             />

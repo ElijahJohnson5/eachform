@@ -85,6 +85,10 @@ export function PreviewSurface({ client, slot, slotContext, onError }: PreviewSu
   }, [client, slot, slotContext, onError]);
 
   return (
-    <div ref={hostRef} data-testid="preview-host" className="rounded-lg border bg-white p-4" />
+    <div
+      ref={hostRef}
+      data-testid="preview-host"
+      className="rounded-md border border-rule-strong bg-white p-4 text-[#161b2e] shadow-sm"
+    />
   );
 }
