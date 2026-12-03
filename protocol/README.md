@@ -372,6 +372,16 @@ share one namespace in a tree. The host server SDK:
 Codes are `^[a-z][a-z0-9_]{0,63}$`. The renderer special-cases `version_conflict`,
 `invalid_values` and `action_blocked` and shows `detail` for the rest.
 
+## Local installation config
+
+`local-installation-config` (`adaptive.local.json`) may pin the files it names: an optional
+`contractDigest` next to `contract`, and an optional `manifestDigest` per feature source. Both
+are protocol digests over the file's RFC 8785 canonical form (`digest_json` / `digestJson` of
+the parsed file), so reformatting a file does not change them. The runtime refuses to load a
+configuration whose contract or manifest does not match its pin. A pin is optional in v1; once
+a deployment sets them, whoever writes bundles can no longer swap a manifest (or, through it, the
+digests of the files it references) that the config writer approved.
+
 ## Runtime private API
 
 The host server SDK calls the runtime over HTTP/1.1 with JSON bodies, on loopback or a private

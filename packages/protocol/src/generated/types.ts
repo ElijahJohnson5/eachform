@@ -194,6 +194,14 @@ export type PanelDataValue = ResourceOutput | null;
  */
 export type RelativePath = string;
 /**
+ * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
+ */
+export type Digest1 = string;
+/**
+ * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
+ */
+export type Digest2 = string;
+/**
  * Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Pre-parse limits: 4 KiB, depth 4.
  */
 export type RuntimeHealth = RuntimeHealthKnown | RuntimeHealthUnknown;
@@ -235,7 +243,7 @@ export type ProblemCode = string;
 /**
  * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
  */
-export type Digest1 = string;
+export type Digest3 = string;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -861,7 +869,7 @@ export interface ResourceOutput {
   [k: string]: unknown | undefined;
 }
 /**
- * Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle digests) are the runtime's. Pre-parse limits: 256 KiB, depth 8.
+ * Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.
  */
 export interface LocalInstallationConfig {
   protocol: ProtocolMajor;
@@ -869,6 +877,7 @@ export interface LocalInstallationConfig {
   environment: EnvironmentName;
   generation: SafeUint;
   contract: RelativePath;
+  contractDigest?: Digest1;
   /**
    * Feature bundle directories by feature ID. Each holds `manifest.json` (a `feature-manifest` whose `id` equals the key) and the files it references.
    */
@@ -880,8 +889,12 @@ export interface LocalInstallationConfig {
    */
   installations: LocalInstallation[];
 }
+/**
+ * Where a feature bundle lives, optionally pinned by its manifest's digest.
+ */
 export interface LocalFeatureSource {
   bundle: RelativePath;
+  manifestDigest?: Digest2;
 }
 /**
  * One feature installed for one tenant, with the permissions granted to it.
@@ -1210,7 +1223,7 @@ export interface ActionAuditEvent {
   action: PrimitiveName;
   actionVersion: Semver;
   trigger?: ActionTrigger;
-  inputDigest: Digest1;
+  inputDigest: Digest3;
   idempotencyKey: IdempotencyKey;
   /**
    * `succeeded`: run returned valid output; `replayed`: a stored result for the key was returned without running; `denied`: authorize refused; `invalid_input`: the input failed the action's input schema; `blocked`: a guard blocked it; `failed`: authorize or run threw, timed out or returned invalid output.

@@ -1277,6 +1277,9 @@ pub struct LocalInstallationConfig {
     pub generation: u64,
     /// Contract bundle path, relative to the config file's directory.
     pub contract: String,
+    /// Optional pin of the contract's canonical digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract_digest: Option<String>,
     /// Feature bundle directories by feature ID.
     pub features: BTreeMap<String, LocalFeatureSource>,
     /// Installations.
@@ -1293,6 +1296,9 @@ impl WireDocument for LocalInstallationConfig {
 pub struct LocalFeatureSource {
     /// Bundle directory, relative to the config file's directory.
     pub bundle: String,
+    /// Optional pin of the bundle's `manifest.json` canonical digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_digest: Option<String>,
 }
 
 /// One feature installed for one tenant.

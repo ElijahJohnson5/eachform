@@ -1564,7 +1564,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
     "title": "LocalInstallationConfig",
-    "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle digests) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
+    "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1591,6 +1591,10 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "contract": {
         "$ref": "#/$defs/relativePath"
+      },
+      "contractDigest": {
+        "description": "Optional pin: sha256 over the RFC 8785 canonical form of the `contract` file. The runtime refuses a contract that does not match.",
+        "$ref": "common.schema.json#/$defs/digest"
       },
       "features": {
         "description": "Feature bundle directories by feature ID. Each holds `manifest.json` (a `feature-manifest` whose `id` equals the key) and the files it references.",
@@ -1629,8 +1633,13 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "properties": {
           "bundle": {
             "$ref": "#/$defs/relativePath"
+          },
+          "manifestDigest": {
+            "description": "Optional pin: sha256 over the RFC 8785 canonical form of the bundle's `manifest.json`. The runtime refuses a manifest that does not match, so whoever writes bundles cannot swap a manifest the config writer pinned.",
+            "$ref": "common.schema.json#/$defs/digest"
           }
-        }
+        },
+        "description": "Where a feature bundle lives, optionally pinned by its manifest's digest."
       },
       "installation": {
         "title": "LocalInstallation",

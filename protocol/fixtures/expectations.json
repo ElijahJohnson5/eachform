@@ -181,6 +181,9 @@
     "valid/local-installation-config/no-installations.json": {
       "digest": "sha256:23ea66616aaea86fa8b1801b30bca969f83b3f6109027cdb408d23c0c610e0c0"
     },
+    "valid/local-installation-config/pinned-digests.json": {
+      "digest": "sha256:14e145f1046157be8b85f907ee9cd9ad420e4b46649fdc49da22688f0eca9743"
+    },
     "valid/local-installation-config/two-tenants-two-features.json": {
       "digest": "sha256:63cd614f2a6f59e8a95487fe597229bde1b7238e9f3e5bfb56192fd19b54d91e"
     },
@@ -2344,6 +2347,18 @@
     "invalid/action-audit-event/too-deep.json": {
       "stage": "limits",
       "reason": "JSON depth 5 > 4"
+    },
+    "invalid/local-installation-config/contract-digest-sha512.json": {
+      "stage": "schema",
+      "reason": "pins are sha256 digests"
+    },
+    "invalid/local-installation-config/manifest-digest-uppercase.json": {
+      "stage": "schema",
+      "reason": "digests are lower-case hex"
+    },
+    "invalid/local-installation-config/manifest-digest-null.json": {
+      "stage": "schema",
+      "reason": "leave the pin out rather than null"
     }
   }
 }
