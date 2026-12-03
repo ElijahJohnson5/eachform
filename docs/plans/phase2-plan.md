@@ -1,6 +1,6 @@
 # Phase 2 plan: feature storage, actions and the full UI renderer
 
-**Status:** planned (starts after the SDK developer-experience package DX1 merges) · **Date:** 2026-12-02 ·
+**Status:** complete; gate report: [phase2/gate-report.md](../phase2/gate-report.md) · **Date:** 2026-12-02 ·
 **Spec:** §4.2, §4.5, §5.4, §5.5, §8, §11, §12, §14 Phase 2 · **Builds on:** `phase1-gate`
 
 > **Updated:** feature storage lives in the server SDK behind pluggable adapters ([ADR-0011](../adr/0011-feature-storage-behind-sdk-adapters.md)); the runtime stays stateless.
