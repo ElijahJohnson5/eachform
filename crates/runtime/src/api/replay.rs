@@ -1,9 +1,9 @@
 //! Bounded nonce cache for replay protection.
 //!
 //! A signed request is accepted only within
-//! [`MAX_CLOCK_SKEW_MS`](super::auth::MAX_CLOCK_SKEW_MS) (30 s) of its timestamp, so a nonce is
-//! remembered for [`NONCE_RETENTION_MS`] (60 s, the whole acceptance window) after it was first
-//! seen; later the timestamp check alone rejects a replay. Nonces are recorded only after a valid
+//! [`MAX_CLOCK_SKEW_MS`](adaptive_protocol::signing::MAX_CLOCK_SKEW_MS) (30 s) of its timestamp,
+//! so a nonce is remembered for [`NONCE_RETENTION_MS`] (60 s, the whole acceptance window) after
+//! it was first seen; later the timestamp check alone rejects a replay. Nonces are recorded only after a valid
 //! signature. When the cache is full of unexpired entries, new requests are refused with 503
 //! (fail closed) rather than evicting a nonce that could still be replayed.
 

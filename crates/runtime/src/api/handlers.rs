@@ -15,7 +15,9 @@ use serde::Serialize;
 use serde_json::Value;
 use tracing::{debug, info, warn};
 
-use super::auth;
+use adaptive_protocol::signing::{self, SigningError};
+
+use super::auth::Keys;
 use super::replay::{self, NonceCheck};
 use super::wire_draft::{
     self, InstallationStateName, Panel, ResourceCall, RuntimeHealth, SlotRequest, SlotResolution,
@@ -81,7 +83,12 @@ impl Runtime {
             return error(StatusCode::BAD_REQUEST, "content_encoding_not_supported");
         }
         // Canonical order: headers, key, timestamp, signature, nonce.
-        let headers = match SignatureHeaders::from(&parts.headers, &self.inner.keys) {
+        let headers = match SignatureHeaders::from(
+            parts.method.as_str(),
+            parts.uri.path(),
+            &parts.headers,
+            &self.inner.keys,
+        ) {
             Ok(headers) => headers,
             Err(reason) => return unauthorized(reason, None),
         };
@@ -89,12 +96,12 @@ impl Runtime {
             Ok(body) => body,
             Err(response) => return response,
         };
-        let signing_string = auth::signing_string(
+        let signing_string = signing::signing_string(
             parts.method.as_str(),
             parts.uri.path(),
             &headers.timestamp,
             &headers.nonce,
-            &auth::body_sha256_hex(&body),
+            &signing::body_sha256_hex(&body),
         );
         let Ok(signing_string) = signing_string else {
             return unauthorized("unsignable request", Some(&headers.key_id));
@@ -434,19 +441,34 @@ struct SignatureHeaders {
 }
 
 impl SignatureHeaders {
-    fn from(headers: &HeaderMap, keys: &auth::Keys) -> Result<Self, &'static str> {
-        let key_id = single(headers, auth::HEADER_KEY_ID)?;
-        let timestamp = single(headers, auth::HEADER_TIMESTAMP)?;
-        let nonce = single(headers, auth::HEADER_NONCE)?;
-        let signature = single(headers, auth::HEADER_SIGNATURE)?;
-        if !auth::is_nonce(nonce) {
-            return Err("malformed nonce");
+    /// Step 1 to 3 of the canonical order: every header present once and matching its pattern,
+    /// a known key, a fresh timestamp. The field patterns are the protocol's: the method, path,
+    /// timestamp and nonce are checked by building a string to sign with the empty body's hash,
+    /// before the body is read (the signature header's own shape is checked by
+    /// [`signing::verify`]).
+    fn from(
+        method: &str,
+        path: &str,
+        headers: &HeaderMap,
+        keys: &Keys,
+    ) -> Result<Self, &'static str> {
+        let key_id = single(headers, signing::HEADER_KEY_ID)?;
+        let timestamp = single(headers, signing::HEADER_TIMESTAMP)?;
+        let nonce = single(headers, signing::HEADER_NONCE)?;
+        let signature = single(headers, signing::HEADER_SIGNATURE)?;
+        let empty_body = signing::body_sha256_hex(b"");
+        match signing::signing_string(method, path, timestamp, nonce, &empty_body) {
+            Ok(_) => {}
+            Err(SigningError::Nonce) => return Err("malformed nonce"),
+            Err(SigningError::Timestamp) => return Err("malformed timestamp"),
+            Err(_) => return Err("unsignable request"),
         }
-        if !auth::is_key_id(key_id) || !keys.contains(key_id) {
+        if !signing::is_key_id(key_id) || !keys.contains(key_id) {
             return Err("unknown key");
         }
-        let timestamp_ms = auth::parse_timestamp(timestamp).map_err(|_| "malformed timestamp")?;
-        if !auth::is_timestamp_fresh(timestamp_ms, now_ms()) {
+        let timestamp_ms =
+            signing::parse_timestamp(timestamp).map_err(|_| "malformed timestamp")?;
+        if !signing::is_timestamp_fresh(timestamp_ms, now_ms()) {
             return Err("timestamp outside the allowed skew");
         }
         Ok(Self {

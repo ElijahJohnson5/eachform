@@ -27,7 +27,6 @@ version = "0.0.0"
 dependencies = [
  "adaptive-protocol",
  "extism",
- "hmac",
  "http-body-util",
  "hyper",
  "hyper-util",

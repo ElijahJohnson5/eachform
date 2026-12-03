@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use adaptive_protocol::digest_bytes;
-use adaptive_runtime::api::auth;
+use adaptive_protocol::signing;
 use adaptive_runtime::api::{self, ApiOptions, Keys, Runtime};
 use adaptive_runtime::sandbox::{EngineConfig, Limits, SandboxEngine};
 use serde_json::Value;
@@ -299,7 +299,7 @@ impl Signing {
 }
 
 /// The four auth headers for `signing`. The string to sign is assembled by hand (not with
-/// `auth::signing_string`) so tests can also sign deliberately malformed fields.
+/// `signing::signing_string`) so tests can also sign deliberately malformed fields.
 #[must_use]
 pub fn sign_headers(signing: &Signing) -> Vec<(String, String)> {
     let string_to_sign = format!(
@@ -308,14 +308,14 @@ pub fn sign_headers(signing: &Signing) -> Vec<(String, String)> {
         signing.path,
         signing.timestamp,
         signing.nonce,
-        auth::body_sha256_hex(&signing.body)
+        signing::body_sha256_hex(&signing.body)
     );
-    let signature = auth::sign(&signing.secret, &string_to_sign).unwrap();
+    let signature = signing::sign(&signing.secret, &string_to_sign).unwrap();
     vec![
-        (auth::HEADER_KEY_ID.into(), signing.key_id.clone()),
-        (auth::HEADER_TIMESTAMP.into(), signing.timestamp.clone()),
-        (auth::HEADER_NONCE.into(), signing.nonce.clone()),
-        (auth::HEADER_SIGNATURE.into(), signature),
+        (signing::HEADER_KEY_ID.into(), signing.key_id.clone()),
+        (signing::HEADER_TIMESTAMP.into(), signing.timestamp.clone()),
+        (signing::HEADER_NONCE.into(), signing.nonce.clone()),
+        (signing::HEADER_SIGNATURE.into(), signature),
     ]
 }
 
