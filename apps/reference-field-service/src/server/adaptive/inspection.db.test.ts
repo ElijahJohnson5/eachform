@@ -31,7 +31,13 @@ const readJson = async (path: string): Promise<unknown> =>
 const TREE = (await readJson('ui/inspection-panel.json')) as UiTree;
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the bundle script validates them
 const STORAGE = (await readJson('storage.json')) as FeatureStorage;
-const PANEL = { feature: 'installation-compliance', panelId: 'inspection-panel', storage: STORAGE };
+// tenant-a's installation grants the collection (ADR-0012: absent = no access), like adaptive.local.json.
+const PANEL = {
+  feature: 'installation-compliance',
+  panelId: 'inspection-panel',
+  storage: STORAGE,
+  grantedCollections: ['inspections'],
+};
 
 const HIGH = JOBS.acmeCommercialHigh;
 // The app's configured origin (APP_ORIGIN, as src/server/adaptive.ts reads it).

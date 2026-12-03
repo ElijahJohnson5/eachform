@@ -11,7 +11,8 @@
     {
       "tenantId": "tenant-a",
       "feature": "installation-compliance",
-      "grants": ["jobs.read", "inspections.write"]
+      "grants": ["jobs.read", "inspections.write"],
+      "collections": ["inspections"]
     }
   ]
 }

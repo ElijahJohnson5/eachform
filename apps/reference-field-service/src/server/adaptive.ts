@@ -14,7 +14,7 @@ import { recordActionAudit } from './audit/action-audit.ts';
 import type { Actor } from './auth/actor.ts';
 import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb, getPool } from './db/client.ts';
-import { canRecordEvidence, recordInspection } from './jobs/evidence.ts';
+import { canAccessJobEvidence, canRecordEvidence, recordInspection } from './jobs/evidence.ts';
 import { getJobForActor } from './jobs/queries.ts';
 
 // The app's Adaptive integration (server only): one slot, one read resource, one action, one
@@ -183,4 +183,11 @@ adaptive.slot('job.details.sidebar', {
   // actions, whatever the runtime says.
   resources: ['jobs.get'],
   actions: ['jobs.recordInspection'],
+  // Feature records about a job (record id = job id) follow the app's own evidence rule: read when
+  // the user can see the job, write when they can see it and it is still open. Only this
+  // feature's inspections collection may be used here (ADR-0012).
+  records: {
+    authorize: ({ host, id, access }) => canAccessJobEvidence(host, id, access),
+    collections: { 'installation-compliance': ['inspections'] },
+  },
 });
