@@ -3,8 +3,46 @@
 name: ${COMPOSE_PROJECT_NAME:-adaptive}
 
 services:
+  # One-shot: issues the dev CA and the Postgres server certificate into data/tls/postgres
+  # (ignored by git) when they are missing, expiring or for another algorithm. The trixie image
+  # is used only for its OpenSSL 3.5 CLI (ML-DSA); the server itself stays on alpine.
+  tls-init:
+    image: postgres:18.7-trixie
+    entrypoint: ['/bin/sh', '/dev-pki.sh']
+    environment:
+      POSTGRES_TLS_CERT_ALG: ${POSTGRES_TLS_CERT_ALG:-ecdsa-p256}
+    volumes:
+      - ./data/tls/postgres:/out
+      - ./tls/dev-pki.sh:/dev-pki.sh:ro
+    network_mode: none
+
   postgres:
     image: postgres:18.7-alpine
+    depends_on:
+      tls-init:
+        condition: service_completed_successfully
+    # TLS 1.3 only, post-quantum key exchange preferred (ADR-0010). ssl_groups uses OpenSSL 3.5
+    # tuple syntax: the server takes a group from the first tuple the client supports, so any
+    # client that can do X25519MLKEM768 (or pure ML-KEM) gets it even if it prefers X25519. The
+    # `/X25519` tuple exists only for the management app (Laravel Rust's sqlx is pinned to
+    # rustls+ring, which has no ML-KEM); drop it for a post-quantum-only server. TCP needs TLS
+    # (pg_hba.conf has only `hostssl`).
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - ssl_max_protocol_version=TLSv1.3
+      - -c
+      - ssl_groups=${POSTGRES_SSL_GROUPS:-X25519MLKEM768:MLKEM1024:MLKEM768/X25519}
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
     environment:
       POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
@@ -18,6 +56,8 @@ services:
     volumes:
       - ./data/postgres:/var/lib/postgresql
       - ./postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./data/tls/postgres:/etc/postgresql/tls:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d postgres']
       interval: 2s
