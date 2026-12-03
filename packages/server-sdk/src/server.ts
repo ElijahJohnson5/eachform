@@ -230,12 +230,15 @@ export class AdaptiveServer {
     const label = `slot ${name}`;
     this.#assertNew(this.#slots, name, label);
     const context = this.#schema(options.context, 'input', 'slot', name, 'context');
+    const permissions = [...(options.permissions ?? [])];
+    const resources = this.#slotResources(label, options.resources, permissions);
     const record: RegisteredSlot = {
       name,
       version: options.version,
       description: options.description,
       context: context.compiled,
-      permissions: [...(options.permissions ?? [])],
+      permissions,
+      resources,
     };
     this.#commit(
       label,
@@ -384,6 +387,44 @@ export class AdaptiveServer {
       logger: this.#logger,
       options: this.#slotRoute,
     };
+  }
+
+  /**
+   * Validates a slot's resource allowlist: an array of distinct names of resources registered
+   * already, each needing only permissions the slot itself requires.
+   */
+  #slotResources(
+    label: string,
+    resources: readonly string[] | undefined,
+    slotPermissions: readonly string[],
+  ): ReadonlySet<string> {
+    if (resources === undefined) return new Set();
+    if (!Array.isArray(resources)) {
+      throw new AdaptiveConfigError(`${label}: resources must be an array of resource names`);
+    }
+    const allowed = new Set<string>();
+    for (const name of resources) {
+      if (typeof name !== 'string') {
+        throw new AdaptiveConfigError(`${label}: resources must be an array of resource names`);
+      }
+      if (allowed.has(name)) {
+        throw new AdaptiveConfigError(`${label}: resource ${name} is listed twice`);
+      }
+      const resource = this.#resources.get(name);
+      if (!resource) {
+        throw new AdaptiveConfigError(
+          `${label}: resource ${name} is not registered (register resources before the slots that use them)`,
+        );
+      }
+      const missing = resource.permissions.filter((p) => !slotPermissions.includes(p));
+      if (missing.length > 0) {
+        throw new AdaptiveConfigError(
+          `${label}: resource ${name} needs permissions the slot does not require (${missing.join(', ')}); add them to the slot's permissions`,
+        );
+      }
+      allowed.add(name);
+    }
+    return allowed;
   }
 
   #assertNew(map: ReadonlyMap<string, unknown>, name: string, label: string): void {

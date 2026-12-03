@@ -68,10 +68,13 @@ export const beforeComplete = adaptive.hook('job.beforeComplete', {
   deadlineMs: 100,
 });
 
+// Register resources first: a slot lists the ones its panels may read.
 adaptive.slot('job.details.sidebar', {
   version: '1.0.0',
   description: 'Sidebar of the job details page.',
   context: z.object({ jobId: z.string() }),
+  permissions: ['jobs.read'],
+  resources: ['jobs.get'], // host-side allowlist; default none
 });
 ```
 
@@ -125,11 +128,30 @@ parser (no duplicate member names, no lone surrogates, no BOM).
 
 The runtime's `slot-resolution` is validated by `@adaptive/protocol` (schema, unique panels, tree
 limits, data keys equal to each tree's declared keys with the same resources), and so is the
-`slot-response` the route returns. For each panel, every data call must name a registered resource; its
+`slot-response` the route returns. For each panel, every data call must name a resource the slot
+allows (see below); its
 input is validated, `authorize` must return exactly `true`, then `resolve` runs and its output
 must be a JSON object that matches the output schema. If any call of a panel fails, the whole
 panel is dropped and logged under its `diagnosticId`: the browser never gets partial data. A
 runtime failure or invalid resolution is a `503 { error: 'unavailable', diagnosticId }`.
+
+**Slot resource allowlist.** The runtime decides which installed features render in a slot and
+enforces their grants, but the host never runs a resource just because the runtime asked:
+`slot(name, { resources: [...] })` lists the registered resources that panels in that slot may
+read. A panel whose data names anything else is dropped (`resource_not_allowed_in_slot`) before
+any host code runs, so neither an impersonated runtime nor a compromised one (a sandbox escape)
+can widen what a slot exposes. Rules, checked at registration:
+
+- The default is no resources: only panels without data render.
+- Each listed resource must already be registered (register resources before slots).
+- Each listed resource's `permissions` must be a subset of the slot's `permissions`. The slot's
+  permissions are exported in the contract, so they state every permission that guards data the
+  slot can show; an installation the runtime admits to the slot holds all of them. If one
+  resource needs a scope that not every feature in the slot should need, put it in its own slot.
+- The allowlist is host configuration, not part of the contract or its digest.
+
+What it cannot do: the SDK still has no view of installations, so within the allowed resources it
+trusts the (authenticated) runtime about which feature asked. Per-actor `authorize` always runs.
 
 The host must additionally:
 

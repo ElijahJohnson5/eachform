@@ -20,6 +20,10 @@ import type { CapturingLogger, FakeResponse, FakeRuntime, RecordedRequest } from
 
 const ORIGIN = 'http://app.test';
 const ROUTE = `${ORIGIN}/api/adaptive/slots`;
+const CATALOG = {
+  'jobs.read': { description: 'Read jobs' },
+  'customers.export': { description: 'Export every customer record' },
+};
 
 const TREE = {
   protocol: 1,
@@ -86,12 +90,6 @@ function build(options: Partial<AdaptiveServerOptions> = {}): AdaptiveServer {
     logger: capture.logger,
     ...options,
   });
-  server.slot('job.details.sidebar', {
-    version: '1.0.0',
-    description: 'Sidebar of the job details page.',
-    context: z.strictObject({ jobId: z.string().max(64) }),
-    permissions: ['jobs.read'],
-  });
   server.resource('jobs.get', {
     version: '1.0.0',
     description: 'One job by id.',
@@ -100,6 +98,13 @@ function build(options: Partial<AdaptiveServerOptions> = {}): AdaptiveServer {
     permissions: ['jobs.read'],
     authorize: (args) => authorize(args),
     resolve: (args) => resolve(args),
+  });
+  server.slot('job.details.sidebar', {
+    version: '1.0.0',
+    description: 'Sidebar of the job details page.',
+    context: z.strictObject({ jobId: z.string().max(64) }),
+    permissions: ['jobs.read'],
+    resources: ['jobs.get'],
   });
   return server;
 }
@@ -293,7 +298,7 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
           }),
         ]);
       },
-      'unknown_resource',
+      'resource_not_allowed_in_slot',
     ],
     [
       'the resource output is not an object',
@@ -364,6 +369,66 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
     expect(result.body.panels?.map((p) => p.feature)).toEqual(['good-feature']);
   });
 
+  it('never runs a registered resource the slot does not allow', async () => {
+    const exportCustomers = vi.fn<() => unknown>(() => ({ csv: 'x' }));
+    adaptive = build({ permissions: CATALOG });
+    adaptive.resource('customers.export', {
+      version: '1.0.0',
+      description: 'Customer export.',
+      input: z.strictObject({}),
+      output: z.strictObject({ csv: z.string() }),
+      permissions: ['customers.export'],
+      authorize: () => true,
+      resolve: exportCustomers,
+    });
+    runtime.handler = resolution([
+      panel('good-feature'),
+      panel('rogue-feature', {
+        tree: { ...TREE, data: { job: { resource: 'customers.export', input: {} } } },
+        data: { job: { resource: 'customers.export', input: {} } },
+      }),
+    ]);
+    const result = await call(post(VALID_BODY));
+    expect(result.body.panels?.map((p) => p.feature)).toEqual(['good-feature']);
+    expect(exportCustomers).not.toHaveBeenCalled();
+    const dropped = capture.events.find((event) => event.event === 'adaptive.slot.panel_dropped');
+    expect(dropped?.fields).toMatchObject({
+      reason: 'resource_not_allowed_in_slot',
+      resource: 'customers.export',
+      feature: 'rogue-feature',
+    });
+  });
+
+  it('serves only data-free panels in a slot that allows no resources', async () => {
+    adaptive = createAdaptiveServer({
+      appId: 'app_fieldservice',
+      environment: 'development',
+      runtime: { url: runtime.url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },
+      resolveContext: () => session,
+      permissions: { 'jobs.read': { description: 'Read jobs' } },
+      logger: capture.logger,
+    });
+    adaptive.resource('jobs.get', {
+      version: '1.0.0',
+      description: 'One job by id.',
+      input: z.strictObject({ jobId: z.string() }),
+      output: z.strictObject({ id: z.string() }),
+      permissions: ['jobs.read'],
+      authorize: (args) => authorize(args),
+      resolve: (args) => resolve(args),
+    });
+    adaptive.slot('job.details.sidebar', {
+      version: '1.0.0',
+      description: 'Sidebar of the job details page.',
+      context: z.strictObject({ jobId: z.string().max(64) }),
+      permissions: ['jobs.read'],
+    });
+    runtime.handler = resolution([panel('with-data'), bare({ type: 'text', value: 'static' })]);
+    const result = await call(post(VALID_BODY));
+    expect(result.body.panels?.map((p) => p.feature)).toEqual(['f-one']);
+    expect(authorize).not.toHaveBeenCalled();
+  });
+
   it('drops a panel whose resource exceeds its deadline', async () => {
     adaptive = build({ slotRoute: { resourceTimeoutMs: 30 } });
     let aborted = false;
@@ -383,6 +448,60 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
         'reason'
       ],
     ).toBe('resource_timeout');
+  });
+});
+
+function allowlistRegistry(): AdaptiveServer {
+  const server = createAdaptiveServer({
+    appId: 'app_fieldservice',
+    environment: 'development',
+    permissions: CATALOG,
+    logger: capture.logger,
+  });
+  server.resource('customers.export', {
+    version: '1.0.0',
+    description: 'Customer export.',
+    input: z.strictObject({}),
+    output: z.strictObject({ csv: z.string() }),
+    permissions: ['customers.export'],
+    authorize: () => true,
+    resolve: () => ({ csv: '' }),
+  });
+  return server;
+}
+const allowlistSlot = (resources: unknown, permissions: string[]) => ({
+  version: '1.0.0',
+  description: 'Sidebar.',
+  context: z.strictObject({}),
+  permissions,
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- deliberately invalid input
+  resources: resources as readonly string[],
+});
+
+describe('slot resource allowlist registration', () => {
+  const BOTH = ['jobs.read', 'customers.export'];
+  it.each<[string, unknown, string[], RegExp]>([
+    ['an unregistered resource', ['jobs.get'], BOTH, /jobs\.get is not registered/],
+    [
+      'a resource needing a permission the slot does not require',
+      ['customers.export'],
+      ['jobs.read'],
+      /needs permissions the slot does not require \(customers\.export\)/,
+    ],
+    ['a duplicate', ['customers.export', 'customers.export'], BOTH, /listed twice/],
+    ['a string instead of an array', 'customers.export', BOTH, /must be an array/],
+    ['a non-string name', [1], BOTH, /must be an array/],
+  ])('refuses %s', (_name, resources, permissions, message) => {
+    expect(() =>
+      allowlistRegistry().slot('job.details.sidebar', allowlistSlot(resources, permissions)),
+    ).toThrow(message);
+  });
+
+  it('accepts a resource whose permissions the slot requires, and keeps it out of the contract', () => {
+    const server = allowlistRegistry();
+    server.slot('job.details.sidebar', allowlistSlot(['customers.export'], ['customers.export']));
+    const exported = JSON.stringify(server.exportContract().bundle.slots);
+    expect(exported).not.toContain('resources');
   });
 });
 

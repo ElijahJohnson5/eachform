@@ -71,6 +71,15 @@ export interface SlotOptions<C extends SchemaSource> {
   readonly context: C;
   /** Permission scopes an installation needs to render into this slot. */
   readonly permissions?: readonly string[];
+  /**
+   * Host allowlist: the registered resources that panels in this slot may request data from.
+   * The slot route runs a resource for a panel only if it is listed here, whatever the runtime
+   * says, so a compromised or impersonated runtime cannot widen what a slot exposes. Each must
+   * be registered before the slot, and its `permissions` must be a subset of this slot's
+   * `permissions` (so the exported contract states every permission guarding data the slot can
+   * show). Default: none, so only panels without data render. Not part of the contract.
+   */
+  readonly resources?: readonly string[];
 }
 
 /** A component in the host catalog (spec §5.5). */
@@ -116,6 +125,8 @@ export interface RegisteredSlot {
   readonly description: string;
   readonly context: CompiledSchema;
   readonly permissions: readonly string[];
+  /** Resources panels in this slot may request (host-side allowlist, not exported). */
+  readonly resources: ReadonlySet<string>;
 }
 
 export interface RegisteredComponent {

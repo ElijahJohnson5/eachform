@@ -11,7 +11,7 @@
 import { createServer } from 'node:net';
 import type { AddressInfo, Server as NetServer, Socket } from 'node:net';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { z } from 'zod';
 
@@ -131,6 +131,16 @@ async function rawRuntime(response: string, then: 'close' | 'stall'): Promise<st
 }
 
 describe('WP-P1R: runtime responses are not authenticated (finding 1)', () => {
+  // Warm the guard path once (fetch's first connection, JIT) so the PoCs below measure
+  // authenticity under the real 100 ms deadline, not a cold start on a loaded machine.
+  beforeAll(async () => {
+    const warm = await startFakeRuntime(forgedAllowed);
+    await guardServer(warm.url).evaluateGuard('job.beforeComplete', completionInput(), {
+      context: TENANT_A,
+    });
+    await warm.close();
+  });
+
   it('WP-P1R finding 1: a responder without the key cannot make evaluateGuard report allowed', async () => {
     // Bound the runtime's address first (or answers via DNS/hosts/proxy). Knows no secret.
     const impostor = await fake(forgedAllowed, { keys: {} });
@@ -199,7 +209,15 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
     root: { type: 'text', value: { bind: 'data.rows.csv' } },
   };
 
-  function build(url: string, options: { allowedOrigins?: string[] } = {}): AdaptiveServer {
+  /**
+   * The host's correct configuration: the slot allows `jobs.get` only. With `exposeExport`, the
+   * host deliberately allows `customers.export` in the slot too.
+   */
+  function build(
+    url: string,
+    options: { allowedOrigins?: string[] } = {},
+    exposeExport = false,
+  ): AdaptiveServer {
     const server = createAdaptiveServer({
       appId: 'app_fieldservice',
       environment: 'development',
@@ -211,12 +229,6 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
       },
       logger: captureLogger().logger,
       slotRoute: options,
-    });
-    server.slot('job.details.sidebar', {
-      version: '1.0.0',
-      description: 'Sidebar of the job details page.',
-      context: z.strictObject({ jobId: z.string().max(64) }),
-      permissions: ['jobs.read'],
     });
     server.resource('jobs.get', {
       version: '1.0.0',
@@ -237,6 +249,13 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
       permissions: ['customers.export'],
       authorize: () => true,
       resolve: (args) => exportCustomers(args),
+    });
+    server.slot('job.details.sidebar', {
+      version: '1.0.0',
+      description: 'Sidebar of the job details page.',
+      context: z.strictObject({ jobId: z.string().max(64) }),
+      permissions: exposeExport ? ['jobs.read', 'customers.export'] : ['jobs.read'],
+      resources: exposeExport ? ['jobs.get', 'customers.export'] : ['jobs.get'],
     });
     return server;
   }
@@ -262,8 +281,7 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
     }));
   });
 
-  // oxlint-disable-next-line vitest/no-disabled-tests -- WP-P1R finding 2, open
-  it.skip('WP-P1R finding 2: a panel the SDK cannot tie to an installation and grant never runs host resources', async () => {
+  it('WP-P1R finding 2: a panel the SDK cannot tie to an installation and grant never runs host resources', async () => {
     const adaptive = build(runtime.url);
     const response = await adaptive.handleSlotRequest(
       post({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_123' } }),
@@ -274,7 +292,9 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
   });
 
   it('even a forged resolution cannot change the tenant or actor handed to host resources', async () => {
-    const adaptive = build(runtime.url);
+    // The host allows the export in this slot, so the forged panel reaches it (feature grants
+    // stay the runtime's to enforce); it still runs with the trusted session only.
+    const adaptive = build(runtime.url, {}, true);
     await adaptive.handleSlotRequest(
       post({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_123' } }),
     );

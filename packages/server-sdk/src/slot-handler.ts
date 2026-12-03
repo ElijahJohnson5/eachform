@@ -4,8 +4,9 @@
  *
  * Request flow: method → CSRF header → same-origin (Sec-Fetch-Site, Origin) → content type →
  * size → strict JSON parse → known slot → trusted context from `resolveContext` (never the body)
- * → slot context schema → signed `resolve-slot` call → response validation → per panel:
- * registered resources only, `authorize` then `resolve` in-process, output schema check. A panel
+ * → slot context schema → signed `resolve-slot` call → response MAC and validation → per panel:
+ * only resources the slot allows (host-side allowlist) and that are registered, `authorize` then
+ * `resolve` in-process, output schema check. A panel
  * with any failing resource is dropped and its diagnosticId logged; the page never breaks.
  *
  * The browser only ever sees `{ panels }` or `{ error, diagnosticId? }`. Runtime URLs,
@@ -198,6 +199,7 @@ async function withTimeout<T>(
 
 type DropReason =
   | 'unknown_resource'
+  | 'resource_not_allowed_in_slot'
   | 'invalid_resource_input'
   | 'unauthorized'
   | 'authorize_failed'
@@ -221,6 +223,8 @@ class PanelDrop extends Error {
 interface PanelScope {
   readonly deps: SlotHandlerDependencies;
   readonly slot: string;
+  /** The slot's host-side resource allowlist (`slot(name, { resources })`). */
+  readonly allowedResources: ReadonlySet<string>;
   readonly context: TrustedContext;
   readonly traceId: string;
   readonly resourceTimeoutMs: number;
@@ -308,6 +312,10 @@ async function resolvePanel(
     for (const [key, call] of Object.entries(panel.data)) {
       // Parsed JSON never holds `undefined`; the generated index signature only allows it.
       if (call === undefined) throw new Error(`data.${key} is undefined`);
+      // The host decides what a slot may expose, whatever the runtime asks for.
+      if (!scope.allowedResources.has(call.resource)) {
+        throw new PanelDrop('resource_not_allowed_in_slot', call.resource);
+      }
       if (!scope.deps.resources.has(call.resource)) {
         throw new PanelDrop('unknown_resource', call.resource);
       }
@@ -438,6 +446,7 @@ async function handle(
   const scope: PanelScope = {
     deps,
     slot: slot.name,
+    allowedResources: slot.resources,
     context: trusted,
     traceId,
     resourceTimeoutMs: deps.options.resourceTimeoutMs ?? DEFAULT_RESOURCE_TIMEOUT_MS,
