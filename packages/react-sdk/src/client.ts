@@ -1,14 +1,14 @@
 /**
- * Browser client for the host's same-origin slot route (draft §4).
+ * Browser client for the host's same-origin slot route (`slot-response`, protocol/README.md).
  *
  * The browser only ever talks to the host app, with the host's own session cookie. It never sees
  * runtime URLs or credentials: the host server resolves tenant and actor from its session, asks
  * the runtime, resolves resource data, and returns renderable panels.
  */
 
+import { LIMITS, PRIMITIVE_NAME_PATTERN } from './protocol.ts';
+import type { JsonObject, SlotResponseEnvelope } from './protocol.ts';
 import { isPlainObject, validateSlotResponse } from './validate.ts';
-import { LIMITS, PRIMITIVE_NAME_PATTERN } from './wire-draft.ts';
-import type { JsonObject, SlotResponse } from './wire-draft.ts';
 
 /** Header the server SDK requires on slot requests. A cross-site form cannot set it (CSRF guard). */
 export const ADAPTIVE_REQUEST_HEADER = 'x-adaptive-request';
@@ -30,7 +30,7 @@ export interface FetchSlotOptions {
 
 export interface AdaptiveBrowserClient {
   /** Resolves the panels for a slot. Rejects with {@link SlotRequestError} on any failure. */
-  fetchSlot(request: SlotRequest, options?: FetchSlotOptions): Promise<SlotResponse>;
+  fetchSlot(request: SlotRequest, options?: FetchSlotOptions): Promise<SlotResponseEnvelope>;
 }
 
 export interface BrowserClientOptions {

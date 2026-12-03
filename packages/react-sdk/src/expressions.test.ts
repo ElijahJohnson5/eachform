@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { evaluate, resolveBinding, test } from './expressions.ts';
 import type { Scope } from './expressions.ts';
-import type { Condition } from './wire-draft.ts';
+import type { Condition } from './protocol.ts';
 
 const scope: Scope = {
   data: {

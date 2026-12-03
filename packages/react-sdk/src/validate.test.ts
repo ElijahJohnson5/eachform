@@ -1,9 +1,10 @@
-// `then` is the wire name of a `when` node's branch (draft §3); these objects are never awaited.
+// `then` is the wire name of a `when` node's branch; these objects are never awaited.
 /* oxlint-disable unicorn/no-thenable */
 import { describe, expect, it } from 'vitest';
 
 import {
   DIAGNOSTIC_ID,
+  JOB_REQUEST,
   exampleTree,
   nestedConditions,
   nestedStacks,
@@ -26,10 +27,13 @@ function codeOf(tree: unknown): string {
 }
 
 const text = (value: unknown): unknown => ({ type: 'text', value });
+/** Outcome of a tree whose one resource call has input `{ id: value }`. */
+const input = (value: unknown): string =>
+  outcome(treeWith(text('x'), { job: { resource: 'jobs.get', input: { id: value } } }));
 const when = (test: unknown): unknown => treeWith({ type: 'when', test, then: text('x') });
 
 describe('validateTree: accepted trees', () => {
-  it('accepts the draft example tree', () => {
+  it('accepts the reference tree', () => {
     const result = validateTree(exampleTree());
     expect(result.ok).toBe(true);
   });
@@ -41,7 +45,7 @@ describe('validateTree: accepted trees', () => {
       children: [
         { type: 'text', value: 'a', tone: 'muted' },
         { type: 'badge', value: 3, tone: 'success' },
-        { type: 'alert', tone: 'danger', title: 'T', body: { bind: 'data.x' } },
+        { type: 'alert', tone: 'danger', title: 'T', body: 'B' },
         { type: 'keyValue', items: [{ label: 'L', value: null }] },
         {
           type: 'when',
@@ -154,9 +158,10 @@ describe('validateTree: shape', () => {
   });
 
   it('rejects a wrong protocol, extra top-level keys and a missing root', () => {
-    expect(codeOf({ protocol: 2, root: text('x') })).toBe('bad_protocol');
-    expect(codeOf({ protocol: 1, root: text('x'), script: 'x' })).toBe('unknown_key');
-    expect(codeOf({ protocol: 1 })).toBe('missing_field');
+    expect(codeOf({ protocol: 2, data: {}, root: text('x') })).toBe('bad_protocol');
+    expect(codeOf({ protocol: 1, data: {}, root: text('x'), script: 'x' })).toBe('unknown_key');
+    expect(outcome({ protocol: 1, data: {} })).toBe('missing_field /root');
+    expect(outcome({ protocol: 1, root: text('x') })).toBe('missing_field /data');
     expect(codeOf(null)).toBe('bad_type');
   });
 
@@ -165,15 +170,31 @@ describe('validateTree: shape', () => {
   });
 
   it('rejects bad data requests', () => {
-    expect(codeOf({ protocol: 1, data: { job: { resource: 'Jobs' } }, root: text('x') })).toBe(
-      'bad_string',
+    const request = (value: unknown): unknown => treeWith(text('x'), { job: value });
+    expect(codeOf(request({ resource: 'Jobs', input: {} }))).toBe('bad_string');
+    expect(codeOf(treeWith(text('x'), { 'bad-name': JOB_REQUEST }))).toBe('bad_string');
+    expect(codeOf(request({ ...JOB_REQUEST, url: '/x' }))).toBe('unknown_key');
+    expect(outcome(request({ resource: 'jobs.get' }))).toBe('missing_field /data/job/input');
+  });
+
+  it('accepts literal and slot-bound resource inputs only', () => {
+    expect(input('job_1')).toBe('ok');
+    expect(input(12)).toBe('ok');
+    expect(input(null)).toBe('ok');
+    expect(input({ bind: 'slot.job.id' })).toBe('ok');
+    expect(input({ bind: 'data.job.id' })).toBe('bad_bind /data/job/input/id/bind');
+    expect(input({ nested: 1 })).toBe('unknown_key /data/job/input/id');
+    expect(input([1])).toBe('bad_type /data/job/input/id');
+  });
+
+  it('takes alert bodies and titles as plain strings, not expressions', () => {
+    expect(outcome(treeWith({ type: 'alert', tone: 'info', body: { bind: 'slot.x' } }))).toBe(
+      'bad_type /root/body',
     );
     expect(
-      codeOf({ protocol: 1, data: { 'bad-name': { resource: 'jobs.get' } }, root: text('x') }),
-    ).toBe('bad_string');
-    expect(
-      codeOf({ protocol: 1, data: { job: { resource: 'jobs.get', url: '/x' } }, root: text('x') }),
-    ).toBe('unknown_key');
+      outcome(treeWith({ type: 'alert', tone: 'info', body: 'b', title: { bind: 'slot.x' } })),
+    ).toBe('bad_type /root/title');
+    expect(outcome(treeWith({ type: 'alert', tone: 'info', body: 1 }))).toBe('bad_type /root/body');
   });
 });
 
@@ -250,7 +271,7 @@ describe('validateTree: string rules', () => {
 });
 
 describe('validatePanel', () => {
-  it('accepts the draft panel', () => {
+  it('accepts the reference panel', () => {
     const result = validatePanel(panel());
     expect(result.ok ? result.value.diagnosticId : result.code).toBe(DIAGNOSTIC_ID);
   });

@@ -21,17 +21,19 @@ import {
   PANEL_ID_PATTERN,
   PRIMITIVE_NAME_PATTERN,
   UI_PROTOCOL_VERSION,
-} from './wire-draft.ts';
+} from './protocol.ts';
 import type {
   Condition,
+  DataRequestTemplate,
   Expression,
+  InputValue,
   JsonObject,
   JsonValue,
-  SlotPanel,
-  SlotResponse,
+  SlotResponseEnvelope,
   UiNode,
   UiTree,
-} from './wire-draft.ts';
+  ValidPanel,
+} from './protocol.ts';
 
 /** Why a document was rejected. Stable identifiers, safe to log. */
 export type ValidationCode =
@@ -224,7 +226,7 @@ function condition(value: unknown, path: string, depth: number): Condition {
     case 'ne': {
       const pair = array(operand, at, op);
       if (pair.length !== 2) throw new Invalid('bad_condition', at, `${op} takes two operands`);
-      const pairValue: readonly [Expression, Expression] = [
+      const pairValue: [Expression, Expression] = [
         expression(pair[0], `${at}/0`),
         expression(pair[1], `${at}/1`),
       ];
@@ -238,7 +240,7 @@ function condition(value: unknown, path: string, depth: number): Condition {
       if (typeof bound !== 'number' || !Number.isFinite(bound)) {
         throw new Invalid('bad_number', `${at}/1`, `${op} compares against a number literal`);
       }
-      const pairValue: readonly [Expression, number] = [expression(pair[0], `${at}/0`), bound];
+      const pairValue: [Expression, number] = [expression(pair[0], `${at}/0`), bound];
       return op === 'gt' ? { gt: pairValue } : { lt: pairValue };
     }
     case 'truthy':
@@ -247,9 +249,11 @@ function condition(value: unknown, path: string, depth: number): Condition {
       return { not: condition(operand, at, depth + 1) };
     case 'all':
     case 'any': {
-      const list = array(operand, at, op);
-      if (list.length === 0) throw new Invalid('bad_condition', at, `${op} needs a condition`);
-      const conditions = list.map((item, index) => condition(item, `${at}/${index}`, depth + 1));
+      const [first, ...rest] = array(operand, at, op).map((item, index) =>
+        condition(item, `${at}/${index}`, depth + 1),
+      );
+      if (first === undefined) throw new Invalid('bad_condition', at, `${op} needs a condition`);
+      const conditions: [Condition, ...Condition[]] = [first, ...rest];
       return op === 'all' ? { all: conditions } : { any: conditions };
     }
     default:
@@ -306,10 +310,11 @@ function node(value: unknown, path: string, depth: number, budget: Budget): UiNo
     case 'alert': {
       keys(raw, path, ['type', 'tone', 'body'], ['title']);
       const tone = enumValue(raw['tone'], `${path}/tone`, ALERT_TONES);
-      const body = expression(raw['body'], `${path}/body`);
+      // Plain strings, not expressions: an alert's text is fixed by the feature.
+      const body = messageString(raw['body'], `${path}/body`);
       return raw['title'] === undefined
         ? { type, tone, body }
-        : { type, tone, body, title: expression(raw['title'], `${path}/title`) };
+        : { type, tone, body, title: messageString(raw['title'], `${path}/title`) };
     }
     case 'keyValue': {
       keys(raw, path, ['type', 'items'], []);
@@ -340,22 +345,32 @@ function node(value: unknown, path: string, depth: number, budget: Budget): UiNo
   }
 }
 
-function dataRequests(value: unknown, path: string): NonNullable<UiTree['data']> {
+/** A resource input value: a literal or a `slot.*` binding (never `data.*`). */
+function inputValue(value: unknown, path: string): InputValue {
+  const result = expression(value, path);
+  if (result !== null && typeof result === 'object' && !result.bind.startsWith('slot.')) {
+    throw new Invalid('bad_bind', `${path}/bind`, 'resource inputs bind slot.* only');
+  }
+  return result;
+}
+
+function dataRequests(value: unknown, path: string): UiTree['data'] {
   const data = object(value, path, 'data');
-  const out: Record<string, { resource: string; input?: Readonly<Record<string, unknown>> }> = {};
+  const out: Record<string, DataRequestTemplate> = {};
   for (const [name, request] of Object.entries(data)) {
     if (!DATA_KEY_PATTERN.test(name) || name.length > 64) {
       throw new Invalid('bad_string', path, 'invalid data name');
     }
     const at = `${path}/${name}`;
     const entry = object(request, at, 'data request');
-    keys(entry, at, ['resource'], ['input']);
+    keys(entry, at, ['resource', 'input'], []);
     const resource = patterned(entry['resource'], `${at}/resource`, PRIMITIVE_NAME_PATTERN, 128);
-    // The input template is resolved by the host server; the browser only checks its shape.
-    out[name] =
-      entry['input'] === undefined
-        ? { resource }
-        : { resource, input: object(entry['input'], `${at}/input`, 'input') };
+    // The runtime substitutes the bindings; the browser only checks the template's shape.
+    const input: Record<string, InputValue> = {};
+    for (const [field, item] of Object.entries(object(entry['input'], `${at}/input`, 'input'))) {
+      input[field] = inputValue(item, `${at}/input/${field}`);
+    }
+    out[name] = { resource, input };
   }
   return out;
 }
@@ -368,17 +383,16 @@ function serializedBytes(value: unknown): number {
 
 function tree(value: unknown, path: string): UiTree {
   const raw = object(value, path, 'tree');
-  keys(raw, path, ['protocol', 'root'], ['data']);
+  keys(raw, path, ['protocol', 'data', 'root'], []);
   if (raw['protocol'] !== UI_PROTOCOL_VERSION) {
     throw new Invalid('bad_protocol', `${path}/protocol`, 'unsupported UI protocol version');
   }
   if (serializedBytes(raw) > LIMITS.maxTreeBytes) {
     throw new Invalid('too_large', path, `trees are at most ${LIMITS.maxTreeBytes} bytes`);
   }
+  const data = dataRequests(raw['data'], `${path}/data`);
   const root = node(raw['root'], `${path}/root`, 1, { nodes: 0 });
-  return raw['data'] === undefined
-    ? { protocol: UI_PROTOCOL_VERSION, root }
-    : { protocol: UI_PROTOCOL_VERSION, data: dataRequests(raw['data'], `${path}/data`), root };
+  return { protocol: UI_PROTOCOL_VERSION, data, root };
 }
 
 // --- Public entry points -----------------------------------------------------------------------
@@ -389,24 +403,36 @@ export function validateTree(value: unknown): ValidationResult<UiTree> {
 }
 
 /** Validates one panel of a slot response (draft §4), including its tree. */
-export function validatePanel(value: unknown): ValidationResult<SlotPanel> {
+export function validatePanel(value: unknown): ValidationResult<ValidPanel> {
   return run(() => {
     const raw = object(value, '', 'panel');
     keys(raw, '', ['feature', 'panelId', 'diagnosticId', 'tree', 'data'], []);
     const feature = patterned(raw['feature'], '/feature', FEATURE_ID_PATTERN, 64);
     const panelId = patterned(raw['panelId'], '/panelId', PANEL_ID_PATTERN, 64);
     const diagnosticId = patterned(raw['diagnosticId'], '/diagnosticId', DIAGNOSTIC_ID_PATTERN, 32);
-    const data = raw['data'];
-    if (!isJsonObject(data)) throw new Invalid('bad_type', '/data', 'data must be a JSON object');
-    return { feature, panelId, diagnosticId, tree: tree(raw['tree'], '/tree'), data };
+    const validTree = tree(raw['tree'], '/tree');
+    return { feature, panelId, diagnosticId, tree: validTree, data: panelData(raw['data']) };
   });
+}
+
+/** Resource outputs by data key: each one a plain JSON object. */
+function panelData(value: unknown): Readonly<Record<string, JsonObject>> {
+  const data = object(value, '/data', 'data');
+  const out: Record<string, JsonObject> = {};
+  for (const [key, output] of Object.entries(data)) {
+    // The key is not echoed: it may be hostile text.
+    if (!isJsonObject(output))
+      throw new Invalid('bad_type', '/data', 'resource output must be a JSON object');
+    out[key] = output;
+  }
+  return out;
 }
 
 /**
  * Validates the envelope of the same-origin route's response. Panels are only checked to be an
  * array here; each one is validated on its own so one bad panel cannot hide the others.
  */
-export function validateSlotResponse(value: unknown): ValidationResult<SlotResponse> {
+export function validateSlotResponse(value: unknown): ValidationResult<SlotResponseEnvelope> {
   return run(() => {
     const raw = object(value, '', 'slot response');
     keys(raw, '', ['panels'], []);

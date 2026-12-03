@@ -9,10 +9,10 @@ import type { ReactNode } from 'react';
 import type { HostComponents } from './components.tsx';
 import { evaluate, test } from './expressions.ts';
 import type { Scalar, Scope } from './expressions.ts';
-import type { UiNode, UiTree } from './wire-draft.ts';
+import type { UiNode, UiTree } from './protocol.ts';
 
 /** Where a value is displayed, so a formatter can, e.g., show a placeholder in key-value rows. */
-export type ValueSlot = 'text' | 'badge' | 'alertTitle' | 'alertBody' | 'keyValue';
+export type ValueSlot = 'text' | 'badge' | 'keyValue';
 
 /** Turns an evaluated scalar into display text. Must return a plain string. */
 export type ValueFormatter = (value: Scalar, slot: ValueSlot) => string;
@@ -60,22 +60,17 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
           {display(options, evaluate(node.value, scope), 'badge')}
         </Badge>
       );
-    case 'alert': {
-      const body = display(options, evaluate(node.body, scope), 'alertBody');
+    case 'alert':
+      // Title and body are plain `message` strings fixed by the feature, rendered as they are.
       return node.title === undefined ? (
         <Alert key={key} tone={node.tone}>
-          {body}
+          {node.body}
         </Alert>
       ) : (
-        <Alert
-          key={key}
-          tone={node.tone}
-          title={display(options, evaluate(node.title, scope), 'alertTitle')}
-        >
-          {body}
+        <Alert key={key} tone={node.tone} title={node.title}>
+          {node.body}
         </Alert>
       );
-    }
     case 'keyValue':
       return (
         <KeyValue

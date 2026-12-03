@@ -9,7 +9,7 @@
 
 import type { ProtocolVersion } from '@adaptive/protocol';
 
-import { UI_PROTOCOL_VERSION } from './wire-draft.ts';
+import { UI_PROTOCOL_VERSION } from './protocol.ts';
 
 export {
   ADAPTIVE_REQUEST_HEADER,
@@ -57,21 +57,24 @@ export { defaultFormatValue } from './render.tsx';
 export type { ValueFormatter, ValueSlot } from './render.tsx';
 export { validatePanel, validateSlotResponse, validateTree } from './validate.ts';
 export type { ValidationCode, ValidationFailure, ValidationResult } from './validate.ts';
-export { LIMITS } from './wire-draft.ts';
+export { LIMITS } from './protocol.ts';
 export type {
   AlertTone,
   BadgeTone,
   Condition,
   Expression,
+  JsonArray,
   JsonObject,
   JsonValue,
   SlotPanel,
   SlotResponse,
+  SlotResponseEnvelope,
   StackGap,
   TextTone,
   UiNode,
   UiTree,
-} from './wire-draft.ts';
+  ValidPanel,
+} from './protocol.ts';
 
 /**
  * Protocol major version this package targets. Typed against `@adaptive/protocol` (type-only

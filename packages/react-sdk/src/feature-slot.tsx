@@ -4,12 +4,12 @@ import { Component, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 
 import type { HostComponents } from './components.tsx';
+import type { JsonObject, ValidPanel } from './protocol.ts';
 import type { AdaptiveConfig, AdaptiveErrorEvent, PanelErrorDisplay } from './provider.tsx';
 import { useAdaptiveConfig } from './provider.tsx';
 import { renderTree } from './render.tsx';
 import type { RenderOptions } from './render.tsx';
 import { diagnosticIdOf, isJsonObject, isPlainObject, validatePanel } from './validate.ts';
-import type { JsonObject, SlotPanel } from './wire-draft.ts';
 
 export interface FeatureSlotProps {
   /** Slot name from the host contract, e.g. `job.details.sidebar`. */
@@ -234,7 +234,7 @@ function PanelTree({
   slotContext,
   options,
 }: {
-  readonly panel: SlotPanel;
+  readonly panel: ValidPanel;
   readonly slotContext: JsonObject;
   readonly options: RenderOptions;
 }): ReactNode {

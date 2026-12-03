@@ -4,8 +4,8 @@
  * fixed set of comparisons.
  */
 
+import type { Condition, Expression, JsonObject } from './protocol.ts';
 import { isPlainObject } from './validate.ts';
-import type { Condition, Expression, JsonObject } from './wire-draft.ts';
 
 /** What `{ bind }` paths resolve against: `data.*` (resource outputs) and `slot.*` (slot context). */
 export interface Scope {

@@ -37,7 +37,7 @@ function renderValid(
 }
 
 describe('default adapters', () => {
-  it('renders the draft example tree as semantic HTML', () => {
+  it('renders the reference tree as semantic HTML', () => {
     const container = renderValid(exampleTree());
     const stack = container.firstElementChild;
     expect(stack?.className).toBe('adaptive-stack adaptive-stack--md');
@@ -141,14 +141,15 @@ describe('bindings and conditions', () => {
     expect(screen.getByText('No')).toBeDefined();
   });
 
-  it('uses a host formatter for every displayed value', () => {
+  it('uses a host formatter for every displayed value (not for fixed alert text)', () => {
     const container = renderValid(exampleTree(), {
       ...defaults,
       formatValue: (value, slot) => `${slot}:${String(value)}`,
     });
     expect(container.querySelector('dd')?.textContent).toBe('keyValue:in_progress');
+    // Alert text is a fixed string, not a value: it is rendered as it is.
     expect(screen.getByRole('status').textContent).toBe(
-      'alertBody:Over $5,000: photos, checklist and supervisor approval required',
+      'Over $5,000: photos, checklist and supervisor approval required',
     );
   });
 });
@@ -215,7 +216,7 @@ describe('no injection', () => {
         children: [
           { type: 'text', value: hostile },
           { type: 'badge', value: { bind: 'data.html' } },
-          { type: 'alert', tone: 'danger', title: hostile, body: { bind: 'data.html' } },
+          { type: 'alert', tone: 'danger', title: hostile, body: hostile },
           { type: 'keyValue', items: [{ label: hostile, value: { bind: 'data.html' } }] },
         ],
       }),
