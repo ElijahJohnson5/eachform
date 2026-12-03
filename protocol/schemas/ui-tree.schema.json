@@ -47,7 +47,7 @@
     },
     "recordSource": {
       "title": "RecordSource",
-      "description": "Reads one record of the feature's own storage, for the current tenant. The host SDK substitutes a `slot.*` id from the slot context: a missing or null value reads nothing, any other value that is not a record id drops the panel. The data key binds to the whole record (system fields and `body`), or to null when it does not exist.",
+      "description": "Reads one record of the feature's own storage, for the current tenant. The runtime substitutes a `slot.*` id from the slot context (a value that is not a record id, also a missing or null one, withholds the panel) and passes the read to the host SDK in the `slot-resolution`. The data key binds to the whole record (system fields and `body`), or to null when it does not exist.",
       "type": "object",
       "additionalProperties": false,
       "required": ["record"],

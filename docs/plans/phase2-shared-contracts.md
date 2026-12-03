@@ -1,8 +1,28 @@
 # Phase 2 shared draft contracts
 
-**Status:** tentative draft for P2-S (SDK storage), P2-A (SDK actions and submit route), P2-U
-(React SDK), P2-C (runtime) and P2-P (protocol). P2-P owns the canonical schemas and must list
-every change it makes in its report, as in Phases 0 and 1. Decisions: [phase2-plan.md](phase2-plan.md),
+> **Superseded (P2-I, 2026-12-03).** This was the tentative draft the Phase 2 work packages built
+> against in parallel. The canonical contracts are now:
+>
+> - `protocol/README.md`: "UI trees" (record sources, forms, fields, lists, buttons), "Feature
+>   storage" (collections, records, compatibility), "Slot resolutions" (record reads, `collections`,
+>   `forms`, `actions` in `resolve-slot`), "Submitting" (`submit-request`, `submit-response`,
+>   `submit-problem`, `action-audit-event`) and "Local installation config" (digest pins);
+> - `protocol/schemas/` and `protocol/fixtures/`, asserted by Rust and TypeScript;
+> - ADR-0005 ("Phase 2 additions") for the decisions, and ADR-0011 for storage in the SDK;
+> - `packages/server-sdk/README.md`, `packages/react-sdk/README.md` and `infra/runtime/README.md`
+>   for each side's behaviour.
+>
+> Where they differ from this draft, the canonical documents win. The main differences: a slot
+> response binds a record source to the whole record (`{ id, version, createdAt, updatedAt,
+> updatedBy, body }`, fields at `data.<key>.body.<field>`) and has no `forms` member; buttons have an
+> `id` and a press sends only `buttonId`; collections require `indexes`, `maxRecordBytes` and
+> `maxRecordsPerTenant` (no defaults) and may add indexes on new properties; the runtime substitutes
+> record ids and returns record reads, collections, forms and actions in `slot-resolution` (there is
+> no separate panel endpoint); 422 problems carry `errors: [{ field, message }]`. The text below is
+> kept unchanged as the record of what the work packages started from.
+
+**Status:** superseded draft for P2-S (SDK storage), P2-A (SDK actions and submit route), P2-U
+(React SDK), P2-C (runtime) and P2-P (protocol). Decisions: [phase2-plan.md](phase2-plan.md),
 [ADR-0011](../adr/0011-feature-storage-behind-sdk-adapters.md) (storage in the SDK behind
 adapters), ADR-0006, ADR-0010.
 

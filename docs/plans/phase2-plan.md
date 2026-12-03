@@ -32,7 +32,10 @@ extension-owned drafts can never decide authority). Tenant B is unaffected throu
 - An **end-to-end guard latency benchmark** (SDK → signed HTTP → response MAC → sandbox) to set a
   baseline before storage adds load.
 
-## Work packages (to be detailed in phase2-shared-contracts.md once DX1 merges)
+## Work packages
+
+The work packages started from the draft in `phase2-shared-contracts.md` (now superseded); the
+integration package P2-I aligned them on the canonical protocol (`protocol/README.md`).
 
 | WP   | Owns                                 | Delivers                                                                                                                                                                                                                  |
 | ---- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

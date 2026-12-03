@@ -229,7 +229,7 @@ export type Timestamp = string;
  */
 export type OpaqueId1 = string;
 /**
- * Body of the host's same-origin submit route, `POST /api/adaptive/submit` (browser React SDK -> host server SDK), for a form submit or a button press. It names the trigger only (`formId` or `buttonId`): the SDK derives tenant and actor from its verified session, re-resolves the panel through the runtime (`resolve-panel`) and takes the action, its input mapping and the record from that authoritative tree, never from the browser. Same CSRF header and origin rules as the slot route. Pre-parse limits: 16 KiB, depth 16.
+ * Body of the host's same-origin submit route, `POST /api/adaptive/submit` (browser React SDK -> host server SDK), for a form submit or a button press. It names the trigger only (`formId` or `buttonId`): the SDK derives tenant and actor from its verified session, re-resolves the slot through the runtime (`resolve-slot`) and takes the action, its input mapping and the record from that authoritative tree, never from the browser. Same CSRF header and origin rules as the slot route. Pre-parse limits: 16 KiB, depth 16.
  */
 export type SubmitRequest = FormSubmission | ButtonPress;
 /**
@@ -568,7 +568,7 @@ export interface SlotBinding {
   bind: string;
 }
 /**
- * Reads one record of the feature's own storage, for the current tenant. The host SDK substitutes a `slot.*` id from the slot context: a missing or null value reads nothing, any other value that is not a record id drops the panel. The data key binds to the whole record (system fields and `body`), or to null when it does not exist.
+ * Reads one record of the feature's own storage, for the current tenant. The runtime substitutes a `slot.*` id from the slot context (a value that is not a record id, also a missing or null one, withholds the panel) and passes the read to the host SDK in the `slot-resolution`. The data key binds to the whole record (system fields and `body`), or to null when it does not exist.
  */
 export interface RecordSource {
   record: RecordLocator;
