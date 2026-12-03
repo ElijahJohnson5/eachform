@@ -132,6 +132,15 @@ run = [
   "cargo bench -p adaptive-runtime --bench guard_eval --locked",
 ]
 
+# --- Runtime sidecar (P1-C) -------------------------------------------------
+[tasks."runtime:serve"]
+description = "Run the runtime sidecar on 127.0.0.1:7171 (needs ADAPTIVE_RUNTIME_KEYS; config: ADAPTIVE_LOCAL_CONFIG, default the infra/runtime example)"
+run = "cargo run -q -p adaptive-runtime --bin adaptive-runtime --locked -- serve --config \"${ADAPTIVE_LOCAL_CONFIG:-infra/runtime/example/adaptive.local.json}\""
+
+[tasks."runtime:image"]
+description = "Build the runtime sidecar container image (adaptive-runtime:dev)"
+run = "docker build -f infra/runtime/Dockerfile -t adaptive-runtime:dev ."
+
 [tasks."sandbox:extism-comparison"]
 description = "Re-run the sandbox matrix against the Extism host SDK (spike evidence)"
 depends = ["guests:build"]
