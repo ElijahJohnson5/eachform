@@ -1,11 +1,10 @@
 /**
- * Evaluation of validated expressions and conditions (draft §3). Nothing here runs code: a
- * binding is a property walk over own properties of plain JSON objects, and conditions are a
- * fixed set of comparisons.
+ * Evaluation of validated expressions and conditions, with the renderer rules of
+ * `protocol/README.md` ("UI trees"). Nothing here runs code: a binding is a walk over own members
+ * of plain JSON objects, and conditions are a fixed set of comparisons.
  */
 
-import type { Condition, Expression, JsonObject } from './protocol.ts';
-import { isPlainObject } from './validate.ts';
+import type { Condition, Expression, JsonObject, JsonValue } from './protocol.ts';
 
 /** What `{ bind }` paths resolve against: `data.*` (resource outputs) and `slot.*` (slot context). */
 export interface Scope {
@@ -13,51 +12,63 @@ export interface Scope {
   readonly slot: JsonObject;
 }
 
-/** The only values an expression can produce. Objects and arrays never reach the renderer. */
+/** A value that can be displayed. Objects and arrays display as nothing, like `null`. */
 export type Scalar = string | number | boolean | null;
 
-function isScalar(value: unknown): value is Scalar {
-  return (
-    value === null ||
-    typeof value === 'string' ||
-    typeof value === 'boolean' ||
-    (typeof value === 'number' && Number.isFinite(value))
-  );
+/** A JSON object (not an array, not `null`). */
+function isObject(value: JsonValue): value is JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
- * Resolves a validated bind path. Missing segments, arrays, non-plain objects and non-scalar
- * results all resolve to `null`, so a binding can never hand an object or a function to React.
+ * Resolves a validated bind path. Each segment reads an own member of an object, never the
+ * prototype chain and never an array index; a missing member or a non-object on the way gives
+ * `null`. The result may be an object or an array: conditions see it as such.
  */
-export function resolveBinding(path: string, scope: Scope): Scalar {
+export function resolveBinding(path: string, scope: Scope): JsonValue {
   const [root, ...segments] = path.split('.');
-  let current: unknown = root === 'data' ? scope.data : root === 'slot' ? scope.slot : undefined;
+  let current: JsonValue = root === 'data' ? scope.data : root === 'slot' ? scope.slot : null;
   for (const segment of segments) {
-    if (!isPlainObject(current) || !Object.hasOwn(current, segment)) return null;
-    current = current[segment];
+    if (!isObject(current) || !Object.hasOwn(current, segment)) return null;
+    current = current[segment] ?? null;
   }
-  return isScalar(current) ? current : null;
+  return current;
 }
 
-export function evaluate(expression: Expression, scope: Scope): Scalar {
+export function evaluate(expression: Expression, scope: Scope): JsonValue {
   if (expression !== null && typeof expression === 'object') {
     return resolveBinding(expression.bind, scope);
   }
   return expression;
 }
 
-/** `null`, `false`, `0` and `""` are falsy; every other scalar is truthy. */
-function truthy(value: Scalar): boolean {
+/** The displayable form of a value: objects and arrays become `null` (they render as nothing). */
+export function toScalar(value: JsonValue): Scalar {
+  return typeof value === 'object' && value !== null ? null : value;
+}
+
+/**
+ * Strict JSON equality: same type and value, no coercion. Objects and arrays are never equal to
+ * anything, not even themselves.
+ */
+function strictEqual(left: JsonValue, right: JsonValue): boolean {
+  if (typeof left === 'object' && left !== null) return false;
+  if (typeof right === 'object' && right !== null) return false;
+  return left === right;
+}
+
+/** False for `null`, `false`, `0` and `""`; true for everything else, objects and arrays included. */
+function truthy(value: JsonValue): boolean {
   return value !== null && value !== false && value !== 0 && value !== '';
 }
 
 /** Evaluates a validated condition. `gt`/`lt` are false unless the left side is a number. */
 export function test(condition: Condition, scope: Scope): boolean {
   if ('eq' in condition) {
-    return evaluate(condition.eq[0], scope) === evaluate(condition.eq[1], scope);
+    return strictEqual(evaluate(condition.eq[0], scope), evaluate(condition.eq[1], scope));
   }
   if ('ne' in condition) {
-    return evaluate(condition.ne[0], scope) !== evaluate(condition.ne[1], scope);
+    return !strictEqual(evaluate(condition.ne[0], scope), evaluate(condition.ne[1], scope));
   }
   if ('gt' in condition) {
     const left = evaluate(condition.gt[0], scope);

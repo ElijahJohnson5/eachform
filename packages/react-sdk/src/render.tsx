@@ -7,26 +7,27 @@
 import type { ReactNode } from 'react';
 
 import type { HostComponents } from './components.tsx';
-import { evaluate, test } from './expressions.ts';
+import { evaluate, test, toScalar } from './expressions.ts';
 import type { Scalar, Scope } from './expressions.ts';
 import type { UiNode, UiTree } from './protocol.ts';
 
 /** Where a value is displayed, so a formatter can, e.g., show a placeholder in key-value rows. */
 export type ValueSlot = 'text' | 'badge' | 'keyValue';
 
-/** Turns an evaluated scalar into display text. Must return a plain string. */
+/**
+ * Turns an evaluated value into display text. Must return a plain string. Objects and arrays
+ * arrive as `null`, so a formatter never sees (or stringifies) structured data.
+ */
 export type ValueFormatter = (value: Scalar, slot: ValueSlot) => string;
 
 /**
- * Default formatting: strings as-is, numbers with `String()` (no locale, so server and client
- * agree), booleans as "Yes"/"No", and `null` (including missing data) as empty text, or "—" in
- * key-value rows so the row still reads as "no value".
+ * The protocol's default display (`protocol/README.md`, "UI trees"): strings as they are, numbers
+ * and booleans in their RFC 8785 text form (`Number.prototype.toString`: `1500`, `0.5`,
+ * `1e+21`; `true`, `false`), and `null`, objects and arrays (including missing data) as nothing.
+ * A key-value row with no value keeps its label and shows an empty value. Override it on the
+ * provider for locale formatting or placeholders.
  */
-export const defaultFormatValue: ValueFormatter = (value, slot) => {
-  if (value === null) return slot === 'keyValue' ? '—' : '';
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  return String(value);
-};
+export const defaultFormatValue: ValueFormatter = (value) => (value === null ? '' : String(value));
 
 export interface RenderOptions {
   readonly components: HostComponents;
@@ -51,13 +52,13 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
     case 'text':
       return (
         <Text key={key} tone={node.tone ?? 'default'}>
-          {display(options, evaluate(node.value, scope), 'text')}
+          {display(options, toScalar(evaluate(node.value, scope)), 'text')}
         </Text>
       );
     case 'badge':
       return (
         <Badge key={key} tone={node.tone ?? 'neutral'}>
-          {display(options, evaluate(node.value, scope), 'badge')}
+          {display(options, toScalar(evaluate(node.value, scope)), 'badge')}
         </Badge>
       );
     case 'alert':
@@ -77,7 +78,7 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
           key={key}
           items={node.items.map((item) => ({
             label: item.label,
-            value: display(options, evaluate(item.value, scope), 'keyValue'),
+            value: display(options, toScalar(evaluate(item.value, scope)), 'keyValue'),
           }))}
         />
       );

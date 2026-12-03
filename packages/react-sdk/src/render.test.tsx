@@ -103,7 +103,95 @@ describe('default adapters', () => {
     const terms = [...container.querySelectorAll('dt')].map((node) => node.textContent);
     const values = [...container.querySelectorAll('dd')].map((node) => node.textContent);
     expect(terms).toEqual(['Value', 'Done', 'Owner', 'Missing']);
-    expect(values).toEqual(['750000', 'Yes', '—', '—']);
+    // Numbers and booleans in RFC 8785 form; null and missing values as an empty value.
+    expect(values).toEqual(['750000', 'true', '', '']);
+  });
+});
+
+/** A binding of `data.job.<field>`. */
+const bind = (field: string): unknown => ({ bind: `data.job.${field}` });
+
+describe('default display', () => {
+  const values: Scope = {
+    data: {
+      job: {
+        fraction: 0.5,
+        big: 1e21,
+        small: 5e-7,
+        negativeZero: -0,
+        yes: true,
+        no: false,
+        object: { a: 1 },
+        list: [1, 2],
+        empty: '',
+      },
+    },
+    slot: {},
+  };
+  const fields = ['fraction', 'big', 'small', 'negativeZero', 'yes', 'no', 'object', 'list'];
+
+  it('shows numbers and booleans in RFC 8785 form and objects and arrays as nothing', () => {
+    const container = renderValid(
+      treeWith({
+        type: 'stack',
+        children: fields.map((field) => ({ type: 'text', value: bind(field) })),
+      }),
+      defaults,
+      values,
+    );
+    const texts = [...container.querySelectorAll('.adaptive-text')].map((node) => node.textContent);
+    expect(texts).toEqual(['0.5', '1e+21', '5e-7', '0', 'true', 'false', '', '']);
+  });
+
+  it('keeps key-value rows with an empty value for null, objects and arrays', () => {
+    const container = renderValid(
+      treeWith({
+        type: 'keyValue',
+        items: ['object', 'list', 'missing', 'empty'].map((field) => ({
+          label: field,
+          value: bind(field),
+        })),
+      }),
+      defaults,
+      values,
+    );
+    expect([...container.querySelectorAll('dt')].map((node) => node.textContent)).toEqual([
+      'object',
+      'list',
+      'missing',
+      'empty',
+    ]);
+    expect([...container.querySelectorAll('dd')].map((node) => node.textContent)).toEqual([
+      '',
+      '',
+      '',
+      '',
+    ]);
+  });
+
+  it('lets a host formatter override it, passing objects and arrays as null', () => {
+    const seen: unknown[] = [];
+    const container = renderValid(
+      treeWith({
+        type: 'keyValue',
+        items: ['object', 'yes', 'missing'].map((field) => ({ label: field, value: bind(field) })),
+      }),
+      {
+        ...defaults,
+        formatValue: (value, slot) => {
+          seen.push(value);
+          if (value === null) return slot === 'keyValue' ? '—' : '';
+          return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value);
+        },
+      },
+      values,
+    );
+    expect(seen).toEqual([null, true, null]);
+    expect([...container.querySelectorAll('dd')].map((node) => node.textContent)).toEqual([
+      '—',
+      'Yes',
+      '—',
+    ]);
   });
 });
 
@@ -141,7 +229,7 @@ describe('bindings and conditions', () => {
     );
     expect(screen.getByText('job_123')).toBeDefined();
     expect(container.querySelector('.adaptive-badge')?.textContent).toBe('');
-    expect(screen.getByText('No')).toBeDefined();
+    expect(screen.getByText('false')).toBeDefined();
   });
 
   it('uses a host formatter for every displayed value (not for fixed alert text)', () => {
