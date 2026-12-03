@@ -1,6 +1,6 @@
 # Subagent implementation plan
 
-**Status:** draft for review · **Date:** 2026-12-02 · **Source spec:** `adaptive-software-implementation-plan.md` (rev 0.1)
+**Status:** Phase 0 complete; awaiting gate review ([gate report](../phase0/gate-report.md)) · **Date:** 2026-12-02 · **Source spec:** `adaptive-software-implementation-plan.md` (rev 0.1)
 
 This plan turns the spec into work packages (WPs) that subagents can run in parallel. Phase 0 is planned in detail. Phases 1–6 are only sketched, because the Phase 0 spikes will change them. Work stops at the Phase 0 gate for human review (spec §17.5).
 
