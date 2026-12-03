@@ -1,6 +1,6 @@
 # Phase 1 plan: reference app and first integration
 
-**Status:** in progress · **Date:** 2026-12-02 · **Spec:** §1, §4, §5.2, §8, §12, §14 Phase 1 ·
+**Status:** complete; gate report: [phase1/gate-report.md](../phase1/gate-report.md) · **Date:** 2026-12-02 · **Spec:** §1, §4, §5.2, §8, §12, §14 Phase 1 ·
 **Builds on:** `phase0-hardened`
 
 **Exit gate (§14):** a handwritten feature changes behaviour for tenant A only, tenant B is
