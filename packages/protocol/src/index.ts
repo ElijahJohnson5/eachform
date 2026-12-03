@@ -31,6 +31,13 @@ export {
   digestBytes,
   digestJson,
 } from './canonical.ts';
+export {
+  MAX_PATH_SEGMENTS,
+  MAX_SOURCE_BUNDLE_BYTES,
+  MAX_SOURCE_FILE_BYTES,
+  SOURCE_MANIFEST_PATH,
+} from './checks.ts';
+export { base64Decode, base64Encode, base64urlDecode, base64urlEncode } from './encoding.ts';
 export type { Stage } from './errors.ts';
 export { ProtocolError } from './errors.ts';
 export type { Limits } from './json.ts';

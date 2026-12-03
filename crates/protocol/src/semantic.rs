@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::canonical::canonical_json;
+use crate::checks;
 use crate::compat::check_tree_storage;
 use crate::documents::Document;
 use crate::error::{ProtocolError, Stage};
@@ -52,6 +53,9 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::FeatureRecord => check_feature_record(value),
         Document::SubmitResponse => check_single_panel(value, PanelKind::Response),
         Document::SubmitProblem => check_submit_problem(value),
+        Document::SourceBundle => checks::check_source_bundle(value),
+        Document::ArtifactDescriptor => checks::check_artifact_descriptor(value),
+        Document::BuildReport => checks::check_build_report(value),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome

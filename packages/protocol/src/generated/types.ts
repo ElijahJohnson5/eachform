@@ -256,6 +256,18 @@ export type SafeUint1 = number;
  * Opaque correlation ID shown to users and support in place of internal diagnostics: 32 lower-case hex characters (128 random bits).
  */
 export type DiagnosticId1 = string;
+/**
+ * File bytes in padded standard base64 (RFC 4648 section 4). At most 256 KiB decoded; canonical encoding is checked at stage `semantic`.
+ */
+export type Base64File = string;
+/**
+ * Application slug in the control plane, e.g. fieldservice: lower-case letters, digits and hyphens, starting with a letter, at most 63 characters.
+ */
+export type AppSlug = string;
+/**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message1 = string;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -280,6 +292,9 @@ export interface DocumentTypes {
   'submit-problem': SubmitProblem;
   'action-audit-event': ActionAuditEvent;
   'submit-audit-event': SubmitAuditEvent;
+  'source-bundle': SourceBundle;
+  'artifact-descriptor': ArtifactDescriptor;
+  'build-report': BuildReport;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -1293,4 +1308,121 @@ export interface AuditedRecord {
   collection: CollectionName;
   id: RecordId;
   version?: number;
+}
+/**
+ * A feature's source as pushed to the control plane as a draft revision (CLI `adaptive feature push` and the web upload send the same JSON; the server never unpacks archives). `files` maps a relative path to the file's bytes in padded standard base64. Paths: up to 4 segments of [A-Za-z0-9_-] runs joined by single dots, separated by '/', ending in .json, .ts or .md, so '.', '..', hidden files, absolute paths and backslashes cannot be written. After schema validation (stage `semantic`): every value is canonical base64 of UTF-8 text, at most 256 KiB decoded, 1 MiB decoded in total; `feature.json` is present; no two paths differ only in ASCII case; and no path is also a directory of another path. The `sourceDigest` of a draft is the digest of this document. Pre-parse limits: 1.5 MiB, depth 4.
+ */
+export interface SourceBundle {
+  protocol: ProtocolMajor;
+  feature: FeatureId;
+  files: {
+    [k: string]: Base64File | undefined;
+  };
+}
+/**
+ * Describes one immutable built feature artifact (payload type `adaptive/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. `manifest` names the built `feature-manifest` among `files`, whose file references are relative to the artifact root. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files[manifest.path]` equals `manifest`'s digest and size; paths have at most 4 segments; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.
+ */
+export interface ArtifactDescriptor {
+  protocol: ProtocolMajor;
+  app: AppSlug;
+  feature: FeatureId;
+  version: Semver;
+  /**
+   * The built `feature-manifest` file.
+   */
+  manifest: {
+    path: BundlePath;
+    digest: Digest;
+    size: number;
+  };
+  /**
+   * Every file of the artifact, by path relative to the artifact root.
+   */
+  files: {
+    [k: string]: BlobRef | undefined;
+  };
+  source: DigestRef;
+  contract: DigestRef1;
+  build: {
+    buildRunId: OpaqueId;
+    report: BlobRef1;
+    /**
+     * Tool name to version or digest, e.g. extism-js, binaryen, guest-sdk, image.
+     */
+    toolchain: {
+      [k: string]: string | undefined;
+    };
+  };
+}
+/**
+ * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its raw bytes and its size in bytes (at most 64 MiB).
+ */
+export interface BlobRef {
+  digest: Digest;
+  size: number;
+}
+/**
+ * The source bundle (draft revision) it was built from: its `sourceDigest`.
+ */
+export interface DigestRef {
+  digest: Digest;
+}
+/**
+ * The contract snapshot (a `contract-bundle`) it was built against.
+ */
+export interface DigestRef1 {
+  digest: Digest;
+}
+/**
+ * A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its raw bytes and its size in bytes (at most 64 MiB).
+ */
+export interface BlobRef1 {
+  digest: Digest;
+  size: number;
+}
+/**
+ * What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.
+ */
+export interface BuildReport {
+  protocol: ProtocolMajor;
+  outcome: 'succeeded' | 'failed';
+  /**
+   * @maxItems 8
+   */
+  stages: {
+    name: 'validate' | 'compile' | 'test';
+    outcome: 'succeeded' | 'failed' | 'skipped';
+    durationMs: SafeUint;
+  }[];
+  /**
+   * @maxItems 256
+   */
+  diagnostics: {
+    severity: 'error' | 'warning' | 'info';
+    file?: BundlePath;
+    line?: number;
+    column?: number;
+    code: ReasonCode;
+    message: Message;
+  }[];
+  /**
+   * @maxItems 128
+   */
+  tests: {
+    name: Message1;
+    outcome: 'passed' | 'failed';
+    /**
+     * Expected result (any JSON).
+     */
+    expected?: {
+      [k: string]: unknown | undefined;
+    };
+    /**
+     * Actual result (any JSON).
+     */
+    actual?: {
+      [k: string]: unknown | undefined;
+    };
+  }[];
+  reproducible: boolean | null;
 }

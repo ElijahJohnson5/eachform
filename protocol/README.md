@@ -29,6 +29,9 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/submit-problem.schema.json`                           | Every other answer of the submit route (RFC 9457)                  |
 | `schemas/action-audit-event.schema.json`                       | One action invocation, as passed to the host's `onAudit`           |
 | `schemas/submit-audit-event.schema.json`                       | One record write or refused submit, for the host's `onSubmitAudit` |
+| `schemas/source-bundle.schema.json`                            | Feature source pushed as a draft revision (Phase 3)                |
+| `schemas/artifact-descriptor.schema.json`                      | Built artifact (payload `adaptive/artifact`)                       |
+| `schemas/build-report.schema.json`                             | Stages, diagnostics and tests of one build run                     |
 | `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name            |
 | `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one  |
 | `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture    |
@@ -71,6 +74,9 @@ stage name.
 | `submit-problem`                 | 1 MiB     | 64        | `current` exactly with `version_conflict` (409); `errors` only with `invalid_values` (422); `reasons` only with `action_blocked`; panel checks                          |
 | `action-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                         |
 | `submit-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                         |
+| `source-bundle`                  | 1.5 MiB   | 4         | Canonical base64 of UTF-8 text, ≤ 256 KiB per file and 1 MiB in total; `feature.json` present; paths (Builds and artifacts)                                             |
+| `artifact-descriptor`            | 256 KiB   | 4         | `files[manifest.path]` equals `manifest`; paths (Builds and artifacts)                                                                                                  |
+| `build-report`                   | 1 MiB     | 16        | `succeeded`: no failed stage, no failed test, no error diagnostic                                                                                                       |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -413,6 +419,57 @@ share one namespace in a tree. The host server SDK:
 
 Codes are `^[a-z][a-z0-9_]{0,63}$`. The renderer special-cases `version_conflict`,
 `invalid_values` and `action_blocked` and shows `detail` for the rest.
+
+## Builds and artifacts
+
+Phase 3 manages features through the control plane (`docs/plans/phase3-plan.md`). An engineer
+pushes a **source bundle** as an immutable draft revision; the build worker compiles and tests
+it into an **artifact** that a publisher approves by digest.
+
+**Source bundle** (`source-bundle`). `files` maps a relative path to the file's bytes in padded
+standard base64 (RFC 4648 section 4). The CLI and the web upload send the same JSON, so the
+server never unpacks an archive. The layout follows `examples/features/installation-compliance`:
+`feature.json` (the manifest template, required), `storage.json`, `ui/*.json`, `hooks/*.ts` and
+an optional `tests/acceptance.json`. The build worker (P3-B) owns the rules for what each file
+may contain; the protocol checks only the container:
+
+| Rule                                                                                                                                                                                           | Stage      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 1 to 64 files                                                                                                                                                                                  | `schema`   |
+| Path: 1–4 segments of `[A-Za-z0-9_-]` runs joined by single dots, `/`-separated, ending in `.json`, `.ts` or `.md` (no `.`, `..`, hidden files, absolute paths, backslashes or empty segments) | `schema`   |
+| Value: canonical padded base64 (no whitespace, zero trailing bits) of UTF-8 text                                                                                                               | `semantic` |
+| At most 256 KiB per file and 1 MiB in total, decoded                                                                                                                                           | `semantic` |
+| `feature.json` is present                                                                                                                                                                      | `semantic` |
+| No two paths equal after ASCII lower-casing (case-insensitive file systems)                                                                                                                    | `semantic` |
+| No path is also a directory of another (`a.json` and `a.json/b.ts`)                                                                                                                            | `semantic` |
+
+The **source digest** is `digest_json` / `digestJson` of the bundle. Pushing identical source
+again returns the existing revision.
+
+**Artifact descriptor** (`artifact-descriptor`, payload type `adaptive/artifact`). Its object
+digest (the digest of the document) is the **artifact digest**: approvals and installations
+reference it, never a version label. `files` lists every file of the artifact (paths as in
+feature manifests, at most 4 segments, with the same case and directory rules) with the sha256 of
+its raw bytes and its size; every file, the build report and the source bundle are stored
+content-addressed as `blobs/sha256/<hex>`. `manifest` names the built `feature-manifest` among
+`files` (equal digest and size), whose file references are relative to the artifact root.
+`source` is the source digest, `contract` the digest of the contract snapshot (a
+`contract-bundle`) it was built against, and `build` the run id, the report blob and the
+toolchain (name to version or digest). Before approval the descriptor exists unsigned; approval
+signs it (Signatures).
+
+**Build report** (`build-report`). Stages (`validate`, `compile`, `test`; each `succeeded`,
+`failed` or `skipped`, with a duration), diagnostics (`error`, `warning` or `info`, an optional
+file, line and column, a reason code and a `message`), acceptance tests (`passed` or `failed`,
+with optional `expected` and `actual` JSON) and `reproducible` (`true` or `false` when the worker
+rebuilt and compared, `null` when it did not). Messages follow the `message` rules, so the worker
+sanitizes compiler output. A `succeeded` report has no failed stage or test and no error. The
+report blob is the report's RFC 8785 canonical bytes, so the descriptor's `build.report.digest`
+equals `digest_json` of the report.
+
+The Rust crate exposes `encoding::{base64_encode, base64_decode, base64url_encode,
+base64url_decode}` (strict, canonical) and the TS package `base64Encode`, `base64Decode`,
+`base64urlEncode` and `base64urlDecode`.
 
 ## Local installation config
 

@@ -13,6 +13,18 @@
     "valid/action-audit-event/host-call-denied.json": {
       "digest": "sha256:2b1bb5e34e0aae9f9fd338b4a9696c617bc6d1ef17d608ec23c7dc9b439f6ad6"
     },
+    "valid/artifact-descriptor/installation-compliance.json": {
+      "digest": "sha256:107e1ed8e9a7f165c4934f7cdb663fe70828d38bd1d9bba6216b4f45f7143fa1"
+    },
+    "valid/artifact-descriptor/minimal.json": {
+      "digest": "sha256:92aee71049162e044503f6947cff76d21f1046ff23b57c7f557031c44e32950b"
+    },
+    "valid/build-report/failed.json": {
+      "digest": "sha256:c775e28910ec39d7b36f8e4242f7eebf17de1dde0786a98997d21fd7d297703d"
+    },
+    "valid/build-report/succeeded.json": {
+      "digest": "sha256:863b230f4e29c311e3d936da93a3139080a08250e5424f87611a6f3ca5f79731"
+    },
     "valid/contract-bundle/empty-sections.json": {
       "digest": "sha256:76f7f1692226e1e0f6a8d3d1a063ac931d4935a9e11612a48ce9068e2f407b62"
     },
@@ -243,6 +255,12 @@
     },
     "valid/slot-response/two-panels.json": {
       "digest": "sha256:422541dccfa1bbbd702f7b18296c80221fb1ff2beb3280a20fc0285c7e5ec7b7"
+    },
+    "valid/source-bundle/installation-compliance.json": {
+      "digest": "sha256:1c8007ceea98d9e5589abb2e5a9b9b47a1a5ae91f2164d2b2601ab7f974659ef"
+    },
+    "valid/source-bundle/minimal.json": {
+      "digest": "sha256:82bc12591d11704b5aed8271e7212b793a28378f5f1ea4f773e25e87560d76b5"
     },
     "valid/submit-audit-event/button-refused-forbidden.json": {
       "digest": "sha256:0ce4c215c42f447b973931e62ead966f27373e475d44ea92025eed1ab1a309e0"
@@ -2429,6 +2447,174 @@
     "invalid/submit-audit-event/code-not-a-problem-code.json": {
       "stage": "schema",
       "reason": "codes are problem codes"
+    },
+    "invalid/source-bundle/path-dotdot.json": {
+      "stage": "schema",
+      "reason": "`..` segment"
+    },
+    "invalid/source-bundle/path-absolute.json": {
+      "stage": "schema",
+      "reason": "absolute path"
+    },
+    "invalid/source-bundle/path-backslash.json": {
+      "stage": "schema",
+      "reason": "backslash"
+    },
+    "invalid/source-bundle/path-hidden.json": {
+      "stage": "schema",
+      "reason": "hidden file"
+    },
+    "invalid/source-bundle/path-extension-js.json": {
+      "stage": "schema",
+      "reason": "only .json, .ts and .md"
+    },
+    "invalid/source-bundle/path-five-segments.json": {
+      "stage": "schema",
+      "reason": "more than 4 segments"
+    },
+    "invalid/source-bundle/path-empty-segment.json": {
+      "stage": "schema",
+      "reason": "empty segment"
+    },
+    "invalid/source-bundle/base64-bad-character.json": {
+      "stage": "schema",
+      "reason": "not base64 alphabet"
+    },
+    "invalid/source-bundle/no-files.json": {
+      "stage": "schema",
+      "reason": "at least one file"
+    },
+    "invalid/source-bundle/too-many-files.json": {
+      "stage": "schema",
+      "reason": "more than 64 files"
+    },
+    "invalid/source-bundle/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/source-bundle/base64-non-canonical.json": {
+      "stage": "semantic",
+      "reason": "non-zero bits after the last byte"
+    },
+    "invalid/source-bundle/base64-missing-padding.json": {
+      "stage": "semantic",
+      "reason": "padding required"
+    },
+    "invalid/source-bundle/no-feature-json.json": {
+      "stage": "semantic",
+      "reason": "feature.json is required"
+    },
+    "invalid/source-bundle/case-collision.json": {
+      "stage": "semantic",
+      "reason": "paths differ only in case"
+    },
+    "invalid/source-bundle/file-and-directory.json": {
+      "stage": "semantic",
+      "reason": "a.json is a file and a directory"
+    },
+    "invalid/source-bundle/not-utf8.json": {
+      "stage": "semantic",
+      "reason": "file is not UTF-8"
+    },
+    "invalid/source-bundle/utf8-surrogate.json": {
+      "stage": "semantic",
+      "reason": "UTF-8-encoded surrogate"
+    },
+    "invalid/artifact-descriptor/extra-member.json": {
+      "stage": "schema",
+      "reason": "closed object"
+    },
+    "invalid/artifact-descriptor/app-uppercase.json": {
+      "stage": "schema",
+      "reason": "app slug pattern"
+    },
+    "invalid/artifact-descriptor/digest-uppercase.json": {
+      "stage": "schema",
+      "reason": "digest is lower-case hex"
+    },
+    "invalid/artifact-descriptor/files-empty.json": {
+      "stage": "schema",
+      "reason": "at least one file"
+    },
+    "invalid/artifact-descriptor/size-negative.json": {
+      "stage": "schema",
+      "reason": "size >= 0"
+    },
+    "invalid/artifact-descriptor/size-over-64mib.json": {
+      "stage": "schema",
+      "reason": "size <= 64 MiB"
+    },
+    "invalid/artifact-descriptor/path-dotdot.json": {
+      "stage": "schema",
+      "reason": "bundle path pattern"
+    },
+    "invalid/artifact-descriptor/toolchain-bad-name.json": {
+      "stage": "schema",
+      "reason": "toolchain name pattern"
+    },
+    "invalid/artifact-descriptor/manifest-not-in-files.json": {
+      "stage": "semantic",
+      "reason": "manifest.path is not in files"
+    },
+    "invalid/artifact-descriptor/manifest-digest-mismatch.json": {
+      "stage": "semantic",
+      "reason": "manifest digest differs from files"
+    },
+    "invalid/artifact-descriptor/manifest-size-mismatch.json": {
+      "stage": "semantic",
+      "reason": "manifest size differs from files"
+    },
+    "invalid/artifact-descriptor/path-case-collision.json": {
+      "stage": "semantic",
+      "reason": "paths differ only in case"
+    },
+    "invalid/artifact-descriptor/path-five-segments.json": {
+      "stage": "semantic",
+      "reason": "more than 4 segments"
+    },
+    "invalid/artifact-descriptor/path-file-and-directory.json": {
+      "stage": "semantic",
+      "reason": "file and directory"
+    },
+    "invalid/build-report/stage-name-unknown.json": {
+      "stage": "schema",
+      "reason": "stage name enum"
+    },
+    "invalid/build-report/message-control-character.json": {
+      "stage": "schema",
+      "reason": "message forbids line feeds"
+    },
+    "invalid/build-report/message-bidi-override.json": {
+      "stage": "schema",
+      "reason": "message forbids bidi overrides"
+    },
+    "invalid/build-report/reproducible-string.json": {
+      "stage": "schema",
+      "reason": "boolean or null"
+    },
+    "invalid/build-report/reproducible-missing.json": {
+      "stage": "schema",
+      "reason": "required"
+    },
+    "invalid/build-report/line-zero.json": {
+      "stage": "schema",
+      "reason": "lines start at 1"
+    },
+    "invalid/build-report/test-name-empty.json": {
+      "stage": "schema",
+      "reason": "test name 1-128"
+    },
+    "invalid/build-report/succeeded-with-failed-test.json": {
+      "stage": "semantic",
+      "reason": "succeeded needs every test passed"
+    },
+    "invalid/build-report/succeeded-with-failed-stage.json": {
+      "stage": "semantic",
+      "reason": "succeeded needs no failed stage"
+    },
+    "invalid/build-report/succeeded-with-error.json": {
+      "stage": "semantic",
+      "reason": "succeeded needs no error diagnostic"
     }
   }
 }

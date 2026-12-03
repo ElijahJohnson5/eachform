@@ -95,6 +95,21 @@
       "schema": "submit-audit-event.schema.json",
       "maxBytes": 8192,
       "maxDepth": 4
+    },
+    "source-bundle": {
+      "schema": "source-bundle.schema.json",
+      "maxBytes": 1572864,
+      "maxDepth": 4
+    },
+    "artifact-descriptor": {
+      "schema": "artifact-descriptor.schema.json",
+      "maxBytes": 262144,
+      "maxDepth": 4
+    },
+    "build-report": {
+      "schema": "build-report.schema.json",
+      "maxBytes": 1048576,
+      "maxDepth": 16
     }
   }
 }

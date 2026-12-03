@@ -1,0 +1,46 @@
+{
+  "protocol": 1,
+  "outcome": "succeeded",
+  "stages": [
+    {
+      "name": "validate",
+      "outcome": "succeeded",
+      "durationMs": 12
+    },
+    {
+      "name": "compile",
+      "outcome": "succeeded",
+      "durationMs": 8410
+    },
+    {
+      "name": "test",
+      "outcome": "succeeded",
+      "durationMs": 920
+    }
+  ],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "file": "hooks/before-complete.ts",
+      "line": 12,
+      "column": 3,
+      "code": "unused.variable",
+      "message": "`photos` is declared but never read"
+    }
+  ],
+  "tests": [
+    {
+      "name": "commercial job over 5000 without photos is denied",
+      "outcome": "passed",
+      "expected": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      },
+      "actual": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    }
+  ],
+  "reproducible": true
+}

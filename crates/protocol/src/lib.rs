@@ -12,19 +12,31 @@
 //! [`decode`] runs all four and then deserializes into a typed struct. Canonical JSON (RFC 8785)
 //! and `sha256:` digests come from [`canonical_json`] and [`digest_json`].
 
+mod artifacts;
 mod canonical;
+mod checks;
 mod compat;
 mod documents;
+pub mod encoding;
 mod error;
 mod json;
 mod limits;
 mod semantic;
 pub mod signing;
 mod types;
+pub mod utc;
 mod validate;
 
+pub use artifacts::{
+    ArtifactDescriptor, BlobRef, BuildOutcome, BuildProvenance, BuildReport, BuildStage,
+    Diagnostic, DigestRef, ManifestRef, Severity, SourceBundle, StageName, StageOutcome,
+    TestOutcome, TestResult,
+};
 pub use canonical::{
     CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,
+};
+pub use checks::{
+    MAX_PATH_SEGMENTS, MAX_SOURCE_BUNDLE_BYTES, MAX_SOURCE_FILE_BYTES, SOURCE_MANIFEST_PATH,
 };
 pub use compat::{
     Issue, IssueCode, check_collection_compatibility, check_storage_compatibility,

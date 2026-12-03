@@ -236,6 +236,57 @@
         }
       }
     },
+    "utcSeconds": {
+      "title": "UtcSeconds",
+      "description": "UTC instant in RFC 3339 form with second precision and a `Z` offset, e.g. 2026-12-03T10:00:00Z (Phase 3 documents). The date must exist (no 2026-02-30): both languages check that at stage `semantic`.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
+    },
+    "appSlug": {
+      "title": "AppSlug",
+      "description": "Application slug in the control plane, e.g. fieldservice: lower-case letters, digits and hyphens, starting with a letter, at most 63 characters.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+    },
+    "generation": {
+      "title": "Generation",
+      "description": "Snapshot generation of one environment: strictly increasing, from 1 to 2^53 - 1.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "environmentRef": {
+      "title": "EnvironmentRef",
+      "description": "The environment a managed document is bound to: its control-plane id and its name. The runtime compares both with its own configuration.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/opaqueId" },
+        "name": { "$ref": "#/$defs/environmentName" }
+      }
+    },
+    "digestRef": {
+      "title": "DigestRef",
+      "description": "A reference to an immutable object by digest.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest"],
+      "properties": {
+        "digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "blobRef": {
+      "title": "BlobRef",
+      "description": "A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its raw bytes and its size in bytes (at most 64 MiB).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest", "size"],
+      "properties": {
+        "digest": { "$ref": "#/$defs/digest" },
+        "size": { "type": "integer", "minimum": 0, "maximum": 67108864 }
+      }
+    },
     "jsonSchemaDocument": {
       "title": "JsonSchemaDocument",
       "description": "A host-supplied JSON Schema (draft 2020-12) embedded in a contract bundle. Must be an object schema valid against the 2020-12 meta-schema. If $schema is present it must name 2020-12. Size and depth are bounded by the enclosing document's pre-parse limits.",

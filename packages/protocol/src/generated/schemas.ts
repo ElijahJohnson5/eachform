@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -41,7 +41,10 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "submit-response",
   "submit-problem",
   "action-audit-event",
-  "submit-audit-event"
+  "submit-audit-event",
+  "source-bundle",
+  "artifact-descriptor",
+  "build-report"
 ];
 
 /** Registry of validatable documents. */
@@ -159,6 +162,24 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "schemaId": "https://adaptive.invalid/protocol/v1/submit-audit-event.schema.json",
     "maxBytes": 8192,
     "maxDepth": 4
+  },
+  "source-bundle": {
+    "schema": "source-bundle.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/source-bundle.schema.json",
+    "maxBytes": 1572864,
+    "maxDepth": 4
+  },
+  "artifact-descriptor": {
+    "schema": "artifact-descriptor.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/artifact-descriptor.schema.json",
+    "maxBytes": 262144,
+    "maxDepth": 4
+  },
+  "build-report": {
+    "schema": "build-report.schema.json",
+    "schemaId": "https://adaptive.invalid/protocol/v1/build-report.schema.json",
+    "maxBytes": 1048576,
+    "maxDepth": 16
   }
 };
 
@@ -279,6 +300,261 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "$ref": "common.schema.json#/$defs/triggerId"
           }
         }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/artifact-descriptor.schema.json",
+    "title": "ArtifactDescriptor",
+    "description": "Describes one immutable built feature artifact (payload type `adaptive/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. `manifest` names the built `feature-manifest` among `files`, whose file references are relative to the artifact root. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files[manifest.path]` equals `manifest`'s digest and size; paths have at most 4 segments; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "app",
+      "feature",
+      "version",
+      "manifest",
+      "files",
+      "source",
+      "contract",
+      "build"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "app": {
+        "$ref": "common.schema.json#/$defs/appSlug"
+      },
+      "feature": {
+        "$ref": "common.schema.json#/$defs/featureId"
+      },
+      "version": {
+        "$ref": "common.schema.json#/$defs/semver"
+      },
+      "manifest": {
+        "description": "The built `feature-manifest` file.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "digest",
+          "size"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "common.schema.json#/$defs/bundlePath"
+          },
+          "digest": {
+            "$ref": "common.schema.json#/$defs/digest"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 67108864
+          }
+        }
+      },
+      "files": {
+        "description": "Every file of the artifact, by path relative to the artifact root.",
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 64,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/bundlePath"
+        },
+        "additionalProperties": {
+          "$ref": "common.schema.json#/$defs/blobRef"
+        }
+      },
+      "source": {
+        "description": "The source bundle (draft revision) it was built from: its `sourceDigest`.",
+        "$ref": "common.schema.json#/$defs/digestRef"
+      },
+      "contract": {
+        "description": "The contract snapshot (a `contract-bundle`) it was built against.",
+        "$ref": "common.schema.json#/$defs/digestRef"
+      },
+      "build": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "buildRunId",
+          "report",
+          "toolchain"
+        ],
+        "properties": {
+          "buildRunId": {
+            "$ref": "common.schema.json#/$defs/opaqueId"
+          },
+          "report": {
+            "description": "The `build-report` blob: its RFC 8785 canonical bytes, so the digest equals the report's digest.",
+            "$ref": "common.schema.json#/$defs/blobRef"
+          },
+          "toolchain": {
+            "description": "Tool name to version or digest, e.g. extism-js, binaryen, guest-sdk, image.",
+            "type": "object",
+            "maxProperties": 16,
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:+@/=-]{0,127}$"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/build-report.schema.json",
+    "title": "BuildReport",
+    "description": "What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "outcome",
+      "stages",
+      "diagnostics",
+      "tests",
+      "reproducible"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "outcome": {
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "failed"
+        ]
+      },
+      "stages": {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "outcome",
+            "durationMs"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "enum": [
+                "validate",
+                "compile",
+                "test"
+              ]
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "succeeded",
+                "failed",
+                "skipped"
+              ]
+            },
+            "durationMs": {
+              "$ref": "common.schema.json#/$defs/safeUint"
+            }
+          }
+        }
+      },
+      "diagnostics": {
+        "type": "array",
+        "maxItems": 256,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "severity",
+            "code",
+            "message"
+          ],
+          "properties": {
+            "severity": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "info"
+              ]
+            },
+            "file": {
+              "$ref": "common.schema.json#/$defs/bundlePath"
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "column": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "code": {
+              "$ref": "common.schema.json#/$defs/reasonCode"
+            },
+            "message": {
+              "$ref": "common.schema.json#/$defs/message"
+            }
+          }
+        }
+      },
+      "tests": {
+        "type": "array",
+        "maxItems": 128,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "outcome"
+          ],
+          "properties": {
+            "name": {
+              "description": "Test name as written in the feature's acceptance fixtures (plain text, at most 128 code points).",
+              "type": "string",
+              "$ref": "common.schema.json#/$defs/message",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "passed",
+                "failed"
+              ]
+            },
+            "expected": {
+              "description": "Expected result (any JSON)."
+            },
+            "actual": {
+              "description": "Actual result (any JSON)."
+            }
+          }
+        }
+      },
+      "reproducible": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     }
   },
@@ -529,6 +805,77 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "traceId": {
             "$ref": "#/$defs/traceId"
+          }
+        }
+      },
+      "utcSeconds": {
+        "title": "UtcSeconds",
+        "description": "UTC instant in RFC 3339 form with second precision and a `Z` offset, e.g. 2026-12-03T10:00:00Z (Phase 3 documents). The date must exist (no 2026-02-30): both languages check that at stage `semantic`.",
+        "type": "string",
+        "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
+      },
+      "appSlug": {
+        "title": "AppSlug",
+        "description": "Application slug in the control plane, e.g. fieldservice: lower-case letters, digits and hyphens, starting with a letter, at most 63 characters.",
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+      },
+      "generation": {
+        "title": "Generation",
+        "description": "Snapshot generation of one environment: strictly increasing, from 1 to 2^53 - 1.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "environmentRef": {
+        "title": "EnvironmentRef",
+        "description": "The environment a managed document is bound to: its control-plane id and its name. The runtime compares both with its own configuration.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/opaqueId"
+          },
+          "name": {
+            "$ref": "#/$defs/environmentName"
+          }
+        }
+      },
+      "digestRef": {
+        "title": "DigestRef",
+        "description": "A reference to an immutable object by digest.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "digest"
+        ],
+        "properties": {
+          "digest": {
+            "$ref": "#/$defs/digest"
+          }
+        }
+      },
+      "blobRef": {
+        "title": "BlobRef",
+        "description": "A content-addressed blob (`blobs/sha256/<hex>`): the sha256 of its raw bytes and its size in bytes (at most 64 MiB).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "digest",
+          "size"
+        ],
+        "properties": {
+          "digest": {
+            "$ref": "#/$defs/digest"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 67108864
           }
         }
       },
@@ -2156,6 +2503,54 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "null"
           }
         ]
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://adaptive.invalid/protocol/v1/source-bundle.schema.json",
+    "title": "SourceBundle",
+    "description": "A feature's source as pushed to the control plane as a draft revision (CLI `adaptive feature push` and the web upload send the same JSON; the server never unpacks archives). `files` maps a relative path to the file's bytes in padded standard base64. Paths: up to 4 segments of [A-Za-z0-9_-] runs joined by single dots, separated by '/', ending in .json, .ts or .md, so '.', '..', hidden files, absolute paths and backslashes cannot be written. After schema validation (stage `semantic`): every value is canonical base64 of UTF-8 text, at most 256 KiB decoded, 1 MiB decoded in total; `feature.json` is present; no two paths differ only in ASCII case; and no path is also a directory of another path. The `sourceDigest` of a draft is the digest of this document. Pre-parse limits: 1.5 MiB, depth 4.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "feature",
+      "files"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "feature": {
+        "$ref": "common.schema.json#/$defs/featureId"
+      },
+      "files": {
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 64,
+        "propertyNames": {
+          "$ref": "#/$defs/sourcePath"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/base64File"
+        }
+      }
+    },
+    "$defs": {
+      "sourcePath": {
+        "title": "SourcePath",
+        "description": "Relative path of a source file: 1-4 segments, ending in .json, .ts or .md.",
+        "type": "string",
+        "maxLength": 256,
+        "pattern": "^([A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*/){0,3}[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*\\.(json|ts|md)$"
+      },
+      "base64File": {
+        "title": "Base64File",
+        "description": "File bytes in padded standard base64 (RFC 4648 section 4). At most 256 KiB decoded; canonical encoding is checked at stage `semantic`.",
+        "type": "string",
+        "maxLength": 349528,
+        "pattern": "^[A-Za-z0-9+/]*={0,2}$"
       }
     }
   },

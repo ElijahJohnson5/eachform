@@ -46,11 +46,17 @@ pub enum Document {
     ActionAuditEvent,
     /// One submit route outcome, host SDK → host `onSubmitAudit` (`submit-audit-event`).
     SubmitAuditEvent,
+    /// Feature source pushed as a draft revision (`source-bundle`).
+    SourceBundle,
+    /// Built artifact, payload `adaptive/artifact` (`artifact-descriptor`).
+    ArtifactDescriptor,
+    /// What a build run did (`build-report`).
+    BuildReport,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 22] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -70,6 +76,9 @@ impl Document {
         Self::SubmitProblem,
         Self::ActionAuditEvent,
         Self::SubmitAuditEvent,
+        Self::SourceBundle,
+        Self::ArtifactDescriptor,
+        Self::BuildReport,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -95,6 +104,9 @@ impl Document {
             Self::SubmitProblem => "submit-problem",
             Self::ActionAuditEvent => "action-audit-event",
             Self::SubmitAuditEvent => "submit-audit-event",
+            Self::SourceBundle => "source-bundle",
+            Self::ArtifactDescriptor => "artifact-descriptor",
+            Self::BuildReport => "build-report",
         }
     }
 
@@ -129,6 +141,9 @@ impl Document {
             Self::SubmitProblem => "submit-problem.schema.json",
             Self::ActionAuditEvent => "action-audit-event.schema.json",
             Self::SubmitAuditEvent => "submit-audit-event.schema.json",
+            Self::SourceBundle => "source-bundle.schema.json",
+            Self::ArtifactDescriptor => "artifact-descriptor.schema.json",
+            Self::BuildReport => "build-report.schema.json",
         }
     }
 
@@ -158,8 +173,13 @@ impl Document {
             Self::FeatureStorage => (64 * KIB, 32),
             Self::FeatureRecord => (72 * KIB, 32),
             Self::SubmitRequest => (16 * KIB, 16),
-            Self::SubmitResponse | Self::SubmitProblem => (1024 * KIB, 64),
-            Self::ActionAuditEvent | Self::SubmitAuditEvent => (8 * KIB, 4),
+            Self::SubmitResponse => (1024 * KIB, 64),
+            Self::SubmitProblem => (1024 * KIB, 64),
+            Self::ActionAuditEvent => (8 * KIB, 4),
+            Self::SubmitAuditEvent => (8 * KIB, 4),
+            Self::SourceBundle => (1536 * KIB, 4),
+            Self::ArtifactDescriptor => (256 * KIB, 4),
+            Self::BuildReport => (1024 * KIB, 16),
         };
         Limits {
             max_bytes,
@@ -172,7 +192,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 20] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 23] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -254,6 +274,18 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 20] = [
     (
         "submit-audit-event.schema.json",
         include_str!("../../../protocol/schemas/submit-audit-event.schema.json"),
+    ),
+    (
+        "source-bundle.schema.json",
+        include_str!("../../../protocol/schemas/source-bundle.schema.json"),
+    ),
+    (
+        "artifact-descriptor.schema.json",
+        include_str!("../../../protocol/schemas/artifact-descriptor.schema.json"),
+    ),
+    (
+        "build-report.schema.json",
+        include_str!("../../../protocol/schemas/build-report.schema.json"),
     ),
 ];
 
