@@ -17,5 +17,9 @@ wasmtime.workspace = true
 [dev-dependencies]
 wat.workspace = true
 
+[[bench]]
+name = "guard_eval"
+harness = false
+
 [lints]
 workspace = true
