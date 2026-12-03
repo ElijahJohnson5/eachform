@@ -46,6 +46,11 @@ use crate::installations::{
 };
 use crate::sandbox::{SandboxEngine, sanitize_detail};
 
+/// A cached artifact envelope whose certificate ends within this window is fetched again: the
+/// control plane re-signs installed artifacts under each new online certificate (ADR-0008), so
+/// a runtime picks up the newer envelope before the old one stops verifying.
+pub(crate) const ENVELOPE_RENEW_SECONDS: UnixSeconds = 14 * 86_400;
+
 /// Largest blob (an artifact file), as the `artifact-descriptor` schema allows.
 pub(crate) const MAX_BLOB_BYTES: u64 = adaptive_protocol::MAX_BLOB_BYTES;
 
@@ -210,6 +215,19 @@ fn verify_artifact(
     now: UnixSeconds,
     generation: u64,
 ) -> Result<ArtifactDescriptor, Refusal> {
+    verify_artifact_until(bytes, digest, app, trust, now, generation)
+        .map(|(descriptor, _)| descriptor)
+}
+
+/// [`verify_artifact`], also returning when the envelope's certificate ends.
+fn verify_artifact_until(
+    bytes: &[u8],
+    digest: &str,
+    app: &str,
+    trust: &TrustRoot,
+    now: UnixSeconds,
+    generation: u64,
+) -> Result<(ArtifactDescriptor, UnixSeconds), Refusal> {
     let what = format!("artifact {digest}");
     let verified = verify_envelope::<ArtifactDescriptor>(bytes, trust, now)
         .map_err(|error| Refusal::signature(&error, &what, Some(generation)))?;
@@ -230,7 +248,38 @@ fn verify_artifact(
             Some(generation),
         ));
     }
-    Ok(verified.payload)
+    // Verification checked the certificate at `now`, so it has a parseable end; `now` is the
+    // conservative fallback (renew at once).
+    let not_after = verified
+        .certificate
+        .as_ref()
+        .and_then(|certificate| parse_utc_seconds(&certificate.not_after))
+        .unwrap_or(now);
+    Ok((verified.payload, not_after))
+}
+
+/// Downloads and verifies an artifact envelope: its bytes, descriptor and certificate end.
+async fn fetch_artifact(
+    client: &Client,
+    digest: &str,
+    app: &str,
+    trust: &TrustRoot,
+    now: UnixSeconds,
+    generation: u64,
+) -> Result<(Bytes, ArtifactDescriptor, UnixSeconds), Refusal> {
+    let bytes = client
+        .artifact(digest)
+        .await
+        .map_err(|error| Refusal::transport(&error, &format!("artifact {digest}"), generation))?
+        .ok_or_else(|| {
+            Refusal::new(
+                "artifact_not_found",
+                format!("the control plane has no artifact {digest}"),
+                Some(generation),
+            )
+        })?;
+    let (descriptor, ends) = verify_artifact_until(&bytes, digest, app, trust, now, generation)?;
+    Ok((bytes, descriptor, ends))
 }
 
 /// Whether `bytes` are the blob `digest` of exactly `size` bytes.
@@ -261,33 +310,36 @@ pub(crate) async fn fetch(
     .await?;
     for digest in &snapshot.artifacts {
         let max = Document::SignedEnvelope.limits().max_bytes;
+        // The newest envelope that verifies wins: a cached one that no longer verifies, or
+        // whose certificate ends soon, is fetched again (the control plane re-signs installed
+        // artifacts under each new certificate). A soon-ending one still serves when the
+        // download fails or brings nothing newer.
         let held = store
             .artifact(digest, max)
             .ok()
             .flatten()
             .and_then(|bytes| {
-                verify_artifact(&bytes, digest, &snapshot.app, trust, now, generation).ok()
+                verify_artifact_until(&bytes, digest, &snapshot.app, trust, now, generation).ok()
             });
         let descriptor = match held {
-            Some(descriptor) => descriptor,
-            None => {
-                let bytes = client
-                    .artifact(digest)
-                    .await
-                    .map_err(|error| {
-                        Refusal::transport(&error, &format!("artifact {digest}"), generation)
-                    })?
-                    .ok_or_else(|| {
-                        Refusal::new(
-                            "artifact_not_found",
-                            format!("the control plane has no artifact {digest}"),
-                            Some(generation),
-                        )
-                    })?;
-                let descriptor =
-                    verify_artifact(&bytes, digest, &snapshot.app, trust, now, generation)?;
-                store.put_artifact(digest, &bytes).map_err(storage)?;
-                descriptor
+            Some((descriptor, ends)) if ends - now > ENVELOPE_RENEW_SECONDS => descriptor,
+            held => {
+                let fetched =
+                    fetch_artifact(client, digest, &snapshot.app, trust, now, generation).await;
+                match (fetched, held) {
+                    (Ok((bytes, descriptor, ends)), held)
+                        if held.as_ref().is_none_or(|(_, held_ends)| ends > *held_ends) =>
+                    {
+                        store.put_artifact(digest, &bytes).map_err(storage)?;
+                        descriptor
+                    }
+                    (_, Some((descriptor, ends))) => {
+                        tracing::warn!(artifact = %digest, ends, "the cached artifact envelope's certificate ends soon and the control plane has no newer one");
+                        descriptor
+                    }
+                    (Err(refusal), None) => return Err(refusal),
+                    (Ok((_, descriptor, _)), None) => descriptor,
+                }
             }
         };
         for (path, file) in &descriptor.files {
