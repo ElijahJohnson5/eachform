@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adaptive.invalid/protocol/v1/contract-bundle.schema.json",
+  "title": "ContractBundle",
+  "description": "Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocolVersion",
+    "appId",
+    "environment",
+    "schemas",
+    "permissions",
+    "slots",
+    "resources",
+    "actions",
+    "hooks",
+    "components"
+  ],
+  "properties": {
+    "protocolVersion": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "appId": { "$ref": "common.schema.json#/$defs/opaqueId" },
+    "environment": { "$ref": "common.schema.json#/$defs/environmentName" },
+    "schemas": {
+      "description": "JSON Schemas referenced by key from slots, resources, actions, hooks and components. Each must be self-contained (no remote $ref).",
+      "type": "object",
+      "maxProperties": 256,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/schemaKey" },
+      "additionalProperties": { "$ref": "common.schema.json#/$defs/jsonSchemaDocument" }
+    },
+    "permissions": {
+      "description": "Catalog of grantable permission scopes.",
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/permissionName" },
+      "additionalProperties": { "$ref": "#/$defs/permission" }
+    },
+    "slots": {
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/primitiveName" },
+      "additionalProperties": { "$ref": "#/$defs/slot" }
+    },
+    "resources": {
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/primitiveName" },
+      "additionalProperties": { "$ref": "#/$defs/operation" }
+    },
+    "actions": {
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/primitiveName" },
+      "additionalProperties": { "$ref": "#/$defs/operation" }
+    },
+    "hooks": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/primitiveName" },
+      "additionalProperties": { "$ref": "#/$defs/hook" }
+    },
+    "components": {
+      "description": "Semantic UI component catalog the host renderer maps (spec 5.5).",
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/componentName" },
+      "additionalProperties": { "$ref": "#/$defs/component" }
+    }
+  },
+  "$defs": {
+    "permissionList": {
+      "title": "PermissionList",
+      "description": "Permissions a feature must be granted to use this primitive. Each must be declared in the bundle's permissions catalog.",
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/permissionName" }
+    },
+    "permission": {
+      "title": "PermissionDefinition",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description"],
+      "properties": {
+        "description": { "$ref": "common.schema.json#/$defs/description" }
+      }
+    },
+    "slot": {
+      "title": "SlotDefinition",
+      "description": "Named place in the host UI. `context` is the schema of the slot context hint (never an authorization credential).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "description", "context", "permissions"],
+      "properties": {
+        "version": { "$ref": "common.schema.json#/$defs/semver" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "context": { "$ref": "common.schema.json#/$defs/schemaKey" },
+        "permissions": { "$ref": "#/$defs/permissionList" }
+      }
+    },
+    "operation": {
+      "title": "OperationDefinition",
+      "description": "Resource (read-only typed query) or action (explicit user-triggered host operation with host authorization and audit).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "description", "input", "output", "permissions"],
+      "properties": {
+        "version": { "$ref": "common.schema.json#/$defs/semver" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "input": { "$ref": "common.schema.json#/$defs/schemaKey" },
+        "output": { "$ref": "common.schema.json#/$defs/schemaKey" },
+        "permissions": { "$ref": "#/$defs/permissionList" }
+      }
+    },
+    "hook": {
+      "title": "HookDefinition",
+      "description": "Bounded extension point inside a host operation. v1 supports only pure guards (output is GuardResult) that fail closed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "description", "mode", "input", "failurePolicy", "deadlineMs"],
+      "properties": {
+        "version": { "$ref": "common.schema.json#/$defs/semver" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "mode": { "type": "string", "const": "guard" },
+        "input": { "$ref": "common.schema.json#/$defs/schemaKey" },
+        "failurePolicy": { "type": "string", "const": "deny" },
+        "deadlineMs": {
+          "description": "Host-side deadline for the whole evaluation including IPC (spec 5.3 budget: 100 ms).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "component": {
+      "title": "ComponentDefinition",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "description", "props"],
+      "properties": {
+        "version": { "$ref": "common.schema.json#/$defs/semver" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "props": { "$ref": "common.schema.json#/$defs/schemaKey" }
+      }
+    }
+  }
+}
