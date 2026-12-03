@@ -322,7 +322,8 @@ description = "Phase 1 exit-gate tests: built reference app + real runtime + Pos
 depends = ["ts:refapp", "refapp:runtime-config"]
 # E2E_RUNTIME=compose runs the adaptive-runtime:dev image instead of target/debug/adaptive-runtime.
 run = [
-  "test \"${E2E_RUNTIME:-process}\" = compose || cargo build -q -p adaptive-runtime --bin adaptive-runtime --locked",
+  # The Phase 2 e2e suite always runs the runtime binary, so build it in compose mode too.
+  "cargo build -q -p adaptive-runtime --bin adaptive-runtime --locked",
   "pnpm -C tests/e2e exec vitest run",
 ]
 # The reference app's test database (reset by the run; don't run it alongside refapp:test).
