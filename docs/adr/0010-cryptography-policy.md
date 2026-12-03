@@ -11,8 +11,8 @@ The product owner asked to avoid RSA and elliptic-curve cryptography and to move
 post-quantum cryptography where possible. At the time of this decision:
 
 - **Our own code** uses only symmetric primitives: SHA-256 digests, HMAC-SHA256 for SDK-to-runtime
-  request signing, scrypt for passwords in the reference app, and (in progress, H4a) an
-  HKDF-derived HMAC response MAC.
+  request signing, scrypt for passwords in the reference app, and (H4a) an HKDF-derived
+  HMAC response MAC.
 - **RSA and elliptic curves appear only through dependencies:** the management app's Laravel Rust
   S3 client uses rustls with the `ring` provider for TLS and `p256` for AWS SigV4a. SigV4a is
   unused; ordinary SigV4 is HMAC-SHA256.
@@ -76,9 +76,9 @@ post-quantum cryptography where possible. At the time of this decision:
 
 ## Verification
 
-| Claim                                                                                       | Confirmed or refuted by                                                              | Status    |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------- |
-| Our own code uses no RSA/ECC                                                                | Source search plus `cargo tree` on 2026-12-02; dependency watch                      | confirmed |
-| SDK-to-runtime responses authenticated without asymmetric crypto                            | H4a response MAC with shared vectors                                                 | planned   |
-| Node and Rust clients negotiate TLS 1.3 with X25519MLKEM768 against local Postgres (and S3) | TLS hardening work package with a test that asserts the negotiated version and group | planned   |
-| SLH-DSA sign and verify available in Node (OpenSSL 3.5) and a vetted Rust crate             | Phase 3 signing spike                                                                | planned   |
+| Claim                                                                                       | Confirmed or refuted by                                                                                                                                                                                                           | Status    |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Our own code uses no RSA/ECC                                                                | Source search plus `cargo tree` on 2026-12-02; dependency watch                                                                                                                                                                   | confirmed |
+| SDK-to-runtime responses authenticated without asymmetric crypto                            | H4a response MAC (HKDF-SHA256 key, HMAC-SHA256): shared vectors in `protocol/fixtures/signing/vectors.json` pass in Rust and TS; `crates/runtime/tests/response_mac.rs`; SDK `guard.test.ts`, `review-boundary.test.ts` finding 1 | confirmed |
+| Node and Rust clients negotiate TLS 1.3 with X25519MLKEM768 against local Postgres (and S3) | TLS hardening work package with a test that asserts the negotiated version and group                                                                                                                                              | planned   |
+| SLH-DSA sign and verify available in Node (OpenSSL 3.5) and a vetted Rust crate             | Phase 3 signing spike                                                                                                                                                                                                             | planned   |
