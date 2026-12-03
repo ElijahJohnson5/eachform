@@ -38,6 +38,7 @@ describe('parseJson', () => {
     ['escaped lone surrogate', bytes(String.raw`"\ud800"`)],
     ['number out of double range', bytes('1e400')],
     ['trailing garbage', bytes('{} x')],
+    ['duplicate member names', bytes('{"a":{"b":1,"b":1}}')],
   ])('rejects %s at the parse stage', (_name, input) => {
     expect(stageOf(() => parseJson(input))).toBe('parse');
   });
