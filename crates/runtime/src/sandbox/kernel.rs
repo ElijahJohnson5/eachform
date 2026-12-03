@@ -185,6 +185,14 @@ impl Kernel {
         self.arena.get(i..i + usize::try_from(len).ok()?)
     }
 
+    /// Whether the guest reported an error: any non-zero `error_set` offset, valid or not
+    /// (security review finding 11: an out-of-range offset used to be dropped silently, letting a
+    /// guest that reported an error still be allowed). `error_set(0)` clears it, as in Extism.
+    pub(crate) fn has_error(&self) -> bool {
+        self.error.is_some()
+    }
+
+    /// The reported error text, when its offset names a readable block.
     pub(crate) fn error(&self) -> Option<&[u8]> {
         let offset = self.error?;
         let len = self.length(offset);
@@ -220,6 +228,22 @@ mod tests {
         k.free(a);
         assert_eq!(k.length(a), 0);
         assert_eq!(k.alloc(u64::MAX), Err(Fault::KernelLimit));
+    }
+
+    #[test]
+    fn any_error_offset_is_an_error() {
+        let mut k = Kernel::new(Vec::new(), 1024, 16);
+        assert!(!k.has_error());
+        for offset in [u64::MAX, 0x7fff_ffff, 2] {
+            k.error_set(offset);
+            assert!(k.has_error(), "{offset}");
+            assert_eq!(k.error(), None);
+        }
+        let a = k.alloc(4).unwrap();
+        k.error_set(a);
+        assert_eq!(k.error(), Some(&[0_u8; 4][..]));
+        k.error_set(0);
+        assert!(!k.has_error());
     }
 
     #[test]

@@ -447,7 +447,6 @@ fn review_f10_out_of_range_limits_do_not_panic() {
 }
 
 #[test]
-#[ignore = "WP-B-R finding 11: error_set with an offset outside the arena is silently dropped"]
 fn review_f11_guest_error_is_never_dropped() {
     let wat = wat_guard(
         r#"(import "extism:host/env" "error_set" (func $error_set (param i64)))"#,

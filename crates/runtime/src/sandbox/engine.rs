@@ -525,8 +525,11 @@ pub(crate) fn refused_failure(refused: Refused, queue: &str) -> RunFailure {
 
 /// Guest returned normally: success needs rc 0, no error and an output.
 fn finish(state: &StoreState, rc: i32) -> Result<Vec<u8>, RunFailure> {
-    if let Some(error) = state.kernel.error() {
-        let text = String::from_utf8_lossy(&error[..error.len().min(512)]).into_owned();
+    if state.kernel.has_error() {
+        let text = state.kernel.error().map_or_else(
+            || "<error offset outside the kernel arena>".to_owned(),
+            |error| String::from_utf8_lossy(&error[..error.len().min(512)]).into_owned(),
+        );
         return Err(failure(
             UnavailableKind::Trap,
             format!("guest error (rc {rc}): {text}"),
