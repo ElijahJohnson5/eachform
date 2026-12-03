@@ -11,11 +11,14 @@
 
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use adaptive_runtime::sandbox::{
     CancelToken, EngineConfig, GuardOutcome, Limits, LimitsError, SandboxEngine, UnavailableKind,
-    evaluate_guard_with, evaluate_hook,
+    evaluate_guard, evaluate_guard_with, evaluate_hook,
 };
 use common::*;
 use serde_json::json;
@@ -49,7 +52,7 @@ fn every_entry_point_is_safe_from_a_tiny_caller_stack() {
         (0..29).fold(json!({ "mode": "x" }), |inner, _| json!({ "a": inner })),
     );
     let (recurse, stack) = (mode("x"), mode("stack"));
-    let outcomes = std::thread::Builder::new()
+    let outcomes = thread::Builder::new()
         .stack_size(TINY_STACK)
         .spawn(move || {
             let limits = Limits {
@@ -78,6 +81,76 @@ fn every_entry_point_is_safe_from_a_tiny_caller_stack() {
             "{outcome:?}"
         );
     }
+}
+
+// --- F4: per-tenant admission -------------------------------------------------------------------
+
+/// Tenant ids are only unique within an app: the same `tenantId` under another `appId` is another
+/// admission bucket, so it cannot be starved by (or used to starve) its namesake.
+#[test]
+fn per_tenant_cap_is_scoped_by_app_and_keeps_a_worker_free() {
+    let engine = SandboxEngine::new(EngineConfig {
+        max_concurrent: 2,
+        max_concurrent_per_tenant: Some(1),
+        ..EngineConfig::default()
+    })
+    .unwrap();
+    let spin = engine
+        .load(
+            "spin",
+            &wat::parse_str(wat_guard("", "(loop $l (br $l))")).unwrap(),
+        )
+        .unwrap();
+    let quick = engine
+        .load("quick", &wat::parse_str(wat_guard("", "")).unwrap())
+        .unwrap();
+    let attacker = envelope("shared-tenant-id", json!({}));
+    let victim = String::from_utf8(attacker.clone())
+        .unwrap()
+        .replace("app_01J", "app_other")
+        .into_bytes();
+    let stop = Arc::new(AtomicBool::new(false));
+    let attackers: Vec<_> = (0..6)
+        .map(|_| {
+            let (spin, attacker, stop) = (spin.clone(), attacker.clone(), Arc::clone(&stop));
+            thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = evaluate_guard(&spin, &attacker, &Limits::default());
+                }
+            })
+        })
+        .collect();
+    thread::sleep(Duration::from_millis(100));
+    let failed = (0..20)
+        .map(|_| evaluate_guard(&quick, &victim, &Limits::default()))
+        .filter(|outcome| *outcome != GuardOutcome::Allowed)
+        .count();
+    stop.store(true, Ordering::Relaxed);
+    for attacker in attackers {
+        attacker.join().unwrap();
+    }
+    assert_eq!(
+        failed, 0,
+        "victim evaluations failed with one worker reserved"
+    );
+}
+
+#[test]
+fn per_tenant_cap_is_validated_and_defaults_to_half() {
+    let config = |max_concurrent, per_tenant| EngineConfig {
+        max_concurrent,
+        max_concurrent_per_tenant: per_tenant,
+        ..EngineConfig::default()
+    };
+    for bad in [config(4, Some(0)), config(4, Some(5))] {
+        assert_eq!(
+            bad.validate().unwrap_err().field,
+            "max_concurrent_per_tenant"
+        );
+    }
+    assert_eq!(config(16, None).per_tenant_cap(), 8);
+    assert_eq!(config(1, None).per_tenant_cap(), 1);
+    assert_eq!(config(4, Some(4)).per_tenant_cap(), 4);
 }
 
 // --- F10: limits and engine configuration are validated -----------------------------------------

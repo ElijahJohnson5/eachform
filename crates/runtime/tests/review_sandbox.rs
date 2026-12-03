@@ -211,8 +211,6 @@ fn review_held_recursion_on_default_2mib_thread_traps_cleanly() {
 // =============================================================================================
 
 #[test]
-#[ignore = "WP-B-R finding 4: admission is one global FIFO-less pool; a tenant whose guard burns \
-            its full budget can make other tenants' guards time out while queued"]
 fn review_f4_one_tenant_cannot_starve_another_tenants_guards() {
     let permits = 4;
     let engine = SandboxEngine::new(EngineConfig {

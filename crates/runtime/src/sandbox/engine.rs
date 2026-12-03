@@ -14,7 +14,7 @@ use wasmtime::{
     ValType, WasmFeatures,
 };
 
-use super::admission::{Admission, Refused};
+use super::admission::{Admission, Refused, Tenant};
 use super::imports::{self, ALLOWED_IMPORTS};
 use super::kernel::Kernel;
 use super::limits::{Limits, LimitsError};
@@ -38,6 +38,11 @@ pub struct EngineConfig {
     /// worker threads (spawned on demand); more queue (queue time counts against the deadline).
     /// Defaults to the available parallelism.
     pub max_concurrent: usize,
+    /// Maximum guest executions of one tenant (the validated envelope's `context.appId` and
+    /// `context.tenantId`) running at once; that tenant's further work waits in its own queue
+    /// while other tenants are served round-robin. `None` (default) is half of
+    /// [`Self::max_concurrent`], at least 1. `Some(n)` must be in `1..=max_concurrent`.
+    pub max_concurrent_per_tenant: Option<usize>,
 }
 
 impl Default for EngineConfig {
@@ -46,6 +51,7 @@ impl Default for EngineConfig {
             fuel: true,
             epoch_tick: Duration::from_millis(1),
             max_concurrent: thread::available_parallelism().map_or(4, NonZeroUsize::get),
+            max_concurrent_per_tenant: None,
         }
     }
 }
@@ -70,7 +76,22 @@ impl EngineConfig {
             &self.max_concurrent,
             &MAX_CONCURRENT_RANGE,
         )?;
+        if let Some(per_tenant) = self.max_concurrent_per_tenant {
+            LimitsError::check(
+                "max_concurrent_per_tenant",
+                &per_tenant,
+                &(1..=self.max_concurrent),
+            )?;
+        }
         Ok(())
+    }
+
+    /// The effective per-tenant concurrency cap.
+    #[must_use]
+    pub fn per_tenant_cap(&self) -> usize {
+        self.max_concurrent_per_tenant
+            .unwrap_or(self.max_concurrent / 2)
+            .clamp(1, self.max_concurrent.max(1))
     }
 }
 
@@ -171,7 +192,11 @@ impl SandboxEngine {
                 }
             })?;
 
-        let admission = Admission::new("guard-worker", config.max_concurrent);
+        let admission = Admission::new(
+            "guard-worker",
+            config.max_concurrent,
+            config.per_tenant_cap(),
+        );
         Ok(Self {
             inner: Arc::new(EngineInner {
                 engine,
@@ -340,7 +365,8 @@ impl GuardModule {
     /// The guest runs on one of the engine's worker threads (fixed native stack, at most
     /// [`EngineConfig::max_concurrent`] at once); this call blocks until it finishes, is
     /// withdrawn from the queue at `deadline`/on `cancel`, or is interrupted at `deadline`. Safe
-    /// to call from any thread, whatever its stack size.
+    /// to call from any thread, whatever its stack size. Raw runs are not attributed to a tenant:
+    /// they share one admission bucket (capped like a tenant).
     pub fn run(
         &self,
         input: &[u8],
@@ -355,14 +381,15 @@ impl GuardModule {
             );
             return (Err(invalid), RunStats::default());
         }
-        let (result, stats) = self.run_then(input.to_vec(), limits, deadline, cancel, |r| r);
+        let (result, stats) = self.run_then(&None, input.to_vec(), limits, deadline, cancel, |r| r);
         (result.and_then(|r| r), stats)
     }
 
-    /// [`Self::run`] on validated limits, then `then` on the raw result, both on the worker
+    /// [`Self::run`] for `tenant` on validated limits, then `then` on the raw result, both on the worker
     /// (so the result is also decoded on a known stack). `Err` when the guest never ran.
     pub(crate) fn run_then<T: Send + 'static>(
         &self,
+        tenant: &Tenant,
         input: Vec<u8>,
         limits: &Limits,
         deadline: Instant,
@@ -379,7 +406,8 @@ impl GuardModule {
                 (then(result), stats)
             }
         };
-        let refused = match self.engine.inner.admission.execute(deadline, cancel, job) {
+        let admission = &self.engine.inner.admission;
+        let refused = match admission.execute(tenant, deadline, cancel, job) {
             Ok((value, stats)) => {
                 // Queue and hand-off time count, as they count against the deadline.
                 let elapsed = started.elapsed();

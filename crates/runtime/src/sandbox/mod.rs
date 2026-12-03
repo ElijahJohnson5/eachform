@@ -27,7 +27,11 @@ mod state;
 
 use std::time::{Duration, Instant};
 
-use admission::host_pool;
+use std::sync::Arc;
+
+use adaptive_protocol::HostContext;
+use admission::{Tenant, host_pool};
+use contract::canonical_envelope_with_context;
 use engine::refused_failure;
 use limits::deadline_after;
 
@@ -74,7 +78,7 @@ pub fn evaluate_guard_with(
     let guard_deadline =
         validated.and_then(|input| Ok((input, budget(limits, limits.timeout, deadline)?)));
     match guard_deadline {
-        Ok((input, by)) => run_guard(module, input, limits, cancel, by),
+        Ok(((input, tenant), by)) => run_guard(module, &tenant, input, limits, cancel, by),
         Err(outcome) => (outcome, RunStats::default()),
     }
 }
@@ -96,13 +100,13 @@ fn budget(
 }
 
 /// Validates the envelope once, on the host pool, and returns the canonical bytes every guard
-/// receives.
+/// receives plus the tenant its guards are admitted as.
 fn guest_input(
     envelope_json: &[u8],
     limits: &Limits,
     deadline: Instant,
     cancel: &CancelToken,
-) -> Result<Vec<u8>, GuardOutcome> {
+) -> Result<(Vec<u8>, Tenant), GuardOutcome> {
     let max_bytes = limits.max_input_bytes;
     // Also checked here so an oversized envelope is never copied.
     if envelope_json.len() > max_bytes {
@@ -116,8 +120,10 @@ fn guest_input(
         ));
     }
     let bytes = envelope_json.to_vec();
-    let validated = host_pool().execute(deadline, cancel, move || {
-        canonical_envelope(&bytes, max_bytes).map_err(|error| (error.kind(), error.to_string()))
+    let validated = host_pool().execute(&None, deadline, cancel, move || {
+        canonical_envelope_with_context(&bytes, max_bytes)
+            .map(|(input, context)| (input, tenant_key(&context)))
+            .map_err(|error| (error.kind(), error.to_string()))
     });
     match validated {
         Ok(Ok(input)) => Ok(input),
@@ -129,9 +135,19 @@ fn guest_input(
     }
 }
 
+/// Admission key: tenant ids are only unique within an app, so the app is part of the key.
+/// Neither id can contain a space (protocol `opaqueId`), so the joined key is unambiguous.
+fn tenant_key(context: &HostContext) -> Tenant {
+    Some(Arc::from(format!(
+        "{} {}",
+        context.app_id, context.tenant_id
+    )))
+}
+
 /// Runs one guard on an already validated, canonical envelope, by `deadline`.
 fn run_guard(
     module: &GuardModule,
+    tenant: &Tenant,
     input: Vec<u8>,
     limits: &Limits,
     cancel: &CancelToken,
@@ -140,7 +156,7 @@ fn run_guard(
     let feature = module.feature().to_owned();
     let max_output_bytes = limits.max_output_bytes;
     let decide = move |result| decide(&feature, result, max_output_bytes);
-    let (outcome, stats) = module.run_then(input, limits, deadline, cancel, decide);
+    let (outcome, stats) = module.run_then(tenant, input, limits, deadline, cancel, decide);
     let outcome = outcome.unwrap_or_else(|failure| {
         GuardOutcome::unavailable(failure.kind, module.feature(), failure.detail)
     });
@@ -211,7 +227,7 @@ pub fn evaluate_hook(
             ),
         );
     }
-    let input = match guest_input(envelope_json, limits, validation_deadline, cancel) {
+    let (input, tenant) = match guest_input(envelope_json, limits, validation_deadline, cancel) {
         Ok(input) => input,
         Err(outcome) => return outcome,
     };
@@ -227,7 +243,8 @@ pub fn evaluate_hook(
             Ok(guard_deadline) => guard_deadline,
             Err(outcome) => return outcome,
         };
-        match run_guard(guard, input.clone(), limits, cancel, guard_deadline).0 {
+        let input = input.clone();
+        match run_guard(guard, &tenant, input, limits, cancel, guard_deadline).0 {
             GuardOutcome::Allowed => {}
             GuardOutcome::Denied { reasons: denied } => reasons.extend(denied),
             // The hook outcome is decided; skip the remaining guards.

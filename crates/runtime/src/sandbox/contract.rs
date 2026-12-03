@@ -10,7 +10,7 @@
 //!   wire and converts to the protocol's [`EvaluationOutcome`].
 
 use adaptive_protocol::{
-    DenialReason, EvaluationOutcome, GuardEnvelope, GuardResult, ProtocolError, Stage,
+    DenialReason, EvaluationOutcome, GuardEnvelope, GuardResult, HostContext, ProtocolError, Stage,
     Unavailability, UnavailableKind, canonical_json, decode,
 };
 
@@ -71,6 +71,14 @@ pub fn parse_envelope(bytes: &[u8], max_bytes: usize) -> Result<GuardEnvelope, E
 /// differential between host and guest, and the guest input's digest is the envelope's protocol
 /// digest.
 pub fn canonical_envelope(bytes: &[u8], max_bytes: usize) -> Result<Vec<u8>, EnvelopeError> {
+    canonical_envelope_with_context(bytes, max_bytes).map(|(canonical, _)| canonical)
+}
+
+/// [`canonical_envelope`], plus the validated envelope's trusted context (for admission).
+pub(crate) fn canonical_envelope_with_context(
+    bytes: &[u8],
+    max_bytes: usize,
+) -> Result<(Vec<u8>, HostContext), EnvelopeError> {
     let envelope = parse_envelope(bytes, max_bytes)?;
     let canonical =
         canonical_json(&envelope).map_err(|e| EnvelopeError::Canonicalize(e.to_string()))?;
@@ -81,7 +89,7 @@ pub fn canonical_envelope(bytes: &[u8], max_bytes: usize) -> Result<Vec<u8>, Env
             limit: max_bytes,
         });
     }
-    Ok(canonical)
+    Ok((canonical, envelope.context))
 }
 
 /// Why a guest's output was rejected.
