@@ -17,6 +17,7 @@ export {
   MAX_ENVELOPE_BYTES,
   MAX_MESSAGE_CODE_POINTS,
   MAX_RESULT_BYTES,
+  MESSAGE_PATTERN,
   REASON_CODE_PATTERN,
   serializeGuardResult,
   utf8ByteLength,
