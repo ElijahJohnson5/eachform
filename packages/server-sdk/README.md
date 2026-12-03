@@ -198,7 +198,17 @@ The host must additionally:
 
 ## Schemas: JSON Schema 2020-12 or Zod 4
 
-Raw JSON Schema is used as is (self-contained: only local `#…` references). Zod 4 schemas are
+Raw JSON Schema is used as is, with local `#…` references. References to the **protocol's own
+schemas** are allowed too: register a protocol schema directly with
+`protocolSchema('job.beforeComplete@1.0.0.input')` (typed with the protocol's generated type), or
+`$ref` a protocol definition by absolute URI (`https://adaptive.invalid/protocol/v1/common.schema.json#/$defs/opaqueId`).
+The contract must be self-contained (the runtime resolves no remote references), so the SDK
+copies each referenced protocol definition unchanged into the schema's `$defs` under its own
+name, points the reference at the copy and drops a protocol `$id`. The result depends only on the
+schema and the bundled protocol version, and accepts and rejects exactly what the protocol
+validator does (tested against the protocol fixtures). Any other remote reference, an unknown
+protocol definition or a name that collides with the schema's own `$defs` is a registration
+error. Zod 4 schemas are
 converted without importing `zod` (it is an optional peer dependency), via the converter each
 classic schema carries. Constructs JSON Schema cannot express produce warnings (logged as
 `adaptive.schema.warning`, listed by `schemaWarnings()` and in `exportContract().warnings`; set

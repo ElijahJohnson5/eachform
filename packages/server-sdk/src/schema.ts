@@ -3,6 +3,7 @@ import type { ValidateFunction } from 'ajv/dist/2020.js';
 
 import { NotJsonError, isJsonObject, toJsonData } from './json-data.ts';
 import type { JsonObject } from './json-data.ts';
+import { SchemaReferenceError, bundleProtocolReferences } from './protocol-refs.ts';
 import { convertZodSchema, isZodSchema } from './zod.ts';
 import type { SchemaDirection, SchemaWarning, ZodSchemaLike } from './zod.ts';
 
@@ -77,22 +78,6 @@ export interface CompiledSchema {
   readonly check: (value: unknown) => string[] | undefined;
 }
 
-function checkReferences(value: unknown, path: string): void {
-  if (Array.isArray(value)) {
-    value.forEach((item: unknown, index) => checkReferences(item, `${path}/${index}`));
-    return;
-  }
-  if (!isJsonObject(value)) return;
-  for (const [key, member] of Object.entries(value)) {
-    if ((key === '$ref' || key === '$dynamicRef') && typeof member === 'string') {
-      if (!member.startsWith('#')) {
-        throw new SchemaError(`${path}/${key}: only local references (#...) are allowed`);
-      }
-    }
-    checkReferences(member, `${path}/${key}`);
-  }
-}
-
 /**
  * Normalizes and compiles a registration schema. Raw JSON Schema is deep-copied as protocol JSON;
  * a Zod schema is converted (see {@link convertZodSchema}).
@@ -133,9 +118,10 @@ export function compileSchema(
     throw new SchemaError(`${label}: $schema must be ${SCHEMA_DIALECT}`);
   }
   try {
-    checkReferences(json, '');
+    json = bundleProtocolReferences(json);
   } catch (error) {
-    throw new SchemaError(`${label}${error instanceof Error ? error.message : String(error)}`);
+    if (!(error instanceof SchemaReferenceError)) throw error;
+    throw new SchemaError(`${label}${error.message}`);
   }
 
   let validate: ValidateFunction;
