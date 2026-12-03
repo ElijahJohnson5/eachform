@@ -4,7 +4,11 @@
  * 1. esbuild bundles the guard plus the guest glue into one ES2020 CommonJS file (the Extism JS
  *    PDK runs QuickJS-ng and only accepts CJS up to ES2020). Imports are confined to the feature
  *    source root and `@adaptive/guest` (`bundle.ts`).
- * 2. `extism-js` (pinned in mise.toml) compiles that bundle to a Wizer-initialized WASM module.
+ * 2. `extism-js` compiles that bundle to a Wizer-initialized WASM module; it runs Binaryen's
+ *    `wasm-merge` and `wasm-opt` by name.
+ *
+ * The compiler binaries come from pinned install directories and are hash-checked before use
+ * (`toolchain.ts`); nothing is looked up on the caller's `PATH`.
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -15,9 +19,11 @@ import { promisify } from 'node:util';
 
 import { bundleInProcess, defaultRoot, GUARD_EXPORT } from './bundle.ts';
 import { GuardBuildError } from './errors.ts';
+import { resolveGuestToolchain, type GuestToolchain } from './toolchain.ts';
 
 export { GUARD_EXPORT } from './bundle.ts';
 export { GuardBuildError } from './errors.ts';
+export { GUEST_TOOLCHAIN, resolveGuestToolchain, type GuestToolchain } from './toolchain.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -42,8 +48,8 @@ export interface BundleGuardOptions {
 export interface BuildGuardOptions extends BundleGuardOptions {
   /** Output `.wasm` path. */
   readonly outFile: string;
-  /** Compiler binary. Defaults to `extism-js` on PATH (provided by mise). */
-  readonly compiler?: string;
+  /** Verified toolchain. Default: `resolveGuestToolchain()` (pinned dirs from mise, hash-checked). */
+  readonly toolchain?: GuestToolchain;
 }
 
 export interface BuildGuardResult {
@@ -70,6 +76,7 @@ export async function bundleGuard(options: BundleGuardOptions): Promise<string> 
 }
 /** Bundles and compiles one guard. */
 export async function buildGuard(options: BuildGuardOptions): Promise<BuildGuardResult> {
+  const toolchain = options.toolchain ?? (await resolveGuestToolchain());
   const bundle = await bundleGuard(options);
   const outFile = resolve(options.outFile);
   const work = await mkdtemp(join(tmpdir(), 'adaptive-guard-'));
@@ -79,7 +86,11 @@ export async function buildGuard(options: BuildGuardOptions): Promise<BuildGuard
     await writeFile(jsFile, bundle);
     await writeFile(dtsFile, INTERFACE_DTS);
     await mkdir(dirname(outFile), { recursive: true });
-    await execFileAsync(options.compiler ?? 'extism-js', [jsFile, '-i', dtsFile, '-o', outFile], {
+    // Absolute path, and Binaryen's pinned bin dir as the compiler's only PATH: extism-js runs
+    // wasm-merge and wasm-opt by name and re-invokes itself through its absolute argv[0].
+    await execFileAsync(toolchain.extismJs, [jsFile, '-i', dtsFile, '-o', outFile], {
+      cwd: work,
+      env: { PATH: toolchain.binaryenBin },
       timeout: 120_000,
       maxBuffer: 4 * 1024 * 1024,
     });

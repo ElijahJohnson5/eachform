@@ -2,14 +2,20 @@
  * `node packages/guest-sdk/src/build/cli.ts [--raw] [--root <dir>] --out-dir <dir> <guard.ts>...`
  *
  * Compiles each guard to `<dir>/<basename>.wasm`. `--root` is the feature source root every guard
- * module must stay inside (default: each guard's own directory). Requires `extism-js` and
- * Binaryen on PATH (run through `mise run guests:build`).
+ * module must stay inside (default: each guard's own directory). The toolchain comes from
+ * `ADAPTIVE_GUEST_EXTISM_JS_DIR` / `ADAPTIVE_GUEST_BINARYEN_DIR`, which `mise run guests:build`
+ * sets from `mise where`; binaries are hash-checked and never looked up on `PATH`.
  */
 import { availableParallelism } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { buildGuard, GuardBuildError, type BuildGuardResult } from './build-guard.ts';
+import {
+  buildGuard,
+  GuardBuildError,
+  resolveGuestToolchain,
+  type BuildGuardResult,
+} from './build-guard.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -26,6 +32,10 @@ if (outDir === undefined || positionals.length === 0) {
   process.exit(2);
 }
 
+const toolchain = await resolveGuestToolchain().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});
 const queue = [...positionals];
 const results: BuildGuardResult[] = [];
 const workers = Array.from(
@@ -37,6 +47,7 @@ const workers = Array.from(
         source,
         outFile,
         raw: values.raw,
+        toolchain,
         ...(values.root === undefined ? {} : { root: values.root }),
       };
       // oxlint-disable-next-line no-await-in-loop -- bounded worker pool: extism-js is CPU-heavy
