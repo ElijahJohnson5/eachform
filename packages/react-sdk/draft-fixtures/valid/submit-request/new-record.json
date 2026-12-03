@@ -1,0 +1,16 @@
+{
+  "slot": "job.details.sidebar",
+  "slotContext": {
+    "jobId": "job_1"
+  },
+  "feature": "installation-compliance",
+  "panelId": "inspection-panel",
+  "formId": "inspection",
+  "values": {
+    "notes": "All good",
+    "meterReading": 12.5,
+    "outcome": "pass"
+  },
+  "expectedVersion": null,
+  "idempotencyKey": "ffffffffffffffffffffffffffffffff"
+}

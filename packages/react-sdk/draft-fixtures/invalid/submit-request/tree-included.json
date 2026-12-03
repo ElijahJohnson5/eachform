@@ -1,0 +1,22 @@
+{
+  "slot": "job.details.sidebar",
+  "slotContext": {
+    "jobId": "job_1"
+  },
+  "feature": "installation-compliance",
+  "panelId": "inspection-panel",
+  "formId": "inspection",
+  "values": {
+    "photos": true
+  },
+  "expectedVersion": 3,
+  "idempotencyKey": "0123456789abcdef0123456789abcdef",
+  "tree": {
+    "protocol": 1,
+    "data": {},
+    "root": {
+      "type": "text",
+      "value": "x"
+    }
+  }
+}
