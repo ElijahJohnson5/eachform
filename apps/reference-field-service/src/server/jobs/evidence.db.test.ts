@@ -11,6 +11,7 @@ import { JOBS, USERS } from '../db/seed-data.ts';
 import { JobForbiddenError, JobNotFoundError, JobStateError } from './errors.ts';
 import {
   approveJob,
+  canAccessJobEvidence,
   canRecordEvidence,
   markChecklistComplete,
   readJobEvidence,
@@ -150,6 +151,30 @@ describe('recordInspection', () => {
     await completion;
     expect(await attempt).toBeInstanceOf(JobStateError);
     expect(await checklistOf(HIGH.id)).toBeNull();
+  });
+});
+
+describe('canAccessJobEvidence', () => {
+  it('reads what the actor can see, writes only while the job is open', async () => {
+    const tech1 = await actorFor(USERS.acmeTech1);
+    const tech2 = await actorFor(USERS.acmeTech2);
+    const supervisor = await actorFor(USERS.acmeSupervisor);
+    const birch = await actorFor(USERS.birchAdmin);
+    const cases: [typeof tech1, string, boolean, boolean][] = [
+      [tech1, HIGH.id, true, true],
+      [tech2, HIGH.id, false, false], // not assigned
+      [supervisor, HIGH.id, true, true],
+      [birch, HIGH.id, false, false], // another organization
+      [tech2, JOBS.acmeCompleted.id, true, false], // completed: read only
+      [supervisor, 'job_does_not_exist', false, false],
+    ];
+    const results = await Promise.all(
+      cases.map(async ([actor, jobId]) => [
+        await canAccessJobEvidence(actor, jobId, 'read'),
+        await canAccessJobEvidence(actor, jobId, 'write'),
+      ]),
+    );
+    expect(results).toEqual(cases.map(([, , read, write]) => [read, write]));
   });
 });
 

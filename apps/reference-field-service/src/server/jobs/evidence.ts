@@ -126,6 +126,19 @@ export async function recordInspection(
  * lock; the writers check again under it.
  */
 export async function canRecordEvidence(actor: Actor, jobId: string): Promise<boolean> {
+  return canAccessJobEvidence(actor, jobId, 'write');
+}
+
+/**
+ * The app's access rule for data kept about a job, such as inspection answers: `read` when the
+ * job is visible to the actor (their organization; technicians only their own jobs), `write`
+ * when it is also still open. Anything that isn't a job of the actor's organization is neither.
+ */
+export async function canAccessJobEvidence(
+  actor: Actor,
+  jobId: string,
+  access: 'read' | 'write',
+): Promise<boolean> {
   const [job] = await getDb()
     .select({
       tenantId: jobs.tenantId,
@@ -134,7 +147,8 @@ export async function canRecordEvidence(actor: Actor, jobId: string): Promise<bo
     })
     .from(jobs)
     .where(and(eq(jobs.tenantId, actor.tenantId), eq(jobs.id, jobId)));
-  return job !== undefined && canAccessJob(actor, job) && job.status !== 'completed';
+  if (job === undefined || !canAccessJob(actor, job)) return false;
+  return access === 'read' || job.status !== 'completed';
 }
 
 async function insertChecklist(tx: Transaction, actor: Actor, job: Job): Promise<void> {
