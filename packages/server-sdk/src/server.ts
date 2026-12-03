@@ -14,8 +14,8 @@ import type {
 } from './contract.ts';
 import { AdaptiveConfigError, GuardDeniedError, GuardUnavailableError } from './errors.ts';
 import type { AllowedDecision, GuardDecision } from './errors.ts';
-import { adapterIdempotencyPort } from './feature-store.ts';
-import type { IdempotencyPort } from './feature-store.ts';
+import { adapterIdempotencyPort, adapterRecordPort } from './feature-store.ts';
+import type { IdempotencyPort, RecordPort } from './feature-store.ts';
 import { evaluateGuard, warmUpGuardValidators } from './guard.ts';
 import type { GuardCallOptions, GuardDependencies } from './guard.ts';
 import { consoleLogger, safeLogger } from './logger.ts';
@@ -172,6 +172,7 @@ export class AdaptiveServer<THost = undefined> {
   readonly #slotRoute: SlotRouteOptions;
   readonly #storage: StorageAdapter | undefined;
   readonly #idempotency: IdempotencyPort | undefined;
+  readonly #records: RecordPort | undefined;
   readonly #onAudit: AuditSink | undefined;
   readonly #permissions = new Map<string, { readonly description: string }>();
   readonly #resources = new Map<string, RegisteredResource>();
@@ -220,6 +221,7 @@ export class AdaptiveServer<THost = undefined> {
     }
     this.#storage = storage;
     this.#idempotency = storage ? adapterIdempotencyPort(storage) : undefined;
+    this.#records = storage ? adapterRecordPort(storage) : undefined;
     if (options.resolveContext !== undefined && typeof options.resolveContext !== 'function') {
       throw new AdaptiveConfigError('resolveContext must be a function');
     }
@@ -650,6 +652,9 @@ export class AdaptiveServer<THost = undefined> {
       resolveContext: this.#resolveContext,
       slots: this.#slots,
       resources: this.#resources,
+      actions: this.#actions,
+      records: this.#records,
+      actionDependencies: this.#actionDependencies(),
       logger: this.#logger,
       options: this.#slotRoute,
       pendingWarmUp: () => this.#warmUp,

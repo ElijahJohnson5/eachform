@@ -34,7 +34,6 @@ import type {
   EvaluationOutcome,
   HostContext,
   ResolvedPanel,
-  SlotResolution,
   UnavailableKind,
 } from '@adaptive/protocol';
 import {
@@ -49,6 +48,15 @@ import {
   signingString,
   verify,
 } from '@adaptive/protocol/signing';
+
+import { validateDraftSlotResolution } from './phase2-draft.ts';
+import type { DraftResolvedPanel, DraftSlotResolution } from './phase2-draft.ts';
+
+/**
+ * A panel the fake resolves: a Phase 1 `ResolvedPanel`, or one with the Phase 2 draft additions
+ * (forms, inputs, lists, buttons, `record` data sources and the feature's `collections`).
+ */
+export type FakePanel = ResolvedPanel | DraftResolvedPanel;
 
 /** A request as the fake received it. */
 export interface RecordedRequest {
@@ -147,8 +155,12 @@ export interface FakeRuntime {
   readonly requests: RecordedRequest[];
   /** Answers each guard call. Default: allowed. */
   decide: (call: GuardCall) => FakeDecision | Promise<FakeDecision>;
-  /** Panels for each slot call. Default: none. */
-  panels: (call: SlotCall) => readonly ResolvedPanel[] | Promise<readonly ResolvedPanel[]>;
+  /**
+   * Panels for each slot call (also the submit route's re-resolution). Default: none. Each is
+   * validated like the runtime's answer (schema and semantics, Phase 2 draft additions
+   * included), so a panel the real runtime could not send fails the test.
+   */
+  panels: (call: SlotCall) => readonly FakePanel[] | Promise<readonly FakePanel[]>;
   /**
    * Impostor mode, for negative tests: answer every request with what the SDK hopes to hear
    * (`allowed`, the configured panels) but without the key, so the response MAC is wrong.
@@ -281,7 +293,7 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
 
   const defaults = {
     decide: (): FakeDecision => decisions.allowed(),
-    panels: (): readonly ResolvedPanel[] => [],
+    panels: (): readonly FakePanel[] => [],
   };
   const runtime = {
     url: '',
@@ -409,12 +421,13 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
       slotContext: slotRequest.slotContext,
     };
     runtime.slotCalls.push(call);
-    const resolution: SlotResolution = {
+    const resolution: DraftSlotResolution = {
       generation,
       traceId: slotRequest.context.traceId,
-      panels: [...(await runtime.panels(call))],
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated just below
+      panels: [...(await runtime.panels(call))] as DraftResolvedPanel[],
     };
-    validateValue('slot-resolution', resolution);
+    validateDraftSlotResolution(resolution);
     send(response, 200, resolution, mac);
   };
 
