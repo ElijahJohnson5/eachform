@@ -19,3 +19,6 @@ infra/data/
 *.log
 .DS_Store
 /tmp/
+
+# agent worktrees (Claude Code)
+.claude/worktrees/
