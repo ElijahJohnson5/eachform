@@ -1,0 +1,23 @@
+[package]
+name = "management"
+description = "Control plane: Laravel Rust + Inertia React management application."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Keep `app` as the library name when renaming the package.
+[lib]
+name = "app"
+
+[dependencies]
+laravel-rust = { workspace = true, features = ["inertia", "minijinja", "database-postgres", "s3"] }
+mimalloc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros"] }
+tracing.workspace = true
+
+[lints]
+workspace = true

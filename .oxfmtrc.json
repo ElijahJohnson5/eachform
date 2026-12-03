@@ -5,5 +5,15 @@
   "trailingComma": "all",
   "sortImports": {},
   "sortPackageJson": true,
-  "ignorePatterns": ["pnpm-lock.yaml", "**/generated/**", "docs/spec/**"]
+  "ignorePatterns": [
+    "pnpm-lock.yaml",
+    "**/generated/**",
+    "docs/spec/**",
+    "apps/management/.agents/**",
+    "apps/management/AGENTS.md",
+    "apps/management/CLAUDE.md",
+    "apps/management/LICENSE.md",
+    "apps/management/resources/views/**",
+    "apps/management/public/build/**"
+  ]
 }

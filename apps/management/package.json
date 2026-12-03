@@ -1,0 +1,44 @@
+{
+  "name": "@adaptive/management-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently --kill-others --names server,queue,vite --prefix-colors blue,green,magenta \"pnpm run dev:server\" \"pnpm run dev:queue\" \"pnpm run dev:vite\"",
+    "dev:server": "nodemon --watch src --watch Cargo.toml --watch ../../Cargo.lock --watch .env --ext rs,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run -p management\"",
+    "dev:queue": "nodemon --watch src --watch Cargo.toml --watch ../../Cargo.lock --watch .env --ext rs,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run -p management --quiet -- queue:work\"",
+    "dev:vite": "vite",
+    "build": "vite build",
+    "build:ssr": "vite build && vite build --ssr",
+    "ssr": "node bootstrap/ssr/app.js",
+    "types:check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "catalog:",
+    "@inertiajs/react": "catalog:",
+    "@inertiajs/vite": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "class-variance-authority": "catalog:",
+    "cn": "catalog:",
+    "lucide-react": "catalog:",
+    "radix-ui": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "tw-animate-css": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "concurrently": "catalog:",
+    "laravel-vite-plugin": "catalog:",
+    "nodemon": "catalog:",
+    "shadcn": "catalog:"
+  },
+  "engines": {
+    "node": ">=26.14.0 <27"
+  }
+}

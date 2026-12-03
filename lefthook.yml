@@ -10,7 +10,7 @@ pre-commit:
       run: mise x -- oxfmt --check --no-error-on-unmatched-pattern {staged_files}
     oxlint:
       glob: '*.{ts,tsx,js,mjs,cjs}'
-      run: mise x -- oxlint --deny-warnings {staged_files}
+      run: mise x -- oxlint --deny-warnings --no-error-on-unmatched-pattern {staged_files}
     rustfmt:
       glob: '*.rs'
       run: mise x -- cargo fmt --all --check

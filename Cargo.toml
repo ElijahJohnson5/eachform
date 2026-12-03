@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "apps/management"]
 
 [workspace.package]
 version = "0.0.0"
@@ -10,6 +10,16 @@ publish = false
 
 [workspace.dependencies]
 adaptive-protocol = { path = "crates/protocol" }
+
+# apps/management (Laravel Rust control plane). laravel-rust is beta: pinned exactly and bumped
+# by hand only after re-running the Phase 0 smoke tests (spec §3: no untested beta upgrades).
+laravel-rust = { version = "=0.1.4", default-features = false }
+mimalloc = "0.1.52"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+tokio = "1.54.1"
+tracing = "0.1.44"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
