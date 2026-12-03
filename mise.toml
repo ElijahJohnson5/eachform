@@ -23,7 +23,9 @@ lefthook = "2.2.4"
 cargo.binstall = true
 
 [env]
-_.path = ["{{config_root}}/node_modules/.bin"]
+# No `_.path` entry for node_modules/.bin: it would come first on PATH and let any npm dependency
+# shadow node, pnpm or the pinned guest toolchain (WP-B-R finding 12). npm tools run through
+# `pnpm exec`.
 _.file = ".env"
 
 # ---------------------------------------------------------------------------
@@ -42,24 +44,24 @@ run = [
 
 [tasks.fmt]
 description = "Format everything in place"
-run = ["oxfmt --write .", "cargo fmt --all", "taplo fmt"]
+run = ["pnpm exec oxfmt --write .", "cargo fmt --all", "taplo fmt"]
 
 # --- TypeScript -------------------------------------------------------------
 [tasks."ts:fmt"]
 description = "Check TS/JSON/YAML/Markdown formatting (oxfmt)"
-run = "oxfmt --check ."
+run = "pnpm exec oxfmt --check ."
 
 [tasks."ts:lint"]
 description = "Lint TypeScript (oxlint, type-aware)"
-run = "oxlint --type-aware --deny-warnings"
+run = "pnpm exec oxlint --type-aware --deny-warnings"
 
 [tasks."ts:typecheck"]
 description = "Typecheck and build TS project references"
-run = "tsc -b"
+run = "pnpm exec tsc -b"
 
 [tasks."ts:test"]
 description = "Run TS tests (vitest)"
-run = "vitest run"
+run = "pnpm exec vitest run"
 
 [tasks."ts:management"]
 description = "Typecheck and build the management frontend (Inertia React, Vite)"
