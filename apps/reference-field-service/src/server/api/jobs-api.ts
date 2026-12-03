@@ -1,0 +1,78 @@
+import 'server-only';
+import { authenticateRequest } from '../auth/request-auth.ts';
+import { getDb } from '../db/client.ts';
+import type { Job } from '../db/schema.ts';
+import { completeJob } from '../jobs/complete-job.ts';
+import { JobNotFoundError, JobStateError } from '../jobs/errors.ts';
+import { getJobForActor, listJobsForActor, type JobDetails } from '../jobs/queries.ts';
+
+// REST API: GET /api/jobs, GET /api/jobs/{id}, POST /api/jobs/{id}/complete.
+// Authenticated with `Authorization: Bearer <api token>` or the browser session cookie.
+
+function json(body: unknown, status = 200): Response {
+  return Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+}
+
+function errorResponse(status: number, error: string, message?: string): Response {
+  return json(message === undefined ? { error } : { error, message }, status);
+}
+
+function jobJson(job: Job) {
+  return {
+    id: job.id,
+    title: job.title,
+    kind: job.kind,
+    valueCents: job.valueCents,
+    status: job.status,
+    customerName: job.customerName,
+    siteAddress: job.siteAddress,
+    scheduledFor: job.scheduledFor,
+    assignedTechnicianId: job.assignedTechnicianId,
+    completedAt: job.completedAt?.toISOString() ?? null,
+    completedBy: job.completedBy,
+  };
+}
+
+function jobDetailsJson({ job, photos }: JobDetails) {
+  return {
+    ...jobJson(job),
+    photos: photos.map((p) => ({
+      id: p.id,
+      storageKey: p.storageKey,
+      caption: p.caption,
+      uploadedBy: p.uploadedBy.id,
+      uploadedAt: p.uploadedAt.toISOString(),
+      verified: p.verified,
+      verifiedBy: p.verifiedBy?.id ?? null,
+      verifiedAt: p.verifiedAt?.toISOString() ?? null,
+    })),
+  };
+}
+
+export async function handleListJobs(request: Request): Promise<Response> {
+  const auth = await authenticateRequest(getDb(), request);
+  if (!auth.ok) return errorResponse(auth.status, auth.error);
+  const jobs = await listJobsForActor(getDb(), auth.actor);
+  return json({ jobs });
+}
+
+export async function handleGetJob(request: Request, jobId: string): Promise<Response> {
+  const auth = await authenticateRequest(getDb(), request);
+  if (!auth.ok) return errorResponse(auth.status, auth.error);
+  const details = await getJobForActor(getDb(), auth.actor, jobId);
+  if (details === null) return errorResponse(404, 'job_not_found');
+  return json({ job: jobDetailsJson(details) });
+}
+
+export async function handleCompleteJob(request: Request, jobId: string): Promise<Response> {
+  const auth = await authenticateRequest(getDb(), request);
+  if (!auth.ok) return errorResponse(auth.status, auth.error);
+  try {
+    const job = await completeJob(auth.actor, jobId);
+    return json({ job: jobJson(job) });
+  } catch (error) {
+    if (error instanceof JobNotFoundError) return errorResponse(404, error.code);
+    if (error instanceof JobStateError) return errorResponse(409, error.code, error.message);
+    throw error;
+  }
+}
