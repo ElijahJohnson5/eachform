@@ -319,6 +319,24 @@ describe('WP-B-R build-time review', () => {
     expect(Date.now() - started).toBeLessThan(30_000);
   }, 120_000);
 
+  it.each([
+    ['Date.now()', 'Date.now()'],
+    ['new Date()', 'new Date().getTime()'],
+    ['Math.random()', 'Math.random()'],
+  ])(
+    'WP-B-R finding 5: top-level %s cannot bake build-time clock or entropy into the artifact',
+    async (_name, expression) => {
+      const message = await compileError(
+        `clock-${expression.replace(/\W/g, '')}.ts`,
+        `import { defineGuard } from '@adaptive/guest';
+       const baked = String(${expression});
+       export const guard = defineGuard(() => ({ allowed: false, message: baked }));`,
+      );
+      expect(message).toMatch(/not available to guards/);
+    },
+    120_000,
+  );
+
   it('WP-B-R finding 5: top-level code has no network at build time', async () => {
     const message = await compileError(
       'network.ts',

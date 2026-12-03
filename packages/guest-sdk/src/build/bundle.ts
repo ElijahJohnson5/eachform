@@ -44,6 +44,7 @@ const NS_FEATURE = 'adaptive-feature';
 const NS_SDK = 'adaptive-guest';
 
 const ENTRY_ID = 'adaptive:entry';
+const PRELUDE_ID = 'adaptive:prelude';
 const SOURCE_ID = 'adaptive:source';
 const GUEST_ENTRY_ID = 'adaptive:guest-entry';
 
@@ -54,11 +55,46 @@ const SDK_FILES: ReadonlySet<string> = new Set(
   ['guest', 'guard', 'result', 'guest-entry'].map((name) => `${name}${SDK_EXT}`),
 );
 
+/**
+ * Runs before any guard module. Top-level guard code runs at build time inside Wizer, where the
+ * WASI clock and entropy are real (finding 5), and the snapshot would bake the values into the
+ * artifact. Guards must not use clock or randomness at all (CLAUDE.md), so the JS entry points are
+ * replaced with throwing stubs for build time and run time alike. Defense in depth only: the
+ * engine's own seeds are not affected, and the runtime host denies the WASI clock/random anyway.
+ */
+const PRELUDE = `
+const unavailable = (name) => function () {
+  throw new Error(name + ' is not available to guards (no clock or randomness)');
+};
+Math.random = unavailable('Math.random');
+const RealDate = Date;
+const GuardDate = function Date(...args) {
+  if (new.target === undefined || args.length === 0) {
+    throw new Error('the current date is not available to guards (no clock or randomness)');
+  }
+  return Reflect.construct(RealDate, args, new.target);
+};
+GuardDate.prototype = RealDate.prototype;
+GuardDate.UTC = RealDate.UTC;
+GuardDate.parse = RealDate.parse;
+GuardDate.now = unavailable('Date.now');
+Object.defineProperty(RealDate.prototype, 'constructor', { value: GuardDate });
+globalThis.Date = GuardDate;
+if (typeof performance === 'object' && performance !== null) {
+  performance.now = unavailable('performance.now');
+}
+if (typeof crypto === 'object' && crypto !== null) {
+  crypto.getRandomValues = unavailable('crypto.getRandomValues');
+  crypto.randomUUID = unavailable('crypto.randomUUID');
+}
+`;
+
 function entryContents(raw: boolean): string {
   if (raw) {
     return `export * from ${JSON.stringify(SOURCE_ID)};\n`;
   }
   return [
+    `import ${JSON.stringify(PRELUDE_ID)};`,
     `import { guard } from ${JSON.stringify(SOURCE_ID)};`,
     `import { runGuard } from ${JSON.stringify(GUEST_ENTRY_ID)};`,
     `export function ${GUARD_EXPORT}() { runGuard(guard); }`,
@@ -192,6 +228,8 @@ export function confineGuardImports(request: BundleRequest, rootReal: string): P
         try {
           if (args.namespace === NS_ENTRY) {
             switch (args.path) {
+              case PRELUDE_ID:
+                return { path: 'prelude.js', namespace: NS_ENTRY };
               case GUEST_ENTRY_ID:
                 return { path: `guest-entry${SDK_EXT}`, namespace: NS_SDK };
               case SOURCE_ID: {
@@ -233,8 +271,8 @@ export function confineGuardImports(request: BundleRequest, rootReal: string): P
         }
       });
 
-      pluginBuild.onLoad({ filter: /.*/, namespace: NS_ENTRY }, () => ({
-        contents: entryContents(request.raw),
+      pluginBuild.onLoad({ filter: /.*/, namespace: NS_ENTRY }, (args) => ({
+        contents: args.path === 'prelude.js' ? PRELUDE : entryContents(request.raw),
         loader: 'js',
       }));
 
