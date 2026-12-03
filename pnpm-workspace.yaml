@@ -17,6 +17,10 @@ catalog:
   oxlint-tsgolint: 7.0.2009
   typescript: 7.0.2
   vitest: 5.1.2
+  # packages/react-sdk tests (DOM environment for vitest, React Testing Library)
+  '@testing-library/dom': 10.4.2
+  '@testing-library/react': 16.3.3
+  jsdom: 31.0.1
   # apps/management (Laravel Rust starter frontend: Inertia v3 + React + Tailwind v4 + Vite)
   '@inertiajs/react': 3.8.0
   '@inertiajs/vite': 3.8.0
