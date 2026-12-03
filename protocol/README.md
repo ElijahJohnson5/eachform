@@ -16,11 +16,18 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/guard-result.schema.json`                             | Pure guard output, guest → runtime                                |
 | `schemas/evaluation-outcome.schema.json`                       | Aggregated guard outcome, runtime → host SDK                      |
 | `schemas/reference/job.beforeComplete@1.0.0.input.schema.json` | Reference app hook input (spec §12)                               |
+| `schemas/ui-tree.schema.json`                                  | Declarative UI tree for one feature panel (Phase 1 subset)        |
+| `schemas/slot-request.schema.json`                             | Slot resolution request, host SDK → runtime                       |
+| `schemas/slot-resolution.schema.json`                          | Panels and resource calls for a slot, runtime → host SDK          |
+| `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser               |
+| `schemas/local-installation-config.schema.json`                | `adaptive.local.json`, the runtime's Phase 1 installation file    |
+| `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                         |
 | `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name           |
 | `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one |
 | `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture   |
 | `fixtures/raw/parse.json`                                      | Byte-exact parse vectors (BOM, bad UTF-8, surrogates, …) as hex   |
 | `fixtures/canonical/rfc8785.json`                              | RFC 8785 canonicalization and number vectors                      |
+| `fixtures/signing/vectors.json`                                | Signed-request vectors (see Runtime private API)                  |
 
 ## Validation stages and limits
 
@@ -32,16 +39,22 @@ stage name.
 | `limits`   | raw bytes   | Byte size and nesting depth, before parsing (so a parser never sees a bomb) |
 | `parse`    | parser      | Strict I-JSON, including no duplicate member names (see JSON profile)       |
 | `schema`   | JSON Schema | Types, `additionalProperties: false`, patterns, string/array/map bounds     |
-| `semantic` | code        | Schema-key references, declared permissions, manifest `ui`/`logic` keys     |
+| `semantic` | code        | Cross-references and counts JSON Schema cannot express (table below)        |
 
-| Document                         | Max bytes | Max depth |
-| -------------------------------- | --------- | --------- |
-| `contract-bundle`                | 1 MiB     | 64        |
-| `feature-manifest`               | 64 KiB    | 16        |
-| `guard-envelope`                 | 64 KiB    | 32        |
-| `guard-result`                   | 16 KiB    | 4         |
-| `evaluation-outcome`             | 64 KiB    | 8         |
-| `job.beforeComplete@1.0.0.input` | 64 KiB    | 31        |
+| Document                         | Max bytes | Max depth | Semantic checks                                                                                                                               |
+| -------------------------------- | --------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contract-bundle`                | 1 MiB     | 64        | Schema keys exist; permissions are declared                                                                                                   |
+| `feature-manifest`               | 64 KiB    | 16        | `ui` or `logic` non-empty; their keys are in `requires`                                                                                       |
+| `guard-envelope`                 | 64 KiB    | 32        |                                                                                                                                               |
+| `guard-result`                   | 16 KiB    | 4         |                                                                                                                                               |
+| `evaluation-outcome`             | 64 KiB    | 8         |                                                                                                                                               |
+| `job.beforeComplete@1.0.0.input` | 64 KiB    | 31        |                                                                                                                                               |
+| `ui-tree`                        | 16 KiB    | 32        | ≤ 200 nodes, node depth ≤ 12, condition depth ≤ 4, `data.<key>` bindings name declared keys                                                   |
+| `slot-request`                   | 64 KiB    | 32        |                                                                                                                                               |
+| `slot-resolution`                | 512 KiB   | 64        | (feature, panelId) unique; each tree passes the `ui-tree` checks and is ≤ 16 KiB canonical; `data` has the tree's keys and the same resources |
+| `slot-response`                  | 1 MiB     | 64        | (feature, panelId) unique; each tree passes the `ui-tree` checks and is ≤ 16 KiB canonical; `data` has the tree's keys                        |
+| `local-installation-config`      | 256 KiB   | 8         | Installation features are keys of `features`; (tenantId, feature) unique                                                                      |
+| `runtime-health`                 | 4 KiB     | 4         |                                                                                                                                               |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -49,8 +62,12 @@ Name patterns (`schemas/common.schema.json`):
 
 - Primitives and permissions: `^[a-z][a-z0-9]*(\.[a-z][A-Za-z0-9]*){1,7}$`, up to 128 characters.
   Examples: `job.details.sidebar`, `users.listSupervisors`.
-- Feature IDs: kebab-case, up to 64 characters.
-- Components: lowerCamelCase.
+- Feature IDs and panel IDs: kebab-case, up to 64 characters.
+- Components and UI tree data keys: lowerCamelCase.
+- Diagnostic IDs: 32 lower-case hex characters, like trace IDs.
+- Paths in `local-installation-config` and file references in manifests: `[A-Za-z0-9_-]` runs
+  joined by single dots, separated by `/`. `.`, `..`, absolute paths, drive letters, backslashes,
+  hidden files and empty segments cannot be written.
 - Reason codes: `^[a-z0-9_.-]{1,64}$`.
 - Versions: SemVer 2.0.0 without build metadata.
 - Ranges: `1.2.3`, `^1.2.3`, `~1.2.3` or `>=1.2.3 <2.0.0`.
@@ -113,8 +130,9 @@ prompts, so their schema `pattern` forbids characters that hide, reorder or brea
 | Interlinear annotation U+FFF9–U+FFFB                              | yes       | yes                    |
 | Tags and variation selectors supplement U+E0000–U+E01EF           | yes       | yes                    |
 
-`message` appears in `guard-result` and in `evaluation-outcome` reasons. `description` appears in
-contract bundles and feature manifests. The following characters stay allowed because ordinary
+`message` appears in `guard-result` and in `evaluation-outcome` reasons, and in `ui-tree` string
+literals, alert bodies and titles and key-value labels. `description` appears in contract bundles
+and feature manifests. The following characters stay allowed because ordinary
 text needs them: ZWJ and ZWNJ (emoji sequences, Persian, Indic scripts), the weak bidi marks LRM,
 RLM and ALM (mixed-direction text, which cannot override), emoji variation selectors
 U+FE00–U+FE0F, the soft hyphen, combining marks, and markup characters such as `<` and `&`.
@@ -146,6 +164,120 @@ blocks like a denial; none maps to allowed.
 `invalid_input` and `cancelled` were added during Phase 0 integration (WP-B2), before any
 deployment, because the sandbox produces them. `input_too_large`, `invalid_input`, `not_verified`
 and `cancelled` may omit `unavailable.feature` when they concern the whole invocation.
+
+## UI trees
+
+A `ui-tree` is data, never code: there is no HTML, CSS, URL, script or event handler in v1.
+Nodes are `stack`, `text`, `badge`, `alert`, `keyValue` and `when` (fields in the schema). The
+root is node depth 1, and the children of a `stack` and the `then`/`else` of a `when` are one
+deeper. `data` maps data keys to resource calls whose `input` holds literals or
+`{"bind": "slot.<field>…"}`. The runtime substitutes those bindings from the validated slot
+context (a missing value becomes `null`) before it returns the calls in a `slot-resolution`.
+
+Renderers (the React SDK) evaluate expressions and conditions with these rules, so a tree means
+the same thing everywhere:
+
+- **Bindings.** `data.<key>.<field>…` reads the resolved output of data key `<key>`,
+  `slot.<field>…` reads the slot context. Each segment reads an own member of an object (never
+  the prototype chain, so `constructor` is just a missing member). A missing member, or a
+  non-object on the way, gives `null`. There are no array indices.
+- **`eq` / `ne`.** Strict JSON equality: both `null`, both booleans with the same value, both
+  numbers with the same value (`1` equals `1.0`), or both strings with the same code points.
+  Objects and arrays are never equal to anything. There is no type coercion.
+- **`gt` / `lt`.** True only if the left value is a number strictly greater (less) than the
+  bound.
+- **`truthy`.** False for `null`, `false`, `0` and `""`; true for everything else, including
+  objects and arrays.
+- **`not` / `all` / `any`.** Boolean negation, conjunction and disjunction over 1–16 conditions.
+- **Display.** `text`, `badge` and `keyValue` values render strings as they are and numbers and
+  booleans in their RFC 8785 text form; `null`, objects and arrays render as nothing. Everything
+  renders as text, under the rules for `message` above.
+
+## Runtime private API
+
+The host server SDK calls the runtime over HTTP/1.1 with JSON bodies, on loopback or a private
+network. The base path is `/v1`. Browsers never reach it: the host's same-origin route
+(`slot-response`) is the only thing the browser sees.
+
+| Endpoint                  | Auth   | Request body     | `200` body           |
+| ------------------------- | ------ | ---------------- | -------------------- |
+| `POST /v1/evaluate-guard` | signed | `guard-envelope` | `evaluation-outcome` |
+| `POST /v1/resolve-slot`   | signed | `slot-request`   | `slot-resolution`    |
+| `GET /v1/health`          | none   | none             | `runtime-health`     |
+
+- Request bodies go through the validation stages above. The runtime reads at most the
+  document's `maxBytes`.
+- `200`: the request was evaluated. Evaluation failures, including invalid input, an unknown hook
+  and unknown installation state for a tenant, are `unavailable` outcomes with status 200. An
+  empty install set is `allowed` (or `panels: []`), but only when the installation state is
+  known.
+- `400` (empty body): malformed or oversize body, or a request target with a query string (the
+  API has no query parameters, and the query is not signed).
+- `401` (empty body): any authentication failure. Every cause gives the same response.
+- `503` (empty body): installation state unknown (no configuration loaded), or the nonce cache is
+  full.
+- The SDK treats every non-200 response, timeout or transport error as `unavailable`, so a
+  guarded operation fails closed. A slot that cannot be resolved renders no panels.
+
+### Signed requests
+
+Every request except `GET /v1/health` carries four headers. Each must appear exactly once and
+match its pattern.
+
+| Header                 | Value                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `x-adaptive-key-id`    | Key identifier, `^[a-z0-9-]{1,32}$`, so keys can be rotated                    |
+| `x-adaptive-timestamp` | Unix time in milliseconds, `^(0\|[1-9][0-9]{0,15})$`, at most 2^53 − 1         |
+| `x-adaptive-nonce`     | `^[0-9a-f]{32}$`: 128 bits from a cryptographically secure generator           |
+| `x-adaptive-signature` | `v1=` + lower-case hex HMAC-SHA256 of the string to sign (`^v1=[0-9a-f]{64}$`) |
+
+The **string to sign** is these five fields, each followed by a line feed (`\n`, also after the
+last one):
+
+```text
+METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256\n
+```
+
+| Field         | Rule                                                                                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `METHOD`      | The request method, `^[A-Z]{1,16}$`                                                                                                                                                       |
+| `PATH`        | The request target's path exactly as sent, with no decoding or normalization: starts with `/`, RFC 3986 `pchar` and `/` only, well-formed `%XX`, at most 2048 bytes, no query or fragment |
+| `TIMESTAMP`   | The `x-adaptive-timestamp` value                                                                                                                                                          |
+| `NONCE`       | The `x-adaptive-nonce` value                                                                                                                                                              |
+| `BODY_SHA256` | Lower-case hex SHA-256 of the raw body bytes as sent (no `Content-Encoding` in v1). Without a body: `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`                    |
+
+Fields are validated before they are joined, so no field can carry a line feed into another
+field's position. The body is hashed as bytes: re-serializing or canonicalizing it changes the
+signature.
+
+The runtime checks, in this order, and answers `401` with an empty body at the first failure:
+
+1. All four headers are present once and match their patterns.
+2. The key ID is known.
+3. The timestamp is at most 30 s from the runtime's clock (`|timestamp − now| ≤ 30000`).
+4. The signature matches the string to sign rebuilt from the received request. The comparison is
+   constant time.
+5. The nonce was not seen in the last 60 s (twice the skew, so any older nonce already fails
+   step 3). A nonce is recorded only after step 4 succeeds, so unauthenticated requests cannot
+   fill the cache. The cache is bounded; when it is full the runtime answers `503` instead of
+   evicting live nonces.
+
+**Keys.** The runtime reads `ADAPTIVE_RUNTIME_KEYS` = `id:hexsecret[,id:hexsecret]` and refuses to
+start if it is malformed: no whitespace, unique key IDs, secrets in lower-case hex of at least
+32 bytes. It accepts every listed key; the SDK signs with one. To rotate, add the new key to the
+runtime, switch the SDK, then remove the old key. Secrets are never logged, never echoed in
+errors and never sent to browsers.
+
+**Reference implementations.** `adaptive_protocol::signing` (Rust) and
+`@adaptive/protocol/signing` (TypeScript, Node only: a separate subpath export on `node:crypto`
+that the main entry point never imports) provide the constants, `signingString`, `sign`,
+`verify`, `bodySha256Hex`, `parseTimestamp`, `isTimestampFresh` and `parseRuntimeKeys`. Both
+assert `fixtures/signing/vectors.json`, whose expected values were computed with Python's
+`hmac`: sign vectors, tampered requests and signatures, rejected inputs, the 30 s boundary and
+key-list parsing. Nonce caching is the runtime's.
+
+**Health.** `GET /v1/health` is unauthenticated and returns only `status`, `protocol`,
+`installationState`, `runtimeVersion` and, when the state is `known`, `generation`.
 
 ## Canonical JSON and digests
 
