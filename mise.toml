@@ -27,6 +27,10 @@ cargo.binstall = true
 # shadow node, pnpm or the pinned guest toolchain (WP-B-R finding 12). npm tools run through
 # `pnpm exec`.
 _.file = ".env"
+# Local Postgres serves TLS 1.3 only (ADR-0010; infra/README.md). This is the dev CA that
+# `mise run infra:up` issues; database URLs below verify the server with it
+# (`sslmode=verify-full`). sqlx and libpq (psql) also read PGSSLROOTCERT as their default CA.
+PGSSLROOTCERT = "{{config_root}}/infra/data/tls/postgres/ca.crt"
 
 # ---------------------------------------------------------------------------
 # Tasks. `mise run check` is the single local/CI gate. `mise tasks` lists all.
@@ -183,7 +187,7 @@ run = "cargo nextest run -p management --locked"
 # refresh_database creates one database copy per parallel test (CREATE DATABASE), so tests use
 # the dedicated adaptive_control_test role (CREATEDB, not superuser; see
 # infra/postgres/init-databases.sh) and their own adaptive_control_test_N databases.
-DATABASE_URL = "postgres://adaptive_control_test:{{env.ADAPTIVE_CONTROL_TEST_DB_PASSWORD | default(value='adaptive_control_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/adaptive_control_test"
+DATABASE_URL = "postgres://adaptive_control_test:{{env.ADAPTIVE_CONTROL_TEST_DB_PASSWORD | default(value='adaptive_control_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/adaptive_control_test?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 # Laravel's `s3` disk reads AWS_*; point it at the local SeaweedFS bucket.
 AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}"
 AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}"
@@ -199,34 +203,34 @@ AWS_USE_PATH_STYLE_ENDPOINT = "true"
 description = "Apply the reference app's SQL migrations to its development database"
 dir = "apps/reference-field-service"
 run = "pnpm run db:migrate"
-env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
+env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 
 [tasks."refapp:seed"]
 description = "Replace the reference app's development data with the demo organizations and jobs"
 depends = ["refapp:migrate"]
 dir = "apps/reference-field-service"
 run = "pnpm run db:seed"
-env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
+env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 
 [tasks."refapp:dev"]
 description = "Run the reference app (next dev) on http://localhost:3000"
 depends = ["refapp:migrate"]
 dir = "apps/reference-field-service"
 run = "pnpm run dev"
-env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
+env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 env.NEXT_TELEMETRY_DISABLED = "1"
 
 [tasks."refapp:complete-jobs"]
 description = "Batch-complete jobs: mise run refapp:complete-jobs --tenant tenant-a --user <email> <job-id>..."
 dir = "apps/reference-field-service"
 run = "pnpm run complete-jobs"
-env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice"
+env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 
 [tasks."refapp:test"]
 description = "Reference app tests, including the Postgres ones (resets the fieldservice_test database)"
 dir = "apps/reference-field-service"
 run = "pnpm exec vitest run"
-env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice_test"
+env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice_test?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 
 # --- Protocol ---------------------------------------------------------------
 [tasks."protocol:generate"]
