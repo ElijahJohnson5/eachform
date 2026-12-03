@@ -60,63 +60,76 @@ export default function Index({
           secret={issued.token}
         />
       )}
-      <Section title={org.can.manageCredentials ? "Everyone's tokens" : 'Your tokens'}>
-        <CredentialTable
-          org={org.slug}
-          credentials={tokens}
-          owners={org.can.manageCredentials ? owners : undefined}
-          canRevoke={(credential) => org.can.manageCredentials || credential.user_id === me}
-        />
-      </Section>
-      <Section title="Create a token">
-        <Form action={routes.tokens(org.slug)} method="post" className="grid max-w-lg gap-3">
-          {({ errors, processing }) => (
-            <>
-              <div className="grid gap-1.5">
-                <Label htmlFor="token-name">Name</Label>
-                <Input id="token-name" name="name" required maxLength={100} placeholder="ci-main" />
-                <FieldError message={errors['name']} />
-              </div>
-              <fieldset className="grid gap-1.5">
-                <legend className="mb-1 text-sm font-medium">Scopes</legend>
-                {scopes.map((scope) => (
-                  <label key={scope} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      name="scopes[]"
-                      value={scope}
-                      disabled={!usable(scope)}
-                    />
-                    <code>{scope}</code>
-                    {!usable(scope) && (
-                      <span className="text-xs text-muted-foreground">
-                        (not allowed by your role)
-                      </span>
-                    )}
-                  </label>
-                ))}
-                <FieldError message={errors['scopes']} />
-              </fieldset>
-              <div className="grid gap-1.5">
-                <Label htmlFor="token-days">Expires after (days)</Label>
-                <Input
-                  id="token-days"
-                  name="days"
-                  type="number"
-                  min={1}
-                  max={maxDays}
-                  defaultValue={defaultDays}
-                  className="w-32"
-                />
-                <FieldError message={errors['days']} />
-              </div>
-              <Button type="submit" className="w-fit" disabled={processing}>
-                Create token
-              </Button>
-            </>
-          )}
-        </Form>
-      </Section>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <Section title={org.can.manageCredentials ? "Everyone's tokens" : 'Your tokens'}>
+          <CredentialTable
+            org={org.slug}
+            credentials={tokens}
+            owners={org.can.manageCredentials ? owners : undefined}
+            canRevoke={(credential) => org.can.manageCredentials || credential.user_id === me}
+          />
+        </Section>
+        <Section
+          title="Create a token"
+          description="Shown once when created; store it in your CI secrets."
+        >
+          <Form action={routes.tokens(org.slug)} method="post" className="grid gap-4">
+            {({ errors, processing }) => (
+              <>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="token-name">Name</Label>
+                  <Input
+                    id="token-name"
+                    name="name"
+                    required
+                    maxLength={100}
+                    placeholder="ci-main"
+                  />
+                  <FieldError message={errors['name']} />
+                </div>
+                <fieldset className="grid gap-1.5">
+                  <legend className="mb-1 text-sm font-semibold">Scopes</legend>
+                  {scopes.map((scope) => (
+                    <label
+                      key={scope}
+                      className="flex w-fit items-center gap-2 text-sm has-disabled:text-graphite"
+                    >
+                      <input
+                        type="checkbox"
+                        name="scopes[]"
+                        value={scope}
+                        disabled={!usable(scope)}
+                        className="size-4 accent-ink"
+                      />
+                      <code>{scope}</code>
+                      {!usable(scope) && (
+                        <span className="text-xs text-graphite">(not allowed by your role)</span>
+                      )}
+                    </label>
+                  ))}
+                  <FieldError message={errors['scopes']} />
+                </fieldset>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="token-days">Expires after (days)</Label>
+                  <Input
+                    id="token-days"
+                    name="days"
+                    type="number"
+                    min={1}
+                    max={maxDays}
+                    defaultValue={defaultDays}
+                    className="w-32"
+                  />
+                  <FieldError message={errors['days']} />
+                </div>
+                <Button type="submit" className="w-fit" disabled={processing}>
+                  Create token
+                </Button>
+              </>
+            )}
+          </Form>
+        </Section>
+      </div>
     </AppLayout>
   );
 }

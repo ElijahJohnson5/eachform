@@ -1,7 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
+import { ChevronRightIcon } from 'lucide-react';
 
-import { EmptyState, JsonView, PageHeader, Section } from '@/components/common.tsx';
-import { Badge } from '@/components/ui/badge';
+import { EmptyState, JsonView, PageHeader, RelativeTime, Section } from '@/components/common.tsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -72,73 +72,66 @@ export default function Index({ org, filters, scopes, events, actors }: Props) {
         title="Audit log"
         description="Every state change: who, what, where, before and after, why, and the trace id. Payloads and secrets are never recorded."
       />
-      <Section title="Filter">
-        <Form
-          action={routes.audit(org.slug)}
-          method="get"
-          className="flex flex-wrap items-end gap-3"
-        >
-          <div className="grid gap-1.5">
-            <Label htmlFor="audit-app">Application</Label>
-            <NativeSelect
-              id="audit-app"
-              name="app"
-              defaultValue={filters.app ?? ''}
-              className="w-40"
-            >
-              <option value="">All</option>
-              {scopes.map((scope) => (
-                <option key={scope.id} value={scope.slug}>
-                  {scope.slug}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="audit-env">Environment</Label>
-            <Input
-              id="audit-env"
-              name="environment"
-              defaultValue={filters.environment ?? ''}
-              className="w-36"
-              placeholder="needs an app"
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="audit-action">Action starts with</Label>
-            <Input
-              id="audit-action"
-              name="action"
-              defaultValue={filters.action ?? ''}
-              className="w-44"
-              placeholder="installation."
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="audit-actor">Actor id</Label>
-            <Input
-              id="audit-actor"
-              name="actor"
-              defaultValue={filters.actor ?? ''}
-              className="w-28"
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="audit-trace">Trace id</Label>
-            <Input
-              id="audit-trace"
-              name="trace"
-              defaultValue={filters.trace ?? ''}
-              className="w-72 font-mono"
-            />
-          </div>
-          <Button type="submit">Apply</Button>
-          <Button asChild variant="ghost">
-            <Link href={routes.audit(org.slug)}>Clear</Link>
-          </Button>
-        </Form>
-      </Section>
-      <Section title={`Page ${events.current_page}`}>
+      <Form
+        action={routes.audit(org.slug)}
+        method="get"
+        className="flex flex-wrap items-end gap-3 rounded-lg border border-rule bg-surface px-5 py-4"
+      >
+        <div className="grid gap-1.5">
+          <Label htmlFor="audit-app">Application</Label>
+          <NativeSelect id="audit-app" name="app" defaultValue={filters.app ?? ''} className="w-40">
+            <option value="">All</option>
+            {scopes.map((scope) => (
+              <option key={scope.id} value={scope.slug}>
+                {scope.slug}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="audit-env">Environment</Label>
+          <Input
+            id="audit-env"
+            name="environment"
+            defaultValue={filters.environment ?? ''}
+            className="w-36"
+            placeholder="needs an app"
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="audit-action">Action starts with</Label>
+          <Input
+            id="audit-action"
+            name="action"
+            defaultValue={filters.action ?? ''}
+            className="w-44"
+            placeholder="installation."
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="audit-actor">Actor id</Label>
+          <Input
+            id="audit-actor"
+            name="actor"
+            defaultValue={filters.actor ?? ''}
+            className="w-28"
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="audit-trace">Trace id</Label>
+          <Input
+            id="audit-trace"
+            name="trace"
+            defaultValue={filters.trace ?? ''}
+            className="w-72 font-mono"
+          />
+        </div>
+        <Button type="submit">Filter</Button>
+        <Button asChild variant="ghost">
+          <Link href={routes.audit(org.slug)}>Clear</Link>
+        </Button>
+      </Form>
+      <Section title="Events" description={`Newest first, page ${events.current_page}.`}>
         {events.data.length === 0 ? (
           <EmptyState title="No events match" />
         ) : (
@@ -156,35 +149,52 @@ export default function Index({ org, filters, scopes, events, actors }: Props) {
             <TableBody>
               {events.data.map((event) => (
                 <TableRow key={event.id} className="align-top">
-                  <TableCell className="text-xs whitespace-nowrap">
-                    {formatTime(event.created_at)}
+                  <TableCell className="text-sm whitespace-nowrap">
+                    <span title={formatTime(event.created_at)}>
+                      <RelativeTime value={event.created_at} />
+                    </span>
+                    <span className="block text-xs text-graphite">
+                      {formatTime(event.created_at)}
+                    </span>
                   </TableCell>
-                  <TableCell className="text-xs">{actorName(event)}</TableCell>
+                  <TableCell className="text-sm">{actorName(event)}</TableCell>
                   <TableCell>
-                    <Badge variant="outline">{event.action}</Badge>
+                    <code className="text-[0.82rem] font-semibold">{event.action}</code>
                     <span
-                      className="block font-mono text-[10px] text-muted-foreground"
+                      className="flex items-center gap-0.5 font-mono text-[0.7rem] text-graphite"
                       title="Trace id"
                     >
                       {event.trace_id}
                     </span>
                   </TableCell>
-                  <TableCell className="text-xs">
-                    {[appName(event.application_id), envName(event.environment_id)]
-                      .filter(Boolean)
-                      .join(' / ') || org.name}
-                    <span className="block text-muted-foreground">{event.subject_type}</span>
+                  <TableCell className="text-sm">
+                    <span className="font-mono">
+                      {[appName(event.application_id), envName(event.environment_id)]
+                        .filter(Boolean)
+                        .join(' / ') || org.name}
+                    </span>
+                    <span className="block text-xs text-graphite">{event.subject_type}</span>
                   </TableCell>
                   <TableCell className="max-w-md">
-                    <details>
-                      <summary className="cursor-pointer text-xs">before / after</summary>
-                      <div className="mt-1 grid gap-1">
-                        <JsonView value={event.previous} />
-                        <JsonView value={event.current} />
+                    <details className="group">
+                      <summary className="flex cursor-pointer list-none items-center gap-1 text-sm text-graphite hover:text-ink [&::-webkit-details-marker]:hidden">
+                        <ChevronRightIcon
+                          className="size-3.5 transition-transform group-open:rotate-90"
+                          aria-hidden
+                        />
+                        Before and after
+                      </summary>
+                      <div className="mt-2 grid gap-1.5">
+                        <p className="text-xs text-graphite">Before</p>
+                        <JsonView value={event.previous} className="max-h-60 overflow-auto" />
+                        <p className="text-xs text-graphite">After</p>
+                        <JsonView value={event.current} className="max-h-60 overflow-auto" />
                       </div>
                     </details>
                   </TableCell>
-                  <TableCell className="max-w-48 text-xs">{event.reason ?? '—'}</TableCell>
+                  <TableCell className="max-w-56 text-sm">
+                    {event.reason ?? <span className="text-graphite">—</span>}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
