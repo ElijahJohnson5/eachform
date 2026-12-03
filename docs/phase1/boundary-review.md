@@ -245,6 +245,24 @@ mostly on developer machines, where `127.0.0.1:7171` is reachable from a browser
 expected for Phase 1's local file; signed snapshots (Phase 3) replace it, but the config could pin
 digests now.
 
+**Status after the fixes (2026-12-02).** The rows above record what the review found.
+
+- **Fixed in H4a** (`0b00a54`, host follow-up `172c1df`): 1, 2, 9, 10, 11, 14. A symmetric response
+  MAC on every post-verification response (ADR-0010), a host-side slot resource allowlist, explicit
+  allowed origins, authentication before slot lookup, caps on resource calls, corrected README.
+- **Fixed in H4b** (`f2db14e`): 3, 4, 5, 6, 7, 8, 12, 13. Per-tenant admission before the global
+  permit, a separate budget for unauthenticated connections, nonces kept until timestamp plus skew
+  and partitioned by key and tenant, a start-time floor, symlink-safe file opening with a reload
+  watchdog, Host checks on health, and forward-only generations.
+- **Residual and protocol follow-ups:**
+  - Replicas sharing a key can replay to each other within the window; use one key id per replica.
+  - Many saturating tenants can still fill the global limits; the queue is bounded rather than
+    starved.
+  - Digest pinning in `local-installation-config` and documenting the 421 and start floor need
+    protocol changes (`infra/runtime/README.md`, "Open protocol items").
+
+Every PoC for a fixed finding now runs as a regression test in `mise run check`.
+
 ## 4. Properties that held
 
 | Property                                                                                                         | How it was attacked                                                                                                                                                                                                                                                                                         | Evidence                                                                                                                          |
