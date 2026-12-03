@@ -22,6 +22,11 @@
       "@adaptive/source": "./src/fake-runtime.ts",
       "types": "./dist/fake-runtime.d.ts",
       "default": "./dist/fake-runtime.js"
+    },
+    "./storage/memory": {
+      "@adaptive/source": "./src/storage/memory.ts",
+      "types": "./dist/storage/memory.d.ts",
+      "default": "./dist/storage/memory.js"
     }
   },
   "dependencies": {
