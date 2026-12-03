@@ -11,6 +11,8 @@
 
 mod support;
 
+use support::NOT_HUNG;
+
 use std::collections::{BTreeMap, VecDeque};
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -178,18 +180,32 @@ async fn handle(state: &Shared, request: Request<Incoming>) -> Response<Full<Byt
     }
 }
 
-/// A runner that returns `result` after `delay`, or a retryable failure once cancelled.
+/// A runner that returns `result` after `delay` and once no longer `held`, or a retryable
+/// failure once cancelled.
 struct Stub {
     result: BuildResult,
     delay: Duration,
+    /// While set, a started build keeps running (the test decides when it may finish).
+    held: AtomicBool,
     jobs: Mutex<Vec<String>>,
+}
+
+impl Stub {
+    /// Waits until `count` builds have started.
+    async fn started(&self, count: usize) {
+        let since = std::time::Instant::now();
+        while self.jobs.lock().unwrap().len() < count {
+            assert!(since.elapsed() < NOT_HUNG, "no build started");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
 }
 
 impl Runner for Stub {
     fn run(&self, job: &Job, cancel: &AtomicBool) -> BuildResult {
         self.jobs.lock().unwrap().push(job.build_run_id.clone());
         let deadline = std::time::Instant::now() + self.delay;
-        while std::time::Instant::now() < deadline {
+        while std::time::Instant::now() < deadline || self.held.load(Ordering::SeqCst) {
             if cancel.load(Ordering::SeqCst) {
                 let mut cancelled =
                     rejected(vec![Diagnostic::error("internal.sandbox", "cancelled")]);
@@ -334,8 +350,16 @@ fn stub(result: BuildResult, delay: Duration) -> Arc<Stub> {
     Arc::new(Stub {
         result,
         delay,
+        held: AtomicBool::new(false),
         jobs: Mutex::new(Vec::new()),
     })
+}
+
+/// A stub whose builds run until released (`held` cleared) or cancelled.
+fn held(result: BuildResult) -> Arc<Stub> {
+    let stub = stub(result, Duration::ZERO);
+    stub.held.store(true, Ordering::SeqCst);
+    stub
 }
 
 #[tokio::test]
@@ -348,7 +372,7 @@ async fn a_leased_build_is_uploaded_and_completed() {
         .push_back(stub_lease("01JBUILD000000000000000001"));
     let result = succeeded();
     let runner = stub(result.clone(), Duration::from_millis(200));
-    let seen = run(&state, Arc::clone(&runner), 1, Duration::from_secs(20)).await;
+    let seen = run(&state, Arc::clone(&runner), 1, NOT_HUNG).await;
     assert_eq!(
         seen,
         [(
@@ -396,7 +420,7 @@ async fn transient_errors_are_retried() {
         state.complete_failures = 1;
     }
     let runner = stub(succeeded(), Duration::ZERO);
-    let seen = run(&state, runner, 1, Duration::from_secs(20)).await;
+    let seen = run(&state, runner, 1, NOT_HUNG).await;
     assert_eq!(seen[0].1, Processed::Completed(Outcome::Succeeded));
     assert_eq!(state.lock().unwrap().completions.len(), 1);
 }
@@ -411,8 +435,8 @@ async fn a_lost_lease_cancels_the_build_and_completes_nothing() {
             .push_back(stub_lease("01JBUILD000000000000000003"));
         state.heartbeat_status = Some(409);
     }
-    let runner = stub(succeeded(), Duration::from_secs(30));
-    let seen = run(&state, runner, 1, Duration::from_secs(20)).await;
+    let runner = held(succeeded());
+    let seen = run(&state, runner, 1, NOT_HUNG).await;
     assert_eq!(seen[0].1, Processed::LeaseLost);
     let state = state.lock().unwrap();
     assert!(state.completions.is_empty());
@@ -432,13 +456,7 @@ async fn environment_failures_are_left_to_expire() {
         "docker is down",
     )]);
     failed.retryable = true;
-    let seen = run(
-        &state,
-        stub(failed, Duration::ZERO),
-        1,
-        Duration::from_secs(20),
-    )
-    .await;
+    let seen = run(&state, stub(failed, Duration::ZERO), 1, NOT_HUNG).await;
     assert_eq!(seen[0].1, Processed::Abandoned);
     assert!(state.lock().unwrap().completions.is_empty());
 }
@@ -452,13 +470,7 @@ async fn failed_builds_complete_with_their_report_only() {
         .leases
         .push_back(stub_lease("01JBUILD000000000000000005"));
     let failed = rejected(vec![Diagnostic::error("source.invalid", "bad source")]);
-    let seen = run(
-        &state,
-        stub(failed, Duration::ZERO),
-        1,
-        Duration::from_secs(20),
-    )
-    .await;
+    let seen = run(&state, stub(failed, Duration::ZERO), 1, NOT_HUNG).await;
     assert_eq!(seen[0].1, Processed::Completed(Outcome::Failed));
     let state = state.lock().unwrap();
     let completion = &state.completions[0].1;
@@ -487,7 +499,7 @@ async fn malformed_leases_are_skipped_and_the_loop_goes_on() {
             .push_back(stub_lease("01JBUILD000000000000000007"));
     }
     let runner = stub(succeeded(), Duration::ZERO);
-    let seen = run(&state, Arc::clone(&runner), 1, Duration::from_secs(20)).await;
+    let seen = run(&state, Arc::clone(&runner), 1, NOT_HUNG).await;
     assert_eq!(
         seen,
         [(
@@ -515,7 +527,9 @@ async fn shutdown_drains_then_cancels() {
     let dir = tempfile::tempdir().unwrap();
     let config = config(addr, &dir);
     let client = Client::new(&config).unwrap();
-    let runner = stub(succeeded(), Duration::from_millis(500));
+    // The build is held until after the drain request, so the drain always arrives mid-build
+    // (a fixed sleep raced the lease on a loaded machine).
+    let runner = held(succeeded());
     let (shutdown, receiver) = watch::channel(Shutdown::Running);
     let task = tokio::spawn(run_loop(
         Arc::clone(&runner),
@@ -524,17 +538,15 @@ async fn shutdown_drains_then_cancels() {
         receiver,
         |_, _| {},
     ));
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    runner.started(1).await;
     shutdown.send(Shutdown::Drain).unwrap();
-    tokio::time::timeout(Duration::from_secs(10), task)
-        .await
-        .unwrap()
-        .unwrap();
+    runner.held.store(false, Ordering::SeqCst);
+    tokio::time::timeout(NOT_HUNG, task).await.unwrap().unwrap();
     assert_eq!(state.lock().unwrap().completions.len(), 1);
     assert_eq!(runner.jobs.lock().unwrap().len(), 1);
 
-    // Now: the running build is cancelled and nothing is completed.
-    let runner = stub(succeeded(), Duration::from_secs(30));
+    // Now: the running build (never released) is cancelled and nothing is completed.
+    let runner = held(succeeded());
     let (shutdown, receiver) = watch::channel(Shutdown::Running);
     let task = tokio::spawn(run_loop(
         Arc::clone(&runner),
@@ -543,12 +555,9 @@ async fn shutdown_drains_then_cancels() {
         receiver,
         |_, _| {},
     ));
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    runner.started(1).await;
     shutdown.send(Shutdown::Now).unwrap();
-    tokio::time::timeout(Duration::from_secs(10), task)
-        .await
-        .unwrap()
-        .unwrap();
+    tokio::time::timeout(NOT_HUNG, task).await.unwrap().unwrap();
     assert_eq!(state.lock().unwrap().completions.len(), 1);
     assert_eq!(runner.jobs.lock().unwrap().len(), 1);
 }
