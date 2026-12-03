@@ -97,7 +97,7 @@ describe('sqliteStore', () => {
     const other = new DatabaseSync(path);
     other.exec('BEGIN IMMEDIATE'); // holds the write lock
     // Released by a timer of this very process: a blocking wait could never see it.
-    setTimeout(() => other.exec('COMMIT'), 200);
+    setTimeout(() => other.exec('COMMIT'), 400);
     let maxLag = 0;
     let last = performance.now();
     const ticker = setInterval(() => {
@@ -111,9 +111,10 @@ describe('sqliteStore', () => {
     ]);
     clearInterval(ticker);
     expect(result).toEqual({ ok: true, versions: [2] });
-    expect(performance.now() - started).toBeGreaterThanOrEqual(150);
-    // Each attempt blocks at most LOCK_SPIN_MS (10 ms); allow scheduling noise.
-    expect(maxLag).toBeLessThan(100);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(350);
+    // Each attempt blocks at most LOCK_SPIN_MS (10 ms); a blocking wait would stall for the
+    // whole busy timeout. The margin is for scheduling noise under parallel test load.
+    expect(maxLag).toBeLessThan(200);
     other.close();
     store.close();
   });

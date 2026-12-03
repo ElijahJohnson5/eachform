@@ -145,15 +145,19 @@ describe('WP-P2R finding 1: feature-supplied `pattern` runs on the host event lo
     // form allows 200 (the protocol up to 500): effectively forever.
     const answer = await submit({
       formId: 'inspection',
-      values: { photos: true, wiring: true, notes: `${'a'.repeat(27)}!` },
+      // 30: ~4-30 s on the reviewed revision, so the bounds below hold a clear margin.
+      values: { photos: true, wiring: true, notes: `${'a'.repeat(30)}!` },
       expectedVersion: null,
     });
     const elapsed = performance.now() - started;
     await timer;
     // Measured on the reviewed revision: ~0.5-4 s for both, then 422 (values are validated
     // before the render gate, so the user also learns the form exists for this job).
-    expect(lag).toBeLessThan(100);
-    expect(elapsed).toBeLessThan(100);
+    // The review bounded both by 100 ms; the request includes a signed HTTP round trip to the
+    // fake runtime, which exceeded that under `mise run check`'s parallel load (184 ms once), so
+    // the bound is 1 s: still far below what a pattern costs.
+    expect(lag).toBeLessThan(1000);
+    expect(elapsed).toBeLessThan(1000);
     // The review expected 404. A declaration with `pattern` is no longer a protocol document,
     // so no authentic resolution can carry it: the SDK refuses the runtime's answer and fails
     // closed (503 `unavailable`), and never answers 422 (nothing was validated).
