@@ -18,9 +18,11 @@ import { z } from 'zod';
 
 import type { TrustedContext } from './context.ts';
 import type { ResourceCallArgs } from './registry.ts';
+import { WARM_UP_TIMEOUT_MS } from './runtime-client.ts';
 import { createAdaptiveServer } from './server.ts';
 import type { AdaptiveServer } from './server.ts';
 import { CSRF_HEADER } from './slot-handler.ts';
+import { deadlines, deferred } from './test-clock.ts';
 import {
   TENANT_A,
   TEST_KEY_ID,
@@ -112,12 +114,18 @@ function post(body: unknown, headers: Record<string, string> = {}, url = ROUTE):
 }
 
 /** A raw TCP "runtime" that writes `response` and then closes or stalls. */
-async function rawRuntime(response: string, then: 'close' | 'stall'): Promise<string> {
+async function rawRuntime(
+  response: string,
+  then: 'close' | 'stall',
+  wrote: () => void = () => undefined,
+): Promise<string> {
   const sockets = new Set<Socket>();
   const server: NetServer = createServer((socket) => {
     sockets.add(socket);
+    // The SDK aborts at its deadline, possibly before reading what was sent: a reset is expected.
+    socket.on('error', () => undefined);
     socket.once('data', () => {
-      socket.write(response);
+      socket.write(response, wrote);
       if (then === 'close') socket.destroy();
     });
   });
@@ -361,12 +369,27 @@ describe('WP-P1R: properties that held', () => {
       'close',
     ],
   ])('a partial response is never allowed: %s', async (_name, response, then) => {
-    const url = await rawRuntime(response, then);
+    const writes = [deferred(), deferred()];
+    let written = 0;
+    const url = await rawRuntime(response, then, () => {
+      writes[written]?.resolve();
+      written += 1;
+    });
     const adaptive = guardServer(url);
-    const decision = await adaptive.evaluateGuard('job.beforeComplete', completionInput(), {
+    const pending = adaptive.evaluateGuard('job.beforeComplete', completionInput(), {
       context: TENANT_A,
       traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
     });
+    if (then === 'stall') {
+      // The rest of the body never comes. The warm-up probe gets the stalled response first and
+      // gives up at its bound; then the guard call's own response stalls until its 100 ms
+      // deadline. Both pass on the manual clock once the partial response is on the wire.
+      await writes[0]?.promise;
+      deadlines().advance(WARM_UP_TIMEOUT_MS);
+      await writes[1]?.promise;
+      deadlines().advance(100);
+    }
+    const decision = await pending;
     expect(decision.allowed).toBe(false);
     expect(decision.outcome).toBe('unavailable');
   });

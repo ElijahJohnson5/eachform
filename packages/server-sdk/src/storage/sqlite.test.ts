@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { wallBound } from '../test-clock.ts';
 import { describeStorageAdapter } from './conformance.ts';
 import { sqliteStorageSql, sqliteStore } from './sqlite.ts';
 import type { SqliteStore } from './sqlite.ts';
@@ -110,11 +111,13 @@ describe('sqliteStore', () => {
       { key: 'k', value: new Uint8Array([2]), expectedVersion: 1 },
     ]);
     clearInterval(ticker);
+    // Succeeding at all proves the event loop ran while waiting: only this process's timer
+    // releases the lock, and a wait that blocked for the whole busy timeout fails instead.
     expect(result).toEqual({ ok: true, versions: [2] });
     expect(performance.now() - started).toBeGreaterThanOrEqual(350);
-    // Each attempt blocks at most LOCK_SPIN_MS (10 ms); a blocking wait would stall for the
-    // whole busy timeout. The margin is for scheduling noise under parallel test load.
-    expect(maxLag).toBeLessThan(200);
+    // Each attempt blocks at most LOCK_SPIN_MS (10 ms). Event-loop lag also counts the time the
+    // machine did not run this process, so the 200 ms bound applies in the strict suite only.
+    expect(maxLag).toBeLessThan(wallBound(200));
     other.close();
     store.close();
   });

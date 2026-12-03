@@ -16,6 +16,7 @@ import { StorageError } from './storage/errors.ts';
 import { StorageService } from './storage/feature-store.ts';
 import { KeyError, collectionKeys, encodeIndexValue, tenantPrefix } from './storage/keys.ts';
 import { memoryStore } from './storage/memory.ts';
+import { wallBound } from './test-clock.ts';
 import {
   APP_ID,
   ENVIRONMENT,
@@ -154,10 +155,11 @@ describe('WP-P2R finding 1: feature-supplied `pattern` runs on the host event lo
     // Measured on the reviewed revision: ~0.5-4 s for both, then 422 (values are validated
     // before the render gate, so the user also learns the form exists for this job).
     // The review bounded both by 100 ms; the request includes a signed HTTP round trip to the
-    // fake runtime, which exceeded that under `mise run check`'s parallel load (184 ms once), so
-    // the bound is 1 s: still far below what a pattern costs.
-    expect(lag).toBeLessThan(1000);
-    expect(elapsed).toBeLessThan(1000);
+    // fake runtime, which exceeded that under `mise run check`'s parallel load (184 ms once). The
+    // 503 below shows the pattern was never compiled; the 1 s bounds (far below what a pattern
+    // costs) are latency evidence, enforced in the strict timing suite.
+    expect(lag).toBeLessThan(wallBound(1000));
+    expect(elapsed).toBeLessThan(wallBound(1000));
     // The review expected 404. A declaration with `pattern` is no longer a protocol document,
     // so no authentic resolution can carry it: the SDK refuses the runtime's answer and fails
     // closed (503 `unavailable`), and never answers 422 (nothing was validated).
@@ -175,8 +177,9 @@ describe('WP-P2R finding 1: feature-supplied `pattern` runs on the host event lo
     const error = await store
       .validate({ photos: true, wiring: true, notes: `${'a'.repeat(40)}!` })
       .catch((caught: unknown) => caught);
+    // Refused as a declaration (nothing compiled); the 100 ms bound is the strict suite's.
     expect(error instanceof StorageError ? error.code : error).toBe('invalid_declaration');
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(performance.now() - started).toBeLessThan(wallBound(100));
   });
 });
 
