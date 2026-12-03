@@ -17,6 +17,11 @@
       "@adaptive/source": "./src/tls.ts",
       "types": "./dist/tls.d.ts",
       "default": "./dist/tls.js"
+    },
+    "./testing": {
+      "@adaptive/source": "./src/fake-runtime.ts",
+      "types": "./dist/fake-runtime.d.ts",
+      "default": "./dist/fake-runtime.js"
     }
   },
   "dependencies": {

@@ -201,6 +201,36 @@ classic schema carries. Constructs JSON Schema cannot express produce warnings (
 | `non_json_type`       | `date`, `bigint`, `map`, `set`, `undefined`, … | Field becomes `{ "not": {} }` (fail closed) |
 | `default_not_applied` | `default`, `prefault`, `catch`                 | Kept as an annotation, never applied        |
 
+## Testing your integration: `@adaptive/server/testing`
+
+A fake runtime for host tests, on an ephemeral loopback port. It authenticates exactly like the
+real runtime, using the protocol's reference implementation: the four signature headers once
+each, a known key id, a timestamp within 30 s, the HMAC over the received bytes and an unseen
+nonce, else `401` with an empty body. Every answer to a verified request carries the response
+MAC, and every envelope and answer is validated as a protocol document. So a host test passes
+only with requests the real runtime would accept, and the SDK accepts the fake's answers only
+because they are authentic.
+
+```ts
+import { decisions, startFakeRuntime } from '@adaptive/server/testing';
+
+const runtime = await startFakeRuntime(); // random key; runtime.config = { url, keyId, secret }
+const adaptive = createAdaptiveServer({ ...options, runtime: runtime.config });
+
+runtime.decide = () => decisions.denied('3 verified photos required', { reasonCode: 'photos' });
+runtime.decide = (call) =>
+  call.context.tenantId === 'tenant-a' ? decisions.denied('no') : decisions.allowed();
+runtime.decide = () => decisions.unavailable('trap'); // or decisions.status(503), { ...d, delayMs: 300 }
+runtime.panels = (call) => [/* resolved panels for slot calls */];
+expect(runtime.calls[0]).toMatchObject({ hook: 'job.beforeComplete', input: snapshot });
+runtime.impostor = true; // answers "allowed" without the key: the SDK must fail closed
+runtime.reset(); // between tests
+```
+
+`calls` holds the verified guard envelopes (hook, version, the trusted context the SDK built, the
+input), `slotCalls` the slot requests, `requests` every raw request. It is a separate entry point:
+nothing from it is reachable from `@adaptive/server` (checked by a test).
+
 ## Logging
 
 Pass `logger: { debug?, info?, warn, error }`; each receives an event name and flat fields

@@ -1,0 +1,451 @@
+/**
+ * `@adaptive/server/testing`: a fake Adaptive runtime for host tests. Test-only; the main entry
+ * point never imports it.
+ *
+ * It speaks the runtime's private API on an ephemeral loopback port and authenticates exactly
+ * like the real runtime (`protocol/README.md`, "Runtime private API"), with the protocol's
+ * reference implementation: every request is checked for the four signature headers, a known key
+ * id, a timestamp within 30 s, the HMAC over the received bytes and an unseen nonce, and is
+ * answered `401` with an empty body otherwise. Every answer to a verified request carries the
+ * response MAC, so the SDK under test accepts it only because it is authentic. Guard envelopes
+ * and slot requests are validated as protocol documents (`400 invalid_document` otherwise), and
+ * each answer is validated as an `evaluation-outcome` / `slot-resolution` before it is sent.
+ *
+ * ```ts
+ * import { decisions, startFakeRuntime } from '@adaptive/server/testing';
+ *
+ * const runtime = await startFakeRuntime();
+ * const adaptive = createAdaptiveServer({ ..., runtime: runtime.config });
+ * runtime.decide = () => decisions.denied('3 verified photos required');
+ * // ... exercise the host; then
+ * expect(runtime.calls[0]?.input).toEqual(snapshot);
+ * runtime.impostor = true; // answers without the key: the SDK must fail closed
+ * ```
+ */
+
+import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http';
+import type { AddressInfo, Socket } from 'node:net';
+
+import { PROTOCOL_VERSION, ProtocolError, parseDocument, validateValue } from '@adaptive/protocol';
+import type {
+  DenialReason,
+  EvaluationOutcome,
+  HostContext,
+  ResolvedPanel,
+  SlotResolution,
+  UnavailableKind,
+} from '@adaptive/protocol';
+import {
+  SIGNED_REQUEST_HEADERS,
+  SIGNED_RESPONSE_HEADERS,
+  bodySha256Hex,
+  deriveResponseKey,
+  isTimestampFresh,
+  parseTimestamp,
+  responseSigningString,
+  signResponse,
+  signingString,
+  verify,
+} from '@adaptive/protocol/signing';
+
+/** A request as the fake received it. */
+export interface RecordedRequest {
+  readonly method: string;
+  /** The request target exactly as sent (path and any query string). */
+  readonly path: string;
+  readonly headers: IncomingHttpHeaders;
+  readonly body: Buffer;
+}
+
+/** One verified `evaluate-guard` call: the envelope the SDK sent. */
+export interface GuardCall {
+  readonly hook: string;
+  readonly hookVersion: string;
+  /** The trusted context the SDK built from the host's session (tenant, actor, app, trace). */
+  readonly context: HostContext;
+  readonly input: unknown;
+}
+
+/** One verified `resolve-slot` call. */
+export interface SlotCall {
+  readonly slot: string;
+  readonly slotVersion: string;
+  readonly context: HostContext;
+  readonly slotContext: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * What the fake answers to one guard call. Build them with {@link decisions}.
+ *
+ * - `allowed`, `denied`, `unavailable`: a `200` `evaluation-outcome`
+ * - `status`: the runtime refusing a verified request (`400`, `503`, ...), MACed like the runtime
+ * - `delayMs` on any of them: wait before answering (past the SDK's deadline: a timeout)
+ */
+export type FakeDecision = (
+  | { readonly outcome: 'allowed' }
+  | { readonly outcome: 'denied'; readonly reasons: readonly DenialReason[] }
+  | {
+      readonly outcome: 'unavailable';
+      readonly kind: UnavailableKind;
+      readonly feature?: string;
+    }
+  | { readonly status: number; readonly error?: string }
+) & { readonly delayMs?: number };
+
+/** Builders for {@link FakeDecision}s. */
+export const decisions = {
+  allowed: (): FakeDecision => ({ outcome: 'allowed' }),
+  /** One denial reason from `feature` (default `test-feature`). */
+  denied: (
+    message: string,
+    options: { readonly reasonCode?: string; readonly feature?: string } = {},
+  ): FakeDecision => ({
+    outcome: 'denied',
+    reasons: [
+      {
+        feature: options.feature ?? 'test-feature',
+        ...(options.reasonCode === undefined ? {} : { reasonCode: options.reasonCode }),
+        message,
+      },
+    ],
+  }),
+  /** The runtime has no valid decision (a guard trapped, timed out, ...). */
+  unavailable: (kind: UnavailableKind = 'trap', feature = 'test-feature'): FakeDecision => ({
+    outcome: 'unavailable',
+    kind,
+    feature,
+  }),
+  /** A non-200 answer to a verified request, e.g. `503 installation_state_unknown`. */
+  status: (status: number, error = 'unavailable'): FakeDecision => ({ status, error }),
+} as const;
+
+export interface FakeRuntimeOptions {
+  /** Key id the fake accepts. Default `test-1`. */
+  readonly keyId?: string;
+  /** Shared secret (hex or bytes, at least 32 bytes). Default: 32 random bytes. */
+  readonly secret?: string | Uint8Array;
+  /** Installation generation reported in outcomes and resolutions. Default `1`. */
+  readonly generation?: number;
+}
+
+/** A running fake runtime. Mutate `decide`, `panels` and `impostor` per test. */
+export interface FakeRuntime {
+  /** Origin to put in `runtime.url`, e.g. `http://127.0.0.1:54321`. */
+  readonly url: string;
+  readonly keyId: string;
+  /** The shared secret as lowercase hex (the `ADAPTIVE_RUNTIME_KEYS` format). */
+  readonly secret: string;
+  /** `{ url, keyId, secret }`, ready for `createAdaptiveServer({ runtime })`. */
+  readonly config: { readonly url: string; readonly keyId: string; readonly secret: string };
+  /** Verified guard calls, oldest first. */
+  readonly calls: GuardCall[];
+  /** Verified slot calls, oldest first. */
+  readonly slotCalls: SlotCall[];
+  /** Every request received (including unauthenticated ones and health probes). */
+  readonly requests: RecordedRequest[];
+  /** Answers each guard call. Default: allowed. */
+  decide: (call: GuardCall) => FakeDecision | Promise<FakeDecision>;
+  /** Panels for each slot call. Default: none. */
+  panels: (call: SlotCall) => readonly ResolvedPanel[] | Promise<readonly ResolvedPanel[]>;
+  /**
+   * Impostor mode, for negative tests: answer every request with what the SDK hopes to hear
+   * (`allowed`, the configured panels) but without the key, so the response MAC is wrong.
+   * Something on the runtime's address that is not the runtime; the SDK must fail closed.
+   */
+  impostor: boolean;
+  /** Clears the recorded calls and restores the defaults (allowed, no panels, not impostor). */
+  reset(): void;
+  close(): Promise<void>;
+}
+
+/** Replay window: twice the clock skew, as in the runtime. */
+const NONCE_TTL_MS = 60_000;
+
+function bodyBytes(body: unknown): Buffer {
+  return body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body), 'utf8');
+}
+
+function decodeSecret(secret: string | Uint8Array | undefined): Uint8Array {
+  if (secret === undefined) return Uint8Array.from(randomBytes(32));
+  if (typeof secret !== 'string') return Uint8Array.from(secret);
+  if (!/^(?:[0-9a-f]{2}){32,}$/.test(secret)) {
+    throw new TypeError('fake runtime secret must be lowercase hex of at least 32 bytes');
+  }
+  return Uint8Array.from(Buffer.from(secret, 'hex'));
+}
+
+/** The single value of a header, or `undefined` if it is missing or repeated. */
+function single(headers: IncomingHttpHeaders, name: string): string | undefined {
+  const value = headers[name];
+  return typeof value === 'string' ? value : undefined;
+}
+
+/**
+ * Verifies a request's authentication the way the runtime does (steps 1–4 of "Runtime private
+ * API"; the nonce check is the caller's): the four headers once each, a known key id, a fresh
+ * canonical timestamp, and a constant-time signature check over the path exactly as received (a
+ * query string is rejected). Returns the verified key id, or `undefined`.
+ */
+export function verifySignature(
+  request: RecordedRequest,
+  keys: Readonly<Record<string, Uint8Array>>,
+  now: number = Date.now(),
+): string | undefined {
+  const keyId = single(request.headers, SIGNED_REQUEST_HEADERS.keyId);
+  const timestamp = single(request.headers, SIGNED_REQUEST_HEADERS.timestamp);
+  const nonce = single(request.headers, SIGNED_REQUEST_HEADERS.nonce);
+  const signature = single(request.headers, SIGNED_REQUEST_HEADERS.signature);
+  if (!keyId || !timestamp || !nonce || !signature) return undefined;
+  if (!Object.hasOwn(keys, keyId)) return undefined;
+  const secret = keys[keyId];
+  if (!secret) return undefined;
+  try {
+    if (!isTimestampFresh(parseTimestamp(timestamp), now)) return undefined;
+    const input = signingString(
+      request.method,
+      request.path,
+      timestamp,
+      nonce,
+      bodySha256Hex(request.body),
+    );
+    return verify(secret, input, signature) ? keyId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The response MAC headers the runtime sends with `status` and `body` in answer to `request`,
+ * which must have verified under `keyId` / `secret` (`protocol/README.md`, "Signed responses").
+ */
+export function responseMacHeaders(
+  request: RecordedRequest,
+  keyId: string,
+  secret: Uint8Array,
+  status: number,
+  body: Uint8Array,
+): Record<string, string> {
+  const header = (name: string): string => single(request.headers, name) ?? '';
+  const input = responseSigningString({
+    keyId,
+    status,
+    method: request.method,
+    path: request.path,
+    timestamp: header(SIGNED_REQUEST_HEADERS.timestamp),
+    nonce: header(SIGNED_REQUEST_HEADERS.nonce),
+    requestBodySha256: bodySha256Hex(request.body),
+    responseBodySha256: bodySha256Hex(body),
+  });
+  return {
+    [SIGNED_RESPONSE_HEADERS.keyId]: keyId,
+    [SIGNED_RESPONSE_HEADERS.signature]: signResponse(deriveResponseKey(secret), input),
+  };
+}
+
+type OutcomeDecision = Exclude<FakeDecision, { readonly status: number }>;
+
+function outcomeFor(
+  decision: OutcomeDecision,
+  generation: number,
+  traceId: string,
+): EvaluationOutcome {
+  const common = { generation, traceId };
+  if (decision.outcome === 'allowed') return { outcome: 'allowed', reasons: [], ...common };
+  if (decision.outcome === 'denied') {
+    const [first, ...rest] = decision.reasons;
+    if (!first) throw new TypeError('a denied decision needs at least one reason');
+    return { outcome: 'denied', reasons: [first, ...rest], ...common };
+  }
+  return {
+    outcome: 'unavailable',
+    unavailable: {
+      kind: decision.kind,
+      ...(decision.feature === undefined ? {} : { feature: decision.feature }),
+    },
+    reasons: [],
+    ...common,
+  };
+}
+
+/** Starts a fake runtime on 127.0.0.1 with an ephemeral port. */
+export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promise<FakeRuntime> {
+  const keyId = options.keyId ?? 'test-1';
+  const secretBytes = decodeSecret(options.secret);
+  const keys: Readonly<Record<string, Uint8Array>> = { [keyId]: secretBytes };
+  const generation = options.generation ?? 1;
+  const impostorSecret = Uint8Array.from(randomBytes(32));
+  const seenNonces = new Map<string, number>();
+  const sockets = new Set<Socket>();
+
+  const defaults = {
+    decide: (): FakeDecision => decisions.allowed(),
+    panels: (): readonly ResolvedPanel[] => [],
+  };
+  const runtime = {
+    url: '',
+    keyId,
+    secret: Buffer.from(secretBytes).toString('hex'),
+    config: { url: '', keyId, secret: '' },
+    calls: [] as GuardCall[],
+    slotCalls: [] as SlotCall[],
+    requests: [] as RecordedRequest[],
+    decide: defaults.decide as FakeRuntime['decide'],
+    panels: defaults.panels as FakeRuntime['panels'],
+    impostor: false,
+    reset() {
+      runtime.calls.length = 0;
+      runtime.slotCalls.length = 0;
+      runtime.requests.length = 0;
+      runtime.decide = defaults.decide;
+      runtime.panels = defaults.panels;
+      runtime.impostor = false;
+    },
+    close: async () => {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+
+  /** Records a nonce once; `false` for a replay. Expired entries are dropped first. */
+  const freshNonce = (nonce: string, now: number): boolean => {
+    for (const [seen, at] of seenNonces) if (now - at > NONCE_TTL_MS) seenNonces.delete(seen);
+    if (seenNonces.has(nonce)) return false;
+    seenNonces.set(nonce, now);
+    return true;
+  };
+
+  const send = (
+    response: ServerResponse,
+    status: number,
+    body: unknown,
+    mac: { request: RecordedRequest; keyId: string; secret: Uint8Array } | undefined,
+  ): void => {
+    const bytes = bodyBytes(body);
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (mac)
+      Object.assign(headers, responseMacHeaders(mac.request, mac.keyId, mac.secret, status, bytes));
+    response.writeHead(status, headers);
+    response.end(bytes);
+  };
+
+  const answer = async (request: RecordedRequest, response: ServerResponse): Promise<void> => {
+    const route = `${request.method} ${request.path}`;
+    if (route === 'GET /v1/health') {
+      // Unauthenticated and never MACed, like the runtime's.
+      const health = {
+        status: 'ok',
+        protocol: PROTOCOL_VERSION,
+        installationState: 'known',
+        generation,
+        runtimeVersion: '0.0.0',
+      };
+      send(response, 200, health, undefined);
+      return;
+    }
+    const known = route === 'POST /v1/evaluate-guard' || route === 'POST /v1/resolve-slot';
+    if (!known) {
+      send(response, request.path.includes('?') ? 400 : 404, undefined, undefined);
+      return;
+    }
+
+    // The impostor cannot verify anything: it answers whatever it was asked, MACed under a key
+    // the SDK does not hold.
+    let mac: { request: RecordedRequest; keyId: string; secret: Uint8Array };
+    if (runtime.impostor) {
+      mac = { request, keyId, secret: impostorSecret };
+    } else {
+      const now = Date.now();
+      const verified = verifySignature(request, keys, now);
+      const nonce = single(request.headers, SIGNED_REQUEST_HEADERS.nonce);
+      if (verified === undefined || nonce === undefined || !freshNonce(nonce, now)) {
+        send(response, 401, undefined, undefined);
+        return;
+      }
+      mac = { request, keyId: verified, secret: secretBytes };
+    }
+
+    if (route === 'POST /v1/evaluate-guard') {
+      let envelope;
+      try {
+        envelope = parseDocument('guard-envelope', request.body);
+      } catch (error) {
+        if (!(error instanceof ProtocolError)) throw error;
+        send(response, 400, { error: 'invalid_document' }, mac);
+        return;
+      }
+      const call: GuardCall = {
+        hook: envelope.hook,
+        hookVersion: envelope.hookVersion,
+        context: envelope.context,
+        input: envelope.input,
+      };
+      runtime.calls.push(call);
+      const decision = runtime.impostor ? decisions.allowed() : await runtime.decide(call);
+      if (decision.delayMs) await new Promise((resolve) => setTimeout(resolve, decision.delayMs));
+      if ('status' in decision) {
+        send(response, decision.status, { error: decision.error ?? 'unavailable' }, mac);
+        return;
+      }
+      const outcome = outcomeFor(decision, generation, envelope.context.traceId);
+      validateValue('evaluation-outcome', outcome);
+      send(response, 200, outcome, mac);
+      return;
+    }
+
+    let slotRequest;
+    try {
+      slotRequest = parseDocument('slot-request', request.body);
+    } catch (error) {
+      if (!(error instanceof ProtocolError)) throw error;
+      send(response, 400, { error: 'invalid_document' }, mac);
+      return;
+    }
+    const call: SlotCall = {
+      slot: slotRequest.slot,
+      slotVersion: slotRequest.slotVersion,
+      context: slotRequest.context,
+      slotContext: slotRequest.slotContext,
+    };
+    runtime.slotCalls.push(call);
+    const resolution: SlotResolution = {
+      generation,
+      traceId: slotRequest.context.traceId,
+      panels: [...(await runtime.panels(call))],
+    };
+    validateValue('slot-resolution', resolution);
+    send(response, 200, resolution, mac);
+  };
+
+  const server: Server = createServer((incoming: IncomingMessage, response: ServerResponse) => {
+    const chunks: Buffer[] = [];
+    incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
+    incoming.on('end', () => {
+      const recorded: RecordedRequest = {
+        method: incoming.method ?? '',
+        path: incoming.url ?? '',
+        headers: incoming.headers,
+        body: Buffer.concat(chunks),
+      };
+      runtime.requests.push(recorded);
+      answer(recorded, response).catch(() => {
+        // A bug in a test's `decide`/`panels`: answer like a crashed runtime, unauthenticated.
+        if (!response.headersSent) send(response, 500, undefined, undefined);
+        else response.destroy();
+      });
+    });
+  });
+  server.on('connection', (socket: Socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  // Never keep a test process alive on its own.
+  server.unref();
+  const address: AddressInfo | string | null = server.address();
+  if (address === null || typeof address === 'string') throw new Error('no TCP address');
+  runtime.url = `http://127.0.0.1:${address.port}`;
+  runtime.config = { url: runtime.url, keyId, secret: runtime.secret };
+  return runtime;
+}

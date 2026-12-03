@@ -1,9 +1,13 @@
 /**
- * Test helpers: a fake runtime on a local `node:http` server that records requests and verifies
- * signatures with the protocol reference implementation, as the real runtime must. Like the
- * real runtime, it MACs its responses to requests that verify under a key it holds (by default
- * the test key); a fake that holds no key stands for an impostor. Used by this package's tests
- * only; not exported from the package entry point.
+ * Low-level test helpers for this package's own tests: a fake runtime on a local `node:http`
+ * server whose every answer a test scripts (status, raw body, delay, dropped connection, a
+ * missing or wrong MAC). It verifies signatures and MACs its answers with the same code as the
+ * public fake runtime (`fake-runtime.ts`, exported as `@adaptive/server/testing`), which hosts
+ * use instead. Not exported from the package.
+ *
+ * The SDK warms its connection at construction with an unsigned `GET /v1/health`; this fake
+ * answers those probes itself (unrecorded, `404`) unless `health: 'handler'` is set, so a test's
+ * handler and `requests` only see the calls under test.
  */
 
 import { createServer } from 'node:http';
@@ -11,18 +15,9 @@ import type { IncomingHttpHeaders, Server, ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 
 import {
-  SIGNED_REQUEST_HEADERS,
-  SIGNED_RESPONSE_HEADERS,
-  bodySha256Hex,
-  deriveResponseKey,
-  isTimestampFresh,
-  parseTimestamp,
-  responseSigningString,
-  signResponse,
-  signingString,
-  verify,
-} from '@adaptive/protocol/signing';
-
+  responseMacHeaders as macHeaders,
+  verifySignature as verifiedKey,
+} from './fake-runtime.ts';
 import type { AdaptiveLogger, LogFields } from './logger.ts';
 
 export interface RecordedRequest {
@@ -55,6 +50,8 @@ export interface FakeRuntime {
   readonly url: string;
   readonly requests: RecordedRequest[];
   handler: FakeHandler;
+  /** Warm-up health probes answered by the fake itself (`health: 'auto'`). */
+  readonly healthProbes: number;
   close(): Promise<void>;
 }
 
@@ -64,6 +61,11 @@ export interface FakeRuntimeOptions {
    * verified, like the runtime. Default: the test key. `{}` is an impostor that knows no key.
    */
   readonly keys?: Readonly<Record<string, Uint8Array>>;
+  /**
+   * `auto` (default): answer `GET /v1/health` with `404` without recording it or calling the
+   * handler (the SDK's construction-time warm-up). `handler`: treat it like any other request.
+   */
+  readonly health?: 'auto' | 'handler';
 }
 
 function bodyBytes(body: unknown): Buffer {
@@ -84,25 +86,10 @@ export function responseMacHeaders(
   status: number,
   body: Uint8Array,
 ): Record<string, string> {
-  if (!verifySignature(request, keys)) return {};
-  const header = (name: string): string => String(request.headers[name]);
-  const keyId = header(SIGNED_REQUEST_HEADERS.keyId);
-  const secret = keys[keyId];
-  if (!secret) return {};
-  const input = responseSigningString({
-    keyId,
-    status,
-    method: request.method,
-    path: request.path,
-    timestamp: header(SIGNED_REQUEST_HEADERS.timestamp),
-    nonce: header(SIGNED_REQUEST_HEADERS.nonce),
-    requestBodySha256: bodySha256Hex(request.body),
-    responseBodySha256: bodySha256Hex(body),
-  });
-  return {
-    [SIGNED_RESPONSE_HEADERS.keyId]: keyId,
-    [SIGNED_RESPONSE_HEADERS.signature]: signResponse(deriveResponseKey(secret), input),
-  };
+  const keyId = verifiedKey(request, keys);
+  const secret = keyId === undefined ? undefined : keys[keyId];
+  if (keyId === undefined || secret === undefined) return {};
+  return macHeaders(request, keyId, secret, status, body);
 }
 
 function send(
@@ -130,7 +117,7 @@ export async function startFakeRuntime(
   const keys = options.keys ?? { [TEST_KEY_ID]: TEST_SECRET };
   const requests: RecordedRequest[] = [];
   const sockets = new Set<Socket>();
-  const state: { handler: FakeHandler } = { handler };
+  const state: { handler: FakeHandler; healthProbes: number } = { handler, healthProbes: 0 };
   const server: Server = createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -141,6 +128,15 @@ export async function startFakeRuntime(
         headers: request.headers,
         body: Buffer.concat(chunks),
       };
+      if (
+        options.health === 'auto' &&
+        recorded.method === 'GET' &&
+        recorded.path === '/v1/health'
+      ) {
+        state.healthProbes += 1;
+        response.writeHead(404).end();
+        return;
+      }
       requests.push(recorded);
       void (async () => {
         const reply = await state.handler(recorded);
@@ -169,6 +165,9 @@ export async function startFakeRuntime(
     set handler(next: FakeHandler) {
       state.handler = next;
     },
+    get healthProbes() {
+      return state.healthProbes;
+    },
     close: async () => {
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -187,30 +186,7 @@ export function verifySignature(
   keys: Readonly<Record<string, Uint8Array>>,
   now: number = Date.now(),
 ): boolean {
-  const header = (name: string): string | undefined => {
-    const value = request.headers[name];
-    return typeof value === 'string' ? value : undefined;
-  };
-  const keyId = header(SIGNED_REQUEST_HEADERS.keyId);
-  const timestamp = header(SIGNED_REQUEST_HEADERS.timestamp);
-  const nonce = header(SIGNED_REQUEST_HEADERS.nonce);
-  const signature = header(SIGNED_REQUEST_HEADERS.signature);
-  if (!keyId || !timestamp || !nonce || !signature) return false;
-  const secret = keys[keyId];
-  if (!secret) return false;
-  try {
-    if (!isTimestampFresh(parseTimestamp(timestamp), now)) return false;
-    const input = signingString(
-      request.method,
-      request.path,
-      timestamp,
-      nonce,
-      bodySha256Hex(request.body),
-    );
-    return verify(secret, input, signature);
-  } catch {
-    return false;
-  }
+  return verifiedKey(request, keys, now) !== undefined;
 }
 
 /** 32-byte test secret (hex) and its bytes. */
