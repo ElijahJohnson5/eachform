@@ -7,6 +7,9 @@
 
 mod support;
 
+use app::actions::access::{Member, Trace};
+use app::actions::credentials;
+use app::actions::runtime_sync::{MAX_INSTANCES_PER_CREDENTIAL, STALE_INSTANCE_SECONDS};
 use app::models::{BuildRunBlob, RuntimeInstance};
 use laravel::inertia::AssertablePage;
 use laravel::storage;
@@ -129,34 +132,123 @@ async fn concurrent_uploads_cannot_exceed_the_build_quota(app: Application) -> l
     Ok(())
 }
 
-/// P3X-7: every ack with a new `instanceId` creates a `runtime_instances` row (and an audit
-/// event), with no cap, and an ack that reuses another instance's id overwrites its reported
+/// P3X-7: every ack with a new `instanceId` created a `runtime_instances` row (and an audit
+/// event), with no cap, and an ack that reused another instance's id overwrote its reported
 /// state. A runtime credential (held at the customer site, often shared by several runtimes)
-/// can bury the real instances (the environment page shows the newest 100) or make a broken
-/// runtime look active.
+/// could bury the real instances (the environment page shows the newest 100) or make a broken
+/// runtime look active. Now one credential registers at most `MAX_INSTANCES_PER_CREDENTIAL`
+/// live instances, and an instance row belongs to the credential that created it.
 #[laravel::test]
-#[ignore = "P3X-7: a runtime credential creates unbounded instance rows"]
 async fn a_runtime_credential_cannot_create_unbounded_instances(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("s3")?;
     let fx = fixture().await;
     activate_contract(&app, &fx).await;
+    let mut statuses = Vec::new();
     for n in 0..150 {
-        app.post("/api/v1/runtime/ack")
+        let response = app
+            .post("/api/v1/runtime/ack")
             .token(&fx.runtime_token)
-            .json(json!({
-                "protocol": 1,
-                "instanceId": format!("rt-flood-{n}"),
-                "runtimeVersion": "0.1.0",
-                "state": "unknown",
-                "observedAt": "2026-12-03T10:00:00Z"
-            }))
-            .await
-            .assert_no_content();
+            .json(ack_body(&format!("rt-flood-{n}")))
+            .await;
+        statuses.push(response.status().as_u16());
     }
     let instances = RuntimeInstance::query().count().await?;
     assert!(
         instances <= 100,
         "{instances} runtime instances registered by one credential"
     );
+    assert_eq!(instances, MAX_INSTANCES_PER_CREDENTIAL as u64);
+    assert!(statuses[..MAX_INSTANCES_PER_CREDENTIAL].iter().all(|s| *s == 204));
+    assert!(statuses[MAX_INSTANCES_PER_CREDENTIAL..].iter().all(|s| *s == 409));
     Ok(())
+}
+
+/// P3X-7: a stale instance (not seen for `STALE_INSTANCE_SECONDS`) makes room for a new one;
+/// a live one never does.
+#[laravel::test]
+async fn stale_instances_make_room_for_new_ones(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("s3")?;
+    let fx = fixture().await;
+    activate_contract(&app, &fx).await;
+    let ack = |id: String| {
+        app.post("/api/v1/runtime/ack")
+            .token(&fx.runtime_token)
+            .json(ack_body(&id))
+    };
+    for n in 0..MAX_INSTANCES_PER_CREDENTIAL {
+        ack(format!("rt-{n}")).await.assert_no_content();
+    }
+    ack("rt-new".to_owned()).await.assert_status(409);
+
+    // Everyone but rt-0 keeps acking; rt-0 goes quiet.
+    app.travel((STALE_INSTANCE_SECONDS + 60).seconds());
+    for n in 1..MAX_INSTANCES_PER_CREDENTIAL {
+        ack(format!("rt-{n}")).await.assert_no_content();
+    }
+    ack("rt-new".to_owned()).await.assert_no_content();
+    let ids: Vec<String> = RuntimeInstance::query().pluck(RuntimeInstance::instance_id).await?;
+    assert_eq!(ids.len(), MAX_INSTANCES_PER_CREDENTIAL);
+    assert!(!ids.contains(&"rt-0".to_owned()) && ids.contains(&"rt-new".to_owned()));
+    app.assert_database_has("audit_events", json!({ "action": "runtime.pruned" }))
+        .await;
+
+    // The next new instance finds no stale one.
+    ack("rt-newer".to_owned()).await.assert_status(409);
+    Ok(())
+}
+
+/// P3X-7: another runtime credential of the environment cannot overwrite an instance's report
+/// while the credential that registered it is usable; after that one is revoked (a rotation),
+/// the instance moves to the new credential.
+#[laravel::test]
+async fn an_instance_belongs_to_the_credential_that_registered_it(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("s3")?;
+    let fx = fixture().await;
+    activate_contract(&app, &fx).await;
+    let member = Member::of(&fx.owner, fx.organization.id).await?;
+    let other = credentials::issue_runtime(&member, &Trace::new(), &fx.environment, "other").await?;
+
+    app.post("/api/v1/runtime/ack")
+        .token(&fx.runtime_token)
+        .json(ack_body("rt-a"))
+        .await
+        .assert_no_content();
+    app.post("/api/v1/runtime/ack")
+        .token(&other.token)
+        .json(json!({
+            "protocol": 1,
+            "instanceId": "rt-a",
+            "runtimeVersion": "6.6.6",
+            "state": "error",
+            "observedAt": "2026-12-03T10:00:00Z"
+        }))
+        .await
+        .assert_status(409);
+    let instance = RuntimeInstance::first_where(RuntimeInstance::instance_id.eq("rt-a"))
+        .await?
+        .ok_or_else(|| laravel::Error::msg("rt-a is gone"))?;
+    assert_eq!(instance.runtime_version, "0.1.0");
+
+    let first = instance.credential_id.ok_or_else(|| laravel::Error::msg("unbound"))?;
+    credentials::revoke(&member, &Trace::new(), first).await?;
+    app.post("/api/v1/runtime/ack")
+        .token(&other.token)
+        .json(ack_body("rt-a"))
+        .await
+        .assert_no_content();
+    let instance = RuntimeInstance::first_where(RuntimeInstance::instance_id.eq("rt-a"))
+        .await?
+        .ok_or_else(|| laravel::Error::msg("rt-a is gone"))?;
+    assert_eq!(instance.credential_id, Some(other.credential.id));
+    Ok(())
+}
+
+fn ack_body(instance_id: &str) -> serde_json::Value {
+    json!({
+        "protocol": 1,
+        "instanceId": instance_id,
+        "runtimeVersion": "0.1.0",
+        "state": "unknown",
+        "observedAt": "2026-12-03T10:00:00Z"
+    })
 }
