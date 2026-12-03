@@ -27,6 +27,9 @@ export {
   GuardUnavailableError,
 } from './errors.ts';
 export type {
+  BlockReason,
+  GuardErrorCodes,
+  GuardProblemDetails,
   AllowedDecision,
   AnyUnavailableKind,
   DeniedDecision,

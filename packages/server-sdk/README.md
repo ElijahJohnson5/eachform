@@ -96,6 +96,30 @@ await beforeComplete.assertAllowed(snapshot, { context: { tenantId, actor: { id,
 ```
 
 ```ts
+// mapping a blocked operation to your API (REST handler, server action, CLI)
+if (error instanceof GuardBlockedError) return error.toResponse(); // 422 or 503, problem+json
+// or pick what you need: error.code, error.status, error.detail, error.blockReasons, error.traceId
+```
+
+`assertAllowed` throws `GuardDeniedError` (status `422`: the request is fine, a rule says "not
+yet") or `GuardUnavailableError` (`503`: no valid decision, retry later), both `GuardBlockedError`:
+
+| Member                 | Denied                                                             | Unavailable                                         |
+| ---------------------- | ------------------------------------------------------------------ | --------------------------------------------------- |
+| `code`                 | `guard_denied` or the hook's `errorCodes.denied`                   | `guard_unavailable` or `errorCodes.unavailable`     |
+| `status`               | `422`                                                              | `503`                                               |
+| `detail`               | the guards' messages, joined with `; `                             | a generic "could not be checked" sentence           |
+| `blockReasons`         | `[{ feature, code, message }]`, defaults filled in                 | usually `[]`                                        |
+| `traceId`              | the evaluation's trace id                                          | same                                                |
+| `kind`                 |                                                                    | why (`timeout`, `runtime_unreachable`, …), for logs |
+| `toProblemDetails(o?)` | RFC 9457 `{ type, title, status, detail, code, reasons, traceId }` | same, `reasons: []`                                 |
+| `toResponse(o?)`       | the same as `application/problem+json`, `no-store`                 | same                                                |
+
+The problem details never contain the runtime URL, the unavailable `kind` or other internals.
+`hook(name, { errorCodes: { denied: 'completion_blocked', unavailable: 'completion_unavailable' } })`
+keeps your API's own codes; it is host configuration and not part of the contract.
+
+```ts
 // app/api/adaptive/slots/route.ts (Next.js)
 export const POST = (request: Request) => adaptive.handleSlotRequest(request);
 ```

@@ -98,6 +98,8 @@ export type RuntimeHealthReport =
     };
 
 const DEFAULT_HEALTH_TIMEOUT_MS = 1000;
+/** Host error codes for guard errors (`hook(name, { errorCodes })`). */
+const ERROR_CODE = /^[a-z][a-z0-9_.]{0,63}$/;
 
 /**
  * The host's server-side Adaptive integration: contract registration and export, guard
@@ -257,12 +259,22 @@ export class AdaptiveServer<THost = undefined> {
     ) {
       throw new AdaptiveConfigError(`${label}: deadlineMs must be an integer from 1 to 100`);
     }
+    const errorCodes = {
+      denied: options.errorCodes?.denied ?? 'guard_denied',
+      unavailable: options.errorCodes?.unavailable ?? 'guard_unavailable',
+    };
+    for (const code of Object.values(errorCodes)) {
+      if (typeof code !== 'string' || !ERROR_CODE.test(code)) {
+        throw new AdaptiveConfigError(`${label}: errorCodes must match ${ERROR_CODE.source}`);
+      }
+    }
     const record: RegisteredHook = {
       name,
       version: options.version,
       description: options.description,
       input: input.compiled,
       deadlineMs: options.deadlineMs,
+      errorCodes,
     };
     this.#commit(
       label,
@@ -352,8 +364,9 @@ export class AdaptiveServer<THost = undefined> {
   ): Promise<AllowedDecision> {
     const decision = await this.evaluateGuard(hook, input, options);
     if (decision.outcome === 'allowed' && decision.allowed) return decision;
-    if (decision.outcome === 'denied') throw new GuardDeniedError(hook, decision);
-    throw new GuardUnavailableError(hook, decision);
+    const codes = this.#hooks.get(hook)?.errorCodes;
+    if (decision.outcome === 'denied') throw new GuardDeniedError(hook, decision, codes?.denied);
+    throw new GuardUnavailableError(hook, decision, codes?.unavailable);
   }
 
   /**

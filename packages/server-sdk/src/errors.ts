@@ -87,52 +87,157 @@ export type UnavailableDecision = RuntimeUnavailableDecision | SdkUnavailableDec
 /** `UnavailableKind` from the protocol or from the SDK. */
 export type AnyUnavailableKind = UnavailableKind | SdkUnavailableKind;
 
-/** Base class for errors thrown by {@link AdaptiveServer.assertAllowed}. */
-export class GuardBlockedError extends Error {
+/** A denial reason with defaults filled in, as shown to users and API clients. */
+export interface BlockReason {
+  /** Feature whose guard denied, e.g. `installation-compliance`. */
+  readonly feature: string;
+  /** Machine-readable reason, e.g. `compliance.photos_missing` (`blocked` if the guard gave none). */
+  readonly code: string;
+  /** Text for the user, from the guard (a generic sentence if it gave none). */
+  readonly message: string;
+}
+
+/**
+ * RFC 9457 problem details for a blocked operation (`application/problem+json`), plus the
+ * stable `code`, the `reasons` and the `traceId`. Contains no runtime URL, key, unavailable kind
+ * or other internal detail, so it can go to any API client.
+ */
+export interface GuardProblemDetails {
+  readonly type: string;
+  readonly title: string;
+  readonly status: 422 | 503;
+  readonly detail: string;
+  readonly code: string;
+  readonly reasons: readonly BlockReason[];
+  readonly traceId: string;
+}
+
+/** Host-chosen error codes for one hook (`hook(name, { errorCodes })`; not in the contract). */
+export interface GuardErrorCodes {
+  /** Default `guard_denied`. */
+  readonly denied?: string;
+  /** Default `guard_unavailable`. */
+  readonly unavailable?: string;
+}
+
+const DEFAULT_REASON_MESSAGE = 'Blocked by a rule installed for this account.';
+const UNAVAILABLE_DETAIL =
+  'The rules for this operation could not be checked, so it was not carried out. Try again later.';
+
+/**
+ * Base class for errors thrown by {@link AdaptiveServer.assertAllowed}. Map it to your own
+ * response in a few lines:
+ *
+ * ```ts
+ * if (error instanceof GuardBlockedError) return error.toResponse(); // 422 or 503, problem+json
+ * ```
+ */
+export abstract class GuardBlockedError extends Error {
   readonly hook: string;
   readonly traceId: string;
   readonly decision: DeniedDecision | UnavailableDecision;
+  /** Stable machine-readable code (`guard_denied`/`guard_unavailable` or the hook's `errorCodes`). */
+  readonly code: string;
+  /** Suggested HTTP status: 422 for a denial (fix the input), 503 when unavailable (retry later). */
+  abstract readonly status: 422 | 503;
 
-  constructor(hook: string, decision: DeniedDecision | UnavailableDecision, message: string) {
+  constructor(
+    hook: string,
+    decision: DeniedDecision | UnavailableDecision,
+    message: string,
+    code: string,
+  ) {
     super(message);
     this.name = 'GuardBlockedError';
     this.hook = hook;
     this.traceId = decision.traceId;
     this.decision = decision;
+    this.code = code;
   }
 
-  /** Denial reasons (feature, reasonCode, message). May be empty for `unavailable`. */
+  /** Raw denial reasons (feature, reasonCode?, message?). Empty for most `unavailable` errors. */
   get reasons(): readonly DenialReason[] {
     return this.decision.reasons;
   }
+
+  /** Denial reasons with defaults filled in, safe to show and to return from an API. */
+  get blockReasons(): readonly BlockReason[] {
+    return this.decision.reasons.map((reason) => ({
+      feature: reason.feature,
+      code: reason.reasonCode ?? 'blocked',
+      message: reason.message ?? DEFAULT_REASON_MESSAGE,
+    }));
+  }
+
+  /** One sentence for the user: the denial messages, or "could not be checked, try later". */
+  abstract get detail(): string;
+
+  /** Problem details (RFC 9457) for an API response; `overrides` replace title or detail. */
+  toProblemDetails(
+    overrides: { readonly title?: string; readonly detail?: string; readonly type?: string } = {},
+  ): GuardProblemDetails {
+    return {
+      type: overrides.type ?? 'about:blank',
+      title: overrides.title ?? (this.status === 422 ? 'Blocked by a rule' : 'Rules unavailable'),
+      status: this.status,
+      detail: overrides.detail ?? this.detail,
+      code: this.code,
+      reasons: this.blockReasons,
+      traceId: this.traceId,
+    };
+  }
+
+  /** {@link toProblemDetails} as a Web `Response` (`application/problem+json`, `no-store`). */
+  toResponse(
+    overrides: { readonly title?: string; readonly detail?: string; readonly type?: string } = {},
+  ): Response {
+    return new Response(JSON.stringify(this.toProblemDetails(overrides)), {
+      status: this.status,
+      headers: {
+        'content-type': 'application/problem+json',
+        'cache-control': 'no-store',
+      },
+    });
+  }
 }
 
-/** One or more installed guards denied the operation. Show `reasons` to the user. */
+/** One or more installed guards denied the operation. Show `detail` or `blockReasons` to the user. */
 export class GuardDeniedError extends GuardBlockedError {
   declare readonly decision: DeniedDecision;
+  readonly status = 422 as const;
 
-  constructor(hook: string, decision: DeniedDecision) {
-    super(hook, decision, `guard ${hook} denied the operation (trace ${decision.traceId})`);
+  constructor(hook: string, decision: DeniedDecision, code = 'guard_denied') {
+    super(hook, decision, `guard ${hook} denied the operation (trace ${decision.traceId})`, code);
     this.name = 'GuardDeniedError';
+  }
+
+  get detail(): string {
+    return this.blockReasons.map((reason) => reason.message).join('; ');
   }
 }
 
 /** No valid guard decision could be obtained; the operation is blocked (fail closed). */
 export class GuardUnavailableError extends GuardBlockedError {
   declare readonly decision: UnavailableDecision;
+  readonly status = 503 as const;
 
-  constructor(hook: string, decision: UnavailableDecision) {
+  constructor(hook: string, decision: UnavailableDecision, code = 'guard_unavailable') {
     super(
       hook,
       decision,
       `guard ${hook} is unavailable (${decision.unavailable.kind}); the operation is blocked (trace ${decision.traceId})`,
+      code,
     );
     this.name = 'GuardUnavailableError';
   }
 
-  /** Why no decision exists. */
+  /** Why no decision exists (for logs and support; not part of the problem details). */
   get kind(): AnyUnavailableKind {
     return this.decision.unavailable.kind;
+  }
+
+  get detail(): string {
+    return UNAVAILABLE_DETAIL;
   }
 }
 

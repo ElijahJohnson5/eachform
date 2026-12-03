@@ -2,6 +2,7 @@
 
 import type { Authorized } from './authorized.ts';
 import type { TrustedContext } from './context.ts';
+import type { GuardErrorCodes } from './errors.ts';
 import type { CompiledSchema, InferValue, SchemaSource } from './schema.ts';
 
 /** Arguments passed to a resource's `authorize` and `resolve`. */
@@ -91,6 +92,12 @@ export interface HookOptions<I extends SchemaSource> {
   readonly failurePolicy: 'deny';
   /** Budget for the whole evaluation including the runtime call, 1–100 ms. */
   readonly deadlineMs: number;
+  /**
+   * Your API's error codes for this hook's `GuardDeniedError`/`GuardUnavailableError` (`code`,
+   * and `code` in their problem details), e.g. `{ denied: 'completion_blocked' }`. Host
+   * configuration only: not part of the contract. Pattern `^[a-z][a-z0-9_.]{0,63}$`.
+   */
+  readonly errorCodes?: GuardErrorCodes;
 }
 
 /** Options of {@link AdaptiveServer.slot}. */
@@ -147,6 +154,8 @@ export interface RegisteredHook {
   readonly description: string;
   readonly input: CompiledSchema;
   readonly deadlineMs: number;
+  /** Host error codes (not exported in the contract). */
+  readonly errorCodes: Required<GuardErrorCodes>;
 }
 
 export interface RegisteredSlot {
