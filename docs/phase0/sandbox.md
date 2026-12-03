@@ -51,18 +51,19 @@ Findings about the toolchain:
 
 ## 2. Guard ABI
 
-| Item     | Contract                                                                                                                                                                                                                 |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Exports  | `evaluate: () -> i32` and `memory`. Anything else is ignored; missing or mistyped exports fail verification.                                                                                                             |
-| Input    | Host validates the envelope (≤ 64 KiB before parsing, unknown fields rejected, `protocol` 1, `traceId` 32 lowercase hex) and passes a **re-serialized** copy through the kernel's `input_length`/`input_load_*`.         |
-| Output   | One `output_set` of ≤ 16 KiB. Parsed strictly: JSON object only, `allowed` boolean, optional `reasonCode` `^[a-z0-9_.-]{1,64}$`, optional `message` ≤ 500 code points, no `null` optionals, no unknown/duplicate fields. |
-| Success  | `evaluate` returns 0, no `error_set`, an output was set. Any other path is `unavailable`, never `allowed`.                                                                                                               |
-| Imports  | Exactly 37 functions (25 `extism:host/env`, 12 `wasi_snapshot_preview1`), listed in `crates/runtime/src/sandbox/imports.rs`. Anything else (including imported memory/tables/globals) fails verification.                |
-| Features | MVP + bulk memory, multi-value, sign-ext, sat-float-to-int. SIMD, threads/shared memory, reference types, GC, memory64, multi-memory, exceptions, tail calls disabled. NaNs canonicalised.                               |
+| Item     | Contract                                                                                                                                                                                                                                      |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exports  | `evaluate: () -> i32` and `memory`. Anything else is ignored; missing or mistyped exports fail verification.                                                                                                                                  |
+| Input    | Host validates the envelope with `adaptive-protocol` (`guard-envelope`: ≤ 64 KiB and depth 32 before parsing, then I-JSON parse and schema) and passes an RFC 8785 **re-serialized** copy through the kernel's `input_length`/`input_load_*`. |
+| Output   | One `output_set` of ≤ 16 KiB, decoded as a protocol `guard-result` (depth 4, object only, `allowed` boolean, optional `reasonCode`/`message`, no `null` optionals, no unknown fields).                                                        |
+| Success  | `evaluate` returns 0, no `error_set`, an output was set. Any other path is `unavailable`, never `allowed`.                                                                                                                                    |
+| Imports  | Exactly 37 functions (25 `extism:host/env`, 12 `wasi_snapshot_preview1`), listed in `crates/runtime/src/sandbox/imports.rs`. Anything else (including imported memory/tables/globals) fails verification.                                     |
+| Features | MVP + bulk memory, multi-value, sign-ext, sat-float-to-int. SIMD, threads/shared memory, reference types, GC, memory64, multi-memory, exceptions, tail calls disabled. NaNs canonicalised.                                                    |
 
-Why re-serialize the envelope: serde's derived deserializers accept a struct written as a JSON array
-(`[true]` parsed as `{"allowed": true}` until fixed here), so host and guest could read the same
-bytes differently. The guest now only ever sees what the host validated.
+Why re-serialize the envelope: host and guest parsers can read the same bytes differently (serde's
+derived deserializers accepted a struct written as a JSON array during the spike; the protocol parser
+keeps the last of duplicate members, and normalizes `5.0e5` to `500000`). The guest only ever sees
+what the host validated.
 
 Guest-side API (`@adaptive/guest`): `defineGuard<Input>((envelope) => GuardResult)`; the module
 exports it as `guard`. The glue checks the result before emitting it (author feedback only; the host
@@ -92,8 +93,8 @@ pages of the 2.38 MiB memory image).
 
 ## 4. Test matrix
 
-All Wasmtime-host tests pass in `mise run check` (`crates/runtime/tests/sandbox_matrix.rs`, 42 tests,
-plus 5 unit tests). "Guest" says how the hostile case is written: **TS** = TypeScript compiled with the
+All Wasmtime-host tests pass in `mise run check` (`crates/runtime/tests/sandbox_matrix.rs`, 42 tests
+at the spike, 44 after WP-B2, plus unit tests and the shared-fixture test; see §9). "Guest" says how the hostile case is written: **TS** = TypeScript compiled with the
 real toolchain (`hostile.ts` modes or `defineGuard` guards), **WAT** = inline WebAssembly text.
 
 | Case                                                                                   | Guest    | Wasmtime host (chosen)                                                                                             | Extism host 1.41.0                                      |
@@ -191,14 +192,18 @@ the obvious next step if concurrent latency matters; it was not tried in this sp
 - **`Math.random`** is deterministic per artifact, not denied. Acceptable for a pure guard, but authors
   may be surprised.
 - **Non-reproducible builds** and build-time execution of top-level code (see §1).
-- **Envelope numbers** pass through `serde_json` (no arbitrary precision): `5.0e5` reaches the guest as
-  `500000.0`, integers above 2^53 lose precision. Host and guest agree, but WP-C's schema should keep
-  `valueCents` within safe integers.
+- **Envelope numbers** pass through `serde_json` (no arbitrary precision): at the spike `5.0e5` reached
+  the guest as `500000.0` and integers above 2^53 lost precision. Since WP-B2 the guest gets RFC 8785
+  numbers (`500000`), and the `job.beforeComplete` schema caps `valueCents` at 2^53 − 1; the envelope
+  schema itself leaves `input` open, so other hooks need the same cap in their input schemas.
 - **Side channels** (Spectre, timing) are out of scope for this spike.
 - `GuardModule::run` is a public raw entry point (no envelope/result validation) used by tests and the
   benchmark; restrict it before production.
 
 ## 7. Deviations from `docs/plans/phase0-shared-contracts.md` and WP-C
+
+**Resolved by WP-B2** (§9): the local types are gone and both extra kinds are in the protocol. The
+spike-time notes are kept below as the record.
 
 Local spike types live in `crates/runtime/src/sandbox/contract.rs` and `packages/guest-sdk/src/guard.ts`;
 replace them with `adaptive_protocol::{GuardEnvelope, GuardResult, EvaluationOutcome,
@@ -224,3 +229,42 @@ use the Extism host SDK unless it gains configurable WASI clocks/RNG and per-plu
 comparison tests will show it). Before external untrusted execution: run WP-B-R, repeat the benchmark
 on native Linux, decide on process-level isolation per tenant tier, and re-run the matrix on every
 Wasmtime or `extism-js` upgrade. The declarative-guard fallback is not needed now.
+
+## 9. Integrated with protocol types (WP-B2)
+
+The sandbox now uses the canonical protocol (`crates/protocol`, `packages/protocol`) instead of the
+spike's local types.
+
+- **Protocol:** `invalid_input` and `cancelled` were added to `UnavailableKind` (schema, Rust, TS,
+  fixtures); see `protocol/README.md`.
+- **Runtime** (`crates/runtime/src/sandbox/contract.rs`): the runtime's byte limit is checked on the
+  raw envelope, then `adaptive_protocol::decode::<GuardEnvelope>` runs limits → parse → schema →
+  semantic; the guest gets the RFC 8785 canonical form. Guest output goes through
+  `decode::<GuardResult>`. Outcomes use `DenialReason`/`Unavailability` and convert to the typed
+  `EvaluationOutcome` (`GuardOutcome::to_evaluation_outcome`). `Limits` defaults come from
+  `protocol/documents.json`.
+- **Guest SDK:** `GuardEnvelope`/`GuardResult`/`GuardContext`/`GuardActor` are readonly views of the
+  `@adaptive/protocol` types, imported with `import type`. The esbuild guard bundles are
+  byte-identical before and after (reference guard 4,981 bytes); a test asserts no Ajv, hashing or
+  schema code reaches the guest.
+- **Shared fixtures:** `crates/runtime/tests/reference_guard_fixtures.rs` runs the compiled reference
+  guard against every case in `protocol/fixtures/guards/installation-compliance.json`; the hooks
+  vitest suite uses the same file.
+
+Behaviour changes against the spike:
+
+| Case                                                | Spike                         | Now                                             |
+| --------------------------------------------------- | ----------------------------- | ----------------------------------------------- |
+| Envelope fails a schema rule (hook/semver/id/roles) | accepted unless shape/trace   | `invalid_input`                                 |
+| Envelope nested deeper than 32                      | accepted (serde limit 128)    | `input_too_large` (protocol limits stage)       |
+| Invalid or oversized envelope                       | attributed to the guard       | call-level (`unavailable.feature` omitted)      |
+| Invalid envelope, no guards installed (hook)        | `allowed`                     | `invalid_input` (validated once, before guards) |
+| Duplicate envelope, context or output fields        | rejected (serde struct)       | last value wins (protocol known gap)            |
+| `5.0e5` in the envelope                             | guest sees `500000.0`         | guest sees `500000`                             |
+| Guest output depth > 4                              | rejected (no nesting allowed) | rejected at the limits stage (`invalid_output`) |
+
+Benchmark re-run after the switch (`mise run bench:sandbox`, `BENCH_SECONDS=20`, same machine, load
+average ~2–3, another agent active): 1 guard paced p50/p95/p99 0.70/0.95/1.15 ms (spike 0.61/1.00/1.19),
+3 guards 1.98/2.58/3.08 ms (spike 1.78/2.36/2.72), unpaced fuel on p50 0.57 ms (0.55), 16 threads p50
+3.31 ms (3.18), cold compile p50 208 ms (204). Protocol schema validation and RFC 8785
+re-serialization add roughly 0.1–0.2 ms at p50; well within noise of the targets.

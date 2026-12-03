@@ -43,10 +43,12 @@ files) and compiled by the pinned `extism-js` 1.7.0 + Binaryen 133. The module e
 - Anything else imported (any other WASI call, sockets, user host functions, imported memory)
   fails verification; the module never runs.
 
-**ABI.** Input: the validated envelope, re-serialized by the host (≤ 64 KiB), read through
-`input_length`/`input_load_*`. Output: one `output_set` of ≤ 16 KiB of UTF-8 JSON that must parse
-strictly as a guard result. Success: `evaluate` returns 0, no `error_set`. Anything else is a typed
-`unavailable` outcome; nothing maps to `allowed`.
+**ABI.** Input: the envelope, validated by the `adaptive-protocol` pipeline as a `guard-envelope`
+and re-serialized by the host in RFC 8785 canonical form (≤ 64 KiB), read through
+`input_length`/`input_load_*`. Output: one `output_set` of ≤ 16 KiB of UTF-8 JSON that must decode
+as a protocol `guard-result`. Success: `evaluate` returns 0, no `error_set`. Anything else is a
+typed `unavailable` outcome (protocol `UnavailableKind`, including `invalid_input` and
+`cancelled`); nothing maps to `allowed`.
 
 **Limits.** Size checks before execution (input) and at `output_set` (output); Wasmtime fuel as
 the deterministic CPU budget (default 500M ≈ 20 ms on the Phase 0 machine); epoch interruption
@@ -85,8 +87,9 @@ one memory, table and instance per store; an admission limit on concurrent execu
 
 ## Verification
 
-- `crates/runtime/tests/sandbox_matrix.rs` (47 tests with unit tests, all pass under
-  `mise run check`).
+- `crates/runtime/tests/sandbox_matrix.rs` and `reference_guard_fixtures.rs` (51 runtime tests
+  with unit tests, all pass under `mise run check`). The fixture test runs the compiled reference
+  guard against `protocol/fixtures/guards/installation-compliance.json`.
 - `crates/runtime/tests/extism_comparison.rs` (`mise run sandbox:extism-comparison`, 8/8 reproduce
   the Extism gaps).
 - `crates/runtime/benches/guard_eval.rs` (`mise run bench:sandbox`): warm p95/p99 well under the
