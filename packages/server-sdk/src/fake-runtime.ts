@@ -27,9 +27,15 @@
  * expect(runtime.calls[0]?.input).toEqual(snapshot);
  * runtime.impostor = true; // answers without the key: the SDK must fail closed
  * ```
+ *
+ * Phase 3 (managed mode): `generation` and `health` set what health, outcomes and resolutions
+ * report (`health.state` `expired` or `unknown` makes every guard answer `snapshot_expired` /
+ * `state_unknown` and every slot resolve to no panels, like the runtime), `installationIndex` is
+ * what `GET /v1/installation-index` serves (sign one with {@link createTestSigningAuthority}), and
+ * `outage` simulates a runtime that is down.
  */
 
-import { randomBytes } from 'node:crypto';
+import { createPrivateKey, randomBytes, sign as nodeSign } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
@@ -37,7 +43,9 @@ import type { AddressInfo, Socket } from 'node:net';
 import {
   PROTOCOL_VERSION,
   ProtocolError,
+  base64urlDecode,
   canonicalize,
+  digestJson,
   parseDocument,
   validateValue,
 } from '@adaptive/protocol';
@@ -47,15 +55,27 @@ import type {
   EvaluationOutcome,
   FeatureStorage,
   HostContext,
+  InstallationIndex,
+  KeyCertificate,
   ResolvedAction,
   ResolvedForm,
   ResolvedPanel,
   ResolvedRecord,
+  SignedEnvelope,
+  SigningKey,
   SlotResolution,
+  TrustRoot,
   UiNode,
   UiTree,
   UnavailableKind,
 } from '@adaptive/protocol';
+import {
+  SIGNATURE_ALG,
+  certify,
+  generateSigningKey,
+  signEnvelope,
+} from '@adaptive/protocol/signature';
+import type { Signer } from '@adaptive/protocol/signature';
 import {
   SIGNED_REQUEST_HEADERS,
   SIGNED_RESPONSE_HEADERS,
@@ -286,6 +306,135 @@ export interface FakeRuntimeOptions {
   readonly generation?: number;
 }
 
+/** Phase 3 members of the fake's `GET /v1/health` (all optional, as in the protocol). */
+export interface FakeHealthState {
+  readonly mode?: 'local' | 'managed';
+  /**
+   * `expired` or `unknown` also make every guard answer `unavailable` (`snapshot_expired` /
+   * `state_unknown`) and every slot resolve to no panels, as the runtime does.
+   */
+  readonly state?: 'active' | 'expired' | 'unknown';
+  /** The active snapshot's lease end (`utcSeconds`). */
+  readonly notAfter?: string;
+}
+
+/**
+ * How a simulated outage looks to the SDK:
+ *
+ * - `unreachable`: every connection is reset before an answer (a stopped runtime)
+ * - `timeout`: requests are accepted but never answered (a hung runtime)
+ * - `error`: every request gets a `502` without a response MAC (a proxy with no upstream)
+ */
+export type FakeOutage = 'unreachable' | 'timeout' | 'error';
+
+/** Root and online test keys that sign installation indexes the SDK accepts under `trustRoot`. */
+export interface TestSigningAuthority {
+  /** The `trust-root` document to give the SDK (`installationIndex.trustRoot`). */
+  readonly trustRoot: TrustRoot;
+  /** Signs an index (an `adaptive/installation-index` envelope with the online key's certificate). */
+  signIndex(index: InstallationIndex): SignedEnvelope;
+}
+
+export interface TestSigningOptions {
+  /** Default `test-root`. */
+  readonly rootKeyId?: string;
+  /** Default `test-online`. */
+  readonly onlineKeyId?: string;
+  /** Online key certificate validity (`utcSeconds`). Default 2000-01-01 to 2100-01-01. */
+  readonly notBefore?: string;
+  readonly notAfter?: string;
+  /** Default all three (`artifact`, `snapshot`, `index`). */
+  readonly purposes?: KeyCertificate['purposes'];
+}
+
+/** A signer over a test key file, without the probe signature `signerFromKeyFile` spends. */
+function testSigner(file: SigningKey): Signer {
+  const raw = base64urlDecode(file.privateKey);
+  const publicKey = base64urlDecode(file.publicKey);
+  if (raw === undefined || publicKey === undefined) throw new Error('invalid test key');
+  const key = createPrivateKey({
+    key: Buffer.from(raw),
+    format: 'raw-private',
+    asymmetricKeyType: 'slh-dsa-sha2-128s',
+  });
+  return {
+    keyId: file.keyId,
+    alg: SIGNATURE_ALG,
+    publicKey,
+    sign: (message, context) => new Uint8Array(nodeSign(null, message, { key, context })),
+  };
+}
+
+/**
+ * Fresh SLH-DSA test keys: a root, an online key it certifies, and the matching trust root. The
+ * keys live in memory only; never use them outside tests. Signing takes a few hundred ms (SLH-DSA
+ * signatures are slow by design), so create one authority per test file and sign each index once.
+ */
+export function createTestSigningAuthority(options: TestSigningOptions = {}): TestSigningAuthority {
+  const rootFile = generateSigningKey(options.rootKeyId ?? 'test-root');
+  const onlineFile = generateSigningKey(options.onlineKeyId ?? 'test-online');
+  const root = testSigner(rootFile);
+  const online = testSigner(onlineFile);
+  const certificate = certify(
+    {
+      protocol: 1,
+      keyId: online.keyId,
+      alg: SIGNATURE_ALG,
+      publicKey: onlineFile.publicKey,
+      purposes: options.purposes ?? ['artifact', 'snapshot', 'index'],
+      notBefore: options.notBefore ?? '2000-01-01T00:00:00Z',
+      notAfter: options.notAfter ?? '2100-01-01T00:00:00Z',
+      issuer: root.keyId,
+    },
+    root,
+  );
+  return {
+    trustRoot: {
+      protocol: 1,
+      roots: [{ keyId: rootFile.keyId, alg: rootFile.alg, publicKey: rootFile.publicKey }],
+    },
+    signIndex: (index) => signEnvelope('adaptive/installation-index', index, online, certificate),
+  };
+}
+
+export interface TestIndexOptions {
+  readonly app: string;
+  /** The control plane's environment: id (UUIDv7) and name. */
+  readonly environment: { readonly id: string; readonly name: string };
+  readonly generation: number;
+  /** Tenant to the hooks it has guards on (sorted for you). Default none. */
+  readonly tenants?: Readonly<Record<string, readonly string[]>>;
+  /** `utcSeconds`. */
+  readonly issuedAt: string;
+  /** `utcSeconds`, after `issuedAt`. */
+  readonly notAfter: string;
+  /** The snapshot's object digest. Default: a digest derived from the generation. */
+  readonly snapshot?: string;
+}
+
+/** An `installation-index` document for tests (validated). */
+export function testInstallationIndex(options: TestIndexOptions): InstallationIndex {
+  const tenants: InstallationIndex['tenants'] = {};
+  for (const [tenant, hooks] of Object.entries(options.tenants ?? {}).toSorted(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  )) {
+    const [first, ...rest] = [...new Set(hooks)].toSorted();
+    if (first !== undefined) tenants[tenant] = { hooks: [first, ...rest] };
+  }
+  const index: InstallationIndex = {
+    protocol: 1,
+    app: options.app,
+    environment: { id: options.environment.id, name: options.environment.name },
+    generation: options.generation,
+    snapshot: options.snapshot ?? digestJson({ testSnapshot: options.generation }),
+    issuedAt: options.issuedAt,
+    notAfter: options.notAfter,
+    tenants,
+  };
+  validateValue('installation-index', index);
+  return index;
+}
+
 /** A running fake runtime. Mutate `decide`, `panels` and `impostor` per test. */
 export interface FakeRuntime {
   /** Origin to put in `runtime.url`, e.g. `http://127.0.0.1:54321`. */
@@ -303,6 +452,17 @@ export interface FakeRuntime {
   readonly requests: RecordedRequest[];
   /** Answers each guard call. Default: allowed. */
   decide: (call: GuardCall) => FakeDecision | Promise<FakeDecision>;
+  /** Generation reported by health, outcomes and resolutions. Default `options.generation`. */
+  generation: number;
+  /** Phase 3 health members (mode, state, lease end). Default none (a Phase 1/2 runtime). */
+  health: FakeHealthState;
+  /**
+   * What the signed `GET /v1/installation-index` serves with `200`: an envelope (sent as JSON)
+   * or exact bytes. `undefined` (default): `404`, like a local-mode runtime.
+   */
+  installationIndex: SignedEnvelope | Uint8Array | undefined;
+  /** Simulates a runtime that is down ({@link FakeOutage}). Default `false`. */
+  outage: FakeOutage | false;
   /**
    * Panels for each slot call (also the submit route's re-resolution). Default: none. Installed
    * panels are resolved for the call's slot context; the answer is validated as a protocol
@@ -316,7 +476,10 @@ export interface FakeRuntime {
    * Something on the runtime's address that is not the runtime; the SDK must fail closed.
    */
   impostor: boolean;
-  /** Clears the recorded calls and restores the defaults (allowed, no panels, not impostor). */
+  /**
+   * Clears the recorded calls and restores the defaults (allowed, no panels, not impostor, the
+   * initial generation, no health state, no index, no outage).
+   */
   reset(): void;
   close(): Promise<void>;
 }
@@ -455,6 +618,10 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
     decide: defaults.decide as FakeRuntime['decide'],
     panels: defaults.panels as FakeRuntime['panels'],
     impostor: false,
+    generation,
+    health: {} as FakeHealthState,
+    installationIndex: undefined as FakeRuntime['installationIndex'],
+    outage: false as FakeRuntime['outage'],
     reset() {
       runtime.calls.length = 0;
       runtime.slotCalls.length = 0;
@@ -462,6 +629,10 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
       runtime.decide = defaults.decide;
       runtime.panels = defaults.panels;
       runtime.impostor = false;
+      runtime.generation = generation;
+      runtime.health = {};
+      runtime.installationIndex = undefined;
+      runtime.outage = false;
     },
     close: async () => {
       for (const socket of sockets) socket.destroy();
@@ -483,7 +654,7 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
     body: unknown,
     mac: { request: RecordedRequest; keyId: string; secret: Uint8Array } | undefined,
   ): void => {
-    const bytes = bodyBytes(body);
+    const bytes = body instanceof Uint8Array ? Buffer.from(body) : bodyBytes(body);
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (mac)
       Object.assign(headers, responseMacHeaders(mac.request, mac.keyId, mac.secret, status, bytes));
@@ -495,17 +666,35 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
     const route = `${request.method} ${request.path}`;
     if (route === 'GET /v1/health') {
       // Unauthenticated and never MACed, like the runtime's.
-      const health = {
-        status: 'ok',
-        protocol: PROTOCOL_VERSION,
-        installationState: 'known',
-        generation,
-        runtimeVersion: '0.0.0',
-      };
+      const { mode, state, notAfter } = runtime.health;
+      const health =
+        state === 'unknown'
+          ? {
+              status: 'ok',
+              protocol: PROTOCOL_VERSION,
+              installationState: 'unknown',
+              runtimeVersion: '0.0.0',
+              ...(mode === undefined ? {} : { mode }),
+              state,
+            }
+          : {
+              status: 'ok',
+              protocol: PROTOCOL_VERSION,
+              installationState: 'known',
+              generation: runtime.generation,
+              runtimeVersion: '0.0.0',
+              ...(mode === undefined ? {} : { mode }),
+              ...(state === undefined ? {} : { state }),
+              ...(notAfter === undefined ? {} : { notAfter }),
+            };
+      validateValue('runtime-health', health);
       send(response, 200, health, undefined);
       return;
     }
-    const known = route === 'POST /v1/evaluate-guard' || route === 'POST /v1/resolve-slot';
+    const known =
+      route === 'POST /v1/evaluate-guard' ||
+      route === 'POST /v1/resolve-slot' ||
+      route === 'GET /v1/installation-index';
     if (!known) {
       send(response, request.path.includes('?') ? 400 : 404, undefined, undefined);
       return;
@@ -527,6 +716,20 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
       mac = { request, keyId: verified, secret: secretBytes };
     }
 
+    if (route === 'GET /v1/installation-index') {
+      const index = runtime.installationIndex;
+      if (index === undefined) send(response, 404, { error: 'not_found' }, mac);
+      else send(response, 200, index, mac);
+      return;
+    }
+    // The runtime's Phase 3 states: no guard runs and no panel resolves.
+    const stateKind =
+      runtime.health.state === 'expired'
+        ? 'snapshot_expired'
+        : runtime.health.state === 'unknown'
+          ? 'state_unknown'
+          : undefined;
+
     if (route === 'POST /v1/evaluate-guard') {
       let envelope;
       try {
@@ -543,13 +746,21 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
         input: envelope.input,
       };
       runtime.calls.push(call);
-      const decision = runtime.impostor ? decisions.allowed() : await runtime.decide(call);
+      const decision: FakeDecision = runtime.impostor
+        ? decisions.allowed()
+        : stateKind
+          ? { outcome: 'unavailable', kind: stateKind }
+          : await runtime.decide(call);
       if (decision.delayMs) await new Promise((resolve) => setTimeout(resolve, decision.delayMs));
       if ('status' in decision) {
         send(response, decision.status, { error: decision.error ?? 'unavailable' }, mac);
         return;
       }
-      const outcome = outcomeFor(decision, generation, envelope.context.traceId);
+      const outcome = outcomeFor(
+        decision,
+        stateKind === 'state_unknown' ? 0 : runtime.generation,
+        envelope.context.traceId,
+      );
       validateValue('evaluation-outcome', outcome);
       send(response, 200, outcome, mac);
       return;
@@ -570,13 +781,13 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
       slotContext: slotRequest.slotContext,
     };
     runtime.slotCalls.push(call);
-    const panels = (await runtime.panels(call)).flatMap((panel) => {
+    const panels = (stateKind ? [] : await runtime.panels(call)).flatMap((panel) => {
       if ('data' in panel) return [panel];
       const resolved = resolveInstalledPanel(panel, call.slotContext);
       return resolved ? [resolved] : [];
     });
     const resolution: SlotResolution = {
-      generation,
+      generation: stateKind === 'state_unknown' ? 0 : runtime.generation,
       traceId: slotRequest.context.traceId,
       panels,
     };
@@ -585,6 +796,11 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
   };
 
   const server: Server = createServer((incoming: IncomingMessage, response: ServerResponse) => {
+    // A stopped runtime: the connection drops before any answer, nothing is recorded.
+    if (runtime.outage === 'unreachable') {
+      incoming.socket.destroy();
+      return;
+    }
     const chunks: Buffer[] = [];
     incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
     incoming.on('end', () => {
@@ -595,6 +811,12 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
         body: Buffer.concat(chunks),
       };
       runtime.requests.push(recorded);
+      // A hung runtime never answers (the SDK's deadline ends the call; close() drops it).
+      if (runtime.outage === 'timeout') return;
+      if (runtime.outage === 'error') {
+        send(response, 502, { error: 'bad_gateway' }, undefined);
+        return;
+      }
       answer(recorded, response).catch(() => {
         // A bug in a test's `decide`/`panels`: answer like a crashed runtime, unauthenticated.
         if (!response.headersSent) send(response, 500, undefined, undefined);
