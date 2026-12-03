@@ -331,7 +331,8 @@ pub struct RunStats {
     pub elapsed: Duration,
     /// Guest linear memory size at the end (bytes).
     pub linear_memory_bytes: usize,
-    /// Kernel arena bytes allocated.
+    /// Kernel bytes charged against [`Limits::max_kernel_bytes`]: block data rounded up to 16
+    /// bytes plus 48 bytes of bookkeeping per block.
     pub kernel_bytes: usize,
     /// Fuel consumed, when metering is on.
     pub fuel_consumed: Option<u64>,
@@ -466,7 +467,7 @@ impl GuardModule {
         let stats = RunStats {
             elapsed: started.elapsed(),
             linear_memory_bytes: result.as_ref().map_or(0, |(_, mem)| *mem),
-            kernel_bytes: store.data().kernel.arena_bytes(),
+            kernel_bytes: store.data().kernel.charged_bytes(),
             fuel_consumed: fuel_budget.and_then(|b| store.get_fuel().ok().map(|left| b - left)),
         };
         let outcome = match result {

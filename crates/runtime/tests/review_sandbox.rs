@@ -282,8 +282,6 @@ fn status_kib(field: &str) -> usize {
 
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "WP-B-R finding 6: 1-byte kernel allocs create one BTreeMap entry each; a 1 MiB kernel \
-            cap costs ~37 MiB of uncounted host heap (run this test in its own process)"]
 fn review_f6_kernel_bookkeeping_is_bounded_by_kernel_limit() {
     let wat = format!(
         r#"(module {KERNEL_PRELUDE}
@@ -299,11 +297,23 @@ fn review_f6_kernel_bookkeeping_is_bounded_by_kernel_limit() {
         timeout: Duration::from_secs(10),
         ..Limits::default()
     };
+    // H1b: warm up first, so one-time process costs (protocol schema compilation on first use,
+    // spawning the host and guest worker threads, Wasmtime's first instantiation) are not
+    // attributed to the kernel. Measured at ~7 MB in a debug build, independent of the guest.
+    let warm = load_wat("warm-up", &wat_guard("", ""));
+    assert_eq!(
+        evaluate_guard(&warm, &mode("x"), &limits),
+        GuardOutcome::Allowed
+    );
     std::fs::write("/proc/self/clear_refs", "5").unwrap(); // reset VmHWM
     let before = status_kib("VmRSS:");
     let (outcome, stats) =
         evaluate_guard_with(&module, &mode("x"), &limits, &CancelToken::new(), None);
     let growth = status_kib("VmHWM:").saturating_sub(before) * 1024;
+    eprintln!(
+        "kernel cap {} B, peak host RSS growth {growth} B",
+        limits.max_kernel_bytes
+    );
     assert_kind(&outcome, UnavailableKind::LimitExceeded);
     assert_eq!(stats.kernel_bytes, limits.max_kernel_bytes);
     assert!(
