@@ -364,7 +364,7 @@ interface BoundaryState {
  * Error boundary around each panel (a render failure replaces that panel only) and around the
  * whole slot (so even a throwing host `PanelFallback` cannot break the host page).
  */
-class Boundary extends Component<BoundaryProps, BoundaryState> {
+export class Boundary extends Component<BoundaryProps, BoundaryState> {
   override state: BoundaryState = { failed: false, resetKey: this.props.resetKey };
 
   static getDerivedStateFromProps(

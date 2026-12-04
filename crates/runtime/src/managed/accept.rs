@@ -585,6 +585,9 @@ fn build_in(
             feature: Arc::clone(feature),
             grants: installation.grants.clone(),
             collections: installation.collections.clone(),
+            // Snapshots carry no `collectionOperations` yet (ADR-0016): pages that use a
+            // collection with an access class are withheld in managed mode.
+            operations: BTreeMap::new(),
         });
     }
     check_index(candidate, &features).map_err(|message| refuse("index_mismatch", message))?;

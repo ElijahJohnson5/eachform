@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/contract-bundle.schema.json",
   "title": "ContractBundle",
-  "description": "Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.",
+  "description": "Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -59,6 +59,14 @@
       "propertyNames": { "$ref": "common.schema.json#/$defs/primitiveName" },
       "additionalProperties": { "$ref": "#/$defs/hook" }
     },
+    "pageSurfaces": {
+      "description": "Page surfaces: named, host-owned route namespaces (e.g. `custom.page`, served by the host under `/custom/<slug>`) on which features declare pages (`feature-manifest` `pages`). Optional and omitted when empty, so a contract without page surfaces keeps its canonical form and digest.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/primitiveName" },
+      "additionalProperties": { "$ref": "#/$defs/pageSurface" }
+    },
     "components": {
       "description": "Semantic UI component catalog the host renderer maps (spec 5.5).",
       "type": "object",
@@ -88,6 +96,19 @@
     "slot": {
       "title": "SlotDefinition",
       "description": "Named place in the host UI. `context` is the schema of the slot context hint (never an authorization credential).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "description", "context", "permissions"],
+      "properties": {
+        "version": { "$ref": "common.schema.json#/$defs/semver" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "context": { "$ref": "common.schema.json#/$defs/schemaKey" },
+        "permissions": { "$ref": "#/$defs/permissionList" }
+      }
+    },
+    "pageSurface": {
+      "title": "PageSurfaceDefinition",
+      "description": "A host-owned page namespace. `context` is the schema of the page's route context hint (never an authorization credential); `permissions` are what an installation needs to place pages on it.",
       "type": "object",
       "additionalProperties": false,
       "required": ["version", "description", "context", "permissions"],

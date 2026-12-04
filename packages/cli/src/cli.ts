@@ -32,6 +32,7 @@ import { devDown, devPin, devStatus, devTrust, devUp, nodeDevIo } from './dev.ts
 import type { DevIo } from './dev.ts';
 import { ApiError, CliError, UsageError, printable } from './errors.ts';
 import { DEFAULT_TIMEOUT_MS, ManagementClient, parseApiUrl } from './http.ts';
+import { planBuild, planCheck } from './plan/commands.ts';
 
 export const CLI_VERSION = '0.0.0';
 
@@ -82,6 +83,12 @@ Local development (run in the app directory, next to eachform.dev.json; needs Do
   dev status                      Show the dev runtime's container and health
   dev down [--purge]              Stop and remove the dev runtime (--purge: delete .eachform/)
   dev pin <eachform.local.json>   Pin a runtime config to its contract and feature manifests
+
+Feature plans (local, no API):
+  plan check <plan.json> --catalog <file> --contract <file> [--json]
+                                  Check a feature plan against a capability catalog and contract
+  plan build <plan.json> --catalog <file> --contract <file> --out <dir> [--json]
+                                  Check the plan, then write its feature bundle into <dir>
 
 Options for every command that calls the API:
   --api-url <url>        Management URL (default: $EACHFORM_API_URL, then the config file)
@@ -189,6 +196,25 @@ const COMMANDS = {
   'dev status': { positionals: [], options: {}, api: false },
   'dev down': { positionals: [], options: { purge: { type: 'boolean' } }, api: false },
   'dev pin': { positionals: ['config'], options: {}, api: false },
+  'plan check': {
+    positionals: ['plan'],
+    options: {
+      catalog: { type: 'string' },
+      contract: { type: 'string' },
+      json: { type: 'boolean' },
+    },
+    api: false,
+  },
+  'plan build': {
+    positionals: ['plan'],
+    options: {
+      catalog: { type: 'string' },
+      contract: { type: 'string' },
+      out: { type: 'string' },
+      json: { type: 'boolean' },
+    },
+    api: false,
+  },
 } as const satisfies Record<string, CommandSpec>;
 
 type CommandName = keyof typeof COMMANDS;
@@ -378,6 +404,17 @@ async function dispatch(
   if (name === 'login') return login(io, values);
   if (name === 'logout') return logout(io);
   if (name.startsWith('dev ')) return dev(io, name, positionals, values);
+  if (name === 'plan check' || name === 'plan build') {
+    const files = {
+      plan: positionals[0] ?? '',
+      catalog: requiredFlag(values, 'catalog'),
+      contract: requiredFlag(values, 'contract'),
+      json: values['json'] === true,
+    };
+    return name === 'plan check'
+      ? planCheck(io, files)
+      : planBuild(io, { ...files, out: requiredFlag(values, 'out') });
+  }
   const waiting = values['wait'] === true;
   const timeoutMs = waiting
     ? DEFAULT_TIMEOUT_MS

@@ -1,0 +1,18 @@
+== draft 1
+error plan.schema at /: not a valid feature plan (schema): schema: /pages/safety/navigation: must have required property 'order'
+  instead: Follow protocol/schemas/feature-plan.schema.json: planVersion 1, feature, pins, permissions and pages with one list or detail view each.
+error: the plan has errors (see above)
+== draft 2
+error plan.schema at /: not a valid feature plan (schema): schema: /pages/safety/navigation: must NOT have additional properties
+  instead: Follow protocol/schemas/feature-plan.schema.json: planVersion 1, feature, pins, permissions and pages with one list or detail view each.
+error: the plan has errors (see above)
+== draft 3
+error plan.schema at /: not a valid feature plan (schema): schema: /collections/hazards/record/properties/severity: must have required property 'type'; /collections/hazards/record/properties/severity: must have required property 'type'; /collections/hazards/record/properties/severity: must have required property 'type'; /collections/hazards/record/properties/severity: must have required property 'type'; /collections/hazards/record/properties/severity: must have required property 'type'
+  instead: Follow protocol/schemas/feature-plan.schema.json: planVersion 1, feature, pins, permissions and pages with one list or detail view each.
+error: the plan has errors (see above)
+== draft 4
+error plan.pin.stale_catalog at /pins/catalog: the plan was written against catalog sha256:61ffa21672fc20dc30030483c07361981aaa5db8a692167d1b1c955f860fbaba; the current catalog is sha256:d471ba8585a940cc829b5d562b21fc4aae0e9b81a23f319b017fdffbf4dcdbe8
+  instead: Review the plan against the current catalog, then set pins.catalog to sha256:d471ba8585a940cc829b5d562b21fc4aae0e9b81a23f319b017fdffbf4dcdbe8.
+error: the plan has errors (see above)
+== draft 5
+plan ok (catalog sha256:d471ba8585a940cc829b5d562b21fc4aae0e9b81a23f319b017fdffbf4dcdbe8)

@@ -1,0 +1,152 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "site-safety-log",
+    "version": "1.0.0",
+    "description": "Per-job hazard log with a supervisor review page."
+  },
+  "pins": {
+    "catalog": "sha256:61ffa21672fc20dc30030483c07361981aaa5db8a692167d1b1c955f860fbaba",
+    "contract": "sha256:61ffa21672fc20dc30030483c07361981aaa5db8a692167d1b1c955f860fbaba"
+  },
+  "permissions": ["jobs.read"],
+  "collections": {
+    "hazards": {
+      "version": 1,
+      "description": "Hazards found on a job.",
+      "access": "job-anchored",
+      "anchor": { "field": "jobId", "entity": "job" },
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "description", "severity", "resolved"],
+        "properties": {
+          "jobId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "severity": { "enum": ["low", "medium", "high"] },
+          "resolved": { "type": "boolean" }
+        }
+      },
+      "indexes": ["jobId", "severity", "resolved"],
+      "maxRecordBytes": 4096,
+      "maxRecordsPerTenant": 100000
+    }
+  },
+  "pages": {
+    "safety": {
+      "surface": "custom.page",
+      "slug": "site-safety",
+      "title": "Site safety",
+      "navigation": { "label": "Site safety", "placement": "main", "order": 10 },
+      "view": {
+        "kind": "list",
+        "title": "Pick a job to log or review hazards",
+        "source": { "resource": "jobs.list", "input": {} },
+        "items": "items",
+        "fields": [
+          { "label": "Job", "value": { "field": "title" } },
+          { "label": "Customer", "value": { "field": "customerName" } },
+          { "label": "Status", "value": { "field": "status" }, "display": "badge" }
+        ],
+        "links": [
+          { "label": "Hazards", "page": "jobhazards", "context": { "jobId": { "field": "id" } } }
+        ]
+      }
+    },
+    "jobhazards": {
+      "surface": "custom.page",
+      "slug": "job-hazards",
+      "title": "Job hazards",
+      "views": [
+        {
+          "id": "log",
+          "kind": "list",
+          "title": "Hazards on this job",
+          "collection": "hazards",
+          "where": { "jobId": { "context": "jobId" } },
+          "limit": 50,
+          "fields": [
+            { "label": "Description", "value": { "field": "description" } },
+            { "label": "Severity", "value": { "field": "severity" }, "display": "badge" },
+            { "label": "Resolved", "value": { "field": "resolved" } }
+          ],
+          "links": [
+            {
+              "label": "Open",
+              "page": "hazard",
+              "context": { "jobId": { "context": "jobId" }, "recordId": { "record": "id" } }
+            }
+          ]
+        },
+        {
+          "id": "add",
+          "kind": "create",
+          "title": "Log a hazard",
+          "collection": "hazards",
+          "anchor": { "context": "jobId" },
+          "fields": [
+            { "field": "description", "label": "Description" },
+            {
+              "field": "severity",
+              "label": "Severity",
+              "options": { "low": "Low", "medium": "Medium", "high": "High" }
+            },
+            { "field": "resolved", "label": "Already resolved" }
+          ],
+          "submitLabel": "Log hazard"
+        }
+      ]
+    },
+    "unresolved": {
+      "surface": "custom.page",
+      "slug": "unresolved-hazards",
+      "title": "Unresolved high-severity hazards",
+      "navigation": { "label": "Unresolved hazards", "placement": "main", "order": 20 },
+      "view": {
+        "kind": "list",
+        "collection": "hazards",
+        "where": { "severity": { "const": "high" }, "resolved": { "const": false } },
+        "limit": 50,
+        "fields": [
+          { "label": "Description", "value": { "field": "description" } },
+          { "label": "Severity", "value": { "field": "severity" }, "display": "badge" },
+          { "label": "Job", "value": { "field": "jobId" } }
+        ],
+        "links": [
+          {
+            "label": "Open",
+            "page": "hazard",
+            "context": { "jobId": { "field": "jobId" }, "recordId": { "record": "id" } }
+          }
+        ]
+      }
+    },
+    "hazard": {
+      "surface": "custom.page",
+      "slug": "hazard",
+      "title": "Hazard",
+      "views": [
+        {
+          "id": "info",
+          "kind": "detail",
+          "collection": "hazards",
+          "record": { "context": "recordId" },
+          "fields": [
+            { "label": "Description", "value": { "field": "description" } },
+            { "label": "Severity", "value": { "field": "severity" }, "display": "badge" },
+            { "label": "Resolved", "value": { "field": "resolved" } }
+          ]
+        },
+        {
+          "id": "resolve",
+          "kind": "edit",
+          "title": "Mark resolved",
+          "collection": "hazards",
+          "record": { "context": "recordId" },
+          "fields": [{ "field": "resolved", "label": "Resolved" }],
+          "submitLabel": "Save"
+        }
+      ]
+    }
+  }
+}

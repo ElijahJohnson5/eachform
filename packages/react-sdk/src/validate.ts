@@ -29,6 +29,7 @@ import {
   LIMITS,
   MESSAGE_PATTERN,
   OPAQUE_ID_PATTERN,
+  PAGE_SLUG_PATTERN,
   PANEL_ID_PATTERN,
   PRIMITIVE_NAME_PATTERN,
   PROBLEM_CODE_PATTERN,
@@ -45,6 +46,7 @@ import type {
   BlockReason,
   ButtonInputValue,
   Condition,
+  CreateRecord,
   CurrentRecord,
   DataRequestTemplate,
   DataSource,
@@ -56,6 +58,7 @@ import type {
   JsonValue,
   KeyValueItem,
   Literal,
+  QueryTemplate,
   RecordIdValue,
   RecordLocator,
   SelectOption,
@@ -444,6 +447,7 @@ const NODE_TYPES = [
   'select',
   'list',
   'button',
+  'link',
 ] as const;
 const GAPS = ['sm', 'md', 'lg'] as const;
 const TEXT_TONES = ['default', 'muted', 'strong'] as const;
@@ -539,9 +543,20 @@ function formSubmit(
   fields: ReadonlySet<string>,
 ): FormSubmit {
   const raw = object(value, path, 'submit');
-  keys(raw, path, [], ['saveRecord', 'thenAction']);
-  if (raw['saveRecord'] === undefined && raw['thenAction'] === undefined) {
-    throw new Invalid('missing_field', path, 'submit needs saveRecord, thenAction or both');
+  keys(raw, path, [], ['saveRecord', 'createRecord', 'thenAction']);
+  if (
+    raw['saveRecord'] === undefined &&
+    raw['createRecord'] === undefined &&
+    raw['thenAction'] === undefined
+  ) {
+    throw new Invalid(
+      'missing_field',
+      path,
+      'submit needs saveRecord or createRecord, thenAction, or both',
+    );
+  }
+  if (raw['saveRecord'] !== undefined && raw['createRecord'] !== undefined) {
+    throw new Invalid('bad_scope', path, 'a form either saves or creates a record, not both');
   }
   let saveRecord: RecordLocator | undefined;
   if (raw['saveRecord'] !== undefined) {
@@ -550,6 +565,10 @@ function formSubmit(
     if (!scope.records.has(locatorKey(saveRecord))) {
       throw new Invalid('bad_scope', at, "saveRecord must equal one of the tree's record sources");
     }
+  }
+  let createRecord: CreateRecord | undefined;
+  if (raw['createRecord'] !== undefined) {
+    createRecord = createTarget(raw['createRecord'], `${path}/createRecord`, fields);
   }
   let thenAction: ThenAction | undefined;
   if (raw['thenAction'] !== undefined) {
@@ -570,8 +589,51 @@ function formSubmit(
   }
   return {
     ...(saveRecord === undefined ? {} : { saveRecord }),
+    ...(createRecord === undefined ? {} : { createRecord }),
     ...(thenAction === undefined ? {} : { thenAction }),
   };
+}
+
+/** A literal-or-`slot.*` map of record fields: a query's `where`, a `createRecord`'s `set`. */
+function fieldValues(
+  value: unknown,
+  path: string,
+  what: string,
+  max: number,
+): Record<string, InputValue> {
+  const map = boundedMap(value, path, what, max, FIELD_NAME_PATTERN);
+  const out: Record<string, InputValue> = {};
+  for (const [field, item] of Object.entries(map)) {
+    out[field] = inputValue(item, `${path}/${field}`);
+  }
+  return out;
+}
+
+/**
+ * A form's `createRecord`: `{ collection, set? }`, where no `set` field is also a field of the
+ * form (the server takes `set` from its own tree, never from submitted values).
+ */
+function createTarget(value: unknown, path: string, fields: ReadonlySet<string>): CreateRecord {
+  const raw = object(value, path, 'createRecord');
+  keys(raw, path, ['collection'], ['set']);
+  const collection = patterned(
+    raw['collection'],
+    `${path}/collection`,
+    COLLECTION_NAME_PATTERN,
+    LIMITS.maxNameLength,
+  );
+  if (raw['set'] === undefined) return { collection };
+  const set = fieldValues(raw['set'], `${path}/set`, 'set', LIMITS.maxSetFields);
+  for (const field of Object.keys(set)) {
+    if (fields.has(field)) {
+      throw new Invalid(
+        'bad_scope',
+        `${path}/set`,
+        'a set field cannot also be a field of the form',
+      );
+    }
+  }
+  return { collection, set };
 }
 
 /** Registers a form or button id: one namespace per tree. */
@@ -863,6 +925,25 @@ function node(
         ? button
         : { ...button, confirm: messageString(raw['confirm'], `${path}/confirm`) };
     }
+    case 'link': {
+      keys(raw, path, ['type', 'label', 'page'], ['context']);
+      const label = messageString(raw['label'], `${path}/label`);
+      const page = patterned(raw['page'], `${path}/page`, PAGE_SLUG_PATTERN, LIMITS.maxSlugLength);
+      if (raw['context'] === undefined) return { type, label, page };
+      const at = `${path}/context`;
+      const entries = boundedMap(
+        raw['context'],
+        at,
+        'context',
+        LIMITS.maxLinkContext,
+        INPUT_FIELD_PATTERN,
+      );
+      const context: Record<string, Expression> = {};
+      for (const [field, item] of Object.entries(entries)) {
+        context[field] = expression(item, `${at}/${field}`, scope, ctx);
+      }
+      return { type, label, page, context };
+    }
     default:
       return unreachable(type);
   }
@@ -892,12 +973,59 @@ function dataRequest(entry: PlainObject, path: string): DataRequestTemplate {
   return { resource, input };
 }
 
-/** A data source: a host resource call, or (`{ record }`) one feature-storage record. */
+/** A record query: `{ collection, where? (at most 2 fields), limit? (1 to 50) }`. */
+function queryTemplate(value: unknown, path: string): QueryTemplate {
+  const raw = object(value, path, 'query');
+  keys(raw, path, ['collection'], ['where', 'limit']);
+  const collection = patterned(
+    raw['collection'],
+    `${path}/collection`,
+    COLLECTION_NAME_PATTERN,
+    LIMITS.maxNameLength,
+  );
+  const query: { -readonly [K in keyof QueryTemplate]: QueryTemplate[K] } = { collection };
+  if (raw['where'] !== undefined) {
+    query.where = fieldValues(raw['where'], `${path}/where`, 'where', LIMITS.maxWhereFields);
+  }
+  const limit = raw['limit'];
+  if (limit !== undefined) {
+    if (
+      typeof limit !== 'number' ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > LIMITS.maxQueryLimit
+    ) {
+      throw new Invalid(
+        'bad_number',
+        `${path}/limit`,
+        `limit is an integer from 1 to ${LIMITS.maxQueryLimit}`,
+      );
+    }
+    query.limit = limit;
+  }
+  return query;
+}
+
+/**
+ * A data source: a host resource call, one feature-storage record (`{ record }`), or a bounded
+ * query of feature-storage records (`{ query }`).
+ */
 function dataSource(value: unknown, path: string): DataSource {
   const entry = object(value, path, 'data source');
+  if (Object.hasOwn(entry, 'query')) {
+    keys(entry, path, ['query'], []);
+    return { query: queryTemplate(entry['query'], `${path}/query`) };
+  }
   if (!Object.hasOwn(entry, 'record')) return dataRequest(entry, path);
   keys(entry, path, ['record'], []);
   return { record: recordLocator(entry['record'], `${path}/record`) };
+}
+
+/** Whether a validated data source is a record query (its panel value is `{ items, truncated }`). */
+export function isQuerySource(
+  source: DataSource | undefined,
+): source is Extract<DataSource, { query: unknown }> {
+  return source !== undefined && 'query' in source;
 }
 
 /** Whether a validated data source reads a record (its panel value is a record or `null`). */
@@ -913,13 +1041,13 @@ function dataSources(value: unknown, path: string): UiTree['data'] {
   let records = 0;
   for (const [name, request] of Object.entries(data)) {
     const source = dataSource(request, `${path}/${name}`);
-    if (isRecordSource(source)) {
+    if (isRecordSource(source) || isQuerySource(source)) {
       records += 1;
       if (records > LIMITS.maxRecordSources) {
         throw new Invalid(
           'too_many_items',
           `${path}/${name}`,
-          `trees have at most ${LIMITS.maxRecordSources} record sources`,
+          `trees have at most ${LIMITS.maxRecordSources} record sources and queries`,
         );
       }
     }
@@ -1006,6 +1134,20 @@ function featureRecord(value: unknown, path: string): JsonObject {
   return raw;
 }
 
+/** A query's result: exactly `{ items, truncated }`, at most 50 valid `feature-record`s. */
+function queryResult(value: unknown, path: string): JsonObject {
+  const raw = object(value, path, 'query result');
+  keys(raw, path, ['items', 'truncated'], []);
+  const items = bounded(raw['items'], `${path}/items`, 'items', LIMITS.maxQueryLimit).map(
+    (item, index) => featureRecord(item, `${path}/items/${index}`),
+  );
+  const truncated = raw['truncated'];
+  if (typeof truncated !== 'boolean') {
+    throw new Invalid('bad_type', `${path}/truncated`, 'truncated must be a boolean');
+  }
+  return { items, truncated };
+}
+
 // --- Public entry points -----------------------------------------------------------------------
 
 /**
@@ -1019,7 +1161,8 @@ export function validateTree(value: unknown): ValidationResult<UiTree> {
 
 /**
  * Panel data by data key: exactly the tree's keys; a resource key holds a plain JSON object, a
- * record key a valid `feature-record` or `null` (no such record).
+ * record key a valid `feature-record` or `null` (no such record), a query key `{ items,
+ * truncated }`.
  */
 function panelData(
   value: unknown,
@@ -1040,6 +1183,10 @@ function panelData(
     const at = `${path}/data/${key}`;
     if (isRecordSource(declared[key])) {
       out[key] = output === null ? null : featureRecord(output, at);
+      continue;
+    }
+    if (isQuerySource(declared[key])) {
+      out[key] = queryResult(output, at);
       continue;
     }
     if (!isJsonObject(output)) {

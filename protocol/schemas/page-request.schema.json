@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.invalid/protocol/v1/page-request.schema.json",
+  "title": "PageRequest",
+  "description": "Page resolution request (host server SDK -> runtime, `POST /v1/resolve-page`): the page installed for the context's tenant under `slug` on one page surface. The host SDK builds `context` from its verified session, never from browser input. `pageContext` is a hint, not a credential (e.g. a job id from the page URL); the runtime validates it against the surface's `context` schema and substitutes it for the tree's `slot.*` bindings, exactly like a slot context. Pre-parse limits: 64 KiB, depth 32.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "surface", "surfaceVersion", "slug", "context", "pageContext"],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "surface": { "$ref": "common.schema.json#/$defs/primitiveName" },
+    "surfaceVersion": { "$ref": "common.schema.json#/$defs/semver" },
+    "slug": { "$ref": "common.schema.json#/$defs/pageSlug" },
+    "context": { "$ref": "common.schema.json#/$defs/hostContext" },
+    "pageContext": {
+      "description": "Route context. Its shape is defined by the page surface's context schema in the host contract.",
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}

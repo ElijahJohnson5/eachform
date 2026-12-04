@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.invalid/protocol/v1/navigation-request.schema.json",
+  "title": "NavigationRequest",
+  "description": "Navigation entries request (host server SDK -> runtime, `POST /v1/resolve-navigation`): the pages with a navigation entry that features installed for the context's tenant place on one page surface. The host SDK builds `context` from its verified session, never from browser input. The answer only says what is installed; the host SDK still decides per actor which entries to show. Pre-parse limits: 16 KiB, depth 8.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "surface", "surfaceVersion", "context"],
+  "properties": {
+    "protocol": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+    "surface": { "$ref": "common.schema.json#/$defs/primitiveName" },
+    "surfaceVersion": { "$ref": "common.schema.json#/$defs/semver" },
+    "context": { "$ref": "common.schema.json#/$defs/hostContext" }
+  }
+}

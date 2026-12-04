@@ -1,0 +1,84 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "open-jobs",
+    "version": "1.0.0",
+    "description": "Scheduled jobs for dispatchers."
+  },
+  "pins": {
+    "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "contract": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "permissions": ["jobs.read", "pages.show"],
+  "pages": {
+    "open-jobs": {
+      "surface": "custom.page",
+      "slug": "open-jobs",
+      "title": "Open jobs",
+      "navigation": {
+        "label": "Open jobs",
+        "order": 10
+      },
+      "audience": {
+        "roles": ["supervisor"]
+      },
+      "view": {
+        "kind": "form",
+        "source": {
+          "resource": "jobs.list",
+          "input": {
+            "status": {
+              "const": "scheduled"
+            }
+          }
+        },
+        "items": "items",
+        "fields": [
+          {
+            "label": "Job",
+            "value": {
+              "field": "title"
+            }
+          },
+          {
+            "label": "Status",
+            "value": {
+              "field": "status"
+            },
+            "display": "badge"
+          }
+        ]
+      }
+    },
+    "job-summary": {
+      "surface": "custom.page",
+      "slug": "job-summary",
+      "title": "Job summary",
+      "view": {
+        "kind": "detail",
+        "source": {
+          "resource": "jobs.get",
+          "input": {
+            "jobId": {
+              "context": "jobId"
+            }
+          }
+        },
+        "fields": [
+          {
+            "label": "Status",
+            "value": {
+              "field": "status"
+            }
+          },
+          {
+            "label": "Value (cents)",
+            "value": {
+              "const": null
+            }
+          }
+        ]
+      }
+    }
+  }
+}

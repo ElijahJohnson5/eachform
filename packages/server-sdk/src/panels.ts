@@ -20,6 +20,14 @@
  * granted (the panel's `collections`) and, when the slot lists them, the slot's allowed
  * (feature, collection) pairs; every read asks `authorize` (exactly `true`, per-call deadline)
  * before the store is touched.
+ *
+ * Pages reach records through the page surface's **access classes** instead (ADR-0016): every
+ * collection a page panel reads, lists, creates in or updates must declare `access` naming a
+ * class registered on the surface that allows the operation; each list asks the class for
+ * `list` (with the query's anchor, if it filters on it), each record read and each listed record
+ * for `read` with the record's stored anchor (a list keeps only the records allowed, in
+ * (createdAt, id) order, bounded). A record a page reads that does not exist or may not be read
+ * drops the page panel, so the page is the same not-found as one that does not exist.
  */
 
 import type {
@@ -30,6 +38,7 @@ import type {
   FormNode,
   NumberInputNode,
   ResolvedPanel,
+  ResolvedQuery,
   ResolvedRecord,
   SelectNode,
   SlotPanel,
@@ -50,10 +59,16 @@ import { NotJsonError, isJsonObject, toJsonData } from './json-data.ts';
 import type { JsonObject, JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
 import type { LogFields } from './logger.ts';
-import type { RegisteredSlot } from './registry.ts';
+import type {
+  RecordOperation,
+  RegisteredAccessClass,
+  RegisteredPageSurface,
+  RegisteredSlot,
+} from './registry.ts';
 import { StorageError } from './storage/errors.ts';
 import type { FeatureStore } from './storage/feature-store.ts';
 import { protocolRecord } from './storage/record.ts';
+import type { FeatureRecord as StoredRecord } from './storage/record.ts';
 
 export type DropReason =
   | 'unknown_resource'
@@ -78,7 +93,12 @@ export type DropReason =
   | 'collection_not_granted'
   | 'record_unauthorized'
   | 'record_authorize_failed'
-  | 'record_authorize_timeout';
+  | 'record_authorize_timeout'
+  | 'queries_not_allowed_in_slot'
+  | 'creates_not_allowed_in_slot'
+  | 'collection_without_access'
+  | 'access_class_unknown'
+  | 'operation_not_allowed';
 
 interface DropSubject {
   readonly resource?: string;
@@ -108,6 +128,8 @@ export interface PanelScope {
   readonly host: unknown;
   readonly traceId: string;
   readonly resourceTimeoutMs: number;
+  /** Set for a page panel: records go through this surface's access classes. */
+  readonly page?: RegisteredPageSurface | undefined;
 }
 
 // --- Trees and expressions ----------------------------------------------------------------------
@@ -218,8 +240,22 @@ interface RecordEntry {
   readonly record: ResolvedRecord;
 }
 
+interface QueryEntry {
+  readonly kind: 'query';
+  readonly key: string;
+  readonly query: ResolvedQuery;
+}
+
+/** How a page reaches one collection: the access class and the anchor field. */
+export interface PageAccess {
+  readonly accessClass: RegisteredAccessClass;
+  readonly anchor: string;
+}
+
 export interface CheckedPanel {
-  readonly entries: readonly (ResourceEntry | RecordEntry)[];
+  readonly entries: readonly (ResourceEntry | RecordEntry | QueryEntry)[];
+  /** For a page panel: the access of every collection it uses. */
+  readonly access: ReadonlyMap<string, PageAccess>;
   /** The slot's record authorization, when the panel reads or saves records. */
   readonly records: NonNullable<RegisteredSlot['records']> | undefined;
   /** The panel feature's store for the trusted tenant and actor, when the panel reads records. */
@@ -244,12 +280,18 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
     }
   }
 
-  const entries: (ResourceEntry | RecordEntry)[] = [];
+  const entries: (ResourceEntry | RecordEntry | QueryEntry)[] = [];
   for (const [key, request] of Object.entries(panel.data)) {
     // Parsed JSON never holds `undefined`; the index signature only allows it.
     if (request === undefined) throw new Error(`data.${key} is undefined`);
     if ('record' in request) {
       entries.push({ kind: 'record', key, record: request.record });
+      continue;
+    }
+    if ('query' in request) {
+      // Queries exist on pages only (the runtime refuses them in slot trees).
+      if (!scope.page) throw new PanelDrop('queries_not_allowed_in_slot');
+      entries.push({ kind: 'query', key, query: request.query });
       continue;
     }
     if (!slot.resources.has(request.resource)) {
@@ -261,26 +303,59 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
     entries.push({ kind: 'resource', key, call: request });
   }
 
-  // Every collection the panel reads or saves (a form saves only one of its record sources).
-  const used = new Set<string>();
-  for (const entry of entries) if (entry.kind === 'record') used.add(entry.record.collection);
-  for (const form of Object.values(panel.forms ?? {})) {
-    if (form?.saveRecord) used.add(form.saveRecord.collection);
+  // Every collection the panel uses, with its operations (a form saves only one of its record
+  // sources, or creates a record).
+  const used = new Map<string, Set<RecordOperation>>();
+  const use = (collection: string, operation: RecordOperation): void => {
+    const operations = used.get(collection) ?? new Set<RecordOperation>();
+    operations.add(operation);
+    used.set(collection, operations);
+  };
+  for (const entry of entries) {
+    if (entry.kind === 'record') use(entry.record.collection, 'read');
+    if (entry.kind === 'query') use(entry.query.collection, 'list');
   }
-  if (used.size === 0) return { entries, records: undefined, store: undefined };
+  for (const form of Object.values(panel.forms ?? {})) {
+    if (form?.saveRecord) use(form.saveRecord.collection, 'update');
+    if (form?.createRecord) {
+      if (!scope.page) throw new PanelDrop('creates_not_allowed_in_slot');
+      use(form.createRecord.collection, 'create');
+    }
+  }
+  const access = new Map<string, PageAccess>();
+  if (used.size === 0) return { entries, access, records: undefined, store: undefined };
 
-  // Deny by default: the host must say how records in this slot are authorized.
-  const { records } = slot;
-  if (!records) throw new PanelDrop('records_not_allowed_in_slot');
   // The runtime carries exactly the granted collections a panel uses; re-checked here.
   const granted = Object.keys(panel.collections ?? {});
-  for (const collection of used) {
+  for (const collection of used.keys()) {
     if (!granted.includes(collection)) {
       throw new PanelDrop('collection_not_granted', { collection });
     }
-    // The host's own allowlist, whatever the runtime says (WP-P2R finding 6).
-    if (records.collections && !records.collections.has(`${panel.feature}\n${collection}`)) {
-      throw new PanelDrop('collection_not_allowed_in_slot', { collection });
+  }
+  // Deny by default: the host must say how records here are authorized.
+  const records = scope.page ? undefined : slot.records;
+  if (scope.page) {
+    for (const [collection, operations] of used) {
+      const declared = panel.collections?.[collection]?.access;
+      if (!declared) throw new PanelDrop('collection_without_access', { collection });
+      const accessClass = scope.page.accessClasses.get(declared.class);
+      if (!accessClass) {
+        throw new PanelDrop('access_class_unknown', { collection, detail: declared.class });
+      }
+      for (const operation of operations) {
+        if (!accessClass.operations.has(operation)) {
+          throw new PanelDrop('operation_not_allowed', { collection, detail: operation });
+        }
+      }
+      access.set(collection, { accessClass, anchor: declared.anchor });
+    }
+  } else {
+    if (!records) throw new PanelDrop('records_not_allowed_in_slot');
+    for (const collection of used.keys()) {
+      // The host's own allowlist, whatever the runtime says (WP-P2R finding 6).
+      if (records.collections && !records.collections.has(`${panel.feature}\n${collection}`)) {
+        throw new PanelDrop('collection_not_allowed_in_slot', { collection });
+      }
     }
   }
   if (!deps.storage) throw new PanelDrop('storage_not_configured');
@@ -296,7 +371,77 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
     if (!(error instanceof StorageError)) throw error;
     throw new PanelDrop('invalid_collection', { detail: error.code });
   }
-  return { entries, records, store };
+  return { entries, access, records, store };
+}
+
+/**
+ * Asks a page's access class whether this actor may perform `operation` on records of
+ * `collection` anchored to `anchor`: the class's roles for the operation first (any one), then
+ * its `authorize` within the per-call deadline, allowed only by exactly `true`.
+ *
+ * @throws {PanelDrop} `record_unauthorized`, `record_authorize_failed` or
+ *   `record_authorize_timeout`
+ */
+export async function authorizeAccess(
+  scope: PanelScope,
+  feature: string,
+  collection: string,
+  access: PageAccess,
+  operation: RecordOperation,
+  anchor: string | null,
+  recordId?: string,
+): Promise<void> {
+  const { accessClass } = access;
+  const surface = scope.page?.name;
+  if (surface === undefined || !accessClass.operations.has(operation)) {
+    throw new PanelDrop('record_unauthorized', { collection, detail: operation });
+  }
+  const roles = accessClass.roles.get(operation);
+  if (roles && !roles.some((role) => scope.context.actor.roles.includes(role))) {
+    throw new PanelDrop('record_unauthorized', { collection, detail: `${operation} role` });
+  }
+  const allowed = await withTimeout(
+    scope.resourceTimeoutMs,
+    async (signal) => {
+      try {
+        return await accessClass.authorize({
+          tenantId: scope.context.tenantId,
+          actor: scope.context.actor,
+          context: scope.context,
+          host: scope.host,
+          surface,
+          feature,
+          collection,
+          operation,
+          anchor,
+          ...(recordId === undefined ? {} : { recordId }),
+          traceId: scope.traceId,
+          signal,
+        });
+      } catch (error) {
+        throw new PanelDrop('record_authorize_failed', {
+          collection,
+          detail: error instanceof Error ? error.name : typeof error,
+        });
+      }
+    },
+    () => new PanelDrop('record_authorize_timeout', { collection }),
+  );
+  if (allowed !== true)
+    throw new PanelDrop('record_unauthorized', { collection, detail: operation });
+}
+
+/** The access of a collection a checked page panel uses (checkPanel recorded every one). */
+export function pageAccess(checked: CheckedPanel, collection: string): PageAccess {
+  const access = checked.access.get(collection);
+  if (!access) throw new PanelDrop('collection_without_access', { collection });
+  return access;
+}
+
+/** The anchor a stored record body holds, when it is a string. */
+export function anchorOf(record: { readonly body: JsonObject }, field: string): string | null {
+  const value = record.body[field];
+  return typeof value === 'string' ? value : null;
 }
 
 /**
@@ -435,16 +580,148 @@ async function readRecord(
   const { collection, id } = record;
   const { store, records } = checked;
   if (!store) throw new PanelDrop('storage_not_configured');
+  if (scope.page) {
+    const access = pageAccess(checked, collection);
+    // Roles first, so nothing is read for an actor the class refuses outright; the anchor the
+    // host decides on is the stored one, never one from the browser or the runtime.
+    const roles = access.accessClass.roles.get('read');
+    if (roles && !roles.some((role) => scope.context.actor.roles.includes(role))) {
+      throw new PanelDrop('record_unauthorized', { collection, detail: 'read role' });
+    }
+    const found = await storeCall(scope, collection, async () =>
+      store.collection(collection).get(id),
+    );
+    // A page about a record that does not exist is not found, like a page that does not exist.
+    if (!found) throw new PanelDrop('not_found', { collection });
+    await authorizeAccess(
+      scope,
+      feature,
+      collection,
+      access,
+      'read',
+      anchorOf(found, access.anchor),
+      id,
+    );
+    return protocolRecord(found);
+  }
   if (!records) throw new PanelDrop('records_not_allowed_in_slot');
   // The host decides before the store is touched: nothing is read for a refused actor.
   await authorizeRecord(scope, records, feature, record, 'read');
+  const found = await storeCall(scope, collection, async () =>
+    store.collection(collection).get(id),
+  );
+  return found ? protocolRecord(found) : null;
+}
+
+/** Most records one query scans before it is cut off (`truncated`). */
+export const QUERY_SCAN_LIMIT = 200;
+
+/** A query's answer: records in (createdAt, id) order, at most its limit. */
+export interface QueryResult {
+  readonly items: FeatureRecord[];
+  readonly truncated: boolean;
+}
+
+function byCreation(a: StoredRecord, b: StoredRecord): number {
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
+ * Runs a page query: the class's `list` authorization (anchored when the query filters on the
+ * anchor field), then at most {@link QUERY_SCAN_LIMIT} matching records through the store's
+ * index on the first `where` field (the others checked on each record), ordered by (createdAt,
+ * id), each kept only if the class allows `read` with its stored anchor (one decision per
+ * anchor per query), cut to the query's limit. `truncated` says more records may match.
+ */
+async function runQuery(
+  scope: PanelScope,
+  checked: CheckedPanel,
+  feature: string,
+  query: ResolvedQuery,
+): Promise<QueryResult> {
+  const { collection, where, limit } = query;
+  const { store } = checked;
+  if (!store) throw new PanelDrop('storage_not_configured');
+  const access = pageAccess(checked, collection);
+  const anchored = where[access.anchor];
+  await authorizeAccess(
+    scope,
+    feature,
+    collection,
+    access,
+    'list',
+    typeof anchored === 'string' ? anchored : null,
+  );
+  const fields = Object.keys(where).toSorted();
+  const [first] = fields;
+  const records = store.collection(collection);
+  const matches = (record: StoredRecord): boolean =>
+    fields.every((field) => record.body[field] === where[field]);
+  const scanned: StoredRecord[] = [];
+  let cursor: string | undefined;
+  do {
+    const after = cursor;
+    // oxlint-disable-next-line no-await-in-loop -- pages are sequential by nature (cursor)
+    const page = await storeCall(scope, collection, async () => {
+      const options = { limit: MAX_STORE_PAGE, ...(after === undefined ? {} : { cursor: after }) };
+      if (first === undefined) return records.list(options);
+      const value = where[first];
+      if (value === undefined) return records.list(options);
+      return records.findBy(first, value, options);
+    });
+    scanned.push(...page.records.filter(matches));
+    cursor = page.cursor;
+  } while (cursor !== undefined && scanned.length < QUERY_SCAN_LIMIT);
+  let truncated = cursor !== undefined;
+
+  const decisions = new Map<string, boolean>();
+  const items: FeatureRecord[] = [];
+  for (const record of scanned.toSorted(byCreation)) {
+    const anchor = anchorOf(record, access.anchor);
+    if (anchor === null) continue;
+    let allowed = decisions.get(anchor);
+    if (allowed === undefined) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- one decision per anchor, stops at the limit
+        await authorizeAccess(scope, feature, collection, access, 'read', anchor, record.id);
+        allowed = true;
+      } catch (error) {
+        // A refusal hides the record; a failing or slow host drops the page (fail closed).
+        if (!(error instanceof PanelDrop) || error.reason !== 'record_unauthorized') throw error;
+        allowed = false;
+      }
+      decisions.set(anchor, allowed);
+    }
+    if (!allowed) continue;
+    if (items.length === limit) {
+      truncated = true;
+      break;
+    }
+    items.push(protocolRecord(record));
+  }
+  return { items, truncated };
+}
+
+/** Largest page the store returns. */
+const MAX_STORE_PAGE = 50;
+
+/**
+ * One feature store call within the per-call deadline. Storage errors drop the panel: an
+ * incompatible or invalid collection (`invalid_collection`), anything else
+ * (`record_read_failed`, with the storage code).
+ */
+async function storeCall<T>(
+  scope: PanelScope,
+  collection: string,
+  call: () => Promise<T>,
+): Promise<T> {
   try {
-    const found = await withTimeout(
+    return await withTimeout(
       scope.resourceTimeoutMs,
-      async () => store.collection(collection).get(id),
+      call,
       () => new PanelDrop('record_timeout', { collection }),
     );
-    return found ? protocolRecord(found) : null;
   } catch (error) {
     if (error instanceof PanelDrop) throw error;
     if (
@@ -517,7 +794,7 @@ export function planPanel(
   try {
     const checked = checkPanel(scope, panel);
     // A form saves only a record one of the panel's record sources reads (protocol), so the
-    // record reads are all the storage calls.
+    // record reads and queries (each bounded) are all the storage calls.
     const calls = checked.entries.length;
     if (calls > budget.remaining) {
       throw new PanelDrop('resource_budget_exceeded', {
@@ -564,6 +841,10 @@ export async function runPanel(
             callResource(scope, panel.feature, entry.call.resource, entry.call.input),
           );
           return [entry.key, output] as const;
+        }
+        if (entry.kind === 'query') {
+          const result = await limited(() => runQuery(scope, checked, panel.feature, entry.query));
+          return [entry.key, result] as const;
         }
         const record = await limited(() => readRecord(scope, checked, panel.feature, entry.record));
         return [entry.key, record] as const;

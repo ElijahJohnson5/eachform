@@ -65,6 +65,18 @@ export type Digest = string;
  */
 export type PrimitiveName = string;
 /**
+ * URL segment of a feature page in the host's page namespace (e.g. `/custom/<slug>`): lower-case letters and digits in hyphen-separated runs, 1-64 characters. Unique among the pages installed for one tenant.
+ */
+export type PageSlug = string;
+/**
+ * Heading of a feature page (1-120 code points, `message` character rules).
+ */
+export type PageTitle = string;
+/**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message = string;
+/**
  * Host role name as asserted by the host's verified session.
  */
 export type RoleName = string;
@@ -79,7 +91,7 @@ export type ReasonCode = string;
 /**
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
-export type Message = string;
+export type Message1 = string;
 /**
  * Aggregated result of all enabled guards for one hook invocation (runtime -> host SDK). Deny wins; guards run in stable feature-id order; the installation generation is pinned for the whole request. `unavailable` blocks like `denied` (fail closed) and is never mapped to allowed. Tentative precedence: unavailable > denied > allowed; denials collected before the failure stay in `reasons`.
  */
@@ -106,7 +118,7 @@ export type UnavailableKind =
 /**
  * A resource call or a record read.
  */
-export type DataSource = DataRequestTemplate | RecordSource;
+export type DataSource = DataRequestTemplate | RecordSource | RecordQuery;
 /**
  * A literal or a slot-context binding.
  */
@@ -114,7 +126,7 @@ export type InputValue = Literal | SlotBinding;
 /**
  * String (under the `message` character rules), number, boolean or null.
  */
-export type Literal = Message | number | boolean | null;
+export type Literal = Message1 | number | boolean | null;
 /**
  * Name of a feature storage collection (lowerCamelCase, 1-32 characters), e.g. inspections.
  */
@@ -127,6 +139,7 @@ export type RecordIdValue = RecordId | SlotBinding;
  * Identifier of one record within a collection and tenant: 1-64 characters of [A-Za-z0-9_-].
  */
 export type RecordId = string;
+export type QueryLimit = number;
 /**
  * One UI node, discriminated by `type`. At most 200 per tree and 12 deep (stage `semantic`).
  */
@@ -143,7 +156,8 @@ export type UiNode =
   | NumberInputNode
   | SelectNode
   | ListNode
-  | ButtonNode;
+  | ButtonNode
+  | LinkNode;
 /**
  * A literal or a binding (`data.*`, `slot.*`, or `item.*` inside a list item). Nothing is evaluated as code.
  */
@@ -185,6 +199,10 @@ export type ButtonInputValue = Literal | Binding;
  */
 export type PanelId = string;
 /**
+ * A substituted query or `createRecord` value: a string (at most 500 code points), a number or a boolean.
+ */
+export type ScalarValue = string | number | boolean;
+/**
  * Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords.
  */
 export type FieldSchema =
@@ -195,6 +213,10 @@ export type ItemBound = number;
  * @maxItems 64
  */
 export type RequiredFields = FieldName[];
+/**
+ * Name of a record access class a host registers on a page surface (kebab-case, at most 64 characters), e.g. job-anchored: the host's reusable rule for records anchored to one of its entities.
+ */
+export type AccessClassName = string;
 /**
  * SemVer 2.0.0 version without build metadata. Each numeric part has at most 9 digits so it fits every runtime's integer type.
  */
@@ -219,6 +241,10 @@ export type Digest1 = string;
  * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
  */
 export type Digest2 = string;
+/**
+ * An operation on feature records under an access class: `read` one record, `list` records by a bounded query, `create` a record (server-generated id), `update` a record (compare-and-set).
+ */
+export type RecordOperation = 'read' | 'list' | 'create' | 'update';
 /**
  * Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Phase 3 adds optional members: `mode` (`local`: `eachform.local.json`; `managed`: signed snapshots from the control plane), `state` (`active` or `expired` when known, `unknown` otherwise) and, when known, `notAfter` (the active snapshot's lease end). A Phase 1/2 runtime omits them. Pre-parse limits: 4 KiB, depth 4.
  */
@@ -265,6 +291,10 @@ export type SafeUint1 = number;
  */
 export type DiagnosticId1 = string;
 /**
+ * URL segment of a feature page in the host's page namespace (e.g. `/custom/<slug>`): lower-case letters and digits in hyphen-separated runs, 1-64 characters. Unique among the pages installed for one tenant.
+ */
+export type PageSlug1 = string;
+/**
  * File bytes in padded standard base64 (RFC 4648 section 4). At most 256 KiB decoded; canonical encoding is checked at stage `semantic`.
  */
 export type Base64File = string;
@@ -279,7 +309,7 @@ export type Uuid = string;
 /**
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
-export type Message1 = string;
+export type Message2 = string;
 /**
  * Snapshot generation of one environment: strictly increasing, from 1 to 2^53 - 1.
  */
@@ -291,7 +321,7 @@ export type UtcSeconds1 = string;
 /**
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
-export type Message2 = string;
+export type Message3 = string;
 /**
  * Host- or control-plane-issued identifier (ULID, UUID, external tenant ID, ...). Printable ASCII subset, 1-128 characters.
  */
@@ -334,7 +364,92 @@ export type BuildState =
 /**
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
-export type Message3 = string;
+export type Message4 = string;
+/**
+ * Identifier of one page within a feature (kebab-case slug), e.g. open-jobs. Stable across refinements; it is also the page's panel id.
+ */
+export type PageId = string;
+/**
+ * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
+ */
+export type Digest5 = string;
+export type CapabilityKind =
+  'slot' | 'pageSurface' | 'navigation' | 'resource' | 'action' | 'hook' | 'component';
+/**
+ * Semantic description for developers, reviewers and the authoring model (1-2000 code points). Plain text; may span lines (line feed only). Otherwise the same characters as `message` are forbidden, so a description cannot hide or reorder text in review UIs, logs or model prompts.
+ */
+export type Description1 = string;
+/**
+ * `<kind>:<name>`, e.g. `resource:jobs.list` or `pageSurface:custom.page`.
+ */
+export type CapabilityId = string;
+/**
+ * @maxItems 64
+ */
+export type NodeTypes = string[];
+/**
+ * Name of a record field, and of the form field that edits it (lowerCamelCase, 1-32 characters), e.g. photosTaken.
+ */
+export type FieldName1 = string;
+/**
+ * Name of a record field, and of the form field that edits it (lowerCamelCase, 1-32 characters), e.g. photosTaken.
+ */
+export type FieldName2 = string;
+/**
+ * @minItems 1
+ * @maxItems 16
+ */
+export type RoleList = [RoleName, ...RoleName[]];
+export type PlanPage = (
+  | {
+      view: unknown;
+    }
+  | {
+      views: unknown;
+    }
+) & {
+  surface: PrimitiveName;
+  slug: PageSlug;
+  title: PageTitle;
+  navigation?: NavigationEntry;
+  audience?: PageAudience;
+  view?: PlanView;
+  /**
+   * Several views shown in order, each with a stable `id` (its data key and form id).
+   *
+   * @minItems 1
+   * @maxItems 4
+   */
+  views?: [PlanView, ...PlanView[]];
+};
+/**
+ * What a page (part) shows: over a host resource (`source`) or one of the plan's collections (`collection`).
+ */
+export type PlanView = ResourceView | CollectionView;
+/**
+ * Stable id of a view within its page (lower-case letters and digits): the view's data key and, for edit and create views, its form id. Required in `views`.
+ */
+export type ViewId = string;
+/**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message5 = string;
+/**
+ * Dot-separated member names (1-5 segments), e.g. `items` or `customer.name`.
+ */
+export type FieldPath = string;
+/**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message6 = string;
+/**
+ * @maxItems 4
+ */
+export type Links = PlanLink[];
+/**
+ * A collection of this plan by name. `<feature>/<collection>` names another feature's collection, which a plan may not use (the checker refuses it).
+ */
+export type CollectionRef = string;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -386,9 +501,17 @@ export interface DocumentTypes {
   'installation-request': InstallationRequest;
   'installation-change-request': InstallationChangeRequest;
   'installation-state': InstallationState;
+  'navigation-request': NavigationRequest;
+  'navigation-resolution': NavigationResolution;
+  'page-request': PageRequest;
+  'page-resolution': PageResolution;
+  'page-response': PageResponse;
+  'page-submit-request': PageSubmitRequest;
+  'capability-catalog': CapabilityCatalog;
+  'feature-plan': FeaturePlan;
 }
 /**
- * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
+ * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
  */
 export interface ContractBundle {
   protocolVersion: ProtocolMajor;
@@ -417,6 +540,12 @@ export interface ContractBundle {
   };
   hooks: {
     [k: string]: HookDefinition | undefined;
+  };
+  /**
+   * Page surfaces: named, host-owned route namespaces (e.g. `custom.page`, served by the host under `/custom/<slug>`) on which features declare pages (`feature-manifest` `pages`). Optional and omitted when empty, so a contract without page surfaces keeps its canonical form and digest.
+   */
+  pageSurfaces?: {
+    [k: string]: PageSurfaceDefinition | undefined;
   };
   /**
    * Semantic UI component catalog the host renderer maps (spec 5.5).
@@ -461,13 +590,22 @@ export interface HookDefinition {
    */
   deadlineMs: number;
 }
+/**
+ * A host-owned page namespace. `context` is the schema of the page's route context hint (never an authorization credential); `permissions` are what an installation needs to place pages on it.
+ */
+export interface PageSurfaceDefinition {
+  version: Semver;
+  description: Description;
+  context: SchemaKey;
+  permissions: PermissionList;
+}
 export interface ComponentDefinition {
   version: Semver;
   description: Description;
   props: SchemaKey;
 }
 /**
- * Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. After schema validation (stage `semantic`): at least one of `ui` and `logic` is non-empty, `ui` keys appear in requires.slots and `logic` keys in requires.hooks. Pre-parse limits: 64 KiB, depth 16.
+ * Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. `pages` (optional, omitted when empty) declares the feature's pages on host page surfaces; it is the feature's lowered UI, never an access grant. After schema validation (stage `semantic`): at least one of `ui`, `logic` and `pages` is non-empty, `ui` keys appear in requires.slots, `logic` keys in requires.hooks, every page's `surface` in requires.pageSurfaces, and page slugs are unique. Pre-parse limits: 64 KiB, depth 16.
  */
 export interface FeatureManifest {
   protocol: ProtocolMajor;
@@ -493,6 +631,12 @@ export interface FeatureManifest {
   logic: {
     [k: string]: FileRef | undefined;
   };
+  /**
+   * The feature's pages by page id: the page surface it occupies, its slug and title, an optional navigation entry and audience, and its declarative UI tree. Optional and omitted when empty.
+   */
+  pages?: {
+    [k: string]: FeaturePage | undefined;
+  };
   storage?: FileRef1;
   tests?: FileRef;
 }
@@ -504,6 +648,7 @@ export interface FeatureRequirements {
   resources: PrimitiveRequirements;
   actions: PrimitiveRequirements;
   hooks: PrimitiveRequirements;
+  pageSurfaces?: PrimitiveRequirements1;
   components: {
     [k: string]: SemverRange | undefined;
   };
@@ -512,11 +657,45 @@ export interface PrimitiveRequirements {
   [k: string]: SemverRange | undefined;
 }
 /**
+ * Page surfaces the feature's pages occupy. Optional and omitted when empty.
+ */
+export interface PrimitiveRequirements1 {
+  [k: string]: SemverRange | undefined;
+}
+/**
  * Reference to an immutable file in a feature bundle, pinned by digest.
  */
 export interface FileRef {
   path: BundlePath;
   digest: Digest;
+}
+/**
+ * One page of the feature. Its tree is checked like a slot panel's (data resources in requires.resources, records in the feature's storage); in protocol v1 a page tree has no forms or buttons (the runtime refuses them).
+ */
+export interface FeaturePage {
+  surface: PrimitiveName;
+  slug: PageSlug;
+  title: PageTitle;
+  navigation?: NavigationEntry;
+  audience?: PageAudience;
+  ui: FileRef;
+}
+/**
+ * How a page appears in the host's navigation: its link label (1-64 code points, `message` character rules) and its order (ascending; ties by feature id, then page id).
+ */
+export interface NavigationEntry {
+  label: Message;
+  order: number;
+}
+/**
+ * Roles a page is meant for. It only narrows: the host SDK shows or opens the page only for an actor with one of these roles (from the host's verified session) and only if the host's own page-surface rule also allows it. It never grants access.
+ */
+export interface PageAudience {
+  /**
+   * @minItems 1
+   * @maxItems 16
+   */
+  roles: [RoleName, ...RoleName[]];
 }
 /**
  * Reference to an immutable file in a feature bundle, pinned by digest.
@@ -566,7 +745,7 @@ export interface Actor {
 export interface GuardResult {
   allowed: boolean;
   reasonCode?: ReasonCode;
-  message?: Message;
+  message?: Message1;
 }
 /**
  * Every enabled guard allowed, or the installation state is known and no guard is installed for this hook.
@@ -593,7 +772,7 @@ export interface DeniedOutcome {
 export interface DenialReason {
   feature: FeatureId;
   reasonCode?: ReasonCode;
-  message?: Message;
+  message?: Message1;
 }
 export interface UnavailableOutcome {
   outcome: 'unavailable';
@@ -647,7 +826,7 @@ export interface SupervisorApproval {
   approverId: OpaqueId;
 }
 /**
- * Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output or record), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.
+ * Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, or query result), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.
  */
 export interface UiTree {
   protocol: ProtocolMajor;
@@ -686,6 +865,19 @@ export interface RecordSource {
 export interface RecordLocator {
   collection: CollectionName;
   id: RecordIdValue;
+}
+/**
+ * Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id, and whether more matched than were returned.
+ */
+export interface RecordQuery {
+  query: QueryTemplate;
+}
+export interface QueryTemplate {
+  collection: CollectionName;
+  where?: {
+    [k: string]: InputValue | undefined;
+  };
+  limit?: QueryLimit;
 }
 /**
  * Vertical stack of child nodes.
@@ -732,8 +924,8 @@ export interface BadgeNode {
 export interface AlertNode {
   type: 'alert';
   tone: 'info' | 'success' | 'warning' | 'danger';
-  body: Message;
-  title?: Message;
+  body: Message1;
+  title?: Message1;
 }
 /**
  * List of labelled values.
@@ -746,7 +938,7 @@ export interface KeyValueNode {
   items: KeyValueItem[];
 }
 export interface KeyValueItem {
-  label: Message;
+  label: Message1;
   value: Expression;
 }
 /**
@@ -817,14 +1009,24 @@ export interface FormNode {
    * @maxItems 50
    */
   children: UiNode[];
-  submitLabel?: Message;
+  submitLabel?: Message1;
 }
 /**
- * What submitting does, in this order: write the record (compare-and-set against the version the browser saw), then call the host action. At least one of the two. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version.
+ * What submitting does, in this order: write the record (compare-and-set against the version the browser saw) or create one, then call the host action. At least one of them; `saveRecord` and `createRecord` exclude each other. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version.
  */
 export interface FormSubmit {
   saveRecord?: RecordLocator;
+  createRecord?: CreateRecord;
   thenAction?: ThenAction;
+}
+/**
+ * Creates a new record of the feature's own collection with a server-generated id (page trees only, ADR-0016): the form's field values plus `set` (literals or `slot.*` bindings substituted by the runtime, e.g. the record's anchor from the route context; never form values). A `set` field is not also a form field, and form fields plus `set` cover the record schema's required properties (stage `semantic`).
+ */
+export interface CreateRecord {
+  collection: CollectionName;
+  set?: {
+    [k: string]: InputValue | undefined;
+  };
 }
 /**
  * Host action called after a successful record write (or alone). `input` maps action input fields to literals, `slot.*` bindings or `form.<field>` values of this form; the host SDK builds it on the server from the authoritative tree and validates it against the action's input schema.
@@ -847,7 +1049,7 @@ export interface FormBinding {
 export interface CheckboxNode {
   type: 'checkbox';
   name: FieldName;
-  label: Message;
+  label: Message1;
   value?: boolean | Binding;
 }
 /**
@@ -856,10 +1058,10 @@ export interface CheckboxNode {
 export interface TextInputNode {
   type: 'input';
   name: FieldName;
-  label: Message;
+  label: Message1;
   inputType: 'text';
   maxLength?: number;
-  value?: Message | Binding;
+  value?: Message1 | Binding;
 }
 /**
  * Number form field, bounded by `min` and `max` when present. Starts with `value` if it is (or binds to) a number, else empty. Submits a number, or nothing when empty.
@@ -867,7 +1069,7 @@ export interface TextInputNode {
 export interface NumberInputNode {
   type: 'input';
   name: FieldName;
-  label: Message;
+  label: Message1;
   inputType: 'number';
   min?: number;
   max?: number;
@@ -879,7 +1081,7 @@ export interface NumberInputNode {
 export interface SelectNode {
   type: 'select';
   name: FieldName;
-  label: Message;
+  label: Message1;
   /**
    * @minItems 1
    * @maxItems 32
@@ -889,7 +1091,7 @@ export interface SelectNode {
 }
 export interface SelectOption {
   value: OptionValue;
-  label: Message;
+  label: Message1;
 }
 /**
  * Renders `item` once per element of the array `items` binds to, for at most the first 100 elements; anything but an array renders nothing. Inside `item`, `item.*` reads the element. Lists do not nest (stage `semantic`).
@@ -905,12 +1107,23 @@ export interface ListNode {
 export interface ButtonNode {
   type: 'button';
   id: TriggerId;
-  label: Message;
+  label: Message1;
   action: PrimitiveName;
   input: {
     [k: string]: ButtonInputValue | undefined;
   };
-  confirm?: Message;
+  confirm?: Message1;
+}
+/**
+ * A link to another page of the same feature on the same page surface (page trees only, ADR-0016), by its slug; the host builds the URL in its own page namespace from the slug and `context` (route context values: literals or bindings, e.g. `item.id` in a list item). Opening the target is authorized again like any page. The runtime refuses a link to a slug that is not one of the feature's pages on the surface.
+ */
+export interface LinkNode {
+  type: 'link';
+  label: Message1;
+  page: PageSlug;
+  context?: {
+    [k: string]: Expression | undefined;
+  };
 }
 /**
  * Slot resolution request (host server SDK -> runtime, `POST /v1/resolve-slot`). The host SDK builds `context` from its verified session, never from browser input. `slotContext` is a hint, not a credential; the runtime validates it against the slot's `context` schema from the contract bundle. Pre-parse limits: 64 KiB, depth 32.
@@ -928,7 +1141,7 @@ export interface SlotRequest {
   };
 }
 /**
- * Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal), `collections` names exactly the tree's record collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.
+ * Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal, for a query a query of the tree's collection with the tree's `where` fields, literal values and `limit`, 20 when the tree has none), `collections` names exactly the tree's record, query and `createRecord` collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `createRecord` the tree's collection with exactly its `set` fields and literal values, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.
  */
 export interface SlotResolution {
   generation: SafeUint;
@@ -943,13 +1156,13 @@ export interface ResolvedPanel {
   panelId: PanelId;
   tree: UiTree;
   /**
-   * Data sources by data key (exactly the tree's keys): resource calls with concrete input, and record reads with a concrete id.
+   * Data sources by data key (exactly the tree's keys): resource calls with concrete input, record reads with a concrete id, and queries with concrete values.
    */
   data: {
-    [k: string]: DataRequest | RecordRequest | undefined;
+    [k: string]: DataRequest | RecordRequest | QueryRequest | undefined;
   };
   /**
-   * Declarations, from the feature's storage, of the collections the tree's record sources name (its forms save only to those). Omitted when empty.
+   * Declarations, from the feature's storage, of the collections the tree's record sources, queries and `createRecord` forms name (its forms save only to those). Omitted when empty.
    */
   collections?: {
     [k: string]: CollectionDefinition | undefined;
@@ -990,6 +1203,19 @@ export interface ResolvedRecord {
   id: RecordId;
 }
 /**
+ * One bounded query for the host SDK to run on the feature's storage for the current tenant (page panels only), with its `where` values substituted.
+ */
+export interface QueryRequest {
+  query: ResolvedQuery;
+}
+export interface ResolvedQuery {
+  collection: CollectionName;
+  where: {
+    [k: string]: ScalarValue | undefined;
+  };
+  limit: QueryLimit;
+}
+/**
  * One collection. `maxRecordBytes` bounds the RFC 8785 canonical UTF-8 size of a record body (system fields excluded); `maxRecordsPerTenant` bounds how many records one tenant may create.
  */
 export interface CollectionDefinition {
@@ -1007,13 +1233,14 @@ export interface CollectionDefinition {
   indexes: FieldName[];
   maxRecordBytes: number;
   maxRecordsPerTenant: number;
+  access?: CollectionAccess;
 }
 /**
  * JSON Schema 2020-12 of a record body: a closed object (`additionalProperties: false`) whose properties use the field schema subset below. The subset has no regular-expression keyword (`pattern`, `patternProperties`, `propertyNames`, `format`): feature-supplied regular expressions would run on the host's backtracking engine (WP-P2R finding 1).
  */
 export interface RecordSchema {
   $schema?: 'https://json-schema.org/draft/2020-12/schema';
-  title?: Message;
+  title?: Message1;
   description?: Description;
   type: 'object';
   additionalProperties: false;
@@ -1025,7 +1252,7 @@ export interface FieldProperties {
 }
 export interface StringField {
   type: 'string';
-  title?: Message;
+  title?: Message1;
   description?: Description;
   /**
    * @minItems 1
@@ -1038,7 +1265,7 @@ export interface StringField {
 }
 export interface NumberField {
   type: 'number';
-  title?: Message;
+  title?: Message1;
   description?: Description;
   /**
    * @minItems 1
@@ -1054,7 +1281,7 @@ export interface NumberField {
 }
 export interface IntegerField {
   type: 'integer';
-  title?: Message;
+  title?: Message1;
   description?: Description;
   /**
    * @minItems 1
@@ -1070,7 +1297,7 @@ export interface IntegerField {
 }
 export interface BooleanField {
   type: 'boolean';
-  title?: Message;
+  title?: Message1;
   description?: Description;
   const?: boolean;
 }
@@ -1079,7 +1306,7 @@ export interface BooleanField {
  */
 export interface ArrayField {
   type: 'array';
-  title?: Message;
+  title?: Message1;
   description?: Description;
   items: FieldSchema;
   minItems?: ItemBound;
@@ -1091,18 +1318,35 @@ export interface ArrayField {
  */
 export interface ObjectField {
   type: 'object';
-  title?: Message;
+  title?: Message1;
   description?: Description;
   additionalProperties: false;
   properties: FieldProperties;
   required?: RequiredFields;
 }
 /**
- * What submitting one form writes (`saveRecord`, with its id substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).
+ * How pages reach the collection's records (ADR-0016): through the host's access class `class` on the page surface, with each record anchored to a host entity by its `anchor` field (a required top-level string property). The host evaluates the actor against the stored anchor on every read, list item and write; a page create takes the anchor from the authorized route context, an update never changes it. Without `access`, records are reachable only through slot record authorization (ADR-0012). Never changes between collection versions.
+ */
+export interface CollectionAccess {
+  class: AccessClassName;
+  anchor: FieldName;
+}
+/**
+ * What submitting one form writes (`saveRecord`, with its id substituted, or `createRecord`, with its `set` values substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).
  */
 export interface ResolvedForm {
   saveRecord?: ResolvedRecord;
+  createRecord?: ResolvedCreate;
   thenAction?: PrimitiveName;
+}
+/**
+ * A record a form creates: its collection and the `set` values, substituted.
+ */
+export interface ResolvedCreate {
+  collection: CollectionName;
+  set: {
+    [k: string]: ScalarValue | undefined;
+  };
 }
 /**
  * An action a panel may trigger.
@@ -1111,7 +1355,7 @@ export interface ResolvedAction {
   version: Semver1;
 }
 /**
- * Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object and every record key null or a valid `feature-record` (schema and semantic checks). Pre-parse limits: 1 MiB, depth 64.
+ * Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit). The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), and every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean). Pre-parse limits: 1 MiB, depth 64.
  */
 export interface SlotResponse {
   /**
@@ -1183,6 +1427,16 @@ export interface LocalInstallation {
    * @maxItems 16
    */
   collections?: CollectionName[];
+  /**
+   * Record operations granted per collection for page access classes (ADR-0016). A collection whose storage declaration has an `access` class is usable on pages only for the operations listed here (absent: none), so the runtime withholds a page that reads, lists, creates or updates beyond them. Every key must also be in `collections` (checked by the runtime). Slot record access (ADR-0012) ignores it.
+   */
+  collectionOperations?: {
+    /**
+     * @minItems 1
+     * @maxItems 4
+     */
+    [k: string]: [RecordOperation, ...RecordOperation[]] | undefined;
+  };
 }
 /**
  * Installation state is loaded. With `state: expired` the snapshot's lease has ended: guards return `unavailable` (`snapshot_expired`) and slots resolve to nothing.
@@ -1209,7 +1463,7 @@ export interface RuntimeHealthUnknown {
   state?: 'unknown';
 }
 /**
- * Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean. Pre-parse limits: 64 KiB, depth 32.
+ * Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean, and an `access` anchor names a required top-level property of type string. Pre-parse limits: 64 KiB, depth 32.
  */
 export interface FeatureStorage {
   protocol: ProtocolMajor;
@@ -1286,9 +1540,9 @@ export interface SubmitResponse {
  */
 export interface SubmitProblem {
   type: string;
-  title: Message;
+  title: Message1;
   status: number;
-  detail: Message;
+  detail: Message1;
   code: ProblemCode;
   traceId: TraceId;
   diagnosticId?: DiagnosticId;
@@ -1319,7 +1573,7 @@ export interface CurrentRecord {
  */
 export interface FieldError {
   field: FieldName;
-  message: Message;
+  message: Message1;
 }
 /**
  * One guard denial, with defaults filled in by the SDK.
@@ -1327,7 +1581,7 @@ export interface FieldError {
 export interface BlockReason {
   feature: FeatureId;
   code: ReasonCode;
-  message: Message;
+  message: Message1;
 }
 /**
  * One host action invocation as the server SDK reports it to the host's `onAudit` callback (spec 4.5). Records who did what, where and with which outcome, and a digest of the input, never raw input values. `trigger` is absent when host code called the action directly. `code` names the refusal or failure (the problem code the caller got), `diagnosticId` the server log entry of a failure. Pre-parse limits: 8 KiB, depth 4.
@@ -1376,6 +1630,7 @@ export interface SubmitAuditEvent {
   slot: PrimitiveName;
   feature?: FeatureId;
   panelId?: PanelId;
+  page?: PageSlug1;
   trigger?: SubmitTrigger;
   record?: AuditedRecord;
   idempotencyKey: IdempotencyKey;
@@ -1499,13 +1754,13 @@ export interface BuildReport {
     line?: number;
     column?: number;
     code: ReasonCode;
-    message: Message;
+    message: Message1;
   }[];
   /**
    * @maxItems 128
    */
   tests: {
-    name: Message1;
+    name: Message2;
     outcome: 'passed' | 'failed';
     /**
      * Expected result (any JSON).
@@ -1611,7 +1866,7 @@ export interface KillSwitchPolicy {
     feature: FeatureId;
     tenant?: OpaqueId;
     hook?: PrimitiveName;
-    reason?: Message;
+    reason?: Message1;
   }[];
   /**
    * @maxItems 256
@@ -1623,7 +1878,7 @@ export interface KillSwitchPolicy {
      * Confirms that disabling removes required guards (a vendor policy change).
      */
     overrideRequired?: true;
-    reason: Message2;
+    reason: Message3;
   }[];
 }
 /**
@@ -1639,7 +1894,7 @@ export interface RuntimeAck {
   previousGeneration?: Generation;
   lastError?: {
     code: string;
-    message: Message;
+    message: Message1;
     generation?: Generation;
   };
   killSwitch?: {
@@ -1845,7 +2100,7 @@ export interface InstallationRequest {
  * Body of `POST …/installations/{tenant}/{feature}/disable` and `/rollback` (publisher role). Rollback installs the previous approved artifact as a new generation. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 4 KiB, depth 2.
  */
 export interface InstallationChangeRequest {
-  reason: Message3;
+  reason: Message4;
 }
 /**
  * An installation's desired and observed state: the answer to an installation `PUT`, `disable` or `rollback`. `state` is the desired state; `observed` is what runtimes last acknowledged (all null until then). Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `observed.at` exists when present. Pre-parse limits: 8 KiB, depth 4.
@@ -1871,4 +2126,378 @@ export interface InstallationState {
     artifact: Digest | null;
     at: UtcInstant | null;
   };
+}
+/**
+ * Navigation entries request (host server SDK -> runtime, `POST /v1/resolve-navigation`): the pages with a navigation entry that features installed for the context's tenant place on one page surface. The host SDK builds `context` from its verified session, never from browser input. The answer only says what is installed; the host SDK still decides per actor which entries to show. Pre-parse limits: 16 KiB, depth 8.
+ */
+export interface NavigationRequest {
+  protocol: ProtocolMajor;
+  surface: PrimitiveName;
+  surfaceVersion: Semver;
+  context: HostContext;
+}
+/**
+ * Navigation entries of one page surface for one tenant (runtime -> host server SDK): every installed page with a `navigation` entry whose installation the runtime would serve (surface version admitted by the manifest, surface permissions granted, not disabled by the kill switch). Ordered by `navigation.order`, then feature id, then page id. Entries carry no data and no tree; opening a page is a separate `resolve-page` request that the host authorizes again. No entry means `entries: []`. After schema validation (stage `semantic`): (feature, page) pairs and slugs are unique. Pre-parse limits: 64 KiB, depth 8.
+ */
+export interface NavigationResolution {
+  generation: SafeUint;
+  traceId: TraceId;
+  /**
+   * @maxItems 64
+   */
+  entries: ResolvedNavigationEntry[];
+}
+export interface ResolvedNavigationEntry {
+  feature: FeatureId;
+  page: PageId;
+  slug: PageSlug;
+  title: PageTitle;
+  navigation: NavigationEntry;
+  audience?: PageAudience;
+}
+/**
+ * Page resolution request (host server SDK -> runtime, `POST /v1/resolve-page`): the page installed for the context's tenant under `slug` on one page surface. The host SDK builds `context` from its verified session, never from browser input. `pageContext` is a hint, not a credential (e.g. a job id from the page URL); the runtime validates it against the surface's `context` schema and substitutes it for the tree's `slot.*` bindings, exactly like a slot context. Pre-parse limits: 64 KiB, depth 32.
+ */
+export interface PageRequest {
+  protocol: ProtocolMajor;
+  surface: PrimitiveName;
+  surfaceVersion: Semver;
+  slug: PageSlug;
+  context: HostContext;
+  /**
+   * Route context. Its shape is defined by the page surface's context schema in the host contract.
+   */
+  pageContext: {
+    [k: string]: unknown | undefined;
+  };
+}
+/**
+ * The page installed for one tenant under one slug of a page surface (runtime -> host server SDK). `page` is absent when no installed page has the slug, or when the runtime withholds it (the same rules as a slot panel: surface version not admitted, a surface, resource or action permission not granted, a collection not granted, a resource input that does not match its schema after substituting `pageContext`, or a kill-switch disable), so an unknown, foreign, unpublished and withheld page are indistinguishable. `page.panel` is a `slot-resolution` panel whose `panelId` is the page id; the host SDK resolves its data with its own resolvers, authorization and storage. After schema validation (stage `semantic`): the panel passes the `slot-resolution` panel checks. Pre-parse limits: 512 KiB, depth 64.
+ */
+export interface PageResolution {
+  generation: SafeUint;
+  traceId: TraceId;
+  page?: ResolvedPage;
+}
+export interface ResolvedPage {
+  slug: PageSlug;
+  title: PageTitle;
+  navigation?: NavigationEntry;
+  audience?: PageAudience;
+  panel: ResolvedPanel;
+}
+/**
+ * Response of the host's same-origin page route (host server SDK -> browser React SDK), and what a host page renders: one page with its title and a `slot-response` panel whose `panelId` is the page id and whose data the host already authorized and resolved. Carries no runtime credentials, runtime URLs or raw diagnostics. Every page the actor may not open, and every unknown, foreign, unpublished or withheld one, is a uniform 404 instead. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.
+ */
+export interface PageResponse {
+  page: PageView;
+}
+export interface PageView {
+  slug: PageSlug;
+  title: PageTitle;
+  panel: SlotPanel;
+}
+/**
+ * Body of the host's same-origin page submit route (browser React SDK -> host server SDK, ADR-0016): a user submits a form of a feature page. It names the page and the form only: the SDK derives tenant and actor from its verified session, re-resolves the page by slug through the runtime (`resolve-page`) for the actor, requires it to render for them now, and takes the record to write or create (and its anchor) from that authoritative tree, never from the browser. `values` and `expectedVersion` follow `submit-request` form submissions; a form that creates a record sends no `expectedVersion`. The answer is a `submit-response` or a `submit-problem`. Pre-parse limits: 16 KiB, depth 16.
+ */
+export interface PageSubmitRequest {
+  surface: PrimitiveName;
+  slug: PageSlug;
+  /**
+   * The route context the page was rendered with; validated against the surface's context schema again. A hint, never a credential.
+   */
+  pageContext: {
+    [k: string]: unknown | undefined;
+  };
+  feature: FeatureId;
+  pageId: PageId;
+  idempotencyKey: IdempotencyKey;
+  formId: TriggerId;
+  values: {
+    [k: string]: SubmittedValue | undefined;
+  };
+  expectedVersion?: number | null;
+}
+/**
+ * Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. Pre-parse limits: 1 MiB, depth 64.
+ */
+export interface CapabilityCatalog {
+  /**
+   * 1: slice 3 (pages over resources). 2 adds `storage` (feature-owned collections and their views, ADR-0016); a version 1 catalog has no `storage`.
+   */
+  catalogVersion: 1 | 2;
+  appId: OpaqueId;
+  environment: EnvironmentName;
+  contract: Digest5;
+  capabilities: {
+    [k: string]: Capability | undefined;
+  };
+  /**
+   * The contract's JSON Schemas that capabilities reference, by the contract's schema key.
+   */
+  schemas: {
+    [k: string]: JsonSchemaDocument | undefined;
+  };
+  renderer: RendererSupport;
+  storage?: StorageSupport;
+  /**
+   * @maxItems 512
+   */
+  diagnostics: CatalogDiagnostic[];
+}
+export interface Capability {
+  kind: CapabilityKind;
+  /**
+   * The contract name: a primitive name, a component name, or for `navigation` the page surface it links to.
+   */
+  name: string;
+  version: Semver;
+  description: Description;
+  meaning?: Description1;
+  /**
+   * Whether a feature plan may use it: the provider opted in and its permissions and meaning are known.
+   */
+  authorable: boolean;
+  /**
+   * Permissions an installation must be granted to use it (from the contract).
+   *
+   * @maxItems 16
+   */
+  permissions: PermissionName[];
+  /**
+   * Its contract schemas by role, as keys of the catalog's `schemas`.
+   */
+  schemas: {
+    context?: SchemaKey;
+    input?: SchemaKey;
+    output?: SchemaKey;
+    props?: SchemaKey;
+  };
+  /**
+   * @maxItems 64
+   */
+  relationships: CapabilityRelationship[];
+}
+/**
+ * A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target.
+ */
+export interface CapabilityRelationship {
+  type: 'reads' | 'triggers' | 'opens' | 'names';
+  target?: CapabilityId;
+  field?: string;
+  entity?: string;
+  description?: Description;
+}
+/**
+ * UI tree support of the host renderer: the protocol UI tree major, every node type, and the node types a page tree may use.
+ */
+export interface RendererSupport {
+  uiTree: ProtocolMajor;
+  nodes: NodeTypes;
+  pageNodes: NodeTypes;
+}
+/**
+ * What a plan needs to know to define feature-owned collections and views over them (catalog version 2, ADR-0016): the view kinds and editable field types the plan compiler supports, the bounds it enforces, and per page surface the route-context field carrying a record id and the host's access classes (derived from the surface's registration). An access class is the host's reusable rule for records anchored to one of its entities: the operations it allows, the roles each operation needs, and the anchor entity with the route-context field that names it. It describes authority and never confers it: installations still grant each collection and its operations.
+ */
+export interface StorageSupport {
+  /**
+   * @maxItems 16
+   */
+  viewKinds: string[];
+  /**
+   * Record field types a view can edit: `string` (text input, at most 500 characters), `enum` (a string with `enum`: select), `integer` and `number` (number input with the schema's bounds), `boolean` (checkbox).
+   *
+   * @maxItems 16
+   */
+  fieldTypes: string[];
+  limits: {
+    [k: string]: number | undefined;
+  };
+  surfaces: {
+    [k: string]: SurfaceStorage | undefined;
+  };
+}
+export interface SurfaceStorage {
+  recordContext?: FieldName1;
+  accessClasses: {
+    [k: string]: AccessClass | undefined;
+  };
+}
+export interface AccessClass {
+  description: Description;
+  anchor: {
+    entity: string;
+    context?: FieldName2;
+  };
+  /**
+   * @minItems 1
+   * @maxItems 4
+   */
+  operations: [RecordOperation, ...RecordOperation[]];
+  /**
+   * Roles an actor needs per operation, when the host restricts it by role (besides its own rule on the anchor).
+   */
+  roles?: {
+    read?: RoleList;
+    list?: RoleList;
+    create?: RoleList;
+    update?: RoleList;
+  };
+}
+/**
+ * Why a capability is not (fully) authorable, and what the provider can do about it.
+ */
+export interface CatalogDiagnostic {
+  code: string;
+  severity: 'warning' | 'info';
+  capability: CapabilityId;
+  message: Description;
+  fix?: Description;
+}
+/**
+ * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit` or `create`, ADR-0016), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. Pre-parse limits: 64 KiB, depth 16.
+ */
+export interface FeaturePlan {
+  planVersion: 1;
+  feature: PlanFeature;
+  pins: PlanPins;
+  /**
+   * Permissions the feature requests, declared explicitly so reviewers and installers see them. Must cover every permission the capabilities the plan uses require.
+   *
+   * @maxItems 64
+   */
+  permissions: PermissionName[];
+  pages: {
+    [k: string]: PlanPage | undefined;
+  };
+  /**
+   * The feature's own collections by name (stable: renaming a collection is a new collection). Optional.
+   */
+  collections?: {
+    [k: string]: PlanCollection | undefined;
+  };
+}
+export interface PlanFeature {
+  id: FeatureId;
+  version: Semver;
+  description?: Description;
+}
+/**
+ * Digests of the capability catalog and the contract the plan was written against. A plan pinned to any other catalog or contract is stale and is not compiled.
+ */
+export interface PlanPins {
+  catalog: Digest;
+  contract: Digest;
+}
+/**
+ * `list`: one row per element of the array at `items` in the source's output, showing `fields` of each element. `detail`: `fields` of the source's output. `links` lead to other pages of the plan.
+ */
+export interface ResourceView {
+  id?: ViewId;
+  kind: 'list' | 'detail';
+  title?: Message5;
+  source: ResourceSource;
+  items?: FieldPath;
+  /**
+   * @minItems 1
+   * @maxItems 16
+   */
+  fields: [DisplayField, ...DisplayField[]];
+  links?: Links;
+}
+/**
+ * One call of an authorable host resource, with its input bindings.
+ */
+export interface ResourceSource {
+  resource: PrimitiveName;
+  input: {
+    [k: string]: PlanBinding | undefined;
+  };
+}
+/**
+ * `const`: a literal. `context`: a field of the page's route context (read direction: into resource inputs, query values, record ids, anchors, links and displays). `field`: a field of the source's output, of the list element in a list, or of the record body (only for displayed values and links). `record`: a system field of the shown record or row (`id`, `createdAt`, `updatedAt`).
+ */
+export interface PlanBinding {
+  const?: Message1 | number | boolean | null;
+  context?: FieldPath;
+  field?: FieldPath;
+  record?: 'id' | 'createdAt' | 'updatedAt';
+}
+export interface DisplayField {
+  label: Message6;
+  value: PlanBinding;
+  display?: 'text' | 'badge';
+}
+/**
+ * A link to another page of this plan (`page`, a page id) with its route context bound from literals, the route context, the shown record or row (`field`, `record`).
+ */
+export interface PlanLink {
+  label: Message5;
+  page: PageId;
+  context?: {
+    [k: string]: PlanBinding | undefined;
+  };
+}
+/**
+ * A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context) and fixed values from `set` (record fields the form does not ask for, each a literal the field's schema accepts). Which members each kind takes is checked by the plan checker.
+ */
+export interface CollectionView {
+  id?: ViewId;
+  kind: 'list' | 'detail' | 'edit' | 'create';
+  title?: Message5;
+  collection: CollectionRef;
+  where?: {
+    [k: string]: PlanBinding | undefined;
+  };
+  limit?: number;
+  record?: PlanBinding;
+  anchor?: PlanBinding;
+  /**
+   * `create` only: record fields the new record gets as fixed values (`{ "const": <literal> }`), e.g. the initial state of a workflow. Never the anchor and never a field the form asks for; together with the form fields and the anchor they cover the record's required fields. Lowered into the form's `createRecord.set` (at most 8 entries with the anchor).
+   */
+  set?: {
+    [k: string]: PlanConstant | undefined;
+  };
+  /**
+   * @minItems 1
+   * @maxItems 16
+   */
+  fields: [DisplayField | EditField, ...(DisplayField | EditField)[]];
+  links?: Links;
+  submitLabel?: Message5;
+}
+/**
+ * A fixed value: a literal (string under the `message` character rules, number, boolean or null), checked against the schema of the field it is written into.
+ */
+export interface PlanConstant {
+  const: Message1 | number | boolean | null;
+}
+/**
+ * A form control for record field `field`, derived from its type in the record schema (text input, number input with the schema's bounds, checkbox, or select for an `enum`; `options` labels enum values).
+ */
+export interface EditField {
+  field: FieldName;
+  label: Message5;
+  options?: {
+    [k: string]: Message5 | undefined;
+  };
+}
+/**
+ * A feature-owned collection: lowered into the bundle's `feature-storage` with `access: { class: access, anchor: anchor.field }`. `anchor.entity` must be the entity the access class anchors to.
+ */
+export interface PlanCollection {
+  version?: number;
+  description?: Description;
+  access: AccessClassName;
+  anchor: {
+    field: FieldName;
+    entity: string;
+  };
+  record: RecordSchema;
+  /**
+   * @maxItems 4
+   */
+  indexes: FieldName[];
+  maxRecordBytes: number;
+  maxRecordsPerTenant: number;
 }

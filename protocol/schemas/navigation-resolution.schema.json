@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.invalid/protocol/v1/navigation-resolution.schema.json",
+  "title": "NavigationResolution",
+  "description": "Navigation entries of one page surface for one tenant (runtime -> host server SDK): every installed page with a `navigation` entry whose installation the runtime would serve (surface version admitted by the manifest, surface permissions granted, not disabled by the kill switch). Ordered by `navigation.order`, then feature id, then page id. Entries carry no data and no tree; opening a page is a separate `resolve-page` request that the host authorizes again. No entry means `entries: []`. After schema validation (stage `semantic`): (feature, page) pairs and slugs are unique. Pre-parse limits: 64 KiB, depth 8.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["generation", "traceId", "entries"],
+  "properties": {
+    "generation": { "$ref": "common.schema.json#/$defs/safeUint" },
+    "traceId": { "$ref": "common.schema.json#/$defs/traceId" },
+    "entries": {
+      "type": "array",
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "title": "ResolvedNavigationEntry",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature", "page", "slug", "title", "navigation"],
+      "properties": {
+        "feature": { "$ref": "common.schema.json#/$defs/featureId" },
+        "page": { "$ref": "common.schema.json#/$defs/pageId" },
+        "slug": { "$ref": "common.schema.json#/$defs/pageSlug" },
+        "title": { "$ref": "common.schema.json#/$defs/pageTitle" },
+        "navigation": { "$ref": "common.schema.json#/$defs/navigationEntry" },
+        "audience": { "$ref": "common.schema.json#/$defs/pageAudience" }
+      }
+    }
+  }
+}

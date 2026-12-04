@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { SlotRequestError, createBrowserClient, exceedsDepth } from './client.ts';
+import {
+  SlotRequestError,
+  SubmitRequestError,
+  createBrowserClient,
+  exceedsDepth,
+} from './client.ts';
 import type { SlotRequestErrorCode } from './client.ts';
 import { panel } from './test-fixtures.ts';
 
@@ -195,5 +200,52 @@ describe('exceedsDepth', () => {
     // {"a":"\"[["} has depth 1; {"a":"\\","b":[]} has depth 2.
     expect(exceedsDepth(`{"a":"${slash}"[["}`, 1)).toBe(false);
     expect(exceedsDepth(`{"a":"${slash}${slash}","b":[]}`, 1)).toBe(true);
+  });
+});
+
+describe('createBrowserClient: pages', () => {
+  const page = { surface: 'custom.page', slug: 'open-jobs', pageContext: { jobId: 'job_1' } };
+  const submission = {
+    ...page,
+    feature: 'installation-compliance',
+    pageId: 'inspection-panel',
+    formId: 'add',
+    values: { name: 'x' },
+  };
+
+  it('refuses a page submission naming an invalid page before any request', async () => {
+    const fetchMock = mockFetch(json({ panel: null }));
+    const client = createBrowserClient({ fetch: fetchMock });
+    await Promise.all(
+      ['Open-Jobs', 'a/b', '', 'a'.repeat(65)].map(async (slug) => {
+        await expect(client.submitPageForm?.({ ...submission, slug })).rejects.toBeInstanceOf(
+          SubmitRequestError,
+        );
+      }),
+    );
+    await expect(
+      client.submitPageForm?.({ ...submission, expectedVersion: 0 }),
+    ).rejects.toBeInstanceOf(SubmitRequestError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses page endpoints that are not same-origin paths', () => {
+    expect(() => createBrowserClient({ pageSubmitEndpoint: 'https://evil.example/x' })).toThrow(
+      TypeError,
+    );
+    expect(() => createBrowserClient({ pageEndpoint: '//evil.example/x' })).toThrow(TypeError);
+  });
+
+  it('loads a page panel, null on 404, and refuses a page response for another slug', async () => {
+    const answer = { page: { slug: 'open-jobs', title: 'Open jobs', panel: panel() } };
+    const ok = createBrowserClient({ fetch: mockFetch(json(answer)) });
+    expect(await ok.fetchPage?.(page)).toMatchObject({ panelId: 'inspection-panel' });
+    const gone = createBrowserClient({ fetch: mockFetch(json({}, { status: 404 })) });
+    expect(await gone.fetchPage?.(page)).toBeNull();
+    const other = { page: { ...answer.page, slug: 'other' } };
+    const wrong = createBrowserClient({ fetch: mockFetch(json(other)) });
+    expect((await rejection(wrong.fetchPage?.(page) ?? Promise.resolve())).code).toBe(
+      'invalid_response',
+    );
   });
 });

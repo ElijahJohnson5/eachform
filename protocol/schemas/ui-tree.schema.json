@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
   "title": "UiTree",
-  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output or record), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
+  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, or query result), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "data", "root"],
@@ -42,8 +42,50 @@
         },
         {
           "$ref": "#/$defs/recordSource"
+        },
+        {
+          "$ref": "#/$defs/recordQuery"
         }
       ]
+    },
+    "recordQuery": {
+      "title": "RecordQuery",
+      "description": "Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id, and whether more matched than were returned.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query"],
+      "properties": {
+        "query": {
+          "title": "QueryTemplate",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["collection"],
+          "properties": {
+            "collection": {
+              "$ref": "common.schema.json#/$defs/collectionName"
+            },
+            "where": {
+              "type": "object",
+              "maxProperties": 2,
+              "propertyNames": {
+                "$ref": "common.schema.json#/$defs/fieldName"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/inputValue"
+              }
+            },
+            "limit": {
+              "$ref": "#/$defs/queryLimit"
+            }
+          }
+        }
+      }
+    },
+    "queryLimit": {
+      "title": "QueryLimit",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
     },
     "recordSource": {
       "title": "RecordSource",
@@ -423,6 +465,9 @@
         },
         {
           "$ref": "#/$defs/buttonNode"
+        },
+        {
+          "$ref": "#/$defs/linkNode"
         }
       ]
     },
@@ -600,7 +645,7 @@
     },
     "formSubmit": {
       "title": "FormSubmit",
-      "description": "What submitting does, in this order: write the record (compare-and-set against the version the browser saw), then call the host action. At least one of the two. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version.",
+      "description": "What submitting does, in this order: write the record (compare-and-set against the version the browser saw) or create one, then call the host action. At least one of them; `saveRecord` and `createRecord` exclude each other. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version.",
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
@@ -608,8 +653,33 @@
         "saveRecord": {
           "$ref": "#/$defs/recordLocator"
         },
+        "createRecord": {
+          "$ref": "#/$defs/createRecord"
+        },
         "thenAction": {
           "$ref": "#/$defs/thenAction"
+        }
+      }
+    },
+    "createRecord": {
+      "title": "CreateRecord",
+      "description": "Creates a new record of the feature's own collection with a server-generated id (page trees only, ADR-0016): the form's field values plus `set` (literals or `slot.*` bindings substituted by the runtime, e.g. the record's anchor from the route context; never form values). A `set` field is not also a form field, and form fields plus `set` cover the record schema's required properties (stage `semantic`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["collection"],
+      "properties": {
+        "collection": {
+          "$ref": "common.schema.json#/$defs/collectionName"
+        },
+        "set": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/inputValue"
+          }
         }
       }
     },
@@ -866,6 +936,35 @@
         },
         "confirm": {
           "$ref": "common.schema.json#/$defs/message"
+        }
+      }
+    },
+    "linkNode": {
+      "title": "LinkNode",
+      "description": "A link to another page of the same feature on the same page surface (page trees only, ADR-0016), by its slug; the host builds the URL in its own page namespace from the slug and `context` (route context values: literals or bindings, e.g. `item.id` in a list item). Opening the target is authorized again like any page. The runtime refuses a link to a slug that is not one of the feature's pages on the surface.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "label", "page"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "link"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/pageSlug"
+        },
+        "context": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "$ref": "#/$defs/inputField"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
         }
       }
     },

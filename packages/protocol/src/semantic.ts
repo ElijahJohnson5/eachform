@@ -49,13 +49,16 @@ const BUNDLE_SECTIONS: readonly (readonly [string, readonly string[]])[] = [
   ['actions', ['input', 'output']],
   ['hooks', ['input']],
   ['components', ['props']],
+  // Optional (omitted when empty): checked only when present.
+  ['pageSurfaces', ['context']],
 ];
 
 function checkContractBundle(bundle: unknown): void {
   const schemas = object(bundle, 'schemas');
   const permissions = object(bundle, 'permissions');
   for (const [section, schemaFields] of BUNDLE_SECTIONS) {
-    for (const [name, primitive] of Object.entries(object(bundle, section))) {
+    const optional = section === 'pageSurfaces' && !(isObject(bundle) && has(bundle, section));
+    for (const [name, primitive] of Object.entries(optional ? {} : object(bundle, section))) {
       const definition = isObject(primitive) ? primitive : {};
       for (const field of schemaFields) {
         const key = definition[field];
@@ -81,8 +84,13 @@ function checkFeatureManifest(manifest: unknown): void {
   const requires = object(manifest, 'requires');
   const ui = object(manifest, 'ui');
   const logic = object(manifest, 'logic');
-  if (Object.keys(ui).length === 0 && Object.keys(logic).length === 0) {
-    throw new Error('a feature needs at least one ui or logic entry');
+  const pages = isObject(manifest) && isObject(manifest['pages']) ? manifest['pages'] : {};
+  if (
+    Object.keys(ui).length === 0 &&
+    Object.keys(logic).length === 0 &&
+    Object.keys(pages).length === 0
+  ) {
+    throw new Error('a feature needs at least one ui, logic or pages entry');
   }
   for (const [field, section] of [
     ['ui', 'slots'],
@@ -95,6 +103,20 @@ function checkFeatureManifest(manifest: unknown): void {
       }
     }
   }
+  const surfaces = isObject(requires['pageSurfaces']) ? requires['pageSurfaces'] : {};
+  const slugs = new Set<unknown>();
+  for (const [id, page] of Object.entries(pages)) {
+    const definition = isObject(page) ? page : {};
+    if (!has(surfaces, definition['surface'])) {
+      throw new Error(
+        `pages.${id}.surface \`${String(definition['surface'])}\` is not listed in requires.pageSurfaces`,
+      );
+    }
+    if (slugs.has(definition['slug'])) {
+      throw new Error(`pages.${id}.slug \`${String(definition['slug'])}\` is used twice`);
+    }
+    slugs.add(definition['slug']);
+  }
 }
 
 /** Most nodes in one UI tree. */
@@ -105,8 +127,10 @@ export const MAX_UI_TREE_DEPTH = 12;
 export const MAX_CONDITION_DEPTH = 4;
 /** Largest canonical (RFC 8785) size of a UI tree embedded in a slot resolution or response. */
 export const MAX_UI_TREE_BYTES: number = 16 * 1024;
-/** Most record sources in one UI tree. */
+/** Most record sources and queries (together) in one UI tree. */
 export const MAX_RECORD_SOURCES = 4;
+/** A query's `limit` when its tree sets none. */
+export const DEFAULT_QUERY_LIMIT = 20;
 /** Most forms in one UI tree. */
 export const MAX_FORMS = 4;
 /** Most fields in one form. */
@@ -209,6 +233,11 @@ class TreeWalk {
       this.visit(node['item'], depth + 1);
       this.inListItem = false;
       return;
+    } else if (type === 'link') {
+      const context = node['context'];
+      for (const value of Object.values(isObject(context) ? context : {})) {
+        this.checkExpression(value);
+      }
     } else if (type === 'button') {
       if (this.form !== undefined) throw new Error('a button cannot be inside a form');
       if (this.inListItem) throw new Error('a button cannot be inside a list item');
@@ -236,6 +265,16 @@ class TreeWalk {
     for (const child of list(node['children'])) this.visit(child, depth + 1);
     this.form = undefined;
     const submit = isObject(node['submit']) ? node['submit'] : {};
+    if (Object.hasOwn(submit, 'saveRecord') && Object.hasOwn(submit, 'createRecord')) {
+      throw new Error(`form \`${id}\` both saves and creates a record`);
+    }
+    const create = submit['createRecord'];
+    const set = isObject(create) && isObject(create['set']) ? create['set'] : {};
+    for (const field of Object.keys(set)) {
+      if (scope.fields.has(field)) {
+        throw new Error(`form \`${id}\` sets \`${field}\`, which is also one of its fields`);
+      }
+    }
     if (Object.hasOwn(submit, 'saveRecord')) {
       const target = canonicalize(submit['saveRecord']);
       const matches = Object.values(this.data).some(
@@ -297,10 +336,11 @@ class TreeWalk {
 function checkUiTree(tree: unknown): void {
   const data = object(tree, 'data');
   const records = Object.values(data).filter(
-    (source) => isObject(source) && Object.hasOwn(source, 'record'),
+    (source) =>
+      isObject(source) && (Object.hasOwn(source, 'record') || Object.hasOwn(source, 'query')),
   );
   if (records.length > MAX_RECORD_SOURCES) {
-    throw new Error(`more than ${MAX_RECORD_SOURCES} record sources`);
+    throw new Error(`more than ${MAX_RECORD_SOURCES} record sources and queries`);
   }
   new TreeWalk(data).visit(isObject(tree) ? tree['root'] : undefined, 1);
 }
@@ -318,6 +358,9 @@ function checkFeatureRecord(record: unknown): void {
     throw new Error(`the record body is larger than ${MAX_RECORD_BODY_BYTES} bytes`);
   }
 }
+
+/** Whether two JSON values have the same canonical form. */
+const same = (a: unknown, b: unknown): boolean => canonicalize(a) === canonicalize(b);
 
 const sameKeys = (a: Iterable<string>, b: Iterable<string>): boolean =>
   [...a].toSorted().join('\n') === [...b].toSorted().join('\n');
@@ -343,34 +386,63 @@ function checkPanel(panel: JsonObject, at: string, kind: PanelKind): void {
   }
   const sources = object(tree, 'data');
   const records = new Map<string, JsonObject>();
+  const queries = new Map<string, JsonObject>();
   for (const [key, source] of Object.entries(sources)) {
     if (isObject(source) && isObject(source['record'])) records.set(key, source['record']);
+    if (isObject(source) && isObject(source['query'])) queries.set(key, source['query']);
   }
   const data = object(panel, 'data');
   if (!sameKeys(Object.keys(data), Object.keys(sources))) {
     throw new Error(`${at}.data keys differ from the tree's data keys`);
   }
-  if (kind === 'response') checkResponseData(data, records, at);
-  else checkResolution(panel, tree, sources, records, at);
+  if (kind === 'response') checkResponseData(data, records, queries, at);
+  else checkResolution(panel, tree, sources, records, queries, at);
+}
+
+/** A query's `limit`, or the default when the tree sets none. */
+function queryLimit(query: JsonObject): number {
+  const limit = query['limit'];
+  return typeof limit === 'number' ? limit : DEFAULT_QUERY_LIMIT;
+}
+
+/** A `feature-record` (schema and semantic checks). */
+function checkRecordValue(value: unknown, at: string): void {
+  try {
+    validateSchema('feature-record', value);
+    checkFeatureRecord(value);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`${at} is not a record: ${detail}`, { cause: error });
+  }
 }
 
 /** `slot-response` data: an object per resource key, `null` or a `feature-record` per record key. */
 function checkResponseData(
   data: JsonObject,
   records: ReadonlyMap<string, JsonObject>,
+  queries: ReadonlyMap<string, JsonObject>,
   at: string,
 ): void {
   for (const [key, value] of Object.entries(data)) {
-    if (!records.has(key)) {
+    const query = queries.get(key);
+    if (query !== undefined) {
+      if (!isObject(value) || !sameKeys(Object.keys(value), ['items', 'truncated'])) {
+        throw new Error(`${at}.data.${key} is not a query result ({ items, truncated })`);
+      }
+      const items = value['items'];
+      if (!Array.isArray(items) || typeof value['truncated'] !== 'boolean') {
+        throw new Error(`${at}.data.${key} is not a query result ({ items, truncated })`);
+      }
+      if (items.length > queryLimit(query)) {
+        throw new Error(`${at}.data.${key} has more items than the query's limit`);
+      }
+      for (const [index, item] of items.entries()) {
+        checkRecordValue(item, `${at}.data.${key}.items[${index}]`);
+      }
+    } else if (!records.has(key)) {
       if (!isObject(value)) throw new Error(`${at}.data.${key} is not a resource output object`);
     } else if (value !== null) {
-      try {
-        validateSchema('feature-record', value);
-        checkFeatureRecord(value);
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        throw new Error(`${at}.data.${key} is not a record: ${detail}`, { cause: error });
-      }
+      checkRecordValue(value, `${at}.data.${key}`);
     }
   }
 }
@@ -412,13 +484,34 @@ function checkResolution(
   tree: unknown,
   sources: JsonObject,
   records: ReadonlyMap<string, JsonObject>,
+  queries: ReadonlyMap<string, JsonObject>,
   at: string,
 ): void {
   const data = object(panel, 'data');
   for (const [key, source] of Object.entries(sources)) {
     const request = data[key];
     const locator = records.get(key);
-    if (locator !== undefined) {
+    const template = queries.get(key);
+    if (template !== undefined) {
+      const query = isObject(request) ? request['query'] : undefined;
+      if (!isObject(query)) throw new Error(`${at}.data.${key} is not a query`);
+      if (query['collection'] !== template['collection']) {
+        throw new Error(`${at}.data.${key} queries another collection than the tree's`);
+      }
+      if (query['limit'] !== queryLimit(template)) {
+        throw new Error(`${at}.data.${key} changes the tree's query limit`);
+      }
+      const where = isObject(template['where']) ? template['where'] : {};
+      const resolved = object(query, 'where');
+      if (!sameKeys(Object.keys(resolved), Object.keys(where))) {
+        throw new Error(`${at}.data.${key}.where fields differ from the tree's`);
+      }
+      for (const [field, value] of Object.entries(where)) {
+        if (bindPath(value) === undefined && !same(resolved[field], value)) {
+          throw new Error(`${at}.data.${key}.where.${field} changes the tree's literal`);
+        }
+      }
+    } else if (locator !== undefined) {
       const record = isObject(request) ? request['record'] : undefined;
       if (!isObject(record)) throw new Error(`${at}.data.${key} is not a record read`);
       if (record['collection'] !== locator['collection']) {
@@ -437,7 +530,16 @@ function checkResolution(
   }
 
   const collections = optionalObject(panel, 'collections');
-  const named = new Set([...records.values()].map((locator) => String(locator['collection'])));
+  const named = new Set(
+    [...records.values(), ...queries.values()].map((source) => String(source['collection'])),
+  );
+  const treeForms = new Map<string, JsonObject>();
+  const triggered = new Set<string>();
+  collectTriggers(isObject(tree) ? tree['root'] : undefined, treeForms, triggered);
+  for (const submit of treeForms.values()) {
+    const create = submit['createRecord'];
+    if (isObject(create)) named.add(String(create['collection']));
+  }
   if (!sameKeys(Object.keys(collections), named)) {
     throw new Error(`${at}.collections differ from the tree's record collections`);
   }
@@ -450,9 +552,6 @@ function checkResolution(
   }
 
   const forms = optionalObject(panel, 'forms');
-  const treeForms = new Map<string, JsonObject>();
-  const triggered = new Set<string>();
-  collectTriggers(isObject(tree) ? tree['root'] : undefined, treeForms, triggered);
   if (!sameKeys(Object.keys(forms), treeForms.keys())) {
     throw new Error(`${at}.forms differ from the tree's forms`);
   }
@@ -471,6 +570,26 @@ function checkResolution(
       const read = isObject(request) ? request['record'] : undefined;
       if (read === undefined || canonicalize(read) !== canonicalize(saved)) {
         throw new Error(`${at}.forms.${id}.saveRecord is not the record its source reads`);
+      }
+    }
+    const create = submit['createRecord'];
+    const created = resolved['createRecord'];
+    if (isObject(create) !== isObject(created)) {
+      throw new Error(`${at}.forms.${id}.createRecord differs from the tree's form`);
+    }
+    if (isObject(create) && isObject(created)) {
+      if (created['collection'] !== create['collection']) {
+        throw new Error(`${at}.forms.${id}.createRecord creates in another collection`);
+      }
+      const set = isObject(create['set']) ? create['set'] : {};
+      const values = object(created, 'set');
+      if (!sameKeys(Object.keys(values), Object.keys(set))) {
+        throw new Error(`${at}.forms.${id}.createRecord.set fields differ from the tree's`);
+      }
+      for (const [field, value] of Object.entries(set)) {
+        if (bindPath(value) === undefined && !same(values[field], value)) {
+          throw new Error(`${at}.forms.${id}.createRecord.set.${field} changes the tree's literal`);
+        }
       }
     }
     const then = submit['thenAction'];
@@ -505,6 +624,82 @@ function checkSinglePanel(document: unknown, kind: PanelKind): void {
   if (isObject(panel)) checkPanel(panel, 'panel', kind);
 }
 
+/** Navigation entries: unique (feature, page) and unique slugs. */
+function checkNavigationResolution(document: unknown): void {
+  const entries = isObject(document) ? document['entries'] : undefined;
+  const pages = new Set<string>();
+  const slugs = new Set<unknown>();
+  for (const [index, entry] of list(entries).entries()) {
+    if (!isObject(entry)) continue;
+    const id = `${String(entry['feature'])}/${String(entry['page'])}`;
+    if (pages.has(id)) throw new Error(`entries[${index}]: duplicate page ${id}`);
+    pages.add(id);
+    if (slugs.has(entry['slug'])) {
+      throw new Error(`entries[${index}]: duplicate slug ${String(entry['slug'])}`);
+    }
+    slugs.add(entry['slug']);
+  }
+}
+
+/** The panel of a page resolution or page response, when there is a page. */
+function checkPage(document: unknown, kind: PanelKind): void {
+  const page = isObject(document) ? document['page'] : undefined;
+  if (isObject(page) && isObject(page['panel'])) checkPanel(page['panel'], 'page.panel', kind);
+}
+
+const CAPABILITY_SCHEMA_ROLES = ['context', 'input', 'output', 'props'] as const;
+
+/**
+ * Checks a schema-valid `capability-catalog`: keys are `<kind>:<name>` of their capability,
+ * schema references resolve in `schemas`, and relationship targets and diagnostic subjects are
+ * capabilities of the catalog.
+ */
+function checkCapabilityCatalog(catalog: unknown): void {
+  const capabilities = object(catalog, 'capabilities');
+  const schemas = object(catalog, 'schemas');
+  for (const [id, capability] of Object.entries(capabilities)) {
+    const definition = isObject(capability) ? capability : {};
+    if (id !== `${String(definition['kind'])}:${String(definition['name'])}`) {
+      throw new Error(`capabilities.${id} is not keyed by its kind and name`);
+    }
+    const roles = isObject(definition['schemas']) ? definition['schemas'] : {};
+    for (const role of CAPABILITY_SCHEMA_ROLES) {
+      if (has(roles, role) && !has(schemas, roles[role])) {
+        throw new Error(
+          `capabilities.${id}.schemas.${role} references unknown schema \`${String(roles[role])}\``,
+        );
+      }
+    }
+    for (const [index, relationship] of list(definition['relationships']).entries()) {
+      const target = isObject(relationship) ? relationship['target'] : undefined;
+      if (target !== undefined && !has(capabilities, target)) {
+        throw new Error(
+          `capabilities.${id}.relationships[${index}].target \`${JSON.stringify(target)}\` is not a capability`,
+        );
+      }
+    }
+  }
+  const version = isObject(catalog) ? catalog['catalogVersion'] : undefined;
+  const storage = isObject(catalog) ? catalog['storage'] : undefined;
+  if ((version === 2) !== isObject(storage)) {
+    throw new Error('`storage` is present exactly in catalog version 2');
+  }
+  for (const surface of Object.keys(isObject(storage) ? object(storage, 'surfaces') : {})) {
+    if (!has(capabilities, `pageSurface:${surface}`)) {
+      throw new Error(`storage.surfaces.${surface} is not a page surface capability`);
+    }
+  }
+  const diagnostics = isObject(catalog) ? catalog['diagnostics'] : undefined;
+  for (const [index, diagnostic] of list(diagnostics).entries()) {
+    const subject = isObject(diagnostic) ? diagnostic['capability'] : undefined;
+    if (!has(capabilities, subject)) {
+      throw new Error(
+        `diagnostics[${index}].capability \`${String(subject)}\` is not a capability`,
+      );
+    }
+  }
+}
+
 function checkLocalInstallationConfig(config: unknown): void {
   const features = object(config, 'features');
   const installations = isObject(config) ? config['installations'] : undefined;
@@ -519,6 +714,14 @@ function checkLocalInstallationConfig(config: unknown): void {
     const id = `${String(installation['tenantId'])} ${String(feature)}`;
     if (seen.has(id)) throw new Error(`installations[${index}]: duplicate installation ${id}`);
     seen.add(id);
+    const granted = list(installation['collections']);
+    for (const collection of Object.keys(optionalObject(installation, 'collectionOperations'))) {
+      if (!granted.includes(collection)) {
+        throw new Error(
+          `installations[${index}].collectionOperations.${collection} is not a granted collection`,
+        );
+      }
+    }
   }
 }
 
@@ -562,6 +765,17 @@ function checkFeatureStorage(storage: unknown): void {
       if (!INDEXABLE_TYPES.has(schema['type'])) {
         throw new Error(
           `collections.${name}.indexes: \`${String(field)}\` is a ${String(schema['type'])}, not a string, integer or boolean`,
+        );
+      }
+    }
+    const access = isObject(collection) ? collection['access'] : undefined;
+    if (isObject(access)) {
+      const anchor = access['anchor'];
+      const schema = has(properties, anchor) ? properties[String(anchor)] : undefined;
+      const required = list(isObject(record) ? record['required'] : undefined);
+      if (!isObject(schema) || schema['type'] !== 'string' || !required.includes(anchor)) {
+        throw new Error(
+          `collections.${name}.access.anchor: \`${String(anchor)}\` is not a required string property`,
         );
       }
     }
@@ -625,6 +839,10 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'build-complete-request') checkBuildCompleteRequest(value, checkSemantics);
     else if (name === 'build-status') checkBuildStatus(value, checkSemantics);
     else if (name === 'installation-state') checkInstallationState(value);
+    else if (name === 'navigation-resolution') checkNavigationResolution(value);
+    else if (name === 'page-resolution') checkPage(value, 'resolution');
+    else if (name === 'page-response') checkPage(value, 'response');
+    else if (name === 'capability-catalog') checkCapabilityCatalog(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

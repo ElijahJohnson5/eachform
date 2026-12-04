@@ -29,3 +29,11 @@ export function canAccessJob(actor: ActorLike, job: JobLike): boolean {
 export function canApproveJobs(role: Role): boolean {
   return role === 'supervisor' || role === 'admin';
 }
+
+/**
+ * Supervisors and admins open feature pages (organization-wide views under /custom). Technicians
+ * work from their own job list.
+ */
+export function canOpenFeaturePages(role: Role): boolean {
+  return role === 'supervisor' || role === 'admin';
+}

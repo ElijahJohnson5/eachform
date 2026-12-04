@@ -86,6 +86,19 @@
       "maxLength": 64,
       "pattern": "^[a-z][a-z0-9_.:-]*$"
     },
+    "accessClassName": {
+      "title": "AccessClassName",
+      "description": "Name of a record access class a host registers on a page surface (kebab-case, at most 64 characters), e.g. job-anchored: the host's reusable rule for records anchored to one of its entities.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "recordOperation": {
+      "title": "RecordOperation",
+      "description": "An operation on feature records under an access class: `read` one record, `list` records by a bounded query, `create` a record (server-generated id), `update` a record (compare-and-set).",
+      "type": "string",
+      "enum": ["read", "list", "create", "update"]
+    },
     "traceId": {
       "title": "TraceId",
       "description": "W3C Trace Context trace-id: 32 lower-case hex characters.",
@@ -104,6 +117,64 @@
       "type": "string",
       "maxLength": 64,
       "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "pageId": {
+      "title": "PageId",
+      "description": "Identifier of one page within a feature (kebab-case slug), e.g. open-jobs. Stable across refinements; it is also the page's panel id.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "pageSlug": {
+      "title": "PageSlug",
+      "description": "URL segment of a feature page in the host's page namespace (e.g. `/custom/<slug>`): lower-case letters and digits in hyphen-separated runs, 1-64 characters. Unique among the pages installed for one tenant.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "pageTitle": {
+      "title": "PageTitle",
+      "description": "Heading of a feature page (1-120 code points, `message` character rules).",
+      "$ref": "#/$defs/message",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "navigationEntry": {
+      "title": "NavigationEntry",
+      "description": "How a page appears in the host's navigation: its link label (1-64 code points, `message` character rules) and its order (ascending; ties by feature id, then page id).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "order"],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/message",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      }
+    },
+    "pageAudience": {
+      "title": "PageAudience",
+      "description": "Roles a page is meant for. It only narrows: the host SDK shows or opens the page only for an actor with one of these roles (from the host's verified session) and only if the host's own page-surface rule also allows it. It never grants access.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["roles"],
+      "properties": {
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/roleName" }
+        }
+      }
     },
     "collectionName": {
       "title": "CollectionName",

@@ -5,7 +5,7 @@
 //! list for the same input. An empty list means compatible. Run them only on documents that
 //! passed validation.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::Serialize;
@@ -48,6 +48,16 @@ pub enum IssueCode {
     OptionNotAllowed,
     /// A required property of the saved collection has no form field.
     RequiredFieldMissing,
+    /// A collection's page `access` (class or anchor) changed between versions.
+    AccessChanged,
+    /// A query filters on a field that is not one of the collection's indexes.
+    NotIndexed,
+    /// A query or `createRecord` names a collection without a page access class.
+    AccessRequired,
+    /// A form field edits the collection's anchor.
+    AnchorField,
+    /// A `createRecord` does not set the collection's anchor.
+    AnchorMissing,
 }
 
 impl IssueCode {
@@ -70,6 +80,11 @@ impl IssueCode {
             Self::FieldTypeMismatch => "field_type_mismatch",
             Self::OptionNotAllowed => "option_not_allowed",
             Self::RequiredFieldMissing => "required_field_missing",
+            Self::AccessChanged => "access_changed",
+            Self::NotIndexed => "not_indexed",
+            Self::AccessRequired => "access_required",
+            Self::AnchorField => "anchor_field",
+            Self::AnchorMissing => "anchor_missing",
         }
     }
 }
@@ -167,6 +182,9 @@ pub fn check_collection_compatibility(
     if next.max_record_bytes < previous.max_record_bytes {
         issues.push(Issue::new(IssueCode::MaxRecordBytesDecreased, name));
     }
+    if previous.access != next.access {
+        issues.push(Issue::new(IssueCode::AccessChanged, name));
+    }
     issues
 }
 
@@ -216,7 +234,8 @@ fn collect_fields<'a>(nodes: impl IntoIterator<Item = &'a UiNode>, out: &mut Vec
             | UiNode::Badge { .. }
             | UiNode::Alert { .. }
             | UiNode::KeyValue { .. }
-            | UiNode::Button { .. } => {}
+            | UiNode::Button { .. }
+            | UiNode::Link { .. } => {}
         }
     }
 }
@@ -287,24 +306,60 @@ fn field_fits(field: &UiNode, property: &FieldSchema, at: &str, issues: &mut Vec
 /// Checks a UI tree against the storage of its feature (both documents valid):
 ///
 /// - every record source names a declared collection (`unknown_collection` at `data.<key>`, in
-///   key order);
-/// - for every form with `saveRecord`, in document order: the collection is declared
-///   (`unknown_collection` at `form.<id>`); each field, in document order, names a property
+///   key order); every query names a declared collection (`unknown_collection`) with an `access`
+///   class (`access_required`), and each `where` field, in name order, is one of its indexes
+///   (`not_indexed` at `data.<key>.<field>`);
+/// - for every form with `saveRecord` or `createRecord`, in document order: the collection is
+///   declared (`unknown_collection` at `form.<id>`), and for `createRecord` it has an `access`
+///   class (`access_required`); each field, in document order, names a property
 ///   (`unknown_field`) whose type it can hold (`field_type_mismatch`): a checkbox a `boolean`, a
 ///   text input a `string`, a number input a `number` or `integer`, a select a `string` whose
-///   `enum`/`const` allow every option (`option_not_allowed`); then every required property, in
-///   name order, has a field (`required_field_missing`). Fields are at `form.<id>.<field>`.
+///   `enum`/`const` allow every option (`option_not_allowed`), and is not the collection's
+///   anchor (`anchor_field`); a `createRecord` `set` field, in name order, names a property
+///   (`unknown_field`), and the anchor is one of them (`anchor_missing` at `form.<id>`); then
+///   every required property, in name order, has a field or (create) a `set` value
+///   (`required_field_missing`). A `saveRecord` on a collection with `access` updates an existing
+///   record (its other properties are kept), so it need not cover the required ones. Fields are
+///   at `form.<id>.<field>`.
 ///
-/// Forms without `saveRecord` are not compared: their values only feed `thenAction`.
+/// Forms without `saveRecord` or `createRecord` are not compared: their values only feed
+/// `thenAction`.
 #[must_use]
 pub fn check_tree_storage(tree: &UiTree, storage: &FeatureStorage) -> Vec<Issue> {
     let mut issues = Vec::new();
-    for (key, locator) in &tree.records {
-        if !storage.collections.contains_key(&locator.collection) {
+    // Record sources and queries in one key order, as on the wire.
+    let mut keys: Vec<&String> = tree.records.keys().chain(tree.queries.keys()).collect();
+    keys.sort();
+    for key in keys {
+        if let Some(locator) = tree.records.get(key) {
+            if !storage.collections.contains_key(&locator.collection) {
+                issues.push(Issue::new(
+                    IssueCode::UnknownCollection,
+                    format!("data.{key}"),
+                ));
+            }
+            continue;
+        }
+        let Some(query) = tree.queries.get(key) else {
+            continue;
+        };
+        let Some(collection) = storage.collections.get(&query.collection) else {
             issues.push(Issue::new(
                 IssueCode::UnknownCollection,
                 format!("data.{key}"),
             ));
+            continue;
+        };
+        if collection.access.is_none() {
+            issues.push(Issue::new(IssueCode::AccessRequired, format!("data.{key}")));
+        }
+        for field in query.filter.iter().flat_map(BTreeMap::keys) {
+            if !collection.indexes.contains(field) {
+                issues.push(Issue::new(
+                    IssueCode::NotIndexed,
+                    format!("data.{key}.{field}"),
+                ));
+            }
         }
     }
     let mut forms = Vec::new();
@@ -319,16 +374,33 @@ pub fn check_tree_storage(tree: &UiTree, storage: &FeatureStorage) -> Vec<Issue>
         else {
             continue;
         };
-        let Some(target) = &submit.save_record else {
+        let target = submit
+            .save_record
+            .as_ref()
+            .map(|locator| &locator.collection)
+            .or_else(|| {
+                submit
+                    .create_record
+                    .as_ref()
+                    .map(|create| &create.collection)
+            });
+        let Some(target) = target else {
             continue;
         };
-        let Some(collection) = storage.collections.get(&target.collection) else {
+        let Some(collection) = storage.collections.get(target) else {
             issues.push(Issue::new(
                 IssueCode::UnknownCollection,
                 format!("form.{id}"),
             ));
             continue;
         };
+        let anchor = collection
+            .access
+            .as_ref()
+            .map(|access| access.anchor.as_str());
+        if submit.create_record.is_some() && anchor.is_none() {
+            issues.push(Issue::new(IssueCode::AccessRequired, format!("form.{id}")));
+        }
         let mut fields = Vec::new();
         collect_fields(children, &mut fields);
         for field in &fields {
@@ -338,11 +410,32 @@ pub fn check_tree_storage(tree: &UiTree, storage: &FeatureStorage) -> Vec<Issue>
                 Some(property) => {
                     if !field_fits(field.node, property, &at, &mut issues) {
                         issues.push(Issue::new(IssueCode::FieldTypeMismatch, at));
+                    } else if Some(field.name) == anchor {
+                        issues.push(Issue::new(IssueCode::AnchorField, at));
                     }
                 }
             }
         }
-        let names: BTreeSet<&str> = fields.iter().map(|field| field.name).collect();
+        let mut names: BTreeSet<&str> = fields.iter().map(|field| field.name).collect();
+        if let Some(create) = &submit.create_record {
+            let set: Vec<&String> = create.set.iter().flat_map(BTreeMap::keys).collect();
+            for field in &set {
+                if !collection.record.properties.contains_key(*field) {
+                    issues.push(Issue::new(
+                        IssueCode::UnknownField,
+                        format!("form.{id}.{field}"),
+                    ));
+                }
+                names.insert(field.as_str());
+            }
+            if let Some(anchor) = anchor
+                && !set.iter().any(|field| field.as_str() == anchor)
+            {
+                issues.push(Issue::new(IssueCode::AnchorMissing, format!("form.{id}")));
+            }
+        } else if anchor.is_some() {
+            continue;
+        }
         let required: BTreeSet<&String> = collection.record.required_fields().iter().collect();
         for property in required {
             if !names.contains(property.as_str()) {

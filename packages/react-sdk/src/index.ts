@@ -16,6 +16,8 @@ export {
   EACHFORM_REQUEST_HEADER,
   DEFAULT_SLOT_ENDPOINT,
   DEFAULT_SUBMIT_ENDPOINT,
+  DEFAULT_PAGE_ENDPOINT,
+  DEFAULT_PAGE_SUBMIT_ENDPOINT,
   SlotRequestError,
   SubmitRequestError,
   createBrowserClient,
@@ -26,6 +28,8 @@ export type {
   ButtonPressSubmission,
   FetchSlotOptions,
   FormSubmission,
+  PageFormSubmission,
+  PageRequest,
   SlotRequest,
   SlotRequestErrorCode,
   SubmitOptions,
@@ -42,6 +46,7 @@ export {
   DefaultForm,
   DefaultInput,
   DefaultKeyValue,
+  DefaultLink,
   DefaultList,
   DefaultListItem,
   DefaultPanel,
@@ -64,6 +69,7 @@ export type {
   InputProps,
   KeyValueItemProps,
   KeyValueProps,
+  LinkProps,
   ListItemProps,
   ListProps,
   PanelFallbackProps,
@@ -80,6 +86,8 @@ export { FeatureSlot } from './feature-slot.tsx';
 export type { FeatureSlotProps } from './feature-slot.tsx';
 export { EachformProvider } from './provider.tsx';
 export { EachformSlot } from './eachform-slot.tsx';
+export { EachformPage } from './eachform-page.tsx';
+export type { EachformPageData, EachformPageProps } from './eachform-page.tsx';
 export type { EachformSlotProps } from './eachform-slot.tsx';
 export type {
   EachformErrorEvent,
@@ -123,7 +131,9 @@ export type {
   JsonArray,
   JsonObject,
   JsonValue,
+  LinkNode,
   ListNode,
+  RecordQuery,
   RecordSource,
   SelectNode,
   SlotPanel,

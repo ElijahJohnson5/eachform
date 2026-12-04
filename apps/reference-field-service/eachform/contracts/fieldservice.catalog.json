@@ -1,0 +1,496 @@
+{
+  "appId": "fieldservice",
+  "capabilities": {
+    "action:jobs.recordInspection": {
+      "authorable": false,
+      "description": "Records an installation inspection of a job the signed-in user works on. When panels, wiring and labels are all confirmed, the job's inspection checklist becomes complete in the app's own records; it is never withdrawn.",
+      "kind": "action",
+      "name": "jobs.recordInspection",
+      "permissions": ["inspections.write"],
+      "relationships": [],
+      "schemas": {
+        "input": "action.jobs.recordInspection.input",
+        "output": "action.jobs.recordInspection.output"
+      },
+      "version": "1.0.0"
+    },
+    "hook:job.beforeComplete": {
+      "authorable": false,
+      "description": "Runs inside the job completion transaction, with the job row locked, after the app checked access and status. Evidence comes from host records.",
+      "kind": "hook",
+      "name": "job.beforeComplete",
+      "permissions": [],
+      "relationships": [],
+      "schemas": {
+        "input": "hook.job.beforeComplete.input"
+      },
+      "version": "1.0.0"
+    },
+    "navigation:custom.page": {
+      "authorable": true,
+      "description": "The main navigation of the signed-in app. (placement `main`)",
+      "kind": "navigation",
+      "name": "custom.page",
+      "permissions": ["jobs.read"],
+      "relationships": [
+        {
+          "target": "pageSurface:custom.page",
+          "type": "opens"
+        }
+      ],
+      "schemas": {},
+      "version": "1.0.0"
+    },
+    "pageSurface:custom.page": {
+      "authorable": true,
+      "description": "A feature page of the signed-in app at /custom/<slug>, with an optional job id (?jobId=) and record id (?recordId=) from the URL. Pages read only the listed resources, and read and write feature records only through the job-anchored access class.",
+      "kind": "pageSurface",
+      "name": "custom.page",
+      "permissions": ["jobs.read"],
+      "relationships": [
+        {
+          "target": "resource:jobs.list",
+          "type": "reads"
+        },
+        {
+          "target": "resource:jobs.get",
+          "type": "reads"
+        },
+        {
+          "entity": "job",
+          "field": "/jobId",
+          "target": "resource:jobs.get",
+          "type": "names"
+        }
+      ],
+      "schemas": {
+        "context": "pageSurface.custom.page.context"
+      },
+      "version": "1.0.0"
+    },
+    "resource:jobs.get": {
+      "authorable": true,
+      "description": "One job the signed-in user can see, with photo, checklist and approval status.",
+      "kind": "resource",
+      "meaning": "valueCents is the quoted job value in US cents. status scheduled and in_progress are open work; completed is closed.",
+      "name": "jobs.get",
+      "permissions": ["jobs.read"],
+      "relationships": [
+        {
+          "entity": "job",
+          "field": "/jobId",
+          "type": "names"
+        }
+      ],
+      "schemas": {
+        "input": "resource.jobs.get.input",
+        "output": "resource.jobs.get.output"
+      },
+      "version": "1.0.0"
+    },
+    "resource:jobs.list": {
+      "authorable": true,
+      "description": "Jobs the signed-in user can see, by scheduled date: technicians their assigned jobs, supervisors and admins every job of the organization. Optionally one status; at most 50.",
+      "kind": "resource",
+      "meaning": "valueCents is the quoted job value in US cents. status scheduled and in_progress are open work; completed is closed. scheduledFor is a calendar date (YYYY-MM-DD); technicianName is empty when nobody is assigned.",
+      "name": "jobs.list",
+      "permissions": ["jobs.read"],
+      "relationships": [
+        {
+          "entity": "job",
+          "field": "/items/id",
+          "target": "resource:jobs.get",
+          "type": "names"
+        }
+      ],
+      "schemas": {
+        "input": "resource.jobs.list.input",
+        "output": "resource.jobs.list.output"
+      },
+      "version": "1.0.0"
+    },
+    "slot:job.details.sidebar": {
+      "authorable": false,
+      "description": "Sidebar of the job details page. The context is a hint; the job is re-resolved.",
+      "kind": "slot",
+      "name": "job.details.sidebar",
+      "permissions": ["jobs.read", "inspections.write"],
+      "relationships": [
+        {
+          "target": "resource:jobs.get",
+          "type": "reads"
+        },
+        {
+          "target": "action:jobs.recordInspection",
+          "type": "triggers"
+        }
+      ],
+      "schemas": {
+        "context": "slot.job.details.sidebar.context"
+      },
+      "version": "1.0.0"
+    }
+  },
+  "catalogVersion": 2,
+  "contract": "sha256:61ffa21672fc20dc30030483c07361981aaa5db8a692167d1b1c955f860fbaba",
+  "diagnostics": [],
+  "environment": "development",
+  "renderer": {
+    "nodes": [
+      "stack",
+      "text",
+      "badge",
+      "alert",
+      "keyValue",
+      "when",
+      "form",
+      "checkbox",
+      "input",
+      "select",
+      "list",
+      "button",
+      "link"
+    ],
+    "pageNodes": [
+      "stack",
+      "text",
+      "badge",
+      "alert",
+      "keyValue",
+      "when",
+      "form",
+      "checkbox",
+      "input",
+      "select",
+      "list",
+      "link"
+    ],
+    "uiTree": 1
+  },
+  "schemas": {
+    "action.jobs.recordInspection.input": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "labelsApplied": {
+          "type": "boolean"
+        },
+        "panelsSecured": {
+          "type": "boolean"
+        },
+        "wiringChecked": {
+          "type": "boolean"
+        }
+      },
+      "required": ["jobId", "panelsSecured", "wiringChecked", "labelsApplied"],
+      "type": "object"
+    },
+    "action.jobs.recordInspection.output": {
+      "additionalProperties": false,
+      "properties": {
+        "checklistComplete": {
+          "type": "boolean"
+        }
+      },
+      "required": ["checklistComplete"],
+      "type": "object"
+    },
+    "hook.job.beforeComplete.input": {
+      "$defs": {
+        "opaqueId": {
+          "description": "Host- or control-plane-issued identifier (ULID, UUID, external tenant ID, ...). Printable ASCII subset, 1-128 characters.",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@|/+=-]*$",
+          "title": "OpaqueId",
+          "type": "string"
+        },
+        "safeUint": {
+          "description": "Non-negative integer that is exactly representable as an IEEE 754 double (<= 2^53 - 1), so Rust and ECMAScript see the same value and RFC 8785 output is stable.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "SafeUint",
+          "type": "integer"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Reference field-service app contract: input snapshot for hook job.beforeComplete 1.0.0 (spec 12). It belongs to the reference host contract and lives here as the shared Phase 0 fixture schema. Evidence fields are host-verified records read inside the completion transaction, never client-supplied flags.",
+      "properties": {
+        "evidence": {
+          "additionalProperties": false,
+          "properties": {
+            "checklistComplete": {
+              "type": "boolean"
+            },
+            "supervisorApproval": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "approved": {
+                      "type": "boolean"
+                    },
+                    "approverId": {
+                      "$ref": "#/$defs/opaqueId"
+                    }
+                  },
+                  "required": ["approved", "approverId"],
+                  "title": "SupervisorApproval",
+                  "type": "object"
+                }
+              ],
+              "description": "Host-verified supervisor approval record, or null when none exists."
+            },
+            "verifiedPhotoRefs": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/opaqueId"
+                  }
+                },
+                "required": ["id"],
+                "title": "PhotoRef",
+                "type": "object"
+              },
+              "maxItems": 100,
+              "type": "array"
+            }
+          },
+          "required": ["verifiedPhotoRefs", "checklistComplete", "supervisorApproval"],
+          "title": "CompletionEvidence",
+          "type": "object"
+        },
+        "job": {
+          "additionalProperties": false,
+          "description": "Job being completed. valueCents is the job value in integer cents (500000 is $5,000.00).",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/opaqueId"
+            },
+            "kind": {
+              "enum": ["commercial", "standard"],
+              "type": "string"
+            },
+            "status": {
+              "description": "Host job status, e.g. in_progress. The host owns the set of values.",
+              "maxLength": 32,
+              "pattern": "^[a-z][a-z_]*$",
+              "type": "string"
+            },
+            "valueCents": {
+              "$ref": "#/$defs/safeUint"
+            }
+          },
+          "required": ["id", "kind", "valueCents", "status"],
+          "title": "CompletionJob",
+          "type": "object"
+        }
+      },
+      "required": ["job", "evidence"],
+      "title": "JobBeforeCompleteInput",
+      "type": "object"
+    },
+    "pageSurface.custom.page.context": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "recordId": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "resource.jobs.get.input": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId"],
+      "type": "object"
+    },
+    "resource.jobs.get.output": {
+      "additionalProperties": false,
+      "properties": {
+        "checklistComplete": {
+          "type": "boolean"
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "enum": ["commercial", "standard"]
+        },
+        "photoCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "maxLength": 32,
+          "type": "string"
+        },
+        "supervisorApproved": {
+          "type": "boolean"
+        },
+        "valueCents": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "verifiedPhotoCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "valueCents",
+        "status",
+        "photoCount",
+        "verifiedPhotoCount",
+        "checklistComplete",
+        "supervisorApproved"
+      ],
+      "type": "object"
+    },
+    "resource.jobs.list.input": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "status": {
+          "enum": ["scheduled", "in_progress", "completed"]
+        }
+      },
+      "type": "object"
+    },
+    "resource.jobs.list.output": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "customerName": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "enum": ["commercial", "standard"]
+              },
+              "scheduledFor": {
+                "maxLength": 32,
+                "type": "string"
+              },
+              "status": {
+                "enum": ["scheduled", "in_progress", "completed"]
+              },
+              "technicianName": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "valueCents": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "kind",
+              "valueCents",
+              "status",
+              "customerName",
+              "scheduledFor",
+              "technicianName"
+            ],
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        }
+      },
+      "required": ["items"],
+      "type": "object"
+    },
+    "slot.job.details.sidebar.context": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId"],
+      "type": "object"
+    }
+  },
+  "storage": {
+    "fieldTypes": ["boolean", "enum", "integer", "number", "string"],
+    "limits": {
+      "collections": 16,
+      "fieldsPerCollection": 64,
+      "formsPerPage": 4,
+      "indexes": 4,
+      "listLimit": 50,
+      "maxRecordBytes": 65536,
+      "maxRecordsPerTenant": 1000000,
+      "textLength": 500,
+      "viewsPerPage": 4,
+      "whereFields": 2
+    },
+    "surfaces": {
+      "custom.page": {
+        "accessClasses": {
+          "job-anchored": {
+            "anchor": {
+              "context": "jobId",
+              "entity": "job"
+            },
+            "description": "Records about one job of the organization: visible to whoever can see the job, editable while the job is not completed.",
+            "operations": ["create", "list", "read", "update"]
+          }
+        },
+        "recordContext": "recordId"
+      }
+    },
+    "viewKinds": ["create", "detail", "edit", "list"]
+  }
+}

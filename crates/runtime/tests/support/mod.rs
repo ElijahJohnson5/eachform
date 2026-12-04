@@ -19,7 +19,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use eachform_protocol::signing;
-use eachform_protocol::{EvaluationOutcome, SlotResolution, WireDocument, decode, digest_bytes};
+use eachform_protocol::{
+    EvaluationOutcome, NavigationResolution, PageResolution, SlotResolution, WireDocument, decode,
+    digest_bytes,
+};
 use eachform_runtime::api::{self, ApiOptions, Keys, Runtime};
 use eachform_runtime::sandbox::{CompileBudget, EngineConfig, Limits, SandboxEngine};
 use serde_json::Value;
@@ -155,6 +158,11 @@ impl Fixture {
         for single in ["storage", "tests"] {
             if let Some(entry) = manifest.get_mut(single) {
                 digest(entry);
+            }
+        }
+        if let Some(pages) = manifest.get_mut("pages").and_then(Value::as_object_mut) {
+            for page in pages.values_mut() {
+                digest(&mut page["ui"]);
             }
         }
         self.write_json(&manifest_path, &manifest);
@@ -366,6 +374,8 @@ impl Server {
         match path {
             "/v1/evaluate-guard" => drop(reply.document::<EvaluationOutcome>()),
             "/v1/resolve-slot" => drop(reply.document::<SlotResolution>()),
+            "/v1/resolve-navigation" => drop(reply.document::<NavigationResolution>()),
+            "/v1/resolve-page" => drop(reply.document::<PageResolution>()),
             other => panic!("no protocol document for {other}"),
         }
         reply.json()
@@ -629,6 +639,43 @@ pub fn slot_request(tenant: &str, slot_context: &Value) -> Vec<u8> {
             "traceId": TRACE_ID
         },
         "slotContext": slot_context
+    }))
+    .unwrap()
+}
+
+/// The trusted context of a signed request for `tenant`.
+fn host_context(tenant: &str) -> Value {
+    serde_json::json!({
+        "appId": APP_ID,
+        "environment": "development",
+        "tenantId": tenant,
+        "actor": { "id": "user_123", "roles": ["supervisor"] },
+        "traceId": TRACE_ID
+    })
+}
+
+/// A navigation request for `tenant` on the `custom.page` surface.
+#[must_use]
+pub fn navigation_request(tenant: &str) -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({
+        "protocol": 1,
+        "surface": "custom.page",
+        "surfaceVersion": "1.0.0",
+        "context": host_context(tenant)
+    }))
+    .unwrap()
+}
+
+/// A page request for `tenant` on the `custom.page` surface.
+#[must_use]
+pub fn page_request(tenant: &str, slug: &str, page_context: &Value) -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({
+        "protocol": 1,
+        "surface": "custom.page",
+        "surfaceVersion": "1.0.0",
+        "slug": slug,
+        "context": host_context(tenant),
+        "pageContext": page_context
     }))
     .unwrap()
 }

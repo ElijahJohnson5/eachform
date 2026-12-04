@@ -18,6 +18,7 @@ import type {
   EachformBrowserClient,
   ButtonPressSubmission,
   FormSubmission,
+  PageFormSubmission,
   SubmitOutcome,
   SubmitProblem,
 } from './client.ts';
@@ -43,8 +44,15 @@ import { isRecordSource, locatorKey } from './validate.ts';
 /** What interactive nodes need from the panel they are rendered in. */
 export interface PanelRuntime {
   readonly client: EachformBrowserClient;
+  /** The slot (for a page: `page:<slug>`, used in error events only). */
   readonly slot: string;
+  /** The slot context, or a page's route context. */
   readonly slotContext: JsonObject;
+  /**
+   * Set for a feature page (`EachformPage`): forms submit to the page submit route naming the
+   * page, instead of the slot submit route.
+   */
+  readonly page?: { readonly surface: string; readonly slug: string };
   /** The panel as currently shown. */
   readonly panel: ValidPanel;
   /** Shows `panel` (already validated, same feature and panel id) in place of this one. */
@@ -305,7 +313,8 @@ export function checkValues(
 /**
  * `expectedVersion` for a submission: the `version` of the record bound by the record source
  * that the form's `saveRecord` equals, or `null` when it bound `null` (no record yet).
- * `undefined` when the form saves no record (the request then has no `expectedVersion`).
+ * `undefined` when the form saves no record, including a form that creates one with
+ * `createRecord` (the request then has no `expectedVersion`).
  */
 export function expectedVersionFor(form: FormNode, panel: ValidPanel): number | null | undefined {
   const target = form.submit.saveRecord;
@@ -319,6 +328,58 @@ export function expectedVersionFor(form: FormNode, panel: ValidPanel): number | 
     }
   }
   return null;
+}
+
+/** The `expectedVersion` member of a submission: left out when the form saves no record. */
+function versionMember(expectedVersion: number | null | undefined): {
+  expectedVersion?: number | null;
+} {
+  return expectedVersion === undefined ? {} : { expectedVersion };
+}
+
+type Submitter = (
+  formId: string,
+  values: JsonObject,
+  expectedVersion: number | null | undefined,
+) => Promise<SubmitOutcome>;
+
+/**
+ * How a form of this panel submits: to the page submit route for a page, to the slot submit
+ * route otherwise; `undefined` when the client cannot submit.
+ */
+function submitterFor(runtime: PanelRuntime): Submitter | undefined {
+  const { client, page, panel, slotContext } = runtime;
+  if (page !== undefined) {
+    const submitPageForm = client.submitPageForm?.bind(client);
+    if (submitPageForm === undefined) return undefined;
+    return (formId, values, expectedVersion) => {
+      const submission: PageFormSubmission = {
+        surface: page.surface,
+        slug: page.slug,
+        pageContext: slotContext,
+        feature: panel.feature,
+        pageId: panel.panelId,
+        formId,
+        values,
+        ...versionMember(expectedVersion),
+      };
+      return submitPageForm(submission);
+    };
+  }
+  const submitForm = client.submitForm?.bind(client);
+  if (submitForm === undefined) return undefined;
+  return (formId, values, expectedVersion) => {
+    const submission: FormSubmission = {
+      slot: runtime.slot,
+      slotContext,
+      feature: panel.feature,
+      panelId: panel.panelId,
+      formId,
+      values,
+      ...versionMember(expectedVersion),
+    };
+    return submitForm(submission);
+  };
 }
 
 interface FormState {
@@ -495,26 +556,18 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
       return;
     }
     setErrors({});
-    if (runtime === null || runtime.client.submitForm === undefined) {
+    const send = runtime === null ? undefined : submitterFor(runtime);
+    if (runtime === null || send === undefined) {
       setStatus({ state: 'error', message: TEXT.notConnected });
       return;
     }
     const active = runtime;
     const expectedVersion = expectedVersionFor(form, active.panel);
-    const submission: FormSubmission = {
-      slot: active.slot,
-      slotContext: active.slotContext,
-      feature: active.panel.feature,
-      panelId: active.panel.panelId,
-      formId: form.id,
-      values: checked.values,
-      ...(expectedVersion === undefined ? {} : { expectedVersion }),
-    };
     inFlight.current = true;
     const returnFocus = focusedIdWithin(domId);
     setStatus({ state: 'pending', message: TEXT.saving });
     try {
-      finish(await runtime.client.submitForm(submission), active, returnFocus);
+      finish(await send(form.id, checked.values, expectedVersion), active, returnFocus);
     } catch (error) {
       reportFailure(active, error);
       setStatus({ state: 'error', message: failureText(error) });

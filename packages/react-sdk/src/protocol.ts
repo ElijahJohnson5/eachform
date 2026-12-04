@@ -33,6 +33,7 @@ export type {
   ButtonNode,
   ButtonPress,
   CheckboxNode,
+  CreateRecord,
   Condition,
   CurrentRecord,
   DataRequestTemplate,
@@ -48,11 +49,15 @@ export type {
   ItemBinding,
   KeyValueItem,
   KeyValueNode,
+  LinkNode,
   ListNode,
   Literal,
   NumberInputNode,
+  PageSubmitRequest,
+  QueryTemplate,
   RecordIdValue,
   RecordLocator,
+  RecordQuery,
   RecordSource,
   SelectNode,
   SelectOption,
@@ -89,8 +94,9 @@ export type AlertTone = AlertNode['tone'];
 
 /**
  * A panel that passed `validatePanel`: a protocol `SlotPanel` whose resource outputs are known
- * to be plain JSON objects, and whose record keys hold a valid `feature-record` (`{ id, version,
- * createdAt, updatedAt, updatedBy, body }`) or `null` (no record).
+ * to be plain JSON objects, whose record keys hold a valid `feature-record` (`{ id, version,
+ * createdAt, updatedAt, updatedBy, body }`) or `null` (no record), and whose query keys hold
+ * `{ items, truncated }` (valid `feature-record`s and a boolean).
  */
 export interface ValidPanel {
   readonly feature: string;
@@ -147,8 +153,18 @@ export const LIMITS: Readonly<{
   maxResponseBytes: number;
   /** Nesting depth of a slot response body, checked before parsing. */
   maxResponseDepth: number;
-  /** `record` data sources in one tree (semantic). */
+  /** `record` and `query` data sources together in one tree (semantic). */
   maxRecordSources: number;
+  /** Largest `limit` of a record query, and the most records its result holds. */
+  maxQueryLimit: number;
+  /** Fields in one record query's `where`. */
+  maxWhereFields: number;
+  /** Fields in one `createRecord.set`. */
+  maxSetFields: number;
+  /** Route context entries of one `link`. */
+  maxLinkContext: number;
+  /** Characters of a page slug. */
+  maxSlugLength: number;
   /** Forms in one tree (semantic). */
   maxForms: number;
   /** Field nodes (checkbox, input, select) in one form (semantic). */
@@ -207,6 +223,11 @@ export const LIMITS: Readonly<{
   maxResponseBytes: 1024 * 1024,
   maxResponseDepth: 64,
   maxRecordSources: 4,
+  maxQueryLimit: 50,
+  maxWhereFields: 2,
+  maxSetFields: 8,
+  maxLinkContext: 8,
+  maxSlugLength: 64,
   maxForms: 4,
   maxFormFields: 32,
   maxButtons: 16,
@@ -265,6 +286,9 @@ export const FIELD_NAME_PATTERN: RegExp = /^[a-z][a-zA-Z0-9]{0,31}$/;
 
 /** `collectionName` in `common.schema.json`. */
 export const COLLECTION_NAME_PATTERN: RegExp = /^[a-z][a-zA-Z0-9]{0,31}$/;
+
+/** `pageSlug` in `common.schema.json`: a `link` node's target page. */
+export const PAGE_SLUG_PATTERN: RegExp = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** `recordId` in `common.schema.json`. */
 export const RECORD_ID_PATTERN: RegExp = /^[A-Za-z0-9_-]{1,64}$/;

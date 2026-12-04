@@ -1,0 +1,39 @@
+{
+  "protocol": 1,
+  "id": "open-jobs",
+  "version": "1.0.0",
+  "description": "A page listing the scheduled jobs.",
+  "requires": {
+    "slots": {},
+    "resources": {
+      "jobs.list": "^1.0.0"
+    },
+    "actions": {},
+    "hooks": {},
+    "components": {},
+    "pageSurfaces": {
+      "custom.page": "^1.0.0"
+    }
+  },
+  "permissions": ["jobs.read", "pages.show"],
+  "ui": {},
+  "logic": {},
+  "pages": {
+    "open-jobs": {
+      "surface": "custom.page",
+      "slug": "open-jobs",
+      "title": "Open jobs",
+      "navigation": {
+        "label": "Open jobs",
+        "order": 10
+      },
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "ui": {
+        "path": "pages/open-jobs.json",
+        "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  }
+}

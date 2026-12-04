@@ -1,0 +1,743 @@
+{
+  "page": {
+    "slug": "job-notes",
+    "title": "Job notes",
+    "panel": {
+      "feature": "feature-b",
+      "panelId": "job-notes",
+      "diagnosticId": "9f86d081884c7d659a2feaa0c55ad015",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "notes": {
+            "query": {
+              "collection": "notes",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.notes.items"
+              },
+              "item": {
+                "type": "stack",
+                "gap": "sm",
+                "children": [
+                  {
+                    "type": "keyValue",
+                    "items": [
+                      {
+                        "label": "Title",
+                        "value": {
+                          "bind": "item.body.title"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "badge",
+                    "value": {
+                      "bind": "item.body.state"
+                    }
+                  },
+                  {
+                    "type": "link",
+                    "label": "Edit",
+                    "page": "note-edit",
+                    "context": {
+                      "recordId": {
+                        "bind": "item.id"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "add",
+              "submitLabel": "Add note",
+              "submit": {
+                "createRecord": {
+                  "collection": "notes",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "select",
+                  "name": "state",
+                  "label": "State",
+                  "options": [
+                    {
+                      "value": "open",
+                      "label": "Open"
+                    },
+                    {
+                      "value": "done",
+                      "label": "Done"
+                    }
+                  ]
+                },
+                {
+                  "type": "input",
+                  "inputType": "number",
+                  "name": "priority",
+                  "label": "Priority",
+                  "min": 1,
+                  "max": 5
+                },
+                {
+                  "type": "checkbox",
+                  "name": "pinned",
+                  "label": "Pinned"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "data": {
+        "notes": {
+          "items": [
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            },
+            {
+              "id": "r1",
+              "version": 1,
+              "createdAt": "2026-12-03T10:00:01.000Z",
+              "updatedAt": "2026-12-03T10:00:01.000Z",
+              "updatedBy": "usr_1",
+              "body": {
+                "jobId": "job_1",
+                "title": "a",
+                "state": "open"
+              }
+            }
+          ],
+          "truncated": true
+        }
+      }
+    }
+  }
+}

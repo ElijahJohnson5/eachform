@@ -1,0 +1,29 @@
+{
+  "generation": 3,
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "entries": [
+    {
+      "feature": "open-jobs",
+      "page": "open-jobs",
+      "slug": "open-jobs",
+      "title": "Open jobs",
+      "navigation": {
+        "label": "Open jobs",
+        "order": -1
+      },
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      }
+    },
+    {
+      "feature": "equipment",
+      "page": "attention",
+      "slug": "equipment-attention",
+      "title": "Equipment needing attention",
+      "navigation": {
+        "label": "Equipment",
+        "order": 20
+      }
+    }
+  ]
+}

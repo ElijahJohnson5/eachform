@@ -1,0 +1,11 @@
+{
+  "surface": "custom.page",
+  "slug": "job-notes",
+  "pageContext": {},
+  "feature": "feature-b",
+  "pageId": "job-notes",
+  "formId": "add",
+  "values": {},
+  "idempotencyKey": "0123456789abcdef0123456789abcdef",
+  "tenantId": "tenant-b"
+}

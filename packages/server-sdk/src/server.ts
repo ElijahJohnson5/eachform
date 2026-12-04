@@ -3,6 +3,13 @@ import type { RuntimeHealth } from '@eachform/protocol';
 
 import { DEFAULT_ACTION_TIMEOUT_MS, MAX_ACTION_TIMEOUT_MS, invokeAction } from './actions.ts';
 import type { ActionDependencies, AuditSink } from './actions.ts';
+import {
+  checkCatalogFile,
+  checkCatalogOptions,
+  exportCatalog,
+  writeCatalogFile,
+} from './catalog.ts';
+import type { CatalogCheck, ExportedCatalog } from './catalog.ts';
 import { deadlineClock } from './clock.ts';
 import { newTraceId } from './context.ts';
 import type { ResolvedContext, TrustedContext } from './context.ts';
@@ -27,15 +34,29 @@ import type {
 } from './installation-index.ts';
 import { consoleLogger, safeLogger } from './logger.ts';
 import type { EachformLogger } from './logger.ts';
+import { handlePageRequest, listNavigation, resolvePage } from './page-route.ts';
 import type {
+  ListNavigationOptions,
+  NavigationItem,
+  PageDependencies,
+  PageResult,
+  ResolvePageOptions,
+} from './page-route.ts';
+import { handlePageSubmitRequest } from './page-submit.ts';
+import type {
+  AccessClassOptions,
   ActionCallArgs,
   ActionOptions,
   ActionRunArgs,
   ComponentOptions,
   HookOptions,
+  PageSurfaceOptions,
+  RecordOperation,
+  RegisteredAccessClass,
   RegisteredAction,
   RegisteredComponent,
   RegisteredHook,
+  RegisteredPageSurface,
   RegisteredResource,
   RegisteredSlot,
   RegistrationWarning,
@@ -255,6 +276,7 @@ export class EachformServer<THost = undefined> {
   readonly #hooks = new Map<string, RegisteredHook>();
   readonly #slots = new Map<string, RegisteredSlot>();
   readonly #components = new Map<string, RegisteredComponent>();
+  readonly #pageSurfaces = new Map<string, RegisteredPageSurface>();
   readonly #warnings: RegistrationWarning[] = [];
   #warnedNoRuntime = false;
   #warnedActionsNotCallable = false;
@@ -440,6 +462,7 @@ export class EachformServer<THost = undefined> {
       authorize: options.authorize as (args: ResourceCallArgs<unknown, unknown>) => unknown,
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
       resolve: options.resolve as (args: ResolveArgs<unknown, unknown, unknown>) => unknown,
+      catalog: checkCatalogOptions(label, options.catalog),
     };
     this.#commit(
       label,
@@ -487,6 +510,7 @@ export class EachformServer<THost = undefined> {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
       run: options.run as (args: ActionRunArgs<unknown, unknown, unknown>) => unknown,
       timeoutMs,
+      catalog: checkCatalogOptions(label, options.catalog),
     };
     this.#commit(
       label,
@@ -557,6 +581,7 @@ export class EachformServer<THost = undefined> {
       input: input.compiled,
       deadlineMs: options.deadlineMs,
       errorCodes,
+      catalog: checkCatalogOptions(label, options.catalog),
     };
     this.#commit(
       label,
@@ -609,6 +634,7 @@ export class EachformServer<THost = undefined> {
       resources,
       actions,
       records,
+      catalog: checkCatalogOptions(label, options.catalog),
     };
     this.#commit(
       label,
@@ -617,6 +643,170 @@ export class EachformServer<THost = undefined> {
       context.warnings,
     );
     warmUpSlotValidators();
+  }
+
+  /**
+   * Registers a page surface: a host-owned namespace where installed features place pages (e.g.
+   * `/custom/<slug>`), optionally listed in a navigation placement. Register it once; pages and
+   * navigation entries then come from installations, with no host code per feature. `authorize`
+   * is required (deny by default) and runs independently for each navigation entry and each
+   * page render. Page panels go through the slot panel checks with this surface's `resources`
+   * and `records`.
+   */
+  pageSurface<C extends SchemaSource>(name: string, options: PageSurfaceOptions<C, THost>): void {
+    const label = `page surface ${name}`;
+    this.#assertNew(this.#pageSurfaces, name, label);
+    if (typeof options.authorize !== 'function') {
+      throw new EachformConfigError(`${label}: authorize must be a function (deny by default)`);
+    }
+    const navigation = options.navigation;
+    if (
+      navigation !== undefined &&
+      (typeof navigation !== 'object' ||
+        navigation === null ||
+        typeof navigation.placement !== 'string' ||
+        !/^[a-z][A-Za-z0-9]*$/.test(navigation.placement) ||
+        typeof navigation.description !== 'string')
+    ) {
+      throw new EachformConfigError(
+        `${label}: navigation must be { placement: 'main', description: '...' }`,
+      );
+    }
+    const context = this.#schema(options.context, 'input', 'pageSurface', name, 'context');
+    const permissions = [...(options.permissions ?? [])];
+    const resources = this.#slotAllowlist(
+      label,
+      'resource',
+      options.resources,
+      this.#resources,
+      permissions,
+    );
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as for slots
+    const records = slotRecords(label, options.records as SlotRecordOptions<unknown> | undefined);
+    const slot: RegisteredSlot = {
+      name,
+      version: options.version,
+      description: options.description,
+      context: context.compiled,
+      permissions,
+      resources,
+      actions: new Set(),
+      records,
+    };
+    const contextFields = contextProperties(context.compiled.json);
+    const recordContext = options.recordContext;
+    if (recordContext !== undefined && !contextFields.has(recordContext)) {
+      throw new EachformConfigError(
+        `${label}: recordContext ${recordContext} is not a property of the context schema`,
+      );
+    }
+    const accessClasses = registerAccessClasses(
+      label,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as for records
+      options.accessClasses as Readonly<Record<string, AccessClassOptions<unknown>>> | undefined,
+      contextFields,
+    );
+    const record: RegisteredPageSurface = {
+      name,
+      version: options.version,
+      description: options.description,
+      context: context.compiled,
+      permissions,
+      recordContext,
+      accessClasses,
+      slot,
+      navigation: navigation
+        ? { placement: navigation.placement, description: navigation.description }
+        : undefined,
+      // The SDK passes the `host` that `resolveContext` (typed THost) returned.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+      authorize: options.authorize as RegisteredPageSurface['authorize'],
+      catalog: checkCatalogOptions(label, options.catalog),
+    };
+    this.#commit(
+      label,
+      () => this.#pageSurfaces.set(name, record),
+      () => this.#pageSurfaces.delete(name),
+      context.warnings,
+    );
+    warmUpSlotValidators();
+  }
+
+  /**
+   * One page by slug for the signed-in actor, for a server-rendered route (e.g. Next.js
+   * `app/custom/[slug]/page.tsx`). Pass what `resolveContext` would return for the request.
+   * `not_found` covers no such page, a page this actor may not open and a page whose data could
+   * not be served; render the host's ordinary 404 for it.
+   */
+  resolvePage(context: unknown, options: ResolvePageOptions): Promise<PageResult> {
+    this.#warnIfNoRuntime();
+    if (context === null || context === undefined) {
+      return Promise.resolve({ status: 'not_found' });
+    }
+    return resolvePage(this.#pageDependencies(), context, options);
+  }
+
+  /**
+   * The navigation entries the signed-in actor may see (each authorized with `navigate`), for
+   * the host's layout. Never throws for runtime or host failures: an outage lists nothing.
+   */
+  listNavigation(context: unknown, options?: ListNavigationOptions): Promise<NavigationItem[]> {
+    this.#warnIfNoRuntime();
+    if (context === null || context === undefined) return Promise.resolve([]);
+    return listNavigation(this.#pageDependencies(), context, options);
+  }
+
+  /**
+   * The route context for a page of `surface` from URL query parameters (e.g. Next.js
+   * `searchParams`): only the top-level properties of the surface's context schema, only single
+   * string values; everything else is dropped. A hint, never a credential: `resolvePage`
+   * validates it against the schema and the resources and access classes re-authorize what it
+   * names. An unregistered surface gives `{}`.
+   */
+  pageContextFrom(
+    surface: string,
+    query: URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>,
+  ): Record<string, string> {
+    const registered = this.#pageSurfaces.get(surface);
+    if (!registered) return {};
+    const context: Record<string, string> = {};
+    for (const field of contextProperties(registered.context.json)) {
+      const values =
+        query instanceof URLSearchParams ? query.getAll(field) : [query[field] ?? []].flat();
+      const [value, ...more] = values;
+      if (typeof value === 'string' && more.length === 0) context[field] = value;
+    }
+    return context;
+  }
+
+  /**
+   * Same-origin page route for client-side page loads: POST `{ surface, slug, pageContext }`.
+   * Same protections as the slot route; answers `page-response` or a uniform 404
+   * `{ "error": "not_found" }`.
+   */
+  handlePageRequest(request: Request): Promise<Response> {
+    this.#warnIfNoRuntime();
+    return handlePageRequest(this.#pageDependencies(), request);
+  }
+
+  /**
+   * Exports the Capability Catalog for the current contract (ADR-0015): what feature authoring
+   * may use, with diagnostics for everything left out. Never contains resolvers or secrets.
+   */
+  exportCatalog(): ExportedCatalog {
+    return exportCatalog(this.#sources(), this.exportContract());
+  }
+
+  /** Exports the catalog and writes it to `filePath` (pretty JSON, canonical member order). */
+  async writeCatalog(filePath: string): Promise<ExportedCatalog> {
+    const catalog = this.exportCatalog();
+    await writeCatalogFile(catalog, filePath);
+    return catalog;
+  }
+
+  /** Checks a committed catalog file against the registrations (a CI drift check). */
+  checkCatalog(filePath: string): Promise<CatalogCheck> {
+    return checkCatalogFile(this.exportCatalog(), filePath);
   }
 
   /** Schema conversion warnings collected so far (Zod refinements, transforms, ...). */
@@ -751,6 +941,20 @@ export class EachformServer<THost = undefined> {
   }
 
   /**
+   * Same-origin page submit route for record forms on feature pages (ADR-0016). Mount it once,
+   * e.g. in Next.js (`app/api/eachform/page-submit/route.ts`):
+   * `export const POST = (request: Request) => eachform.handlePageSubmitRequest(request);`
+   * Same protections as the submit route; re-resolves the page through the runtime, checks the
+   * page renders for this actor, validates the values, asks the surface's access class
+   * (`create` with the page's anchor, `update` with the record's stored anchor) and writes the
+   * record (compare-and-set). Never throws: failures are `application/problem+json`.
+   */
+  handlePageSubmitRequest(request: Request): Promise<Response> {
+    this.#warnIfNoRuntime();
+    return handlePageSubmitRequest(this.#pageDependencies(), request);
+  }
+
+  /**
    * Probes `GET /v1/health`. Never throws. The answer is unauthenticated (no response MAC), so
    * it is advisory: use it for readiness checks and dashboards, never to decide whether an
    * operation may proceed.
@@ -865,7 +1069,12 @@ export class EachformServer<THost = undefined> {
       hooks: this.#hooks,
       slots: this.#slots,
       components: this.#components,
+      pageSurfaces: this.#pageSurfaces,
     };
+  }
+
+  #pageDependencies(): PageDependencies {
+    return { ...this.#slotDependencies(), pageSurfaces: this.#pageSurfaces };
   }
 
   #guardDependencies(): GuardDependencies {
@@ -1031,6 +1240,7 @@ export class EachformServer<THost = undefined> {
       version: options.version,
       description: options.description,
       props: props.compiled,
+      catalog: checkCatalogOptions(label, options.catalog),
     };
     this.#commit(
       label,
@@ -1046,6 +1256,114 @@ export class EachformServer<THost = undefined> {
  * `collections` allowlist (feature id to distinct collection names). Checked at run time too:
  * plain JavaScript callers get the same errors.
  */
+const RECORD_OPERATIONS: ReadonlySet<string> = new Set(['read', 'list', 'create', 'update']);
+const ACCESS_CLASS_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+const ENTITY_NAME = /^[a-z][A-Za-z0-9]*$/;
+const ROLE_NAME = /^[a-z][a-z0-9_.:-]{0,63}$/;
+
+/** The top-level property names of a (compiled) context schema. */
+function contextProperties(schema: unknown): ReadonlySet<string> {
+  if (typeof schema !== 'object' || schema === null) return new Set();
+  const properties: unknown = Reflect.get(schema, 'properties');
+  if (typeof properties !== 'object' || properties === null) return new Set();
+  return new Set(Object.keys(properties));
+}
+
+function isOperation(value: unknown): value is RecordOperation {
+  return typeof value === 'string' && RECORD_OPERATIONS.has(value);
+}
+
+/**
+ * Validates a page surface's access classes (ADR-0016): kebab-case names, a description, an
+ * anchor entity and (optional) context field of the surface, known operations, roles per known
+ * operation, and an `authorize` function.
+ */
+function registerAccessClasses(
+  label: string,
+  classes: Readonly<Record<string, AccessClassOptions<unknown>>> | undefined,
+  contextFields: ReadonlySet<string>,
+): ReadonlyMap<string, RegisteredAccessClass> {
+  const registered = new Map<string, RegisteredAccessClass>();
+  if (classes === undefined) return registered;
+  const shape: unknown = classes;
+  if (typeof shape !== 'object' || shape === null || Array.isArray(shape)) {
+    throw new EachformConfigError(`${label}: accessClasses must map class names to options`);
+  }
+  const entries = Object.entries(classes);
+  if (entries.length > 16) throw new EachformConfigError(`${label}: more than 16 access classes`);
+  for (const [name, options] of entries) {
+    const at = `${label}: access class ${name}`;
+    if (!ACCESS_CLASS_NAME.test(name) || name.length > 64) {
+      throw new EachformConfigError(`${at}: the name must be kebab-case (e.g. job-anchored)`);
+    }
+    const value: unknown = options;
+    if (typeof value !== 'object' || value === null) {
+      throw new EachformConfigError(`${at}: options must be an object`);
+    }
+    for (const key of Object.keys(options)) {
+      if (!['description', 'anchor', 'operations', 'roles', 'authorize'].includes(key)) {
+        throw new EachformConfigError(`${at}: no option ${key}`);
+      }
+    }
+    if (typeof options.description !== 'string' || options.description.length === 0) {
+      throw new EachformConfigError(`${at}: description is required`);
+    }
+    if (typeof options.authorize !== 'function') {
+      throw new EachformConfigError(`${at}: authorize must be a function (deny by default)`);
+    }
+    const anchor: unknown = options.anchor;
+    const entity: unknown =
+      typeof anchor === 'object' && anchor !== null ? options.anchor.entity : undefined;
+    if (typeof entity !== 'string' || !ENTITY_NAME.test(entity) || entity.length > 64) {
+      throw new EachformConfigError(`${at}: anchor.entity must be an entity name (e.g. job)`);
+    }
+    const anchorContext = options.anchor.context;
+    if (anchorContext !== undefined && !contextFields.has(anchorContext)) {
+      throw new EachformConfigError(
+        `${at}: anchor.context ${anchorContext} is not a property of the context schema`,
+      );
+    }
+    const operationList: unknown = options.operations;
+    if (
+      !Array.isArray(operationList) ||
+      operationList.length === 0 ||
+      !operationList.every(isOperation) ||
+      new Set(operationList).size !== operationList.length
+    ) {
+      throw new EachformConfigError(
+        `${at}: operations must list read, list, create and/or update, each once`,
+      );
+    }
+    const operations = new Set<RecordOperation>(options.operations);
+    const roles = new Map<RecordOperation, readonly string[]>();
+    for (const [operation, names] of Object.entries(options.roles ?? {})) {
+      const list: unknown = names;
+      if (
+        !isOperation(operation) ||
+        !operations.has(operation) ||
+        !Array.isArray(list) ||
+        list.length === 0 ||
+        list.length > 16 ||
+        !list.every((role) => typeof role === 'string' && ROLE_NAME.test(role))
+      ) {
+        throw new EachformConfigError(
+          `${at}: roles must map its operations to non-empty lists of role names`,
+        );
+      }
+      roles.set(operation, [...(names ?? [])]);
+    }
+    registered.set(name, {
+      name,
+      description: options.description,
+      anchor: { entity, context: anchorContext },
+      operations,
+      roles,
+      authorize: options.authorize,
+    });
+  }
+  return registered;
+}
+
 function slotRecords(
   label: string,
   records: SlotRecordOptions<unknown> | undefined,
