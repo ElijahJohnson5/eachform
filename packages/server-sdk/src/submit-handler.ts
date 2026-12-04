@@ -128,7 +128,7 @@ const DETAILS: Readonly<Record<RouteErrorCode, string>> = {
 };
 
 /** Thrown with the extra problem members of a 409 (current record, refreshed panel). */
-class Conflict extends RouteError {
+export class Conflict extends RouteError {
   readonly extra: Readonly<Record<string, unknown>>;
 
   constructor(log: string, extra: Readonly<Record<string, unknown>>) {
@@ -138,7 +138,7 @@ class Conflict extends RouteError {
 }
 
 /** Thrown with the field errors of a 422 (protocol `submit-problem` `errors`). */
-class InvalidValues extends RouteError {
+export class InvalidValues extends RouteError {
   readonly errors: readonly FieldError[];
 
   constructor(log: string, errors: readonly FieldError[]) {
@@ -147,7 +147,7 @@ class InvalidValues extends RouteError {
   }
 }
 
-function problem(
+export function problem(
   code: RouteErrorCode,
   traceId: string,
   diagnosticId: string | undefined,
@@ -199,7 +199,7 @@ function fieldProblem(field: FieldNode, value: JsonValue): string | undefined {
  *
  * @throws {RouteError} `invalid_values` (with field errors)
  */
-function checkValues(
+export function checkValues(
   form: FormNode,
   values: Readonly<Record<string, JsonValue | undefined>>,
 ): JsonObject {
@@ -337,7 +337,7 @@ async function finish(
  * The tag a write stores for its attempt: a digest of the attempt's idempotency key (domain
  * separated, so the key itself is never stored next to the record).
  */
-function attemptTag(idempotencyKey: string): string {
+export function attemptTag(idempotencyKey: string): string {
   return createHash('sha256').update(`eachform.submit.attempt\n${idempotencyKey}`).digest('hex');
 }
 
@@ -346,7 +346,7 @@ function attemptTag(idempotencyKey: string): string {
  * attempt** (same idempotency key, WP-P2R finding 5), not merely the same values. A second
  * attempt with a new key on a stale version is a conflict like anyone else's.
  */
-function sameWrite(
+export function sameWrite(
   current: FeatureRecord | null,
   expectedVersion: number | null,
   actorId: string,
@@ -372,7 +372,7 @@ function sameWrite(
  * - anything else (an incompatible or invalid collection, a corrupt stored record, a backend
  *   failure): 500 `internal`; the panel's own read would have dropped it
  */
-function storageFailure(error: unknown, form: FormNode): RouteError {
+export function storageFailure(error: unknown, form: FormNode): RouteError {
   if (!(error instanceof StorageError)) {
     return new RouteError('unavailable', `record write ${describeError(error)}`, 'error');
   }

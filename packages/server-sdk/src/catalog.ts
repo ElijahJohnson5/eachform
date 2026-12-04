@@ -26,28 +26,55 @@ import {
   parseDocument,
 } from '@eachform/protocol';
 import type {
+  AccessClass,
   CapabilityCatalog,
   CatalogDiagnostic,
   CapabilityRelationship,
   Digest,
+  StorageSupport,
+  SurfaceStorage,
 } from '@eachform/protocol';
 
 import type { ContractSources, ExportedContract } from './contract.ts';
 import { schemaKey } from './contract.ts';
 import { EachformConfigError } from './errors.ts';
-import type { CatalogOptions, CatalogRelationship, RegistrationWarning } from './registry.ts';
+import type {
+  CatalogOptions,
+  CatalogRelationship,
+  RegisteredAccessClass,
+  RegistrationWarning,
+} from './registry.ts';
 
-/** Catalog format version written by this SDK. */
-export const CATALOG_VERSION = 1;
+/**
+ * Catalog format version written by this SDK. Version 2 (ADR-0016) adds `storage`: the view
+ * kinds, editable field types and bounds of feature-owned collections, and per page surface its
+ * record context field and access classes.
+ */
+export const CATALOG_VERSION = 2;
 
-/** Node types a renderer may not use on a page (no page submit path in catalog version 1). */
-const INTERACTIVE_NODES: ReadonlySet<string> = new Set([
-  'form',
-  'checkbox',
-  'input',
-  'select',
-  'button',
-]);
+/**
+ * Node types a renderer may not use on a page: buttons (page forms write records through the
+ * page submit route and never trigger host actions).
+ */
+const NON_PAGE_NODES: ReadonlySet<string> = new Set(['button']);
+
+/** What the plan compiler supports for feature-owned collections (catalog `storage`). */
+export const STORAGE_SUPPORT = {
+  viewKinds: ['create', 'detail', 'edit', 'list'],
+  fieldTypes: ['boolean', 'enum', 'integer', 'number', 'string'],
+  limits: {
+    collections: 16,
+    fieldsPerCollection: 64,
+    indexes: 4,
+    maxRecordBytes: 65_536,
+    maxRecordsPerTenant: 1_000_000,
+    listLimit: 50,
+    whereFields: 2,
+    viewsPerPage: 4,
+    formsPerPage: 4,
+    textLength: 500,
+  },
+} as const;
 
 type Capability = NonNullable<CapabilityCatalog['capabilities'][string]>;
 type Kind = Capability['kind'];
@@ -359,13 +386,54 @@ export function exportCatalog(
     renderer: {
       uiTree: 1,
       nodes,
-      pageNodes: nodes.filter((node) => !INTERACTIVE_NODES.has(node)),
+      pageNodes: nodes.filter((node) => !NON_PAGE_NODES.has(node)),
     },
+    storage: storageSupport(sources),
     diagnostics,
   };
   const bytes = canonicalBytes(catalog);
   const parsed = parseDocument('capability-catalog', bytes);
   return { catalog: parsed, canonicalJson: canonicalize(parsed), digest: digestBytes(bytes) };
+}
+
+/** The catalog `storage` section: fixed support plus each page surface's access classes. */
+function storageSupport(sources: ContractSources): StorageSupport {
+  const surfaces: Record<string, SurfaceStorage> = {};
+  for (const surface of sources.pageSurfaces?.values() ?? []) {
+    const accessClasses: Record<string, AccessClass> = {};
+    const named = [...surface.accessClasses].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const [name, accessClass] of named) accessClasses[name] = catalogAccessClass(accessClass);
+    surfaces[surface.name] = {
+      ...(surface.recordContext === undefined ? {} : { recordContext: surface.recordContext }),
+      accessClasses,
+    };
+  }
+  return {
+    viewKinds: [...STORAGE_SUPPORT.viewKinds],
+    fieldTypes: [...STORAGE_SUPPORT.fieldTypes],
+    limits: { ...STORAGE_SUPPORT.limits },
+    surfaces,
+  };
+}
+
+/** An access class as the catalog describes it (never its `authorize`). */
+function catalogAccessClass(accessClass: RegisteredAccessClass): AccessClass {
+  const [first, ...rest] = [...accessClass.operations].toSorted();
+  if (first === undefined) throw new Error(`access class ${accessClass.name} has no operations`);
+  const roles: NonNullable<AccessClass['roles']> = {};
+  for (const [operation, names] of accessClass.roles) {
+    const [role, ...more] = names;
+    if (role !== undefined) roles[operation] = [role, ...more];
+  }
+  return {
+    description: accessClass.description,
+    anchor: {
+      entity: accessClass.anchor.entity,
+      ...(accessClass.anchor.context === undefined ? {} : { context: accessClass.anchor.context }),
+    },
+    operations: [first, ...rest],
+    ...(Object.keys(roles).length === 0 ? {} : { roles }),
+  };
 }
 
 /** A provider relationship as a catalog relationship, or why it is left out. */

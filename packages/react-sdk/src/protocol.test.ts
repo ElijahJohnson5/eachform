@@ -32,6 +32,7 @@ import {
   LIMITS,
   MESSAGE_PATTERN,
   OPAQUE_ID_PATTERN,
+  PAGE_SLUG_PATTERN,
   PANEL_ID_PATTERN,
   PRIMITIVE_NAME_PATTERN,
   PROBLEM_CODE_PATTERN,
@@ -124,6 +125,18 @@ describe('copied protocol constants', () => {
     expect(LIMITS.maxIdLength).toBe(ui('$defs/inputField/maxLength'));
     expect(LIMITS.maxPrimitiveNameLength).toBe(common('primitiveName/maxLength'));
     expect(LIMITS.maxPanels).toBe(response('properties/panels/maxItems'));
+  });
+
+  it('match the page tree (slice 4) schema bounds', () => {
+    expect(LIMITS.maxQueryLimit).toBe(ui('$defs/queryLimit/maximum'));
+    expect(ui('$defs/queryLimit/minimum')).toBe(1);
+    expect(LIMITS.maxWhereFields).toBe(
+      ui('$defs/recordQuery/properties/query/properties/where/maxProperties'),
+    );
+    expect(LIMITS.maxSetFields).toBe(ui('$defs/createRecord/properties/set/maxProperties'));
+    expect(LIMITS.maxLinkContext).toBe(ui('$defs/linkNode/properties/context/maxProperties'));
+    expect(LIMITS.maxSlugLength).toBe(common('pageSlug/maxLength'));
+    expect(PAGE_SLUG_PATTERN.source).toBe(common('pageSlug/pattern'));
   });
 
   it('match the slot-response pre-parse limits', () => {

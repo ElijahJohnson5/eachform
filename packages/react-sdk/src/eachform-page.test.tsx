@@ -89,7 +89,7 @@ describe('EachformPage', () => {
     expect(JSON.stringify(events)).not.toContain('Acme');
   });
 
-  it('refuses forms and buttons on a page', () => {
+  it('refuses buttons on a page', () => {
     const events: EachformErrorEvent[] = [];
     const tree = {
       protocol: 1,
@@ -107,6 +107,6 @@ describe('EachformPage', () => {
       />,
     );
     expect(screen.queryByRole('button')).toBeNull();
-    expect(events[0]?.message).toContain('interactive_page');
+    expect(events[0]?.message).toContain('page trees cannot have buttons');
   });
 });

@@ -72,6 +72,7 @@ function mergeComponents(overrides: Partial<HostComponents> | undefined): HostCo
     Select: overrides.Select ?? defaultComponents.Select,
     List: overrides.List ?? defaultComponents.List,
     ListItem: overrides.ListItem ?? defaultComponents.ListItem,
+    Link: overrides.Link ?? defaultComponents.Link,
     Button: overrides.Button ?? defaultComponents.Button,
     ConfirmDialog: overrides.ConfirmDialog ?? defaultComponents.ConfirmDialog,
     SubmitStatus: overrides.SubmitStatus ?? defaultComponents.SubmitStatus,

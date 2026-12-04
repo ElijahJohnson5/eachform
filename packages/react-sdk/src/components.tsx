@@ -150,6 +150,21 @@ export interface ListItemProps {
   readonly children: ReactNode;
 }
 
+/**
+ * A link to another page of the same feature (page trees, ADR-0016). The host builds the URL in
+ * its own page namespace from `slug` and `context` (e.g. `/custom/<slug>?jobId=…`): both are
+ * untrusted plain values, so encode them as URL components and never use them as a whole URL.
+ * Opening the target is authorized again by the host like any page.
+ */
+export interface LinkProps {
+  /** Target page slug (`^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64 characters). */
+  readonly slug: string;
+  /** Route context of the target: the link's evaluated values that are strings, numbers or booleans. */
+  readonly context: Readonly<Record<string, string | number | boolean>>;
+  /** The link label, plain text. */
+  readonly children: string;
+}
+
 export interface ButtonProps {
   readonly id: string;
   /** Plain text. */
@@ -210,6 +225,11 @@ export interface HostComponents {
   readonly Select: ComponentType<SelectProps>;
   readonly List: ComponentType<ListProps>;
   readonly ListItem: ComponentType<ListItemProps>;
+  /**
+   * Links between a feature's pages. The default renders the label as plain text (no
+   * navigation): the SDK does not know the host's page URLs.
+   */
+  readonly Link: ComponentType<LinkProps>;
   /** Form submit buttons and action triggers. */
   readonly Button: ComponentType<ButtonProps>;
   /** Asks before an action button with `confirm` runs. */
@@ -421,6 +441,15 @@ export function DefaultListItem({ children }: ListItemProps): ReactNode {
   return <li className="eachform-list__item">{children}</li>;
 }
 
+/** Plain text: without a host adapter the SDK cannot know where the host's pages live. */
+export function DefaultLink({ children }: LinkProps): ReactNode {
+  return (
+    <span className="eachform-link" dir="auto">
+      {children}
+    </span>
+  );
+}
+
 /**
  * A native button. While pending it stays focusable (`aria-disabled`, not `disabled`), so
  * keyboard focus is not lost to the page; presses are ignored by the SDK meanwhile.
@@ -547,6 +576,7 @@ export const defaultComponents: HostComponents = {
   Select: DefaultSelect,
   List: DefaultList,
   ListItem: DefaultListItem,
+  Link: DefaultLink,
   Button: DefaultButton,
   ConfirmDialog: DefaultConfirmDialog,
   SubmitStatus: DefaultSubmitStatus,

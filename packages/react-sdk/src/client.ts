@@ -7,6 +7,10 @@
  * runtime URLs or credentials: the host server resolves tenant and actor from its session, asks
  * the runtime, resolves resource data, and returns renderable panels. A submission carries no
  * identity and no tree: the server re-resolves the slot and finds the form or button itself.
+ *
+ * Feature pages (ADR-0015, ADR-0016) use two more routes: the page route (`page-response`, to
+ * reload a page after a submit) and the page submit route (`page-submit-request`), where the
+ * server re-resolves the page by slug instead of a slot.
  */
 
 import {
@@ -14,6 +18,7 @@ import {
   FIELD_NAME_PATTERN,
   IDEMPOTENCY_KEY_PATTERN,
   LIMITS,
+  PAGE_SLUG_PATTERN,
   PANEL_ID_PATTERN,
   PRIMITIVE_NAME_PATTERN,
   TRIGGER_ID_PATTERN,
@@ -26,12 +31,14 @@ import type {
   FormSubmission as FormSubmissionDocument,
   JsonObject,
   JsonValue,
+  PageSubmitRequest,
   SlotResponseEnvelope,
   ValidPanel,
 } from './protocol.ts';
 import {
   isJsonObject,
   isPlainObject,
+  validatePanel,
   validateSlotResponse,
   validateSubmitProblem,
   validateSubmitResponse,
@@ -44,6 +51,34 @@ export const DEFAULT_SLOT_ENDPOINT = '/api/eachform/slots';
 
 /** Default same-origin path of the submit route (forms and action buttons). */
 export const DEFAULT_SUBMIT_ENDPOINT = '/api/eachform/submit';
+
+/** Default same-origin path of the page route (`page-response`), used to reload a page. */
+export const DEFAULT_PAGE_ENDPOINT = '/api/eachform/pages';
+
+/** Default same-origin path of the page submit route (`page-submit-request`). */
+export const DEFAULT_PAGE_SUBMIT_ENDPOINT = '/api/eachform/page-submit';
+
+/** One page by surface and slug, with the route context it was opened with (a hint). */
+export interface PageRequest {
+  readonly surface: string;
+  readonly slug: string;
+  readonly pageContext: JsonObject;
+}
+
+/**
+ * A form submission on a feature page (`page-submit-request`), without the idempotency key the
+ * client adds per attempt. Names the page and the form only: the server re-resolves the page
+ * for its session and takes the record (and, for a create, its anchor) from its own tree.
+ */
+export interface PageFormSubmission extends PageRequest {
+  readonly feature: string;
+  /** The page id (the panel id of the page's panel). */
+  readonly pageId: string;
+  readonly formId: string;
+  readonly values: JsonObject;
+  /** With `saveRecord`: the record version the form showed. Left out for `createRecord`. */
+  readonly expectedVersion?: number | null;
+}
 
 export interface SlotRequest {
   readonly slot: string;
@@ -153,6 +188,17 @@ export interface EachformBrowserClient {
   submitForm?(submission: FormSubmission, options?: SubmitOptions): Promise<SubmitOutcome>;
   /** Presses an action button; same key, retry and outcome rules as {@link submitForm}. */
   pressButton?(press: ButtonPressSubmission, options?: SubmitOptions): Promise<SubmitOutcome>;
+  /**
+   * Submits a form of a feature page to the page submit route; same key, retry and outcome
+   * rules as {@link submitForm}.
+   */
+  submitPageForm?(submission: PageFormSubmission, options?: SubmitOptions): Promise<SubmitOutcome>;
+  /**
+   * Loads one page again through the page route: its validated panel, or `null` when the page
+   * does not exist for this user (404). Rejects with {@link SlotRequestError} on any other
+   * failure.
+   */
+  fetchPage?(request: PageRequest, options?: FetchSlotOptions): Promise<ValidPanel | null>;
 }
 
 export interface BrowserClientOptions {
@@ -160,6 +206,10 @@ export interface BrowserClientOptions {
   readonly endpoint?: string;
   /** Same-origin path of the submit route (default `/api/eachform/submit`). */
   readonly submitEndpoint?: string;
+  /** Same-origin path of the page route (default `/api/eachform/pages`). */
+  readonly pageEndpoint?: string;
+  /** Same-origin path of the page submit route (default `/api/eachform/page-submit`). */
+  readonly pageSubmitEndpoint?: string;
   /** Custom `fetch` (tests, instrumentation). Defaults to the global one at call time. */
   readonly fetch?: typeof globalThis.fetch;
   /** Wait before the one automatic retry of a submit attempt (default 300 ms). */
@@ -396,6 +446,64 @@ function formBody(submission: FormSubmission, idempotencyKey: string): FormSubmi
   };
 }
 
+const isSlug = (slug: unknown): slug is string =>
+  typeof slug === 'string' && slug.length <= LIMITS.maxSlugLength && PAGE_SLUG_PATTERN.test(slug);
+
+function checkPage(request: PageRequest): void {
+  if (
+    typeof request.surface !== 'string' ||
+    request.surface.length > LIMITS.maxPrimitiveNameLength ||
+    !PRIMITIVE_NAME_PATTERN.test(request.surface) ||
+    !isSlug(request.slug) ||
+    !isJsonObject(request.pageContext)
+  ) {
+    throw new SubmitRequestError('invalid_request', 'request names an invalid page');
+  }
+}
+
+function pageFormBody(submission: PageFormSubmission, idempotencyKey: string): PageSubmitRequest {
+  checkPage(submission);
+  const { expectedVersion } = submission;
+  const values = submittedValues(submission.values);
+  if (
+    typeof submission.feature !== 'string' ||
+    submission.feature.length > LIMITS.maxIdLength ||
+    !FEATURE_ID_PATTERN.test(submission.feature) ||
+    typeof submission.pageId !== 'string' ||
+    submission.pageId.length > LIMITS.maxIdLength ||
+    !PANEL_ID_PATTERN.test(submission.pageId) ||
+    !isTriggerId(submission.formId) ||
+    values === null ||
+    !(
+      expectedVersion === undefined ||
+      expectedVersion === null ||
+      (Number.isSafeInteger(expectedVersion) && expectedVersion >= 1)
+    )
+  ) {
+    throw new SubmitRequestError('invalid_request', 'page form submission is malformed');
+  }
+  return {
+    surface: submission.surface,
+    slug: submission.slug,
+    pageContext: submission.pageContext,
+    feature: submission.feature,
+    pageId: submission.pageId,
+    formId: submission.formId,
+    values,
+    ...(expectedVersion === undefined ? {} : { expectedVersion }),
+    idempotencyKey,
+  };
+}
+
+/** The validated panel of a `page-response` body for `slug`, or `undefined`. */
+function pagePanel(value: unknown, slug: string): ValidPanel | undefined {
+  if (!isPlainObject(value) || Object.keys(value).length !== 1) return undefined;
+  const page = value['page'];
+  if (!isPlainObject(page) || page['slug'] !== slug) return undefined;
+  const result = validatePanel(page['panel']);
+  return result.ok ? result.value : undefined;
+}
+
 function buttonBody(press: ButtonPressSubmission, idempotencyKey: string): ButtonPress {
   checkOrigin(press);
   if (!isTriggerId(press.buttonId)) {
@@ -430,6 +538,10 @@ export function createBrowserClient(options: BrowserClientOptions = {}): Eachfor
   assertSameOriginPath(endpoint, DEFAULT_SLOT_ENDPOINT);
   const submitEndpoint = options.submitEndpoint ?? DEFAULT_SUBMIT_ENDPOINT;
   assertSameOriginPath(submitEndpoint, DEFAULT_SUBMIT_ENDPOINT);
+  const pageEndpoint = options.pageEndpoint ?? DEFAULT_PAGE_ENDPOINT;
+  assertSameOriginPath(pageEndpoint, DEFAULT_PAGE_ENDPOINT);
+  const pageSubmitEndpoint = options.pageSubmitEndpoint ?? DEFAULT_PAGE_SUBMIT_ENDPOINT;
+  assertSameOriginPath(pageSubmitEndpoint, DEFAULT_PAGE_SUBMIT_ENDPOINT);
   const customFetch = options.fetch;
   const retryDelayMs = options.retryDelayMs ?? 300;
 
@@ -451,8 +563,9 @@ export function createBrowserClient(options: BrowserClientOptions = {}): Eachfor
 
   /** One submit attempt: one key, at most one automatic retry with that same key. */
   const submit = async (
-    body: FormSubmissionDocument | ButtonPress,
+    body: FormSubmissionDocument | ButtonPress | PageSubmitRequest,
     signal: AbortSignal | undefined,
+    url: string = submitEndpoint,
   ): Promise<SubmitOutcome> => {
     const { idempotencyKey } = body;
     const text = JSON.stringify(body);
@@ -465,7 +578,7 @@ export function createBrowserClient(options: BrowserClientOptions = {}): Eachfor
     /** One request; `undefined` for a network failure (an abort is rethrown). */
     const send = async (): Promise<Response | undefined> => {
       try {
-        return await post(submitEndpoint, text, signal);
+        return await post(url, text, signal);
       } catch (error) {
         if (signal?.aborted) throw error;
         return undefined;
@@ -556,6 +669,47 @@ export function createBrowserClient(options: BrowserClientOptions = {}): Eachfor
     async pressButton(press, submitOptions = {}) {
       const key = newIdempotencyKey();
       return submit(buttonBody(press, key), submitOptions.signal);
+    },
+
+    async submitPageForm(submission, submitOptions = {}) {
+      const key = newIdempotencyKey();
+      return submit(pageFormBody(submission, key), submitOptions.signal, pageSubmitEndpoint);
+    },
+
+    async fetchPage(request, fetchOptions = {}) {
+      try {
+        checkPage(request);
+      } catch {
+        throw new SlotRequestError('invalid_request', 'request names an invalid page');
+      }
+      const body = JSON.stringify({
+        surface: request.surface,
+        slug: request.slug,
+        pageContext: request.pageContext,
+      });
+      let response: Response;
+      try {
+        response = await post(pageEndpoint, body, fetchOptions.signal);
+      } catch (error) {
+        if (fetchOptions.signal?.aborted) throw error;
+        throw new SlotRequestError('network', 'page request failed');
+      }
+      // Every page this user may not open is the same 404 as one that does not exist.
+      if (response.status === 404) return null;
+      if (!response.ok) {
+        throw new SlotRequestError(
+          'http_status',
+          `page route answered ${response.status}`,
+          response.status,
+        );
+      }
+      const read = await readJson(response, false);
+      if (!read.ok) throw new SlotRequestError(read.code, 'page route did not answer valid JSON');
+      const panel = pagePanel(read.value, request.slug);
+      if (panel === undefined) {
+        throw new SlotRequestError('invalid_response', 'page response is invalid');
+      }
+      return panel;
     },
   };
 }

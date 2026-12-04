@@ -76,10 +76,20 @@ function build(): EachformServer {
   server.pageSurface('custom.page', {
     version: '1.0.0',
     description: 'A feature page under /custom/<slug>.',
-    context: z.strictObject({ jobId: z.string().optional() }),
+    context: z.strictObject({ jobId: z.string().optional(), recordId: z.string().optional() }),
     permissions: ['jobs.read'],
     resources: ['jobs.list', 'jobs.get'],
     navigation: { placement: 'main', description: 'Main navigation' },
+    recordContext: 'recordId',
+    accessClasses: {
+      'job-anchored': {
+        description: 'Records about a job, visible to whoever can see the job.',
+        anchor: { entity: 'job', context: 'jobId' },
+        operations: ['update', 'read', 'list', 'create'],
+        roles: { create: ['technician', 'supervisor'] },
+        authorize: () => true,
+      },
+    },
     authorize: () => true,
     catalog: {
       authorable: true,
@@ -128,9 +138,82 @@ describe('exportCatalog', () => {
       authorable: true,
       relationships: [{ type: 'opens', target: 'pageSurface:custom.page' }],
     });
-    expect(catalog.renderer.pageNodes).not.toContain('form');
+    // Catalog version 2: page forms write records, links open the feature's other pages.
+    expect(catalog.catalogVersion).toBe(2);
+    expect(catalog.renderer.pageNodes).toContain('form');
+    expect(catalog.renderer.pageNodes).toContain('link');
     expect(catalog.renderer.pageNodes).not.toContain('button');
     expect(catalog.renderer.nodes).toContain('button');
+    // Storage support, with the surface's access classes and never their `authorize`.
+    expect(catalog.storage?.viewKinds).toEqual(['create', 'detail', 'edit', 'list']);
+    expect(catalog.storage?.limits['listLimit']).toBe(50);
+    expect(catalog.storage?.surfaces).toEqual({
+      'custom.page': {
+        recordContext: 'recordId',
+        accessClasses: {
+          'job-anchored': {
+            description: 'Records about a job, visible to whoever can see the job.',
+            anchor: { entity: 'job', context: 'jobId' },
+            operations: ['create', 'list', 'read', 'update'],
+            roles: { create: ['technician', 'supervisor'] },
+          },
+        },
+      },
+    });
+  });
+
+  it('refuses access classes that do not fit the surface', () => {
+    const base = {
+      version: '1.0.0',
+      description: 'Pages.',
+      context: z.strictObject({ jobId: z.string().optional() }),
+      authorize: () => true,
+    };
+    const accessClass = {
+      description: 'Job records.',
+      anchor: { entity: 'job', context: 'jobId' },
+      operations: ['read'] as const,
+      authorize: () => true,
+    };
+    const cases: [string, Record<string, unknown>, RegExp][] = [
+      ['record context', { recordContext: 'recordId' }, /recordContext recordId is not a property/],
+      ['class name', { accessClasses: { JobAnchored: accessClass } }, /kebab-case/],
+      [
+        'anchor context',
+        {
+          accessClasses: {
+            'job-anchored': { ...accessClass, anchor: { entity: 'job', context: 'x' } },
+          },
+        },
+        /anchor.context x is not a property/,
+      ],
+      [
+        'operation',
+        { accessClasses: { 'job-anchored': { ...accessClass, operations: ['delete'] } } },
+        /operations must list/,
+      ],
+      [
+        'roles for an operation the class does not allow',
+        { accessClasses: { 'job-anchored': { ...accessClass, roles: { update: ['admin'] } } } },
+        /roles must map its operations/,
+      ],
+      [
+        'authorize',
+        { accessClasses: { 'job-anchored': { ...accessClass, authorize: undefined } } },
+        /authorize must be a function/,
+      ],
+    ];
+    for (const [, options, message] of cases) {
+      const fresh = createEachformServer({
+        appId: 'app_fieldservice',
+        environment: 'development',
+        runtime: { url: 'http://127.0.0.1:1', keyId: 'k', secret: '00'.repeat(32) },
+        logger: captureLogger().logger,
+      });
+      const register = () => fresh.pageSurface('custom.page', { ...base, ...options });
+      expect(register).toThrow(EachformConfigError);
+      expect(register).toThrow(message);
+    }
   });
 
   it('leaves unknown permissions and meaning out of the authorable surface, with fixes', () => {

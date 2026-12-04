@@ -42,13 +42,17 @@ import type {
   PageResult,
   ResolvePageOptions,
 } from './page-route.ts';
+import { handlePageSubmitRequest } from './page-submit.ts';
 import type {
+  AccessClassOptions,
   ActionCallArgs,
   ActionOptions,
   ActionRunArgs,
   ComponentOptions,
   HookOptions,
   PageSurfaceOptions,
+  RecordOperation,
+  RegisteredAccessClass,
   RegisteredAction,
   RegisteredComponent,
   RegisteredHook,
@@ -689,12 +693,27 @@ export class EachformServer<THost = undefined> {
       actions: new Set(),
       records,
     };
+    const contextFields = contextProperties(context.compiled.json);
+    const recordContext = options.recordContext;
+    if (recordContext !== undefined && !contextFields.has(recordContext)) {
+      throw new EachformConfigError(
+        `${label}: recordContext ${recordContext} is not a property of the context schema`,
+      );
+    }
+    const accessClasses = registerAccessClasses(
+      label,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as for records
+      options.accessClasses as Readonly<Record<string, AccessClassOptions<unknown>>> | undefined,
+      contextFields,
+    );
     const record: RegisteredPageSurface = {
       name,
       version: options.version,
       description: options.description,
       context: context.compiled,
       permissions,
+      recordContext,
+      accessClasses,
       slot,
       navigation: navigation
         ? { placement: navigation.placement, description: navigation.description }
@@ -735,6 +754,29 @@ export class EachformServer<THost = undefined> {
     this.#warnIfNoRuntime();
     if (context === null || context === undefined) return Promise.resolve([]);
     return listNavigation(this.#pageDependencies(), context, options);
+  }
+
+  /**
+   * The route context for a page of `surface` from URL query parameters (e.g. Next.js
+   * `searchParams`): only the top-level properties of the surface's context schema, only single
+   * string values; everything else is dropped. A hint, never a credential: `resolvePage`
+   * validates it against the schema and the resources and access classes re-authorize what it
+   * names. An unregistered surface gives `{}`.
+   */
+  pageContextFrom(
+    surface: string,
+    query: URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>,
+  ): Record<string, string> {
+    const registered = this.#pageSurfaces.get(surface);
+    if (!registered) return {};
+    const context: Record<string, string> = {};
+    for (const field of contextProperties(registered.context.json)) {
+      const values =
+        query instanceof URLSearchParams ? query.getAll(field) : [query[field] ?? []].flat();
+      const [value, ...more] = values;
+      if (typeof value === 'string' && more.length === 0) context[field] = value;
+    }
+    return context;
   }
 
   /**
@@ -896,6 +938,20 @@ export class EachformServer<THost = undefined> {
   handleSubmitRequest(request: Request): Promise<Response> {
     this.#warnIfNoRuntime();
     return handleSubmitRequest(this.#slotDependencies(), request);
+  }
+
+  /**
+   * Same-origin page submit route for record forms on feature pages (ADR-0016). Mount it once,
+   * e.g. in Next.js (`app/api/eachform/page-submit/route.ts`):
+   * `export const POST = (request: Request) => eachform.handlePageSubmitRequest(request);`
+   * Same protections as the submit route; re-resolves the page through the runtime, checks the
+   * page renders for this actor, validates the values, asks the surface's access class
+   * (`create` with the page's anchor, `update` with the record's stored anchor) and writes the
+   * record (compare-and-set). Never throws: failures are `application/problem+json`.
+   */
+  handlePageSubmitRequest(request: Request): Promise<Response> {
+    this.#warnIfNoRuntime();
+    return handlePageSubmitRequest(this.#pageDependencies(), request);
   }
 
   /**
@@ -1200,6 +1256,114 @@ export class EachformServer<THost = undefined> {
  * `collections` allowlist (feature id to distinct collection names). Checked at run time too:
  * plain JavaScript callers get the same errors.
  */
+const RECORD_OPERATIONS: ReadonlySet<string> = new Set(['read', 'list', 'create', 'update']);
+const ACCESS_CLASS_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+const ENTITY_NAME = /^[a-z][A-Za-z0-9]*$/;
+const ROLE_NAME = /^[a-z][a-z0-9_.:-]{0,63}$/;
+
+/** The top-level property names of a (compiled) context schema. */
+function contextProperties(schema: unknown): ReadonlySet<string> {
+  if (typeof schema !== 'object' || schema === null) return new Set();
+  const properties: unknown = Reflect.get(schema, 'properties');
+  if (typeof properties !== 'object' || properties === null) return new Set();
+  return new Set(Object.keys(properties));
+}
+
+function isOperation(value: unknown): value is RecordOperation {
+  return typeof value === 'string' && RECORD_OPERATIONS.has(value);
+}
+
+/**
+ * Validates a page surface's access classes (ADR-0016): kebab-case names, a description, an
+ * anchor entity and (optional) context field of the surface, known operations, roles per known
+ * operation, and an `authorize` function.
+ */
+function registerAccessClasses(
+  label: string,
+  classes: Readonly<Record<string, AccessClassOptions<unknown>>> | undefined,
+  contextFields: ReadonlySet<string>,
+): ReadonlyMap<string, RegisteredAccessClass> {
+  const registered = new Map<string, RegisteredAccessClass>();
+  if (classes === undefined) return registered;
+  const shape: unknown = classes;
+  if (typeof shape !== 'object' || shape === null || Array.isArray(shape)) {
+    throw new EachformConfigError(`${label}: accessClasses must map class names to options`);
+  }
+  const entries = Object.entries(classes);
+  if (entries.length > 16) throw new EachformConfigError(`${label}: more than 16 access classes`);
+  for (const [name, options] of entries) {
+    const at = `${label}: access class ${name}`;
+    if (!ACCESS_CLASS_NAME.test(name) || name.length > 64) {
+      throw new EachformConfigError(`${at}: the name must be kebab-case (e.g. job-anchored)`);
+    }
+    const value: unknown = options;
+    if (typeof value !== 'object' || value === null) {
+      throw new EachformConfigError(`${at}: options must be an object`);
+    }
+    for (const key of Object.keys(options)) {
+      if (!['description', 'anchor', 'operations', 'roles', 'authorize'].includes(key)) {
+        throw new EachformConfigError(`${at}: no option ${key}`);
+      }
+    }
+    if (typeof options.description !== 'string' || options.description.length === 0) {
+      throw new EachformConfigError(`${at}: description is required`);
+    }
+    if (typeof options.authorize !== 'function') {
+      throw new EachformConfigError(`${at}: authorize must be a function (deny by default)`);
+    }
+    const anchor: unknown = options.anchor;
+    const entity: unknown =
+      typeof anchor === 'object' && anchor !== null ? options.anchor.entity : undefined;
+    if (typeof entity !== 'string' || !ENTITY_NAME.test(entity) || entity.length > 64) {
+      throw new EachformConfigError(`${at}: anchor.entity must be an entity name (e.g. job)`);
+    }
+    const anchorContext = options.anchor.context;
+    if (anchorContext !== undefined && !contextFields.has(anchorContext)) {
+      throw new EachformConfigError(
+        `${at}: anchor.context ${anchorContext} is not a property of the context schema`,
+      );
+    }
+    const operationList: unknown = options.operations;
+    if (
+      !Array.isArray(operationList) ||
+      operationList.length === 0 ||
+      !operationList.every(isOperation) ||
+      new Set(operationList).size !== operationList.length
+    ) {
+      throw new EachformConfigError(
+        `${at}: operations must list read, list, create and/or update, each once`,
+      );
+    }
+    const operations = new Set<RecordOperation>(options.operations);
+    const roles = new Map<RecordOperation, readonly string[]>();
+    for (const [operation, names] of Object.entries(options.roles ?? {})) {
+      const list: unknown = names;
+      if (
+        !isOperation(operation) ||
+        !operations.has(operation) ||
+        !Array.isArray(list) ||
+        list.length === 0 ||
+        list.length > 16 ||
+        !list.every((role) => typeof role === 'string' && ROLE_NAME.test(role))
+      ) {
+        throw new EachformConfigError(
+          `${at}: roles must map its operations to non-empty lists of role names`,
+        );
+      }
+      roles.set(operation, [...(names ?? [])]);
+    }
+    registered.set(name, {
+      name,
+      description: options.description,
+      anchor: { entity, context: anchorContext },
+      operations,
+      roles,
+      authorize: options.authorize,
+    });
+  }
+  return registered;
+}
+
 function slotRecords(
   label: string,
   records: SlotRecordOptions<unknown> | undefined,

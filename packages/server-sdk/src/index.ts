@@ -57,6 +57,8 @@ export type {
   UnavailableDecision,
 } from './errors.ts';
 export type {
+  AccessAuthorizeArgs,
+  AccessClassOptions,
   ActionCallArgs,
   ActionOptions,
   ActionRunArgs,
@@ -72,6 +74,7 @@ export type {
   ResourceCallArgs,
   ResourceOptions,
   RecordAuthorizeArgs,
+  RecordOperation,
   SlotOptions,
   SlotRecordOptions,
 } from './registry.ts';

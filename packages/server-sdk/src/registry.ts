@@ -324,6 +324,66 @@ export interface PageAuthorizeArgs<THost = undefined> {
   readonly signal: AbortSignal;
 }
 
+/** An operation on feature records under an access class (ADR-0016). */
+export type RecordOperation = 'read' | 'list' | 'create' | 'update';
+
+/** Arguments passed to an access class's {@link AccessClassOptions.authorize}. */
+export interface AccessAuthorizeArgs<THost = undefined> {
+  /** Tenant from the trusted context (never from the browser). */
+  readonly tenantId: string;
+  /** Actor from the trusted context (never from the browser). */
+  readonly actor: TrustedContext['actor'];
+  readonly context: TrustedContext;
+  /** The host's own object `resolveContext` returned as `host` (stays in the process). */
+  readonly host: THost;
+  /** The page surface. */
+  readonly surface: string;
+  /** Feature and collection, from the runtime's authenticated resolution. */
+  readonly feature: string;
+  readonly collection: string;
+  readonly operation: RecordOperation;
+  /**
+   * The id of the host entity the record is anchored to: for `read` and `update` the stored
+   * record's anchor field, for `create` the value the page sets from its route context, for
+   * `list` the query's equality on the anchor field, or `null` when the list is not anchored
+   * (each listed record is then authorized for `read` with its own anchor).
+   */
+  readonly anchor: string | null;
+  /** The record id, for `read` and `update`. */
+  readonly recordId?: string;
+  readonly traceId: string;
+  /** Aborted when the deadline (the slot route's `resourceTimeoutMs`) elapses. */
+  readonly signal: AbortSignal;
+}
+
+/**
+ * A host access class (ADR-0016): the host's reusable rule for feature records anchored to one
+ * of its entities (e.g. records about a job follow the job's own access rules), registered once
+ * on a page surface and applied to every collection whose `access.class` names it, whatever the
+ * feature. Deny by default: an operation not listed, an actor without a listed role, or an
+ * `authorize` that does not return exactly `true` (or throws, or misses the deadline) is refused.
+ */
+export interface AccessClassOptions<THost = undefined> {
+  /** What the class means, for plan authors (catalog). */
+  readonly description: string;
+  /**
+   * The host entity records are anchored to (`entity`, a catalog entity name such as `job`) and
+   * the route-context field of the surface that names it (`context`, e.g. `jobId`), where a
+   * create or an anchored list takes the anchor from.
+   */
+  readonly anchor: { readonly entity: string; readonly context?: string };
+  /** The operations this class allows at all. */
+  readonly operations: readonly RecordOperation[];
+  /** Roles an actor needs per operation (any one of them), checked before `authorize`. */
+  readonly roles?: Partial<Readonly<Record<RecordOperation, readonly string[]>>>;
+  /**
+   * The host's rule for one operation by this actor on records anchored to `anchor`. Runs for
+   * every record read, every listed record, every list, create and update (each request: a
+   * role or access change takes effect on the next request). Allows only by exactly `true`.
+   */
+  readonly authorize: (args: AccessAuthorizeArgs<THost>) => boolean | Promise<boolean>;
+}
+
 /** Where a page surface's pages appear in the host's navigation (catalog metadata). */
 export interface PageNavigationOptions {
   /** Placement name, e.g. `main`. */
@@ -343,6 +403,17 @@ export interface PageSurfaceOptions<C extends SchemaSource, THost = undefined> {
   readonly resources?: readonly string[];
   /** Host authorization of feature records on pages (as for slots). Default none. */
   readonly records?: SlotRecordOptions<THost>;
+  /**
+   * The route-context field that carries a record id (e.g. `recordId`), for pages that show or
+   * edit one record. Must be a property of `context`. Catalog metadata for plan authors.
+   */
+  readonly recordContext?: string;
+  /**
+   * Access classes by name (kebab-case, e.g. `job-anchored`): how pages on this surface reach
+   * records of feature collections that declare `access`. Default none: such pages render
+   * nothing. Not part of the contract (catalog only).
+   */
+  readonly accessClasses?: Readonly<Record<string, AccessClassOptions<THost>>>;
   /** The navigation placement listing this surface's pages; without it, no entries. */
   readonly navigation?: PageNavigationOptions;
   /**
@@ -420,12 +491,27 @@ export interface RegisteredSlot {
   readonly catalog?: CatalogOptions | undefined;
 }
 
+/** A registered access class (see {@link AccessClassOptions}). */
+export interface RegisteredAccessClass {
+  readonly name: string;
+  readonly description: string;
+  readonly anchor: { readonly entity: string; readonly context: string | undefined };
+  readonly operations: ReadonlySet<RecordOperation>;
+  /** Roles per operation; an operation absent here needs no particular role. */
+  readonly roles: ReadonlyMap<RecordOperation, readonly string[]>;
+  readonly authorize: (args: AccessAuthorizeArgs<unknown>) => unknown;
+}
+
 export interface RegisteredPageSurface {
   readonly name: string;
   readonly version: string;
   readonly description: string;
   readonly context: CompiledSchema;
   readonly permissions: readonly string[];
+  /** Route-context field carrying a record id. */
+  readonly recordContext: string | undefined;
+  /** Access classes by name (host-side; catalog metadata only). */
+  readonly accessClasses: ReadonlyMap<string, RegisteredAccessClass>;
   /**
    * The surface as a slot record (`resources`, empty `actions`, `records`), so page panels go
    * through exactly the slot panel checks and resolution.

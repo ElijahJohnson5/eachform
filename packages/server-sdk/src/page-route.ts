@@ -207,7 +207,7 @@ async function pageAuthorized(
 }
 
 /** The registered surface for a name, with the page context validated. */
-function lookUpSurface(
+export function lookUpSurface(
   deps: PageDependencies,
   name: string,
   pageContext: unknown,
@@ -219,12 +219,21 @@ function lookUpSurface(
   return surface;
 }
 
+/** A page the runtime resolved and the host admitted (audience, `authorize`), not yet served. */
+export interface AdmittedPage {
+  readonly slug: string;
+  readonly title: string;
+  readonly panel: ResolvedPanel;
+}
+
 /**
- * The page for (surface, slug), checked and resolved for this actor, or `not_found`.
+ * The page for (surface, slug) as the runtime resolves it for this tenant now, admitted by the
+ * page's audience and the surface's `authorize` (`open`), or `undefined`. Its panel has not been
+ * checked or served yet (see {@link pageScope}).
  *
  * @throws {RouteError} `unavailable` when the runtime cannot answer
  */
-async function resolvePageFor(
+export async function admitPage(
   deps: PageDependencies,
   context: TrustedContext,
   host: unknown,
@@ -233,7 +242,7 @@ async function resolvePageFor(
   pageContext: Readonly<Record<string, unknown>>,
   traceId: string,
   signal: AbortSignal | undefined,
-): Promise<ResolvedPageView | undefined> {
+): Promise<AdmittedPage | undefined> {
   const fields = { traceId, surface: surface.name, slug };
   const resolution = await callPageRoute(
     deps,
@@ -274,7 +283,22 @@ async function resolvePageFor(
     deps.logger.info('eachform.page.withheld', { ...subject, reason: 'unauthorized' });
     return undefined;
   }
-  const scope: PanelScope = {
+  return { slug: page.slug, title: page.title, panel };
+}
+
+/**
+ * The panel scope of a page: the surface's resource allowlist (as a slot) and its access
+ * classes for records (ADR-0016).
+ */
+export function pageScope(
+  deps: PageDependencies,
+  surface: RegisteredPageSurface,
+  pageContext: Readonly<Record<string, unknown>>,
+  context: TrustedContext,
+  host: unknown,
+  traceId: string,
+): PanelScope {
+  return {
     deps,
     slot: surface.slot,
     slotContext: pageContext,
@@ -282,8 +306,29 @@ async function resolvePageFor(
     host,
     traceId,
     resourceTimeoutMs: deps.options.resourceTimeoutMs ?? DEFAULT_RESOURCE_TIMEOUT_MS,
+    page: surface,
   };
-  const [served] = await resolvePanels(scope, [panel]);
+}
+
+/**
+ * The page for (surface, slug), checked and resolved for this actor, or `not_found`.
+ *
+ * @throws {RouteError} `unavailable` when the runtime cannot answer
+ */
+async function resolvePageFor(
+  deps: PageDependencies,
+  context: TrustedContext,
+  host: unknown,
+  surface: RegisteredPageSurface,
+  slug: string,
+  pageContext: Readonly<Record<string, unknown>>,
+  traceId: string,
+  signal: AbortSignal | undefined,
+): Promise<ResolvedPageView | undefined> {
+  const page = await admitPage(deps, context, host, surface, slug, pageContext, traceId, signal);
+  if (!page) return undefined;
+  const scope = pageScope(deps, surface, pageContext, context, host, traceId);
+  const [served] = await resolvePanels(scope, [page.panel]);
   if (!served) return undefined;
   return { slug: page.slug, title: page.title, panel: served };
 }

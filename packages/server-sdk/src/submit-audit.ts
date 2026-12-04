@@ -22,7 +22,10 @@ export type SubmitAuditSink = (event: SubmitAuditEvent) => void | Promise<void>;
 /** What the route has established so far about one submit. */
 export class SubmitTrail {
   context: TrustedContext | undefined;
+  /** The slot, or for a page form the page surface. */
   slot: string | undefined;
+  /** The page slug, for a page form. */
+  page: string | undefined;
   idempotencyKey: string | undefined;
   feature: string | undefined;
   panelId: string | undefined;
@@ -61,6 +64,7 @@ export async function auditSubmit(
     tenantId: context.tenantId,
     actorId: context.actor.id,
     slot,
+    ...(trail.page === undefined ? {} : { page: trail.page }),
     ...(trail.feature === undefined ? {} : { feature: trail.feature }),
     ...(trail.panelId === undefined ? {} : { panelId: trail.panelId }),
     ...(trail.trigger === undefined ? {} : { trigger: trail.trigger }),

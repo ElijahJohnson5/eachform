@@ -46,7 +46,7 @@ function display(options: RenderOptions, value: Scalar, slot: ValueSlot): string
 /** Renders one node. */
 function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: number): ReactNode {
   const { components } = options;
-  const { Stack, Text, Badge, Alert, KeyValue, List, ListItem } = components;
+  const { Stack, Text, Badge, Alert, KeyValue, List, ListItem, Link } = components;
   switch (node.type) {
     case 'stack':
       return (
@@ -117,6 +117,27 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
       return <Field key={key} field={node} components={components} />;
     case 'button':
       return <ActionButton key={key} button={node} components={components} />;
+    case 'link': {
+      // Only scalar values travel into the host's URL builder; null and structured values are
+      // left out, so a missing binding simply omits that context entry.
+      const context: Record<string, string | number | boolean> = {};
+      for (const [name, expression] of Object.entries(node.context ?? {})) {
+        if (expression === undefined) continue;
+        const value = evaluate(expression, scope);
+        if (
+          typeof value === 'string' ||
+          typeof value === 'boolean' ||
+          (typeof value === 'number' && Number.isFinite(value))
+        ) {
+          context[name] = value;
+        }
+      }
+      return (
+        <Link key={key} slug={node.page} context={context}>
+          {node.label}
+        </Link>
+      );
+    }
     default:
       // Unreachable for validated trees; render nothing rather than guess.
       return null;
