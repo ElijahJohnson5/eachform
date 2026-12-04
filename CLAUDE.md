@@ -53,6 +53,9 @@ Tool versions are pinned in `mise.toml` and `rust-toolchain.toml`. Don't install
 - Host owns identity, authorization and commits. Never derive tenant/actor from browser input.
 - Pin exact versions. New npm deps go through the `catalog:` in `pnpm-workspace.yaml`; new Rust deps
   through `[workspace.dependencies]`. Dependency install scripts are blocked (`allowBuilds`).
+- Try to keep source and test files under about 500 lines: split by responsibility, and put new logic
+  in a new module rather than growing a large file. A guideline, not a gate; generated code, fixtures
+  and schemas are exempt. Split existing large files in separate, behavior-preserving commits.
 - TS: ESM only, named exports only, import sibling files with `.ts` extensions. Tests are `*.test.ts`
   next to the source. Rust: no `unsafe`, no `unwrap`/`expect` outside tests.
 - Conventional Commits (`feat(runtime): …`, `spike(sandbox): …`). Work on a `wp/<id>-<slug>` branch.
