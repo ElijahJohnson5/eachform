@@ -55,7 +55,7 @@ fn extism_runs_reference_guard_with_wasi() {
     let plugin = compiled("before-complete", TIMEOUT, true, None).expect("compile");
     let allow = call(
         &plugin,
-        &envelope("t", job("commercial", 500_000, 0, false, None)),
+        &envelope("t", job("commercial", 500_000, 3, true, None)),
     )
     .expect("allow");
     assert_eq!(allow, json!({ "allowed": true }));

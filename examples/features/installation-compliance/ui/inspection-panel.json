@@ -30,30 +30,18 @@
       {
         "type": "when",
         "test": {
-          "all": [
+          "eq": [
             {
-              "eq": [
-                {
-                  "bind": "data.job.kind"
-                },
-                "commercial"
-              ]
+              "bind": "data.job.kind"
             },
-            {
-              "gt": [
-                {
-                  "bind": "data.job.valueCents"
-                },
-                500000
-              ]
-            }
+            "commercial"
           ]
         },
         "then": {
           "type": "alert",
           "tone": "warning",
           "title": "Evidence required",
-          "body": "Commercial job over $5,000: it can be completed only with 3 verified photos, a complete inspection checklist and supervisor approval."
+          "body": "Commercial job: it can be completed only with 3 verified photos and a complete inspection checklist; over $5,000 it also needs supervisor approval."
         },
         "else": {
           "type": "text",

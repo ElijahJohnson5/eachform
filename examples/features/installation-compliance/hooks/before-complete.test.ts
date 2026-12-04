@@ -39,18 +39,66 @@ function decision({ allowed, reasonCode }: Expected): Expected {
 }
 
 describe('installation-compliance job.beforeComplete (shared fixtures)', () => {
-  it('covers the job.beforeComplete 1.0.0 cases, including the 500000/500001 boundary', () => {
+  it('covers the job.beforeComplete 1.0.0 cases, including the approval boundary', () => {
     expect(shared.hook).toBe('job.beforeComplete');
     expect(shared.hookVersion).toBe('1.0.0');
-    expect(cases.length).toBeGreaterThanOrEqual(13);
-    expect(shared.cases['valid/guard-envelope/jbc-commercial-500000-no-evidence.json']).toEqual({
-      allowed: true,
+    expect(cases.length).toBeGreaterThanOrEqual(22);
+    expect(
+      shared.cases['valid/guard-envelope/jbc-commercial-500000-evidence-no-approval.json'],
+    ).toEqual({ allowed: true });
+    expect(shared.cases['valid/guard-envelope/jbc-commercial-500001-approval-null.json']).toEqual({
+      allowed: false,
+      reasonCode: 'compliance.supervisor_approval_missing',
     });
-    expect(shared.cases['valid/guard-envelope/jbc-commercial-500001-no-evidence.json']).toEqual({
+    expect(shared.cases['valid/guard-envelope/jbc-commercial-500000-no-evidence.json']).toEqual({
       allowed: false,
       reasonCode: 'compliance.photos_missing',
     });
   });
+
+  // The approved rule (ADR-0021) at 499999, 500000 and 500001 cents, with the photos, the
+  // checklist and the approval varied independently: evidence always, approval only above 500000.
+  const values = [499_999, 500_000, 500_001] as const;
+  const photoCounts = [2, 3] as const;
+  const matrix = values.flatMap((valueCents) =>
+    photoCounts.flatMap((photos) =>
+      [false, true].flatMap((checklistComplete) =>
+        [null, false, true].map((approved) => ({
+          valueCents,
+          photos,
+          checklistComplete,
+          approved,
+        })),
+      ),
+    ),
+  );
+  it.each(matrix)(
+    'commercial $valueCents cents, $photos photos, checklist $checklistComplete, approval $approved',
+    ({ valueCents, photos, checklistComplete, approved }) => {
+      const input: BeforeCompleteInput = {
+        job: { id: 'job_1', kind: 'commercial', valueCents, status: 'in_progress' },
+        evidence: {
+          verifiedPhotoRefs: Array.from({ length: photos }, (_, i) => ({ id: `ph_${i}` })),
+          checklistComplete,
+          supervisorApproval: approved === null ? null : { approved, approverId: 'user_9' },
+        },
+      };
+      const expected =
+        photos < 3
+          ? 'compliance.photos_missing'
+          : !checklistComplete
+            ? 'compliance.checklist_incomplete'
+            : valueCents > 500_000 && approved !== true
+              ? 'compliance.supervisor_approval_missing'
+              : undefined;
+      expect(decision(checkBeforeComplete(input))).toEqual(
+        expected === undefined ? { allowed: true } : { allowed: false, reasonCode: expected },
+      );
+      // A standard job with the same evidence is never blocked.
+      const standard = { ...input, job: { ...input.job, kind: 'standard' as const } };
+      expect(checkBeforeComplete(standard)).toEqual({ allowed: true });
+    },
+  );
 
   it.each(cases)('%s', (_path, envelope, expected) => {
     expect(envelope.hook).toBe(shared.hook);
