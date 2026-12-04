@@ -90,6 +90,12 @@ dir = "apps/reference-field-service"
 run = "pnpm run build"
 env.NEXT_TELEMETRY_DISABLED = "1"
 
+[tasks."ts:marketing"]
+description = "Typecheck (astro check) and build the static marketing site into apps/marketing/dist"
+dir = "apps/marketing"
+run = ["pnpm run check", "pnpm run build"]
+env.ASTRO_TELEMETRY_DISABLED = "1"
+
 [tasks.ts]
 description = "All TypeScript checks"
 depends = [
@@ -99,6 +105,7 @@ depends = [
   "ts:test",
   "ts:management",
   "ts:refapp",
+  "ts:marketing",
   "protocol:check",
   "refapp:contract-check",
 ]
@@ -444,6 +451,25 @@ run = "node packages/protocol/scripts/generate.ts --check"
 [tasks."repo:lint"]
 description = "Spelling, TOML formatting and workflow lint"
 run = ["typos", "taplo fmt --check", "actionlint"]
+
+# --- Marketing site (apps/marketing) -----------------------------------------------
+# Static Astro site for eachform.io. Needs no database, runtime, management app or Rust build.
+[tasks."marketing:dev"]
+description = "Run the marketing site on http://localhost:4321 (early-access form in stub mode)"
+dir = "apps/marketing"
+run = "pnpm run dev"
+env.ASTRO_TELEMETRY_DISABLED = "1"
+
+[tasks."marketing:e2e"]
+description = "Marketing site browser tests: routes, links, concept demo, form states, no-JS, axe (needs e2e:browsers)"
+dir = "apps/marketing"
+run = "pnpm run test:e2e"
+env.ASTRO_TELEMETRY_DISABLED = "1"
+
+[tasks."marketing:launch-check"]
+description = "Fail unless the production environment and build are ready to launch (owner decisions)"
+dir = "apps/marketing"
+run = "pnpm run check:launch"
 
 [tasks.check]
 description = "Everything CI runs"
