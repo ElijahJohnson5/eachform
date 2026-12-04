@@ -1,0 +1,52 @@
+name: Marketing site
+
+# Independent of the product jobs: no Rust, databases, runtime or management app.
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/marketing/**
+      - pnpm-workspace.yaml
+      - pnpm-lock.yaml
+      - mise.toml
+      - mise.lock
+      - .oxlintrc.json
+      - .oxfmtrc.json
+      - .github/workflows/marketing.yml
+  pull_request:
+    paths:
+      - apps/marketing/**
+      - pnpm-workspace.yaml
+      - pnpm-lock.yaml
+      - mise.toml
+      - mise.lock
+      - .oxlintrc.json
+      - .oxfmtrc.json
+      - .github/workflows/marketing.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketing-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  site:
+    name: Check, build and browser-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec oxfmt --check apps/marketing
+      - run: pnpm exec oxlint --type-aware --deny-warnings apps/marketing
+      # astro check + static build into apps/marketing/dist.
+      - run: mise run ts:marketing
+      # Chromium for Playwright: an explicit download, never a dependency install script.
+      - run: mise run e2e:browsers
+      - run: pnpm -C apps/marketing exec playwright install-deps chromium
+      - run: mise run marketing:e2e

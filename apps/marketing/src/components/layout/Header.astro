@@ -1,0 +1,78 @@
+---
+import Logo from '../common/Logo.astro';
+import { nav } from '../../lib/site-config.ts';
+
+const path = Astro.url.pathname;
+const current = (href: string) => (path === href ? 'page' : undefined);
+---
+
+<header class="border-b border-line/70">
+  <div class="wrap flex h-[4.25rem] items-center justify-between gap-6">
+    <a href="/" class="flex items-center gap-2.5 text-forest" aria-label="Eachform home">
+      <Logo size={26} />
+      <span class="text-[1.3rem] font-[640] tracking-[-0.035em] text-ink">eachform</span>
+    </a>
+
+    <nav aria-label="Main" class="hidden items-center gap-8 md:flex">
+      <ul class="flex items-center gap-7 text-[0.975rem]">
+        {
+          nav.map((item) => (
+            <li>
+              <a
+                href={item.href}
+                aria-current={current(item.href)}
+                class="text-muted hover:text-ink aria-[current=page]:text-ink aria-[current=page]:font-[560]"
+              >
+                {item.label}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+      <a href="/early-access/" class="btn btn-primary !min-h-10 !py-2 text-[0.95rem]"
+        >Become a design partner</a
+      >
+    </nav>
+
+    <!-- Small screens: a disclosure that works without JavaScript. -->
+    <details class="menu relative md:hidden">
+      <summary
+        class="flex h-10 cursor-pointer list-none items-center rounded-md border border-line bg-paper px-3 text-[0.95rem] font-[560]"
+      >
+        Menu
+      </summary>
+      <nav
+        aria-label="Main"
+        class="absolute right-0 z-30 mt-2 w-64 rounded-lg border border-line bg-paper p-2 shadow-[0_12px_32px_-12px_rgb(31_40_35/0.25)]"
+      >
+        <ul>
+          <li><a href="/" class="block rounded px-3 py-2.5 hover:bg-mist">Home</a></li>
+          {
+            nav.map((item) => (
+              <li>
+                <a
+                  href={item.href}
+                  aria-current={current(item.href)}
+                  class="block rounded px-3 py-2.5 hover:bg-mist"
+                >
+                  {item.label}
+                </a>
+              </li>
+            ))
+          }
+          <li class="mt-1 border-t border-line pt-2">
+            <a href="/early-access/" class="block rounded px-3 py-2.5 font-[560] text-forest hover:bg-mist"
+              >Become a design partner</a
+            >
+          </li>
+        </ul>
+      </nav>
+    </details>
+  </div>
+</header>
+
+<style>
+  .menu summary::-webkit-details-marker {
+    display: none;
+  }
+</style>

@@ -16,6 +16,7 @@
     "apps/management/resources/views/**",
     "apps/management/public/build/**",
     "apps/reference-field-service/.next/**",
-    "apps/reference-field-service/next-env.d.ts"
+    "apps/reference-field-service/next-env.d.ts",
+    "apps/marketing/.astro/**"
   ]
 }

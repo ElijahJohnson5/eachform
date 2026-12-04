@@ -1,0 +1,213 @@
+---
+import { Code } from 'astro:components';
+
+import { codeTheme, cspSafeHighlighting } from '../../lib/code-theme.ts';
+import type { CodePanel } from '../../lib/code-samples.ts';
+import Status from './Status.astro';
+
+
+interface Props {
+  panels: CodePanel[];
+  label: string;
+}
+
+const { panels, label } = Astro.props;
+const groupId = `code-${panels.map((panel) => panel.id).join('-')}`;
+---
+
+<div class="code-tabs" data-code-tabs id={groupId}>
+  <!-- The tab list appears with JavaScript; without it every example is shown in turn. -->
+  <div role="tablist" aria-label={label} class="tablist" hidden>
+    {
+      panels.map((panel, index) => (
+        <button
+          type="button"
+          role="tab"
+          id={`${groupId}-tab-${panel.id}`}
+          aria-controls={`${groupId}-panel-${panel.id}`}
+          aria-selected={index === 0 ? 'true' : 'false'}
+          tabindex={index === 0 ? 0 : -1}
+        >
+          {panel.label}
+        </button>
+      ))
+    }
+  </div>
+  {
+    panels.map((panel) => (
+      <section
+        class:list={['panel', { hatch: panel.illustrative === true }]}
+        id={`${groupId}-panel-${panel.id}`}
+        aria-labelledby={`${groupId}-tab-${panel.id}`}
+        data-panel
+      >
+        <div class="panel-head">
+          <h3 class="panel-title">{panel.label}</h3>
+          <Status kind={panel.status} />
+          <p class="panel-note">{panel.note}</p>
+          <button type="button" class="copy" data-copy hidden>
+            Copy
+          </button>
+        </div>
+        <Code
+          code={panel.code}
+          lang={panel.lang}
+          theme={codeTheme}
+          transformers={[cspSafeHighlighting]}
+          class="code"
+        />
+      </section>
+    ))
+  }
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-code-tabs]')) {
+    const tablist = root.querySelector<HTMLElement>('[role="tablist"]');
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const panels = [...root.querySelectorAll<HTMLElement>('[data-panel]')];
+    if (tablist === null || tabs.length !== panels.length) continue;
+
+    root.classList.add('enhanced');
+    tablist.hidden = false;
+    panels.forEach((panel) => panel.setAttribute('role', 'tabpanel'));
+
+    const show = (index: number, focus: boolean) => {
+      tabs.forEach((tab, i) => {
+        tab.setAttribute('aria-selected', String(i === index));
+        tab.tabIndex = i === index ? 0 : -1;
+      });
+      panels.forEach((panel, i) => (panel.hidden = i !== index));
+      if (focus) tabs[index]?.focus();
+    };
+    show(0, false);
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => show(index, false));
+      tab.addEventListener('keydown', (event) => {
+        const last = tabs.length - 1;
+        const next =
+          event.key === 'ArrowRight'
+            ? index === last
+              ? 0
+              : index + 1
+            : event.key === 'ArrowLeft'
+              ? index === 0
+                ? last
+                : index - 1
+              : event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? last
+                  : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        show(next, true);
+      });
+    });
+
+    if (navigator.clipboard === undefined) continue;
+    for (const panel of panels) {
+      const button = panel.querySelector<HTMLButtonElement>('[data-copy]');
+      const code = panel.querySelector('pre');
+      if (button === null || code === null) continue;
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        navigator.clipboard.writeText(code.innerText).then(
+          () => {
+            button.textContent = 'Copied';
+            return setTimeout(() => (button.textContent = 'Copy'), 1600);
+          },
+          () => {
+            button.textContent = 'Copy failed';
+          },
+        );
+      });
+    }
+  }
+</script>
+
+<style>
+  .code-tabs {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-frame);
+    background: var(--color-paper);
+    overflow: hidden;
+  }
+  .tablist {
+    display: flex;
+    gap: 0.25rem;
+    overflow-x: auto;
+    padding: 0.4rem;
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-canvas);
+  }
+  .tablist[hidden] {
+    display: none;
+  }
+  .tablist button {
+    flex: none;
+    padding: 0.45rem 0.8rem;
+    border-radius: 0.4rem;
+    font-size: 0.925rem;
+    font-weight: 540;
+    color: var(--color-muted);
+  }
+  .tablist button[aria-selected='true'] {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+  .panel + .panel {
+    border-top: 1px solid var(--color-line);
+  }
+  .enhanced .panel + .panel {
+    border-top: 0;
+  }
+  .panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+    padding: 0.9rem 1.1rem 0.2rem;
+  }
+  .panel-title {
+    font-weight: 620;
+  }
+  .enhanced .panel-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .panel-note {
+    flex-basis: 100%;
+    order: 3;
+    font-size: 0.875rem;
+    color: var(--color-muted);
+  }
+  .copy {
+    margin-left: auto;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.35rem;
+    font-size: 0.8rem;
+    background: var(--color-paper);
+  }
+  .copy:hover {
+    border-color: var(--color-forest);
+  }
+  .panel :global(pre.code) {
+    margin: 0;
+    padding: 0.9rem 1.1rem 1.2rem;
+    overflow-x: auto;
+    font-size: 0.85rem;
+    line-height: 1.65;
+    background: transparent !important;
+  }
+  .panel :global(pre.code:focus-visible) {
+    outline-offset: -3px;
+  }
+</style>

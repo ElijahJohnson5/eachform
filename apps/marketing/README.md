@@ -1,0 +1,158 @@
+# eachform.io marketing site
+
+The static marketing site for Eachform: an [Astro](https://astro.build) 7 app that builds to
+plain files in `dist/`. It needs no database, runtime, management app or Rust toolchain, and it
+reads fine with JavaScript off. Design and stack decisions: [ADR-0014](../../docs/adr/0014-static-marketing-site.md).
+
+**Status:** built and tested locally. **Not deployed.** Launch needs the owner decisions in
+[Launch blockers](#launch-blockers).
+
+## Commands
+
+Run from the repository root (tools are pinned by mise; dependencies come from the workspace):
+
+```sh
+mise run marketing:dev           # http://localhost:4321, early-access form in stub mode
+mise run ts:marketing            # astro check + static build into apps/marketing/dist
+mise run e2e:browsers            # once: Chromium for Playwright (shared with tests/e2e)
+mise run marketing:e2e           # browser tests (builds the site itself)
+mise run marketing:launch-check  # fails until production configuration is complete
+```
+
+Inside `apps/marketing`: `pnpm run dev | build | preview | check | test:e2e | check:launch`.
+`node scripts/screenshots.ts <dir>` writes full-page screenshots of the built site at 1440, 820
+and 390 px wide and reports console errors and horizontal overflow. `node scripts/og-image.ts`
+regenerates the committed social card `public/og/eachform.png`.
+
+## What's here
+
+| Path                                | What                                                                                           |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `src/pages/`                        | `/`, `/product/`, `/developers/`, `/early-access/`, `/privacy/`, `404`, `robots.txt`           |
+| `src/components/demos/`             | FieldOps concept demo: the only React island (`client:visible`)                                |
+| `src/components/sections/`          | Hero illustration, capability list, integration diagram, guarantees, closing CTA               |
+| `src/lib/claims.ts`                 | Every capability and guarantee claim with its status. Change status here                       |
+| `src/lib/status.ts`                 | The four labels: Built, In development, Roadmap, Concept demo                                  |
+| `src/lib/code-samples.ts`           | Code shown on the site: abbreviated from `apps/reference-field-service`, or marked as a target |
+| `src/lib/demo-data.ts`              | Synthetic FieldOps data, scripted Studio text, the deterministic compliance rule               |
+| `src/lib/site-config.ts`            | Build-time configuration (below); refuses inconsistent settings                                |
+| `src/styles/global.css`             | Tokens (Tailwind v4 `@theme`) and the few shared component classes                             |
+| `public/_headers`, `wrangler.jsonc` | Cloudflare Workers static assets: response headers and assets-only config                      |
+| `tests/e2e/`                        | Vitest + Playwright against the built site, served like a static host                          |
+
+### Honesty rules the site follows
+
+- Each capability shows **Built** (implemented and tested in the pre-release code; not generally
+  available), **In development** (in the current plan, not finished) or **Roadmap**.
+  Statuses were reviewed against the repository on 2026-12-03 (`docs/eachform-self-service-implementation-plan.md` §3 and the code it cites).
+- The demo, the hero illustration and target code are marked **Concept demo** or illustrative,
+  with a diagonal hatch. Nothing calls a model or a server; Studio's text is fixed.
+- No install commands, testimonials, logos, counts, pricing, dates or certifications. No links to
+  pages or products that don't exist (the link test enforces internal-only links).
+- The SDK packages are private; code samples say so beside the code.
+
+## Configuration
+
+All values are public `PUBLIC_*` build-time variables; none is a secret (it's a static site).
+Set them in the deployment's build environment, never in committed files.
+
+| Variable                                    | Effect when set                                                                                                                                                     |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_SITE_INDEXABLE=true`                | Production only. Pages say `index, follow`; robots.txt allows crawling and lists the sitemap. Otherwise every page is `noindex` and robots.txt disallows everything |
+| `PUBLIC_EARLY_ACCESS_ENDPOINT`              | `https://` URL of the hosted form service. Enables the form and adds its origin to the CSP's `form-action` and `connect-src`                                        |
+| `PUBLIC_EARLY_ACCESS_PROCESSOR`             | Required with the endpoint: the service's name, shown on `/privacy/`                                                                                                |
+| `PUBLIC_EARLY_ACCESS_PROCESSOR_PRIVACY_URL` | Optional link to the service's privacy policy                                                                                                                       |
+| `PUBLIC_EARLY_ACCESS_RETENTION`             | Required with the endpoint: the retention sentence `/privacy/` shows                                                                                                |
+| `PUBLIC_CONTACT_EMAIL`                      | Required with the endpoint. Shown in the footer and privacy page; a fallback on the closed form                                                                     |
+| `PUBLIC_SITE_OPERATOR`                      | Legal entity named on `/privacy/`                                                                                                                                   |
+| `PUBLIC_HOSTING_PROVIDER`                   | Host named on `/privacy/` (request logs)                                                                                                                            |
+| `PUBLIC_EARLY_ACCESS_STUB=true`             | Local development only (`pnpm run dev` sets it): the form validates and shows its states but sends nothing. Refused when `PUBLIC_SITE_INDEXABLE=true`               |
+
+Without an endpoint, a build shows the form **disabled**, with a notice that applications aren't
+open online, and `/privacy/` says the site collects nothing typed into it. No build can show a
+success message for an application that went nowhere.
+
+### Lead capture
+
+The form posts `multipart/form-data` with `Accept: application/json` to the endpoint and treats
+any 2xx as success. Fields: `name`, `email`, `company`, `role`, `website`, `engineering_team_size`,
+`customization_requests`, `pilot_interest`, and the spam trap `_gotcha` (bots fill it; the script
+drops those submissions without sending). Without JavaScript the browser validates and posts the
+same form directly, so the service's own redirect/thank-you page applies. Choose a service that
+accepts this shape, has its own spam filtering and forwards to a monitored inbox.
+
+### Analytics
+
+None. Add analytics only with an explicit decision, an updated `/privacy/` and CSP, and only for
+conversion events (early-access click, confirmed submission), never form contents.
+
+## Deployment (owner only)
+
+Target: Cloudflare Workers static assets, assets only (no Worker script, no SSR adapter).
+`wrangler.jsonc` was checked against Cloudflare's static-assets docs on 2026-12-03 and has not
+been deployed:
+
+- `html_handling: auto-trailing-slash` serves `dist/product/index.html` at `/product/`, the
+  canonical URL every page and the sitemap use.
+- `not_found_handling: 404-page` serves `dist/404.html` with a 404 status (Cloudflare's default
+  is a bare 404).
+- `public/_headers` (copied into `dist/`, not served itself) adds `frame-ancestors 'none'`,
+  `nosniff`, referrer and permissions policies, HSTS, immutable caching for `/_astro/*`, and
+  `X-Robots-Tag: noindex` on `*.workers.dev` preview URLs. The script/style CSP is a meta tag in
+  each page (Astro `security.csp`, hashes only, no `unsafe-inline`).
+
+Steps, once the owner approves:
+
+1. Choose the form service, retention period, contact inbox and operating entity, and set the
+   variables above in the production build environment.
+2. Build with the production environment: `pnpm run build` in `apps/marketing`.
+3. `pnpm run check:launch` must pass.
+4. Deploy `dist/` with Wrangler from `apps/marketing` (`wrangler deploy`, using a pinned
+   Wrangler and credentials from the deployment environment, never the repository).
+5. Attach `eachform.io` (and a `www` redirect if wanted) and check HTTPS.
+6. Send one real application end to end and confirm it reaches the monitored inbox. Check the
+   live response headers (`curl -I https://eachform.io/` and `/_astro/…`) and a 404.
+7. Run Lighthouse against the production URL and record settings and results here.
+
+## Launch blockers
+
+These are owner decisions; the site can't make them:
+
+- [ ] Form service, its spam controls and the monitored destination inbox.
+- [ ] Retention period for applications.
+- [ ] Contact email for applicants and privacy requests.
+- [ ] Operating legal entity, and an owner (or counsel) review of `/privacy/`. The generated copy
+      is not legal advice.
+- [ ] Hosting account, deployment approval, DNS for `eachform.io`.
+- [ ] A real end-to-end submission test (step 6).
+
+## Verification record
+
+2026-12-03, WSL2 Ubuntu, Node 26.14.0, pnpm 12.25.1, Astro 7.4.14, TypeScript 6.0.3 (this app
+only), Playwright 1.65.1 Chromium, axe-core 4.14.1.
+
+| Command                                                        | Result                             |
+| -------------------------------------------------------------- | ---------------------------------- |
+| `pnpm exec astro check`                                        | 0 errors, 0 warnings, 0 hints      |
+| `pnpm exec astro build`                                        | 7 routes + sitemap, no warnings    |
+| `pnpm exec oxlint --type-aware --deny-warnings apps/marketing` | clean                              |
+| `pnpm run test:e2e`                                            | 43 passed                          |
+| `node scripts/check-launch.ts` (no production env)             | fails with 9 blockers, as intended |
+
+Browser tests cover: every route's status, single h1, unique title and description, canonical,
+robots, Open Graph image and CSP; every internal link and fragment; the 404 page and status;
+robots.txt and the sitemap; no horizontal overflow at 1440, 820 and 390 px; the mobile menu
+without JavaScript; reduced motion; all three demo scenarios (keyboard tabs, editing, filters,
+the compliance rule's blocked and allowed paths, simulated publish and reset, phone stacking);
+the demo and code examples without JavaScript; the form's closed, invalid, failed, successful
+and spam-trap states; and axe (WCAG 2.0–2.2 A/AA plus best practices) on every page at desktop
+and mobile widths. Tests also fail on any console error, CSP violation or request to another
+origin.
+
+Page weight of the home page, gzip -9: HTML 15.8 KB, CSS 9.2 KB, demo JavaScript 78.2 KB
+(React 65.4 KB, loaded only when the demo scrolls into view), Geist latin 29.4 KB. Other pages
+load no React.
+
+Not yet done: Lighthouse lab runs (no Lighthouse in the toolchain; do it against the deployed
+site), manual screen-reader and 200% zoom passes, and anything that needs a deployment. Automated
+accessibility checks don't establish WCAG conformance.

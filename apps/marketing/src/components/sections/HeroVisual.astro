@@ -1,0 +1,393 @@
+---
+import Status from '../common/Status.astro';
+
+/*
+ * One FieldOps codebase, three customers. The windows share the provider's chrome and core
+ * navigation; sage marks what each customer built. Static HTML/CSS, no JavaScript.
+ */
+
+const baseNav = ['Dashboard', 'Jobs', 'Schedule', 'Customers'];
+
+const tenants = [
+  {
+    id: 'harbor',
+    name: 'Harbor Electric',
+    user: 'MP',
+    active: 'Install team',
+    added: ['Install team'],
+  },
+  {
+    id: 'ridgeline',
+    name: 'Ridgeline Solar',
+    user: 'AO',
+    active: 'Jobs',
+    added: ['Inspections'],
+  },
+  {
+    id: 'northwind',
+    name: 'Northwind HVAC',
+    user: 'JR',
+    active: 'Equipment',
+    added: ['Equipment'],
+  },
+] as const;
+
+const equipment = [
+  ['RTU-4410', 'Carrier 48FC', 'Lakeview Clinic', 'Mar 12', 'Sep 12', 'J-1187'],
+  ['CH-2093', 'Trane CGAM', 'Pier 9 Offices', 'Jan 28', 'Jul 28', 'J-1162'],
+  ['RTU-4417', 'Lennox LGH', 'Mercer Library', 'Apr 03', 'Oct 03', '—'],
+  ['AHU-0331', 'Daikin Vision', 'Lakeview Clinic', 'Feb 19', 'Aug 19', 'J-1201'],
+  ['RTU-4425', 'Carrier 48FC', 'Ashby Foods', 'Nov 30', 'May 30', 'J-1144'],
+];
+---
+
+<figure class="hero-visual" aria-labelledby="hero-visual-caption">
+  <div class="stage" tabindex="0" aria-label="Three customer views of the same FieldOps app">
+    {
+      tenants.map((tenant) => (
+        <div class={`win win-${tenant.id}`} aria-label={`${tenant.name}'s FieldOps`} role="group">
+          <div class="win-top">
+            <span class="font-[640] tracking-[-0.02em]">FieldOps</span>
+            <span class="win-tenant">{tenant.name}</span>
+            <span class="win-avatar" aria-hidden="true">
+              {tenant.user}
+            </span>
+          </div>
+          <div class="win-body">
+            <ul class="win-nav">
+              {baseNav.map((item) => (
+                <li class:list={[{ on: item === tenant.active }]}>{item}</li>
+              ))}
+              {tenant.added.map((item) => (
+                <li class:list={['added', { on: item === tenant.active }]}>{item}</li>
+              ))}
+            </ul>
+            <div class="win-main">
+              {tenant.id === 'northwind' && (
+                <div class="built-by-customer pane">
+                  <div class="pane-head">
+                    <strong>Equipment</strong>
+                    <span class="pill">24 units</span>
+                    <span class="ml-auto pill hide-sm">Due in 30 days: 3</span>
+                  </div>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Serial</th>
+                        <th>Model</th>
+                        <th class="hide-sm">Site</th>
+                        <th>Serviced</th>
+                        <th>Next due</th>
+                        <th class="hide-sm">Job</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {equipment.map((row) => (
+                        <tr>
+                          <td class="mono">{row[0]}</td>
+                          <td>{row[1]}</td>
+                          <td class="hide-sm">{row[2]}</td>
+                          <td>{row[3]}</td>
+                          <td>{row[4]}</td>
+                          <td class="hide-sm">{row[5]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {tenant.id === 'ridgeline' && (
+                <div class="job">
+                  <div class="job-core">
+                    <p class="muted">Jobs / J-2207</p>
+                    <strong class="block text-[1.05em]">Rooftop array, 48 panels</strong>
+                    <dl>
+                      <dt>Customer</dt>
+                      <dd>Cedar Point Storage</dd>
+                      <dt>Type</dt>
+                      <dd>Commercial</dd>
+                      <dt>Value</dt>
+                      <dd>$7,800</dd>
+                    </dl>
+                  </div>
+                  <div class="built-by-customer pane compliance">
+                    <strong>Installation compliance</strong>
+                    <ul>
+                      <li class="ok">Checklist complete</li>
+                      <li class="ok">3 of 3 photos verified</li>
+                      <li class="wait">Supervisor approval</li>
+                    </ul>
+                  </div>
+                </div>
+              )}
+              {tenant.id === 'harbor' && (
+                <div class="built-by-customer pane">
+                  <div class="pane-head">
+                    <strong>Install team</strong>
+                    <span class="pill">7 open</span>
+                  </div>
+                  <ul class="cards">
+                    <li>
+                      <span class="mono">J-3310</span> Panel upgrade, Oak St
+                    </li>
+                    <li>
+                      <span class="mono">J-3314</span> EV charger, Dunmore Apts
+                    </li>
+                    <li>
+                      <span class="mono">J-3321</span> Service drop, Kiln Yard
+                    </li>
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ))
+    }
+  </div>
+  <figcaption id="hero-visual-caption" class="caption">
+    <Status kind="concept" />
+    <span>
+      One FieldOps codebase, three of its customers. <span class="swatch" aria-hidden="true"
+      ></span> Sage marks what each customer built for themselves. FieldOps and its customers are fictional.
+    </span>
+  </figcaption>
+</figure>
+
+<style>
+  .hero-visual {
+    --win-font: 0.78rem;
+  }
+
+  .stage {
+    position: relative;
+    height: 22.5rem;
+  }
+
+  .win {
+    position: absolute;
+    width: 58%;
+    height: 18rem;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-frame);
+    background: var(--color-paper);
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.7) inset,
+      0 24px 48px -28px rgb(27 45 36 / 0.35);
+    font-size: var(--win-font);
+    line-height: 1.45;
+  }
+  .win-harbor {
+    left: 0;
+    top: 0;
+  }
+  .win-ridgeline {
+    left: 21%;
+    top: 2.25rem;
+  }
+  .win-northwind {
+    left: 42%;
+    top: 4.5rem;
+  }
+
+  .win-top {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    height: 2.4rem;
+    padding: 0 0.85rem;
+    background: var(--color-forest);
+    color: var(--color-paper);
+  }
+  .win-tenant {
+    color: var(--color-on-forest-muted);
+  }
+  .win-avatar {
+    margin-left: auto;
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 999px;
+    background: var(--color-forest-deep);
+    font-size: 0.65rem;
+    font-weight: 600;
+  }
+
+  .win-body {
+    display: grid;
+    grid-template-columns: 7.5rem 1fr;
+    height: calc(100% - 2.4rem);
+  }
+  .win-nav {
+    padding: 0.6rem 0.45rem;
+    border-right: 1px solid var(--color-mist);
+    background: var(--color-canvas);
+  }
+  .win-nav li {
+    padding: 0.32rem 0.55rem;
+    border-radius: 0.35rem;
+    color: var(--color-muted);
+  }
+  .win-nav li.on {
+    background: var(--color-mist);
+    color: var(--color-ink);
+    font-weight: 560;
+  }
+  .win-nav li.added {
+    margin-top: 0.5rem;
+    background: var(--color-sage-soft);
+    box-shadow: inset 2px 0 0 var(--color-sage);
+    color: var(--color-forest-deep);
+    font-weight: 560;
+  }
+  .win-nav li.added + li.added {
+    margin-top: 0.15rem;
+  }
+  .win-nav li.added.on {
+    background: var(--color-sage);
+  }
+
+  .win-main {
+    padding: 0.75rem;
+    overflow: hidden;
+  }
+  .pane {
+    border-radius: 0.5rem;
+    padding: 0.65rem 0.75rem;
+  }
+  .pane-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+  .pill {
+    padding: 0 0.4rem;
+    border-radius: 0.3rem;
+    background: var(--color-paper);
+    color: var(--color-muted);
+    font-size: 0.7rem;
+    white-space: nowrap;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th {
+    text-align: left;
+    font-weight: 560;
+    color: var(--color-muted);
+    padding: 0.25rem 0.35rem;
+    border-bottom: 1px solid color-mix(in oklab, var(--color-sage) 70%, transparent);
+  }
+  td {
+    padding: 0.32rem 0.35rem;
+    border-bottom: 1px solid color-mix(in oklab, var(--color-sage) 35%, transparent);
+    white-space: nowrap;
+  }
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+  }
+  .muted {
+    color: var(--color-muted);
+  }
+
+  .job {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+  }
+  .job-core dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.2rem 0.75rem;
+    margin-top: 0.6rem;
+  }
+  .job-core dt {
+    color: var(--color-muted);
+  }
+  .compliance ul {
+    margin-top: 0.45rem;
+  }
+  .compliance li {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.18rem 0;
+  }
+  .compliance li::before {
+    content: '';
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 999px;
+    flex: none;
+  }
+  .compliance li.ok::before {
+    background: var(--color-forest);
+  }
+  .compliance li.wait::before {
+    border: 1.5px solid var(--color-warning);
+  }
+
+  .cards li {
+    padding: 0.4rem 0.5rem;
+    margin-top: 0.35rem;
+    border-radius: 0.35rem;
+    background: var(--color-paper);
+  }
+
+  .caption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-top: 1.25rem;
+    font-size: 0.9rem;
+    color: var(--color-muted);
+  }
+  .swatch {
+    display: inline-block;
+    width: 0.8rem;
+    height: 0.8rem;
+    margin: 0 0.15rem -0.1rem 0.15rem;
+    border-radius: 0.2rem;
+    background: var(--color-sage);
+  }
+
+  /* Narrow screens: full windows side by side, swiped horizontally. */
+  @media (max-width: 52rem) {
+    .stage {
+      display: flex;
+      gap: 0.85rem;
+      height: auto;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      padding-bottom: 0.75rem;
+      margin-inline: -1.25rem;
+      padding-inline: 1.25rem;
+      scroll-padding-inline: 1.25rem;
+    }
+    .win {
+      position: relative;
+      inset: auto;
+      flex: 0 0 min(88%, 30rem);
+      height: 17rem;
+      scroll-snap-align: start;
+    }
+    .win-northwind {
+      order: -1;
+    }
+    .win-body {
+      grid-template-columns: 6.5rem 1fr;
+    }
+    .hide-sm {
+      display: none;
+    }
+    .job {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

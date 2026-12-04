@@ -1,0 +1,458 @@
+---
+import CodeTabs from '../components/common/CodeTabs.astro';
+import Status from '../components/common/Status.astro';
+import ClosingCta from '../components/sections/ClosingCta.astro';
+import Trust from '../components/sections/Trust.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { developerSamples } from '../lib/code-samples.ts';
+import type { StatusKind } from '../lib/status.ts';
+
+interface Level {
+  name: string;
+  builds: string;
+  wire: string;
+  status: StatusKind;
+  note: string;
+}
+
+const levels: Level[] = [
+  {
+    name: 'UI and read-only data',
+    builds: 'Panels and contextual views over data you authorize.',
+    wire: 'Server SDK and your auth, one resource, one placement, the default renderer.',
+    status: 'built',
+    note: 'Works in our reference app today, through the runtime sidecar.',
+  },
+  {
+    name: 'Pages and storage',
+    builds: 'Pages, navigation, saved forms, list and detail views, trackers, team workspaces.',
+    wire: 'A route namespace, a navigation entry point and a storage adapter.',
+    status: 'developing',
+    note: 'Feature records exist for panels; pages and navigation don’t yet.',
+  },
+  {
+    name: 'Approved actions',
+    builds: 'Forms and short sequences that run real operations in your app.',
+    wire: 'Named operations with typed input and output, authorization and idempotency.',
+    status: 'developing',
+    note: 'Single actions are built. Composing several into one tool isn’t.',
+  },
+  {
+    name: 'Behavioral rules',
+    builds: 'Rules that extend existing paths, such as checks before a job completes.',
+    wire: 'Explicit rule hooks inside your transaction, and the runtime that runs them.',
+    status: 'built',
+    note: 'One hook in the reference app; multi-instance rollout still in development.',
+  },
+];
+
+const primitives: { name: string; text: string; status: StatusKind }[] = [
+  {
+    name: 'Resources',
+    text: 'Typed reads. Your authorize function runs first and its result is the only data resolve sees.',
+    status: 'built',
+  },
+  {
+    name: 'Actions',
+    text: 'Named operations with typed input and output. Your code authorizes and runs them, with idempotent replays and an audit event.',
+    status: 'built',
+  },
+  {
+    name: 'Slots',
+    text: 'Places in your UI where features may appear, each with an allowlist of resources and actions.',
+    status: 'built',
+  },
+  {
+    name: 'Hooks',
+    text: 'Points in your own transactions where rules may run. A rule can refuse; it can’t write.',
+    status: 'built',
+  },
+  {
+    name: 'Feature records',
+    text: 'Collections a feature owns, in your database, with schemas, indexes and optimistic versions.',
+    status: 'built',
+  },
+  {
+    name: 'Routes and navigation',
+    text: 'A namespace for feature pages, permission-aware and inside your app shell.',
+    status: 'developing',
+  },
+];
+---
+
+<BaseLayout
+  title="Developers"
+  description="How Eachform fits into an existing SaaS application: typed capabilities, host-owned authorization, incremental integration levels and the architecture behind them."
+>
+  <section class="wrap pt-14 md:pt-20">
+    <h1 class="max-w-[16ch] text-display font-[660]">For the engineers who have to say yes.</h1>
+    <div class="mt-7 grid gap-6 md:grid-cols-[minmax(0,40rem)_1fr] md:items-end">
+      <p class="text-lede text-muted">
+        Eachform plugs into the app you already run. You register what features may do, your code
+        authorizes every call, and customers build only from what you registered. This is an
+        overview, not documentation: the SDKs aren’t published yet.
+      </p>
+    </div>
+    <nav aria-label="On this page" class="mt-10 flex flex-wrap gap-x-7 gap-y-2 text-[0.95rem]">
+      <a class="link" href="#levels">Integration levels</a>
+      <a class="link" href="#architecture">Architecture</a>
+      <a class="link" href="#primitives">Building blocks</a>
+      <a class="link" href="#code">Code</a>
+      <a class="link" href="#tooling">Tooling</a>
+      <a class="link" href="#trust">Guarantees</a>
+    </nav>
+  </section>
+
+  <section id="levels" class="wrap mt-24" aria-labelledby="levels-title">
+    <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <h2 id="levels-title" class="max-w-[14ch] text-headline font-[640]">
+        Adopt it a level at a time
+      </h2>
+      <p class="measure text-lede text-muted lg:pt-2">
+        Each level adds what customers can build and what you wire once. The first three are
+        meant to be useful on their own. Setup effort grows with each level, most of all at
+        the fourth.
+      </p>
+    </div>
+    <ol class="mt-12 border-t border-line">
+      {
+        levels.map((level, index) => (
+          <li class="grid gap-4 border-b border-line py-7 lg:grid-cols-[3rem_minmax(0,14rem)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,13rem)] lg:gap-8">
+            <span class="text-title font-[600] text-forest tabular-nums">{index + 1}</span>
+            <h3 class="text-title font-[620]">{level.name}</h3>
+            <div>
+              <p class="text-[0.85rem] font-[560] text-muted">Customers build</p>
+              <p class="mt-1">{level.builds}</p>
+            </div>
+            <div>
+              <p class="text-[0.85rem] font-[560] text-muted">You wire once</p>
+              <p class="mt-1">{level.wire}</p>
+            </div>
+            <div>
+              <Status kind={level.status} />
+              <p class="mt-2 text-[0.9rem] text-muted">{level.note}</p>
+            </div>
+          </li>
+        ))
+      }
+    </ol>
+    <p class="mt-6 max-w-3xl text-[0.95rem] text-muted">
+      Today every level runs through a small runtime that sits next to your app. Whether levels
+      1–3 can work without it is a hypothesis we’re testing, not an option yet. Level 4 will
+      keep the runtime: rules have to run where your transaction does.
+    </p>
+  </section>
+
+  <section id="architecture" class="wrap mt-28" aria-labelledby="architecture-title">
+    <h2 id="architecture-title" class="max-w-[18ch] text-headline font-[640]">
+      Your data and authority stay with you
+    </h2>
+    <figure class="mt-12" aria-labelledby="arch-caption">
+      <div class="arch">
+        <div class="zone zone-cloud">
+          <p class="zone-title">Eachform cloud</p>
+          <ul>
+            <li><strong>Console</strong><span>contracts, approvals, installs</span></li>
+            <li><strong>Build workers</strong><span>isolated, offline containers</span></li>
+            <li><strong>Signing</strong><span>approved releases, per-environment snapshots</span></li>
+            <li class="hatch"><strong>Studio service</strong><span>in development</span></li>
+          </ul>
+        </div>
+        <div class="link-v" aria-hidden="true"><span>signed snapshots</span></div>
+        <div class="zone zone-host">
+          <p class="zone-title">Your infrastructure</p>
+          <div class="host-grid">
+            <div class="box box-app">
+              <strong>Your app</strong>
+              <ul>
+                <li>Your sign-in and sessions</li>
+                <li>Your database, including feature records</li>
+                <li>Server SDK: resources, actions, slots, hooks</li>
+                <li>React SDK: features drawn with your components</li>
+              </ul>
+            </div>
+            <div class="link-h" aria-hidden="true"><span>private network</span></div>
+            <div class="box box-runtime">
+              <strong>Eachform runtime</strong>
+              <ul>
+                <li>Verifies and activates signed features</li>
+                <li>Runs rules in a WebAssembly sandbox</li>
+                <li>No access to your data beyond what your app sends</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="link-v" aria-hidden="true"><span>same-origin requests only</span></div>
+        <div class="zone zone-browser">
+          <p class="zone-title">Your users’ browsers</p>
+          <p class="text-[0.925rem] text-muted">
+            Talk only to your app. No Eachform URLs, keys or credentials reach the browser.
+          </p>
+        </div>
+      </div>
+      <figcaption id="arch-caption" class="mt-4 text-[0.9rem] text-muted">
+        The architecture as built today. The cloud doesn’t receive your records or call your
+        operations: it builds, signs and distributes features.
+      </figcaption>
+    </figure>
+  </section>
+
+  <section id="primitives" class="wrap mt-28" aria-labelledby="primitives-title">
+    <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <h2 id="primitives-title" class="max-w-[14ch] text-headline font-[640]">
+        Building blocks you register
+      </h2>
+      <p class="measure text-lede text-muted lg:pt-2">
+        Nothing is reachable by default. Explicit, typed registrations are what make it safe to let
+        customers combine them: each one carries its own schema, permissions and version.
+      </p>
+    </div>
+    <ul class="mt-12 grid border-t border-line md:grid-cols-2 md:gap-x-16">
+      {
+        primitives.map((item) => (
+          <li class="flex flex-col gap-2 border-b border-line py-6 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+            <div class="max-w-md">
+              <h3 class="font-[620]">{item.name}</h3>
+              <p class="mt-1 text-[0.975rem] text-muted">{item.text}</p>
+            </div>
+            <Status kind={item.status} class="self-start" />
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="mt-12 grid gap-8 rounded-[var(--radius-frame)] bg-mist p-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:p-10">
+      <div>
+        <Status kind="developing" />
+        <h3 class="mt-3 text-title font-[640]">The capability catalog</h3>
+      </div>
+      <div class="space-y-3 text-muted">
+        <p>
+          Studio can only build well from what it understands. The catalog turns your
+          registrations into a map it can read: schemas, plain-language descriptions, the context
+          each capability needs, its effects and its permission boundaries.
+        </p>
+        <p>
+          Most of it is derived from code you already wrote. You add meaning where types aren’t
+          enough, like what “verified” means for a photo.
+        </p>
+      </div>
+    </div>
+
+    <div class="mt-5 grid gap-8 rounded-[var(--radius-frame)] border border-line p-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:p-10">
+      <div>
+        <Status kind="built" />
+        <h3 class="mt-3 text-title font-[640]">Your components, from day one</h3>
+      </div>
+      <div class="space-y-3 text-muted">
+        <p>
+          Features describe their UI as data, and the React SDK draws it with components you map.
+          Start with the built-in defaults, then map your design system’s buttons, fields and
+          alerts one at a time.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="code" class="wrap mt-28" aria-labelledby="code-title">
+    <div class="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+      <div>
+        <h2 id="code-title" class="max-w-[12ch] text-headline font-[640]">What the code looks like</h2>
+        <p class="mt-5 text-muted">
+          The first three examples are abbreviated from the reference app in our repository, with
+          the real function names. The last is a target we haven’t built.
+        </p>
+        <p class="mt-3 text-muted">
+          None of this is installable yet. When packages are published, this section will link to
+          their documentation.
+        </p>
+      </div>
+      <div class="min-w-0">
+        <CodeTabs panels={developerSamples} label="Integration code examples" />
+      </div>
+    </div>
+  </section>
+
+  <section id="tooling" class="wrap mt-28" aria-labelledby="tooling-title">
+    <h2 id="tooling-title" class="max-w-[18ch] text-headline font-[640]">
+      Tooling, today and next
+    </h2>
+    <div class="mt-12 grid gap-5 md:grid-cols-2">
+      <div class="rounded-[var(--radius-frame)] border border-line bg-paper p-7">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-title font-[620]">Provider CLI</h3>
+          <Status kind="built" />
+        </div>
+        <p class="mt-3 text-muted">
+          Push your contract, build and approve features, install, disable and roll back from a
+          terminal or CI.
+        </p>
+        <pre class="mt-5 overflow-x-auto rounded-lg bg-canvas p-4 text-[0.85rem] leading-relaxed"><code>eachform contracts push
+eachform feature push
+eachform build start
+eachform release approve
+eachform install
+eachform rollback</code></pre>
+        <p class="mt-3 text-[0.875rem] text-muted">Command names only; flags omitted.</p>
+      </div>
+      <div class="hatch rounded-[var(--radius-frame)] border border-line bg-paper p-7">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-title font-[620]">Guided setup</h3>
+          <Status kind="developing" />
+        </div>
+        <p class="mt-3 text-muted">
+          Proposed commands to add Eachform to an existing app, run it locally and diagnose a
+          setup. They don’t exist yet.
+        </p>
+        <pre class="mt-5 overflow-x-auto rounded-lg bg-canvas p-4 text-[0.85rem] leading-relaxed"><code>eachform init
+eachform dev
+eachform doctor</code></pre>
+        <p class="mt-3 text-[0.875rem] text-muted">
+          Setup will never guess your authorization rules. It shows you where to write them.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <Trust showDeveloperLink={false} />
+
+  <ClosingCta />
+</BaseLayout>
+
+<style>
+  .arch {
+    display: grid;
+    gap: 0;
+  }
+  .zone {
+    border-radius: var(--radius-frame);
+    padding: 1.4rem;
+  }
+  .zone-title {
+    font-weight: 640;
+    margin-bottom: 0.9rem;
+  }
+  .zone-cloud {
+    border: 1px solid var(--color-line);
+    background: var(--color-paper);
+  }
+  .zone-cloud ul {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .zone-cloud li {
+    display: flex;
+    flex-direction: column;
+    padding: 0.75rem 0.9rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-line);
+    font-size: 0.95rem;
+  }
+  .zone-cloud li span,
+  .box li {
+    color: var(--color-muted);
+    font-size: 0.9rem;
+  }
+  .zone-host {
+    background: var(--color-forest);
+    color: var(--color-paper);
+  }
+  .host-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) 7rem minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .box {
+    padding: 1rem 1.1rem;
+    border-radius: 0.6rem;
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+  .box ul {
+    margin-top: 0.5rem;
+    display: grid;
+    gap: 0.3rem;
+  }
+  .box li {
+    padding-left: 0.9rem;
+    position: relative;
+  }
+  .box li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.6em;
+    width: 0.35rem;
+    height: 0.35rem;
+    border-radius: 999px;
+    background: var(--color-sage);
+  }
+  .zone-browser {
+    border: 1px dashed var(--color-line);
+  }
+  .link-v,
+  .link-h {
+    position: relative;
+    display: grid;
+    place-items: center;
+    font-size: 0.8rem;
+    color: var(--color-muted);
+  }
+  .link-v {
+    height: 3.25rem;
+  }
+  .link-v::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    border-left: 1.5px solid var(--color-forest);
+  }
+  .link-v span {
+    position: relative;
+    padding: 0 0.5rem;
+    background: var(--color-canvas);
+  }
+  .link-h {
+    color: var(--color-on-forest-muted);
+  }
+  .link-h::before {
+    content: '';
+    position: absolute;
+    left: 0.75rem;
+    right: 0.75rem;
+    top: 50%;
+    border-top: 1.5px dashed var(--color-sage);
+  }
+  .link-h span {
+    position: relative;
+    top: -1.1rem;
+    text-align: center;
+  }
+
+  @media (max-width: 56rem) {
+    .zone-cloud ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .host-grid {
+      grid-template-columns: 1fr;
+    }
+    .link-h {
+      height: 3rem;
+    }
+    .link-h::before {
+      left: 50%;
+      right: auto;
+      top: 0.4rem;
+      bottom: 0.4rem;
+      border-top: 0;
+      border-left: 1.5px dashed var(--color-sage);
+    }
+    .link-h span {
+      top: 0;
+      left: 4rem;
+    }
+  }
+</style>

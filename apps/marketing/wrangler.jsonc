@@ -1,0 +1,14 @@
+// Cloudflare Workers static assets: an assets-only Worker serving dist/ (no `main`, no Worker
+// script). Checked against developers.cloudflare.com/workers/static-assets on 2026-12-03; not
+// deployed yet. Deploying, and attaching eachform.io, need the owner's approval (README.md).
+{
+  "name": "eachform-marketing",
+  "compatibility_date": "2026-12-03",
+  "assets": {
+    "directory": "./dist",
+    // Astro emits /product/index.html; the default serves it at /product/ (canonical).
+    "html_handling": "auto-trailing-slash",
+    // Unknown paths get dist/404.html with a 404 status (the default is a bare 404).
+    "not_found_handling": "404-page",
+  },
+}

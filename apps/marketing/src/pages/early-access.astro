@@ -1,0 +1,352 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { site } from '../lib/site-config.ts';
+
+const lead = site.leadCapture;
+// Without a configured processor the form can't send anything. `astro dev` runs a labelled
+// stub; every other build shows the form disabled rather than faking a success.
+const mode: 'live' | 'stub' | 'closed' =
+  lead !== undefined ? 'live' : site.formStub ? 'stub' : 'closed';
+
+const teamSizes = ['1–5', '6–20', '21–50', '51–200', 'More than 200'];
+const expectations = [
+  'A conversation about the customization requests your customers make, and the ones you turn down.',
+  'An honest look at whether your product and stack fit what Eachform can do now.',
+  'For some partners, an integration pilot on a non-production environment.',
+];
+---
+
+<BaseLayout
+  title="Become a design partner"
+  description="Apply to be an Eachform design partner: tell us what customer-specific functionality is hard to support today, and help shape adaptive software infrastructure for B2B SaaS."
+>
+  <section class="wrap pt-14 md:pt-20">
+    <div class="grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+      <div>
+        <h1 class="max-w-[12ch] text-headline font-[660]">Become a design partner</h1>
+        <p class="mt-5 text-lede text-muted">
+          We’re building Eachform with a small group of B2B SaaS teams whose customers keep asking
+          for things the roadmap can’t fit.
+        </p>
+        <h2 class="mt-10 font-[620]">What to expect</h2>
+        <ul class="mt-3 space-y-3 text-muted">
+          {
+            expectations.map((item) => (
+              <li class="flex gap-3">
+                <span
+                  class="mt-[0.55em] h-2 w-2 shrink-0 rounded-full bg-sage"
+                  aria-hidden="true"
+                />
+                {item}
+              </li>
+            ))
+          }
+        </ul>
+        <p class="mt-6 text-[0.95rem] text-muted">
+          Eachform is in development. We read every application but can’t promise a reply date, a
+          release date or a place in a pilot.
+        </p>
+      </div>
+
+      <div>
+        {
+          mode === 'closed' && (
+            <div
+              class="mb-5 rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-warning"
+              data-form-closed
+            >
+              <p class="font-[600]">Applications aren’t open online yet.</p>
+              <p class="mt-1 text-[0.95rem]">
+                {site.contactEmail === undefined ? (
+                  'This form isn’t connected, so it can’t send anything. Please check back soon.'
+                ) : (
+                  <>
+                    This form isn’t connected yet. Email{' '}
+                    <a class="underline" href={`mailto:${site.contactEmail}`}>
+                      {site.contactEmail}
+                    </a>{' '}
+                    instead.
+                  </>
+                )}
+              </p>
+            </div>
+          )
+        }
+        {
+          mode === 'stub' && (
+            <div class="hatch mb-5 rounded-lg border border-line bg-paper px-4 py-3">
+              <p class="font-[600]">Development stub</p>
+              <p class="mt-1 text-[0.95rem] text-muted">
+                No form endpoint is configured, so submitting sends nothing. Use a company name of
+                “fail” to see the error state.
+              </p>
+            </div>
+          )
+        }
+
+        <form
+          id="early-access-form"
+          class="rounded-[var(--radius-frame)] border border-line bg-paper p-6 md:p-8"
+          method="post"
+          action={lead?.endpoint}
+          data-mode={mode}
+        >
+          <fieldset disabled={mode === 'closed'} class="space-y-5">
+            <legend class="sr-only">Your application</legend>
+            <p class="text-[0.9rem] text-muted">All fields are required unless marked optional.</p>
+            <div class="grid gap-5 sm:grid-cols-2">
+              <div class="field">
+                <label for="ea-name">Name</label>
+                <input id="ea-name" aria-describedby="ea-name-error" name="name" type="text" autocomplete="name" required maxlength="100" />
+                <p class="error" id="ea-name-error" hidden />
+              </div>
+              <div class="field">
+                <label for="ea-email">Work email</label>
+                <input id="ea-email" aria-describedby="ea-email-error" name="email" type="email" autocomplete="email" required maxlength="254" />
+                <p class="error" id="ea-email-error" hidden />
+              </div>
+              <div class="field">
+                <label for="ea-company">Company</label>
+                <input id="ea-company" aria-describedby="ea-company-error" name="company" type="text" autocomplete="organization" required maxlength="120" />
+                <p class="error" id="ea-company-error" hidden />
+              </div>
+              <div class="field">
+                <label for="ea-role">Role</label>
+                <input id="ea-role" aria-describedby="ea-role-error" name="role" type="text" autocomplete="organization-title" required maxlength="100" />
+                <p class="error" id="ea-role-error" hidden />
+              </div>
+              <div class="field">
+                <label for="ea-website">Product website <span class="optional">(optional)</span></label>
+                <input id="ea-website" aria-describedby="ea-website-error" name="website" type="url" autocomplete="url" maxlength="200" placeholder="https://" />
+                <p class="error" id="ea-website-error" hidden />
+              </div>
+              <div class="field">
+                <label for="ea-team">Engineering team size <span class="optional">(optional)</span></label>
+                <select id="ea-team" name="engineering_team_size">
+                  <option value="">Choose a size</option>
+                  {teamSizes.map((size) => <option value={size}>{size} engineers</option>)}
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="ea-request">What customer-specific functionality is hard to support today?</label>
+              <p class="hint" id="ea-request-hint">
+                A few real examples help most. Please don’t include credentials, source code or
+                confidential customer data.
+              </p>
+              <textarea
+                id="ea-request"
+                name="customization_requests"
+                rows="6"
+                required
+                minlength="20"
+                maxlength="2000"
+                aria-describedby="ea-request-hint ea-request-error"></textarea>
+              <p class="error" id="ea-request-error" hidden />
+            </div>
+            <label class="flex items-start gap-3">
+              <input type="checkbox" name="pilot_interest" value="yes" class="mt-1 h-4 w-4 accent-forest" />
+              <span>I’d consider an integration pilot <span class="optional">(optional)</span></span>
+            </label>
+            <!-- Spam trap: hidden from people and assistive technology; bots fill it in. -->
+            <div class="trap" aria-hidden="true">
+              <label for="ea-gotcha">Leave this empty</label>
+              <input id="ea-gotcha" name="_gotcha" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+            <div class="flex flex-wrap items-center gap-4 pt-1">
+              <button type="submit" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-60">
+                Send application
+              </button>
+              <p class="text-[0.875rem] text-muted">
+                We use your answers only to assess fit and reply. <a class="link" href="/privacy/">Privacy</a>
+              </p>
+            </div>
+          </fieldset>
+          <div class="mt-5" role="status" aria-live="polite" tabindex="-1" data-form-status></div>
+        </form>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('#early-access-form');
+  const status = form?.querySelector<HTMLElement>('[data-form-status]');
+  const mode = form?.dataset['mode'];
+
+  const messages: Record<string, (field: HTMLInputElement | HTMLTextAreaElement) => string> = {
+    valueMissing: () => 'Fill this in to continue.',
+    typeMismatch: (field) =>
+      field.type === 'email' ? 'Enter an email address, like you@company.com.' : 'Enter a full web address, starting with https://.',
+    tooShort: (field) => `Add a little more detail: at least ${field.minLength} characters.`,
+    tooLong: (field) => `Keep this under ${field.maxLength} characters.`,
+  };
+
+  function errorFor(field: HTMLInputElement | HTMLTextAreaElement): string | null {
+    const { validity } = field;
+    if (validity.valid) return null;
+    for (const key of Object.keys(messages)) {
+      if (validity[key as keyof ValidityState]) return messages[key]?.(field) ?? null;
+    }
+    return 'Check this field.';
+  }
+
+  function showError(field: HTMLInputElement | HTMLTextAreaElement, message: string | null) {
+    const error = document.getElementById(`${field.id}-error`);
+    if (error === null) return;
+    error.textContent = message ?? '';
+    error.hidden = message === null;
+    field.setAttribute('aria-invalid', String(message !== null));
+  }
+
+  function setStatus(kind: 'pending' | 'success' | 'error' | 'stub', html: string) {
+    if (status === null || status === undefined) return;
+    status.className = `mt-5 form-status form-status-${kind}`;
+    status.innerHTML = html;
+  }
+
+  if (form !== null && (mode === 'live' || mode === 'stub')) {
+    // Without JavaScript the browser validates and posts the form itself; with it, the script
+    // validates with its own messages and keeps the visitor on this page.
+    form.noValidate = true;
+    const fields = [
+      ...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[id^="ea-"]:not([type="checkbox"]):not(#ea-gotcha), textarea'),
+    ];
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+
+    for (const field of fields) {
+      field.addEventListener('blur', () => {
+        if (field.value !== '' || field.getAttribute('aria-invalid') === 'true') showError(field, errorFor(field));
+      });
+      field.addEventListener('input', () => {
+        if (field.getAttribute('aria-invalid') === 'true') showError(field, errorFor(field));
+      });
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      for (const field of fields) field.value = field.value.trim();
+      const invalid = fields.filter((field) => {
+        const message = errorFor(field);
+        showError(field, message);
+        return message !== null;
+      });
+      if (invalid.length > 0) {
+        invalid[0]?.focus();
+        setStatus('error', `<p>Check the ${invalid.length === 1 ? 'highlighted field' : `${invalid.length} highlighted fields`} and try again.</p>`);
+        return;
+      }
+
+      const data = new FormData(form);
+      if (button !== null) button.disabled = true;
+      setStatus('pending', '<p>Sending your application…</p>');
+
+      const send: Promise<boolean> =
+        mode === 'stub'
+          ? new Promise((done) => setTimeout(() => done(data.get('company') !== 'fail'), 600))
+          : String(data.get('_gotcha') ?? '') !== ''
+            ? Promise.resolve(true)
+            : fetch(form.action, {
+                method: 'POST',
+                body: data,
+                headers: { Accept: 'application/json' },
+              }).then(
+                (response) => response.ok,
+                () => false,
+              );
+
+      void send.then((ok) => {
+        if (button !== null) button.disabled = false;
+        if (!ok) {
+          setStatus(
+            'error',
+            '<p><strong>Your application wasn’t sent.</strong> Check your connection and send it again. Your answers are still here.</p>',
+          );
+          return undefined;
+        }
+        if (mode === 'stub') {
+          setStatus('stub', '<p><strong>Development stub:</strong> the form is valid, but nothing was sent anywhere.</p>');
+          return undefined;
+        }
+        form.reset();
+        setStatus(
+          'success',
+          '<p><strong>Application sent.</strong> Thank you. We’ll reply by email if there’s a fit, and either way we’ll read every word.</p>',
+        );
+        status?.focus();
+        return undefined;
+      });
+    });
+  }
+</script>
+
+<style>
+  .field label {
+    display: block;
+    font-weight: 560;
+  }
+  .field input,
+  .field select,
+  .field textarea {
+    display: block;
+    width: 100%;
+    margin-top: 0.35rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #a9b4a6;
+    border-radius: 0.45rem;
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+  .field input:focus-visible,
+  .field select:focus-visible,
+  .field textarea:focus-visible {
+    outline-offset: 1px;
+    border-color: var(--color-forest);
+  }
+  .field [aria-invalid='true'] {
+    border-color: var(--color-danger);
+  }
+  .optional {
+    font-weight: 400;
+    color: var(--color-muted);
+  }
+  .hint {
+    margin-top: 0.2rem;
+    font-size: 0.9rem;
+    color: var(--color-muted);
+  }
+  .error {
+    margin-top: 0.3rem;
+    font-size: 0.9rem;
+    color: var(--color-danger);
+  }
+  .trap {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  fieldset:disabled {
+    opacity: 0.65;
+  }
+  :global(.form-status) {
+    padding: 0.75rem 1rem;
+    border-radius: 0.5rem;
+  }
+  :global(.form-status-pending) {
+    background: var(--color-mist);
+  }
+  :global(.form-status-success) {
+    background: var(--color-sage-soft);
+    color: var(--color-forest-deep);
+  }
+  :global(.form-status-error) {
+    background: var(--color-danger-soft);
+    color: var(--color-danger);
+  }
+  :global(.form-status-stub) {
+    background: var(--color-paper);
+    border: 1px dashed var(--color-line);
+  }
+</style>

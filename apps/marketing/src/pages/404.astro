@@ -1,0 +1,23 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Page not found"
+  description="This page doesn’t exist. Find your way back to Eachform."
+  noindex
+>
+  <section class="wrap pt-20 md:pt-28">
+    <p class="font-[560] text-forest">404</p>
+    <h1 class="mt-3 max-w-[16ch] text-headline font-[660]">There’s no page at this address.</h1>
+    <p class="mt-5 max-w-xl text-lede text-muted">
+      It may have moved, or the link may be mistyped. These pages exist:
+    </p>
+    <ul class="mt-8 grid max-w-xl gap-px overflow-hidden rounded-[var(--radius-frame)] border border-line bg-line">
+      <li><a class="block bg-paper px-5 py-4 hover:bg-canvas" href="/"><strong class="font-[600]">Home</strong><span class="block text-[0.95rem] text-muted">What Eachform is, with a live concept demo</span></a></li>
+      <li><a class="block bg-paper px-5 py-4 hover:bg-canvas" href="/product/"><strong class="font-[600]">Product</strong><span class="block text-[0.95rem] text-muted">How customers build features with Studio</span></a></li>
+      <li><a class="block bg-paper px-5 py-4 hover:bg-canvas" href="/developers/"><strong class="font-[600]">Developers</strong><span class="block text-[0.95rem] text-muted">Integration levels and architecture</span></a></li>
+      <li><a class="block bg-paper px-5 py-4 hover:bg-canvas" href="/early-access/"><strong class="font-[600]">Early access</strong><span class="block text-[0.95rem] text-muted">Apply to be a design partner</span></a></li>
+    </ul>
+  </section>
+</BaseLayout>
