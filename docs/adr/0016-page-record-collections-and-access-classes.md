@@ -74,7 +74,9 @@ pages. A feature must get these with no host code of its own.
    usability layer: the runtime and the SDK enforce every rule above on their own.
 8. **Managed mode (tentative).** Managed snapshots carry no `collectionOperations`, so a page
    that uses a collection with `access` is withheld in managed mode until the snapshot format
-   and the control plane grant operations.
+   and the control plane grant operations. _Superseded by ADR-0017 (2026-12-04):_ the signed
+   snapshot now carries optional `collectionOperations` per installation, set by the publisher
+   and enforced by the managed runtime exactly as in local mode.
 
 ## Alternatives considered
 
