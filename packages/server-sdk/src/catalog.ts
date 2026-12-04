@@ -15,9 +15,6 @@
  * fix; the provider never has to guess why.
  */
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
-
 import {
   SCHEMAS,
   canonicalBytes,
@@ -35,10 +32,9 @@ import type {
   SurfaceStorage,
 } from '@eachform/protocol';
 
-import { catalogEffect, checkEffectOption } from './catalog-effect.ts';
+import { catalogEffect } from './catalog-effect.ts';
 import type { ContractSources, ExportedContract } from './contract.ts';
 import { schemaKey } from './contract.ts';
-import { EachformConfigError } from './errors.ts';
 import type {
   CatalogOptions,
   CatalogRelationship,
@@ -476,83 +472,4 @@ function checkRelationship(
     ...(relationship.target === undefined ? {} : { target: relationship.target }),
     ...(relationship.description === undefined ? {} : { description: relationship.description }),
   };
-}
-
-/** Writes the catalog as pretty JSON in canonical member order (the digest is canonical). */
-export async function writeCatalogFile(catalog: ExportedCatalog, filePath: string): Promise<void> {
-  await mkdir(dirname(filePath), { recursive: true });
-  const pretty = `${JSON.stringify(JSON.parse(catalog.canonicalJson), null, 2)}\n`;
-  await writeFile(filePath, pretty, 'utf8');
-}
-
-/** Result of {@link checkCatalogFile}. */
-export interface CatalogCheck {
-  readonly upToDate: boolean;
-  readonly digest: string;
-  readonly problem?: 'missing' | 'unreadable' | 'different';
-}
-
-/** Compares a committed catalog file with `catalog` as canonical JSON (a CI drift check). */
-export async function checkCatalogFile(
-  catalog: ExportedCatalog,
-  filePath: string,
-): Promise<CatalogCheck> {
-  let text: string;
-  try {
-    text = await readFile(filePath, 'utf8');
-  } catch {
-    return { upToDate: false, digest: catalog.digest, problem: 'missing' };
-  }
-  let committed: string;
-  try {
-    committed = canonicalize(JSON.parse(text));
-  } catch {
-    return { upToDate: false, digest: catalog.digest, problem: 'unreadable' };
-  }
-  return committed === catalog.canonicalJson
-    ? { upToDate: true, digest: catalog.digest }
-    : { upToDate: false, digest: catalog.digest, problem: 'different' };
-}
-
-/**
- * Validates a registration's `catalog` option (shape and bounds; the text itself is checked by
- * the catalog schema at export). Returns a frozen copy.
- *
- * @throws {EachformConfigError} with `label`
- */
-export function checkCatalogOptions(
-  label: string,
-  options: CatalogOptions | undefined,
-): CatalogOptions | undefined {
-  if (options === undefined) return undefined;
-  const fail = (what: string): never => {
-    throw new EachformConfigError(`${label}: catalog.${what}`);
-  };
-  if (typeof options !== 'object' || options === null || Array.isArray(options)) {
-    fail('must be { authorable?, meaning?, relationships?, effect? }');
-  }
-  if (options.authorable !== undefined && typeof options.authorable !== 'boolean') {
-    fail('authorable must be a boolean');
-  }
-  if (
-    options.meaning !== undefined &&
-    (typeof options.meaning !== 'string' ||
-      options.meaning.length < 1 ||
-      options.meaning.length > 2000)
-  ) {
-    fail('meaning must be a string of 1 to 2000 characters');
-  }
-  const relationships = options.relationships ?? [];
-  if (!Array.isArray(relationships) || relationships.length > 16) {
-    fail('relationships must be an array of at most 16 relationships');
-  }
-  const effect = checkEffectOption(options, fail);
-  return Object.freeze({
-    ...(effect === undefined ? {} : { effect }),
-    ...(options.authorable === undefined ? {} : { authorable: options.authorable }),
-    ...(options.meaning === undefined ? {} : { meaning: options.meaning }),
-    ...(options.relationships === undefined
-      ? {}
-      : { relationships: Object.freeze(relationships.map((r) => Object.freeze({ ...r }))) }),
-  });
 }

@@ -6,7 +6,7 @@
 import { ProtocolError, validateValue } from '@eachform/protocol';
 
 import { DEFAULT_ACTION_TIMEOUT_MS, MAX_ACTION_TIMEOUT_MS, invokeAction } from './actions.ts';
-import { checkCatalogOptions } from './catalog.ts';
+import { checkCatalogOptions } from './catalog-options.ts';
 import { newTraceId } from './context.ts';
 import { buildBundle } from './contract.ts';
 import { EachformConfigError } from './errors.ts';
