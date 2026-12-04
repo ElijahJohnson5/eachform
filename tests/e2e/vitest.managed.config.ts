@@ -10,6 +10,8 @@ import { defineConfig } from 'vitest/config';
 // publishes Equipment Management through the managed path on its own stack and control database,
 // with no guard infrastructure. M3 slice 2 (src/issues-managed.e2e.ts and its scenario modules in
 // src/issues-managed/) publishes Customer Issue Tracking with its action sequence the same way.
+// M3 slice 3 (src/studio-publish.e2e.ts, stack in src/studio-publish/) runs Studio preview,
+// publication request, provider approval, activation and rollback on its own control database.
 export default defineConfig({
   resolve: {
     conditions: ['@eachform/source'],
