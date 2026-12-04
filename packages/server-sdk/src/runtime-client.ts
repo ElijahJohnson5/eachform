@@ -20,6 +20,7 @@ import {
   verifyResponse,
 } from '@eachform/protocol/signing';
 
+import { ATTESTATION_HEADER, deriveAttestationKey } from './attestation.ts';
 import { deadlineClock } from './clock.ts';
 import { httpsRequest } from './https-request.ts';
 import { decodeSecret, generateNonce, isKeyId, signedHeaders } from './signing.ts';
@@ -93,6 +94,8 @@ export interface RuntimeCallSuccess {
   readonly ok: true;
   /** The exact body bytes received (authenticated for signed calls). */
   readonly body: Uint8Array;
+  /** Signed calls: the runtime's self-MACed attestation header, if any (ADR-0021). */
+  readonly attestation?: string;
 }
 
 export type RuntimeCallResult = RuntimeCallSuccess | RuntimeCallFailure;
@@ -104,6 +107,8 @@ export interface ResolvedRuntime {
   readonly secret: Uint8Array;
   /** HKDF-derived key that authenticates the runtime's responses. */
   readonly responseKey: Uint8Array;
+  /** HKDF-derived key that verifies the runtime's attestations (ADR-0021). */
+  readonly attestationKey: Uint8Array;
   /** Set for `https:` origins: enforces TLS 1.3 and post-quantum key exchange. */
   readonly httpsAgent?: Agent;
   /** Warm the connection at construction ({@link RuntimeConfig.warmUp}). */
@@ -161,6 +166,7 @@ export function resolveRuntimeConfig(config: RuntimeConfig): ResolvedRuntime {
     keyId: config.keyId,
     secret,
     responseKey: deriveResponseKey(secret),
+    attestationKey: deriveAttestationKey(secret),
     warmUp: config.warmUp ?? true,
   };
   if (url.protocol === 'http:') return resolved;
@@ -378,7 +384,8 @@ export async function callRuntime(
         return { ok: false, kind: 'unauthenticated_response', status: 200, detail: problem };
       }
     }
-    return { ok: true, body: read };
+    const attestation = sent ? response.headers.get(ATTESTATION_HEADER) : null;
+    return { ok: true, body: read, ...(attestation === null ? {} : { attestation }) };
   } catch (error) {
     return failure(error);
   } finally {

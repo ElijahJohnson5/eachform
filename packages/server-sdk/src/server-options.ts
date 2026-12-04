@@ -3,6 +3,7 @@ import type { RuntimeHealth } from '@eachform/protocol';
 import type { AuditSink } from './actions.ts';
 import type { ResolvedContext, TrustedContext } from './context.ts';
 import type { AllowedDecision, GuardDecision } from './errors.ts';
+import type { GuardFleetConfig } from './guard-fleet.ts';
 import type { GuardCallOptions } from './guard.ts';
 import type { InstallationIndexOptions, InstallationIndexStatus } from './installation-index.ts';
 import type { EachformLogger } from './logger.ts';
@@ -84,6 +85,12 @@ export interface EachformServerOptions<THost = undefined> {
    * Ignored without `runtime`.
    */
   readonly installationIndex?: InstallationIndexOptions | undefined;
+  /**
+   * Named runtime instances for mandatory guards (ADR-0021): `evaluateGuard(..., { member })`
+   * evaluates on one of them and returns its evaluation receipt; `attestGuardReadiness` asks one
+   * for its readiness. `guardFleetFromEnv()` reads `EACHFORM_GUARD_FLEET`.
+   */
+  readonly guardFleet?: GuardFleetConfig | undefined;
 }
 
 /** Result of {@link EachformServer.sweepActionResults}. */

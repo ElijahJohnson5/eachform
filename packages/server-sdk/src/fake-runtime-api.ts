@@ -8,6 +8,7 @@ import type {
   UnavailableKind,
 } from '@eachform/protocol';
 
+import type { FakeAttestation } from './fake-runtime-attest.ts';
 import type { RecordedRequest } from './fake-runtime-auth.ts';
 import type { FakePanel } from './fake-runtime-panels.ts';
 
@@ -108,6 +109,9 @@ export interface FakeRuntimeOptions {
   readonly secret?: string | Uint8Array;
   /** Installation generation reported in outcomes and resolutions. Default `1`. */
   readonly generation?: number;
+  /** App id and environment named in readiness attestations. Default `app`, `development`. */
+  readonly appId?: string;
+  readonly environment?: string;
 }
 
 /** Phase 3 members of the fake's `GET /v1/health` (all optional, as in the protocol). */
@@ -167,6 +171,8 @@ export interface FakeRuntime {
   installationIndex: SignedEnvelope | Uint8Array | undefined;
   /** Simulates a runtime that is down ({@link FakeOutage}). Default `false`. */
   outage: FakeOutage | false;
+  /** What the fake attests (ADR-0021): instance, boot, guard set, lease, kill switch deny. */
+  attestation: FakeAttestation;
   /**
    * Panels for each slot call (also the submit route's re-resolution). Default: none. Installed
    * panels are resolved for the call's slot context; the answer is validated as a protocol

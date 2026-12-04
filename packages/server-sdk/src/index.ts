@@ -30,6 +30,23 @@ export type { SubmitAuditSink } from './submit-audit.ts';
 export type { ResolvedContext, TrustedContext } from './context.ts';
 export { Authorized, authorized } from './authorized.ts';
 export type { GuardCallOptions } from './guard.ts';
+export { GUARD_FLEET_ENV, guardFleetFromEnv } from './guard-fleet.ts';
+export type {
+  AttestationClaims,
+  GuardFleetConfig,
+  GuardReceipt,
+  ReadinessRequest,
+  ReadinessResult,
+} from './guard-fleet.ts';
+export {
+  GuardFenceError,
+  checkReadiness,
+  checkReceipt,
+  newChallenge,
+} from './guard-enforcement.ts';
+export type { AttestationScope, ReadinessScope, ReceiptScope } from './guard-enforcement.ts';
+export { guardSetDigest } from './attestation.ts';
+export type { GuardSetMember } from './attestation.ts';
 export {
   ActionError,
   EachformConfigError,

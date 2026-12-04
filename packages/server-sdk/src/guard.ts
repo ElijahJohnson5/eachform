@@ -32,6 +32,7 @@ import type {
   SdkUnavailableDecision,
   SdkUnavailableKind,
 } from './errors.ts';
+import { receiptOf } from './guard-fleet.ts';
 import type { InstallationIndexCache } from './installation-index.ts';
 import { NotJsonError, isJsonObject, toJsonData } from './json-data.ts';
 import type { JsonObject } from './json-data.ts';
@@ -58,6 +59,13 @@ export interface GuardCallOptions {
   readonly signal?: AbortSignal;
   /** W3C trace-id to propagate (32 lowercase hex). A fresh one is generated if absent or invalid. */
   readonly traceId?: string;
+  /**
+   * Evaluate on this member of the guard fleet (`guardFleet`, ADR-0021) instead of `runtime`. An
+   * allowed decision then carries the member's evaluation `receipt` for the host to verify in its
+   * transaction, and the installation-index outage bypass never applies: a hook enforced through
+   * the fleet is mandatory.
+   */
+  readonly member?: string;
 }
 
 export interface GuardDependencies {
@@ -73,6 +81,8 @@ export interface GuardDependencies {
   readonly pendingWarmUp?: () => Promise<unknown> | undefined;
   /** The signed installation index, when `installationIndex` is configured (outage bypass). */
   readonly installationIndex?: InstallationIndexCache | undefined;
+  /** The guard fleet (`guardFleet`), by member name. */
+  readonly fleet?: ReadonlyMap<string, ResolvedRuntime>;
 }
 
 const RUNTIME_FAILURE_KINDS: Readonly<Record<RuntimeCallFailureKind, SdkUnavailableKind>> = {
@@ -214,13 +224,22 @@ async function evaluate(
 ): Promise<GuardDecision> {
   const hook = deps.hooks.get(hookName);
   if (!hook) throw new Unavailable('not_configured', `hook ${hookName} is not registered`);
-  if (!deps.runtime) throw new Unavailable('not_configured', 'no runtime is configured');
+  const member = options.member;
+  const runtime = member === undefined ? deps.runtime : deps.fleet?.get(member);
+  if (!runtime) {
+    throw new Unavailable(
+      'not_configured',
+      member === undefined
+        ? 'no runtime is configured'
+        : `guard fleet member ${member} is not configured`,
+    );
+  }
   const deadline = started + effectiveDeadline(hook, options.deadlineMs);
   if (options.signal?.aborted) throw new Unavailable('cancelled', 'aborted by caller');
 
   const body = buildEnvelope(deps, hook, input, options, traceId);
 
-  const result = await callRuntime(deps.runtime, {
+  const result = await callRuntime(runtime, {
     method: 'POST',
     path: '/v1/evaluate-guard',
     body,
@@ -230,7 +249,8 @@ async function evaluate(
     signal: options.signal,
   });
   if (!result.ok) {
-    const index = deps.installationIndex;
+    // A fleet member's hook is mandatory: no outage bypass.
+    const index = member === undefined ? deps.installationIndex : undefined;
     const outage = index ? outageKind(result) : undefined;
     if (outage === undefined || index === undefined) {
       throw new Unavailable(RUNTIME_FAILURE_KINDS[result.kind], result.detail);
@@ -285,8 +305,11 @@ async function evaluate(
   }
 
   switch (outcome.outcome) {
-    case 'allowed':
-      return { ...outcome, allowed: true, source: 'runtime' };
+    case 'allowed': {
+      const receipt =
+        member === undefined ? undefined : receiptOf(member, result.attestation, body);
+      return { ...outcome, allowed: true, source: 'runtime', ...(receipt ? { receipt } : {}) };
+    }
     case 'denied':
       return { ...outcome, allowed: false, source: 'runtime' };
     case 'unavailable':

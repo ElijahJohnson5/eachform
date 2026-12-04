@@ -70,6 +70,8 @@ export interface ServerState<THost = unknown> {
   storageService: StorageService | undefined;
   /** The signed installation index (outage bypass), when `installationIndex` is configured. */
   readonly installationIndex: InstallationIndexCache | undefined;
+  /** The guard fleet (`guardFleet`), by member name; empty without one. */
+  readonly fleet: ReadonlyMap<string, ResolvedRuntime>;
 }
 
 export function contractSources(state: ServerState): ContractSources {
@@ -99,6 +101,7 @@ export function guardDependencies(state: ServerState): GuardDependencies {
     logger: state.logger,
     pendingWarmUp: () => state.warmUp,
     installationIndex: state.installationIndex,
+    fleet: state.fleet,
   };
 }
 
