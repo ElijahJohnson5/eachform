@@ -162,6 +162,38 @@ describe('exportCatalog', () => {
     });
   });
 
+  it('offers an opted-in guard hook without permissions; a hook not opted in says how (ADR-0022)', () => {
+    const hook = {
+      version: '1.0.0',
+      description: 'Before a job completes.',
+      input: z.strictObject({ job: z.strictObject({ kind: z.enum(['a', 'b']) }) }),
+      mode: 'guard',
+      failurePolicy: 'deny',
+      deadlineMs: 50,
+    } as const;
+    server.hook('job.beforeComplete', {
+      ...hook,
+      catalog: { authorable: true, meaning: 'Rules here can only deny.' },
+    });
+    server.hook('job.beforeCancel', hook);
+    const { catalog } = server.exportCatalog();
+    expect(catalog.capabilities['hook:job.beforeComplete']).toMatchObject({
+      authorable: true,
+      permissions: [],
+      meaning: 'Rules here can only deny.',
+      schemas: { input: 'hook.job.beforeComplete.input' },
+    });
+    expect(catalog.schemas['hook.job.beforeComplete.input']).toMatchObject({ type: 'object' });
+    expect(catalog.capabilities['hook:job.beforeCancel']?.authorable).toBe(false);
+    expect(catalog.diagnostics.filter((d) => d.capability.startsWith('hook:'))).toEqual([
+      expect.objectContaining({
+        code: 'catalog.not_opted_in',
+        severity: 'info',
+        capability: 'hook:job.beforeCancel',
+      }),
+    ]);
+  });
+
   it('refuses access classes that do not fit the surface', () => {
     const base = {
       version: '1.0.0',
