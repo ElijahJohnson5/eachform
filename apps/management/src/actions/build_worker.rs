@@ -3,8 +3,7 @@
 //! run, and only blobs it uploaded under that lease can become part of an artifact.
 
 use eachform_protocol::{
-    ArtifactDescriptor, BlobRef, BuildCompleteRequest, BuildLease, BuildOutcome, BuildReport, ContractBundle, Document,
-    FeatureManifest, FeatureStorage, SourceBundle,
+    BlobRef, BuildCompleteRequest, BuildLease, BuildOutcome, BuildReport, ContractBundle, SourceBundle,
 };
 use laravel::db;
 use laravel::model::{create, update};
@@ -13,6 +12,7 @@ use laravel::time::{Dates, Timestamp, ToSpan};
 use serde_json::{Value, json};
 
 use crate::actions::access::{Actor, Trace};
+use crate::actions::build_descriptor::{VerifiedArtifact, verify_descriptor};
 use crate::actions::{audit, drafts};
 use crate::config::registry::Registry;
 use crate::models::{
@@ -20,8 +20,7 @@ use crate::models::{
     HostApplication,
 };
 use crate::support::errors::{OrNotFound, RegistryError};
-use crate::support::names::Names;
-use crate::support::{blobs, digest, json, paths};
+use crate::support::{blobs, digest, json};
 
 pub const MAX_BLOBS_PER_BUILD: i64 = 256;
 /// What one build may upload in total: twice the per-blob cap, the same total the build worker
@@ -243,7 +242,9 @@ pub async fn expire_stale_leases() -> laravel::Result<usize> {
     Ok(expired.len())
 }
 
-async fn inputs(run: &BuildRun) -> laravel::Result<(HostApplication, Feature, FeatureDraft, ContractSnapshot)> {
+pub(crate) async fn inputs(
+    run: &BuildRun,
+) -> laravel::Result<(HostApplication, Feature, FeatureDraft, ContractSnapshot)> {
     Ok((
         HostApplication::find(run.application_id).await?.or_not_found()?,
         Feature::find(run.feature_id.or_not_found()?).await?.or_not_found()?,
@@ -311,7 +312,7 @@ fn repeated_completion(run: &BuildRun, completion: &BuildCompleteRequest) -> lar
     }
 }
 
-async fn require_uploaded(run: &BuildRun, blob: &BlobRef) -> laravel::Result<()> {
+pub(crate) async fn require_uploaded(run: &BuildRun, blob: &BlobRef) -> laravel::Result<()> {
     digest::require_digest(&blob.digest)?;
     let uploaded = BuildRunBlob::query()
         .filter(
@@ -329,89 +330,6 @@ async fn require_uploaded(run: &BuildRun, blob: &BlobRef) -> laravel::Result<()>
             blob.digest
         )))
     }
-}
-
-/// Everything the artifact will be, checked against the leased run.
-struct VerifiedArtifact {
-    digest: String,
-    descriptor: ArtifactDescriptor,
-    manifest: Value,
-    collections: Names,
-}
-
-/// The management checks on top of the protocol's `artifact-descriptor` stages: the descriptor
-/// belongs to the leased run, every file was uploaded under it, and the manifest is a valid
-/// feature manifest whose files are the descriptor's.
-async fn verify_descriptor(
-    run: &BuildRun,
-    descriptor: &ArtifactDescriptor,
-    report: &BlobRef,
-) -> laravel::Result<VerifiedArtifact> {
-    let (application, feature, draft, contract) = inputs(run).await?;
-    let invalid = |message: &str| Err(RegistryError::invalid(format!("Descriptor: {message}")));
-    if descriptor.app != application.slug || descriptor.feature != feature.slug {
-        return invalid("app and feature must match the leased build");
-    }
-    if descriptor.source.digest != draft.source_digest || descriptor.contract.digest != contract.digest {
-        return invalid("source and contract must match the leased build's inputs");
-    }
-    if descriptor.build.build_run_id != run.id.to_string() || &descriptor.build.report != report {
-        return invalid("build must name this run and its report");
-    }
-    if descriptor.files.is_empty() || descriptor.files.len() > MAX_ARTIFACT_FILES {
-        return invalid("files must list 1 to 128 files");
-    }
-    for (path, blob) in &descriptor.files {
-        if !paths::is_bundle_path(path, 4, ARTIFACT_EXTENSIONS) {
-            return invalid("files has an invalid path");
-        }
-        require_uploaded(run, blob).await?;
-    }
-
-    let manifest_ref = BlobRef {
-        digest: descriptor.manifest.digest.clone(),
-        size: descriptor.manifest.size,
-    };
-    if descriptor.manifest.path != "manifest.json" || descriptor.files.get("manifest.json") != Some(&manifest_ref) {
-        return invalid("manifest must be files[\"manifest.json\"]");
-    }
-
-    let manifest_bytes = blobs::get(&manifest_ref.digest).await?;
-    let manifest_value = json::protocol_document(Document::FeatureManifest, &manifest_bytes)?;
-    let manifest: FeatureManifest = json::from_value(manifest_value.clone())?;
-    if manifest.id != feature.slug || manifest.version != descriptor.version {
-        return invalid("the manifest's id and version must match the descriptor");
-    }
-    let mut refs: Vec<&eachform_protocol::FileRef> = manifest
-        .ui
-        .values()
-        .chain(manifest.logic.values())
-        .chain(manifest.pages.values().map(|page| &page.ui))
-        .collect();
-    refs.extend(manifest.storage.iter());
-    refs.extend(manifest.tests.iter());
-    for file in refs {
-        if descriptor.files.get(&file.path).map(|blob| &blob.digest) != Some(&file.digest) {
-            return invalid("every manifest file must be in files with the same digest");
-        }
-    }
-
-    let collections = match &manifest.storage {
-        Some(storage) => {
-            let bytes = blobs::get(&storage.digest).await?;
-            let value = json::protocol_document(Document::FeatureStorage, &bytes)?;
-            let storage: FeatureStorage = json::from_value(value)?;
-            Names::new(storage.collections.into_keys())
-        }
-        None => Names::default(),
-    };
-
-    Ok(VerifiedArtifact {
-        digest: digest::of_json(descriptor)?,
-        descriptor: descriptor.clone(),
-        manifest: manifest_value,
-        collections,
-    })
 }
 
 async fn finish(

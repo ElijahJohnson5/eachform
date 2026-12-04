@@ -1,6 +1,7 @@
 pub mod access;
 pub mod artifact_signatures;
 pub mod audit;
+pub mod build_descriptor;
 pub mod build_worker;
 pub mod builds;
 pub mod contracts;
