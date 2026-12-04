@@ -23,5 +23,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0015](0015-capability-catalog-plans-and-pages.md)                | Capability Catalog, declarative feature plans lowered to bundles, generic pages and navigation        | accepted (local); managed tentative |
 | [0016](0016-page-record-collections-and-access-classes.md)        | Feature-owned record collections on pages, through host access classes                                | accepted (local); managed: 0017     |
 | [0017](0017-declarative-bundles-and-snapshot-operation-grants.md) | Declarative bundles through the build worker; record-operation grants in signed snapshots             | accepted (no logic); UI tentative   |
+| [0018](0018-action-sequences-and-transitions.md)                  | Typed action sequences on page forms (journaled, resumable); a narrow `transition` record operation   | accepted (reference slice)          |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).
