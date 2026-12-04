@@ -150,6 +150,7 @@ describe('publication', () => {
             tenant: 'tenant-a',
             feature: 'equipment-management',
             version: '1.1.0',
+            origin: 'studio_draft',
             artifactDigest: ARTIFACT,
             bindingDigest: BINDING,
           },
@@ -159,7 +160,7 @@ describe('publication', () => {
     const result = await cli(['publication', 'list', ...APP_ENV]);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain(
-      `${REQUEST_ID}  awaiting_approval  tenant-a  equipment-management  1.1.0`,
+      `${REQUEST_ID}  awaiting_approval  tenant-a  equipment-management  1.1.0  studio_draft  ${ARTIFACT}`,
     );
   });
 
