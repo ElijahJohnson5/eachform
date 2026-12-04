@@ -1767,6 +1767,9 @@ pub struct PlanView {
     /// Anchor binding (collection `create`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<PlanBinding>,
+    /// Fixed record values by field (collection `create`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<BTreeMap<String, PlanConstant>>,
     /// Displayed fields or form controls.
     pub fields: Vec<PlanViewField>,
     /// Links to other pages of the plan.
@@ -1848,6 +1851,15 @@ pub enum PlanBinding {
     Field(String),
     /// A system field of the shown record or row (`id`, `createdAt`, `updatedAt`).
     Record(String),
+}
+
+/// A fixed value of a plan: a literal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanConstant {
+    /// The literal.
+    #[serde(rename = "const")]
+    pub value: Value,
 }
 
 /// One stored record with its system fields.

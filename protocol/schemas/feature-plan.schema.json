@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
   "title": "FeaturePlan",
-  "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit` or `create`, ADR-0016), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. Pre-parse limits: 64 KiB, depth 16.",
+  "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit` or `create`, ADR-0016), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. Pre-parse limits: 64 KiB, depth 16.",
   "type": "object",
   "additionalProperties": false,
   "required": ["planVersion", "feature", "pins", "permissions", "pages"],
@@ -218,6 +218,18 @@
         }
       }
     },
+    "planConstant": {
+      "title": "PlanConstant",
+      "description": "A fixed value: a literal (string under the `message` character rules, number, boolean or null), checked against the schema of the field it is written into.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["const"],
+      "properties": {
+        "const": {
+          "$ref": "#/$defs/binding/properties/const"
+        }
+      }
+    },
     "fieldPath": {
       "title": "FieldPath",
       "description": "Dot-separated member names (1-5 segments), e.g. `items` or `customer.name`.",
@@ -263,7 +275,7 @@
     },
     "collectionView": {
       "title": "CollectionView",
-      "description": "A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context). Which members each kind takes is checked by the plan checker.",
+      "description": "A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context) and fixed values from `set` (record fields the form does not ask for, each a literal the field's schema accepts). Which members each kind takes is checked by the plan checker.",
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "collection", "fields"],
@@ -301,6 +313,18 @@
         },
         "anchor": {
           "$ref": "#/$defs/binding"
+        },
+        "set": {
+          "description": "`create` only: record fields the new record gets as fixed values (`{ \"const\": <literal> }`), e.g. the initial state of a workflow. Never the anchor and never a field the form asks for; together with the form fields and the anchor they cover the record's required fields. Lowered into the form's `createRecord.set` (at most 8 entries with the anchor).",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 7,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/planConstant"
+          }
         },
         "fields": {
           "type": "array",

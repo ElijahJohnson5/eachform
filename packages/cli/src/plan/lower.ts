@@ -18,7 +18,7 @@
  *   Record body fields bind as `item.body.<path>` / `data.<key>.body.<path>`, system fields as
  *   `item.<name>` / `data.<key>.<name>`. `edit` is a form with `saveRecord` on the same record,
  *   its controls starting at the stored values; `create` a form with `createRecord` whose `set`
- *   holds the anchor from the route context. Controls come from the field's schema
+ *   holds the view's fixed values (`set`, literals) and the anchor from the route context. Controls come from the field's schema
  *   (`controls.ts`): select for an enum, text input, number input with the schema's bounds,
  *   checkbox.
  * - Fields: `text` fields form one `keyValue`; each `badge` field is a muted label and a badge.
@@ -314,7 +314,14 @@ function collectionView(
       return { source: recordSource(), node: withLinks(form, view.links, here, plan) };
     }
     default: {
-      const set = view.anchor ? { [collection.anchor.field]: inputExpression(view.anchor) } : {};
+      // The view's fixed values in field order, then the anchor from the route context.
+      const fixed = Object.entries(view.set ?? {})
+        .toSorted(([a], [b]) => (a < b ? -1 : 1))
+        .flatMap(([field, constant]) => (constant === undefined ? [] : [[field, constant.const]]));
+      const set = {
+        ...Object.fromEntries(fixed),
+        ...(view.anchor ? { [collection.anchor.field]: inputExpression(view.anchor) } : {}),
+      };
       const form = {
         type: 'form',
         id: key,

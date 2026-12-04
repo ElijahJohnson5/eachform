@@ -543,10 +543,16 @@ is verified like any other: nothing in a plan is a new trust path.
 
 A plan may also declare `collections` (record schema, `access` class, `anchor {field, entity}`,
 `indexes`, limits) and give a page `views` (up to 4): `list` (a resource or a collection with
-`where` and `limit`), `detail`, `create` (with `anchor` bound to route context) and `edit` (with
-`record` bound to the surface's `recordContext`), each with fields and `links` to other pages of
-the plan. `plan check` checks them against the catalog's `storage` section; `plan build` writes
-the collections to `storage.json` and lowers each view to page-tree nodes.
+`where` and `limit`), `detail`, `create` (with `anchor` bound to route context, and optionally
+`set`: record fields the form does not ask for fixed to literals, `{ "<field>": { "const": … } }`)
+and `edit` (with `record` bound to the surface's `recordContext`), each with fields and `links` to
+other pages of the plan. `plan check` checks them against the catalog's `storage` section (a `set`
+literal must be a value of its field: type, `enum`/`const`, lengths, bounds; never the anchor or a
+form field; set fields count toward the required ones); `plan build` writes the collections to
+`storage.json` and lowers each view to page-tree nodes (`set` into `createRecord.set`, beside the
+anchor). A plan that fails the schema gets one `plan.schema` diagnostic per distinct problem, at
+the offending value, with `oneOf`/`anyOf` failures explained by the closest alternative
+(`explainSchema` in `packages/protocol`).
 
 ## Submitting
 

@@ -203,3 +203,81 @@ export function isClosed(schema: unknown, root: unknown = schema): boolean {
 export function requiredNames(schema: unknown, root: unknown = schema): string[] {
   return propertyNames(schema, root).filter((name) => isRequired(schema, name, root));
 }
+
+const codePoints = (value: string): number => Array.from(value).length;
+
+/**
+ * Why `value` is not a value of the record field schema `schema` (`feature-storage` subset:
+ * `type`, `const`, `enum`, string lengths in code points, numeric bounds and `multipleOf`), or
+ * `undefined` when it is one. The first problem only.
+ */
+export function literalProblem(value: unknown, schema: unknown): string | undefined {
+  if (!isSchema(schema)) return 'the field has no schema';
+  const type = schema['type'];
+  const actual = typeOfValue(value);
+  if (!(type === actual || (type === 'number' && actual === 'integer'))) {
+    return `the field takes ${String(type)}, not ${actual}`;
+  }
+  if (Object.hasOwn(schema, 'const') && schema['const'] !== value) {
+    return `the field only holds ${JSON.stringify(schema['const'])}`;
+  }
+  const values = schema['enum'];
+  if (Array.isArray(values) && !values.includes(value)) {
+    return `it is not one of ${values.map((v) => JSON.stringify(v)).join(', ')}`;
+  }
+  const bound = (name: string): number | undefined => {
+    const limit = schema[name];
+    return typeof limit === 'number' ? limit : undefined;
+  };
+  if (typeof value === 'string') {
+    const length = codePoints(value);
+    const min = bound('minLength');
+    const max = bound('maxLength');
+    if (min !== undefined && length < min) return `it is shorter than ${min} characters`;
+    if (max !== undefined && length > max) return `it is longer than ${max} characters`;
+  }
+  if (typeof value === 'number') {
+    const minimum = bound('minimum');
+    const maximum = bound('maximum');
+    const above = bound('exclusiveMinimum');
+    const below = bound('exclusiveMaximum');
+    const step = bound('multipleOf');
+    if (minimum !== undefined && value < minimum) return `it is less than ${minimum}`;
+    if (maximum !== undefined && value > maximum) return `it is more than ${maximum}`;
+    if (above !== undefined && value <= above) return `it is not more than ${above}`;
+    if (below !== undefined && value >= below) return `it is not less than ${below}`;
+    if (step !== undefined && !Number.isInteger(value / step)) {
+      return `it is not a multiple of ${step}`;
+    }
+  }
+  return undefined;
+}
+
+/** The values a record field schema takes, in a few words (for diagnostics). */
+export function describeField(schema: unknown): string {
+  if (!isSchema(schema)) return 'no value';
+  if (Object.hasOwn(schema, 'const')) return `only ${JSON.stringify(schema['const'])}`;
+  const values = schema['enum'];
+  if (Array.isArray(values)) return `one of ${values.map((v) => JSON.stringify(v)).join(', ')}`;
+  const type = String(schema['type']);
+  const limits: string[] = [];
+  const add = (name: string, label: string): void => {
+    const limit = schema[name];
+    if (typeof limit === 'number') limits.push(`${label} ${limit}`);
+  };
+  if (type === 'string') {
+    add('minLength', 'at least');
+    add('maxLength', 'at most');
+    return limits.length > 0 ? `a string of ${limits.join(' and ')} characters` : 'a string';
+  }
+  if (type === 'number' || type === 'integer') {
+    add('minimum', 'at least');
+    add('maximum', 'at most');
+    add('exclusiveMinimum', 'above');
+    add('exclusiveMaximum', 'below');
+    add('multipleOf', 'a multiple of');
+    const noun = type === 'integer' ? 'an integer' : 'a number';
+    return limits.length > 0 ? `${noun} ${limits.join(', ')}` : noun;
+  }
+  return `a ${type}`;
+}

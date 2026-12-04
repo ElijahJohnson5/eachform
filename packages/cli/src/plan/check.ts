@@ -10,7 +10,10 @@
  *
  * Codes (`severity` `error` unless noted):
  *
- * - `plan.schema`: not a schema-valid `feature-plan`
+ * - `plan.schema`: not a schema-valid `feature-plan`; one diagnostic per distinct schema problem,
+ *   at the offending value (an unknown member: the member itself), naming the member for missing
+ *   and unknown ones, and explaining a failed `oneOf`/`anyOf` by its most relevant alternative
+ *   (`explainSchema`)
  * - `plan.pin.stale_catalog`, `plan.pin.stale_contract`: the plan pins another catalog or
  *   contract than the one given; `plan.pin.catalog_contract_mismatch`: the catalog was exported
  *   from another contract
@@ -47,13 +50,17 @@
  * - `plan.view.record_context` (detail and edit read the record id from the surface's record
  *   context), `plan.view.members` (a member or binding the view kind does not take),
  *   `plan.view.id` (a view in `views` without an id, or a repeated one), `plan.view.forms` (more
- *   forms than a page holds), `plan.create.missing_required` (a create form does not cover the
- *   record's required fields besides the anchor)
+ *   forms than a page holds), `plan.create.missing_required` (a create form neither asks for nor
+ *   fixes one of the record's required fields besides the anchor)
+ * - A create view's fixed values (`set`): `plan.set.unknown_field` (not a field of the record
+ *   schema), `plan.set.anchor` (the anchor), `plan.set.form_field` (also a form field),
+ *   `plan.set.value` (the literal is not a value of the field: type, `const`, `enum`, lengths,
+ *   bounds); a `set` on another view kind is `plan.view.members`
  * - `plan.link.unknown_page` (no such page in the plan), `plan.link.context` (not a route-context
  *   field of the target page's surface)
  */
 
-import { ProtocolError, digestJson, validateValue } from '@eachform/protocol';
+import { ProtocolError, digestJson, explainSchema, validateValue } from '@eachform/protocol';
 import type {
   AccessClass,
   CapabilityCatalog,
@@ -63,6 +70,7 @@ import type {
   PlanCollection,
   PlanLink,
   ResourceView,
+  SchemaProblem,
   StorageSupport,
   SurfaceStorage,
 } from '@eachform/protocol';
@@ -79,9 +87,11 @@ import { lowerCollection } from './lower.ts';
 import type { JsonType } from './schema-types.ts';
 import {
   allowedValues,
+  describeField,
   fits,
   isRequired,
   itemsOf,
+  literalProblem,
   literalType,
   propertyNames,
   requiredNames,
@@ -182,14 +192,18 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
 
   const plan = validPlan(inputs.plan);
   if (plan instanceof ProtocolError) {
-    const error = plan;
-    const pointer = /^(\/[^:\s]*)/.exec(error.message)?.[1] ?? '';
-    report(
-      'plan.schema',
-      pointer,
-      `not a valid feature plan (${error.stage}): ${error.message}`,
-      'Follow protocol/schemas/feature-plan.schema.json: planVersion 1, feature, pins, permissions and pages with one list or detail view each.',
-    );
+    const problems = plan.stage === 'schema' ? explainSchema('feature-plan', inputs.plan) : [];
+    for (const problem of problems) {
+      report('plan.schema', problem.pointer, problem.message, schemaAlternative(problem));
+    }
+    if (problems.length === 0) {
+      report(
+        'plan.schema',
+        '',
+        `not a valid feature plan (${plan.stage}): ${plan.message}`,
+        SCHEMA_HINT,
+      );
+    }
     return done();
   }
 
@@ -601,9 +615,17 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
       list: ['where', 'limit', 'links'],
       detail: ['record', 'links'],
       edit: ['record', 'links', 'submitLabel'],
-      create: ['anchor', 'links', 'submitLabel'],
+      create: ['anchor', 'set', 'links', 'submitLabel'],
     };
-    for (const member of ['where', 'limit', 'record', 'anchor', 'links', 'submitLabel'] as const) {
+    for (const member of [
+      'where',
+      'limit',
+      'record',
+      'anchor',
+      'set',
+      'links',
+      'submitLabel',
+    ] as const) {
       if (view[member] !== undefined && !allowed[view.kind].includes(member)) {
         report(
           'plan.view.members',
@@ -880,16 +902,62 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
         }
       }
     }
+    // A create's fixed values (`set`): record fields the form does not ask for, each a literal
+    // the field's schema takes. They count toward the required fields.
+    const fixed = new Set<string>();
     if (view.kind === 'create') {
+      const settable = Object.keys(record.properties)
+        .filter((name) => name !== anchorField && !edited.has(name))
+        .toSorted();
+      for (const [field, constant] of Object.entries(view.set ?? {})) {
+        if (constant === undefined) continue;
+        const at = `${vat}/set/${pointerSegment(field)}`;
+        const property = record.properties[field];
+        if (property === undefined) {
+          report(
+            'plan.set.unknown_field',
+            at,
+            `collection \`${view.collection}\` has no field \`${field}\``,
+            `Fix one of its fields the form does not ask for: ${list(settable)}.`,
+          );
+          continue;
+        }
+        fixed.add(field);
+        if (field === anchorField) {
+          report(
+            'plan.set.anchor',
+            at,
+            `\`${field}\` is the collection's anchor: it comes from the authorized route context, never from a fixed value`,
+            'Remove it from set; `anchor` binds it to the route context.',
+          );
+        } else if (edited.has(field)) {
+          report(
+            'plan.set.form_field',
+            at,
+            `field \`${field}\` is also a form field: a value is either asked for or fixed, not both`,
+            `Remove \`${field}\` from set, or remove its form field.`,
+          );
+        } else {
+          const problem = literalProblem(constant.const, property);
+          if (problem !== undefined) {
+            report(
+              'plan.set.value',
+              `${at}/const`,
+              `\`${field}\` cannot be fixed to ${JSON.stringify(constant.const)}: ${problem}`,
+              `Fix \`${field}\` to ${describeField(property)}, or ask for it with a form field.`,
+            );
+          }
+        }
+      }
       const missing = (record.required ?? []).filter(
-        (name) => name !== anchorField && !edited.has(name),
+        (name) => name !== anchorField && !edited.has(name) && !fixed.has(name),
       );
       if (missing.length > 0) {
         report(
           'plan.create.missing_required',
           `${vat}/fields`,
-          `a new record needs ${list(missing)}, which the form does not ask for`,
-          `Add a field for each of ${list(missing)} (the anchor comes from the route context).`,
+          `a new record needs ${list(missing)}, which the form neither asks for nor fixes`,
+          `Add a field for each of ${list(missing)}, or fix its value with set ({ "<field>": { "const": … } }); the anchor comes from the route context.`,
         );
       }
     }
@@ -1050,6 +1118,41 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
     }
   }
   return done(plan);
+}
+
+/** The plan schema in one sentence: what a schema-valid plan is made of. */
+const SCHEMA_HINT =
+  'Follow protocol/schemas/feature-plan.schema.json: planVersion 1, feature, pins, permissions, optional collections (record schemas in the feature-storage subset; every field has a `type`) and pages, each with one `view` or up to four `views` with ids, over a host resource (`source`) or one of the plan’s collections (`collection`).';
+
+/** What to write instead of a schema problem: specific where the problem says enough. */
+function schemaAlternative(problem: SchemaProblem): string {
+  const where = problem.schemaTitle ?? 'this object';
+  const takes = problem.expected === undefined ? '' : `: ${where} takes ${list(problem.expected)}`;
+  switch (problem.keyword) {
+    case 'additionalProperties':
+      return `Remove \`${problem.property ?? ''}\`${takes}.`;
+    case 'required':
+      return problem.property === undefined
+        ? `Give it exactly one of ${list(problem.expected ?? [])}.`
+        : `Add \`${problem.property}\`${takes}.`;
+    case 'oneOf':
+      return problem.expected === undefined
+        ? SCHEMA_HINT
+        : `Keep exactly one of ${list(problem.expected)}.`;
+    case 'type': {
+      const types = problem.expected ?? [];
+      const words =
+        types.length > 1
+          ? `${types.slice(0, -1).join(', ')} or ${types.at(-1) ?? ''}`
+          : types.join('');
+      return `Write a ${words} value here.`;
+    }
+    case 'enum':
+    case 'const':
+      return `Use one of: ${(problem.expected ?? []).join(', ')}.`;
+    default:
+      return SCHEMA_HINT;
+  }
 }
 
 /** What the checks of one page's views share. */

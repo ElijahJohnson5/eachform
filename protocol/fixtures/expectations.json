@@ -154,6 +154,9 @@
     "valid/feature-plan/collections.json": {
       "digest": "sha256:834f3f9723f8aadff370e9919673050e0efa127975d1b21950ac3f28677e09be"
     },
+    "valid/feature-plan/create-set.json": {
+      "digest": "sha256:9307d5e6ef87d1d8394636366232569297c097027f3807485bda348b1a198dc4"
+    },
     "valid/feature-plan/open-jobs.json": {
       "digest": "sha256:c1cf5d91163e787639d86e1feb3ed6ea2b831b6f8abdbb8a5a80d7f26d667bbd"
     },
@@ -1161,6 +1164,18 @@
     "invalid/feature-plan/record-binding-version.json": {
       "stage": "schema",
       "reason": "record bindings name id, createdAt or updatedAt"
+    },
+    "invalid/feature-plan/set-binding.json": {
+      "stage": "schema",
+      "reason": "a create view's set values are literals, never bindings"
+    },
+    "invalid/feature-plan/set-empty.json": {
+      "stage": "schema",
+      "reason": "set, when present, names at least one field"
+    },
+    "invalid/feature-plan/set-not-scalar.json": {
+      "stage": "schema",
+      "reason": "a constant is a string, number, boolean or null"
     },
     "invalid/feature-plan/view-and-views.json": {
       "stage": "schema",

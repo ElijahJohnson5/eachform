@@ -257,6 +257,38 @@ describe('lowerPlan with collections', () => {
     });
   });
 
+  it('lowers a create view’s set into createRecord.set beside the anchor, in field order', () => {
+    const plan = storagePlan(v2);
+    const add = plan.pages['job-notes']?.views?.[1];
+    if (!add || !('collection' in add)) throw new Error('no create view');
+    add.fields = [{ field: 'title', label: 'Title' }];
+    // Written out of field order: the lowering sorts them.
+    add.set = { state: { const: 'open' }, done: { const: false }, priority: { const: 3 } };
+    expect(checkPlan({ plan, catalog: v2.catalog, contract: v2.contract }).ok).toBe(true);
+    const bundle = lowerPlan(plan, v2.catalog);
+    const text = bundle.files.find((file) => file.path === 'pages/job-notes.json')?.text ?? '';
+    const form = JSON.stringify(treeOf(bundle, 'job-notes').root);
+    expect(form).toContain(
+      '"submit":{"createRecord":{"collection":"notes","set":{"done":false,"jobId":{"bind":"slot.jobId"},"priority":3,"state":"open"}}}',
+    );
+    // The fixed fields have no control; the asked-for one does.
+    expect(form).not.toContain('"name":"state"');
+    expect(form).toContain('"name":"title"');
+    // Same plan, same bytes, whatever order set was written in.
+    add.set = { priority: { const: 3 }, state: { const: 'open' }, done: { const: false } };
+    const again = lowerPlan(plan, v2.catalog);
+    expect(again.files.find((file) => file.path === 'pages/job-notes.json')?.text).toBe(text);
+    expect(again.manifestDigest).toBe(bundle.manifestDigest);
+  });
+
+  it('lowers a plan without set exactly as before set existed (anchor only)', () => {
+    const plan = storagePlan(v2);
+    const bundle = lowerPlan(plan, v2.catalog);
+    expect(JSON.stringify(treeOf(bundle, 'job-marks').root)).toContain(
+      '"createRecord":{"collection":"marks","set":{"jobId":{"bind":"slot.jobId"}}}',
+    );
+  });
+
   it('is deterministic, and labels change neither storage nor data keys nor form ids', () => {
     const first = lowerPlan(storagePlan(v2), v2.catalog);
     const again = lowerPlan(storagePlan(v2), v2.catalog);

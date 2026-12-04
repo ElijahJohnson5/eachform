@@ -2355,7 +2355,7 @@ export interface CatalogDiagnostic {
   fix?: Description;
 }
 /**
- * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit` or `create`, ADR-0016), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. Pre-parse limits: 64 KiB, depth 16.
+ * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit` or `create`, ADR-0016), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. Pre-parse limits: 64 KiB, depth 16.
  */
 export interface FeaturePlan {
   planVersion: 1;
@@ -2439,7 +2439,7 @@ export interface PlanLink {
   };
 }
 /**
- * A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context). Which members each kind takes is checked by the plan checker.
+ * A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context) and fixed values from `set` (record fields the form does not ask for, each a literal the field's schema accepts). Which members each kind takes is checked by the plan checker.
  */
 export interface CollectionView {
   id?: ViewId;
@@ -2453,12 +2453,24 @@ export interface CollectionView {
   record?: PlanBinding;
   anchor?: PlanBinding;
   /**
+   * `create` only: record fields the new record gets as fixed values (`{ "const": <literal> }`), e.g. the initial state of a workflow. Never the anchor and never a field the form asks for; together with the form fields and the anchor they cover the record's required fields. Lowered into the form's `createRecord.set` (at most 8 entries with the anchor).
+   */
+  set?: {
+    [k: string]: PlanConstant | undefined;
+  };
+  /**
    * @minItems 1
    * @maxItems 16
    */
   fields: [DisplayField | EditField, ...(DisplayField | EditField)[]];
   links?: Links;
   submitLabel?: Message5;
+}
+/**
+ * A fixed value: a literal (string under the `message` character rules, number, boolean or null), checked against the schema of the field it is written into.
+ */
+export interface PlanConstant {
+  const: Message1 | number | boolean | null;
 }
 /**
  * A form control for record field `field`, derived from its type in the record schema (text input, number input with the schema's bounds, checkbox, or select for an `enum`; `options` labels enum values).

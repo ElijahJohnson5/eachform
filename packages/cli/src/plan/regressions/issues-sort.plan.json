@@ -1,0 +1,453 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "customer-issue-tracking",
+    "version": "1.0.0",
+    "description": "Customer issue tracking: issues a customer raised about a job (summary, details, category, severity and status), logged from the job and worked through from an issue queue."
+  },
+  "pins": {
+    "catalog": "sha256:d471ba8585a940cc829b5d562b21fc4aae0e9b81a23f319b017fdffbf4dcdbe8",
+    "contract": "sha256:61ffa21672fc20dc30030483c07361981aaa5db8a692167d1b1c955f860fbaba"
+  },
+  "permissions": ["jobs.read"],
+  "collections": {
+    "issues": {
+      "description": "One issue a customer raised about a job.",
+      "access": "job-anchored",
+      "anchor": {
+        "field": "jobId",
+        "entity": "job"
+      },
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "summary", "category", "severity", "status"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "details": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "category": {
+            "type": "string",
+            "enum": ["quality", "damage", "billing", "schedule", "other"]
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["low", "medium", "high"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["open", "in_progress", "resolved"]
+          }
+        }
+      },
+      "indexes": ["jobId", "status"],
+      "maxRecordBytes": 4096,
+      "maxRecordsPerTenant": 100000
+    }
+  },
+  "pages": {
+    "issue-queue": {
+      "surface": "custom.page",
+      "slug": "issue-queue",
+      "title": "Issue queue",
+      "navigation": {
+        "label": "Issue queue",
+        "order": 30
+      },
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "views": [
+        {
+          "id": "open",
+          "kind": "list",
+          "title": "Open",
+          "collection": "issues",
+          "where": {
+            "status": {
+              "const": "open"
+            }
+          },
+          "limit": 50,
+          "fields": [
+            {
+              "label": "Summary",
+              "value": {
+                "field": "summary"
+              }
+            },
+            {
+              "label": "Severity",
+              "value": {
+                "field": "severity"
+              },
+              "display": "badge"
+            },
+            {
+              "label": "Category",
+              "value": {
+                "field": "category"
+              }
+            },
+            {
+              "label": "Job",
+              "value": {
+                "field": "jobId"
+              }
+            }
+          ],
+          "links": [
+            {
+              "label": "Change status",
+              "page": "issue-status",
+              "context": {
+                "recordId": {
+                  "record": "id"
+                }
+              }
+            },
+            {
+              "label": "Job's issues",
+              "page": "job-issues",
+              "context": {
+                "jobId": {
+                  "field": "jobId"
+                }
+              }
+            }
+          ],
+          "sort": "severity"
+        },
+        {
+          "id": "inprogress",
+          "kind": "list",
+          "title": "In progress",
+          "collection": "issues",
+          "where": {
+            "status": {
+              "const": "in_progress"
+            }
+          },
+          "limit": 50,
+          "fields": [
+            {
+              "label": "Summary",
+              "value": {
+                "field": "summary"
+              }
+            },
+            {
+              "label": "Severity",
+              "value": {
+                "field": "severity"
+              },
+              "display": "badge"
+            },
+            {
+              "label": "Category",
+              "value": {
+                "field": "category"
+              }
+            },
+            {
+              "label": "Job",
+              "value": {
+                "field": "jobId"
+              }
+            }
+          ],
+          "links": [
+            {
+              "label": "Change status",
+              "page": "issue-status",
+              "context": {
+                "recordId": {
+                  "record": "id"
+                }
+              }
+            },
+            {
+              "label": "Job's issues",
+              "page": "job-issues",
+              "context": {
+                "jobId": {
+                  "field": "jobId"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "issues": {
+      "surface": "custom.page",
+      "slug": "issues",
+      "title": "Issues by job",
+      "navigation": {
+        "label": "Issues by job",
+        "order": 31
+      },
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "view": {
+        "kind": "list",
+        "source": {
+          "resource": "jobs.list",
+          "input": {}
+        },
+        "items": "items",
+        "fields": [
+          {
+            "label": "Job",
+            "value": {
+              "field": "title"
+            }
+          },
+          {
+            "label": "Customer",
+            "value": {
+              "field": "customerName"
+            }
+          },
+          {
+            "label": "Status",
+            "value": {
+              "field": "status"
+            },
+            "display": "badge"
+          }
+        ],
+        "links": [
+          {
+            "label": "Issues",
+            "page": "job-issues",
+            "context": {
+              "jobId": {
+                "field": "id"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "job-issues": {
+      "surface": "custom.page",
+      "slug": "job-issues",
+      "title": "Job issues",
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "views": [
+        {
+          "id": "items",
+          "kind": "list",
+          "title": "Issues on this job",
+          "collection": "issues",
+          "where": {
+            "jobId": {
+              "context": "jobId"
+            }
+          },
+          "limit": 50,
+          "fields": [
+            {
+              "label": "Summary",
+              "value": {
+                "field": "summary"
+              }
+            },
+            {
+              "label": "Status",
+              "value": {
+                "field": "status"
+              },
+              "display": "badge"
+            },
+            {
+              "label": "Severity",
+              "value": {
+                "field": "severity"
+              }
+            },
+            {
+              "label": "Category",
+              "value": {
+                "field": "category"
+              }
+            },
+            {
+              "label": "Details",
+              "value": {
+                "field": "details"
+              }
+            }
+          ],
+          "links": [
+            {
+              "label": "Change status",
+              "page": "issue-status",
+              "context": {
+                "recordId": {
+                  "record": "id"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "log",
+          "kind": "create",
+          "title": "Log an issue",
+          "collection": "issues",
+          "anchor": {
+            "context": "jobId"
+          },
+          "fields": [
+            {
+              "field": "summary",
+              "label": "Summary"
+            },
+            {
+              "field": "details",
+              "label": "Details"
+            },
+            {
+              "field": "category",
+              "label": "Category",
+              "options": {
+                "quality": "Quality of work",
+                "damage": "Damage",
+                "billing": "Billing",
+                "schedule": "Scheduling",
+                "other": "Other"
+              }
+            },
+            {
+              "field": "severity",
+              "label": "Severity",
+              "options": {
+                "low": "Low",
+                "medium": "Medium",
+                "high": "High"
+              }
+            },
+            {
+              "field": "status",
+              "label": "Status",
+              "options": {
+                "open": "Open",
+                "in_progress": "In progress",
+                "resolved": "Resolved"
+              }
+            }
+          ],
+          "submitLabel": "Log issue"
+        }
+      ]
+    },
+    "issue-status": {
+      "surface": "custom.page",
+      "slug": "issue-status",
+      "title": "Issue",
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "views": [
+        {
+          "id": "issue",
+          "kind": "detail",
+          "collection": "issues",
+          "record": {
+            "context": "recordId"
+          },
+          "fields": [
+            {
+              "label": "Summary",
+              "value": {
+                "field": "summary"
+              }
+            },
+            {
+              "label": "Details",
+              "value": {
+                "field": "details"
+              }
+            },
+            {
+              "label": "Category",
+              "value": {
+                "field": "category"
+              }
+            },
+            {
+              "label": "Severity",
+              "value": {
+                "field": "severity"
+              }
+            },
+            {
+              "label": "Job",
+              "value": {
+                "field": "jobId"
+              }
+            },
+            {
+              "label": "Logged",
+              "value": {
+                "record": "createdAt"
+              }
+            }
+          ]
+        },
+        {
+          "id": "status",
+          "kind": "edit",
+          "title": "Change status",
+          "collection": "issues",
+          "record": {
+            "context": "recordId"
+          },
+          "fields": [
+            {
+              "field": "status",
+              "label": "Status",
+              "options": {
+                "open": "Open",
+                "in_progress": "In progress",
+                "resolved": "Resolved"
+              }
+            }
+          ],
+          "submitLabel": "Update status",
+          "links": [
+            {
+              "label": "Back to the issue queue",
+              "page": "issue-queue"
+            },
+            {
+              "label": "Back to the job's issues",
+              "page": "job-issues",
+              "context": {
+                "jobId": {
+                  "field": "jobId"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

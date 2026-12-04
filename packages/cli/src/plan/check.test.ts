@@ -607,6 +607,92 @@ describe('checkPlan with collections', () => {
     expect(missing.message).not.toContain('jobId');
   });
 
+  it('fixes record fields of a create view with set, counted toward the required fields', () => {
+    const result = checkStorage((plan) => {
+      const add = viewOf(plan, 'job-notes', 1);
+      add.fields = [{ field: 'title', label: 'Title' }];
+      add.set = { state: { const: 'open' }, priority: { const: 3 }, done: { const: false } };
+    });
+    expect(codes(result)).toEqual([]);
+    expect(result.ok).toBe(true);
+    // Without the fixed state, the form misses a required field.
+    const missing = checkStorage((plan) => {
+      const add = viewOf(plan, 'job-notes', 1);
+      add.fields = [{ field: 'title', label: 'Title' }];
+      add.set = { priority: { const: 3 } };
+    });
+    const diagnostic = expectDiagnostic(
+      missing,
+      'plan.create.missing_required',
+      '/pages/job-notes/views/1/fields',
+    );
+    expect(diagnostic.message).toContain('`state`');
+    expect(diagnostic.alternative).toContain('set');
+  });
+
+  it('refuses set values the record cannot hold, the anchor, form fields and unknown fields', () => {
+    const result = checkStorage((plan) => {
+      notes(plan).record.properties['body'] = { type: 'string', maxLength: 10 };
+      const add = viewOf(plan, 'job-notes', 1);
+      add.fields = [{ field: 'title', label: 'Title' }];
+      add.set = {
+        state: { const: 'archived' },
+        priority: { const: 9 },
+        done: { const: 'yes' },
+        body: { const: 'x'.repeat(11) },
+        jobId: { const: 'job_1' },
+        title: { const: 'Fixed' },
+        colour: { const: 'red' },
+      };
+    });
+    expect(result.ok).toBe(false);
+    const at = '/pages/job-notes/views/1/set';
+    expect(expectDiagnostic(result, 'plan.set.value', `${at}/state/const`).alternative).toContain(
+      'one of "open", "closed"',
+    );
+    expect(expectDiagnostic(result, 'plan.set.value', `${at}/priority/const`).message).toContain(
+      'more than 5',
+    );
+    expect(expectDiagnostic(result, 'plan.set.value', `${at}/done/const`).message).toContain(
+      'takes boolean, not string',
+    );
+    expect(expectDiagnostic(result, 'plan.set.value', `${at}/body/const`).message).toContain(
+      'longer than 10 characters',
+    );
+    expectDiagnostic(result, 'plan.set.anchor', `${at}/jobId`);
+    expectDiagnostic(result, 'plan.set.form_field', `${at}/title`);
+    expect(
+      expectDiagnostic(result, 'plan.set.unknown_field', `${at}/colour`).alternative,
+    ).toContain('`body`');
+    // Every fixed field counts as covered: no missing-required on top.
+    expect(codes(result).filter((c) => c.startsWith('plan.create.missing_required'))).toEqual([]);
+    // Arrays cannot be fixed by a literal; null is not a record value.
+    const shapes = checkStorage((plan) => {
+      const add = viewOf(plan, 'job-notes', 1);
+      add.fields = [
+        { field: 'title', label: 'Title' },
+        { field: 'state', label: 'State' },
+      ];
+      add.set = { tags: { const: 'a' }, body: { const: null } };
+    });
+    expect(expectDiagnostic(shapes, 'plan.set.value', `${at}/tags/const`).message).toContain(
+      'takes array',
+    );
+    expect(expectDiagnostic(shapes, 'plan.set.value', `${at}/body/const`).message).toContain(
+      'not null',
+    );
+  });
+
+  it('takes set only on create views', () => {
+    const result = checkStorage((plan) => {
+      viewOf(plan, 'note-edit', 1).set = { done: { const: true } };
+      viewOf(plan, 'open-notes', 0).set = { done: { const: true } };
+    });
+    expect(result.ok).toBe(false);
+    expectDiagnostic(result, 'plan.view.members', '/pages/note-edit/views/1/set');
+    expectDiagnostic(result, 'plan.view.members', '/pages/open-notes/view/set');
+  });
+
   it('refuses queries on fields without an index', () => {
     const result = checkStorage((plan) => {
       viewOf(plan, 'open-notes', 0).where = { priority: { const: 1 } };
@@ -744,5 +830,98 @@ describe('checkPlan with collections', () => {
       plan.feature.id = 'something-else';
     });
     expect(codes(renamed)).toEqual(codes(checkStorage()));
+  });
+});
+
+const schema = (edit: (plan: Plan) => void) =>
+  checkStorage(edit).diagnostics.map((d) => ({
+    code: d.code,
+    pointer: d.pointer,
+    message: d.message,
+    alternative: d.alternative,
+  }));
+
+describe('checkPlan schema diagnostics', () => {
+  it('reports every schema problem once, each at its own pointer', () => {
+    const result = schema((plan) => {
+      Object.assign(pageOf(plan, 'open-notes'), { navigation: { label: 'Open notes' } });
+      Object.assign(pageOf(plan, 'job-marks'), {
+        navigation: { label: 'Marks', order: 2, placement: 'main' },
+      });
+      Object.assign(notes(plan).record.properties, { state: { enum: ['open', 'closed'] } });
+    });
+    expect(result).toEqual([
+      {
+        code: 'plan.schema',
+        pointer: '/pages/open-notes/navigation',
+        message: "must have required property 'order'",
+        alternative: 'Add `order`: NavigationEntry takes `label`, `order`.',
+      },
+      {
+        code: 'plan.schema',
+        pointer: '/pages/job-marks/navigation/placement',
+        message: "must NOT have additional property 'placement'",
+        alternative: 'Remove `placement`: NavigationEntry takes `label`, `order`.',
+      },
+      {
+        code: 'plan.schema',
+        pointer: '/collections/notes/record/properties/state',
+        message: "must have required property 'type'",
+        alternative:
+          'Add `type`: StringField takes `type`, `title`, `description`, `enum`, `const`, `minLength`, `maxLength`.',
+      },
+    ]);
+  });
+
+  it('explains a collection view by the collection view, a resource view by the resource view', () => {
+    const collection = schema((plan) => {
+      Object.assign(viewOf(plan, 'open-notes', 0), { sort: 'priority' });
+    });
+    expect(collection).toEqual([
+      expect.objectContaining({
+        pointer: '/pages/open-notes/view/sort',
+        message: "must NOT have additional property 'sort'",
+      }),
+    ]);
+    expect(collection[0]?.alternative).toMatch(/^Remove `sort`: CollectionView takes .*`set`/);
+    expect(collection[0]?.message).not.toContain('source');
+    const create = schema((plan) => {
+      Object.assign(viewOf(plan, 'job-notes', 1), { kind: 'form' });
+    });
+    expect(create).toEqual([
+      {
+        code: 'plan.schema',
+        pointer: '/pages/job-notes/views/1/kind',
+        message: 'must be one of "list", "detail", "edit", "create"',
+        alternative: 'Use one of: "list", "detail", "edit", "create".',
+      },
+    ]);
+  });
+
+  it('merges alternatives that fail for one reason, and keeps the stable code', () => {
+    const literal = schema((plan) => {
+      Object.assign(viewOf(plan, 'open-notes', 0), {
+        where: { state: { const: ['open', 'closed'] } },
+      });
+    });
+    expect(literal).toEqual([
+      {
+        code: 'plan.schema',
+        pointer: '/pages/open-notes/view/where/state/const',
+        message: 'must be string, number, boolean or null',
+        alternative: 'Write a string, number, boolean or null value here.',
+      },
+    ]);
+    const page = schema((plan) => {
+      delete pageOf(plan, 'open-notes').view;
+    });
+    expect(page).toEqual([
+      {
+        code: 'plan.schema',
+        pointer: '/pages/open-notes',
+        message: "must have one of 'view', 'views'",
+        alternative: 'Give it exactly one of `view`, `views`.',
+      },
+    ]);
   });
 });
