@@ -7,6 +7,7 @@ pub mod contracts;
 pub mod credentials;
 pub mod drafts;
 pub mod environments;
+pub mod installation_rules;
 pub mod installations;
 pub mod invitations;
 pub mod members;
