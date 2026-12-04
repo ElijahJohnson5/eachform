@@ -925,6 +925,14 @@ fn static_withhold_reason(
     {
         return Err("collection not granted");
     }
+    let operations_granted = panel.operations.iter().all(|(name, operations)| {
+        operations
+            .iter()
+            .all(|operation| install.operation_granted(name, *operation))
+    });
+    if !operations_granted {
+        return Err("collection operation not granted");
+    }
     for template in panel.tree.data.values() {
         if !manifest.requires.resources.contains_key(&template.resource) {
             return Err("resource not in requires.resources");
@@ -968,8 +976,19 @@ fn build_panel(
             Value::String(id) if is_record_id(&id) => Ok(id),
             _ => Err("record id does not match the record id pattern"),
         },
+        |expression| match expression_value(expression, context) {
+            Value::String(value) if value.chars().count() <= MAX_SCALAR_CHARS => {
+                Ok(Value::String(value))
+            }
+            value @ (Value::Bool(_) | Value::Number(_)) => Ok(value),
+            _ => Err("query or create value is not a string, number or boolean"),
+        },
     )
 }
+
+/// Longest string a query `where` or `createRecord` `set` value may hold (`slot-resolution`
+/// `scalarValue`).
+const MAX_SCALAR_CHARS: usize = 500;
 
 /// Whether `id` is a protocol record id (`^[A-Za-z0-9_-]{1,64}$`).
 fn is_record_id(id: &str) -> bool {

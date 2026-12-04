@@ -1,5 +1,5 @@
 //! Pages and navigation (M2 slice 3, ADR-0015): page bundles load with the slot panel checks
-//! plus the page rules (no forms or buttons, unique slugs per tenant and surface);
+//! plus the page rules (no buttons, unique slugs per tenant and surface);
 //! `resolve-navigation` lists only pages that would be served; `resolve-page` serves a page by
 //! slug with the same withholding as a slot panel, and answers an unknown slug, another tenant
 //! and a withheld page identically.
@@ -161,7 +161,7 @@ fn inconsistent_page_bundles_are_refused() {
                 );
                 f.refresh_digests();
             }),
-            "a page tree cannot have forms or buttons yet",
+            "page `open-jobs`: button `go`: a page tree cannot have buttons",
         ),
         (
             "a page tree reading a resource it does not require",

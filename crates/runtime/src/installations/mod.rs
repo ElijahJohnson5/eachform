@@ -52,6 +52,17 @@
 //!     a valid `page-resolution`. `requires.pageSurfaces` entries are checked like rule 4.
 //! 11. Per tenant, no two installed pages share a slug on one page surface.
 //!
+//! M2 slice 4 additions (feature-owned collections on pages, ADR-0016):
+//!
+//! 12. Page-only constructs (`query` sources, `link` nodes, `createRecord` forms) are refused
+//!     in slot trees. A page tree has no button; each of its forms saves or creates a record
+//!     and triggers no host action; every collection it reads, lists or writes has a page
+//!     access class (`access`); every link opens a page of the same feature on the same surface.
+//!     (This replaces rule 10's "no form".)
+//! 13. `collectionOperations` name granted collections. Per request, a panel that performs an
+//!     operation on a collection with `access` that the installation's `collectionOperations`
+//!     do not list is withheld (not found), like an ungranted collection.
+//!
 //! The build worker (`crates/build-worker`) checks the artifacts it builds with the same rules:
 //! [`verify_feature_bundle`] runs rules 4, 5, 8 and 9 on one bundle directory, and
 //! [`contract_schemas`] compiles a contract's schemas as the runtime does.
@@ -68,9 +79,10 @@ use eachform_protocol::{
     CollectionDefinition, ContractBundle, DataRequest, DataRequestTemplate, Document, Expression,
     FeatureManifest, FeaturePage, FeatureStorage, FieldSchema, FileRef, HookDefinition, InputType,
     Literal, LocalInstallationConfig, OperationDefinition, PROTOCOL_VERSION, PageResolution,
-    PageSurfaceDefinition, RecordLocator, ResolvedAction, ResolvedForm, ResolvedPage,
-    ResolvedPanel, ResolvedRecord, SlotDefinition, SlotResolution, TreeTrigger, UiNode, UiTree,
-    canonical_json, check_tree_storage, decode, digest_bytes, parse_strict, validate_value,
+    PageSurfaceDefinition, RecordLocator, RecordOperation, ResolvedAction, ResolvedCreate,
+    ResolvedForm, ResolvedPage, ResolvedPanel, ResolvedQuery, ResolvedRecord, SlotDefinition,
+    SlotResolution, TreeTrigger, UiNode, UiTree, canonical_json, check_tree_storage, decode,
+    digest_bytes, parse_strict, validate_value,
 };
 use jsonschema::{Draft, Validator};
 use serde_json::{Map, Value};
@@ -157,25 +169,31 @@ pub struct LoadedPanel {
     pub panel_id: String,
     /// The decoded protocol `ui-tree`.
     pub tree: UiTree,
-    /// Declarations of the collections the tree's record sources name (empty without any).
+    /// Declarations of the collections the tree's record sources, queries and record forms name
+    /// (empty without any).
     pub collections: BTreeMap<String, CollectionDefinition>,
+    /// The record operations the tree performs per collection: a record source reads, a query
+    /// lists, `saveRecord` updates (or, outside an access class, writes), `createRecord` creates.
+    pub operations: BTreeMap<String, BTreeSet<RecordOperation>>,
     /// Every action the tree's forms and buttons trigger, with the contract's version.
     pub actions: BTreeMap<String, ResolvedAction>,
 }
 
 impl LoadedPanel {
     /// The panel as served for one request: each resource call's input from `input`, each
-    /// record read's and `saveRecord`'s id from `record_id`, plus the panel's collections, forms
-    /// and actions. The first error either closure returns withholds the panel.
+    /// record read's and `saveRecord`'s id from `record_id`, each query `where` and
+    /// `createRecord` `set` value from `scalar`, plus the panel's collections, forms and
+    /// actions. The first error a closure returns withholds the panel.
     ///
     /// # Errors
     ///
-    /// The first error of `input` or `record_id`.
+    /// The first error of `input`, `record_id` or `scalar`.
     pub fn resolve<E>(
         &self,
         feature: &str,
         mut input: impl FnMut(&DataRequestTemplate) -> Result<Map<String, Value>, E>,
         mut record_id: impl FnMut(&Expression) -> Result<String, E>,
+        mut scalar: impl FnMut(&Expression) -> Result<Value, E>,
     ) -> Result<ResolvedPanel, E> {
         let mut data = BTreeMap::new();
         for (key, template) in &self.tree.data {
@@ -195,15 +213,39 @@ impl LoadedPanel {
         for (key, locator) in &self.tree.records {
             records.insert(key.clone(), record(locator)?);
         }
+        let mut values = |expressions: Option<&BTreeMap<String, Expression>>| {
+            let mut out = BTreeMap::new();
+            for (field, expression) in expressions.into_iter().flatten() {
+                out.insert(field.clone(), scalar(expression)?);
+            }
+            Ok::<_, E>(out)
+        };
+        let mut queries = BTreeMap::new();
+        for (key, query) in &self.tree.queries {
+            let resolved = ResolvedQuery {
+                collection: query.collection.clone(),
+                filter: values(query.filter.as_ref())?,
+                limit: query.effective_limit(),
+            };
+            queries.insert(key.clone(), resolved);
+        }
         let mut forms = BTreeMap::new();
         for trigger in self.tree.triggers() {
             if let TreeTrigger::Form { id, submit } = trigger {
                 let save_record = submit.save_record.as_ref().map(&mut record).transpose()?;
+                let create_record = match &submit.create_record {
+                    Some(create) => Some(ResolvedCreate {
+                        collection: create.collection.clone(),
+                        set: values(create.set.as_ref())?,
+                    }),
+                    None => None,
+                };
                 let then_action = submit.then_action.as_ref().map(|call| call.name.clone());
                 forms.insert(
                     id.to_owned(),
                     ResolvedForm {
                         save_record,
+                        create_record,
                         then_action,
                     },
                 );
@@ -215,6 +257,7 @@ impl LoadedPanel {
             tree: self.tree.clone(),
             data,
             records,
+            queries,
             collections: self.collections.clone(),
             forms,
             actions: self.actions.clone(),
@@ -229,6 +272,8 @@ pub struct Installation {
     grants: BTreeSet<String>,
     /// Storage collections granted to this installation (each declared by the feature).
     collections: BTreeSet<String>,
+    /// Record operations granted per collection, for collections with a page access class.
+    operations: BTreeMap<String, BTreeSet<RecordOperation>>,
 }
 
 impl Installation {
@@ -289,6 +334,22 @@ impl Installation {
     pub fn collection_granted(&self, name: &str) -> bool {
         self.collection(name).is_some() && self.collections.contains(name)
     }
+
+    /// Whether this installation may perform `operation` on collection `name`: the collection
+    /// is granted, and when it has a page access class (`access`), the installation's
+    /// `collectionOperations` list the operation (absent means none; ADR-0016).
+    #[must_use]
+    pub fn operation_granted(&self, name: &str, operation: RecordOperation) -> bool {
+        let Some(collection) = self.collection(name) else {
+            return false;
+        };
+        self.collections.contains(name)
+            && (collection.access.is_none()
+                || self
+                    .operations
+                    .get(name)
+                    .is_some_and(|granted| granted.contains(&operation)))
+    }
 }
 
 /// What identifies one generation's state.
@@ -317,6 +378,8 @@ pub(crate) struct InstallationEntry {
     pub(crate) grants: Vec<String>,
     /// Granted collections.
     pub(crate) collections: Vec<String>,
+    /// Granted record operations per collection.
+    pub(crate) operations: BTreeMap<String, Vec<RecordOperation>>,
 }
 
 impl Installations {
@@ -377,6 +440,7 @@ impl Installations {
                 feature: Arc::clone(feature),
                 grants: entry.grants.clone(),
                 collections: entry.granted_collections().to_vec(),
+                operations: entry.collection_operations.clone().unwrap_or_default(),
             });
         }
         Self::assemble(
@@ -415,6 +479,7 @@ impl Installations {
                 feature,
                 grants,
                 collections,
+                operations,
             } = entry;
             let id = &feature.manifest.id;
             for grant in &grants {
@@ -440,11 +505,22 @@ impl Installations {
                     ));
                 }
             }
+            for collection in operations.keys() {
+                if !collections.contains(collection) {
+                    return fail(format!(
+                        "{at}: collectionOperations names `{collection}`, which is not a granted collection"
+                    ));
+                }
+            }
             let installs = tenants.entry(tenant).or_default();
             installs.push(Installation {
                 feature,
                 grants: grants.into_iter().collect(),
                 collections: collections.into_iter().collect(),
+                operations: operations
+                    .into_iter()
+                    .map(|(name, granted)| (name, granted.into_iter().collect()))
+                    .collect(),
             });
             // Stable order everywhere: by feature id.
             installs.sort_by(|a, b| a.feature_id().cmp(b.feature_id()));
@@ -725,6 +801,7 @@ fn load_feature_dir(
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         let mut panel = load_panel(panel_id(&file.path), &bytes)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+        check_slot_tree(&panel.tree).map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_references(&manifest, storage.as_ref(), contract, &mut panel)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_servable(id, &panel, generation).map_err(|e| {
@@ -743,11 +820,8 @@ fn load_feature_dir(
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         let mut panel = load_panel(page_id.clone(), &bytes)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
-        if !panel.tree.triggers().is_empty() {
-            return fail(format!(
-                "{at}: a page tree cannot have forms or buttons yet (no page submit path)"
-            ));
-        }
+        check_page_tree(&manifest, page, &panel.tree, storage.as_ref())
+            .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_references(&manifest, storage.as_ref(), contract, &mut panel)
             .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
         check_servable_page(id, page, &panel, generation)
@@ -768,6 +842,129 @@ fn load_feature_dir(
         pages,
         storage,
     })
+}
+
+/// Every node of `root`, depth first in document order.
+fn nodes(root: &UiNode) -> Vec<&UiNode> {
+    fn walk<'a>(node: &'a UiNode, out: &mut Vec<&'a UiNode>) {
+        out.push(node);
+        match node {
+            UiNode::Stack { children, .. } | UiNode::Form { children, .. } => {
+                children.iter().for_each(|child| walk(child, out));
+            }
+            UiNode::When {
+                then, otherwise, ..
+            } => {
+                walk(then, out);
+                if let Some(otherwise) = otherwise {
+                    walk(otherwise, out);
+                }
+            }
+            UiNode::List { item, .. } => walk(item, out),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, &mut out);
+    out
+}
+
+/// A slot tree has none of the page-only constructs (rule 12): no `query` source, no `link`
+/// node and no `createRecord` form (records reached through access classes exist on pages
+/// only).
+fn check_slot_tree(tree: &UiTree) -> Result<(), String> {
+    if let Some(key) = tree.queries.keys().next() {
+        return Err(format!(
+            "data `{key}`: a slot tree cannot query records (pages only)"
+        ));
+    }
+    for node in nodes(&tree.root) {
+        match node {
+            UiNode::Link { .. } => {
+                return Err("a slot tree cannot have links (pages only)".to_owned());
+            }
+            UiNode::Form { id, submit, .. } if submit.create_record.is_some() => {
+                return Err(format!(
+                    "form `{id}`: a slot tree cannot create records (pages only)"
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// A page tree (rule 12): no buttons; every form writes a record (`saveRecord` or
+/// `createRecord`) and triggers no host action; every collection the tree reads, lists or
+/// writes has a page access class (`access`), so the host's rule applies to each record; every
+/// link opens a page of the same feature on the same surface.
+fn check_page_tree(
+    manifest: &FeatureManifest,
+    page: &FeaturePage,
+    tree: &UiTree,
+    storage: Option<&FeatureStorage>,
+) -> Result<(), String> {
+    let has_access = |name: &str| {
+        storage
+            .and_then(|storage| storage.collections.get(name))
+            .is_none_or(|collection| collection.access.is_some())
+    };
+    for (key, locator) in &tree.records {
+        if !has_access(&locator.collection) {
+            return Err(format!(
+                "data `{key}`: collection `{}` has no access class; a page reads records only through one",
+                locator.collection
+            ));
+        }
+    }
+    for node in nodes(&tree.root) {
+        match node {
+            UiNode::Button { id, .. } => {
+                return Err(format!("button `{id}`: a page tree cannot have buttons"));
+            }
+            UiNode::Form { id, submit, .. } => {
+                if submit.then_action.is_some() {
+                    return Err(format!(
+                        "form `{id}`: a page form cannot trigger a host action"
+                    ));
+                }
+                let target = submit
+                    .save_record
+                    .as_ref()
+                    .map(|locator| &locator.collection)
+                    .or_else(|| {
+                        submit
+                            .create_record
+                            .as_ref()
+                            .map(|create| &create.collection)
+                    });
+                let Some(target) = target else {
+                    return Err(format!(
+                        "form `{id}`: a page form must save or create a record"
+                    ));
+                };
+                if !has_access(target) {
+                    return Err(format!(
+                        "form `{id}`: collection `{target}` has no access class; a page writes records only through one"
+                    ));
+                }
+            }
+            UiNode::Link { page: slug, .. } => {
+                let known = manifest
+                    .pages
+                    .values()
+                    .any(|other| other.surface == page.surface && other.slug == *slug);
+                if !known {
+                    return Err(format!(
+                        "link to `{slug}`: not a page of this feature on `{}`",
+                        page.surface
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Per tenant, no two installed pages share a slug on one page surface (rule 11), so a slug
@@ -803,6 +1000,7 @@ fn load_panel(panel_id: String, bytes: &[u8]) -> Result<LoadedPanel, String> {
         panel_id,
         tree,
         collections: BTreeMap::new(),
+        operations: BTreeMap::new(),
         actions: BTreeMap::new(),
     })
 }
@@ -830,7 +1028,8 @@ fn check_references(
     }
     let triggers = tree.triggers();
     let saves = triggers.iter().any(|trigger| {
-        matches!(trigger, TreeTrigger::Form { submit, .. } if submit.save_record.is_some())
+        matches!(trigger, TreeTrigger::Form { submit, .. }
+            if submit.save_record.is_some() || submit.create_record.is_some())
     });
     let no_storage = FeatureStorage {
         protocol: PROTOCOL_VERSION,
@@ -838,7 +1037,7 @@ fn check_references(
     };
     let declared = match storage {
         Some(storage) => storage,
-        None if saves || !tree.records.is_empty() => {
+        None if saves || !tree.records.is_empty() || !tree.queries.is_empty() => {
             return Err(
                 "the tree reads or saves records, but the manifest declares no storage".into(),
             );
@@ -855,10 +1054,30 @@ fn check_references(
     }
     check_text_inputs(&tree.root, declared)?;
 
-    let mut collections = BTreeMap::new();
+    let mut operations: BTreeMap<String, BTreeSet<RecordOperation>> = BTreeMap::new();
+    let mut operation = |name: &str, op: RecordOperation| {
+        operations.entry(name.to_owned()).or_default().insert(op);
+    };
     for locator in tree.records.values() {
-        if let Some(collection) = declared.collections.get(&locator.collection) {
-            collections.insert(locator.collection.clone(), collection.clone());
+        operation(&locator.collection, RecordOperation::Read);
+    }
+    for query in tree.queries.values() {
+        operation(&query.collection, RecordOperation::List);
+    }
+    for trigger in &triggers {
+        if let TreeTrigger::Form { submit, .. } = trigger {
+            if let Some(target) = &submit.save_record {
+                operation(&target.collection, RecordOperation::Update);
+            }
+            if let Some(create) = &submit.create_record {
+                operation(&create.collection, RecordOperation::Create);
+            }
+        }
+    }
+    let mut collections = BTreeMap::new();
+    for name in operations.keys() {
+        if let Some(collection) = declared.collections.get(name) {
+            collections.insert(name.clone(), collection.clone());
         }
     }
     let mut actions = BTreeMap::new();
@@ -883,6 +1102,7 @@ fn check_references(
         actions.insert(name, ResolvedAction { version });
     }
     panel.collections = collections;
+    panel.operations = operations;
     panel.actions = actions;
     Ok(())
 }
@@ -920,11 +1140,17 @@ fn check_text_inputs(node: &UiNode, storage: &FeatureStorage) -> Result<(), Stri
             children,
             ..
         } => {
-            let Some(collection) = submit
+            let target = submit
                 .save_record
                 .as_ref()
-                .and_then(|target| storage.collections.get(&target.collection))
-            else {
+                .map(|locator| &locator.collection)
+                .or_else(|| {
+                    submit
+                        .create_record
+                        .as_ref()
+                        .map(|create| &create.collection)
+                });
+            let Some(collection) = target.and_then(|name| storage.collections.get(name)) else {
                 return Ok(());
             };
             let mut found = Vec::new();
@@ -1096,6 +1322,7 @@ fn check_servable(feature: &str, panel: &LoadedPanel, generation: u64) -> Result
             Expression::Literal(_) => Err("a record id literal is not a string".to_owned()),
             Expression::Bind(_) => Ok("probe".to_owned()),
         },
+        probe_scalar,
     )?;
     let probe = SlotResolution {
         generation,
@@ -1104,6 +1331,18 @@ fn check_servable(feature: &str, panel: &LoadedPanel, generation: u64) -> Result
     };
     let value = serde_json::to_value(&probe).map_err(|e| e.to_string())?;
     validate_value(Document::SlotResolution, &value).map_err(|e| e.to_string())
+}
+
+/// A query `where` or `createRecord` `set` value in a probe: its literal, or a placeholder for a
+/// binding (only literals are compared with the tree).
+fn probe_scalar(expression: &Expression) -> Result<Value, String> {
+    match expression {
+        Expression::Literal(Literal::Null) => Err("a query or set value cannot be null".to_owned()),
+        Expression::Literal(Literal::Bool(value)) => Ok(Value::Bool(*value)),
+        Expression::Literal(Literal::Number(value)) => Ok(Value::Number(value.clone())),
+        Expression::Literal(Literal::String(value)) => Ok(Value::String(value.clone())),
+        Expression::Bind(_) => Ok(Value::String("probe".to_owned())),
+    }
 }
 
 /// [`check_servable`] for a page: the page as it will be served passes the protocol's
@@ -1122,6 +1361,7 @@ fn check_servable_page(
             Expression::Literal(_) => Err("a record id literal is not a string".to_owned()),
             Expression::Bind(_) => Ok("probe".to_owned()),
         },
+        probe_scalar,
     )?;
     let probe = PageResolution {
         generation,
