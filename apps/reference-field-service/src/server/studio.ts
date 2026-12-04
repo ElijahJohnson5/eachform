@@ -6,6 +6,7 @@ import { createStudioHandlers, type StudioHandlers } from '@eachform/server/stud
 import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb } from './db/client.ts';
 import { appOrigin, trustedContextFor } from './eachform-context.ts';
+import { studioAuthoring } from './studio-authoring.ts';
 
 let handlers: StudioHandlers | undefined;
 
@@ -17,6 +18,7 @@ export function studioHandlers(): StudioHandlers | undefined {
   if (!url || !brokerToken) return undefined;
 
   try {
+    const authoring = studioAuthoring();
     handlers = createStudioHandlers({
       allowedOrigin: appOrigin(),
       controlPlane: {
@@ -30,6 +32,7 @@ export function studioHandlers(): StudioHandlers | undefined {
           ? trustedContextFor(auth.actor)
           : null;
       },
+      ...(authoring ? { authoring } : {}),
     });
     return handlers;
   } catch {

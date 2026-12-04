@@ -45,7 +45,10 @@ export async function studioRequest<T>(
   path: string,
   method: 'GET' | 'POST',
   read: (value: unknown) => T | undefined,
-  options: { readonly signal?: AbortSignal; readonly body?: Record<string, string> } = {},
+  options: {
+    readonly signal?: AbortSignal;
+    readonly body?: Readonly<Record<string, string | number>>;
+  } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {
     [EACHFORM_REQUEST_HEADER]: '1',

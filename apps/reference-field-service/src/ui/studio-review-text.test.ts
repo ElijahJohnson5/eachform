@@ -47,6 +47,14 @@ describe('Studio review text', () => {
     ).toBe('“Equipment to service” shows “Status”.');
     expect(
       changeText(
+        { kind: 'page_layout', subject: 'equipment-attention', before: null, after: null },
+        candidate,
+      ),
+    ).toBe(
+      'Rearranges “Equipment to service”: the same information, in a different order or layout.',
+    );
+    expect(
+      changeText(
         {
           kind: 'collection_fields',
           subject: 'equipment',
