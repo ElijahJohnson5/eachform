@@ -4,12 +4,10 @@
 // `jobs.recordInspection`, a `jobs.requestApproval` button; tenant-a installed, tenant-d
 // installed without the action grants, tenant-b nothing), stores records in a real SQLite
 // adapter, and the React SDK's browser client sends and parses every request and answer, so
-// each side checks the other's documents against the protocol.
-import { spawn } from 'node:child_process';
-import type { ChildProcess } from 'node:child_process';
+// each side checks the other's documents against the protocol. global-setup.ts starts that
+// runtime before the rest of the stack (see startPhase2Runtime there: wall-clock steps).
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { validateValue } from '@eachform/protocol';
@@ -20,11 +18,9 @@ import { createEachformServer, jsonSchema } from '@eachform/server';
 import type { EachformServer, TrustedContext } from '@eachform/server';
 import { sqliteStore } from '@eachform/server/storage/sqlite';
 import type { SqliteStore } from '@eachform/server/storage/sqlite';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
-const BINARY = `${REPO}target/debug/eachform-runtime`;
-const CONFIG = `${REPO}crates/runtime/tests/fixtures/phase2-local/eachform.local.json`;
 const ORIGIN = 'http://app.e2e.test';
 const SLOT = 'job.details.sidebar';
 const FEATURE = 'installation-compliance';
@@ -39,43 +35,16 @@ const USERS: Readonly<Record<string, TrustedContext>> = {
 
 // The process mode builds the binary (`mise run e2e`); the compose mode does not, so this file
 // needs the binary and is skipped without it (the reason is printed).
-const available = existsSync(BINARY);
-if (!available) console.warn(`phase2.e2e.ts skipped: ${BINARY} is missing (cargo build)`);
+const runtime = inject('e2e').phase2Runtime;
+const available = runtime !== null;
+if (!available) console.warn('phase2.e2e.ts skipped: target/debug/eachform-runtime is missing');
 
-let runtime: ChildProcess | undefined;
 let storage: SqliteStore;
 let server: EachformServer;
 let dir: string;
 const audits: ActionAuditEvent[] = [];
 const recorded: { jobId: string; complete: boolean; actor: string }[] = [];
 const approvals: { jobId: string; valueCents: number }[] = [];
-
-async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
-  const address = probe.address();
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
-  if (address === null || typeof address === 'string') throw new Error('no port');
-  return address.port;
-}
-
-async function waitForRuntime(url: string): Promise<void> {
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- polling
-      const health: unknown = await (await fetch(`${url}/v1/health`)).json();
-      if (typeof health === 'object' && health !== null && 'installationState' in health) {
-        if (health.installationState === 'known') return;
-      }
-    } catch {
-      // not listening yet
-    }
-    // oxlint-disable-next-line no-await-in-loop -- polling
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error(`the runtime at ${url} did not load ${CONFIG}`);
-}
 
 /** The host app: the contract the bundle needs, its resolver and actions, SQLite storage. */
 function hostServer(runtimeUrl: string, keyId: string, secret: string): EachformServer {
@@ -248,27 +217,15 @@ async function submitForm(
 }
 
 describe.skipIf(!available)('Phase 2: SDKs and the real runtime', () => {
-  beforeAll(async () => {
+  beforeAll(() => {
+    if (runtime === null) return;
     dir = `${REPO}target/e2e-phase2/${randomBytes(4).toString('hex')}`;
     mkdirSync(dir, { recursive: true });
     storage = sqliteStore({ path: `${dir}/eachform.db` });
-    const port = await freePort();
-    const keyId = 'p2-e2e';
-    const secret = randomBytes(32).toString('hex');
-    runtime = spawn(BINARY, ['serve', '--config', CONFIG, '--listen', `127.0.0.1:${port}`], {
-      env: { PATH: process.env['PATH'] ?? '', EACHFORM_RUNTIME_KEYS: `${keyId}:${secret}` },
-      stdio: ['ignore', process.env['E2E_VERBOSE'] === '1' ? 'inherit' : 'ignore', 'pipe'],
-    });
-    runtime.stderr?.on('data', (chunk: Buffer) => {
-      if (process.env['E2E_VERBOSE'] === '1') process.stderr.write(`[runtime] ${chunk.toString()}`);
-    });
-    const url = `http://127.0.0.1:${port}`;
-    await waitForRuntime(url);
-    server = hostServer(url, keyId, secret);
+    server = hostServer(runtime.url, runtime.keyId, runtime.secret);
   });
 
   afterAll(() => {
-    runtime?.kill('SIGTERM');
     storage?.close();
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
@@ -343,7 +300,7 @@ describe.skipIf(!available)('Phase 2: SDKs and the real runtime', () => {
     await submitForm('techTwo', 'tenant-a-job-3', { photos: false, wiring: true }, 1);
     recorded.length = 0;
     const stale = await submitForm('tech', 'tenant-a-job-3', { photos: true, wiring: false }, 1);
-    expect(stale.kind).toBe('conflict');
+    expect(stale).toMatchObject({ kind: 'conflict' });
     if (stale.kind !== 'conflict') return;
     expect(stale.current).toEqual({ version: 2, value: { photos: false, wiring: true } });
     expect(stale.problem).toMatchObject({ status: 409, code: 'version_conflict' });

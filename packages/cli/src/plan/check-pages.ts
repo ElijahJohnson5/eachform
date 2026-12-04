@@ -1,0 +1,148 @@
+/**
+ * The plan checker's pages (ADR-0015, ADR-0016): each page has its own slug and an authorable
+ * surface (whose permissions it needs), navigation only where the surface has it and only when
+ * no view reads the route context, view ids where a page has several views, and at most the
+ * forms a page holds. Each view is checked by its kind: `check-resource-views.ts` or
+ * `check-collection-views.ts`.
+ */
+
+import type { FeaturePlan } from '@eachform/protocol';
+
+import { isCollectionView, isResourceView, pageViews } from './binding.ts';
+import type { PageView } from './binding.ts';
+import { checkCollectionView } from './check-collection-views.ts';
+import { checkResourceView } from './check-resource-views.ts';
+import type { CheckContext, PageScope } from './check-support.ts';
+import { list, pointerSegment } from './check-support.ts';
+import { propertyNames } from './schema-types.ts';
+
+type PlanPage = NonNullable<FeaturePlan['pages'][string]>;
+
+/** Every page of the plan, in order, with its views. */
+export function checkPages(ctx: CheckContext): void {
+  const { plan, report, storage } = ctx;
+  const slugs = new Map<string, string>();
+  for (const [pageId, page] of Object.entries(plan.pages)) {
+    if (page === undefined) continue;
+    const at = `/pages/${pointerSegment(pageId)}`;
+    const previous = slugs.get(page.slug);
+    if (previous !== undefined) {
+      report(
+        'plan.page.slug_conflict',
+        `${at}/slug`,
+        `slug \`${page.slug}\` is already used by page \`${previous}\``,
+        'Give every page its own slug.',
+      );
+    }
+    slugs.set(page.slug, pageId);
+
+    // The surface.
+    const surfaceId = `pageSurface:${page.surface}`;
+    const surface = ctx.capability(surfaceId);
+    if (!surface?.authorable) {
+      report(
+        'plan.capability.unavailable',
+        `${at}/surface`,
+        surface
+          ? `page surface \`${page.surface}\` is not authorable${ctx.reasonFor(surfaceId)}`
+          : `page surface \`${page.surface}\` is not in the catalog`,
+        `Use an authorable page surface: ${list(ctx.authorable('pageSurface'))}.`,
+      );
+    } else {
+      for (const permission of surface.permissions) ctx.need(permission, `${at}/surface`);
+    }
+    // An unusable surface is reported once, not again for every context binding.
+    const contextSchema = surface?.authorable ? ctx.schemaOf(surface, 'context') : undefined;
+    const contextFields = propertyNames(contextSchema);
+
+    // Navigation.
+    if (page.navigation) {
+      const navigation = ctx.capability(`navigation:${page.surface}`);
+      if (!navigation?.authorable) {
+        report(
+          'plan.navigation.unsupported',
+          `${at}/navigation`,
+          `page surface \`${page.surface}\` has no authorable navigation placement`,
+          'Remove navigation and link to the page from an existing place, or use a surface with navigation.',
+        );
+      }
+    }
+
+    const views = pageViews(page, at);
+    checkViewIds(ctx, views);
+    checkForms(ctx, views, at);
+
+    const scope: PageScope = {
+      pageId,
+      pointer: at,
+      surface: page.surface,
+      surfaceAuthorable: surface?.authorable === true,
+      contextSchema,
+      contextFields,
+      support: storage?.surfaces[page.surface],
+      storage,
+      usesContext: false,
+    };
+    for (const { view, pointer } of views) {
+      if (isResourceView(view)) {
+        checkResourceView(ctx, view, pointer, scope, surface);
+      } else {
+        checkCollectionView(ctx, view, pointer, scope);
+      }
+    }
+    checkNavigationContext(ctx, page, scope);
+  }
+}
+
+/** View ids: required in `views`, unique per page (they are data keys and form ids). */
+function checkViewIds(ctx: CheckContext, views: readonly PageView[]): void {
+  const ids = new Set<string>();
+  for (const { view, pointer, index } of views) {
+    if (index === undefined) continue;
+    if (view.id === undefined) {
+      ctx.report(
+        'plan.view.id',
+        pointer,
+        'a view in `views` needs an `id` (its data key and form id)',
+        'Give every view in `views` a stable id, e.g. "items" or "add".',
+      );
+    } else if (ids.has(view.id)) {
+      ctx.report(
+        'plan.view.id',
+        `${pointer}/id`,
+        `view id \`${view.id}\` is used twice on this page`,
+        'Give every view of a page its own id.',
+      );
+    } else {
+      ids.add(view.id);
+    }
+  }
+}
+
+/** The forms (edit, create and action views) a page holds. */
+function checkForms(ctx: CheckContext, views: readonly PageView[], at: string): void {
+  const forms = views.filter(
+    ({ view }) => isCollectionView(view) && ['edit', 'create', 'action'].includes(view.kind),
+  ).length;
+  const maxForms = ctx.storage?.limits['formsPerPage'] ?? 4;
+  if (forms > maxForms) {
+    ctx.report(
+      'plan.view.forms',
+      `${at}/views`,
+      `the page has ${forms} edit, create or action views; a page holds at most ${maxForms} forms`,
+      'Split the forms over several pages and link them.',
+    );
+  }
+}
+
+/** A navigation entry opens the page without route context, so no view may read it. */
+function checkNavigationContext(ctx: CheckContext, page: PlanPage, scope: PageScope): void {
+  if (page.navigation && scope.usesContext) {
+    ctx.report(
+      'plan.navigation.requires_context',
+      `${scope.pointer}/navigation`,
+      'a navigation entry opens the page without route context, but its source reads the context',
+      'Remove navigation from this page, or bind its inputs to literals.',
+    );
+  }
+}

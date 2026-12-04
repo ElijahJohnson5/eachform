@@ -16,7 +16,7 @@ import {
   notesOf,
   resolveIssue,
 } from './issue-resolution.ts';
-import { signIn } from './pages.ts';
+import { signIn, waitForSaved } from './pages.ts';
 
 useFreshData();
 
@@ -56,7 +56,9 @@ describe('resolving an issue on a completed job with an internal note', () => {
         { id: 'note', kind: 'action', state: 'succeeded' },
       ],
     });
-    await expect.poll(() => page.getByLabel('Status').inputValue()).toBe('resolved');
+    // The refreshed panel of the answer shows the new status (drawn with the form's "Saved.").
+    await waitForSaved(page, 'Resolve issue');
+    expect(await page.getByLabel('Status').inputValue()).toBe('resolved');
     await page.context().close();
 
     expect(await issueAt(base, cookie, issue.id)).toMatchObject({

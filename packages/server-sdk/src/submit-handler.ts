@@ -38,12 +38,9 @@
  * completed. Another attempt (a new key) on the same stale version is a 409 conflict.
  */
 
-import { createHash } from 'node:crypto';
-
-import { ProtocolError, canonicalize, parseDocument, validateValue } from '@eachform/protocol';
+import { ProtocolError, parseDocument, validateValue } from '@eachform/protocol';
 import type {
   ButtonNode,
-  FieldError,
   FormNode,
   FormSubmission,
   ResolvedPanel,
@@ -60,204 +57,39 @@ import {
   DEFAULT_MAX_CONCURRENT_RESOURCE_CALLS,
   DEFAULT_MAX_RESOURCE_CALLS,
   DEFAULT_RESOURCE_TIMEOUT_MS,
-  ROUTE_STATUS,
   RouteError,
   authenticate,
   lookUpSlot,
   readBrowserPost,
   resolveSlot,
 } from './browser-route.ts';
-import type { RouteErrorCode, SlotHandlerDependencies } from './browser-route.ts';
+import type { SlotHandlerDependencies } from './browser-route.ts';
 import { newDiagnosticId, newTraceId } from './context.ts';
 import { ActionError, problemResponse } from './errors.ts';
-import type { JsonObject, JsonValue } from './json-data.ts';
+import type { JsonObject } from './json-data.ts';
 import { describeError } from './logger.ts';
 import {
   PanelDrop,
   authorizeRecord,
   checkPanel,
-  evaluate,
   findButton,
   findForm,
-  formFields,
   logDrop,
   panelFields,
   planPanel,
   runPanel,
 } from './panels.ts';
-import type { CheckedPanel, FieldNode, PanelScope } from './panels.ts';
-import { StorageConflictError, StorageError } from './storage/errors.ts';
-import type { FeatureRecord } from './storage/record.ts';
+import type { CheckedPanel, PanelScope } from './panels.ts';
+import { StorageConflictError } from './storage/errors.ts';
 import { SubmitTrail, actorFields, auditSubmit } from './submit-audit.ts';
+import { Conflict, InvalidValues, problem } from './submit-problems.ts';
+import { attemptTag, checkValues, mapInput, sameWrite, storageFailure } from './submit-values.ts';
+
+export { Conflict, InvalidValues, problem } from './submit-problems.ts';
+export { attemptTag, checkValues, sameWrite, storageFailure } from './submit-values.ts';
 
 /** Largest submit body: the protocol's `submit-request` pre-parse limit. */
 export const SUBMIT_BODY_BYTES = 16_384;
-
-const TITLES: Readonly<Record<RouteErrorCode, string>> = {
-  method_not_allowed: 'Method not allowed',
-  forbidden: 'Forbidden',
-  unsupported_media_type: 'Unsupported media type',
-  payload_too_large: 'Payload too large',
-  bad_request: 'Bad request',
-  unknown_slot: 'Not found',
-  not_found: 'Not found',
-  unauthenticated: 'Not signed in',
-  invalid_values: 'Invalid values',
-  version_conflict: 'Changed by someone else',
-  record_limit: 'Limit reached',
-  transition_not_allowed: 'Not allowed in this state',
-  idempotency_conflict: 'Request key reused',
-  sequence_in_progress: 'In progress',
-  busy: 'Busy',
-  unavailable: 'Unavailable',
-  internal: 'Internal error',
-};
-
-const DETAILS: Readonly<Record<RouteErrorCode, string>> = {
-  method_not_allowed: 'Use POST.',
-  forbidden: 'This request is not allowed.',
-  unsupported_media_type: 'Send application/json.',
-  payload_too_large: 'The request is too large.',
-  bad_request: 'The request is malformed.',
-  unknown_slot: 'This form or button does not exist.',
-  not_found: 'This form or button does not exist.',
-  unauthenticated: 'Sign in and try again.',
-  invalid_values: 'Some values are not valid.',
-  version_conflict: 'This record was changed after you opened it. Review the current values.',
-  record_limit: 'No more records can be saved here.',
-  transition_not_allowed: 'This record is no longer in a state that allows this. Reload it.',
-  idempotency_conflict: 'This request key was already used for a different request.',
-  sequence_in_progress: 'The same request is still being processed. Try again shortly.',
-  busy: 'Too many changes at once. Try again.',
-  unavailable: 'This cannot be done right now. Try again later.',
-  internal: 'Something went wrong.',
-};
-
-/** Thrown with the extra problem members of a 409 (current record, refreshed panel). */
-export class Conflict extends RouteError {
-  readonly extra: Readonly<Record<string, unknown>>;
-
-  constructor(log: string, extra: Readonly<Record<string, unknown>>) {
-    super('version_conflict', log);
-    this.extra = extra;
-  }
-}
-
-/** Thrown with the field errors of a 422 (protocol `submit-problem` `errors`). */
-export class InvalidValues extends RouteError {
-  readonly errors: readonly FieldError[];
-
-  constructor(log: string, errors: readonly FieldError[]) {
-    super('invalid_values', log);
-    this.errors = errors;
-  }
-}
-
-export function problem(
-  code: RouteErrorCode,
-  traceId: string,
-  diagnosticId: string | undefined,
-  extra: Readonly<Record<string, unknown>> = {},
-): Response {
-  return problemResponse(
-    {
-      type: 'about:blank',
-      title: TITLES[code],
-      status: ROUTE_STATUS[code],
-      detail: DETAILS[code],
-      code,
-      traceId,
-      ...(diagnosticId === undefined ? {} : { diagnosticId }),
-    },
-    extra,
-    code === 'method_not_allowed' ? { allow: 'POST' } : {},
-  );
-}
-
-// --- Values -------------------------------------------------------------------------------------
-
-const DEFAULT_MAX_TEXT = 500;
-
-/** Why a value does not fit its field, as plain text for the user (never the value). */
-function fieldProblem(field: FieldNode, value: JsonValue): string | undefined {
-  if (field.type === 'checkbox')
-    return typeof value === 'boolean' ? undefined : 'Must be checked or unchecked.';
-  if (field.type === 'select') {
-    return typeof value === 'string' && field.options.some((option) => option.value === value)
-      ? undefined
-      : 'Choose one of the options.';
-  }
-  if (field.inputType === 'number') {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return 'Must be a number.';
-    if (field.min !== undefined && value < field.min) return `Must be at least ${field.min}.`;
-    if (field.max !== undefined && value > field.max) return `Must be at most ${field.max}.`;
-    return undefined;
-  }
-  if (typeof value !== 'string') return 'Must be text.';
-  const max = field.maxLength ?? DEFAULT_MAX_TEXT;
-  // Code points, as JSON Schema `maxLength` counts them.
-  // oxlint-disable-next-line typescript/no-misused-spread -- code points on purpose
-  return [...value].length > max ? `Must be at most ${max} characters.` : undefined;
-}
-
-/**
- * The submitted values, accepted only for the form's own fields and typed like them.
- *
- * @throws {RouteError} `invalid_values` (with field errors)
- */
-export function checkValues(
-  form: FormNode,
-  values: Readonly<Record<string, JsonValue | undefined>>,
-): JsonObject {
-  const fields = new Map(formFields(form).map((field) => [field.name, field]));
-  const accepted: JsonObject = {};
-  const errors: FieldError[] = [];
-  for (const [name, value] of Object.entries(values)) {
-    if (value === undefined) continue; // parsed JSON never holds undefined
-    const field = fields.get(name);
-    // A name the form does not have: refuse the whole submit without naming it back.
-    if (!field) throw new RouteError('invalid_values', `${name} is not a field of form ${form.id}`);
-    const message = fieldProblem(field, value);
-    if (message) errors.push({ field: name, message });
-    else accepted[name] = value;
-  }
-  if (errors.length > 0) {
-    throw new InvalidValues(`fields ${errors.map((error) => error.field).join(', ')}`, errors);
-  }
-  return accepted;
-}
-
-const FIELD_PATH = /^\/([a-z][a-zA-Z0-9]{0,31})(?:\/|$)/;
-const REQUIRED = /^\/? ?must have required property '([a-z][a-zA-Z0-9]{0,31})'$/;
-
-/**
- * Field errors from the record schema's validation details (`/path message`), for the fields
- * they name. Messages are the SDK's own; schema messages and values are never echoed.
- */
-function schemaFieldErrors(details: readonly string[], form: FormNode): FieldError[] {
-  const fields = new Set(formFields(form).map((field) => field.name));
-  const errors = new Map<string, string>();
-  for (const detail of details) {
-    const [path = '', ...rest] = detail.split(' ');
-    const required = REQUIRED.exec(`${path} ${rest.join(' ')}`.trim());
-    const field = required?.[1] ?? FIELD_PATH.exec(path)?.[1];
-    if (field === undefined || !fields.has(field) || errors.has(field)) continue;
-    errors.set(field, required ? 'This field is required.' : 'This value is not allowed.');
-  }
-  return [...errors].map(([field, message]) => ({ field, message }));
-}
-
-/** Maps an action input template (literals and bindings) against trusted sources. */
-function mapInput(
-  template: Readonly<Record<string, unknown>>,
-  sources: Readonly<Record<string, unknown>>,
-): JsonObject {
-  return Object.fromEntries(
-    Object.entries(template).map(([field, expression]) => [field, evaluate(expression, sources)]),
-  );
-}
-
-// --- Flow ---------------------------------------------------------------------------------------
 
 interface Submission {
   readonly trail: SubmitTrail;
@@ -337,63 +169,6 @@ async function finish(
   }
   const panel = await refresh(submission);
   return { panel: panel ?? null };
-}
-
-/**
- * The tag a write stores for its attempt: a digest of the attempt's idempotency key (domain
- * separated, so the key itself is never stored next to the record).
- */
-export function attemptTag(idempotencyKey: string): string {
-  return createHash('sha256').update(`eachform.submit.attempt\n${idempotencyKey}`).digest('hex');
-}
-
-/**
- * Whether `current` is exactly this write already done: a transport retry of **the same
- * attempt** (same idempotency key, WP-P2R finding 5), not merely the same values. A second
- * attempt with a new key on a stale version is a conflict like anyone else's.
- */
-export function sameWrite(
-  current: FeatureRecord | null,
-  expectedVersion: number | null,
-  actorId: string,
-  body: JsonObject,
-  attempt: string,
-): boolean {
-  return (
-    current !== null &&
-    current.version === (expectedVersion ?? 0) + 1 &&
-    current.updatedBy === actorId &&
-    current.attempt === attempt &&
-    canonicalize(current.body) === canonicalize(body)
-  );
-}
-
-/**
- * Maps a feature store failure on the submit path to the route's answer.
- *
- * - `invalid_record`, `record_too_large`: 422 `invalid_values` (field errors where the schema
- *   names a field of the form)
- * - `record_limit`: 409 `record_limit`
- * - `busy`: 503 `busy` (retry)
- * - anything else (an incompatible or invalid collection, a corrupt stored record, a backend
- *   failure): 500 `internal`; the panel's own read would have dropped it
- */
-export function storageFailure(error: unknown, form: FormNode): RouteError {
-  if (!(error instanceof StorageError)) {
-    return new RouteError('unavailable', `record write ${describeError(error)}`, 'error');
-  }
-  switch (error.code) {
-    case 'invalid_record':
-      return new InvalidValues('record schema', schemaFieldErrors(error.details, form));
-    case 'record_too_large':
-      return new InvalidValues('record too large', []);
-    case 'record_limit':
-      return new RouteError('record_limit', error.message);
-    case 'busy':
-      return new RouteError('busy', error.message, 'warn');
-    default:
-      return new RouteError('internal', `record ${error.code}: ${error.message}`, 'error');
-  }
 }
 
 /**

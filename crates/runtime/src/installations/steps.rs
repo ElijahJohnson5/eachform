@@ -9,7 +9,7 @@ use eachform_protocol::{
     ResolvedStep, SubmitStep, UiTree,
 };
 
-use super::check_action;
+use super::panels::check_action;
 
 /// The collections a form's transition steps move a record of.
 pub(super) fn transitions<'a>(

@@ -6,10 +6,12 @@
 //   tenant-a has installation-compliance, tenant-b nothing), as a process
 //   (E2E_RUNTIME=process, the default: target/debug/eachform-runtime) or as the compose service
 //   (E2E_RUNTIME=compose: the eachform-runtime:dev image, as in CI).
+// - phase2.e2e.ts's own runtime process, with its test bundle (when the binary is built).
 // - Three `next start` servers of the built app: `app` signs with the runtime's key,
 //   `badKeyApp` with a wrong secret, `downApp` points at a port nobody listens on.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
@@ -22,6 +24,8 @@ import { composeArgs, run } from './processes.ts';
 export const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const APP_DIR = `${REPO}apps/reference-field-service`;
 const CONFIG = `${REPO}target/refapp-runtime/eachform.local.json`;
+const RUNTIME_BINARY = `${REPO}target/debug/eachform-runtime`;
+const PHASE2_CONFIG = `${REPO}crates/runtime/tests/fixtures/phase2-local/eachform.local.json`;
 
 const children: ChildProcess[] = [];
 let control: RuntimeControl | undefined;
@@ -76,19 +80,52 @@ async function startRuntime(port: number, keys: string): Promise<RuntimeControl>
     await run('docker', [...composeArgs, 'up', '-d', '--wait', '--force-recreate', 'runtime'], env);
     return { kind: 'compose', env: { RUNTIME_PORT: String(port), EACHFORM_RUNTIME_KEYS: keys } };
   }
-  const binary = `${REPO}target/debug/eachform-runtime`;
   const child = start(
     'runtime',
-    binary,
+    RUNTIME_BINARY,
     ['serve', '--config', CONFIG, '--listen', `127.0.0.1:${port}`],
     { PATH: process.env['PATH'] ?? '', EACHFORM_RUNTIME_KEYS: keys },
   );
-  if (child.pid === undefined) throw new Error(`could not start ${binary}`);
+  if (child.pid === undefined) throw new Error(`could not start ${RUNTIME_BINARY}`);
   return { kind: 'process', pid: child.pid };
+}
+
+/** Waits until the runtime at `url` answers health with its installation known. */
+function runtimeReady(url: string, what: string): Promise<void> {
+  return waitFor(`${url}/v1/health`, what, async (r) => {
+    const health: unknown = await r.json();
+    return typeof health === 'object' && health !== null && 'installationState' in health
+      ? health.installationState === 'known'
+      : false;
+  });
+}
+
+/**
+ * phase2.e2e.ts's runtime, started before anything else. A runtime refuses requests stamped
+ * before it started, and this host's wall clock steps back by up to about 0.8 s, in pairs
+ * (docs/phase0/m0-m1-implementation-report.md, "WSL2 wall-clock steps"): a step just after the
+ * suite started its own runtime got its first requests refused. Started here, the runtime has
+ * been up for the whole stack start (about 3 s) when the suite sends its first request, longer
+ * than a pair of steps. The stack's runtime likewise starts before the app servers.
+ */
+async function startPhase2Runtime(): Promise<NonNullable<E2eEnv['phase2Runtime']>> {
+  const port = await freePort();
+  const keyId = 'p2-e2e';
+  const secret = randomBytes(32).toString('hex');
+  const child = start(
+    'phase2-runtime',
+    RUNTIME_BINARY,
+    ['serve', '--config', PHASE2_CONFIG, '--listen', `127.0.0.1:${port}`],
+    { PATH: process.env['PATH'] ?? '', EACHFORM_RUNTIME_KEYS: `${keyId}:${secret}` },
+  );
+  if (child.pid === undefined) throw new Error(`could not start ${RUNTIME_BINARY}`);
+  return { url: `http://127.0.0.1:${port}`, keyId, secret };
 }
 
 export async function setup(project: TestProject): Promise<void> {
   const databaseUrl = process.env['DATABASE_URL'] ?? '';
+  // The compose mode does not build the binary; phase2.e2e.ts is then skipped.
+  const phase2 = existsSync(RUNTIME_BINARY) ? await startPhase2Runtime() : null;
   await resetDatabase();
 
   const [runtimePort, appPort, badKeyPort, downPort, deadPort] = await Promise.all(
@@ -98,12 +135,7 @@ export async function setup(project: TestProject): Promise<void> {
   const secret = randomBytes(32).toString('hex');
   control = await startRuntime(runtimePort ?? 0, `${keyId}:${secret}`);
   const runtimeUrl = `http://127.0.0.1:${runtimePort}`;
-  await waitFor(`${runtimeUrl}/v1/health`, 'runtime', async (r) => {
-    const health: unknown = await r.json();
-    return typeof health === 'object' && health !== null && 'installationState' in health
-      ? health.installationState === 'known'
-      : false;
-  });
+  await runtimeReady(runtimeUrl, 'runtime');
 
   const nextBin = `${APP_DIR}/node_modules/next/dist/bin/next`;
   const appEnv = (port: number, url: string, appSecret: string): NodeJS.ProcessEnv => ({
@@ -131,11 +163,12 @@ export async function setup(project: TestProject): Promise<void> {
     badKeyApp: `http://localhost:${badKeyPort}`,
     downApp: `http://localhost:${downPort}`,
   };
-  await Promise.all(
-    Object.entries(urls).map(([name, url]) =>
+  await Promise.all([
+    ...Object.entries(urls).map(([name, url]) =>
       waitFor(`${url}/login`, name, async (r) => r.status === 200),
     ),
-  );
+    ...(phase2 === null ? [] : [runtimeReady(phase2.url, 'phase2 runtime')]),
+  ]);
 
   const env: E2eEnv = {
     ...urls,
@@ -144,6 +177,7 @@ export async function setup(project: TestProject): Promise<void> {
     deadRuntimeUrl: `http://127.0.0.1:${deadPort}`,
     runtimeKey: { id: keyId, secret },
     runtimeControl: control,
+    phase2Runtime: phase2,
   };
   project.provide('e2e', env);
 }

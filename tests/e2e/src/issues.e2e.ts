@@ -17,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { getPool } from '../../../apps/reference-field-service/src/server/db/client.ts';
 import { call, e2e, JOBS, sessionCookie, storedRecords, USERS, useFreshData } from './harness.ts';
-import { signIn as signInAs } from './pages.ts';
+import { signIn as signInAs, waitForSaved } from './pages.ts';
 
 useFreshData();
 
@@ -280,6 +280,7 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     const started = page.waitForResponse((r) => r.url().endsWith('/api/eachform/page-submit'));
     await page.getByRole('button', { name: 'Update status' }).click();
     expect((await started).status()).toBe(200);
+    await waitForSaved(page, 'Update status');
     await page.getByRole('link', { name: 'Back to the issue queue' }).click();
     await page.waitForURL('**/custom/issue-queue');
     await page.getByText('Scratched skylight frame', { exact: true }).waitFor();
@@ -293,6 +294,7 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     const resolved = page.waitForResponse((r) => r.url().endsWith('/api/eachform/page-submit'));
     await page.getByRole('button', { name: 'Update status' }).click();
     expect((await resolved).status()).toBe(200);
+    await waitForSaved(page, 'Update status');
     await page.getByRole('link', { name: 'Back to the issue queue' }).click();
     await page.waitForURL('**/custom/issue-queue');
     await page.getByRole('heading', { name: 'Issue queue' }).waitFor();

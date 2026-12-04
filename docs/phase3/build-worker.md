@@ -44,7 +44,7 @@ build as `failed` with the report.
 
 ## Isolation flags
 
-`crates/build-worker/src/sandbox.rs` creates each container with `docker create` and runs it with
+`crates/build-worker/src/sandbox/mod.rs` creates each container with `docker create` and runs it with
 `docker start --attach` (H7, P3X-10): a failure before the container ran is Docker's (retryable),
 and once it ran, its own exit code from `docker inspect` (`State.StartedAt`, `State.ExitCode`) is
 the build's, including 125-127, which `docker run` also uses for its own failures. Each flag and
@@ -178,7 +178,7 @@ across independent builds, and the report records `reproducible: true`.
 ## Source layout rules (for P3-P's protocol README)
 
 A source bundle (contracts §2) must meet every rule below. The worker checks them all before any
-container starts (`crates/build-worker/src/source.rs`).
+container starts (`crates/build-worker/src/source/`).
 
 - **Document:**
   - strict I-JSON (no duplicate members), at most 2 MiB, nesting depth 2;
@@ -299,7 +299,7 @@ compiler's temporary file, say) is quoted in the message instead, and line 0 is 
 
 ## Lease loop
 
-`crates/build-worker/src/control.rs` follows the API as P3-M implemented it
+`crates/build-worker/src/control/` follows the API as P3-M implemented it
 (`apps/management/src/actions/build_worker.rs`, merged 2026-12-03):
 
 - **Lease:** `POST lease` (`build-lease-request`) returns 200 or 204. The 200 body is decoded as

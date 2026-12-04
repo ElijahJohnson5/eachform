@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { getPool } from '../../../apps/reference-field-service/src/server/db/client.ts';
 import { call, e2e, JOBS, sessionCookie, storedRecords, USERS, useFreshData } from './harness.ts';
-import { signIn as signInAs } from './pages.ts';
+import { signIn as signInAs, waitForSaved } from './pages.ts';
 
 useFreshData();
 
@@ -160,6 +160,7 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     const saved = page.waitForResponse((r) => r.url().endsWith('/api/eachform/page-submit'));
     await page.getByRole('button', { name: 'Save equipment' }).click();
     expect((await saved).status()).toBe(200);
+    await waitForSaved(page, 'Save equipment');
     await page.getByRole('link', { name: "Back to the job's equipment" }).click();
     await page.waitForURL(`**/custom/job-equipment?jobId=${JOB.id}`);
     await page.getByText('Calibrated', { exact: true }).waitFor();

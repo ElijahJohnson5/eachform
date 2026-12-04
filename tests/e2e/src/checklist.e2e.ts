@@ -29,7 +29,7 @@ import {
   USERS,
   useFreshData,
 } from './harness.ts';
-import { openJob, sidebar, signIn as signInAs } from './pages.ts';
+import { openJob, sidebar, signIn as signInAs, waitForCompleted } from './pages.ts';
 
 useFreshData();
 
@@ -180,7 +180,8 @@ describe('Phase 2 exit gate: the inspection checklist in the browser', () => {
     expect(await panel.getByLabel(ITEMS[0]).isChecked()).toBe(true);
     expect(await panel.getByLabel('Notes').inputValue()).toBe('from the van');
     await alert.getByRole('button', { name: 'Reload' }).click();
-    await expect.poll(() => panel.getByLabel(ITEMS[0]).isChecked()).toBe(false);
+    // Reload may fetch the slot again: wait until the latest answers are drawn.
+    await panel.getByLabel(ITEMS[0]).and(tech.page.locator(':not(:checked)')).waitFor();
     expect(await panel.getByLabel(ITEMS[1]).isChecked()).toBe(true);
     expect(await panel.getByLabel('Notes').inputValue()).toBe('');
 
@@ -208,11 +209,12 @@ describe('Phase 2 exit gate: the inspection checklist in the browser', () => {
 
     const panel = sidebar(page);
     const notes = panel.getByLabel('Notes');
-    await expect.poll(() => notes.getAttribute('aria-invalid')).toBe('true');
+    // The field error is drawn with this message.
+    await panel.getByRole('alert').filter({ hasText: 'Check the highlighted fields.' }).waitFor();
+    expect(await notes.getAttribute('aria-invalid')).toBe('true');
     const errorId = await notes.getAttribute('aria-describedby');
     expect(errorId).toBeTruthy();
     expect(await page.locator(`[id="${errorId}"]`).textContent()).not.toBe('');
-    await panel.getByRole('alert').filter({ hasText: 'Check the highlighted fields.' }).waitFor();
     // Focus moves to the first invalid field.
     await expect.poll(() => focusedName(page)).toBe('notes');
     expect(await storedRecords()).toEqual([]);
@@ -286,7 +288,8 @@ describe('Phase 2 exit gate: the inspection checklist in the browser', () => {
     await supervisor.page.getByRole('button', { name: 'Approve job' }).click();
     await supervisor.page.getByText(/^Approved by /).waitFor();
     await supervisor.page.getByRole('button', { name: 'Complete job' }).click();
-    await expect.poll(async () => jobStatus(HIGH.id)).toBe('completed');
+    await waitForCompleted(supervisor.page);
+    expect(await jobStatus(HIGH.id)).toBe('completed');
     await supervisor.page.context().close();
   });
 });

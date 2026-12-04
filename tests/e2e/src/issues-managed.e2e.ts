@@ -35,7 +35,7 @@ import {
 } from './issues-managed/stack.ts';
 import type { Published } from './issues-managed/stack.ts';
 import { registerTransitions } from './issues-managed/transitions.ts';
-import { signIn } from './pages.ts';
+import { signIn, waitForSaved } from './pages.ts';
 
 let browser: Browser;
 
@@ -122,7 +122,9 @@ describe('M3 slice 2: resolving an issue with an internal note, managed', () => 
         { id: 'note', kind: 'action', state: 'succeeded' },
       ],
     });
-    await expect.poll(() => page.getByLabel('Status').inputValue()).toBe('resolved');
+    // The refreshed panel of the answer shows the new status (drawn with the form's "Saved.").
+    await waitForSaved(page, 'Resolve issue');
+    expect(await page.getByLabel('Status').inputValue()).toBe('resolved');
     const origins = new Set(requests.map((url) => new URL(url).origin));
     expect([...origins]).toEqual([base]);
     await page.context().close();
