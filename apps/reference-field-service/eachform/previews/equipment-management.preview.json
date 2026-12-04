@@ -1,0 +1,96 @@
+{
+  "fixtures": 1,
+  "feature": "equipment-management",
+  "description": "Synthetic FieldOps data for previewing Equipment Management: two sample jobs and their equipment. No customer data.",
+  "pageContext": {
+    "jobId": "sample-job-1"
+  },
+  "resources": {
+    "jobs.list": {
+      "items": [
+        {
+          "id": "sample-job-1",
+          "title": "Sample rooftop inverter swap",
+          "kind": "commercial",
+          "valueCents": 420000,
+          "status": "scheduled",
+          "customerName": "Sample Customer A",
+          "scheduledFor": "2026-12-07",
+          "technicianName": "Sample Technician"
+        },
+        {
+          "id": "sample-job-2",
+          "title": "Sample panel inspection",
+          "kind": "standard",
+          "valueCents": 18000,
+          "status": "in_progress",
+          "customerName": "Sample Customer B",
+          "scheduledFor": "2026-12-08",
+          "technicianName": "Sample Technician"
+        }
+      ]
+    }
+  },
+  "records": {
+    "equipment": [
+      {
+        "id": "sample-eq-1",
+        "version": 1,
+        "createdAt": "2026-11-30T08:00:00.000Z",
+        "updatedAt": "2026-11-30T08:00:00.000Z",
+        "updatedBy": "sample-technician",
+        "body": {
+          "jobId": "sample-job-1",
+          "name": "Sample ladder",
+          "serial": "LAD-0001",
+          "status": "ok"
+        }
+      },
+      {
+        "id": "sample-eq-2",
+        "version": 1,
+        "createdAt": "2026-11-30T08:00:00.000Z",
+        "updatedAt": "2026-11-30T08:00:00.000Z",
+        "updatedBy": "sample-technician",
+        "body": {
+          "jobId": "sample-job-1",
+          "name": "Sample inverter",
+          "serial": "INV-0002",
+          "status": "needs_attention",
+          "notes": "Fan noise reported."
+        }
+      },
+      {
+        "id": "sample-eq-3",
+        "version": 1,
+        "createdAt": "2026-11-30T08:00:00.000Z",
+        "updatedAt": "2026-11-30T08:00:00.000Z",
+        "updatedBy": "sample-technician",
+        "body": {
+          "jobId": "sample-job-2",
+          "name": "Sample multimeter",
+          "serial": "MET-0003",
+          "status": "out_of_service"
+        }
+      }
+    ]
+  },
+  "samples": [
+    {
+      "id": "supervisor",
+      "label": "A supervisor at your organization",
+      "roles": ["supervisor"]
+    },
+    {
+      "id": "technician",
+      "label": "A technician at your organization",
+      "roles": ["technician"]
+    },
+    {
+      "id": "other-organization",
+      "label": "A supervisor at another organization",
+      "roles": ["supervisor"],
+      "otherOrganization": true
+    }
+  ]
+}
