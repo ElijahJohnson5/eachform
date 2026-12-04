@@ -1,8 +1,9 @@
 /**
  * The relay side of Studio authoring (ADR-0023, operations in `studio-authoring.ts`): single-use
- * Studio sessions from the host session (one to read, a fresh one to save a turn), the control plane's tenant-scoped conversation, the engine's turn, and a
- * compare-and-set save. Refusals (409 with a code and a product-language message) pass through;
- * anything malformed from the control plane is `studio_unavailable`.
+ * Studio sessions from the host session (one to read, a fresh one to save a turn or request a
+ * build), the control plane's tenant-scoped conversation, the engine's turn or draft build input
+ * (ADR-0024), and a compare-and-set save. Refusals (409 with a code and a product-language
+ * message) pass through; anything malformed from the control plane is `studio_unavailable`.
  */
 import type { TrustedContext } from './context.ts';
 import { isJsonObject, type JsonObject } from './json-data.ts';
@@ -102,6 +103,32 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
     const loaded = await conversationOf(await call('GET', path), operation.id);
     if (loaded instanceof Response) return loaded;
     if (operation.kind === 'show') return respond(200, engine.view(loaded));
+
+    // A Studio session is single-use: a write takes a fresh one, for the same tenant and actor
+    // (the host session may have changed meanwhile).
+    const reopen = async () => {
+      const saving = await deps.open(request);
+      if (saving instanceof Response) return saving;
+      return saving.context.tenantId === context.tenantId &&
+        saving.context.actor.id === context.actor.id
+        ? saving
+        : respond(409, { code: 'studio_context_changed' });
+    };
+
+    if (operation.kind === 'candidate') {
+      if (!body || !('draftVersion' in body)) return respond(400, { code: 'bad_request' });
+      const prepared = engine.prepareCandidate({
+        conversation: loaded,
+        draftVersion: body.draftVersion,
+      });
+      if (prepared.kind === 'refuse') return respond(409, prepared.refusal);
+      const building = await reopen();
+      if (building instanceof Response) return building;
+      const answered = await call('POST', `${path}/candidates`, prepared.build, building.token);
+      const status = answered.status === 201 ? 201 : 200;
+      const built = await conversationOf(answered, operation.id);
+      return built instanceof Response ? built : respond(status, engine.view(built));
+    }
     if (!body || !('message' in body)) return respond(400, { code: 'bad_request' });
 
     const answer = await engine.respond({
@@ -111,16 +138,8 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]),
     });
     if (answer.kind === 'refuse') return respond(409, answer.refusal);
-    // A Studio session is single-use: the save takes a fresh one, for the same tenant and actor
-    // (the host session may have changed while the model worked).
-    const saving = await deps.open(request);
+    const saving = await reopen();
     if (saving instanceof Response) return saving;
-    if (
-      saving.context.tenantId !== context.tenantId ||
-      saving.context.actor.id !== context.actor.id
-    ) {
-      return respond(409, { code: 'studio_context_changed' });
-    }
     const saved = await conversationOf(
       await call('POST', `${path}/turns`, answer.save, saving.token),
       operation.id,

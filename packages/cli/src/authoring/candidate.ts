@@ -1,0 +1,105 @@
+/**
+ * The build input of a saved Studio draft (ADR-0024). The engine re-checks the exact draft the
+ * admin asked to build against the host's current catalog and contract, lowers it with the plan
+ * builder (here, in the host: the control plane never compiles a plan) and packs the lowered
+ * bundle as a `source-bundle`. Anything that moved since the draft was saved (a newer draft, a
+ * changed installation, another catalog or contract) refuses before anything is sent; the control
+ * plane repeats the draft, base and pin checks when it queues the build.
+ */
+
+import type {
+  AuthoringCandidateResponse,
+  AuthoringConversation,
+  StudioRefusal,
+} from '@eachform/server/studio';
+
+import type { LoweredBundle } from '../plan/lower.ts';
+import { loweredSource } from '../plan/lowered-bundle.ts';
+import type { PreviewFixtures } from './fixtures.ts';
+import type { Evaluation } from './turn.ts';
+
+export interface CandidateInput {
+  readonly conversation: AuthoringConversation;
+  readonly draftVersion: number;
+  /** The engine's catalog and contract digests now. */
+  readonly pins: { readonly catalog: string; readonly contract: string };
+  /** Whether the engine knows the conversation's base plan. */
+  readonly baseKnown: boolean;
+  readonly evaluate: (
+    plan: Readonly<Record<string, unknown>>,
+  ) => Evaluation & { lowered?: LoweredBundle };
+  readonly fixtures: PreviewFixtures | undefined;
+}
+
+const refuse = (code: string, message: string): AuthoringCandidateResponse => ({
+  kind: 'refuse',
+  refusal: { code, message } satisfies StudioRefusal,
+});
+
+/** The pinned build input of draft `draftVersion`, or why it cannot be built now. */
+export function prepareCandidate(input: CandidateInput): AuthoringCandidateResponse {
+  const { conversation, draftVersion, pins } = input;
+  const { feature, base, installed, draft } = conversation;
+  if (draft === null) return refuse('no_draft', 'This conversation has no draft to build yet.');
+  if (draft.version !== draftVersion) {
+    return refuse(
+      'stale_draft',
+      `The conversation's latest draft is draft ${draft.version}, not the one you asked to build. Nothing was built; review the latest draft and build it.`,
+    );
+  }
+  if (!input.baseKnown) {
+    return refuse(
+      'base_unknown',
+      `Studio cannot build a change to revision ${base.version} of ${feature}: its feature plan is not available to Studio.`,
+    );
+  }
+  if (installed?.artifactDigest !== base.artifactDigest) {
+    return refuse(
+      'stale_base',
+      `Your organization's installed ${feature} changed after this draft was written from revision ${base.version}. Nothing was built; start a new conversation from the installed revision.`,
+    );
+  }
+  if (conversation.pins.catalog !== pins.catalog || conversation.pins.contract !== pins.contract) {
+    return refuse(
+      'stale_catalog',
+      'FieldOps changed what features can use since this draft was written. Nothing was built; start a new conversation to continue.',
+    );
+  }
+  if (!input.fixtures) {
+    return refuse(
+      'no_fixtures',
+      `FieldOps has no sample data for ${feature}, so a build of it cannot be reviewed.`,
+    );
+  }
+  const evaluation = input.evaluate(draft.plan);
+  if (!evaluation.ok || !evaluation.lowered) {
+    return refuse(
+      'draft_invalid',
+      'The saved draft no longer passes the checks of the current catalog. Nothing was built; ask Studio for the change again.',
+    );
+  }
+  // The draft as saved, lowered as it was previewed: the same plan and the same manifest.
+  if (
+    evaluation.draft.planDigest !== draft.planDigest ||
+    evaluation.lowered.manifestDigest !== draft.manifestDigest
+  ) {
+    return refuse(
+      'draft_changed',
+      'The saved draft no longer lowers to the preview you saw. Nothing was built; ask Studio for the change again.',
+    );
+  }
+  const { bundle } = loweredSource(evaluation.lowered);
+  return {
+    kind: 'build',
+    build: {
+      draftVersion: draft.version,
+      planDigest: draft.planDigest,
+      manifestDigest: draft.manifestDigest,
+      baseArtifactDigest: base.artifactDigest,
+      catalogDigest: pins.catalog,
+      contractDigest: pins.contract,
+      source: JSON.parse(JSON.stringify(bundle)),
+      fixtures: JSON.parse(JSON.stringify(input.fixtures)),
+    },
+  };
+}

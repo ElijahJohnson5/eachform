@@ -62,6 +62,7 @@ export function conversationFor(feature: string, index: number): AuthoringConver
     maxAuthorTurns: 20,
     turns: [],
     draft: null,
+    candidates: [],
   };
 }
 

@@ -30,6 +30,12 @@ export type {
   StudioAuthoring,
 } from './studio-authoring.ts';
 export { MAX_AUTHOR_MESSAGE } from './studio-authoring.ts';
+export type {
+  AuthoringCandidateBuild,
+  AuthoringCandidateRecord,
+  AuthoringCandidateResponse,
+  CandidateState,
+} from './studio-candidates.ts';
 
 const UPSTREAM_TIMEOUT_MS = 5_000;
 const MAX_RESPONSE_BYTES = 16 * 1024;
