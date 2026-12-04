@@ -1,0 +1,267 @@
+/**
+ * Studio conversational authoring through the host relay (ADR-0023). The browser sends only an
+ * administrator's message and the draft version it saw; the relay resolves the host actor and
+ * tenant (never from the browser), loads the tenant's conversation from the control plane, asks
+ * the host's authoring engine for one turn (the engine calls the model adapter and the plan
+ * checker server-side), and saves the turn back with compare-and-set on the conversation version
+ * and the installed base. Model output can only become a draft: nothing here publishes or
+ * installs.
+ *
+ * Operations (relative to the Studio route):
+ *
+ * - `POST authoring/conversations` `{ feature }`: start refining an installed feature;
+ * - `GET authoring/conversations/{id}`: the conversation, its turns and the last valid draft's
+ *   preview;
+ * - `POST authoring/conversations/{id}/turns` `{ message, expectedVersion }`: one turn.
+ *
+ * Another tenant's conversation id is a uniform 404 (the control plane scopes every lookup).
+ */
+import type { TrustedContext } from './context.ts';
+import { isJsonObject, type JsonObject } from './json-data.ts';
+import { declaresMoreThan, readLimited } from './streams.ts';
+import type { StudioRefusal } from './studio-publishing.ts';
+
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const SLUG = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const DIGEST = /^sha256:[0-9a-f]{64}$/;
+const CODE = /^[a-z][a-z0-9_]{0,63}$/;
+const MAX_REQUEST_BYTES = 8 * 1024;
+/** Longest administrator message. */
+export const MAX_AUTHOR_MESSAGE = 2000;
+/** A conversation carries its turns and one draft plan (≤ 64 KiB). */
+export const MAX_CONVERSATION_BYTES: number = 512 * 1024;
+const MAX_TURNS = 128;
+
+export type ConversationState = 'open' | 'clarifying' | 'previewing';
+
+/** One stored turn (bodies are the engine's own JSON, bounded by the control plane). */
+export interface AuthoringTurnRecord {
+  readonly seq: number;
+  readonly author: 'admin' | 'studio';
+  readonly kind: string;
+  readonly body: JsonObject;
+  readonly version: number;
+}
+
+/** The last valid draft of a conversation, pinned to its base, catalog and contract. */
+export interface AuthoringDraftRecord {
+  readonly version: number;
+  readonly plan: JsonObject;
+  readonly planDigest: string;
+  readonly manifestDigest: string;
+  readonly briefDigest: string;
+}
+
+/** A conversation as the control plane returns it, checked by the relay. */
+export interface AuthoringConversation {
+  readonly id: string;
+  readonly tenant: string;
+  readonly feature: string;
+  readonly version: number;
+  readonly state: ConversationState;
+  readonly base: {
+    readonly version: string;
+    readonly artifactDigest: string;
+    readonly manifestDigest: string;
+  };
+  /** The tenant's installation of the feature now (`null`: no longer installed). */
+  readonly installed: { readonly artifactDigest: string } | null;
+  readonly pins: { readonly catalog: string; readonly contract: string };
+  readonly authorTurns: number;
+  readonly maxAuthorTurns: number;
+  readonly turns: readonly AuthoringTurnRecord[];
+  readonly draft: AuthoringDraftRecord | null;
+}
+
+/** One turn to save (compare-and-set on `expectedVersion` and the base). */
+export interface AuthoringSave {
+  readonly expectedVersion: number;
+  readonly baseArtifactDigest: string;
+  readonly state: ConversationState;
+  readonly message: { readonly text: string };
+  readonly reply: { readonly kind: string; readonly body: JsonObject };
+  readonly draft: Omit<AuthoringDraftRecord, 'version'> | null;
+}
+
+export type AuthoringResponse =
+  | { readonly kind: 'save'; readonly save: AuthoringSave }
+  | { readonly kind: 'refuse'; readonly refusal: StudioRefusal };
+
+/**
+ * The host's authoring engine (`@eachform/cli/authoring` implements it). It runs in the host
+ * server: the model adapter and the plan checker never see the browser or the broker token.
+ */
+export interface StudioAuthoring {
+  /** The catalog and contract digests drafts are pinned to. */
+  readonly pins: { readonly catalog: string; readonly contract: string };
+  /** What the browser sees of a conversation (re-checks and lowers the stored draft). */
+  readonly view: (conversation: AuthoringConversation) => JsonObject;
+  /** One administrator turn, or a refusal (stale draft or base, turn limit, …) before any model call. */
+  readonly respond: (input: {
+    readonly conversation: AuthoringConversation;
+    readonly message: string;
+    readonly expectedVersion: number;
+    readonly signal: AbortSignal;
+  }) => Promise<AuthoringResponse>;
+}
+
+export type AuthoringOperation =
+  | { readonly kind: 'start' }
+  | { readonly kind: 'show'; readonly id: string }
+  | { readonly kind: 'turn'; readonly id: string };
+
+/** The authoring operation of a browser request, or `undefined`. */
+export function authoringOperation(
+  method: string,
+  segments: readonly string[],
+): AuthoringOperation | undefined {
+  const [surface, collection, id, action] = segments;
+  if (surface !== 'authoring' || collection !== 'conversations') return undefined;
+  if (method === 'POST' && segments.length === 2) return { kind: 'start' };
+  if (!id || !UUID.test(id)) return undefined;
+  if (method === 'GET' && segments.length === 3) return { kind: 'show', id };
+  if (method === 'POST' && segments.length === 4 && action === 'turns') return { kind: 'turn', id };
+  return undefined;
+}
+
+/** The exact JSON body of a start or turn request; `undefined` when anything else is sent. */
+export async function readAuthoringBody(
+  request: Request,
+  operation: AuthoringOperation,
+): Promise<
+  | { readonly feature: string }
+  | { readonly message: string; readonly expectedVersion: number }
+  | undefined
+> {
+  if (declaresMoreThan(request.headers.get('content-length'), MAX_REQUEST_BYTES)) return undefined;
+  const type = request.headers.get('content-type') ?? '';
+  if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(type)) return undefined;
+  try {
+    const bytes = await readLimited(request.body, MAX_REQUEST_BYTES);
+    if (!bytes) return undefined;
+    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    if (!isJsonObject(value)) return undefined;
+    const keys = Object.keys(value).toSorted().join(',');
+    if (operation.kind === 'start') {
+      const feature = value['feature'];
+      return keys === 'feature' &&
+        typeof feature === 'string' &&
+        feature.length <= 80 &&
+        SLUG.test(feature)
+        ? { feature }
+        : undefined;
+    }
+    const { message, expectedVersion } = value;
+    return keys === 'expectedVersion,message' &&
+      typeof message === 'string' &&
+      message.trim().length > 0 &&
+      message.length <= MAX_AUTHOR_MESSAGE &&
+      typeof expectedVersion === 'number' &&
+      Number.isSafeInteger(expectedVersion) &&
+      expectedVersion >= 0
+      ? { message, expectedVersion }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const count = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const digest = (value: unknown): value is string => typeof value === 'string' && DIGEST.test(value);
+
+function readTurn(value: unknown): AuthoringTurnRecord | undefined {
+  if (!isJsonObject(value)) return undefined;
+  const { seq, author, kind, body, version } = value;
+  return count(seq) &&
+    (author === 'admin' || author === 'studio') &&
+    typeof kind === 'string' &&
+    CODE.test(kind) &&
+    isJsonObject(body) &&
+    count(version)
+    ? { seq, author, kind, body, version }
+    : undefined;
+}
+
+function readDraft(value: unknown): AuthoringDraftRecord | null | undefined {
+  if (value === null) return null;
+  if (!isJsonObject(value)) return undefined;
+  const { version, plan, planDigest, manifestDigest, briefDigest } = value;
+  return count(version) &&
+    isJsonObject(plan) &&
+    digest(planDigest) &&
+    digest(manifestDigest) &&
+    digest(briefDigest)
+    ? { version, plan, planDigest, manifestDigest, briefDigest }
+    : undefined;
+}
+
+function installedDigest(installed: unknown): string {
+  const value = isJsonObject(installed) ? installed['artifactDigest'] : undefined;
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * A control-plane conversation, checked: for the host's own tenant, the asked id (when given) and
+ * every member of the expected shape. `undefined` for anything else.
+ */
+export function readConversation(
+  value: JsonObject | undefined,
+  context: TrustedContext,
+  id?: string,
+): AuthoringConversation | undefined {
+  if (!value) return undefined;
+  const { tenant, feature, version, state, base, installed, pins, authorTurns, maxAuthorTurns } =
+    value;
+  const turns = Array.isArray(value['turns']) ? value['turns'].map(readTurn) : [];
+  const draft = readDraft(value['draft']);
+  const conversationId = value['id'];
+  if (
+    typeof conversationId !== 'string' ||
+    !UUID.test(conversationId) ||
+    (id !== undefined && conversationId !== id) ||
+    tenant !== context.tenantId ||
+    typeof feature !== 'string' ||
+    !SLUG.test(feature) ||
+    !count(version) ||
+    (state !== 'open' && state !== 'clarifying' && state !== 'previewing') ||
+    !isJsonObject(base) ||
+    typeof base['version'] !== 'string' ||
+    !digest(base['artifactDigest']) ||
+    !digest(base['manifestDigest']) ||
+    !(installed === null || (isJsonObject(installed) && digest(installed['artifactDigest']))) ||
+    !isJsonObject(pins) ||
+    !digest(pins['catalog']) ||
+    !digest(pins['contract']) ||
+    !count(authorTurns) ||
+    !count(maxAuthorTurns) ||
+    !Array.isArray(value['turns']) ||
+    turns.length > MAX_TURNS ||
+    draft === undefined
+  ) {
+    return undefined;
+  }
+  const checkedTurns: AuthoringTurnRecord[] = [];
+  for (const turn of turns) {
+    if (!turn) return undefined;
+    checkedTurns.push(turn);
+  }
+  return {
+    id: conversationId,
+    tenant,
+    feature,
+    version,
+    state,
+    base: {
+      version: base['version'],
+      artifactDigest: base['artifactDigest'],
+      manifestDigest: base['manifestDigest'],
+    },
+    installed: installed === null ? null : { artifactDigest: installedDigest(installed) },
+    pins: { catalog: pins['catalog'], contract: pins['contract'] },
+    authorTurns,
+    maxAuthorTurns,
+    turns: checkedTurns,
+    draft,
+  };
+}
