@@ -256,6 +256,11 @@
       "maxBytes": 1048576,
       "maxDepth": 64
     },
+    "page-submit-request": {
+      "schema": "page-submit-request.schema.json",
+      "maxBytes": 16384,
+      "maxDepth": 16
+    },
     "capability-catalog": {
       "schema": "capability-catalog.schema.json",
       "maxBytes": 1048576,

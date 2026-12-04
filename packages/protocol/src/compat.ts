@@ -31,11 +31,16 @@ export type IssueCode =
   | 'index_removed'
   | 'index_on_existing_field'
   | 'max_record_bytes_decreased'
+  | 'access_changed'
   | 'unknown_collection'
   | 'unknown_field'
   | 'field_type_mismatch'
   | 'option_not_allowed'
-  | 'required_field_missing';
+  | 'required_field_missing'
+  | 'not_indexed'
+  | 'access_required'
+  | 'anchor_field'
+  | 'anchor_missing';
 
 /** One incompatibility and where it is. */
 export interface Issue {
@@ -70,7 +75,8 @@ function difference(a: readonly string[], b: readonly string[]): string[] {
  * - A higher version must be additive: every previous property is kept with a canonically
  *   identical schema, `required` is unchanged, every previous index is kept, a new index names
  *   a new property, and `maxRecordBytes` does not decrease. New optional properties, new
- *   indexes on them, descriptions and `maxRecordsPerTenant` may change freely.
+ *   indexes on them, descriptions and `maxRecordsPerTenant` may change freely. `access` (the
+ *   page access class and anchor, ADR-0016) never changes: `access_changed`.
  */
 export function checkCollectionCompatibility(
   name: string,
@@ -109,6 +115,9 @@ export function checkCollectionCompatibility(
   }
   if (next.maxRecordBytes < previous.maxRecordBytes) {
     issues.push({ code: 'max_record_bytes_decreased', at: name });
+  }
+  if (!same(previous.access ?? null, next.access ?? null)) {
+    issues.push({ code: 'access_changed', at: name });
   }
   return issues;
 }
@@ -202,36 +211,66 @@ function fieldFits(field: FieldNode, property: FieldSchema, at: string, issues: 
  * Checks a UI tree against the storage of its feature (both documents valid):
  *
  * - every record source names a declared collection (`unknown_collection` at `data.<key>`, in
- *   key order);
- * - for every form with `saveRecord`, in document order: the collection is declared
- *   (`unknown_collection` at `form.<id>`); each field, in document order, names a property
+ *   key order); every query names a declared collection (`unknown_collection`) with an `access`
+ *   class (`access_required`), and each `where` field, in name order, is one of its indexes
+ *   (`not_indexed` at `data.<key>.<field>`);
+ * - for every form with `saveRecord` or `createRecord`, in document order: the collection is
+ *   declared (`unknown_collection` at `form.<id>`), and for `createRecord` it has an `access`
+ *   class (`access_required`); each field, in document order, names a property
  *   (`unknown_field`) whose type it can hold (`field_type_mismatch`): a checkbox a `boolean`, a
  *   text input a `string`, a number input a `number` or `integer`, a select a `string` whose
- *   `enum`/`const` allow every option (`option_not_allowed`); then every required property, in
- *   name order, has a field (`required_field_missing`). Fields are at `form.<id>.<field>`.
+ *   `enum`/`const` allow every option (`option_not_allowed`), and is not the collection's
+ *   anchor (`anchor_field`); a `createRecord` `set` field, in name order, names a property
+ *   (`unknown_field`), and the anchor is one of them (`anchor_missing` at `form.<id>`); then
+ *   every required property, in name order, has a field or (create) a `set` value
+ *   (`required_field_missing`). A `saveRecord` on a collection with `access` updates an existing
+ *   record (its other properties are kept), so it need not cover the required ones. Fields are
+ *   at `form.<id>.<field>`.
  *
- * Forms without `saveRecord` are not compared: their values only feed `thenAction`.
+ * Forms without `saveRecord` or `createRecord` are not compared: their values only feed
+ * `thenAction`.
  */
 export function checkTreeStorage(tree: UiTree, storage: FeatureStorage): Issue[] {
   const issues: Issue[] = [];
+  const declared = (name: string): CollectionDefinition | undefined =>
+    Object.hasOwn(storage.collections, name) ? storage.collections[name] : undefined;
   for (const key of sorted(Object.keys(tree.data))) {
     const source = tree.data[key];
-    if (source === undefined || !('record' in source)) continue;
-    if (!Object.hasOwn(storage.collections, source.record.collection)) {
-      issues.push({ code: 'unknown_collection', at: `data.${key}` });
+    if (source === undefined) continue;
+    if ('record' in source) {
+      if (declared(source.record.collection) === undefined) {
+        issues.push({ code: 'unknown_collection', at: `data.${key}` });
+      }
+    } else if ('query' in source) {
+      const collection = declared(source.query.collection);
+      if (collection === undefined) {
+        issues.push({ code: 'unknown_collection', at: `data.${key}` });
+        continue;
+      }
+      if (collection.access === undefined) {
+        issues.push({ code: 'access_required', at: `data.${key}` });
+      }
+      for (const field of sorted(Object.keys(source.query.where ?? {}))) {
+        if (!collection.indexes.includes(field)) {
+          issues.push({ code: 'not_indexed', at: `data.${key}.${field}` });
+        }
+      }
     }
   }
   const forms: FormNode[] = [];
   collectForms(tree.root, forms);
   for (const form of forms) {
-    const target = form.submit.saveRecord;
+    const { saveRecord, createRecord } = form.submit;
+    const target = saveRecord ?? createRecord;
     if (target === undefined) continue;
-    const collection = Object.hasOwn(storage.collections, target.collection)
-      ? storage.collections[target.collection]
-      : undefined;
+    const collection = declared(target.collection);
     if (collection === undefined) {
       issues.push({ code: 'unknown_collection', at: `form.${form.id}` });
       continue;
+    }
+    const anchor = collection.access?.anchor;
+    if (createRecord !== undefined && anchor === undefined) {
+      issues.push({ code: 'access_required', at: `form.${form.id}` });
     }
     const properties = collection.record.properties;
     const fields: FieldNode[] = [];
@@ -243,9 +282,25 @@ export function checkTreeStorage(tree: UiTree, storage: FeatureStorage): Issue[]
         issues.push({ code: 'unknown_field', at });
       } else if (!fieldFits(field, property, at, issues)) {
         issues.push({ code: 'field_type_mismatch', at });
+      } else if (field.name === anchor) {
+        issues.push({ code: 'anchor_field', at });
       }
     }
     const names = new Set(fields.map((field) => field.name));
+    if (createRecord !== undefined) {
+      const set = sorted(Object.keys(createRecord.set ?? {}));
+      for (const field of set) {
+        if (!Object.hasOwn(properties, field)) {
+          issues.push({ code: 'unknown_field', at: `form.${form.id}.${field}` });
+        }
+        names.add(field);
+      }
+      if (anchor !== undefined && !set.includes(anchor)) {
+        issues.push({ code: 'anchor_missing', at: `form.${form.id}` });
+      }
+    } else if (anchor !== undefined) {
+      continue;
+    }
     for (const property of sorted(new Set(collection.record.required ?? []))) {
       if (!names.has(property)) {
         issues.push({ code: 'required_field_missing', at: `form.${form.id}.${property}` });

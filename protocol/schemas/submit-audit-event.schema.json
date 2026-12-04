@@ -38,6 +38,10 @@
     "panelId": {
       "$ref": "common.schema.json#/$defs/panelId"
     },
+    "page": {
+      "description": "Present for a form of a feature page (page submit route): the page's slug. `slot` then names the page surface and `panelId` the page id.",
+      "$ref": "common.schema.json#/$defs/pageSlug"
+    },
     "trigger": {
       "$ref": "#/$defs/trigger"
     },

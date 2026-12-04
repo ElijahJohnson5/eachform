@@ -86,6 +86,19 @@
       "maxLength": 64,
       "pattern": "^[a-z][a-z0-9_.:-]*$"
     },
+    "accessClassName": {
+      "title": "AccessClassName",
+      "description": "Name of a record access class a host registers on a page surface (kebab-case, at most 64 characters), e.g. job-anchored: the host's reusable rule for records anchored to one of its entities.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "recordOperation": {
+      "title": "RecordOperation",
+      "description": "An operation on feature records under an access class: `read` one record, `list` records by a bounded query, `create` a record (server-generated id), `update` a record (compare-and-set).",
+      "type": "string",
+      "enum": ["read", "list", "create", "update"]
+    },
     "traceId": {
       "title": "TraceId",
       "description": "W3C Trace Context trace-id: 32 lower-case hex characters.",

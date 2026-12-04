@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/feature-storage.schema.json",
   "title": "FeatureStorage",
-  "description": "Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean. Pre-parse limits: 64 KiB, depth 32.",
+  "description": "Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean, and an `access` anchor names a required top-level property of type string. Pre-parse limits: 64 KiB, depth 32.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "collections"],
@@ -48,7 +48,19 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1000000
-        }
+        },
+        "access": { "$ref": "#/$defs/collectionAccess" }
+      }
+    },
+    "collectionAccess": {
+      "title": "CollectionAccess",
+      "description": "How pages reach the collection's records (ADR-0016): through the host's access class `class` on the page surface, with each record anchored to a host entity by its `anchor` field (a required top-level string property). The host evaluates the actor against the stored anchor on every read, list item and write; a page create takes the anchor from the authorized route context, an update never changes it. Without `access`, records are reachable only through slot record authorization (ADR-0012). Never changes between collection versions.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["class", "anchor"],
+      "properties": {
+        "class": { "$ref": "common.schema.json#/$defs/accessClassName" },
+        "anchor": { "$ref": "common.schema.json#/$defs/fieldName" }
       }
     },
     "recordSchema": {

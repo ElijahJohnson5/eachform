@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/slot-resolution.schema.json",
   "title": "SlotResolution",
-  "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal), `collections` names exactly the tree's record collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
+  "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal, for a query a query of the tree's collection with the tree's `where` fields, literal values and `limit`, 20 when the tree has none), `collections` names exactly the tree's record, query and `createRecord` collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `createRecord` the tree's collection with exactly its `set` fields and literal values, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
   "type": "object",
   "additionalProperties": false,
   "required": ["generation", "traceId", "panels"],
@@ -38,7 +38,7 @@
           "$ref": "ui-tree.schema.json"
         },
         "data": {
-          "description": "Data sources by data key (exactly the tree's keys): resource calls with concrete input, and record reads with a concrete id.",
+          "description": "Data sources by data key (exactly the tree's keys): resource calls with concrete input, record reads with a concrete id, and queries with concrete values.",
           "type": "object",
           "maxProperties": 8,
           "propertyNames": {
@@ -51,12 +51,15 @@
               },
               {
                 "$ref": "#/$defs/recordRequest"
+              },
+              {
+                "$ref": "#/$defs/queryRequest"
               }
             ]
           }
         },
         "collections": {
-          "description": "Declarations, from the feature's storage, of the collections the tree's record sources name (its forms save only to those). Omitted when empty.",
+          "description": "Declarations, from the feature's storage, of the collections the tree's record sources, queries and `createRecord` forms name (its forms save only to those). Omitted when empty.",
           "type": "object",
           "minProperties": 1,
           "maxProperties": 4,
@@ -121,6 +124,69 @@
         }
       }
     },
+    "queryRequest": {
+      "title": "QueryRequest",
+      "description": "One bounded query for the host SDK to run on the feature's storage for the current tenant (page panels only), with its `where` values substituted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query"],
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/resolvedQuery"
+        }
+      }
+    },
+    "resolvedQuery": {
+      "title": "ResolvedQuery",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["collection", "where", "limit"],
+      "properties": {
+        "collection": {
+          "$ref": "common.schema.json#/$defs/collectionName"
+        },
+        "where": {
+          "type": "object",
+          "maxProperties": 2,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/scalarValue"
+          }
+        },
+        "limit": {
+          "$ref": "ui-tree.schema.json#/$defs/queryLimit"
+        }
+      }
+    },
+    "scalarValue": {
+      "title": "ScalarValue",
+      "description": "A substituted query or `createRecord` value: a string (at most 500 code points), a number or a boolean.",
+      "anyOf": [{ "type": "string", "maxLength": 500 }, { "type": "number" }, { "type": "boolean" }]
+    },
+    "resolvedCreate": {
+      "title": "ResolvedCreate",
+      "description": "A record a form creates: its collection and the `set` values, substituted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["collection", "set"],
+      "properties": {
+        "collection": {
+          "$ref": "common.schema.json#/$defs/collectionName"
+        },
+        "set": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/scalarValue"
+          }
+        }
+      }
+    },
     "resolvedRecord": {
       "title": "ResolvedRecord",
       "description": "A record of a declared collection, with its id substituted from the slot context.",
@@ -138,13 +204,16 @@
     },
     "resolvedForm": {
       "title": "ResolvedForm",
-      "description": "What submitting one form writes (`saveRecord`, with its id substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).",
+      "description": "What submitting one form writes (`saveRecord`, with its id substituted, or `createRecord`, with its `set` values substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).",
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
         "saveRecord": {
           "$ref": "#/$defs/resolvedRecord"
+        },
+        "createRecord": {
+          "$ref": "#/$defs/resolvedCreate"
         },
         "thenAction": {
           "$ref": "common.schema.json#/$defs/primitiveName"

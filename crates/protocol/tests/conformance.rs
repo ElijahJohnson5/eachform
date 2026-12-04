@@ -23,7 +23,7 @@ use eachform_protocol::{
 };
 use eachform_protocol::{
     CapabilityCatalog, FeaturePlan, NavigationRequest, NavigationResolution, PageRequest,
-    PageResolution, PageResponse,
+    PageResolution, PageResponse, PageSubmitRequest,
 };
 use serde_json::{Value, json};
 
@@ -122,6 +122,7 @@ fn typed_round_trip(doc: Document, bytes: &[u8]) -> Digest {
         Document::PageRequest => typed_digest::<PageRequest>(bytes),
         Document::PageResolution => typed_digest::<PageResolution>(bytes),
         Document::PageResponse => typed_digest::<PageResponse>(bytes),
+        Document::PageSubmitRequest => typed_digest::<PageSubmitRequest>(bytes),
         Document::CapabilityCatalog => typed_digest::<CapabilityCatalog>(bytes),
         Document::FeaturePlan => typed_digest::<FeaturePlan>(bytes),
     }

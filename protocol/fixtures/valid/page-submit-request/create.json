@@ -1,0 +1,17 @@
+{
+  "surface": "custom.page",
+  "slug": "job-notes",
+  "pageContext": {
+    "jobId": "job_1"
+  },
+  "feature": "feature-b",
+  "pageId": "job-notes",
+  "formId": "add",
+  "values": {
+    "title": "Ladder",
+    "state": "open",
+    "priority": 2,
+    "pinned": false
+  },
+  "idempotencyKey": "0123456789abcdef0123456789abcdef"
+}

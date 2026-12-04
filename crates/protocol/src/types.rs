@@ -520,6 +520,8 @@ pub struct UiTree {
     pub data: BTreeMap<String, DataRequestTemplate>,
     /// Record reads by data key (the wire `data` entries with `record`).
     pub records: BTreeMap<String, RecordLocator>,
+    /// Record queries by data key (the wire `data` entries with `query`; page trees only).
+    pub queries: BTreeMap<String, QueryTemplate>,
     /// Root node.
     pub root: UiNode,
 }
@@ -594,7 +596,8 @@ impl UiTree {
                 | UiNode::KeyValue { .. }
                 | UiNode::Checkbox { .. }
                 | UiNode::Input { .. }
-                | UiNode::Select { .. } => {}
+                | UiNode::Select { .. }
+                | UiNode::Link { .. } => {}
             }
         }
         let mut out = Vec::new();
@@ -619,6 +622,7 @@ impl From<WireUiTree> for UiTree {
     fn from(wire: WireUiTree) -> Self {
         let mut data = BTreeMap::new();
         let mut records = BTreeMap::new();
+        let mut queries = BTreeMap::new();
         for (key, source) in wire.data {
             match source {
                 DataSource::Resource(template) => {
@@ -627,12 +631,16 @@ impl From<WireUiTree> for UiTree {
                 DataSource::Record(RecordSource { record }) => {
                     records.insert(key, record);
                 }
+                DataSource::Query(QuerySource { query }) => {
+                    queries.insert(key, query);
+                }
             }
         }
         Self {
             protocol: wire.protocol,
             data,
             records,
+            queries,
             root: wire.root,
         }
     }
@@ -648,9 +656,13 @@ impl From<UiTree> for WireUiTree {
             .records
             .into_iter()
             .map(|(key, record)| (key, DataSource::Record(RecordSource { record })));
+        let queries = tree
+            .queries
+            .into_iter()
+            .map(|(key, query)| (key, DataSource::Query(QuerySource { query })));
         Self {
             protocol: tree.protocol,
-            data: resources.chain(records).collect(),
+            data: resources.chain(records).chain(queries).collect(),
             root: tree.root,
         }
     }
@@ -664,6 +676,41 @@ pub enum DataSource {
     Resource(DataRequestTemplate),
     /// `{"record": {"collection": …, "id": …}}`.
     Record(RecordSource),
+    /// `{"query": {"collection": …, "where": …, "limit": …}}`.
+    Query(QuerySource),
+}
+
+/// Lists records of the feature's own storage (page trees only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QuerySource {
+    /// The query.
+    pub query: QueryTemplate,
+}
+
+/// A bounded equality query on a collection's indexed fields.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QueryTemplate {
+    /// Collection name.
+    pub collection: String,
+    /// Equality on indexed fields: literals or `slot.*` bindings (at most two).
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
+    pub filter: Option<BTreeMap<String, Expression>>,
+    /// Most records (1-50); [`DEFAULT_QUERY_LIMIT`] when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+/// A query's `limit` when its tree sets none.
+pub const DEFAULT_QUERY_LIMIT: u32 = 20;
+
+impl QueryTemplate {
+    /// The query's limit, or [`DEFAULT_QUERY_LIMIT`].
+    #[must_use]
+    pub fn effective_limit(&self) -> u32 {
+        self.limit.unwrap_or(DEFAULT_QUERY_LIMIT)
+    }
 }
 
 /// Reads one record of the feature's own storage.
@@ -882,18 +929,42 @@ pub enum UiNode {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         confirm: Option<String>,
     },
+    /// Link to another page of the same feature (page trees only).
+    Link {
+        /// Link text.
+        label: String,
+        /// Target page slug.
+        page: String,
+        /// Route context of the target: literals or bindings.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context: Option<BTreeMap<String, Expression>>,
+    },
 }
 
-/// What submitting a form does: write the record, then call the action.
+/// What submitting a form does: write or create the record, then call the action.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FormSubmit {
     /// Record to write; equal to one of the tree's record sources.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_record: Option<RecordLocator>,
+    /// Record to create with a server-generated id (page trees only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub create_record: Option<CreateRecord>,
     /// Host action to call afterwards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub then_action: Option<ThenAction>,
+}
+
+/// A record a form creates: the form's values plus `set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateRecord {
+    /// Collection name.
+    pub collection: String,
+    /// Values not taken from the form: literals or `slot.*` bindings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<BTreeMap<String, Expression>>,
 }
 
 /// Host action called when a form is submitted.
@@ -1048,7 +1119,9 @@ pub struct ResolvedPanel {
     pub data: BTreeMap<String, DataRequest>,
     /// Record reads by data key (exactly the tree's record sources), ids substituted.
     pub records: BTreeMap<String, ResolvedRecord>,
-    /// Declarations of the collections the tree's record sources name.
+    /// Queries by data key (exactly the tree's queries), values substituted.
+    pub queries: BTreeMap<String, ResolvedQuery>,
+    /// Declarations of the collections the tree's record sources, queries and creates name.
     pub collections: BTreeMap<String, CollectionDefinition>,
     /// What each of the tree's forms writes and triggers, by form id.
     pub forms: BTreeMap<String, ResolvedForm>,
@@ -1083,6 +1156,7 @@ impl From<WireResolvedPanel> for ResolvedPanel {
     fn from(wire: WireResolvedPanel) -> Self {
         let mut data = BTreeMap::new();
         let mut records = BTreeMap::new();
+        let mut queries = BTreeMap::new();
         for (key, request) in wire.data {
             match request {
                 PanelDataRequest::Resource(call) => {
@@ -1090,6 +1164,9 @@ impl From<WireResolvedPanel> for ResolvedPanel {
                 }
                 PanelDataRequest::Record(RecordRequest { record }) => {
                     records.insert(key, record);
+                }
+                PanelDataRequest::Query(QueryRequest { query }) => {
+                    queries.insert(key, query);
                 }
             }
         }
@@ -1099,6 +1176,7 @@ impl From<WireResolvedPanel> for ResolvedPanel {
             tree: wire.tree,
             data,
             records,
+            queries,
             collections: wire.collections,
             forms: wire.forms,
             actions: wire.actions,
@@ -1116,11 +1194,15 @@ impl From<ResolvedPanel> for WireResolvedPanel {
             .records
             .into_iter()
             .map(|(key, record)| (key, PanelDataRequest::Record(RecordRequest { record })));
+        let queries = panel
+            .queries
+            .into_iter()
+            .map(|(key, query)| (key, PanelDataRequest::Query(QueryRequest { query })));
         Self {
             feature: panel.feature,
             panel_id: panel.panel_id,
             tree: panel.tree,
-            data: resources.chain(records).collect(),
+            data: resources.chain(records).chain(queries).collect(),
             collections: panel.collections,
             forms: panel.forms,
             actions: panel.actions,
@@ -1136,6 +1218,39 @@ pub enum PanelDataRequest {
     Resource(DataRequest),
     /// `{"record": {"collection": …, "id": …}}`.
     Record(RecordRequest),
+    /// `{"query": {"collection": …, "where": …, "limit": …}}`.
+    Query(QueryRequest),
+}
+
+/// A query for the host SDK to run on the feature's storage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QueryRequest {
+    /// The query.
+    pub query: ResolvedQuery,
+}
+
+/// A query with its values substituted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolvedQuery {
+    /// Collection name.
+    pub collection: String,
+    /// Equality values by indexed field (strings, numbers or booleans).
+    #[serde(rename = "where")]
+    pub filter: BTreeMap<String, Value>,
+    /// Most records.
+    pub limit: u32,
+}
+
+/// A record a form creates, with its `set` values substituted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolvedCreate {
+    /// Collection name.
+    pub collection: String,
+    /// Values not taken from the form (strings, numbers or booleans).
+    pub set: BTreeMap<String, Value>,
 }
 
 /// A record for the host SDK to read; a record that does not exist binds as `null`.
@@ -1163,6 +1278,9 @@ pub struct ResolvedForm {
     /// The record the form writes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_record: Option<ResolvedRecord>,
+    /// The record the form creates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub create_record: Option<ResolvedCreate>,
     /// The action called after the write (a key of the panel's `actions`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub then_action: Option<String>,
@@ -1375,8 +1493,62 @@ pub struct CapabilityCatalog {
     pub schemas: BTreeMap<String, Map<String, Value>>,
     /// Renderer support.
     pub renderer: RendererSupport,
+    /// Feature-owned storage support (version 2 only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<StorageSupport>,
     /// Why capabilities are not (fully) authorable.
     pub diagnostics: Vec<CatalogDiagnostic>,
+}
+
+/// What a plan needs to know to define collections and views over them (catalog version 2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StorageSupport {
+    /// View kinds the plan compiler supports.
+    pub view_kinds: Vec<String>,
+    /// Record field types a view can edit.
+    pub field_types: Vec<String>,
+    /// Bounds the plan compiler enforces.
+    pub limits: BTreeMap<String, u64>,
+    /// Per page surface: the record context field and the host's access classes.
+    pub surfaces: BTreeMap<String, SurfaceStorage>,
+}
+
+/// Storage support of one page surface.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SurfaceStorage {
+    /// Route-context field carrying a record id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_context: Option<String>,
+    /// Access classes by name.
+    pub access_classes: BTreeMap<String, AccessClassSupport>,
+}
+
+/// One access class as the catalog describes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccessClassSupport {
+    /// What the class means.
+    pub description: String,
+    /// The anchor entity and the route-context field naming it.
+    pub anchor: AccessAnchor,
+    /// Operations the class allows.
+    pub operations: Vec<RecordOperation>,
+    /// Roles per operation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roles: Option<BTreeMap<RecordOperation, Vec<String>>>,
+}
+
+/// The host entity an access class anchors records to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccessAnchor {
+    /// Entity name.
+    pub entity: String,
+    /// Route-context field naming the entity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
 }
 
 impl WireDocument for CapabilityCatalog {
@@ -1470,8 +1642,45 @@ pub struct FeaturePlan {
     pub pins: PlanPins,
     /// Requested permissions.
     pub permissions: Vec<String>,
+    /// The feature's own collections.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collections: Option<BTreeMap<String, PlanCollection>>,
     /// Pages by page id.
     pub pages: BTreeMap<String, PlanPage>,
+}
+
+/// A feature-owned collection in a plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanCollection {
+    /// Collection version (1 when absent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
+    /// Semantic description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Access class on the page surface.
+    pub access: String,
+    /// Anchor field and entity.
+    pub anchor: PlanAnchor,
+    /// Record schema.
+    pub record: RecordSchema,
+    /// Indexed fields.
+    pub indexes: Vec<String>,
+    /// Largest canonical record body.
+    pub max_record_bytes: u32,
+    /// Most records per tenant.
+    pub max_records_per_tenant: u32,
+}
+
+/// Which field anchors a record to which catalog entity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanAnchor {
+    /// Record field.
+    pub field: String,
+    /// Catalog entity.
+    pub entity: String,
 }
 
 impl WireDocument for FeaturePlan {
@@ -1517,23 +1726,91 @@ pub struct PlanPage {
     /// Audience.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audience: Option<PageAudience>,
-    /// What the page shows.
-    pub view: PlanView,
+    /// What the page shows (exactly one of `view` and `views`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<PlanView>,
+    /// Several views, in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub views: Option<Vec<PlanView>>,
 }
 
-/// A page view (`list` or `detail`).
+/// A page view: over a resource (`source`) or one of the plan's collections (`collection`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlanView {
-    /// `list` or `detail`.
+    /// Stable view id (required in `views`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// `list`, `detail`, `edit` or `create`.
     pub kind: String,
-    /// The resource call.
-    pub source: PlanSource,
-    /// For `list`: the output field holding the array.
+    /// Heading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The resource call (resource views).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<PlanSource>,
+    /// The collection (collection views).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<String>,
+    /// For resource `list`: the output field holding the array.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub items: Option<String>,
-    /// Displayed fields.
-    pub fields: Vec<PlanDisplayField>,
+    /// Query equality bindings (collection `list`).
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
+    pub filter: Option<BTreeMap<String, PlanBinding>>,
+    /// Most records (collection `list`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// Record id binding (collection `detail` and `edit`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<PlanBinding>,
+    /// Anchor binding (collection `create`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<PlanBinding>,
+    /// Displayed fields or form controls.
+    pub fields: Vec<PlanViewField>,
+    /// Links to other pages of the plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub links: Option<Vec<PlanLink>>,
+    /// Submit control label (`edit`, `create`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub submit_label: Option<String>,
+}
+
+/// A displayed field or a form control.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PlanViewField {
+    /// A displayed value.
+    Display(PlanDisplayField),
+    /// A form control for a record field.
+    Edit(PlanEditField),
+}
+
+/// A form control for a record field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanEditField {
+    /// Record field.
+    pub field: String,
+    /// Label.
+    pub label: String,
+    /// Labels of enum values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<BTreeMap<String, String>>,
+}
+
+/// A link to another page of the plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanLink {
+    /// Link text.
+    pub label: String,
+    /// Target page id.
+    pub page: String,
+    /// Route context of the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<BTreeMap<String, PlanBinding>>,
 }
 
 /// One resource call of a plan view.
@@ -1567,8 +1844,10 @@ pub enum PlanBinding {
     Const(Value),
     /// A field of the page's route context.
     Context(String),
-    /// A field of the source's output (or list element).
+    /// A field of the source's output (or list element, or record body).
     Field(String),
+    /// A system field of the shown record or row (`id`, `createdAt`, `updatedAt`).
+    Record(String),
 }
 
 /// One stored record with its system fields.
@@ -1633,6 +1912,35 @@ pub struct FormSubmission {
     pub expected_version: Option<Option<u64>>,
     /// Per-attempt idempotency key.
     pub idempotency_key: String,
+}
+
+/// Body of the same-origin page submit route (browser → host SDK): a form of a feature page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSubmitRequest {
+    /// Page surface name.
+    pub surface: String,
+    /// Page slug.
+    pub slug: String,
+    /// Route context the page was rendered with (a hint).
+    pub page_context: Map<String, Value>,
+    /// Feature ID.
+    pub feature: String,
+    /// Page ID within the feature.
+    pub page_id: String,
+    /// Form id.
+    pub form_id: String,
+    /// Submitted values by field name: strings, numbers and booleans.
+    pub values: BTreeMap<String, Value>,
+    /// Version of the record the form showed; absent for a form that creates a record.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "nullable")]
+    pub expected_version: Option<Option<u64>>,
+    /// Per-attempt idempotency key.
+    pub idempotency_key: String,
+}
+
+impl WireDocument for PageSubmitRequest {
+    const DOCUMENT: Document = Document::PageSubmitRequest;
 }
 
 /// A button press.
@@ -1846,6 +2154,9 @@ pub struct SubmitAuditEvent {
     /// Panel id, once found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel_id: Option<String>,
+    /// Page slug, for a page form (then `slot` is the page surface).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
     /// The form or button, once found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trigger: Option<SubmitTrigger>,
@@ -1977,6 +2288,36 @@ pub struct LocalInstallation {
     /// Granted storage collections of the feature; absent means none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collections: Option<Vec<String>>,
+    /// Record operations granted per collection for page access classes; absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection_operations: Option<BTreeMap<String, Vec<RecordOperation>>>,
+}
+
+/// An operation on feature records under an access class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordOperation {
+    /// Read one record.
+    Read,
+    /// List records by a bounded query.
+    List,
+    /// Create a record (server-generated id).
+    Create,
+    /// Update a record (compare-and-set).
+    Update,
+}
+
+impl RecordOperation {
+    /// Wire name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::List => "list",
+            Self::Create => "create",
+            Self::Update => "update",
+        }
+    }
 }
 
 impl LocalInstallation {
@@ -1984,6 +2325,15 @@ impl LocalInstallation {
     #[must_use]
     pub fn granted_collections(&self) -> &[String] {
         self.collections.as_deref().unwrap_or(&[])
+    }
+
+    /// Granted record operations of `collection` (empty when not granted).
+    #[must_use]
+    pub fn granted_operations(&self, collection: &str) -> &[RecordOperation] {
+        self.collection_operations
+            .as_ref()
+            .and_then(|operations| operations.get(collection))
+            .map_or(&[], Vec::as_slice)
     }
 }
 
@@ -2066,6 +2416,20 @@ pub struct CollectionDefinition {
     pub max_record_bytes: u32,
     /// Most records one tenant may create.
     pub max_records_per_tenant: u32,
+    /// Page access class and anchor field (ADR-0016).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<CollectionAccess>,
+}
+
+/// How pages reach a collection's records: the host's access class and the anchor field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionAccess {
+    /// Access class name on the page surface.
+    #[serde(rename = "class")]
+    pub class_name: String,
+    /// Required top-level string property linking a record to a host entity.
+    pub anchor: String,
 }
 
 /// The `object` type name.

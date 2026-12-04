@@ -67,6 +67,9 @@
     "valid/capability-catalog/fieldservice.json": {
       "digest": "sha256:c3a0e2f23d73bcf593d15aaaaca6ccf2333aeb2dfb5d7c00b194c3934ba30421"
     },
+    "valid/capability-catalog/storage-v2.json": {
+      "digest": "sha256:6a5cf45f95d72d7c509adeb32ef75348b71126c161cae5d26a18e11e1ec7c8fb"
+    },
     "valid/contract-bundle/empty-sections.json": {
       "digest": "sha256:76f7f1692226e1e0f6a8d3d1a063ac931d4935a9e11612a48ce9068e2f407b62"
     },
@@ -148,6 +151,9 @@
     "valid/feature-manifest/ui-only.json": {
       "digest": "sha256:c5d1a76cd2810fff6476aa2066185b847e74fd263a4e5dcd4409e565100ea8bc"
     },
+    "valid/feature-plan/collections.json": {
+      "digest": "sha256:834f3f9723f8aadff370e9919673050e0efa127975d1b21950ac3f28677e09be"
+    },
     "valid/feature-plan/open-jobs.json": {
       "digest": "sha256:c1cf5d91163e787639d86e1feb3ed6ea2b831b6f8abdbb8a5a80d7f26d667bbd"
     },
@@ -159,6 +165,9 @@
     },
     "valid/feature-record/max-safe-version-nested-body.json": {
       "digest": "sha256:3748dfda9c859dec5326472414e1226b13bc96ea5ce0a2af714fcd44baecbf78"
+    },
+    "valid/feature-storage/access-anchor.json": {
+      "digest": "sha256:fd634f05e7afa0bc0837438753acc50ced857be3abfe3d7e3be6d4d09dddd699"
     },
     "valid/feature-storage/every-field-type.json": {
       "digest": "sha256:7d37d659433b5e95b30ad5c46842104c4328a08f4f42da12e20c8964b9c36260"
@@ -304,6 +313,9 @@
     "valid/local-installation-config/collection-grants.json": {
       "digest": "sha256:0c845687c133938f588b1f22d8b657f2e34cde8be5c6da1e714b5fa8221b3c87"
     },
+    "valid/local-installation-config/collection-operations.json": {
+      "digest": "sha256:7331d7cca6260679d7d5bb80b2204468ae30cf64a068d8d21d624c320273adde"
+    },
     "valid/local-installation-config/field-service.json": {
       "digest": "sha256:a4eacc3bf3afaacfddd1ea5b8e7a6d9aef0063bc4da4f67ec46be8307301f336"
     },
@@ -328,6 +340,9 @@
     "valid/page-request/open-jobs.json": {
       "digest": "sha256:e93c5ba8ec1d07545c340c0b52a85f2266147ac6e4781f2ed1a9c13cfb1589f6"
     },
+    "valid/page-resolution/list-and-create.json": {
+      "digest": "sha256:d29e96aa7b9ddeee7426c460056548dd66ca82f1571cd7817eabd8b215eebeab"
+    },
     "valid/page-resolution/not-found.json": {
       "digest": "sha256:9673225dc387c18d00195e3e3d93fa9e3151b73d93fa25cf4361deb978e097e8"
     },
@@ -336,6 +351,15 @@
     },
     "valid/page-response/open-jobs.json": {
       "digest": "sha256:9633ea075eae85a69cdc7eeb86232ce41e3037fbb5b024bbf2b2246d0fe8dde2"
+    },
+    "valid/page-response/query-result.json": {
+      "digest": "sha256:c858b8df7d6f6d64625d519fad6ac11b71162767eccbae4e70f4c3d3bcac92be"
+    },
+    "valid/page-submit-request/create.json": {
+      "digest": "sha256:d39b4eec9854aded5c0aa7278eb496c65ef5dc732a0471a7b55edb220192e122"
+    },
+    "valid/page-submit-request/edit.json": {
+      "digest": "sha256:43650598635dd2a61a81401107053c3c2f384b77c8986c3fac017530f2c674b4"
     },
     "valid/public-key/root.json": {
       "digest": "sha256:2f87032817202c506632db5918e03cd7aaf38aec0b5e25c0646ae601f10c6e87"
@@ -409,6 +433,9 @@
     "valid/slot-resolution/no-panels.json": {
       "digest": "sha256:3d8184d356fb959916c514b34805ea7c80a5306750798d14f4fac9f9da79615a"
     },
+    "valid/slot-resolution/query-and-create.json": {
+      "digest": "sha256:1e4404eeabaa99a128e4c3ca5622c3e90dd0e18bba0b91a76544af3dbbdda7ff"
+    },
     "valid/slot-resolution/three-panels.json": {
       "digest": "sha256:6bd16a66c12ce34920e812955ed276ecccde649eec518db41eb4bf68120e9320"
     },
@@ -435,6 +462,9 @@
     },
     "valid/submit-audit-event/button-refused-forbidden.json": {
       "digest": "sha256:0ce4c215c42f447b973931e62ead966f27373e475d44ea92025eed1ab1a309e0"
+    },
+    "valid/submit-audit-event/page-record-written.json": {
+      "digest": "sha256:e936274959820d7db260c82f39a8fb0d8a79186f942238e6d9376426b176d76d"
     },
     "valid/submit-audit-event/record-replayed.json": {
       "digest": "sha256:e1f5c2f78bb1f198bcdcc878c9d18a34a7ed2f56411b53a1dc79ed58c06c518b"
@@ -528,6 +558,12 @@
     },
     "valid/ui-tree/nodes-200.json": {
       "digest": "sha256:62ddf50af41bfa083b494f11b9df69d4caec1e6cb4bfc9b7bb60019be4857037"
+    },
+    "valid/ui-tree/page-edit-form.json": {
+      "digest": "sha256:2651ad8949bad235d39b3f22d460851a583ca3f6e253971e24db14824e636512"
+    },
+    "valid/ui-tree/page-list-and-create.json": {
+      "digest": "sha256:933c5f8bc98f53062bd8b58b8b2165347db323e326400cb84a12b516137bc61c"
     },
     "valid/ui-tree/sixteen-buttons.json": {
       "digest": "sha256:2f414ccfac91e0dd83c5f5b8c5d71e0d278c9ce9b9a24fa395cd38d9a5ef7495"
@@ -778,13 +814,25 @@
       "stage": "semantic",
       "reason": "embedded report checks"
     },
-    "invalid/capability-catalog/catalog-version-2.json": {
+    "invalid/capability-catalog/access-class-unknown-operation.json": {
       "stage": "schema",
-      "reason": "only catalog version 1 exists"
+      "reason": "delete is not a record operation"
+    },
+    "invalid/capability-catalog/catalog-version-2.json": {
+      "stage": "semantic",
+      "reason": "catalog version 2 needs `storage`"
     },
     "invalid/capability-catalog/key-not-kind-and-name.json": {
       "stage": "semantic",
       "reason": "the capability key is not <kind>:<name>"
+    },
+    "invalid/capability-catalog/storage-in-version-1.json": {
+      "stage": "semantic",
+      "reason": "storage in a version 1 catalog"
+    },
+    "invalid/capability-catalog/storage-unknown-surface.json": {
+      "stage": "semantic",
+      "reason": "storage names a surface that is not a page surface capability"
     },
     "invalid/capability-catalog/unknown-relationship-target.json": {
       "stage": "semantic",
@@ -1094,9 +1142,29 @@
       "stage": "schema",
       "reason": "a binding is exactly one of const, context and field"
     },
+    "invalid/feature-plan/collection-pattern.json": {
+      "stage": "schema",
+      "reason": "record schemas have no pattern keyword"
+    },
+    "invalid/feature-plan/collection-ref-two-slashes.json": {
+      "stage": "schema",
+      "reason": "a collection reference has at most one feature qualifier"
+    },
+    "invalid/feature-plan/no-view.json": {
+      "stage": "schema",
+      "reason": "a page needs view or views"
+    },
     "invalid/feature-plan/pin-not-a-digest.json": {
       "stage": "schema",
       "reason": "pins are sha256 digests"
+    },
+    "invalid/feature-plan/record-binding-version.json": {
+      "stage": "schema",
+      "reason": "record bindings name id, createdAt or updatedAt"
+    },
+    "invalid/feature-plan/view-and-views.json": {
+      "stage": "schema",
+      "reason": "a page has view or views, not both"
     },
     "invalid/feature-plan/view-kind-form.json": {
       "stage": "schema",
@@ -1169,6 +1237,18 @@
     "invalid/feature-record/version-beyond-safe-integer.json": {
       "stage": "schema",
       "reason": "version is a safe integer"
+    },
+    "invalid/feature-storage/access-class-name.json": {
+      "stage": "schema",
+      "reason": "an access class name is kebab-case"
+    },
+    "invalid/feature-storage/anchor-not-required.json": {
+      "stage": "semantic",
+      "reason": "the access anchor is not a required property"
+    },
+    "invalid/feature-storage/anchor-not-string.json": {
+      "stage": "semantic",
+      "reason": "the access anchor is an integer property"
     },
     "invalid/feature-storage/array-item-pattern.json": {
       "stage": "schema",
@@ -2018,6 +2098,14 @@
       "stage": "schema",
       "reason": "installations are required"
     },
+    "invalid/local-installation-config/operation-unknown.json": {
+      "stage": "schema",
+      "reason": "delete is not a record operation"
+    },
+    "invalid/local-installation-config/operations-ungranted-collection.json": {
+      "stage": "semantic",
+      "reason": "operations for a collection that is not granted"
+    },
     "invalid/local-installation-config/protocol-2.json": {
       "stage": "schema",
       "reason": "protocol major 1 only"
@@ -2042,13 +2130,49 @@
       "stage": "schema",
       "reason": "a slug is one URL segment"
     },
+    "invalid/page-resolution/create-set-differs.json": {
+      "stage": "semantic",
+      "reason": "the resolved createRecord drops a set field"
+    },
     "invalid/page-resolution/panel-data-mismatch.json": {
       "stage": "semantic",
       "reason": "the page panel's data keys differ from its tree's data keys"
     },
+    "invalid/page-resolution/query-collection-missing.json": {
+      "stage": "semantic",
+      "reason": "collections do not carry the queried collection"
+    },
+    "invalid/page-resolution/query-limit-changed.json": {
+      "stage": "semantic",
+      "reason": "the resolved query changes the tree's limit"
+    },
+    "invalid/page-resolution/query-where-null.json": {
+      "stage": "schema",
+      "reason": "a substituted query value is never null"
+    },
     "invalid/page-response/missing-diagnostic-id.json": {
       "stage": "schema",
       "reason": "a served panel carries its diagnosticId"
+    },
+    "invalid/page-response/query-item-not-record.json": {
+      "stage": "semantic",
+      "reason": "a query item is not a feature-record"
+    },
+    "invalid/page-response/query-more-than-limit.json": {
+      "stage": "semantic",
+      "reason": "a query result has more items than the query limit"
+    },
+    "invalid/page-response/query-result-no-truncated.json": {
+      "stage": "semantic",
+      "reason": "a query result has items and truncated"
+    },
+    "invalid/page-submit-request/missing-page-id.json": {
+      "stage": "schema",
+      "reason": "pageId is required"
+    },
+    "invalid/page-submit-request/tenant-in-body.json": {
+      "stage": "schema",
+      "reason": "a page submit never carries a tenant"
     },
     "invalid/public-key/alg-unknown.json": {
       "stage": "schema",
@@ -2950,6 +3074,10 @@
       "stage": "schema",
       "reason": "no regex operator"
     },
+    "invalid/ui-tree/create-set-is-field.json": {
+      "stage": "semantic",
+      "reason": "a createRecord set field is also a form field"
+    },
     "invalid/ui-tree/data-input-binds-data.json": {
       "stage": "schema",
       "reason": "data input templates bind slot.* only"
@@ -3025,6 +3153,10 @@
     "invalid/ui-tree/five-record-sources.json": {
       "stage": "semantic",
       "reason": "at most 4 record sources"
+    },
+    "invalid/ui-tree/five-records-and-queries.json": {
+      "stage": "semantic",
+      "reason": "more than four record sources and queries"
     },
     "invalid/ui-tree/form-33-fields.json": {
       "stage": "semantic",
@@ -3114,6 +3246,14 @@
       "stage": "schema",
       "reason": "message character rules"
     },
+    "invalid/ui-tree/link-item-outside-list.json": {
+      "stage": "semantic",
+      "reason": "a link binds item.* outside a list item"
+    },
+    "invalid/ui-tree/link-page-not-slug.json": {
+      "stage": "schema",
+      "reason": "a link names a page slug"
+    },
     "invalid/ui-tree/list-item-array.json": {
       "stage": "schema",
       "reason": "item is one node"
@@ -3190,6 +3330,14 @@
       "stage": "schema",
       "reason": "protocol major 1 only"
     },
+    "invalid/ui-tree/query-limit-51.json": {
+      "stage": "schema",
+      "reason": "a query returns at most 50 records"
+    },
+    "invalid/ui-tree/query-three-where-fields.json": {
+      "stage": "schema",
+      "reason": "a query filters on at most two fields"
+    },
     "invalid/ui-tree/record-source-collection-kebab.json": {
       "stage": "schema",
       "reason": "collection names are lowerCamelCase"
@@ -3209,6 +3357,10 @@
     "invalid/ui-tree/record-source-id-with-space.json": {
       "stage": "schema",
       "reason": "record id pattern"
+    },
+    "invalid/ui-tree/save-and-create.json": {
+      "stage": "semantic",
+      "reason": "a form both saves and creates a record"
     },
     "invalid/ui-tree/save-record-extra-field.json": {
       "stage": "schema",

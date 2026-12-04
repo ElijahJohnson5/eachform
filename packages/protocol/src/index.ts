@@ -47,6 +47,7 @@ export { ProtocolError } from './errors.ts';
 export type { Limits } from './json.ts';
 export { checkLimits, parseJson } from './json.ts';
 export {
+  DEFAULT_QUERY_LIMIT,
   MAX_BUTTONS,
   MAX_CONDITION_DEPTH,
   MAX_FORM_FIELDS,

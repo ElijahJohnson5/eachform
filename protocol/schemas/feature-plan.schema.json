@@ -2,21 +2,30 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
   "title": "FeaturePlan",
-  "description": "FeaturePlanV1 (first cut): a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one view (`list` or `detail`) over an authorized host resource, with typed bindings: resource inputs from literals (`const`) or the page's route context (`context`), displayed values from the resource output (`field`), the route context or literals. Collections, forms, actions and further view kinds are later additions to this document (`pages.*.view.kind`, new top-level members) rather than a feature-type switch. Pre-parse limits: 64 KiB, depth 16.",
+  "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit` or `create`, ADR-0016), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. Pre-parse limits: 64 KiB, depth 16.",
   "type": "object",
   "additionalProperties": false,
   "required": ["planVersion", "feature", "pins", "permissions", "pages"],
   "properties": {
-    "planVersion": { "type": "integer", "const": 1 },
+    "planVersion": {
+      "type": "integer",
+      "const": 1
+    },
     "feature": {
       "title": "PlanFeature",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "version"],
       "properties": {
-        "id": { "$ref": "common.schema.json#/$defs/featureId" },
-        "version": { "$ref": "common.schema.json#/$defs/semver" },
-        "description": { "$ref": "common.schema.json#/$defs/description" }
+        "id": {
+          "$ref": "common.schema.json#/$defs/featureId"
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/semver"
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/description"
+        }
       }
     },
     "pins": {
@@ -26,8 +35,12 @@
       "additionalProperties": false,
       "required": ["catalog", "contract"],
       "properties": {
-        "catalog": { "$ref": "common.schema.json#/$defs/digest" },
-        "contract": { "$ref": "common.schema.json#/$defs/digest" }
+        "catalog": {
+          "$ref": "common.schema.json#/$defs/digest"
+        },
+        "contract": {
+          "$ref": "common.schema.json#/$defs/digest"
+        }
       }
     },
     "permissions": {
@@ -35,14 +48,31 @@
       "type": "array",
       "maxItems": 64,
       "uniqueItems": true,
-      "items": { "$ref": "common.schema.json#/$defs/permissionName" }
+      "items": {
+        "$ref": "common.schema.json#/$defs/permissionName"
+      }
     },
     "pages": {
       "type": "object",
       "minProperties": 1,
       "maxProperties": 16,
-      "propertyNames": { "$ref": "common.schema.json#/$defs/pageId" },
-      "additionalProperties": { "$ref": "#/$defs/page" }
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/pageId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/page"
+      }
+    },
+    "collections": {
+      "description": "The feature's own collections by name (stable: renaming a collection is a new collection). Optional.",
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/collectionName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/collection"
+      }
     }
   },
   "$defs": {
@@ -50,33 +80,62 @@
       "title": "PlanPage",
       "type": "object",
       "additionalProperties": false,
-      "required": ["surface", "slug", "title", "view"],
+      "required": ["surface", "slug", "title"],
       "properties": {
-        "surface": { "$ref": "common.schema.json#/$defs/primitiveName" },
-        "slug": { "$ref": "common.schema.json#/$defs/pageSlug" },
-        "title": { "$ref": "common.schema.json#/$defs/pageTitle" },
-        "navigation": { "$ref": "common.schema.json#/$defs/navigationEntry" },
-        "audience": { "$ref": "common.schema.json#/$defs/pageAudience" },
-        "view": { "$ref": "#/$defs/view" }
-      }
+        "surface": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "slug": {
+          "$ref": "common.schema.json#/$defs/pageSlug"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/pageTitle"
+        },
+        "navigation": {
+          "$ref": "common.schema.json#/$defs/navigationEntry"
+        },
+        "audience": {
+          "$ref": "common.schema.json#/$defs/pageAudience"
+        },
+        "view": {
+          "$ref": "#/$defs/view"
+        },
+        "views": {
+          "description": "Several views shown in order, each with a stable `id` (its data key and form id).",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/view"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "view": true
+          },
+          "required": ["view"]
+        },
+        {
+          "properties": {
+            "views": true
+          },
+          "required": ["views"]
+        }
+      ]
     },
     "view": {
       "title": "PlanView",
-      "description": "What the page shows. `list`: one row per element of the array at `items` in the source's output, showing `fields` of each element. `detail`: `fields` of the source's output.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["kind", "source", "fields"],
-      "properties": {
-        "kind": { "type": "string", "enum": ["list", "detail"] },
-        "source": { "$ref": "#/$defs/resourceSource" },
-        "items": { "$ref": "#/$defs/fieldPath" },
-        "fields": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 16,
-          "items": { "$ref": "#/$defs/displayField" }
+      "description": "What a page (part) shows: over a host resource (`source`) or one of the plan's collections (`collection`).",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/resourceView"
+        },
+        {
+          "$ref": "#/$defs/collectionView"
         }
-      }
+      ]
     },
     "resourceSource": {
       "title": "ResourceSource",
@@ -85,7 +144,9 @@
       "additionalProperties": false,
       "required": ["resource", "input"],
       "properties": {
-        "resource": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "resource": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
         "input": {
           "type": "object",
           "maxProperties": 32,
@@ -94,7 +155,9 @@
             "maxLength": 64,
             "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
           },
-          "additionalProperties": { "$ref": "#/$defs/binding" }
+          "additionalProperties": {
+            "$ref": "#/$defs/binding"
+          }
         }
       }
     },
@@ -110,13 +173,18 @@
           "minLength": 1,
           "maxLength": 64
         },
-        "value": { "$ref": "#/$defs/binding" },
-        "display": { "type": "string", "enum": ["text", "badge"] }
+        "value": {
+          "$ref": "#/$defs/binding"
+        },
+        "display": {
+          "type": "string",
+          "enum": ["text", "badge"]
+        }
       }
     },
     "binding": {
       "title": "PlanBinding",
-      "description": "`const`: a literal. `context`: a field of the page's route context (read direction: into resource inputs and displays). `field`: a field of the source's output, or of the list element in a list (only for displayed values).",
+      "description": "`const`: a literal. `context`: a field of the page's route context (read direction: into resource inputs, query values, record ids, anchors, links and displays). `field`: a field of the source's output, of the list element in a list, or of the record body (only for displayed values and links). `record`: a system field of the shown record or row (`id`, `createdAt`, `updatedAt`).",
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
@@ -124,14 +192,30 @@
       "properties": {
         "const": {
           "anyOf": [
-            { "$ref": "common.schema.json#/$defs/message" },
-            { "type": "number" },
-            { "type": "boolean" },
-            { "type": "null" }
+            {
+              "$ref": "common.schema.json#/$defs/message"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
-        "context": { "$ref": "#/$defs/fieldPath" },
-        "field": { "$ref": "#/$defs/fieldPath" }
+        "context": {
+          "$ref": "#/$defs/fieldPath"
+        },
+        "field": {
+          "$ref": "#/$defs/fieldPath"
+        },
+        "record": {
+          "type": "string",
+          "enum": ["id", "createdAt", "updatedAt"]
+        }
       }
     },
     "fieldPath": {
@@ -140,6 +224,250 @@
       "type": "string",
       "maxLength": 200,
       "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*){0,4}$"
+    },
+    "resourceView": {
+      "title": "ResourceView",
+      "description": "`list`: one row per element of the array at `items` in the source's output, showing `fields` of each element. `detail`: `fields` of the source's output. `links` lead to other pages of the plan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source", "fields"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/viewId"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["list", "detail"]
+        },
+        "title": {
+          "$ref": "#/$defs/label"
+        },
+        "source": {
+          "$ref": "#/$defs/resourceSource"
+        },
+        "items": {
+          "$ref": "#/$defs/fieldPath"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/displayField"
+          }
+        },
+        "links": {
+          "$ref": "#/$defs/links"
+        }
+      }
+    },
+    "collectionView": {
+      "title": "CollectionView",
+      "description": "A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context). Which members each kind takes is checked by the plan checker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "collection", "fields"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/viewId"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["list", "detail", "edit", "create"]
+        },
+        "title": {
+          "$ref": "#/$defs/label"
+        },
+        "collection": {
+          "$ref": "#/$defs/collectionRef"
+        },
+        "where": {
+          "type": "object",
+          "maxProperties": 2,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/binding"
+          }
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "record": {
+          "$ref": "#/$defs/binding"
+        },
+        "anchor": {
+          "$ref": "#/$defs/binding"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/displayField"
+              },
+              {
+                "$ref": "#/$defs/editField"
+              }
+            ]
+          }
+        },
+        "links": {
+          "$ref": "#/$defs/links"
+        },
+        "submitLabel": {
+          "$ref": "#/$defs/label"
+        }
+      }
+    },
+    "viewId": {
+      "title": "ViewId",
+      "description": "Stable id of a view within its page (lower-case letters and digits): the view's data key and, for edit and create views, its form id. Required in `views`.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z][a-z0-9]{0,31}$"
+    },
+    "label": {
+      "$ref": "common.schema.json#/$defs/message",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "collectionRef": {
+      "title": "CollectionRef",
+      "description": "A collection of this plan by name. `<feature>/<collection>` names another feature's collection, which a plan may not use (the checker refuses it).",
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^([a-z][a-z0-9]*(-[a-z0-9]+)*/)?[a-z][a-zA-Z0-9]{0,31}$"
+    },
+    "editField": {
+      "title": "EditField",
+      "description": "A form control for record field `field`, derived from its type in the record schema (text input, number input with the schema's bounds, checkbox, or select for an `enum`; `options` labels enum values).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "label"],
+      "properties": {
+        "field": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "options": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/label"
+          }
+        }
+      }
+    },
+    "links": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "$ref": "#/$defs/link"
+      }
+    },
+    "link": {
+      "title": "PlanLink",
+      "description": "A link to another page of this plan (`page`, a page id) with its route context bound from literals, the route context, the shown record or row (`field`, `record`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "page"],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/pageId"
+        },
+        "context": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/binding"
+          }
+        }
+      }
+    },
+    "collection": {
+      "title": "PlanCollection",
+      "description": "A feature-owned collection: lowered into the bundle's `feature-storage` with `access: { class: access, anchor: anchor.field }`. `anchor.entity` must be the entity the access class anchors to.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "access",
+        "anchor",
+        "record",
+        "indexes",
+        "maxRecordBytes",
+        "maxRecordsPerTenant"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/description"
+        },
+        "access": {
+          "$ref": "common.schema.json#/$defs/accessClassName"
+        },
+        "anchor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["field", "entity"],
+          "properties": {
+            "field": {
+              "$ref": "common.schema.json#/$defs/fieldName"
+            },
+            "entity": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][A-Za-z0-9]*$"
+            }
+          }
+        },
+        "record": {
+          "$ref": "feature-storage.schema.json#/$defs/recordSchema"
+        },
+        "indexes": {
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          }
+        },
+        "maxRecordBytes": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 65536
+        },
+        "maxRecordsPerTenant": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      }
     }
   }
 }

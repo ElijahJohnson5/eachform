@@ -110,6 +110,8 @@ pub enum Document {
     PageResolution,
     /// Same-origin page route response, host SDK → browser (`page-response`).
     PageResponse,
+    /// Same-origin page submit route body, browser → host SDK (`page-submit-request`).
+    PageSubmitRequest,
     /// Capability Catalog derived from a host's registrations (`capability-catalog`).
     CapabilityCatalog,
     /// Trusted declarative feature plan, compiler input (`feature-plan`).
@@ -118,7 +120,7 @@ pub enum Document {
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 54] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -170,6 +172,7 @@ impl Document {
         Self::PageRequest,
         Self::PageResolution,
         Self::PageResponse,
+        Self::PageSubmitRequest,
         Self::CapabilityCatalog,
         Self::FeaturePlan,
     ];
@@ -229,6 +232,7 @@ impl Document {
             Self::PageRequest => "page-request",
             Self::PageResolution => "page-resolution",
             Self::PageResponse => "page-response",
+            Self::PageSubmitRequest => "page-submit-request",
             Self::CapabilityCatalog => "capability-catalog",
             Self::FeaturePlan => "feature-plan",
         }
@@ -297,6 +301,7 @@ impl Document {
             Self::PageRequest => "page-request.schema.json",
             Self::PageResolution => "page-resolution.schema.json",
             Self::PageResponse => "page-response.schema.json",
+            Self::PageSubmitRequest => "page-submit-request.schema.json",
             Self::CapabilityCatalog => "capability-catalog.schema.json",
             Self::FeaturePlan => "feature-plan.schema.json",
         }
@@ -364,6 +369,7 @@ impl Document {
             Self::PageRequest => (64 * KIB, 32),
             Self::PageResolution => (512 * KIB, 64),
             Self::PageResponse => (1024 * KIB, 64),
+            Self::PageSubmitRequest => (16 * KIB, 16),
             Self::CapabilityCatalog => (1024 * KIB, 64),
             Self::FeaturePlan => (64 * KIB, 16),
         };
@@ -378,7 +384,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://eachform.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 54] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 55] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -588,6 +594,10 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 54] = [
     (
         "page-response.schema.json",
         include_str!("../../../protocol/schemas/page-response.schema.json"),
+    ),
+    (
+        "page-submit-request.schema.json",
+        include_str!("../../../protocol/schemas/page-submit-request.schema.json"),
     ),
     (
         "capability-catalog.schema.json",

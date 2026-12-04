@@ -1,0 +1,16 @@
+{
+  "surface": "custom.page",
+  "slug": "note-edit",
+  "pageContext": {
+    "recordId": "r1"
+  },
+  "feature": "feature-b",
+  "pageId": "note-edit",
+  "formId": "edit",
+  "values": {
+    "title": "Ladder",
+    "state": "done"
+  },
+  "expectedVersion": 3,
+  "idempotencyKey": "0123456789abcdef0123456789abcdee"
+}

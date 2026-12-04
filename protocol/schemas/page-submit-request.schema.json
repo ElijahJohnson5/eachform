@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.invalid/protocol/v1/page-submit-request.schema.json",
+  "title": "PageSubmitRequest",
+  "description": "Body of the host's same-origin page submit route (browser React SDK -> host server SDK, ADR-0016): a user submits a form of a feature page. It names the page and the form only: the SDK derives tenant and actor from its verified session, re-resolves the page by slug through the runtime (`resolve-page`) for the actor, requires it to render for them now, and takes the record to write or create (and its anchor) from that authoritative tree, never from the browser. `values` and `expectedVersion` follow `submit-request` form submissions; a form that creates a record sends no `expectedVersion`. The answer is a `submit-response` or a `submit-problem`. Pre-parse limits: 16 KiB, depth 16.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "surface",
+    "slug",
+    "pageContext",
+    "feature",
+    "pageId",
+    "formId",
+    "values",
+    "idempotencyKey"
+  ],
+  "properties": {
+    "surface": {
+      "$ref": "common.schema.json#/$defs/primitiveName"
+    },
+    "slug": {
+      "$ref": "common.schema.json#/$defs/pageSlug"
+    },
+    "pageContext": {
+      "description": "The route context the page was rendered with; validated against the surface's context schema again. A hint, never a credential.",
+      "type": "object",
+      "additionalProperties": true
+    },
+    "feature": {
+      "$ref": "common.schema.json#/$defs/featureId"
+    },
+    "pageId": {
+      "$ref": "common.schema.json#/$defs/pageId"
+    },
+    "idempotencyKey": {
+      "$ref": "common.schema.json#/$defs/idempotencyKey"
+    },
+    "formId": {
+      "$ref": "common.schema.json#/$defs/triggerId"
+    },
+    "values": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/fieldName"
+      },
+      "additionalProperties": {
+        "$ref": "submit-request.schema.json#/$defs/fieldValue"
+      }
+    },
+    "expectedVersion": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

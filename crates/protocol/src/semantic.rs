@@ -12,7 +12,10 @@ use crate::compat::check_tree_storage;
 use crate::documents::Document;
 use crate::error::{ProtocolError, Stage};
 use crate::normalize_integers;
-use crate::types::{CollectionDefinition, FeatureStorage, FormSubmit, TreeTrigger, UiTree};
+use crate::types::{
+    CollectionDefinition, DEFAULT_QUERY_LIMIT, Expression, FeatureStorage, FormSubmit, TreeTrigger,
+    UiTree,
+};
 use crate::validate::validate_schema;
 
 /// Most nodes in one UI tree.
@@ -95,6 +98,7 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         | Document::InstallationChangeRequest
         | Document::NavigationRequest
         | Document::PageRequest
+        | Document::PageSubmitRequest
         | Document::FeaturePlan => Ok(()),
     };
     result.map_err(|message| ProtocolError::new(Stage::Semantic, message))
@@ -223,6 +227,13 @@ impl TreeWalk<'_> {
                 self.in_list_item = false;
                 return Ok(());
             }
+            "link" => {
+                if let Some(context) = node.get("context").and_then(Value::as_object) {
+                    for value in context.values() {
+                        self.check_expression(Some(value))?;
+                    }
+                }
+            }
             "button" => {
                 if self.form.is_some() {
                     return Err("a button cannot be inside a form".to_owned());
@@ -276,6 +287,22 @@ impl TreeWalk<'_> {
         }
         let fields = self.form.take().map(|form| form.fields).unwrap_or_default();
         let submit = node.get("submit").unwrap_or(&Value::Null);
+        if submit.get("saveRecord").is_some() && submit.get("createRecord").is_some() {
+            return Err(format!("form `{id}` both saves and creates a record"));
+        }
+        let set = submit
+            .get("createRecord")
+            .and_then(|create| create.get("set"))
+            .and_then(Value::as_object);
+        if let Some(field) = set
+            .into_iter()
+            .flat_map(Map::keys)
+            .find(|field| fields.contains(field.as_str()))
+        {
+            return Err(format!(
+                "form `{id}` sets `{field}`, which is also one of its fields"
+            ));
+        }
         if let Some(target) = submit.get("saveRecord") {
             let matches = self
                 .data
@@ -352,9 +379,11 @@ fn check_ui_tree(tree: &Value) -> Result<(), String> {
     let data = object(tree, "data")?;
     let records = data
         .values()
-        .filter(|source| source.get("record").is_some());
+        .filter(|source| source.get("record").is_some() || source.get("query").is_some());
     if records.count() > MAX_RECORD_SOURCES {
-        return Err(format!("more than {MAX_RECORD_SOURCES} record sources"));
+        return Err(format!(
+            "more than {MAX_RECORD_SOURCES} record sources and queries"
+        ));
     }
     let mut walk = TreeWalk {
         data,
@@ -399,31 +428,72 @@ fn check_panel(panel: &Value, at: &str, kind: PanelKind) -> Result<(), String> {
         .iter()
         .filter_map(|(key, source)| Some((key, source.get("record")?)))
         .collect();
+    let queries: BTreeMap<&String, &Value> = sources
+        .iter()
+        .filter_map(|(key, source)| Some((key, source.get("query")?)))
+        .collect();
     let data = object(panel, "data")?;
     if !sorted_keys(data).eq(sorted_keys(sources)) {
         return Err(format!("{at}.data keys differ from the tree's data keys"));
     }
     match kind {
-        PanelKind::Response => check_response_data(data, &records, at),
-        PanelKind::Resolution => check_resolution(panel, tree, sources, &records, at),
+        PanelKind::Response => check_response_data(data, &records, &queries, at),
+        PanelKind::Resolution => check_resolution(panel, tree, sources, &records, &queries, at),
     }
 }
 
-/// `slot-response` data: an object per resource key, `null` or a `feature-record` per record key.
+/// A query's `limit`, or the default when the tree sets none.
+fn query_limit(query: &Value) -> u64 {
+    query
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(u64::from(DEFAULT_QUERY_LIMIT))
+}
+
+/// A `feature-record` (schema and semantic checks).
+fn check_record_value(value: &Value, at: &str) -> Result<(), String> {
+    validate_schema(Document::FeatureRecord, value)
+        .and_then(|()| check_semantics(Document::FeatureRecord, value))
+        .map_err(|err| format!("{at} is not a record: {err}"))
+}
+
+/// `slot-response` data: an object per resource key, `null` or a `feature-record` per record key,
+/// `{ items, truncated }` per query key.
 fn check_response_data(
     data: &Map<String, Value>,
     records: &BTreeMap<&String, &Value>,
+    queries: &BTreeMap<&String, &Value>,
     at: &str,
 ) -> Result<(), String> {
     for (key, value) in data {
-        if !records.contains_key(key) {
+        if let Some(query) = queries.get(key) {
+            let result = value.as_object();
+            let keys_match = result.is_some_and(|result| {
+                sorted_keys(result)
+                    .map(String::as_str)
+                    .eq(["items", "truncated"])
+            });
+            let items = value.get("items").and_then(Value::as_array);
+            let truncated = value.get("truncated").is_some_and(Value::is_boolean);
+            let (true, Some(items), true) = (keys_match, items, truncated) else {
+                return Err(format!(
+                    "{at}.data.{key} is not a query result ({{ items, truncated }})"
+                ));
+            };
+            if items.len() as u64 > query_limit(query) {
+                return Err(format!(
+                    "{at}.data.{key} has more items than the query's limit"
+                ));
+            }
+            for (index, item) in items.iter().enumerate() {
+                check_record_value(item, &format!("{at}.data.{key}.items[{index}]"))?;
+            }
+        } else if !records.contains_key(key) {
             if !value.is_object() {
                 return Err(format!("{at}.data.{key} is not a resource output object"));
             }
         } else if !value.is_null() {
-            validate_schema(Document::FeatureRecord, value)
-                .and_then(|()| check_semantics(Document::FeatureRecord, value))
-                .map_err(|err| format!("{at}.data.{key} is not a record: {err}"))?;
+            check_record_value(value, &format!("{at}.data.{key}"))?;
         }
     }
     Ok(())
@@ -445,12 +515,50 @@ fn check_resolution(
     tree: &Value,
     sources: &Map<String, Value>,
     records: &BTreeMap<&String, &Value>,
+    queries: &BTreeMap<&String, &Value>,
     at: &str,
 ) -> Result<(), String> {
     let data = object(panel, "data")?;
     for (key, source) in sources {
         let request = data.get(key).unwrap_or(&Value::Null);
-        if let Some(locator) = source.get("record") {
+        if let Some(template) = source.get("query") {
+            let Some(query) = request.get("query") else {
+                return Err(format!("{at}.data.{key} is not a query"));
+            };
+            if query.get("collection") != template.get("collection") {
+                return Err(format!(
+                    "{at}.data.{key} queries another collection than the tree's"
+                ));
+            }
+            if query.get("limit").and_then(Value::as_u64) != Some(query_limit(template)) {
+                return Err(format!("{at}.data.{key} changes the tree's query limit"));
+            }
+            let empty = Map::new();
+            let filter = template
+                .get("where")
+                .and_then(Value::as_object)
+                .unwrap_or(&empty);
+            let resolved = query
+                .get("where")
+                .and_then(Value::as_object)
+                .unwrap_or(&empty);
+            if !sorted_keys(resolved).eq(sorted_keys(filter)) {
+                return Err(format!(
+                    "{at}.data.{key}.where fields differ from the tree's"
+                ));
+            }
+            for (field, value) in filter {
+                if bind_path(Some(value)).is_none()
+                    && !resolved
+                        .get(field)
+                        .is_some_and(|resolved| same_json(resolved, value))
+                {
+                    return Err(format!(
+                        "{at}.data.{key}.where.{field} changes the tree's literal"
+                    ));
+                }
+            }
+        } else if let Some(locator) = source.get("record") {
             let Some(record) = request.get("record") else {
                 return Err(format!("{at}.data.{key} is not a record read"));
             };
@@ -474,16 +582,25 @@ fn check_resolution(
     }
 
     let collections = optional_object(panel, "collections");
-    let named: BTreeSet<&str> = records
+    let typed_tree: UiTree = typed(tree)?;
+    let triggers = typed_tree.triggers();
+    let mut named: BTreeSet<&str> = records
         .values()
-        .map(|locator| str_of(locator, "collection"))
+        .chain(queries.values())
+        .map(|source| str_of(source, "collection"))
         .collect();
+    for trigger in &triggers {
+        if let TreeTrigger::Form { submit, .. } = trigger
+            && let Some(create) = &submit.create_record
+        {
+            named.insert(create.collection.as_str());
+        }
+    }
     if !sorted_keys(&collections).map(String::as_str).eq(named) {
         return Err(format!(
             "{at}.collections differ from the tree's record collections"
         ));
     }
-    let typed_tree: UiTree = typed(tree)?;
     let storage = FeatureStorage {
         protocol: crate::PROTOCOL_VERSION,
         collections: typed::<BTreeMap<String, CollectionDefinition>>(&Value::Object(collections))?,
@@ -493,7 +610,6 @@ fn check_resolution(
     }
 
     let forms = optional_object(panel, "forms");
-    let triggers = typed_tree.triggers();
     let tree_forms: BTreeMap<&str, &FormSubmit> = triggers
         .iter()
         .filter_map(|trigger| match trigger {
@@ -528,6 +644,51 @@ fn check_resolution(
             _ => {
                 return Err(format!(
                     "{at}.forms.{id}.saveRecord differs from the tree's form"
+                ));
+            }
+        }
+        match (&submit.create_record, resolved.get("createRecord")) {
+            (None, None) => {}
+            (Some(create), Some(created)) => {
+                if created.get("collection").and_then(Value::as_str)
+                    != Some(create.collection.as_str())
+                {
+                    return Err(format!(
+                        "{at}.forms.{id}.createRecord creates in another collection"
+                    ));
+                }
+                let empty = Map::new();
+                let values = created
+                    .get("set")
+                    .and_then(Value::as_object)
+                    .unwrap_or(&empty);
+                let set = create.set.clone().unwrap_or_default();
+                if !sorted_keys(values)
+                    .map(String::as_str)
+                    .eq(set.keys().map(String::as_str))
+                {
+                    return Err(format!(
+                        "{at}.forms.{id}.createRecord.set fields differ from the tree's"
+                    ));
+                }
+                for (field, expression) in &set {
+                    if let Expression::Literal(literal) = expression {
+                        let literal =
+                            serde_json::to_value(literal).map_err(|err| err.to_string())?;
+                        if !values
+                            .get(field)
+                            .is_some_and(|value| same_json(value, &literal))
+                        {
+                            return Err(format!(
+                                "{at}.forms.{id}.createRecord.set.{field} changes the tree's literal"
+                            ));
+                        }
+                    }
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "{at}.forms.{id}.createRecord differs from the tree's form"
                 ));
             }
         }
@@ -615,6 +776,17 @@ fn check_local_installation_config(config: &Value) -> Result<(), String> {
             return Err(format!(
                 "installations[{index}]: duplicate installation {tenant} {feature}"
             ));
+        }
+        let granted = array(installation.get("collections"));
+        let operations = installation
+            .get("collectionOperations")
+            .and_then(Value::as_object);
+        for collection in operations.into_iter().flat_map(Map::keys) {
+            if !granted.iter().any(|name| name.as_str() == Some(collection)) {
+                return Err(format!(
+                    "installations[{index}].collectionOperations.{collection} is not a granted collection"
+                ));
+            }
         }
     }
     Ok(())
@@ -776,6 +948,21 @@ fn check_capability_catalog(catalog: &Value) -> Result<(), String> {
             }
         }
     }
+    let version = catalog.get("catalogVersion").and_then(Value::as_u64);
+    let storage = catalog.get("storage");
+    if (version == Some(2)) != storage.is_some_and(Value::is_object) {
+        return Err("`storage` is present exactly in catalog version 2".to_owned());
+    }
+    let surfaces = storage
+        .and_then(|storage| storage.get("surfaces"))
+        .and_then(Value::as_object);
+    for surface in surfaces.into_iter().flat_map(Map::keys) {
+        if !capabilities.contains_key(&format!("pageSurface:{surface}")) {
+            return Err(format!(
+                "storage.surfaces.{surface} is not a page surface capability"
+            ));
+        }
+    }
     for (index, diagnostic) in array(catalog.get("diagnostics")).iter().enumerate() {
         let subject = str_of(diagnostic, "capability");
         if !capabilities.contains_key(subject) {
@@ -815,6 +1002,25 @@ fn check_feature_storage(storage: &Value) -> Result<(), String> {
                     ));
                 }
                 Some(_) => {}
+            }
+        }
+        if let Some(anchor) = collection
+            .get("access")
+            .and_then(|access| access.get("anchor"))
+            .and_then(Value::as_str)
+        {
+            let is_string = properties
+                .get(anchor)
+                .and_then(|schema| schema.get("type"))
+                .and_then(Value::as_str)
+                == Some("string");
+            let required = array(record.get("required"))
+                .iter()
+                .any(|field| field.as_str() == Some(anchor));
+            if !is_string || !required {
+                return Err(format!(
+                    "collections.{name}.access.anchor: `{anchor}` is not a required string property"
+                ));
             }
         }
     }

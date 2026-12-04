@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://eachform.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report" | "installation-snapshot" | "installation-index" | "kill-switch-policy" | "runtime-ack" | "signed-envelope" | "key-certificate" | "trust-root" | "public-key" | "signing-key" | "runtime-sync-response" | "build-lease-request" | "build-lease" | "build-heartbeat-request" | "build-heartbeat-response" | "build-complete-request" | "contract-registration" | "draft-created" | "build-request" | "build-created" | "build-status" | "approve-request" | "installation-request" | "installation-change-request" | "installation-state" | "navigation-request" | "navigation-resolution" | "page-request" | "page-resolution" | "page-response" | "capability-catalog" | "feature-plan";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report" | "installation-snapshot" | "installation-index" | "kill-switch-policy" | "runtime-ack" | "signed-envelope" | "key-certificate" | "trust-root" | "public-key" | "signing-key" | "runtime-sync-response" | "build-lease-request" | "build-lease" | "build-heartbeat-request" | "build-heartbeat-response" | "build-complete-request" | "contract-registration" | "draft-created" | "build-request" | "build-created" | "build-status" | "approve-request" | "installation-request" | "installation-change-request" | "installation-state" | "navigation-request" | "navigation-resolution" | "page-request" | "page-resolution" | "page-response" | "page-submit-request" | "capability-catalog" | "feature-plan";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -74,6 +74,7 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "page-request",
   "page-resolution",
   "page-response",
+  "page-submit-request",
   "capability-catalog",
   "feature-plan"
 ];
@@ -385,6 +386,12 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "schemaId": "https://eachform.invalid/protocol/v1/page-response.schema.json",
     "maxBytes": 1048576,
     "maxDepth": 64
+  },
+  "page-submit-request": {
+    "schema": "page-submit-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/page-submit-request.schema.json",
+    "maxBytes": 16384,
+    "maxDepth": 16
   },
   "capability-catalog": {
     "schema": "capability-catalog.schema.json",
@@ -1033,7 +1040,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/capability-catalog.schema.json",
     "title": "CapabilityCatalog",
-    "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, every schema reference names a key of `schemas`, and every relationship target and diagnostic capability names a key of `capabilities`. Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1048,8 +1055,12 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     ],
     "properties": {
       "catalogVersion": {
+        "description": "1: slice 3 (pages over resources). 2 adds `storage` (feature-owned collections and their views, ADR-0016); a version 1 catalog has no `storage`.",
         "type": "integer",
-        "const": 1
+        "enum": [
+          1,
+          2
+        ]
       },
       "appId": {
         "$ref": "common.schema.json#/$defs/opaqueId"
@@ -1084,6 +1095,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "renderer": {
         "$ref": "#/$defs/renderer"
+      },
+      "storage": {
+        "$ref": "#/$defs/storage"
       },
       "diagnostics": {
         "type": "array",
@@ -1247,6 +1261,159 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           }
         }
       },
+      "storage": {
+        "title": "StorageSupport",
+        "description": "What a plan needs to know to define feature-owned collections and views over them (catalog version 2, ADR-0016): the view kinds and editable field types the plan compiler supports, the bounds it enforces, and per page surface the route-context field carrying a record id and the host's access classes (derived from the surface's registration). An access class is the host's reusable rule for records anchored to one of its entities: the operations it allows, the roles each operation needs, and the anchor entity with the route-context field that names it. It describes authority and never confers it: installations still grant each collection and its operations.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "viewKinds",
+          "fieldTypes",
+          "limits",
+          "surfaces"
+        ],
+        "properties": {
+          "viewKinds": {
+            "type": "array",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 32,
+              "pattern": "^[a-z][A-Za-z]*$"
+            }
+          },
+          "fieldTypes": {
+            "description": "Record field types a view can edit: `string` (text input, at most 500 characters), `enum` (a string with `enum`: select), `integer` and `number` (number input with the schema's bounds), `boolean` (checkbox).",
+            "type": "array",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 32,
+              "pattern": "^[a-z][A-Za-z]*$"
+            }
+          },
+          "limits": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][A-Za-z0-9]*$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "surfaces": {
+            "type": "object",
+            "maxProperties": 64,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/primitiveName"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/surfaceStorage"
+            }
+          }
+        }
+      },
+      "surfaceStorage": {
+        "title": "SurfaceStorage",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accessClasses"
+        ],
+        "properties": {
+          "recordContext": {
+            "description": "The route-context field that carries a record id, for pages showing or editing one record.",
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "accessClasses": {
+            "type": "object",
+            "maxProperties": 16,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/accessClassName"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/accessClass"
+            }
+          }
+        }
+      },
+      "accessClass": {
+        "title": "AccessClass",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "description",
+          "anchor",
+          "operations"
+        ],
+        "properties": {
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "anchor": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z][A-Za-z0-9]*$"
+              },
+              "context": {
+                "description": "The route-context field that names the anchor entity, where a create or an anchored list takes it from.",
+                "$ref": "common.schema.json#/$defs/fieldName"
+              }
+            }
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "common.schema.json#/$defs/recordOperation"
+            }
+          },
+          "roles": {
+            "description": "Roles an actor needs per operation, when the host restricts it by role (besides its own rule on the anchor).",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "read": {
+                "$ref": "#/$defs/roleList"
+              },
+              "list": {
+                "$ref": "#/$defs/roleList"
+              },
+              "create": {
+                "$ref": "#/$defs/roleList"
+              },
+              "update": {
+                "$ref": "#/$defs/roleList"
+              }
+            }
+          }
+        }
+      },
+      "roleList": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 16,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "common.schema.json#/$defs/roleName"
+        }
+      },
       "nodeTypes": {
         "type": "array",
         "maxItems": 64,
@@ -1381,6 +1548,24 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "type": "string",
         "maxLength": 64,
         "pattern": "^[a-z][a-z0-9_.:-]*$"
+      },
+      "accessClassName": {
+        "title": "AccessClassName",
+        "description": "Name of a record access class a host registers on a page surface (kebab-case, at most 64 characters), e.g. job-anchored: the host's reusable rule for records anchored to one of its entities.",
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+      },
+      "recordOperation": {
+        "title": "RecordOperation",
+        "description": "An operation on feature records under an access class: `read` one record, `list` records by a bounded query, `create` a record (server-generated id), `update` a record (compare-and-set).",
+        "type": "string",
+        "enum": [
+          "read",
+          "list",
+          "create",
+          "update"
+        ]
       },
       "traceId": {
         "title": "TraceId",
@@ -2395,7 +2580,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
     "title": "FeaturePlan",
-    "description": "FeaturePlanV1 (first cut): a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one view (`list` or `detail`) over an authorized host resource, with typed bindings: resource inputs from literals (`const`) or the page's route context (`context`), displayed values from the resource output (`field`), the route context or literals. Collections, forms, actions and further view kinds are later additions to this document (`pages.*.view.kind`, new top-level members) rather than a feature-type switch. Pre-parse limits: 64 KiB, depth 16.",
+    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit` or `create`, ADR-0016), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. Pre-parse limits: 64 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -2467,6 +2652,17 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "additionalProperties": {
           "$ref": "#/$defs/page"
         }
+      },
+      "collections": {
+        "description": "The feature's own collections by name (stable: renaming a collection is a new collection). Optional.",
+        "type": "object",
+        "maxProperties": 16,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/collectionName"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/collection"
+        }
       }
     },
     "$defs": {
@@ -2477,8 +2673,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "required": [
           "surface",
           "slug",
-          "title",
-          "view"
+          "title"
         ],
         "properties": {
           "surface": {
@@ -2498,42 +2693,47 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "view": {
             "$ref": "#/$defs/view"
+          },
+          "views": {
+            "description": "Several views shown in order, each with a stable `id` (its data key and form id).",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/$defs/view"
+            }
           }
-        }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "view": true
+            },
+            "required": [
+              "view"
+            ]
+          },
+          {
+            "properties": {
+              "views": true
+            },
+            "required": [
+              "views"
+            ]
+          }
+        ]
       },
       "view": {
         "title": "PlanView",
-        "description": "What the page shows. `list`: one row per element of the array at `items` in the source's output, showing `fields` of each element. `detail`: `fields` of the source's output.",
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "kind",
-          "source",
-          "fields"
-        ],
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "list",
-              "detail"
-            ]
+        "description": "What a page (part) shows: over a host resource (`source`) or one of the plan's collections (`collection`).",
+        "oneOf": [
+          {
+            "$ref": "#/$defs/resourceView"
           },
-          "source": {
-            "$ref": "#/$defs/resourceSource"
-          },
-          "items": {
-            "$ref": "#/$defs/fieldPath"
-          },
-          "fields": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 16,
-            "items": {
-              "$ref": "#/$defs/displayField"
-            }
+          {
+            "$ref": "#/$defs/collectionView"
           }
-        }
+        ]
       },
       "resourceSource": {
         "title": "ResourceSource",
@@ -2591,7 +2791,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "binding": {
         "title": "PlanBinding",
-        "description": "`const`: a literal. `context`: a field of the page's route context (read direction: into resource inputs and displays). `field`: a field of the source's output, or of the list element in a list (only for displayed values).",
+        "description": "`const`: a literal. `context`: a field of the page's route context (read direction: into resource inputs, query values, record ids, anchors, links and displays). `field`: a field of the source's output, of the list element in a list, or of the record body (only for displayed values and links). `record`: a system field of the shown record or row (`id`, `createdAt`, `updatedAt`).",
         "type": "object",
         "additionalProperties": false,
         "minProperties": 1,
@@ -2618,6 +2818,14 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "field": {
             "$ref": "#/$defs/fieldPath"
+          },
+          "record": {
+            "type": "string",
+            "enum": [
+              "id",
+              "createdAt",
+              "updatedAt"
+            ]
           }
         }
       },
@@ -2627,6 +2835,275 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "type": "string",
         "maxLength": 200,
         "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*){0,4}$"
+      },
+      "resourceView": {
+        "title": "ResourceView",
+        "description": "`list`: one row per element of the array at `items` in the source's output, showing `fields` of each element. `detail`: `fields` of the source's output. `links` lead to other pages of the plan.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "source",
+          "fields"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/viewId"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "list",
+              "detail"
+            ]
+          },
+          "title": {
+            "$ref": "#/$defs/label"
+          },
+          "source": {
+            "$ref": "#/$defs/resourceSource"
+          },
+          "items": {
+            "$ref": "#/$defs/fieldPath"
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/$defs/displayField"
+            }
+          },
+          "links": {
+            "$ref": "#/$defs/links"
+          }
+        }
+      },
+      "collectionView": {
+        "title": "CollectionView",
+        "description": "A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context). Which members each kind takes is checked by the plan checker.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "collection",
+          "fields"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/viewId"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "list",
+              "detail",
+              "edit",
+              "create"
+            ]
+          },
+          "title": {
+            "$ref": "#/$defs/label"
+          },
+          "collection": {
+            "$ref": "#/$defs/collectionRef"
+          },
+          "where": {
+            "type": "object",
+            "maxProperties": 2,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/fieldName"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/binding"
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "record": {
+            "$ref": "#/$defs/binding"
+          },
+          "anchor": {
+            "$ref": "#/$defs/binding"
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/displayField"
+                },
+                {
+                  "$ref": "#/$defs/editField"
+                }
+              ]
+            }
+          },
+          "links": {
+            "$ref": "#/$defs/links"
+          },
+          "submitLabel": {
+            "$ref": "#/$defs/label"
+          }
+        }
+      },
+      "viewId": {
+        "title": "ViewId",
+        "description": "Stable id of a view within its page (lower-case letters and digits): the view's data key and, for edit and create views, its form id. Required in `views`.",
+        "type": "string",
+        "maxLength": 32,
+        "pattern": "^[a-z][a-z0-9]{0,31}$"
+      },
+      "label": {
+        "$ref": "common.schema.json#/$defs/message",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "collectionRef": {
+        "title": "CollectionRef",
+        "description": "A collection of this plan by name. `<feature>/<collection>` names another feature's collection, which a plan may not use (the checker refuses it).",
+        "type": "string",
+        "maxLength": 100,
+        "pattern": "^([a-z][a-z0-9]*(-[a-z0-9]+)*/)?[a-z][a-zA-Z0-9]{0,31}$"
+      },
+      "editField": {
+        "title": "EditField",
+        "description": "A form control for record field `field`, derived from its type in the record schema (text input, number input with the schema's bounds, checkbox, or select for an `enum`; `options` labels enum values).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "label"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "label": {
+            "$ref": "#/$defs/label"
+          },
+          "options": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/label"
+            }
+          }
+        }
+      },
+      "links": {
+        "type": "array",
+        "maxItems": 4,
+        "items": {
+          "$ref": "#/$defs/link"
+        }
+      },
+      "link": {
+        "title": "PlanLink",
+        "description": "A link to another page of this plan (`page`, a page id) with its route context bound from literals, the route context, the shown record or row (`field`, `record`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "page"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "#/$defs/label"
+          },
+          "page": {
+            "$ref": "common.schema.json#/$defs/pageId"
+          },
+          "context": {
+            "type": "object",
+            "maxProperties": 8,
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/binding"
+            }
+          }
+        }
+      },
+      "collection": {
+        "title": "PlanCollection",
+        "description": "A feature-owned collection: lowered into the bundle's `feature-storage` with `access: { class: access, anchor: anchor.field }`. `anchor.entity` must be the entity the access class anchors to.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "access",
+          "anchor",
+          "record",
+          "indexes",
+          "maxRecordBytes",
+          "maxRecordsPerTenant"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "access": {
+            "$ref": "common.schema.json#/$defs/accessClassName"
+          },
+          "anchor": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "field",
+              "entity"
+            ],
+            "properties": {
+              "field": {
+                "$ref": "common.schema.json#/$defs/fieldName"
+              },
+              "entity": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z][A-Za-z0-9]*$"
+              }
+            }
+          },
+          "record": {
+            "$ref": "feature-storage.schema.json#/$defs/recordSchema"
+          },
+          "indexes": {
+            "type": "array",
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "common.schema.json#/$defs/fieldName"
+            }
+          },
+          "maxRecordBytes": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 65536
+          },
+          "maxRecordsPerTenant": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          }
+        }
       }
     }
   },
@@ -2676,7 +3153,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/feature-storage.schema.json",
     "title": "FeatureStorage",
-    "description": "Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean. Pre-parse limits: 64 KiB, depth 32.",
+    "description": "Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean, and an `access` anchor names a required top-level property of type string. Pre-parse limits: 64 KiB, depth 32.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -2743,6 +3220,27 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000
+          },
+          "access": {
+            "$ref": "#/$defs/collectionAccess"
+          }
+        }
+      },
+      "collectionAccess": {
+        "title": "CollectionAccess",
+        "description": "How pages reach the collection's records (ADR-0016): through the host's access class `class` on the page surface, with each record anchored to a host entity by its `anchor` field (a required top-level string property). The host evaluates the actor against the stored anchor on every read, list item and write; a page create takes the anchor from the authorized route context, an update never changes it. Without `access`, records are reachable only through slot record authorization (ADR-0012). Never changes between collection versions.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "class",
+          "anchor"
+        ],
+        "properties": {
+          "class": {
+            "$ref": "common.schema.json#/$defs/accessClassName"
+          },
+          "anchor": {
+            "$ref": "common.schema.json#/$defs/fieldName"
           }
         }
       },
@@ -3691,6 +4189,23 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "items": {
               "$ref": "common.schema.json#/$defs/collectionName"
             }
+          },
+          "collectionOperations": {
+            "description": "Record operations granted per collection for page access classes (ADR-0016). A collection whose storage declaration has an `access` class is usable on pages only for the operations listed here (absent: none), so the runtime withholds a page that reads, lists, creates or updates beyond them. Every key must also be in `collections` (checked by the runtime). Slot record access (ADR-0012) ignores it.",
+            "type": "object",
+            "maxProperties": 16,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/collectionName"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "common.schema.json#/$defs/recordOperation"
+              }
+            }
           }
         }
       }
@@ -3912,6 +4427,71 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "$ref": "slot-response.schema.json#/$defs/panel"
           }
         }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://eachform.invalid/protocol/v1/page-submit-request.schema.json",
+    "title": "PageSubmitRequest",
+    "description": "Body of the host's same-origin page submit route (browser React SDK -> host server SDK, ADR-0016): a user submits a form of a feature page. It names the page and the form only: the SDK derives tenant and actor from its verified session, re-resolves the page by slug through the runtime (`resolve-page`) for the actor, requires it to render for them now, and takes the record to write or create (and its anchor) from that authoritative tree, never from the browser. `values` and `expectedVersion` follow `submit-request` form submissions; a form that creates a record sends no `expectedVersion`. The answer is a `submit-response` or a `submit-problem`. Pre-parse limits: 16 KiB, depth 16.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "surface",
+      "slug",
+      "pageContext",
+      "feature",
+      "pageId",
+      "formId",
+      "values",
+      "idempotencyKey"
+    ],
+    "properties": {
+      "surface": {
+        "$ref": "common.schema.json#/$defs/primitiveName"
+      },
+      "slug": {
+        "$ref": "common.schema.json#/$defs/pageSlug"
+      },
+      "pageContext": {
+        "description": "The route context the page was rendered with; validated against the surface's context schema again. A hint, never a credential.",
+        "type": "object",
+        "additionalProperties": true
+      },
+      "feature": {
+        "$ref": "common.schema.json#/$defs/featureId"
+      },
+      "pageId": {
+        "$ref": "common.schema.json#/$defs/pageId"
+      },
+      "idempotencyKey": {
+        "$ref": "common.schema.json#/$defs/idempotencyKey"
+      },
+      "formId": {
+        "$ref": "common.schema.json#/$defs/triggerId"
+      },
+      "values": {
+        "type": "object",
+        "maxProperties": 32,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "additionalProperties": {
+          "$ref": "submit-request.schema.json#/$defs/fieldValue"
+        }
+      },
+      "expectedVersion": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     }
   },
@@ -4445,7 +5025,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/slot-resolution.schema.json",
     "title": "SlotResolution",
-    "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal), `collections` names exactly the tree's record collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
+    "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal, for a query a query of the tree's collection with the tree's `where` fields, literal values and `limit`, 20 when the tree has none), `collections` names exactly the tree's record, query and `createRecord` collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `createRecord` the tree's collection with exactly its `set` fields and literal values, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -4490,7 +5070,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "$ref": "ui-tree.schema.json"
           },
           "data": {
-            "description": "Data sources by data key (exactly the tree's keys): resource calls with concrete input, and record reads with a concrete id.",
+            "description": "Data sources by data key (exactly the tree's keys): resource calls with concrete input, record reads with a concrete id, and queries with concrete values.",
             "type": "object",
             "maxProperties": 8,
             "propertyNames": {
@@ -4503,12 +5083,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 },
                 {
                   "$ref": "#/$defs/recordRequest"
+                },
+                {
+                  "$ref": "#/$defs/queryRequest"
                 }
               ]
             }
           },
           "collections": {
-            "description": "Declarations, from the feature's storage, of the collections the tree's record sources name (its forms save only to those). Omitted when empty.",
+            "description": "Declarations, from the feature's storage, of the collections the tree's record sources, queries and `createRecord` forms name (its forms save only to those). Omitted when empty.",
             "type": "object",
             "minProperties": 1,
             "maxProperties": 4,
@@ -4578,6 +5161,89 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           }
         }
       },
+      "queryRequest": {
+        "title": "QueryRequest",
+        "description": "One bounded query for the host SDK to run on the feature's storage for the current tenant (page panels only), with its `where` values substituted.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "$ref": "#/$defs/resolvedQuery"
+          }
+        }
+      },
+      "resolvedQuery": {
+        "title": "ResolvedQuery",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collection",
+          "where",
+          "limit"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "common.schema.json#/$defs/collectionName"
+          },
+          "where": {
+            "type": "object",
+            "maxProperties": 2,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/fieldName"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/scalarValue"
+            }
+          },
+          "limit": {
+            "$ref": "ui-tree.schema.json#/$defs/queryLimit"
+          }
+        }
+      },
+      "scalarValue": {
+        "title": "ScalarValue",
+        "description": "A substituted query or `createRecord` value: a string (at most 500 code points), a number or a boolean.",
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 500
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      },
+      "resolvedCreate": {
+        "title": "ResolvedCreate",
+        "description": "A record a form creates: its collection and the `set` values, substituted.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collection",
+          "set"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "common.schema.json#/$defs/collectionName"
+          },
+          "set": {
+            "type": "object",
+            "maxProperties": 8,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/fieldName"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/scalarValue"
+            }
+          }
+        }
+      },
       "resolvedRecord": {
         "title": "ResolvedRecord",
         "description": "A record of a declared collection, with its id substituted from the slot context.",
@@ -4598,13 +5264,16 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "resolvedForm": {
         "title": "ResolvedForm",
-        "description": "What submitting one form writes (`saveRecord`, with its id substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).",
+        "description": "What submitting one form writes (`saveRecord`, with its id substituted, or `createRecord`, with its `set` values substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).",
         "type": "object",
         "additionalProperties": false,
         "minProperties": 1,
         "properties": {
           "saveRecord": {
             "$ref": "#/$defs/resolvedRecord"
+          },
+          "createRecord": {
+            "$ref": "#/$defs/resolvedCreate"
           },
           "thenAction": {
             "$ref": "common.schema.json#/$defs/primitiveName"
@@ -4632,7 +5301,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/slot-response.schema.json",
     "title": "SlotResponse",
-    "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object and every record key null or a valid `feature-record` (schema and semantic checks). Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit). The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), and every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean). Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -4792,6 +5461,10 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "panelId": {
         "$ref": "common.schema.json#/$defs/panelId"
+      },
+      "page": {
+        "description": "Present for a form of a feature page (page submit route): the page's slug. `slot` then names the page surface and `panelId` the page id.",
+        "$ref": "common.schema.json#/$defs/pageSlug"
       },
       "trigger": {
         "$ref": "#/$defs/trigger"
@@ -5217,7 +5890,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
     "title": "UiTree",
-    "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output or record), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
+    "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, or query result), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -5261,8 +5934,54 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           {
             "$ref": "#/$defs/recordSource"
+          },
+          {
+            "$ref": "#/$defs/recordQuery"
           }
         ]
+      },
+      "recordQuery": {
+        "title": "RecordQuery",
+        "description": "Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id, and whether more matched than were returned.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "title": "QueryTemplate",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "collection"
+            ],
+            "properties": {
+              "collection": {
+                "$ref": "common.schema.json#/$defs/collectionName"
+              },
+              "where": {
+                "type": "object",
+                "maxProperties": 2,
+                "propertyNames": {
+                  "$ref": "common.schema.json#/$defs/fieldName"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/inputValue"
+                }
+              },
+              "limit": {
+                "$ref": "#/$defs/queryLimit"
+              }
+            }
+          }
+        }
+      },
+      "queryLimit": {
+        "title": "QueryLimit",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50
       },
       "recordSource": {
         "title": "RecordSource",
@@ -5674,6 +6393,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           {
             "$ref": "#/$defs/buttonNode"
+          },
+          {
+            "$ref": "#/$defs/linkNode"
           }
         ]
       },
@@ -5897,7 +6619,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "formSubmit": {
         "title": "FormSubmit",
-        "description": "What submitting does, in this order: write the record (compare-and-set against the version the browser saw), then call the host action. At least one of the two. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version.",
+        "description": "What submitting does, in this order: write the record (compare-and-set against the version the browser saw) or create one, then call the host action. At least one of them; `saveRecord` and `createRecord` exclude each other. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version.",
         "type": "object",
         "additionalProperties": false,
         "minProperties": 1,
@@ -5905,8 +6627,35 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "saveRecord": {
             "$ref": "#/$defs/recordLocator"
           },
+          "createRecord": {
+            "$ref": "#/$defs/createRecord"
+          },
           "thenAction": {
             "$ref": "#/$defs/thenAction"
+          }
+        }
+      },
+      "createRecord": {
+        "title": "CreateRecord",
+        "description": "Creates a new record of the feature's own collection with a server-generated id (page trees only, ADR-0016): the form's field values plus `set` (literals or `slot.*` bindings substituted by the runtime, e.g. the record's anchor from the route context; never form values). A `set` field is not also a form field, and form fields plus `set` cover the record schema's required properties (stage `semantic`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collection"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "common.schema.json#/$defs/collectionName"
+          },
+          "set": {
+            "type": "object",
+            "maxProperties": 8,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/fieldName"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/inputValue"
+            }
           }
         }
       },
@@ -6198,6 +6947,39 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "confirm": {
             "$ref": "common.schema.json#/$defs/message"
+          }
+        }
+      },
+      "linkNode": {
+        "title": "LinkNode",
+        "description": "A link to another page of the same feature on the same page surface (page trees only, ADR-0016), by its slug; the host builds the URL in its own page namespace from the slug and `context` (route context values: literals or bindings, e.g. `item.id` in a list item). Opening the target is authorized again like any page. The runtime refuses a link to a slug that is not one of the feature's pages on the surface.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "label",
+          "page"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "link"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "page": {
+            "$ref": "common.schema.json#/$defs/pageSlug"
+          },
+          "context": {
+            "type": "object",
+            "maxProperties": 8,
+            "propertyNames": {
+              "$ref": "#/$defs/inputField"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/expression"
+            }
           }
         }
       },
