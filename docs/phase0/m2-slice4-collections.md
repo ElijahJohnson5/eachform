@@ -317,7 +317,8 @@ FeaturePlanV1 `collectionView` takes an optional `set` (additive): `{ "<field>":
 each value a `PlanConstant` (string under the `message` rules, number, boolean or null). Plans
 without `set` validate and lower exactly as before.
 
-- **Checker** (`packages/cli/src/plan/check.ts`): `set` only on `create` views
+- **Checker** (`packages/cli/src/plan/check-collection-views.ts` and
+  `check-collection-fields.ts`, orchestrated by `check.ts`): `set` only on `create` views
   (`plan.view.members` elsewhere). Per field: `plan.set.unknown_field` (not in the record schema),
   `plan.set.anchor` (the anchor), `plan.set.form_field` (the form also asks for it),
   `plan.set.value` (the literal is not a value of the field: type, `const`, `enum`, string lengths
