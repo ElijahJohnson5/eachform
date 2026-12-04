@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.invalid/protocol/v1/capability-catalog.schema.json",
+  "title": "CapabilityCatalog",
+  "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, every schema reference names a key of `schemas`, and every relationship target and diagnostic capability names a key of `capabilities`. Pre-parse limits: 1 MiB, depth 64.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "catalogVersion",
+    "appId",
+    "environment",
+    "contract",
+    "capabilities",
+    "schemas",
+    "renderer",
+    "diagnostics"
+  ],
+  "properties": {
+    "catalogVersion": { "type": "integer", "const": 1 },
+    "appId": { "$ref": "common.schema.json#/$defs/opaqueId" },
+    "environment": { "$ref": "common.schema.json#/$defs/environmentName" },
+    "contract": {
+      "description": "Digest of the `contract-bundle` this catalog was derived from.",
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "capabilities": {
+      "type": "object",
+      "maxProperties": 512,
+      "propertyNames": { "$ref": "#/$defs/capabilityId" },
+      "additionalProperties": { "$ref": "#/$defs/capability" }
+    },
+    "schemas": {
+      "description": "The contract's JSON Schemas that capabilities reference, by the contract's schema key.",
+      "type": "object",
+      "maxProperties": 256,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/schemaKey" },
+      "additionalProperties": { "$ref": "common.schema.json#/$defs/jsonSchemaDocument" }
+    },
+    "renderer": { "$ref": "#/$defs/renderer" },
+    "diagnostics": {
+      "type": "array",
+      "maxItems": 512,
+      "items": { "$ref": "#/$defs/diagnostic" }
+    }
+  },
+  "$defs": {
+    "capabilityKind": {
+      "title": "CapabilityKind",
+      "type": "string",
+      "enum": ["slot", "pageSurface", "navigation", "resource", "action", "hook", "component"]
+    },
+    "capabilityId": {
+      "title": "CapabilityId",
+      "description": "`<kind>:<name>`, e.g. `resource:jobs.list` or `pageSurface:custom.page`.",
+      "type": "string",
+      "maxLength": 160,
+      "pattern": "^(slot|pageSurface|navigation|resource|action|hook|component):[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*){0,7}$"
+    },
+    "capability": {
+      "title": "Capability",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "version",
+        "description",
+        "authorable",
+        "permissions",
+        "schemas",
+        "relationships"
+      ],
+      "properties": {
+        "kind": { "$ref": "#/$defs/capabilityKind" },
+        "name": {
+          "description": "The contract name: a primitive name, a component name, or for `navigation` the page surface it links to.",
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*){0,7}$"
+        },
+        "version": { "$ref": "common.schema.json#/$defs/semver" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "meaning": {
+          "description": "Concise domain meaning supplied by the provider where the description and types are not enough (units, what a state means).",
+          "$ref": "common.schema.json#/$defs/description"
+        },
+        "authorable": {
+          "description": "Whether a feature plan may use it: the provider opted in and its permissions and meaning are known.",
+          "type": "boolean"
+        },
+        "permissions": {
+          "description": "Permissions an installation must be granted to use it (from the contract).",
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/permissionName" }
+        },
+        "schemas": {
+          "description": "Its contract schemas by role, as keys of the catalog's `schemas`.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "context": { "$ref": "common.schema.json#/$defs/schemaKey" },
+            "input": { "$ref": "common.schema.json#/$defs/schemaKey" },
+            "output": { "$ref": "common.schema.json#/$defs/schemaKey" },
+            "props": { "$ref": "common.schema.json#/$defs/schemaKey" }
+          }
+        },
+        "relationships": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/relationship" }
+        }
+      }
+    },
+    "relationship": {
+      "title": "CapabilityRelationship",
+      "description": "A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "enum": ["reads", "triggers", "opens", "names"] },
+        "target": { "$ref": "#/$defs/capabilityId" },
+        "field": {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^(/[A-Za-z0-9_]+){1,8}$"
+        },
+        "entity": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z][A-Za-z0-9]*$"
+        },
+        "description": { "$ref": "common.schema.json#/$defs/description" }
+      }
+    },
+    "renderer": {
+      "title": "RendererSupport",
+      "description": "UI tree support of the host renderer: the protocol UI tree major, every node type, and the node types a page tree may use.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uiTree", "nodes", "pageNodes"],
+      "properties": {
+        "uiTree": { "$ref": "common.schema.json#/$defs/protocolMajor" },
+        "nodes": { "$ref": "#/$defs/nodeTypes" },
+        "pageNodes": { "$ref": "#/$defs/nodeTypes" }
+      }
+    },
+    "nodeTypes": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "type": "string", "maxLength": 32, "pattern": "^[a-z][A-Za-z]*$" }
+    },
+    "diagnostic": {
+      "title": "CatalogDiagnostic",
+      "description": "Why a capability is not (fully) authorable, and what the provider can do about it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "capability", "message"],
+      "properties": {
+        "code": { "type": "string", "maxLength": 64, "pattern": "^catalog\\.[a-z][a-z_]*$" },
+        "severity": { "type": "string", "enum": ["warning", "info"] },
+        "capability": { "$ref": "#/$defs/capabilityId" },
+        "message": { "$ref": "common.schema.json#/$defs/description" },
+        "fix": { "$ref": "common.schema.json#/$defs/description" }
+      }
+    }
+  }
+}

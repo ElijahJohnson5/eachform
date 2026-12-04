@@ -20,6 +20,13 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/slot-request.schema.json`                             | Slot resolution request, host SDK → runtime                                        |
 | `schemas/slot-resolution.schema.json`                          | Panels with resource calls and record reads, runtime → host SDK                    |
 | `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser                                |
+| `schemas/navigation-request.schema.json`                       | Navigation entries for a page surface, host SDK → runtime (M2 slice 3)             |
+| `schemas/navigation-resolution.schema.json`                    | The tenant's navigation entries on that surface, runtime → host SDK                |
+| `schemas/page-request.schema.json`                             | One page by slug, with its route context, host SDK → runtime                       |
+| `schemas/page-resolution.schema.json`                          | The page and its panel (or none), runtime → host SDK                               |
+| `schemas/page-response.schema.json`                            | Same-origin page route response, host SDK → browser                                |
+| `schemas/capability-catalog.schema.json`                       | What feature plans may use, derived from the contract (ADR-0015)                   |
+| `schemas/feature-plan.schema.json`                             | FeaturePlanV1: a declarative, trusted page plan, lowered to a bundle (ADR-0015)    |
 | `schemas/local-installation-config.schema.json`                | `eachform.local.json`, the runtime's Phase 1 installation file                     |
 | `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                                          |
 | `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)                             |
@@ -82,8 +89,8 @@ stage name.
 
 | Document                         | Max bytes | Max depth | Semantic checks                                                                                                                                                         |
 | -------------------------------- | --------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contract-bundle`                | 1 MiB     | 64        | Schema keys exist; permissions are declared                                                                                                                             |
-| `feature-manifest`               | 64 KiB    | 16        | `ui` or `logic` non-empty; their keys are in `requires`                                                                                                                 |
+| `contract-bundle`                | 1 MiB     | 64        | Schema keys exist; permissions are declared; `pageSurfaces`, when present, follow the same rules                                                                        |
+| `feature-manifest`               | 64 KiB    | 16        | `ui`, `logic` or `pages` non-empty; their keys are in `requires`; page slugs unique                                                                                     |
 | `guard-envelope`                 | 64 KiB    | 32        |                                                                                                                                                                         |
 | `guard-result`                   | 16 KiB    | 4         |                                                                                                                                                                         |
 | `evaluation-outcome`             | 64 KiB    | 8         |                                                                                                                                                                         |
@@ -128,6 +135,13 @@ stage name.
 | `installation-request`           | 8 KiB     | 3         |                                                                                                                                                                         |
 | `installation-change-request`    | 4 KiB     | 2         |                                                                                                                                                                         |
 | `installation-state`             | 8 KiB     | 4         | `observed.at` exists                                                                                                                                                    |
+| `navigation-request`             | 16 KiB    | 8         |                                                                                                                                                                         |
+| `navigation-resolution`          | 64 KiB    | 8         | (feature, page) and slugs unique; `order` ≥ 0                                                                                                                           |
+| `page-request`                   | 64 KiB    | 32        |                                                                                                                                                                         |
+| `page-resolution`                | 512 KiB   | 64        | `page.panel` passes the `slot-resolution` panel checks                                                                                                                  |
+| `page-response`                  | 1 MiB     | 64        | `page.panel` passes the `slot-response` panel checks                                                                                                                    |
+| `capability-catalog`             | 1 MiB     | 64        | Keys are `<kind>:<name>`; schema references and relationship targets exist                                                                                              |
+| `feature-plan`                   | 64 KiB    | 16        | None here: `eachform plan check` checks a plan against a catalog (Capability Catalog and feature plans)                                                                 |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -434,6 +448,55 @@ itself), so a resolution carries only granted collections. The `semantic` stage 
 tree (`fixtures/{valid,invalid}/slot-resolution`), including `check_tree_storage` against the
 carried collections. The SDK re-checks the actions against its own registry and the slot's
 allowlist.
+
+## Pages and navigation
+
+M2 slice 3 (ADR-0015). A contract may declare `pageSurfaces`: places where the host renders whole
+feature pages (`custom.page` in the reference app, at `/custom/<slug>`), each with a version, a
+route `context` schema (`pageSurface.<name>.context`) and permissions. The section is omitted when
+empty, so a contract without pages keeps its digest. A manifest's `pages` maps a page id to
+`{surface, slug, title, navigation?, audience?, ui}`; `requires.pageSurfaces` admits the surface.
+A page id is also the panel id of its tree.
+
+- `resolve-navigation` answers a `navigation-resolution`: the tenant's pages on the surface that
+  have a `navigation` entry (`label`, `order`), sorted by (order, feature, page), at most 64. A page
+  is listed only if it would be served: the runtime applies the same static checks as for a panel
+  (resources admitted and granted, collections granted, actions admitted) and the kill switch.
+- `resolve-page` answers a `page-resolution` with the page whose slug matches, its panel built
+  exactly like a slot panel with the route context bound as `slot.*`, or **no `page` at all** for
+  an unknown slug, another tenant's page, a withheld panel and a page context the surface does
+  not accept (the last is `400 invalid_page_context`). Not-found is one document whatever the
+  reason.
+- Page trees cannot contain forms or buttons yet (no page submit path): the runtime refuses such a
+  bundle at load. Slugs are unique per (tenant, surface) across features: a collision refuses the
+  configuration.
+- `audience` (roles) and navigation placement are host-side: the SDK drops a page whose audience
+  does not include one of the actor's roles, then asks the host's `authorize` for the surface
+  (`navigate` for listing, `open` for a page); only an exact `true` allows. The browser sees
+  only the `page-response` from the host's same-origin route, or a uniform `404`
+  `{"error":"not_found"}`.
+
+## Capability Catalog and feature plans
+
+The **Capability Catalog** (`capability-catalog`) is derived by the host SDK from the same
+registrations as the contract and pinned to its digest (`contract`). It lists every capability as
+`<kind>:<name>` (`slot`, `pageSurface`, `navigation`, `resource`, `action`, `hook`, `component`)
+with its version, description, optional `meaning`, permissions, schema keys and relationships
+(`reads`, `triggers`, `opens`, `names` with a JSON pointer `field` and an `entity`). It carries the
+contract's schemas and the renderer's node list (`pageNodes`: nodes allowed in pages). A
+capability is `authorable` only when the host opted in, it needs at least one permission and it
+has no schema warnings; actions, hooks, components and slots are never authorable in catalog
+version 1. `diagnostics` explain what is not authorable and why.
+
+A **feature plan** (`feature-plan`, FeaturePlanV1) is trusted, declarative input: pages, each a
+`list` or `detail` view over one authorable resource with inputs bound to literals or route context
+fields, and display fields bound to output fields, context or literals. `eachform plan check`
+checks a plan against a catalog and contract (pins equal the current digests, capabilities
+authorable and on the surface, bindings exist with compatible types and directions, required
+inputs bound, permissions exactly cover what is used, slugs unique) and prints each problem as a
+stable code, a JSON pointer and an alternative. `eachform plan build` lowers a checked plan
+deterministically into an ordinary bundle (`manifest.json`, `pages/<id>.json`), which installs and
+is verified like any other: nothing in a plan is a new trust path.
 
 ## Submitting
 
@@ -755,12 +818,14 @@ The host server SDK calls the runtime over HTTP/1.1 with JSON bodies, on loopbac
 network. The base path is `/v1`. Browsers never reach it: the host's same-origin route
 (`slot-response`) is the only thing the browser sees.
 
-| Endpoint                     | Auth   | Request body     | `200` body                                        |
-| ---------------------------- | ------ | ---------------- | ------------------------------------------------- |
-| `POST /v1/evaluate-guard`    | signed | `guard-envelope` | `evaluation-outcome`                              |
-| `POST /v1/resolve-slot`      | signed | `slot-request`   | `slot-resolution`                                 |
-| `GET /v1/installation-index` | signed | none             | `signed-envelope` (`eachform/installation-index`) |
-| `GET /v1/health`             | none   | none             | `runtime-health`                                  |
+| Endpoint                      | Auth   | Request body         | `200` body                                        |
+| ----------------------------- | ------ | -------------------- | ------------------------------------------------- |
+| `POST /v1/evaluate-guard`     | signed | `guard-envelope`     | `evaluation-outcome`                              |
+| `POST /v1/resolve-slot`       | signed | `slot-request`       | `slot-resolution`                                 |
+| `POST /v1/resolve-navigation` | signed | `navigation-request` | `navigation-resolution`                           |
+| `POST /v1/resolve-page`       | signed | `page-request`       | `page-resolution`                                 |
+| `GET /v1/installation-index`  | signed | none                 | `signed-envelope` (`eachform/installation-index`) |
+| `GET /v1/health`              | none   | none                 | `runtime-health`                                  |
 
 - `installation-index` (Phase 3, managed mode) returns the active snapshot's signed index
   envelope as canonical JSON, also after its lease ended (the SDK checks `notAfter`). In local

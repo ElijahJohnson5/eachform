@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/feature-manifest.schema.json",
   "title": "FeatureManifest",
-  "description": "Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. After schema validation (stage `semantic`): at least one of `ui` and `logic` is non-empty, `ui` keys appear in requires.slots and `logic` keys in requires.hooks. Pre-parse limits: 64 KiB, depth 16.",
+  "description": "Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. `pages` (optional, omitted when empty) declares the feature's pages on host page surfaces; it is the feature's lowered UI, never an access grant. After schema validation (stage `semantic`): at least one of `ui`, `logic` and `pages` is non-empty, `ui` keys appear in requires.slots, `logic` keys in requires.hooks, every page's `surface` in requires.pageSurfaces, and page slugs are unique. Pre-parse limits: 64 KiB, depth 16.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "id", "version", "requires", "permissions", "ui", "logic"],
@@ -22,6 +22,12 @@
         "resources": { "$ref": "#/$defs/primitiveRequirements" },
         "actions": { "$ref": "#/$defs/primitiveRequirements" },
         "hooks": { "$ref": "#/$defs/primitiveRequirements" },
+        "pageSurfaces": {
+          "description": "Page surfaces the feature's pages occupy. Optional and omitted when empty.",
+          "$ref": "#/$defs/primitiveRequirements",
+          "type": "object",
+          "minProperties": 1
+        },
         "components": {
           "type": "object",
           "maxProperties": 64,
@@ -51,6 +57,14 @@
       "propertyNames": { "$ref": "common.schema.json#/$defs/primitiveName" },
       "additionalProperties": { "$ref": "common.schema.json#/$defs/fileRef" }
     },
+    "pages": {
+      "description": "The feature's pages by page id: the page surface it occupies, its slug and title, an optional navigation entry and audience, and its declarative UI tree. Optional and omitted when empty.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "propertyNames": { "$ref": "common.schema.json#/$defs/pageId" },
+      "additionalProperties": { "$ref": "#/$defs/page" }
+    },
     "storage": {
       "description": "The feature's `feature-storage` document. Without it the feature has no collections, so its UI trees cannot use record sources or save records.",
       "$ref": "common.schema.json#/$defs/fileRef"
@@ -58,6 +72,21 @@
     "tests": { "$ref": "common.schema.json#/$defs/fileRef" }
   },
   "$defs": {
+    "page": {
+      "title": "FeaturePage",
+      "description": "One page of the feature. Its tree is checked like a slot panel's (data resources in requires.resources, records in the feature's storage); in protocol v1 a page tree has no forms or buttons (the runtime refuses them).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["surface", "slug", "title", "ui"],
+      "properties": {
+        "surface": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "slug": { "$ref": "common.schema.json#/$defs/pageSlug" },
+        "title": { "$ref": "common.schema.json#/$defs/pageTitle" },
+        "navigation": { "$ref": "common.schema.json#/$defs/navigationEntry" },
+        "audience": { "$ref": "common.schema.json#/$defs/pageAudience" },
+        "ui": { "$ref": "common.schema.json#/$defs/fileRef" }
+      }
+    },
     "primitiveRequirements": {
       "title": "PrimitiveRequirements",
       "type": "object",

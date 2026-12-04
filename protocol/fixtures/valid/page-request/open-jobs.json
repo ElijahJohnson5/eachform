@@ -1,0 +1,17 @@
+{
+  "protocol": 1,
+  "surface": "custom.page",
+  "surfaceVersion": "1.0.0",
+  "slug": "open-jobs",
+  "context": {
+    "appId": "app_01JDQ7Z8V4K2M9N3P5R7T9W1XY",
+    "environment": "development",
+    "tenantId": "tenant-a",
+    "actor": {
+      "id": "user_123",
+      "roles": ["supervisor"]
+    },
+    "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+  },
+  "pageContext": {}
+}

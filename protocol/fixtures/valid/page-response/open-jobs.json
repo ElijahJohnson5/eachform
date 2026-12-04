@@ -1,0 +1,56 @@
+{
+  "page": {
+    "slug": "open-jobs",
+    "title": "Open jobs",
+    "panel": {
+      "feature": "open-jobs",
+      "panelId": "open-jobs",
+      "diagnosticId": "9f86d081884c7d659a2feaa0c55ad015",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "view": {
+            "resource": "jobs.list",
+            "input": {
+              "status": "scheduled"
+            }
+          }
+        },
+        "root": {
+          "type": "list",
+          "items": {
+            "bind": "data.view.items"
+          },
+          "item": {
+            "type": "keyValue",
+            "items": [
+              {
+                "label": "Job",
+                "value": {
+                  "bind": "item.title"
+                }
+              },
+              {
+                "label": "Customer",
+                "value": {
+                  "bind": "item.customerName"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "data": {
+        "view": {
+          "items": [
+            {
+              "id": "job_1",
+              "title": "Install rooftop panels",
+              "customerName": "Acme"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

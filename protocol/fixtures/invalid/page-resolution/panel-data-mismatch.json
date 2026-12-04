@@ -1,0 +1,54 @@
+{
+  "generation": 3,
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "page": {
+    "slug": "open-jobs",
+    "title": "Open jobs",
+    "navigation": {
+      "label": "Open jobs",
+      "order": 10
+    },
+    "audience": {
+      "roles": ["supervisor", "admin"]
+    },
+    "panel": {
+      "feature": "open-jobs",
+      "panelId": "open-jobs",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "view": {
+            "resource": "jobs.list",
+            "input": {
+              "status": "scheduled"
+            }
+          }
+        },
+        "root": {
+          "type": "list",
+          "items": {
+            "bind": "data.view.items"
+          },
+          "item": {
+            "type": "keyValue",
+            "items": [
+              {
+                "label": "Job",
+                "value": {
+                  "bind": "item.title"
+                }
+              },
+              {
+                "label": "Customer",
+                "value": {
+                  "bind": "item.customerName"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "data": {}
+    }
+  }
+}

@@ -70,6 +70,10 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::BuildCompleteRequest => checks::check_build_complete_request(value),
         Document::BuildStatus => checks::check_build_status(value),
         Document::InstallationState => checks::check_installation_state(value),
+        Document::NavigationResolution => check_navigation_resolution(value),
+        Document::PageResolution => check_page(value, PanelKind::Resolution),
+        Document::PageResponse => check_page(value, PanelKind::Response),
+        Document::CapabilityCatalog => check_capability_catalog(value),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome
@@ -88,7 +92,10 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         | Document::BuildCreated
         | Document::ApproveRequest
         | Document::InstallationRequest
-        | Document::InstallationChangeRequest => Ok(()),
+        | Document::InstallationChangeRequest
+        | Document::NavigationRequest
+        | Document::PageRequest
+        | Document::FeaturePlan => Ok(()),
     };
     result.map_err(|message| ProtocolError::new(Stage::Semantic, message))
 }
@@ -623,15 +630,23 @@ fn object<'a>(value: &'a Value, key: &str) -> Result<&'a Map<String, Value>, Str
 fn check_contract_bundle(bundle: &Value) -> Result<(), String> {
     let schemas = object(bundle, "schemas")?;
     let permissions = object(bundle, "permissions")?;
-    let sections: [(&str, &[&str]); 5] = [
+    let sections: [(&str, &[&str]); 6] = [
         ("slots", &["context"]),
         ("resources", &["input", "output"]),
         ("actions", &["input", "output"]),
         ("hooks", &["input"]),
         ("components", &["props"]),
+        // Optional (omitted when empty): checked only when present.
+        ("pageSurfaces", &["context"]),
     ];
+    let empty = Map::new();
     for (section, schema_fields) in sections {
-        for (name, primitive) in object(bundle, section)? {
+        let primitives = if section == "pageSurfaces" && bundle.get(section).is_none() {
+            &empty
+        } else {
+            object(bundle, section)?
+        };
+        for (name, primitive) in primitives {
             for field in schema_fields {
                 let key = primitive.get(*field).and_then(Value::as_str).unwrap_or("");
                 if !schemas.contains_key(key) {
@@ -660,8 +675,13 @@ fn check_feature_manifest(manifest: &Value) -> Result<(), String> {
         .ok_or_else(|| "missing object `requires`".to_owned())?;
     let ui = object(manifest, "ui")?;
     let logic = object(manifest, "logic")?;
-    if ui.is_empty() && logic.is_empty() {
-        return Err("a feature needs at least one ui or logic entry".to_owned());
+    let empty = Map::new();
+    let pages = manifest
+        .get("pages")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    if ui.is_empty() && logic.is_empty() && pages.is_empty() {
+        return Err("a feature needs at least one ui, logic or pages entry".to_owned());
     }
     for (field, section) in [("ui", "slots"), ("logic", "hooks")] {
         let required = object(requires, section)?;
@@ -671,6 +691,97 @@ fn check_feature_manifest(manifest: &Value) -> Result<(), String> {
                     "{field}.{name} is not listed in requires.{section}"
                 ));
             }
+        }
+    }
+    let surfaces = requires
+        .get("pageSurfaces")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    let mut slugs = BTreeSet::new();
+    for (id, page) in pages {
+        let surface = str_of(page, "surface");
+        if !surfaces.contains_key(surface) {
+            return Err(format!(
+                "pages.{id}.surface `{surface}` is not listed in requires.pageSurfaces"
+            ));
+        }
+        let slug = str_of(page, "slug");
+        if !slugs.insert(slug) {
+            return Err(format!("pages.{id}.slug `{slug}` is used twice"));
+        }
+    }
+    Ok(())
+}
+
+/// Navigation entries: unique (feature, page) and unique slugs.
+fn check_navigation_resolution(document: &Value) -> Result<(), String> {
+    let mut pages = BTreeSet::new();
+    let mut slugs = BTreeSet::new();
+    for (index, entry) in array(document.get("entries")).iter().enumerate() {
+        let feature = str_of(entry, "feature");
+        let page = str_of(entry, "page");
+        if !pages.insert((feature, page)) {
+            return Err(format!("entries[{index}]: duplicate page {feature}/{page}"));
+        }
+        let slug = str_of(entry, "slug");
+        if !slugs.insert(slug) {
+            return Err(format!("entries[{index}]: duplicate slug {slug}"));
+        }
+    }
+    Ok(())
+}
+
+/// The panel of a page resolution or page response, when there is a page.
+fn check_page(document: &Value, kind: PanelKind) -> Result<(), String> {
+    match document.get("page").and_then(|page| page.get("panel")) {
+        Some(panel) => check_panel(panel, "page.panel", kind),
+        None => Ok(()),
+    }
+}
+
+/// Checks a schema-valid `capability-catalog`: keys are `<kind>:<name>` of their capability,
+/// schema references resolve in `schemas`, and relationship targets and diagnostic subjects are
+/// capabilities of the catalog.
+fn check_capability_catalog(catalog: &Value) -> Result<(), String> {
+    let capabilities = object(catalog, "capabilities")?;
+    let schemas = object(catalog, "schemas")?;
+    for (id, capability) in capabilities {
+        let expected = format!(
+            "{}:{}",
+            str_of(capability, "kind"),
+            str_of(capability, "name")
+        );
+        if *id != expected {
+            return Err(format!(
+                "capabilities.{id} is not keyed by its kind and name"
+            ));
+        }
+        if let Some(roles) = capability.get("schemas").and_then(Value::as_object) {
+            for (role, key) in roles {
+                let key = key.as_str().unwrap_or("");
+                if !schemas.contains_key(key) {
+                    return Err(format!(
+                        "capabilities.{id}.schemas.{role} references unknown schema `{key}`"
+                    ));
+                }
+            }
+        }
+        for (index, relationship) in array(capability.get("relationships")).iter().enumerate() {
+            if let Some(target) = relationship.get("target").and_then(Value::as_str)
+                && !capabilities.contains_key(target)
+            {
+                return Err(format!(
+                    "capabilities.{id}.relationships[{index}].target `{target}` is not a capability"
+                ));
+            }
+        }
+    }
+    for (index, diagnostic) in array(catalog.get("diagnostics")).iter().enumerate() {
+        let subject = str_of(diagnostic, "capability");
+        if !capabilities.contains_key(subject) {
+            return Err(format!(
+                "diagnostics[{index}].capability `{subject}` is not a capability"
+            ));
         }
     }
     Ok(())

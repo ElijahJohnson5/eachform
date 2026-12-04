@@ -100,11 +100,25 @@ pub enum Document {
     InstallationChangeRequest,
     /// An installation's desired state (`installation-state`).
     InstallationState,
+    /// Navigation entries request, host SDK → runtime (`navigation-request`).
+    NavigationRequest,
+    /// Navigation entries of a page surface, runtime → host SDK (`navigation-resolution`).
+    NavigationResolution,
+    /// Page resolution request, host SDK → runtime (`page-request`).
+    PageRequest,
+    /// One page for a slug, runtime → host SDK (`page-resolution`).
+    PageResolution,
+    /// Same-origin page route response, host SDK → browser (`page-response`).
+    PageResponse,
+    /// Capability Catalog derived from a host's registrations (`capability-catalog`).
+    CapabilityCatalog,
+    /// Trusted declarative feature plan, compiler input (`feature-plan`).
+    FeaturePlan,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 53] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -151,6 +165,13 @@ impl Document {
         Self::InstallationRequest,
         Self::InstallationChangeRequest,
         Self::InstallationState,
+        Self::NavigationRequest,
+        Self::NavigationResolution,
+        Self::PageRequest,
+        Self::PageResolution,
+        Self::PageResponse,
+        Self::CapabilityCatalog,
+        Self::FeaturePlan,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -203,6 +224,13 @@ impl Document {
             Self::InstallationRequest => "installation-request",
             Self::InstallationChangeRequest => "installation-change-request",
             Self::InstallationState => "installation-state",
+            Self::NavigationRequest => "navigation-request",
+            Self::NavigationResolution => "navigation-resolution",
+            Self::PageRequest => "page-request",
+            Self::PageResolution => "page-resolution",
+            Self::PageResponse => "page-response",
+            Self::CapabilityCatalog => "capability-catalog",
+            Self::FeaturePlan => "feature-plan",
         }
     }
 
@@ -264,6 +292,13 @@ impl Document {
             Self::InstallationRequest => "installation-request.schema.json",
             Self::InstallationChangeRequest => "installation-change-request.schema.json",
             Self::InstallationState => "installation-state.schema.json",
+            Self::NavigationRequest => "navigation-request.schema.json",
+            Self::NavigationResolution => "navigation-resolution.schema.json",
+            Self::PageRequest => "page-request.schema.json",
+            Self::PageResolution => "page-resolution.schema.json",
+            Self::PageResponse => "page-response.schema.json",
+            Self::CapabilityCatalog => "capability-catalog.schema.json",
+            Self::FeaturePlan => "feature-plan.schema.json",
         }
     }
 
@@ -324,6 +359,13 @@ impl Document {
             Self::InstallationRequest => (8 * KIB, 3),
             Self::InstallationChangeRequest => (4 * KIB, 2),
             Self::InstallationState => (8 * KIB, 4),
+            Self::NavigationRequest => (16 * KIB, 8),
+            Self::NavigationResolution => (64 * KIB, 8),
+            Self::PageRequest => (64 * KIB, 32),
+            Self::PageResolution => (512 * KIB, 64),
+            Self::PageResponse => (1024 * KIB, 64),
+            Self::CapabilityCatalog => (1024 * KIB, 64),
+            Self::FeaturePlan => (64 * KIB, 16),
         };
         Limits {
             max_bytes,
@@ -336,7 +378,7 @@ impl Document {
 pub const SCHEMA_BASE_URI: &str = "https://eachform.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 47] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 54] = [
     (
         "common.schema.json",
         include_str!("../../../protocol/schemas/common.schema.json"),
@@ -526,6 +568,34 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 47] = [
     (
         "installation-state.schema.json",
         include_str!("../../../protocol/schemas/installation-state.schema.json"),
+    ),
+    (
+        "navigation-request.schema.json",
+        include_str!("../../../protocol/schemas/navigation-request.schema.json"),
+    ),
+    (
+        "navigation-resolution.schema.json",
+        include_str!("../../../protocol/schemas/navigation-resolution.schema.json"),
+    ),
+    (
+        "page-request.schema.json",
+        include_str!("../../../protocol/schemas/page-request.schema.json"),
+    ),
+    (
+        "page-resolution.schema.json",
+        include_str!("../../../protocol/schemas/page-resolution.schema.json"),
+    ),
+    (
+        "page-response.schema.json",
+        include_str!("../../../protocol/schemas/page-response.schema.json"),
+    ),
+    (
+        "capability-catalog.schema.json",
+        include_str!("../../../protocol/schemas/capability-catalog.schema.json"),
+    ),
+    (
+        "feature-plan.schema.json",
+        include_str!("../../../protocol/schemas/feature-plan.schema.json"),
     ),
 ];
 

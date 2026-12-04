@@ -21,6 +21,10 @@ use eachform_protocol::{
     SlotResponse, SourceBundle, SubmitAuditEvent, SubmitProblem, SubmitRequest, SubmitResponse,
     UiTree, WireDocument, canonical_json, decode, digest_json, parse_document, validate_value,
 };
+use eachform_protocol::{
+    CapabilityCatalog, FeaturePlan, NavigationRequest, NavigationResolution, PageRequest,
+    PageResolution, PageResponse,
+};
 use serde_json::{Value, json};
 
 fn fixtures_dir() -> PathBuf {
@@ -113,6 +117,13 @@ fn typed_round_trip(doc: Document, bytes: &[u8]) -> Digest {
         Document::InstallationRequest => typed_digest::<InstallationRequest>(bytes),
         Document::InstallationChangeRequest => typed_digest::<InstallationChangeRequest>(bytes),
         Document::InstallationState => typed_digest::<InstallationState>(bytes),
+        Document::NavigationRequest => typed_digest::<NavigationRequest>(bytes),
+        Document::NavigationResolution => typed_digest::<NavigationResolution>(bytes),
+        Document::PageRequest => typed_digest::<PageRequest>(bytes),
+        Document::PageResolution => typed_digest::<PageResolution>(bytes),
+        Document::PageResponse => typed_digest::<PageResponse>(bytes),
+        Document::CapabilityCatalog => typed_digest::<CapabilityCatalog>(bytes),
+        Document::FeaturePlan => typed_digest::<FeaturePlan>(bytes),
     }
 }
 

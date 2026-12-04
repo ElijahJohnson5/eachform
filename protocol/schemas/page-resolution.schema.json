@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.invalid/protocol/v1/page-resolution.schema.json",
+  "title": "PageResolution",
+  "description": "The page installed for one tenant under one slug of a page surface (runtime -> host server SDK). `page` is absent when no installed page has the slug, or when the runtime withholds it (the same rules as a slot panel: surface version not admitted, a surface, resource or action permission not granted, a collection not granted, a resource input that does not match its schema after substituting `pageContext`, or a kill-switch disable), so an unknown, foreign, unpublished and withheld page are indistinguishable. `page.panel` is a `slot-resolution` panel whose `panelId` is the page id; the host SDK resolves its data with its own resolvers, authorization and storage. After schema validation (stage `semantic`): the panel passes the `slot-resolution` panel checks. Pre-parse limits: 512 KiB, depth 64.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["generation", "traceId"],
+  "properties": {
+    "generation": { "$ref": "common.schema.json#/$defs/safeUint" },
+    "traceId": { "$ref": "common.schema.json#/$defs/traceId" },
+    "page": { "$ref": "#/$defs/page" }
+  },
+  "$defs": {
+    "page": {
+      "title": "ResolvedPage",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "title", "panel"],
+      "properties": {
+        "slug": { "$ref": "common.schema.json#/$defs/pageSlug" },
+        "title": { "$ref": "common.schema.json#/$defs/pageTitle" },
+        "navigation": { "$ref": "common.schema.json#/$defs/navigationEntry" },
+        "audience": { "$ref": "common.schema.json#/$defs/pageAudience" },
+        "panel": { "$ref": "slot-resolution.schema.json#/$defs/panel" }
+      }
+    }
+  }
+}

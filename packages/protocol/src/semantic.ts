@@ -49,13 +49,16 @@ const BUNDLE_SECTIONS: readonly (readonly [string, readonly string[]])[] = [
   ['actions', ['input', 'output']],
   ['hooks', ['input']],
   ['components', ['props']],
+  // Optional (omitted when empty): checked only when present.
+  ['pageSurfaces', ['context']],
 ];
 
 function checkContractBundle(bundle: unknown): void {
   const schemas = object(bundle, 'schemas');
   const permissions = object(bundle, 'permissions');
   for (const [section, schemaFields] of BUNDLE_SECTIONS) {
-    for (const [name, primitive] of Object.entries(object(bundle, section))) {
+    const optional = section === 'pageSurfaces' && !(isObject(bundle) && has(bundle, section));
+    for (const [name, primitive] of Object.entries(optional ? {} : object(bundle, section))) {
       const definition = isObject(primitive) ? primitive : {};
       for (const field of schemaFields) {
         const key = definition[field];
@@ -81,8 +84,13 @@ function checkFeatureManifest(manifest: unknown): void {
   const requires = object(manifest, 'requires');
   const ui = object(manifest, 'ui');
   const logic = object(manifest, 'logic');
-  if (Object.keys(ui).length === 0 && Object.keys(logic).length === 0) {
-    throw new Error('a feature needs at least one ui or logic entry');
+  const pages = isObject(manifest) && isObject(manifest['pages']) ? manifest['pages'] : {};
+  if (
+    Object.keys(ui).length === 0 &&
+    Object.keys(logic).length === 0 &&
+    Object.keys(pages).length === 0
+  ) {
+    throw new Error('a feature needs at least one ui, logic or pages entry');
   }
   for (const [field, section] of [
     ['ui', 'slots'],
@@ -94,6 +102,20 @@ function checkFeatureManifest(manifest: unknown): void {
         throw new Error(`${field}.${name} is not listed in requires.${section}`);
       }
     }
+  }
+  const surfaces = isObject(requires['pageSurfaces']) ? requires['pageSurfaces'] : {};
+  const slugs = new Set<unknown>();
+  for (const [id, page] of Object.entries(pages)) {
+    const definition = isObject(page) ? page : {};
+    if (!has(surfaces, definition['surface'])) {
+      throw new Error(
+        `pages.${id}.surface \`${String(definition['surface'])}\` is not listed in requires.pageSurfaces`,
+      );
+    }
+    if (slugs.has(definition['slug'])) {
+      throw new Error(`pages.${id}.slug \`${String(definition['slug'])}\` is used twice`);
+    }
+    slugs.add(definition['slug']);
   }
 }
 
@@ -505,6 +527,72 @@ function checkSinglePanel(document: unknown, kind: PanelKind): void {
   if (isObject(panel)) checkPanel(panel, 'panel', kind);
 }
 
+/** Navigation entries: unique (feature, page) and unique slugs. */
+function checkNavigationResolution(document: unknown): void {
+  const entries = isObject(document) ? document['entries'] : undefined;
+  const pages = new Set<string>();
+  const slugs = new Set<unknown>();
+  for (const [index, entry] of list(entries).entries()) {
+    if (!isObject(entry)) continue;
+    const id = `${String(entry['feature'])}/${String(entry['page'])}`;
+    if (pages.has(id)) throw new Error(`entries[${index}]: duplicate page ${id}`);
+    pages.add(id);
+    if (slugs.has(entry['slug'])) {
+      throw new Error(`entries[${index}]: duplicate slug ${String(entry['slug'])}`);
+    }
+    slugs.add(entry['slug']);
+  }
+}
+
+/** The panel of a page resolution or page response, when there is a page. */
+function checkPage(document: unknown, kind: PanelKind): void {
+  const page = isObject(document) ? document['page'] : undefined;
+  if (isObject(page) && isObject(page['panel'])) checkPanel(page['panel'], 'page.panel', kind);
+}
+
+const CAPABILITY_SCHEMA_ROLES = ['context', 'input', 'output', 'props'] as const;
+
+/**
+ * Checks a schema-valid `capability-catalog`: keys are `<kind>:<name>` of their capability,
+ * schema references resolve in `schemas`, and relationship targets and diagnostic subjects are
+ * capabilities of the catalog.
+ */
+function checkCapabilityCatalog(catalog: unknown): void {
+  const capabilities = object(catalog, 'capabilities');
+  const schemas = object(catalog, 'schemas');
+  for (const [id, capability] of Object.entries(capabilities)) {
+    const definition = isObject(capability) ? capability : {};
+    if (id !== `${String(definition['kind'])}:${String(definition['name'])}`) {
+      throw new Error(`capabilities.${id} is not keyed by its kind and name`);
+    }
+    const roles = isObject(definition['schemas']) ? definition['schemas'] : {};
+    for (const role of CAPABILITY_SCHEMA_ROLES) {
+      if (has(roles, role) && !has(schemas, roles[role])) {
+        throw new Error(
+          `capabilities.${id}.schemas.${role} references unknown schema \`${String(roles[role])}\``,
+        );
+      }
+    }
+    for (const [index, relationship] of list(definition['relationships']).entries()) {
+      const target = isObject(relationship) ? relationship['target'] : undefined;
+      if (target !== undefined && !has(capabilities, target)) {
+        throw new Error(
+          `capabilities.${id}.relationships[${index}].target \`${JSON.stringify(target)}\` is not a capability`,
+        );
+      }
+    }
+  }
+  const diagnostics = isObject(catalog) ? catalog['diagnostics'] : undefined;
+  for (const [index, diagnostic] of list(diagnostics).entries()) {
+    const subject = isObject(diagnostic) ? diagnostic['capability'] : undefined;
+    if (!has(capabilities, subject)) {
+      throw new Error(
+        `diagnostics[${index}].capability \`${String(subject)}\` is not a capability`,
+      );
+    }
+  }
+}
+
 function checkLocalInstallationConfig(config: unknown): void {
   const features = object(config, 'features');
   const installations = isObject(config) ? config['installations'] : undefined;
@@ -625,6 +713,10 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'build-complete-request') checkBuildCompleteRequest(value, checkSemantics);
     else if (name === 'build-status') checkBuildStatus(value, checkSemantics);
     else if (name === 'installation-state') checkInstallationState(value);
+    else if (name === 'navigation-resolution') checkNavigationResolution(value);
+    else if (name === 'page-resolution') checkPage(value, 'resolution');
+    else if (name === 'page-response') checkPage(value, 'response');
+    else if (name === 'capability-catalog') checkCapabilityCatalog(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

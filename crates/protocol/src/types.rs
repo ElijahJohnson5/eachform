@@ -286,6 +286,10 @@ pub struct ContractBundle {
     pub hooks: BTreeMap<String, HookDefinition>,
     /// Component catalog by name.
     pub components: BTreeMap<String, ComponentDefinition>,
+    /// Page surfaces by name (omitted on the wire when empty, so contracts without page surfaces
+    /// keep their canonical form and digest).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub page_surfaces: BTreeMap<String, PageSurfaceDefinition>,
 }
 
 impl WireDocument for ContractBundle {
@@ -311,6 +315,20 @@ pub struct SlotDefinition {
     /// Schema key of the slot context.
     pub context: String,
     /// Permissions needed to render into the slot.
+    pub permissions: Vec<String>,
+}
+
+/// A host-owned page namespace features place pages on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSurfaceDefinition {
+    /// Declared semver.
+    pub version: String,
+    /// Semantic description.
+    pub description: String,
+    /// Schema key of the page's route context.
+    pub context: String,
+    /// Permissions needed to place pages on the surface.
     pub permissions: Vec<String>,
 }
 
@@ -401,6 +419,9 @@ pub struct FeatureManifest {
     pub ui: BTreeMap<String, FileRef>,
     /// Guard module per hook.
     pub logic: BTreeMap<String, FileRef>,
+    /// Pages by page id (omitted on the wire when empty).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pages: BTreeMap<String, FeaturePage>,
     /// Storage collection schemas.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<FileRef>,
@@ -427,6 +448,47 @@ pub struct FeatureRequirements {
     pub hooks: BTreeMap<String, String>,
     /// Components.
     pub components: BTreeMap<String, String>,
+    /// Page surfaces (omitted on the wire when empty).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub page_surfaces: BTreeMap<String, String>,
+}
+
+/// One page of a feature.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FeaturePage {
+    /// Page surface (a key of the contract's `pageSurfaces` and of `requires.pageSurfaces`).
+    pub surface: String,
+    /// URL segment in the host's page namespace.
+    pub slug: String,
+    /// Page heading.
+    pub title: String,
+    /// Navigation entry, if the page appears in the host's navigation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub navigation: Option<NavigationEntry>,
+    /// Roles the page is meant for (narrows only; never grants).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<PageAudience>,
+    /// The page's UI tree file.
+    pub ui: FileRef,
+}
+
+/// How a page appears in the host's navigation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NavigationEntry {
+    /// Link label.
+    pub label: String,
+    /// Ascending order (ties by feature id, then page id).
+    pub order: u32,
+}
+
+/// Roles a page is meant for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageAudience {
+    /// Host role names.
+    pub roles: Vec<String>,
 }
 
 /// Digest-pinned file in a feature bundle.
@@ -1151,6 +1213,362 @@ pub struct SlotPanel {
     /// Every data key of the tree: resource output, or a record (`feature-record` shape; `None`,
     /// serialized as `null`, when it does not exist).
     pub data: BTreeMap<String, Option<Map<String, Value>>>,
+}
+
+// ---------------------------------------------------------------------------
+// Pages and navigation (runtime private API and same-origin route)
+// ---------------------------------------------------------------------------
+
+/// Navigation entries request (host SDK → runtime).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NavigationRequest {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Page surface name.
+    pub surface: String,
+    /// Page surface contract version.
+    pub surface_version: String,
+    /// Trusted context from the host's verified session.
+    pub context: HostContext,
+}
+
+impl WireDocument for NavigationRequest {
+    const DOCUMENT: Document = Document::NavigationRequest;
+}
+
+/// Navigation entries of one page surface for one tenant (runtime → host SDK).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NavigationResolution {
+    /// Pinned installation generation.
+    pub generation: u64,
+    /// W3C trace-id.
+    pub trace_id: String,
+    /// Entries, possibly none.
+    pub entries: Vec<ResolvedNavigationEntry>,
+}
+
+impl WireDocument for NavigationResolution {
+    const DOCUMENT: Document = Document::NavigationResolution;
+}
+
+/// One installed page with a navigation entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolvedNavigationEntry {
+    /// Feature ID.
+    pub feature: String,
+    /// Page ID within the feature.
+    pub page: String,
+    /// URL segment.
+    pub slug: String,
+    /// Page heading.
+    pub title: String,
+    /// Label and order.
+    pub navigation: NavigationEntry,
+    /// Roles the page is meant for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<PageAudience>,
+}
+
+/// Page resolution request (host SDK → runtime).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageRequest {
+    /// Protocol major version (1).
+    pub protocol: u32,
+    /// Page surface name.
+    pub surface: String,
+    /// Page surface contract version.
+    pub surface_version: String,
+    /// Page slug.
+    pub slug: String,
+    /// Trusted context from the host's verified session.
+    pub context: HostContext,
+    /// Route context hint; validate it against the surface's context schema.
+    pub page_context: Map<String, Value>,
+}
+
+impl WireDocument for PageRequest {
+    const DOCUMENT: Document = Document::PageRequest;
+}
+
+/// The page installed for one tenant under one slug (runtime → host SDK).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageResolution {
+    /// Pinned installation generation.
+    pub generation: u64,
+    /// W3C trace-id.
+    pub trace_id: String,
+    /// The page, or `None` (absent on the wire) when there is none to serve.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<ResolvedPage>,
+}
+
+impl WireDocument for PageResolution {
+    const DOCUMENT: Document = Document::PageResolution;
+}
+
+/// A resolved page: its metadata and its panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolvedPage {
+    /// URL segment.
+    pub slug: String,
+    /// Page heading.
+    pub title: String,
+    /// Navigation entry, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub navigation: Option<NavigationEntry>,
+    /// Roles the page is meant for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<PageAudience>,
+    /// The page's panel (`panel_id` is the page id).
+    pub panel: ResolvedPanel,
+}
+
+/// Same-origin page route response (host SDK → browser).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageResponse {
+    /// The page to render.
+    pub page: PageView,
+}
+
+impl WireDocument for PageResponse {
+    const DOCUMENT: Document = Document::PageResponse;
+}
+
+/// A page with resolved data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageView {
+    /// URL segment.
+    pub slug: String,
+    /// Page heading.
+    pub title: String,
+    /// The panel with resolved data.
+    pub panel: SlotPanel,
+}
+
+// ---------------------------------------------------------------------------
+// Capability catalog and feature plans (authoring; compiler input)
+// ---------------------------------------------------------------------------
+
+/// Capability Catalog, version 1 (`capability-catalog`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CapabilityCatalog {
+    /// Catalog format version (1).
+    pub catalog_version: u32,
+    /// Application ID.
+    pub app_id: String,
+    /// Environment name.
+    pub environment: String,
+    /// Digest of the contract the catalog was derived from.
+    pub contract: String,
+    /// Capabilities by `<kind>:<name>`.
+    pub capabilities: BTreeMap<String, Capability>,
+    /// Referenced contract schemas by key.
+    pub schemas: BTreeMap<String, Map<String, Value>>,
+    /// Renderer support.
+    pub renderer: RendererSupport,
+    /// Why capabilities are not (fully) authorable.
+    pub diagnostics: Vec<CatalogDiagnostic>,
+}
+
+impl WireDocument for CapabilityCatalog {
+    const DOCUMENT: Document = Document::CapabilityCatalog;
+}
+
+/// One catalog capability.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Capability {
+    /// `slot`, `pageSurface`, `navigation`, `resource`, `action`, `hook` or `component`.
+    pub kind: String,
+    /// Contract name.
+    pub name: String,
+    /// Declared semver.
+    pub version: String,
+    /// Contract description.
+    pub description: String,
+    /// Provider-supplied domain meaning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meaning: Option<String>,
+    /// Whether a feature plan may use it.
+    pub authorable: bool,
+    /// Permissions an installation needs to use it.
+    pub permissions: Vec<String>,
+    /// Schema keys by role (`context`, `input`, `output`, `props`).
+    pub schemas: BTreeMap<String, String>,
+    /// Known relationships.
+    pub relationships: Vec<CapabilityRelationship>,
+}
+
+/// A known relationship of a capability.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CapabilityRelationship {
+    /// `reads`, `triggers`, `opens` or `names`.
+    #[serde(rename = "type")]
+    pub relationship: String,
+    /// Target capability id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// JSON Pointer into this capability's schema instance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// Entity the field names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity: Option<String>,
+    /// Plain-text explanation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// UI tree support of the host renderer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RendererSupport {
+    /// UI tree protocol major.
+    pub ui_tree: u32,
+    /// Every node type.
+    pub nodes: Vec<String>,
+    /// Node types a page tree may use.
+    pub page_nodes: Vec<String>,
+}
+
+/// Why a capability is not (fully) authorable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CatalogDiagnostic {
+    /// Stable code, e.g. `catalog.permissions_unknown`.
+    pub code: String,
+    /// `warning` or `info`.
+    pub severity: String,
+    /// Capability id.
+    pub capability: String,
+    /// What is wrong.
+    pub message: String,
+    /// How to fix it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+}
+
+/// FeaturePlanV1 (`feature-plan`): compiler input, never a runtime trust grant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FeaturePlan {
+    /// Plan format version (1).
+    pub plan_version: u32,
+    /// Feature identity.
+    pub feature: PlanFeature,
+    /// Catalog and contract digests the plan was written against.
+    pub pins: PlanPins,
+    /// Requested permissions.
+    pub permissions: Vec<String>,
+    /// Pages by page id.
+    pub pages: BTreeMap<String, PlanPage>,
+}
+
+impl WireDocument for FeaturePlan {
+    const DOCUMENT: Document = Document::FeaturePlan;
+}
+
+/// Feature identity in a plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanFeature {
+    /// Feature ID.
+    pub id: String,
+    /// Feature semver.
+    pub version: String,
+    /// Semantic description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// Catalog and contract pins of a plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanPins {
+    /// Capability catalog digest.
+    pub catalog: String,
+    /// Contract digest.
+    pub contract: String,
+}
+
+/// One planned page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanPage {
+    /// Page surface.
+    pub surface: String,
+    /// URL segment.
+    pub slug: String,
+    /// Page heading.
+    pub title: String,
+    /// Navigation entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub navigation: Option<NavigationEntry>,
+    /// Audience.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<PageAudience>,
+    /// What the page shows.
+    pub view: PlanView,
+}
+
+/// A page view (`list` or `detail`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanView {
+    /// `list` or `detail`.
+    pub kind: String,
+    /// The resource call.
+    pub source: PlanSource,
+    /// For `list`: the output field holding the array.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<String>,
+    /// Displayed fields.
+    pub fields: Vec<PlanDisplayField>,
+}
+
+/// One resource call of a plan view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanSource {
+    /// Resource name.
+    pub resource: String,
+    /// Input bindings by input field.
+    pub input: BTreeMap<String, PlanBinding>,
+}
+
+/// One displayed field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanDisplayField {
+    /// Label.
+    pub label: String,
+    /// Bound value.
+    pub value: PlanBinding,
+    /// `text` or `badge`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<String>,
+}
+
+/// A plan binding: exactly one of `const`, `context` and `field`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum PlanBinding {
+    /// A literal.
+    Const(Value),
+    /// A field of the page's route context.
+    Context(String),
+    /// A field of the source's output (or list element).
+    Field(String),
 }
 
 /// One stored record with its system fields.

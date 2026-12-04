@@ -5,7 +5,7 @@
 export const SCHEMA_BASE_URI = "https://eachform.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
-export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report" | "installation-snapshot" | "installation-index" | "kill-switch-policy" | "runtime-ack" | "signed-envelope" | "key-certificate" | "trust-root" | "public-key" | "signing-key" | "runtime-sync-response" | "build-lease-request" | "build-lease" | "build-heartbeat-request" | "build-heartbeat-response" | "build-complete-request" | "contract-registration" | "draft-created" | "build-request" | "build-created" | "build-status" | "approve-request" | "installation-request" | "installation-change-request" | "installation-state";
+export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report" | "installation-snapshot" | "installation-index" | "kill-switch-policy" | "runtime-ack" | "signed-envelope" | "key-certificate" | "trust-root" | "public-key" | "signing-key" | "runtime-sync-response" | "build-lease-request" | "build-lease" | "build-heartbeat-request" | "build-heartbeat-response" | "build-complete-request" | "contract-registration" | "draft-created" | "build-request" | "build-created" | "build-status" | "approve-request" | "installation-request" | "installation-change-request" | "installation-state" | "navigation-request" | "navigation-resolution" | "page-request" | "page-resolution" | "page-response" | "capability-catalog" | "feature-plan";
 
 /** Schema file, `$id` and pre-parse limits of one document. */
 export interface DocumentSpec {
@@ -68,7 +68,14 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
   "approve-request",
   "installation-request",
   "installation-change-request",
-  "installation-state"
+  "installation-state",
+  "navigation-request",
+  "navigation-resolution",
+  "page-request",
+  "page-resolution",
+  "page-response",
+  "capability-catalog",
+  "feature-plan"
 ];
 
 /** Registry of validatable documents. */
@@ -348,6 +355,48 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
     "schemaId": "https://eachform.invalid/protocol/v1/installation-state.schema.json",
     "maxBytes": 8192,
     "maxDepth": 4
+  },
+  "navigation-request": {
+    "schema": "navigation-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/navigation-request.schema.json",
+    "maxBytes": 16384,
+    "maxDepth": 8
+  },
+  "navigation-resolution": {
+    "schema": "navigation-resolution.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/navigation-resolution.schema.json",
+    "maxBytes": 65536,
+    "maxDepth": 8
+  },
+  "page-request": {
+    "schema": "page-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/page-request.schema.json",
+    "maxBytes": 65536,
+    "maxDepth": 32
+  },
+  "page-resolution": {
+    "schema": "page-resolution.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/page-resolution.schema.json",
+    "maxBytes": 524288,
+    "maxDepth": 64
+  },
+  "page-response": {
+    "schema": "page-response.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/page-response.schema.json",
+    "maxBytes": 1048576,
+    "maxDepth": 64
+  },
+  "capability-catalog": {
+    "schema": "capability-catalog.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/capability-catalog.schema.json",
+    "maxBytes": 1048576,
+    "maxDepth": 64
+  },
+  "feature-plan": {
+    "schema": "feature-plan.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
+    "maxBytes": 65536,
+    "maxDepth": 16
   }
 };
 
@@ -982,6 +1031,271 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://eachform.invalid/protocol/v1/capability-catalog.schema.json",
+    "title": "CapabilityCatalog",
+    "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, every schema reference names a key of `schemas`, and every relationship target and diagnostic capability names a key of `capabilities`. Pre-parse limits: 1 MiB, depth 64.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "catalogVersion",
+      "appId",
+      "environment",
+      "contract",
+      "capabilities",
+      "schemas",
+      "renderer",
+      "diagnostics"
+    ],
+    "properties": {
+      "catalogVersion": {
+        "type": "integer",
+        "const": 1
+      },
+      "appId": {
+        "$ref": "common.schema.json#/$defs/opaqueId"
+      },
+      "environment": {
+        "$ref": "common.schema.json#/$defs/environmentName"
+      },
+      "contract": {
+        "description": "Digest of the `contract-bundle` this catalog was derived from.",
+        "$ref": "common.schema.json#/$defs/digest"
+      },
+      "capabilities": {
+        "type": "object",
+        "maxProperties": 512,
+        "propertyNames": {
+          "$ref": "#/$defs/capabilityId"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/capability"
+        }
+      },
+      "schemas": {
+        "description": "The contract's JSON Schemas that capabilities reference, by the contract's schema key.",
+        "type": "object",
+        "maxProperties": 256,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/schemaKey"
+        },
+        "additionalProperties": {
+          "$ref": "common.schema.json#/$defs/jsonSchemaDocument"
+        }
+      },
+      "renderer": {
+        "$ref": "#/$defs/renderer"
+      },
+      "diagnostics": {
+        "type": "array",
+        "maxItems": 512,
+        "items": {
+          "$ref": "#/$defs/diagnostic"
+        }
+      }
+    },
+    "$defs": {
+      "capabilityKind": {
+        "title": "CapabilityKind",
+        "type": "string",
+        "enum": [
+          "slot",
+          "pageSurface",
+          "navigation",
+          "resource",
+          "action",
+          "hook",
+          "component"
+        ]
+      },
+      "capabilityId": {
+        "title": "CapabilityId",
+        "description": "`<kind>:<name>`, e.g. `resource:jobs.list` or `pageSurface:custom.page`.",
+        "type": "string",
+        "maxLength": 160,
+        "pattern": "^(slot|pageSurface|navigation|resource|action|hook|component):[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*){0,7}$"
+      },
+      "capability": {
+        "title": "Capability",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "name",
+          "version",
+          "description",
+          "authorable",
+          "permissions",
+          "schemas",
+          "relationships"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/$defs/capabilityKind"
+          },
+          "name": {
+            "description": "The contract name: a primitive name, a component name, or for `navigation` the page surface it links to.",
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*){0,7}$"
+          },
+          "version": {
+            "$ref": "common.schema.json#/$defs/semver"
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "meaning": {
+            "description": "Concise domain meaning supplied by the provider where the description and types are not enough (units, what a state means).",
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "authorable": {
+            "description": "Whether a feature plan may use it: the provider opted in and its permissions and meaning are known.",
+            "type": "boolean"
+          },
+          "permissions": {
+            "description": "Permissions an installation must be granted to use it (from the contract).",
+            "type": "array",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "common.schema.json#/$defs/permissionName"
+            }
+          },
+          "schemas": {
+            "description": "Its contract schemas by role, as keys of the catalog's `schemas`.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "context": {
+                "$ref": "common.schema.json#/$defs/schemaKey"
+              },
+              "input": {
+                "$ref": "common.schema.json#/$defs/schemaKey"
+              },
+              "output": {
+                "$ref": "common.schema.json#/$defs/schemaKey"
+              },
+              "props": {
+                "$ref": "common.schema.json#/$defs/schemaKey"
+              }
+            }
+          },
+          "relationships": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "$ref": "#/$defs/relationship"
+            }
+          }
+        }
+      },
+      "relationship": {
+        "title": "CapabilityRelationship",
+        "description": "A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "reads",
+              "triggers",
+              "opens",
+              "names"
+            ]
+          },
+          "target": {
+            "$ref": "#/$defs/capabilityId"
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^(/[A-Za-z0-9_]+){1,8}$"
+          },
+          "entity": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][A-Za-z0-9]*$"
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          }
+        }
+      },
+      "renderer": {
+        "title": "RendererSupport",
+        "description": "UI tree support of the host renderer: the protocol UI tree major, every node type, and the node types a page tree may use.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "uiTree",
+          "nodes",
+          "pageNodes"
+        ],
+        "properties": {
+          "uiTree": {
+            "$ref": "common.schema.json#/$defs/protocolMajor"
+          },
+          "nodes": {
+            "$ref": "#/$defs/nodeTypes"
+          },
+          "pageNodes": {
+            "$ref": "#/$defs/nodeTypes"
+          }
+        }
+      },
+      "nodeTypes": {
+        "type": "array",
+        "maxItems": 64,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z][A-Za-z]*$"
+        }
+      },
+      "diagnostic": {
+        "title": "CatalogDiagnostic",
+        "description": "Why a capability is not (fully) authorable, and what the provider can do about it.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "severity",
+          "capability",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^catalog\\.[a-z][a-z_]*$"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "warning",
+              "info"
+            ]
+          },
+          "capability": {
+            "$ref": "#/$defs/capabilityId"
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "fix": {
+            "$ref": "common.schema.json#/$defs/description"
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/common.schema.json",
     "title": "Common",
     "description": "Shared definitions for eachform protocol v1. Not a wire message on its own. Patterns use ASCII classes only ([0-9], never \\d or \\w) so Rust and ECMAScript regex engines agree.",
@@ -1086,6 +1400,71 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "type": "string",
         "maxLength": 64,
         "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+      },
+      "pageId": {
+        "title": "PageId",
+        "description": "Identifier of one page within a feature (kebab-case slug), e.g. open-jobs. Stable across refinements; it is also the page's panel id.",
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+      },
+      "pageSlug": {
+        "title": "PageSlug",
+        "description": "URL segment of a feature page in the host's page namespace (e.g. `/custom/<slug>`): lower-case letters and digits in hyphen-separated runs, 1-64 characters. Unique among the pages installed for one tenant.",
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "pageTitle": {
+        "title": "PageTitle",
+        "description": "Heading of a feature page (1-120 code points, `message` character rules).",
+        "$ref": "#/$defs/message",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "navigationEntry": {
+        "title": "NavigationEntry",
+        "description": "How a page appears in the host's navigation: its link label (1-64 code points, `message` character rules) and its order (ascending; ties by feature id, then page id).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "order"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "#/$defs/message",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        }
+      },
+      "pageAudience": {
+        "title": "PageAudience",
+        "description": "Roles a page is meant for. It only narrows: the host SDK shows or opens the page only for an actor with one of these roles (from the host's verified session) and only if the host's own page-surface rule also allows it. It never grants access.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "roles"
+        ],
+        "properties": {
+          "roles": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/roleName"
+            }
+          }
+        }
       },
       "collectionName": {
         "title": "CollectionName",
@@ -1360,7 +1739,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/contract-bundle.schema.json",
     "title": "ContractBundle",
-    "description": "Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1447,6 +1826,18 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "$ref": "#/$defs/hook"
         }
       },
+      "pageSurfaces": {
+        "description": "Page surfaces: named, host-owned route namespaces (e.g. `custom.page`, served by the host under `/custom/<slug>`) on which features declare pages (`feature-manifest` `pages`). Optional and omitted when empty, so a contract without page surfaces keeps its canonical form and digest.",
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 16,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/pageSurface"
+        }
+      },
       "components": {
         "description": "Semantic UI component catalog the host renderer maps (spec 5.5).",
         "type": "object",
@@ -1486,6 +1877,32 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       "slot": {
         "title": "SlotDefinition",
         "description": "Named place in the host UI. `context` is the schema of the slot context hint (never an authorization credential).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "description",
+          "context",
+          "permissions"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "common.schema.json#/$defs/semver"
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "context": {
+            "$ref": "common.schema.json#/$defs/schemaKey"
+          },
+          "permissions": {
+            "$ref": "#/$defs/permissionList"
+          }
+        }
+      },
+      "pageSurface": {
+        "title": "PageSurfaceDefinition",
+        "description": "A host-owned page namespace. `context` is the schema of the page's route context hint (never an authorization credential); `permissions` are what an installation needs to place pages on it.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -1809,7 +2226,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/feature-manifest.schema.json",
     "title": "FeatureManifest",
-    "description": "Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. After schema validation (stage `semantic`): at least one of `ui` and `logic` is non-empty, `ui` keys appear in requires.slots and `logic` keys in requires.hooks. Pre-parse limits: 64 KiB, depth 16.",
+    "description": "Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. `pages` (optional, omitted when empty) declares the feature's pages on host page surfaces; it is the feature's lowered UI, never an access grant. After schema validation (stage `semantic`): at least one of `ui`, `logic` and `pages` is non-empty, `ui` keys appear in requires.slots, `logic` keys in requires.hooks, every page's `surface` in requires.pageSurfaces, and page slugs are unique. Pre-parse limits: 64 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1859,6 +2276,12 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "hooks": {
             "$ref": "#/$defs/primitiveRequirements"
           },
+          "pageSurfaces": {
+            "description": "Page surfaces the feature's pages occupy. Optional and omitted when empty.",
+            "$ref": "#/$defs/primitiveRequirements",
+            "type": "object",
+            "minProperties": 1
+          },
           "components": {
             "type": "object",
             "maxProperties": 64,
@@ -1902,6 +2325,18 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "$ref": "common.schema.json#/$defs/fileRef"
         }
       },
+      "pages": {
+        "description": "The feature's pages by page id: the page surface it occupies, its slug and title, an optional navigation entry and audience, and its declarative UI tree. Optional and omitted when empty.",
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 16,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/pageId"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/page"
+        }
+      },
       "storage": {
         "description": "The feature's `feature-storage` document. Without it the feature has no collections, so its UI trees cannot use record sources or save records.",
         "$ref": "common.schema.json#/$defs/fileRef"
@@ -1911,6 +2346,38 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       }
     },
     "$defs": {
+      "page": {
+        "title": "FeaturePage",
+        "description": "One page of the feature. Its tree is checked like a slot panel's (data resources in requires.resources, records in the feature's storage); in protocol v1 a page tree has no forms or buttons (the runtime refuses them).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "surface",
+          "slug",
+          "title",
+          "ui"
+        ],
+        "properties": {
+          "surface": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "slug": {
+            "$ref": "common.schema.json#/$defs/pageSlug"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/pageTitle"
+          },
+          "navigation": {
+            "$ref": "common.schema.json#/$defs/navigationEntry"
+          },
+          "audience": {
+            "$ref": "common.schema.json#/$defs/pageAudience"
+          },
+          "ui": {
+            "$ref": "common.schema.json#/$defs/fileRef"
+          }
+        }
+      },
       "primitiveRequirements": {
         "title": "PrimitiveRequirements",
         "type": "object",
@@ -1921,6 +2388,245 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "additionalProperties": {
           "$ref": "common.schema.json#/$defs/semverRange"
         }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
+    "title": "FeaturePlan",
+    "description": "FeaturePlanV1 (first cut): a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one view (`list` or `detail`) over an authorized host resource, with typed bindings: resource inputs from literals (`const`) or the page's route context (`context`), displayed values from the resource output (`field`), the route context or literals. Collections, forms, actions and further view kinds are later additions to this document (`pages.*.view.kind`, new top-level members) rather than a feature-type switch. Pre-parse limits: 64 KiB, depth 16.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "planVersion",
+      "feature",
+      "pins",
+      "permissions",
+      "pages"
+    ],
+    "properties": {
+      "planVersion": {
+        "type": "integer",
+        "const": 1
+      },
+      "feature": {
+        "title": "PlanFeature",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "version": {
+            "$ref": "common.schema.json#/$defs/semver"
+          },
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          }
+        }
+      },
+      "pins": {
+        "title": "PlanPins",
+        "description": "Digests of the capability catalog and the contract the plan was written against. A plan pinned to any other catalog or contract is stale and is not compiled.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "catalog",
+          "contract"
+        ],
+        "properties": {
+          "catalog": {
+            "$ref": "common.schema.json#/$defs/digest"
+          },
+          "contract": {
+            "$ref": "common.schema.json#/$defs/digest"
+          }
+        }
+      },
+      "permissions": {
+        "description": "Permissions the feature requests, declared explicitly so reviewers and installers see them. Must cover every permission the capabilities the plan uses require.",
+        "type": "array",
+        "maxItems": 64,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "common.schema.json#/$defs/permissionName"
+        }
+      },
+      "pages": {
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 16,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/pageId"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/page"
+        }
+      }
+    },
+    "$defs": {
+      "page": {
+        "title": "PlanPage",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "surface",
+          "slug",
+          "title",
+          "view"
+        ],
+        "properties": {
+          "surface": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "slug": {
+            "$ref": "common.schema.json#/$defs/pageSlug"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/pageTitle"
+          },
+          "navigation": {
+            "$ref": "common.schema.json#/$defs/navigationEntry"
+          },
+          "audience": {
+            "$ref": "common.schema.json#/$defs/pageAudience"
+          },
+          "view": {
+            "$ref": "#/$defs/view"
+          }
+        }
+      },
+      "view": {
+        "title": "PlanView",
+        "description": "What the page shows. `list`: one row per element of the array at `items` in the source's output, showing `fields` of each element. `detail`: `fields` of the source's output.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "source",
+          "fields"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "list",
+              "detail"
+            ]
+          },
+          "source": {
+            "$ref": "#/$defs/resourceSource"
+          },
+          "items": {
+            "$ref": "#/$defs/fieldPath"
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/$defs/displayField"
+            }
+          }
+        }
+      },
+      "resourceSource": {
+        "title": "ResourceSource",
+        "description": "One call of an authorable host resource, with its input bindings.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resource",
+          "input"
+        ],
+        "properties": {
+          "resource": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "input": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/binding"
+            }
+          }
+        }
+      },
+      "displayField": {
+        "title": "DisplayField",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "common.schema.json#/$defs/message",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "value": {
+            "$ref": "#/$defs/binding"
+          },
+          "display": {
+            "type": "string",
+            "enum": [
+              "text",
+              "badge"
+            ]
+          }
+        }
+      },
+      "binding": {
+        "title": "PlanBinding",
+        "description": "`const`: a literal. `context`: a field of the page's route context (read direction: into resource inputs and displays). `field`: a field of the source's output, or of the list element in a list (only for displayed values).",
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "maxProperties": 1,
+        "properties": {
+          "const": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/message"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "context": {
+            "$ref": "#/$defs/fieldPath"
+          },
+          "field": {
+            "$ref": "#/$defs/fieldPath"
+          }
+        }
+      },
+      "fieldPath": {
+        "title": "FieldPath",
+        "description": "Dot-separated member names (1-5 segments), e.g. `items` or `customer.name`.",
+        "type": "string",
+        "maxLength": 200,
+        "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*){0,4}$"
       }
     }
   },
@@ -2985,6 +3691,225 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "items": {
               "$ref": "common.schema.json#/$defs/collectionName"
             }
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://eachform.invalid/protocol/v1/navigation-request.schema.json",
+    "title": "NavigationRequest",
+    "description": "Navigation entries request (host server SDK -> runtime, `POST /v1/resolve-navigation`): the pages with a navigation entry that features installed for the context's tenant place on one page surface. The host SDK builds `context` from its verified session, never from browser input. The answer only says what is installed; the host SDK still decides per actor which entries to show. Pre-parse limits: 16 KiB, depth 8.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "surface",
+      "surfaceVersion",
+      "context"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "surface": {
+        "$ref": "common.schema.json#/$defs/primitiveName"
+      },
+      "surfaceVersion": {
+        "$ref": "common.schema.json#/$defs/semver"
+      },
+      "context": {
+        "$ref": "common.schema.json#/$defs/hostContext"
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://eachform.invalid/protocol/v1/navigation-resolution.schema.json",
+    "title": "NavigationResolution",
+    "description": "Navigation entries of one page surface for one tenant (runtime -> host server SDK): every installed page with a `navigation` entry whose installation the runtime would serve (surface version admitted by the manifest, surface permissions granted, not disabled by the kill switch). Ordered by `navigation.order`, then feature id, then page id. Entries carry no data and no tree; opening a page is a separate `resolve-page` request that the host authorizes again. No entry means `entries: []`. After schema validation (stage `semantic`): (feature, page) pairs and slugs are unique. Pre-parse limits: 64 KiB, depth 8.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "generation",
+      "traceId",
+      "entries"
+    ],
+    "properties": {
+      "generation": {
+        "$ref": "common.schema.json#/$defs/safeUint"
+      },
+      "traceId": {
+        "$ref": "common.schema.json#/$defs/traceId"
+      },
+      "entries": {
+        "type": "array",
+        "maxItems": 64,
+        "items": {
+          "$ref": "#/$defs/entry"
+        }
+      }
+    },
+    "$defs": {
+      "entry": {
+        "title": "ResolvedNavigationEntry",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "page",
+          "slug",
+          "title",
+          "navigation"
+        ],
+        "properties": {
+          "feature": {
+            "$ref": "common.schema.json#/$defs/featureId"
+          },
+          "page": {
+            "$ref": "common.schema.json#/$defs/pageId"
+          },
+          "slug": {
+            "$ref": "common.schema.json#/$defs/pageSlug"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/pageTitle"
+          },
+          "navigation": {
+            "$ref": "common.schema.json#/$defs/navigationEntry"
+          },
+          "audience": {
+            "$ref": "common.schema.json#/$defs/pageAudience"
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://eachform.invalid/protocol/v1/page-request.schema.json",
+    "title": "PageRequest",
+    "description": "Page resolution request (host server SDK -> runtime, `POST /v1/resolve-page`): the page installed for the context's tenant under `slug` on one page surface. The host SDK builds `context` from its verified session, never from browser input. `pageContext` is a hint, not a credential (e.g. a job id from the page URL); the runtime validates it against the surface's `context` schema and substitutes it for the tree's `slot.*` bindings, exactly like a slot context. Pre-parse limits: 64 KiB, depth 32.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "protocol",
+      "surface",
+      "surfaceVersion",
+      "slug",
+      "context",
+      "pageContext"
+    ],
+    "properties": {
+      "protocol": {
+        "$ref": "common.schema.json#/$defs/protocolMajor"
+      },
+      "surface": {
+        "$ref": "common.schema.json#/$defs/primitiveName"
+      },
+      "surfaceVersion": {
+        "$ref": "common.schema.json#/$defs/semver"
+      },
+      "slug": {
+        "$ref": "common.schema.json#/$defs/pageSlug"
+      },
+      "context": {
+        "$ref": "common.schema.json#/$defs/hostContext"
+      },
+      "pageContext": {
+        "description": "Route context. Its shape is defined by the page surface's context schema in the host contract.",
+        "type": "object",
+        "additionalProperties": true
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://eachform.invalid/protocol/v1/page-resolution.schema.json",
+    "title": "PageResolution",
+    "description": "The page installed for one tenant under one slug of a page surface (runtime -> host server SDK). `page` is absent when no installed page has the slug, or when the runtime withholds it (the same rules as a slot panel: surface version not admitted, a surface, resource or action permission not granted, a collection not granted, a resource input that does not match its schema after substituting `pageContext`, or a kill-switch disable), so an unknown, foreign, unpublished and withheld page are indistinguishable. `page.panel` is a `slot-resolution` panel whose `panelId` is the page id; the host SDK resolves its data with its own resolvers, authorization and storage. After schema validation (stage `semantic`): the panel passes the `slot-resolution` panel checks. Pre-parse limits: 512 KiB, depth 64.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "generation",
+      "traceId"
+    ],
+    "properties": {
+      "generation": {
+        "$ref": "common.schema.json#/$defs/safeUint"
+      },
+      "traceId": {
+        "$ref": "common.schema.json#/$defs/traceId"
+      },
+      "page": {
+        "$ref": "#/$defs/page"
+      }
+    },
+    "$defs": {
+      "page": {
+        "title": "ResolvedPage",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slug",
+          "title",
+          "panel"
+        ],
+        "properties": {
+          "slug": {
+            "$ref": "common.schema.json#/$defs/pageSlug"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/pageTitle"
+          },
+          "navigation": {
+            "$ref": "common.schema.json#/$defs/navigationEntry"
+          },
+          "audience": {
+            "$ref": "common.schema.json#/$defs/pageAudience"
+          },
+          "panel": {
+            "$ref": "slot-resolution.schema.json#/$defs/panel"
+          }
+        }
+      }
+    }
+  },
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://eachform.invalid/protocol/v1/page-response.schema.json",
+    "title": "PageResponse",
+    "description": "Response of the host's same-origin page route (host server SDK -> browser React SDK), and what a host page renders: one page with its title and a `slot-response` panel whose `panelId` is the page id and whose data the host already authorized and resolved. Carries no runtime credentials, runtime URLs or raw diagnostics. Every page the actor may not open, and every unknown, foreign, unpublished or withheld one, is a uniform 404 instead. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "page"
+    ],
+    "properties": {
+      "page": {
+        "$ref": "#/$defs/page"
+      }
+    },
+    "$defs": {
+      "page": {
+        "title": "PageView",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slug",
+          "title",
+          "panel"
+        ],
+        "properties": {
+          "slug": {
+            "$ref": "common.schema.json#/$defs/pageSlug"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/pageTitle"
+          },
+          "panel": {
+            "$ref": "slot-response.schema.json#/$defs/panel"
           }
         }
       }

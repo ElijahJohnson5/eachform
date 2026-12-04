@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.invalid/protocol/v1/page-response.schema.json",
+  "title": "PageResponse",
+  "description": "Response of the host's same-origin page route (host server SDK -> browser React SDK), and what a host page renders: one page with its title and a `slot-response` panel whose `panelId` is the page id and whose data the host already authorized and resolved. Carries no runtime credentials, runtime URLs or raw diagnostics. Every page the actor may not open, and every unknown, foreign, unpublished or withheld one, is a uniform 404 instead. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["page"],
+  "properties": {
+    "page": { "$ref": "#/$defs/page" }
+  },
+  "$defs": {
+    "page": {
+      "title": "PageView",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "title", "panel"],
+      "properties": {
+        "slug": { "$ref": "common.schema.json#/$defs/pageSlug" },
+        "title": { "$ref": "common.schema.json#/$defs/pageTitle" },
+        "panel": { "$ref": "slot-response.schema.json#/$defs/panel" }
+      }
+    }
+  }
+}
