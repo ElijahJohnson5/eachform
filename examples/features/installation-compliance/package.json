@@ -1,15 +1,15 @@
 {
-  "name": "@adaptive-example/installation-compliance",
+  "name": "@eachform-example/installation-compliance",
   "version": "0.0.0",
   "private": true,
   "description": "Reference feature bundle: inspection panel UI tree and the job.beforeComplete guard.",
   "type": "module",
   "scripts": {
-    "bundle": "node --conditions=@adaptive/source scripts/bundle.ts"
+    "bundle": "node --conditions=@eachform/source scripts/bundle.ts"
   },
   "dependencies": {
-    "@adaptive/guest": "workspace:*",
-    "@adaptive/protocol": "workspace:*"
+    "@eachform/guest": "workspace:*",
+    "@eachform/protocol": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:"

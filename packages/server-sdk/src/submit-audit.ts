@@ -9,12 +9,12 @@
  * values.
  */
 
-import { validateValue } from '@adaptive/protocol';
-import type { SubmitAuditEvent } from '@adaptive/protocol';
+import { validateValue } from '@eachform/protocol';
+import type { SubmitAuditEvent } from '@eachform/protocol';
 
 import type { TrustedContext } from './context.ts';
 import { describeError } from './logger.ts';
-import type { AdaptiveLogger } from './logger.ts';
+import type { EachformLogger } from './logger.ts';
 
 /** Receives one protocol `submit-audit-event` per record write or refused submit. */
 export type SubmitAuditSink = (event: SubmitAuditEvent) => void | Promise<void>;
@@ -43,7 +43,7 @@ export async function auditSubmit(
   deps: {
     readonly appId: string;
     readonly environment: string;
-    readonly logger: Required<AdaptiveLogger>;
+    readonly logger: Required<EachformLogger>;
     readonly onSubmitAudit?: SubmitAuditSink | undefined;
   },
   trail: SubmitTrail,
@@ -75,7 +75,7 @@ export async function auditSubmit(
     validateValue('submit-audit-event', event);
     await deps.onSubmitAudit(event);
   } catch (error) {
-    deps.logger.error('adaptive.submit.audit_failed', {
+    deps.logger.error('eachform.submit.audit_failed', {
       traceId,
       outcome,
       detail: describeError(error),

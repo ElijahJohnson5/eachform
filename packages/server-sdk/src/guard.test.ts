@@ -6,8 +6,8 @@ import { z } from 'zod';
 import type { TrustedContext } from './context.ts';
 import { GuardDeniedError, GuardUnavailableError } from './errors.ts';
 import type { GuardDecision } from './errors.ts';
-import { createAdaptiveServer } from './server.ts';
-import type { AdaptiveServer, GuardHook } from './server.ts';
+import { createEachformServer } from './server.ts';
+import type { EachformServer, GuardHook } from './server.ts';
 import { STRICT_TIMING, deadlines, deferred, useRealDeadlines } from './test-clock.ts';
 import {
   COMPLETION_INPUT_SCHEMA,
@@ -95,11 +95,11 @@ function unavailable(kind: string, source: 'sdk' | 'runtime' = 'sdk') {
 
 let runtime: FakeRuntime;
 let capture: CapturingLogger;
-let adaptive: AdaptiveServer;
+let eachform: EachformServer;
 let guard: GuardHook<CompletionInput>;
 
-function createServerFor(url: string, deadlineMs = 100): AdaptiveServer {
-  const server = createAdaptiveServer({
+function createServerFor(url: string, deadlineMs = 100): EachformServer {
+  const server = createEachformServer({
     appId: 'app_fieldservice',
     environment: 'development',
     runtime: { url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },
@@ -131,14 +131,14 @@ function createServerFor(url: string, deadlineMs = 100): AdaptiveServer {
 beforeEach(async () => {
   capture = captureLogger();
   runtime = await startFakeRuntime(outcome('allowed'));
-  adaptive = createServerFor(runtime.url);
+  eachform = createServerFor(runtime.url);
   // Warm the path once (TCP connection, JIT, lazily compiled response validators). Deadlines run
   // on the manual test clock (test-setup.ts), so no assertion depends on how fast this machine
   // is; the timeout tests below advance that clock explicitly.
-  await adaptive.evaluateGuard('job.beforeComplete', completionInput(), { context: TENANT_A });
+  await eachform.evaluateGuard('job.beforeComplete', completionInput(), { context: TENANT_A });
   runtime.requests.length = 0;
   capture = captureLogger();
-  adaptive = createServerFor(runtime.url);
+  eachform = createServerFor(runtime.url);
 });
 
 afterEach(async () => {
@@ -147,7 +147,7 @@ afterEach(async () => {
 
 describe('evaluateGuard: runtime decisions', () => {
   it('returns allowed only for a valid allowed outcome, with a signed canonical envelope', async () => {
-    const decision = await adaptive.evaluateGuard('job.beforeComplete', completionInput(), {
+    const decision = await eachform.evaluateGuard('job.beforeComplete', completionInput(), {
       context: TENANT_A,
     });
     expect(decision).toMatchObject({
@@ -242,7 +242,7 @@ describe('evaluateGuard: fails closed before sending', () => {
       'input_too_large',
     ],
   ])('rejects %s as %s without calling the runtime', async (_name, input, kind) => {
-    const decision = await adaptive.evaluateGuard('job.beforeComplete', input, {
+    const decision = await eachform.evaluateGuard('job.beforeComplete', input, {
       context: TENANT_A,
     });
     expect(verdict(decision)).toEqual(unavailable(kind));
@@ -261,7 +261,7 @@ describe('evaluateGuard: fails closed before sending', () => {
     ]),
   );
   it.each(contexts)('rejects a trusted context with %s', async (_name, context) => {
-    const decision = await adaptive.evaluateGuard('job.beforeComplete', completionInput(), {
+    const decision = await eachform.evaluateGuard('job.beforeComplete', completionInput(), {
       context,
     });
     expect(verdict(decision)).toEqual(unavailable('invalid_input'));
@@ -269,12 +269,12 @@ describe('evaluateGuard: fails closed before sending', () => {
   });
 
   it('is not_configured for an unregistered hook', async () => {
-    const decision = await adaptive.evaluateGuard('job.beforeCancel', {}, { context: TENANT_A });
+    const decision = await eachform.evaluateGuard('job.beforeCancel', {}, { context: TENANT_A });
     expect(verdict(decision)).toEqual(unavailable('not_configured'));
   });
 
   it('is not_configured without a runtime', async () => {
-    const offline = createAdaptiveServer({
+    const offline = createEachformServer({
       appId: 'app_1',
       environment: 'development',
       logger: capture.logger,
@@ -474,7 +474,7 @@ describe('evaluateGuard: authenticates the runtime’s answer', () => {
     expect(verdict(decision)).toEqual(unavailable('unauthenticated_response'));
     expect(capture.events.at(-1)).toMatchObject({
       level: 'error',
-      event: 'adaptive.guard.unavailable',
+      event: 'eachform.guard.unavailable',
       fields: { kind: 'unauthenticated_response' },
     });
   });
@@ -532,7 +532,7 @@ describe('assertAllowed', () => {
 
   it('throws GuardDeniedError with reasons', async () => {
     runtime.handler = outcome('denied');
-    const error: unknown = await adaptive
+    const error: unknown = await eachform
       .assertAllowed('job.beforeComplete', completionInput(), { context: TENANT_A })
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(GuardDeniedError);
@@ -575,11 +575,11 @@ describe('logging', () => {
       { context: TENANT_A },
     );
 
-    const guardEvents = capture.events.filter((event) => event.event.startsWith('adaptive.guard.'));
+    const guardEvents = capture.events.filter((event) => event.event.startsWith('eachform.guard.'));
     expect(guardEvents.map((event) => event.event)).toEqual([
-      'adaptive.guard.denied',
-      'adaptive.guard.unavailable',
-      'adaptive.guard.unavailable',
+      'eachform.guard.denied',
+      'eachform.guard.unavailable',
+      'eachform.guard.unavailable',
     ]);
     expect(guardEvents[1]?.fields).toMatchObject({
       kind: 'runtime_rejected',
@@ -600,7 +600,7 @@ describe('logging', () => {
   });
 
   it('a throwing logger does not change the decision', async () => {
-    const broken = createAdaptiveServer({
+    const broken = createEachformServer({
       appId: 'app_1',
       environment: 'development',
       runtime: { url: runtime.url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },

@@ -3,35 +3,35 @@
 import { describe, expect, it } from 'vitest';
 
 import { runtimeFromEnv } from './env.ts';
-import { AdaptiveConfigError } from './errors.ts';
-import { createAdaptiveServer } from './server.ts';
+import { EachformConfigError } from './errors.ts';
+import { createEachformServer } from './server.ts';
 import { COMPLETION_INPUT_SCHEMA, TENANT_A, captureLogger, completionInput } from './testing.ts';
 
 describe('runtimeFromEnv', () => {
   it('reads the three variables', () => {
     expect(
       runtimeFromEnv({
-        ADAPTIVE_RUNTIME_URL: 'http://127.0.0.1:7171',
-        ADAPTIVE_RUNTIME_KEY_ID: 'dev-1',
-        ADAPTIVE_RUNTIME_SECRET: 'ab'.repeat(32),
+        EACHFORM_RUNTIME_URL: 'http://127.0.0.1:7171',
+        EACHFORM_RUNTIME_KEY_ID: 'dev-1',
+        EACHFORM_RUNTIME_SECRET: 'ab'.repeat(32),
       }),
     ).toEqual({ url: 'http://127.0.0.1:7171', keyId: 'dev-1', secret: 'ab'.repeat(32) });
   });
 
   it('is undefined when none is set, and refuses a half configuration', () => {
     expect(runtimeFromEnv({})).toBeUndefined();
-    expect(runtimeFromEnv({ ADAPTIVE_RUNTIME_URL: '' })).toBeUndefined();
-    expect(() => runtimeFromEnv({ ADAPTIVE_RUNTIME_URL: 'http://127.0.0.1:7171' })).toThrow(
-      AdaptiveConfigError,
+    expect(runtimeFromEnv({ EACHFORM_RUNTIME_URL: '' })).toBeUndefined();
+    expect(() => runtimeFromEnv({ EACHFORM_RUNTIME_URL: 'http://127.0.0.1:7171' })).toThrow(
+      EachformConfigError,
     );
-    expect(() => runtimeFromEnv({ ADAPTIVE_RUNTIME_SECRET: 'ab'.repeat(32) })).toThrow(
-      /ADAPTIVE_RUNTIME_URL and ADAPTIVE_RUNTIME_KEY_ID/,
+    expect(() => runtimeFromEnv({ EACHFORM_RUNTIME_SECRET: 'ab'.repeat(32) })).toThrow(
+      /EACHFORM_RUNTIME_URL and EACHFORM_RUNTIME_KEY_ID/,
     );
   });
 
   it('never puts the secret in an error message', () => {
     const secret = 'cd'.repeat(32);
-    expect(() => runtimeFromEnv({ ADAPTIVE_RUNTIME_SECRET: secret })).toThrow(
+    expect(() => runtimeFromEnv({ EACHFORM_RUNTIME_SECRET: secret })).toThrow(
       expect.not.objectContaining({ message: expect.stringContaining(secret) }),
     );
   });
@@ -40,13 +40,13 @@ describe('runtimeFromEnv', () => {
 describe('without a runtime', () => {
   it('logs nothing at construction and warns once at the first call that needs it', async () => {
     const capture = captureLogger();
-    const adaptive = createAdaptiveServer({
+    const eachform = createEachformServer({
       appId: 'app_1',
       environment: 'development',
       runtime: runtimeFromEnv({}),
       logger: capture.logger,
     });
-    const guard = adaptive.hook('job.beforeComplete', {
+    const guard = eachform.hook('job.beforeComplete', {
       version: '1.0.0',
       description: 'x',
       input: COMPLETION_INPUT_SCHEMA,
@@ -60,7 +60,7 @@ describe('without a runtime', () => {
       const decision = await guard.evaluate(completionInput(), { context: TENANT_A });
       expect(decision).toMatchObject({ allowed: false, unavailable: { kind: 'not_configured' } });
     }
-    const warnings = capture.events.filter((e) => e.event === 'adaptive.runtime.not_configured');
+    const warnings = capture.events.filter((e) => e.event === 'eachform.runtime.not_configured');
     expect(warnings).toHaveLength(1);
   });
 });

@@ -1,14 +1,14 @@
-import { validateValue } from '@adaptive/protocol';
-import type { ActionAuditEvent } from '@adaptive/protocol';
+import { validateValue } from '@eachform/protocol';
+import type { ActionAuditEvent } from '@eachform/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { z } from 'zod';
 
 import { authorized } from './authorized.ts';
-import { ActionError, AdaptiveConfigError } from './errors.ts';
+import { ActionError, EachformConfigError } from './errors.ts';
 import type { ActionCallArgs, ActionRunArgs } from './registry.ts';
-import { createAdaptiveServer } from './server.ts';
-import type { AdaptiveServerOptions } from './server.ts';
+import { createEachformServer } from './server.ts';
+import type { EachformServerOptions } from './server.ts';
 import type { StorageAdapter } from './storage/adapter.ts';
 import { deadlines, deferred } from './test-clock.ts';
 import { faultyStore } from './test-phase2.ts';
@@ -61,8 +61,8 @@ async function refused(call: Promise<unknown>): Promise<ActionError> {
   throw new Error('expected an ActionError');
 }
 
-function build(options: Partial<AdaptiveServerOptions> = {}) {
-  const server = createAdaptiveServer({
+function build(options: Partial<EachformServerOptions> = {}) {
+  const server = createEachformServer({
     appId: 'app_fieldservice',
     environment: 'development',
     permissions: { 'inspections.write': { description: 'Record inspections' } },
@@ -126,13 +126,13 @@ describe('registration', () => {
       authorize: () => true,
       run: () => ({ recorded: true, jobId: 'x' }),
     };
-    expect(() => server.action('jobs.recordInspection', base)).toThrow(AdaptiveConfigError);
+    expect(() => server.action('jobs.recordInspection', base)).toThrow(EachformConfigError);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- misuse on purpose
     expect(() => server.action('jobs.other', { ...base, run: undefined as never })).toThrow(
       /authorize and run/,
     );
     expect(() => server.action('jobs.other', { ...base, permissions: ['nope.write'] })).toThrow(
-      AdaptiveConfigError,
+      EachformConfigError,
     );
     expect(() => server.action('jobs.other', { ...base, timeoutMs: 0 })).toThrow(/timeoutMs/);
     expect(() => server.action('jobs.other', { ...base, timeoutMs: 60_001 })).toThrow(/timeoutMs/);
@@ -140,7 +140,7 @@ describe('registration', () => {
 
   it('warns once when actions cannot be called (no onAudit or storage)', () => {
     build({ onAudit: undefined });
-    expect(capture.events.filter((e) => e.event === 'adaptive.action.not_callable')).toHaveLength(
+    expect(capture.events.filter((e) => e.event === 'eachform.action.not_callable')).toHaveLength(
       1,
     );
   });
@@ -445,7 +445,7 @@ describe('outcome unknown (WP-P2R finding 3)', () => {
       { recorded: true, jobId: 'job_1' },
     );
     expect(capture.events.map((event) => event.event)).toContain(
-      'adaptive.action.result_not_stored',
+      'eachform.action.result_not_stored',
     );
     broken.down = false;
     // During the lease: in progress. After it (timeoutMs + 60 s): unknown, for 24 h.
@@ -477,7 +477,7 @@ describe('outcome unknown (WP-P2R finding 3)', () => {
     );
     expect(output).toMatchObject({ recorded: true });
     expect(capture.events.map((event) => event.event)).toContain(
-      'adaptive.action.output_too_large',
+      'eachform.action.output_too_large',
     );
     const replay = await refused(
       handle.invoke({ jobId: 'job_1', note: 'n' }, { context: TENANT_A, idempotencyKey: KEY }),
@@ -582,13 +582,13 @@ describe('retention and quota (WP-P2R finding 4)', () => {
     expect(entries()).toHaveLength(1);
     expect(await liveCount()).toBe(1);
     await expect(server.sweepActionResults({ tenantId: 'tenant-a', maxPages: 0 })).rejects.toThrow(
-      AdaptiveConfigError,
+      EachformConfigError,
     );
   });
 
   it('rejects an invalid quota', () => {
     for (const quota of [0, 1.5, 10_000_001]) {
-      expect(() => build({ maxActionResultsPerTenant: quota })).toThrow(AdaptiveConfigError);
+      expect(() => build({ maxActionResultsPerTenant: quota })).toThrow(EachformConfigError);
     }
   });
 });
@@ -676,7 +676,7 @@ describe('audit', () => {
     await expect(handle.invoke(input, { context: TENANT_A, idempotencyKey: KEY })).resolves.toEqual(
       { recorded: true, jobId: 'job_1' },
     );
-    expect(capture.events.some((e) => e.event === 'adaptive.action.audit_failed')).toBe(true);
+    expect(capture.events.some((e) => e.event === 'eachform.action.audit_failed')).toBe(true);
   });
 });
 

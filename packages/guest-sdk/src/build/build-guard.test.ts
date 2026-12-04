@@ -60,7 +60,7 @@ async function source(contents: string, at = `guard-${(counter += 1)}.ts`): Prom
 
 /** A guard whose module body is `body`, after the SDK import. */
 function guardWith(body: string): string {
-  return `import { defineGuard } from '@adaptive/guest';\n${body}\nexport const guard = defineGuard(() => ({ allowed: true }));\n`;
+  return `import { defineGuard } from '@eachform/guest';\n${body}\nexport const guard = defineGuard(() => ({ allowed: true }));\n`;
 }
 
 /** The bundler's error message for `file`; fails the test if the bundle succeeds. */
@@ -138,7 +138,7 @@ async function fakeToolchain(): Promise<{ binaryenBin: string; toolchain: GuestT
 describe('bundleGuard', () => {
   it('bundles a guard with the SDK into ES2020 CommonJS exporting evaluate', async () => {
     const file = await source(
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        export const guard = defineGuard<{ v: number }>((e) => ({ allowed: e.input.v > 0 }));`,
     );
     const bundle = await bundleGuard({ source: file, root });
@@ -146,15 +146,22 @@ describe('bundleGuard', () => {
     expect(bundle).toContain('evaluate');
     expect(bundle).toContain('serializeGuardResult');
     expect(bundle).not.toMatch(/\brequire\(/);
-    // The SDK imports @adaptive/protocol for types only; none of its runtime may reach the guest.
+    // The SDK imports @eachform/protocol for types only; none of its runtime may reach the guest.
     expect(bundle).not.toMatch(/ajv|noble|sha256|adaptive\.invalid|PROTOCOL_VERSION/i);
     // Module ids are root-relative: nothing about the build machine's paths is embedded.
     expect(bundle).not.toContain(dir);
   });
 
+  it('rejects the retired @adaptive/guest package name', async () => {
+    const file = await source(
+      `import { defineGuard } from '@adaptive/guest';\nexport const guard = defineGuard(() => ({ allowed: true }));`,
+    );
+    expect(await rejection(file)).toMatch(/package import "@adaptive\/guest"/);
+  });
+
   it('allows relative .ts imports inside the root, including symlinks that stay inside', async () => {
     const file = await source(
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        import { helper } from '../lib/helper.ts';
        import { helper as again } from '../lib/alias.ts';
        export const guard = defineGuard(() => ({ allowed: helper === again }));`,
@@ -246,8 +253,8 @@ describe('bundleGuard', () => {
     [
       'another workspace package',
       () =>
-        `import { PROTOCOL_VERSION } from '@adaptive/protocol'; export const used = [PROTOCOL_VERSION];`,
-      /package import "@adaptive\/protocol"/,
+        `import { PROTOCOL_VERSION } from '@eachform/protocol'; export const used = [PROTOCOL_VERSION];`,
+      /package import "@eachform\/protocol"/,
     ],
     [
       'a data: URL',
@@ -322,7 +329,7 @@ describe('bundleGuard', () => {
 });
 
 describe('buildGuard', () => {
-  const canaryName = 'ADAPTIVE_BUILD_GUARD_TEST_CANARY';
+  const canaryName = 'EACHFORM_BUILD_GUARD_TEST_CANARY';
   const canary = 'build-guard-test-env-canary';
 
   it('runs the compilers with an empty environment and a private temp working directory', async () => {
@@ -347,7 +354,7 @@ describe('buildGuard', () => {
       expect(seen).toContain(`PATH='${binaryenBin}'`);
       const cwd = /^cwd=(.*)$/m.exec(seen)?.[1] ?? '';
       expect(cwd.startsWith(await realpath(tmpdir()))).toBe(true);
-      expect(cwd).toMatch(/adaptive-guard-/);
+      expect(cwd).toMatch(/eachform-guard-/);
     } finally {
       delete process.env[canaryName];
     }

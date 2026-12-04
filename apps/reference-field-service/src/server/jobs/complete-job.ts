@@ -1,10 +1,10 @@
 import 'server-only';
 import { and, eq, sql } from 'drizzle-orm';
 
-import { assertCompletionAllowed } from '../adaptive/completion-guard.ts';
 import type { Actor } from '../auth/actor.ts';
 import { getDb, type Transaction } from '../db/client.ts';
 import { jobs, type Job } from '../db/schema.ts';
+import { assertCompletionAllowed } from '../eachform/completion-guard.ts';
 import { JobNotFoundError, JobStateError } from './errors.ts';
 import { canAccessJob } from './permissions.ts';
 
@@ -25,7 +25,7 @@ export async function completeJob(actor: Actor, jobId: string): Promise<Job> {
   return getDb().transaction(async (tx) => {
     const job = await loadAndLockJob(tx, actor.tenantId, jobId);
     assertCanComplete(actor, job, jobId);
-    // Adaptive guard: after our own checks, inside the transaction, with the row still locked.
+    // Eachform guard: after our own checks, inside the transaction, with the row still locked.
     await assertCompletionAllowed(tx, actor, job);
     return markComplete(tx, job, actor);
   });

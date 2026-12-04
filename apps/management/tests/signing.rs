@@ -7,20 +7,20 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
-use adaptive_protocol::signature::{
-    FileSigner, KeyCertificate, Purpose, SignatureAlg, Signer as _, TrustRoot, certify,
-};
-use adaptive_protocol::utc::{format_utc_seconds, now_unix_seconds, parse_utc_seconds};
 use app::actions::snapshots;
 use app::config::registry::Registry;
 use app::services::signer::{self, OnlineSigner};
+use eachform_protocol::signature::{
+    FileSigner, KeyCertificate, Purpose, SignatureAlg, Signer as _, TrustRoot, certify,
+};
+use eachform_protocol::utc::{format_utc_seconds, now_unix_seconds, parse_utc_seconds};
 use laravel::storage;
 use laravel::testing::prelude::*;
 use support::*;
 
 const MINUTE: i64 = 60;
 
-/// Key files as `adaptive-keytool` writes them, in a fresh directory.
+/// Key files as `eachform-keytool` writes them, in a fresh directory.
 struct KeyFiles {
     dir: PathBuf,
 }
@@ -37,7 +37,7 @@ impl KeyFiles {
                 protocol: 1,
                 key_id: "file-online".to_owned(),
                 alg: SignatureAlg::SlhDsaSha2_128s,
-                public_key: adaptive_protocol::encoding::base64url_encode(online.public_key()),
+                public_key: eachform_protocol::encoding::base64url_encode(online.public_key()),
                 purposes: vec![Purpose::Artifact, Purpose::Snapshot, Purpose::Index],
                 not_before: format_utc_seconds(now - MINUTE).unwrap(),
                 not_after: format_utc_seconds(not_after).unwrap(),

@@ -1,4 +1,4 @@
-# Adaptive (working name)
+# Eachform
 
 Infrastructure for delivering customer-specific features into B2B SaaS apps without forks.
 Spec: `docs/spec/adaptive-software-implementation-plan.md`. Plan and work packages:
@@ -14,10 +14,10 @@ Spec: `docs/spec/adaptive-software-implementation-plan.md`. Plan and work packag
 | `crates/runtime`                | Customer-adjacent sidecar: sandbox, feature storage, snapshot sync                                                          |
 | `crates/build-worker`           | Disposable compiler/validator for untrusted feature source                                                                  |
 | `packages/protocol`             | TS wire types/validators generated from `protocol/`                                                                         |
-| `packages/server-sdk`           | Host **backend** SDK (`@adaptive/server`): contracts, trusted context, guard calls                                          |
-| `packages/react-sdk`            | Host **frontend** SDK (`@adaptive/react`): `FeatureSlot`, renderer                                                          |
+| `packages/server-sdk`           | Host **backend** SDK (`@eachform/server`): contracts, trusted context, guard calls                                          |
+| `packages/react-sdk`            | Host **frontend** SDK (`@eachform/react`): `FeatureSlot`, renderer                                                          |
 | `packages/guest-sdk`            | API that **feature code** is written against; compiled to WASM, runs sandboxed                                              |
-| `packages/cli`                  | `adaptive` CLI: init, dev, contracts export/check                                                                           |
+| `packages/cli`                  | `eachform` CLI: init, dev, contracts export/check                                                                           |
 | `protocol/`                     | Canonical JSON Schemas (2020-12) and shared Rust/TS conformance fixtures                                                    |
 | `docs/adr/`                     | Architecture decision records (copy `0000-template.md`)                                                                     |
 | `infra/`                        | Docker Compose: Postgres (control + runtime DBs) and SeaweedFS (S3)                                                         |

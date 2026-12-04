@@ -1,6 +1,6 @@
 /**
- * CLI settings: flags, then `ADAPTIVE_API_URL` / `ADAPTIVE_TOKEN`, then the config file
- * (`$ADAPTIVE_CONFIG`, else `$XDG_CONFIG_HOME/adaptive/config.json`, else
+ * CLI settings: flags, then `EACHFORM_API_URL` / `EACHFORM_TOKEN`, then the config file
+ * (`$EACHFORM_CONFIG`, else `$XDG_CONFIG_HOME/adaptive/config.json`, else
  * `~/.config/adaptive/config.json`). The file holds a bearer token, so it is written with mode
  * 0600 (directory 0700), atomically, and refused when it is a symlink, not owned by the user, or
  * readable by group or others.
@@ -41,9 +41,10 @@ const MAX_CONFIG_BYTES = 64 * 1024;
 const TOKEN = /^[A-Za-z0-9_.~+/=-]{16,512}$/;
 
 export function configPath({ env, home }: ConfigEnvironment): string {
-  const explicit = env['ADAPTIVE_CONFIG'];
+  const explicit = env['EACHFORM_CONFIG'];
   if (explicit) return explicit;
   const base = env['XDG_CONFIG_HOME'] || join(home, '.config');
+  // Stored identity, not a missed rename: keeps existing logins working.
   return join(base, 'adaptive', 'config.json');
 }
 

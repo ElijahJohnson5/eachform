@@ -3,10 +3,10 @@
 
 mod support;
 
-use adaptive_protocol::signature::SignedEnvelope;
 use app::actions::artifact_signatures;
 use app::models::Artifact;
 use app::support::blobs;
+use eachform_protocol::signature::SignedEnvelope;
 use laravel::storage;
 use laravel::testing::prelude::*;
 use serde_json::Value;

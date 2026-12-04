@@ -14,7 +14,7 @@ const LIMITS: IsolatedLimits = {
   fileBytes: 1024 * 1024,
 };
 
-const CANARY_NAME = 'ADAPTIVE_ISOLATED_TEST_CANARY';
+const CANARY_NAME = 'EACHFORM_ISOLATED_TEST_CANARY';
 const CANARY = 'isolated-test-secret-canary';
 
 let dir = '';

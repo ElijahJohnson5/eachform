@@ -24,7 +24,7 @@ export async function signIn(
 
 /** Opens a job page and waits for its sidebar slot's answer; returns the body of a 200. */
 export async function openJob(page: Page, jobId: string, status = 200): Promise<unknown> {
-  const slot = page.waitForResponse((r) => r.url().endsWith('/api/adaptive/slots'));
+  const slot = page.waitForResponse((r) => r.url().endsWith('/api/eachform/slots'));
   await page.goto(`/jobs/${jobId}`);
   const response = await slot;
   expect(response.status()).toBe(status);

@@ -1,8 +1,8 @@
 'use client';
 
-// FieldOps styles for feature panels: the Adaptive UI tree renders through these instead of the
+// FieldOps styles for feature panels: the Eachform UI tree renders through these instead of the
 // SDK's unstyled defaults, so features look like the rest of the app. A client module, so the
-// job page (a server component) can hand them to <AdaptiveSlot>.
+// job page (a server component) can hand them to <EachformSlot>.
 import type {
   AlertProps,
   BadgeProps,
@@ -17,7 +17,7 @@ import type {
   StackProps,
   SubmitStatusProps,
   TextProps,
-} from '@adaptive/react';
+} from '@eachform/react';
 
 const GAP = { sm: 'space-y-2', md: 'space-y-3', lg: 'space-y-4' } as const;
 const TEXT = { default: 'text-slate-900', muted: 'text-slate-600', strong: 'font-semibold' };

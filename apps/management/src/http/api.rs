@@ -1,13 +1,11 @@
 //! Bearer authentication for the machine API (`/api/v1`).
 //!
-//! Laravel Rust's `RequestGuard` resolves one `Authenticatable` user type, but three kinds of
-//! credentials call this API and two of them are not users. So each handler resolves its caller
-//! with one of these functions instead, which also enforce the credential kind and scope.
+//! Each machine handler resolves its caller explicitly to enforce the credential kind and scope.
 
 use laravel::prelude::*;
 
 use crate::actions::access::{Member, Trace};
-use crate::actions::{credentials, runtime_sync};
+use crate::actions::{credentials, runtime_sync, studio};
 use crate::models::{Credential, CredentialKind, Environment, Scope};
 use crate::support::errors::RegistryError;
 
@@ -32,7 +30,20 @@ pub async fn build_worker(request: &Request) -> laravel::Result<Credential> {
     Ok(credential)
 }
 
-/// Any live credential, whatever its kind (`GET /api/v1/me`).
+/// A host's credential for exchanging delegated identity in one Studio environment.
+pub async fn studio_broker(request: &Request) -> laravel::Result<Credential> {
+    let credential = credential(request, CredentialKind::StudioBroker).await?;
+    require_scope(&credential, Scope::StudioExchange)?;
+    Ok(credential)
+}
+
+/// Consumes a Studio session after verifying the broker and tenant are still eligible.
+pub async fn studio(request: &Request) -> laravel::Result<studio::Principal> {
+    let token = request.bearer_token().ok_or(RegistryError::Unauthenticated)?;
+    studio::consume(token).await
+}
+
+/// A live registry credential (`GET /api/v1/me`).
 pub async fn any_credential(request: &Request) -> laravel::Result<Credential> {
     let token = request.bearer_token().ok_or(RegistryError::Unauthenticated)?;
     credentials::authenticate(token).await

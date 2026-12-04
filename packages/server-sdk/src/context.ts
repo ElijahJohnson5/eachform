@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import type { HostContext } from '@adaptive/protocol';
+import type { HostContext } from '@eachform/protocol';
 
 import { isJsonObject } from './json-data.ts';
 
@@ -22,7 +22,7 @@ export interface TrustedContext {
 
 /**
  * What `resolveContext` returns: the {@link TrustedContext} plus, optionally, the host's own
- * session or actor object as `host` (typed by `createAdaptiveServer<THost>`). `host` is handed to
+ * session or actor object as `host` (typed by `createEachformServer<THost>`). `host` is handed to
  * resource `authorize` and `resolve` so they can apply the host's own access rules; the SDK never
  * sends it to the runtime, logs it or exports it. Only `tenantId` and `actor` leave the process.
  */

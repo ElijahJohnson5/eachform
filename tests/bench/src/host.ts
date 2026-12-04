@@ -1,11 +1,11 @@
 /**
- * The benchmark's host side: a real `@adaptive/server` with the reference app's guard hook,
- * registered exactly as `apps/reference-field-service/src/server/adaptive.ts` does.
+ * The benchmark's host side: a real `@eachform/server` with the reference app's guard hook,
+ * registered exactly as `apps/reference-field-service/src/server/eachform.ts` does.
  */
 
-import type { JobBeforeCompleteInput } from '@adaptive/protocol';
-import { createAdaptiveServer, protocolSchema } from '@adaptive/server';
-import type { AdaptiveServer, GuardHook, TrustedContext } from '@adaptive/server';
+import type { JobBeforeCompleteInput } from '@eachform/protocol';
+import { createEachformServer, protocolSchema } from '@eachform/server';
+import type { EachformServer, GuardHook, TrustedContext } from '@eachform/server';
 
 /** The reference app's application id and environment (its contract and runtime config). */
 export const APP_ID = 'fieldservice';
@@ -32,19 +32,19 @@ export function completionInput(): JobBeforeCompleteInput {
 }
 
 export interface BenchHost {
-  readonly adaptive: AdaptiveServer;
+  readonly eachform: EachformServer;
   readonly guard: GuardHook<JobBeforeCompleteInput>;
 }
 
 /** A server SDK instance talking to the runtime at `url` (warm-up on, as in production). */
 export function createHost(url: string, keyId: string, secret: string): BenchHost {
-  const adaptive = createAdaptiveServer({
+  const eachform = createEachformServer({
     appId: APP_ID,
     environment: ENVIRONMENT,
     runtime: { url, keyId, secret },
     logger: { warn: () => undefined, error: () => undefined },
   });
-  const guard = adaptive.hook('job.beforeComplete', {
+  const guard = eachform.hook('job.beforeComplete', {
     version: '1.0.0',
     description: 'Reference completion guard (benchmark).',
     input: protocolSchema('job.beforeComplete@1.0.0.input'),
@@ -52,7 +52,7 @@ export function createHost(url: string, keyId: string, secret: string): BenchHos
     failurePolicy: 'deny',
     deadlineMs: 100,
   });
-  return { adaptive, guard };
+  return { eachform, guard };
 }
 
 /** Trusted context for a benchmark tenant. */

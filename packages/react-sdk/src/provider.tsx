@@ -4,29 +4,29 @@ import { createContext, use, useMemo } from 'react';
 import type { ReactNode } from 'react';
 
 import { createBrowserClient } from './client.ts';
-import type { AdaptiveBrowserClient } from './client.ts';
+import type { EachformBrowserClient } from './client.ts';
 import { defaultComponents } from './components.tsx';
 import type { HostComponents } from './components.tsx';
-import type { AdaptiveErrorEvent } from './events.ts';
+import type { EachformErrorEvent } from './events.ts';
 import { defaultFormatValue } from './render.tsx';
 import type { ValueFormatter } from './render.tsx';
 
-export type { AdaptiveErrorEvent, AdaptiveErrorKind } from './events.ts';
+export type { EachformErrorEvent, EachformErrorKind } from './events.ts';
 
 /** What to show in place of a panel that is invalid or failed to render. */
 export type PanelErrorDisplay = 'fallback' | 'hide';
 
-export interface AdaptiveProviderProps {
+export interface EachformProviderProps {
   /**
    * Browser client from `createBrowserClient()`. Optional: without it the provider creates one
    * for {@link endpoint}, so a server component can render the provider with serializable props
    * only. If you pass one, create it once (module scope), not during render: a new client
    * identity makes every `FeatureSlot` fetch again.
    */
-  readonly client?: AdaptiveBrowserClient;
+  readonly client?: EachformBrowserClient;
   /**
    * Same-origin path of the host's slot route, used when no `client` is given. Default
-   * `/api/adaptive/slots`.
+   * `/api/eachform/slots`.
    */
   readonly endpoint?: string;
   /** Host adapters; any component left out uses the default semantic-HTML adapter. */
@@ -36,22 +36,22 @@ export interface AdaptiveProviderProps {
   /** Default for `FeatureSlot`'s `panelErrors` (default `'fallback'`). */
   readonly panelErrors?: PanelErrorDisplay;
   /** Called for every slot or panel failure. Defaults to a `console.warn` without data values. */
-  readonly onError?: (event: AdaptiveErrorEvent) => void;
+  readonly onError?: (event: EachformErrorEvent) => void;
   readonly children?: ReactNode;
 }
 
-export interface AdaptiveConfig {
-  readonly client: AdaptiveBrowserClient;
+export interface EachformConfig {
+  readonly client: EachformBrowserClient;
   readonly components: HostComponents;
   readonly formatValue: ValueFormatter;
   readonly panelErrors: PanelErrorDisplay;
-  readonly onError: (event: AdaptiveErrorEvent) => void;
+  readonly onError: (event: EachformErrorEvent) => void;
 }
 
-function warn(event: AdaptiveErrorEvent): void {
+function warn(event: EachformErrorEvent): void {
   const ids = [event.feature, event.panelId, event.diagnosticId].filter(Boolean).join(' ');
   console.warn(
-    `[adaptive] ${event.kind} in slot ${event.slot}${ids ? ` (${ids})` : ''}: ${event.message}`,
+    `[eachform] ${event.kind} in slot ${event.slot}${ids ? ` (${ids})` : ''}: ${event.message}`,
   );
 }
 
@@ -78,7 +78,7 @@ function mergeComponents(overrides: Partial<HostComponents> | undefined): HostCo
   };
 }
 
-const AdaptiveContext = createContext<AdaptiveConfig | null>(null);
+const EachformContext = createContext<EachformConfig | null>(null);
 
 /**
  * Makes the browser client, host components and error handling available to `FeatureSlot`s
@@ -86,7 +86,7 @@ const AdaptiveContext = createContext<AdaptiveConfig | null>(null);
  * serializable props (`endpoint`, `panelErrors`) and host `components` exported from a
  * `'use client'` module.
  */
-export function AdaptiveProvider({
+export function EachformProvider({
   client,
   endpoint,
   components,
@@ -94,13 +94,13 @@ export function AdaptiveProvider({
   panelErrors = 'fallback',
   onError = warn,
   children,
-}: AdaptiveProviderProps): ReactNode {
+}: EachformProviderProps): ReactNode {
   // A stable client per endpoint when the host passes none (createBrowserClient validates it).
   const ownClient = useMemo(
     () => (client ? null : createBrowserClient(endpoint === undefined ? {} : { endpoint })),
     [client, endpoint],
   );
-  const activeClient: AdaptiveBrowserClient | null = client ?? ownClient;
+  const activeClient: EachformBrowserClient | null = client ?? ownClient;
   const merged = useMemo(() => mergeComponents(components), [components]);
   const config = useMemo(
     () =>
@@ -109,10 +109,10 @@ export function AdaptiveProvider({
         : { client: activeClient, components: merged, formatValue, panelErrors, onError },
     [activeClient, merged, formatValue, panelErrors, onError],
   );
-  return <AdaptiveContext value={config}>{children}</AdaptiveContext>;
+  return <EachformContext value={config}>{children}</EachformContext>;
 }
 
-/** The provider's configuration, or `null` outside an `AdaptiveProvider`. */
-export function useAdaptiveConfig(): AdaptiveConfig | null {
-  return use(AdaptiveContext);
+/** The provider's configuration, or `null` outside an `EachformProvider`. */
+export function useEachformConfig(): EachformConfig | null {
+  return use(EachformContext);
 }

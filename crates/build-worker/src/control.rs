@@ -38,7 +38,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use adaptive_protocol::{
+use eachform_protocol::{
     BuildCompleteRequest, BuildHeartbeatRequest, BuildLease, BuildLeaseRequest, decode,
 };
 use http_body_util::{BodyExt as _, Full, Limited};
@@ -56,6 +56,7 @@ use crate::source::SourceBundle;
 
 /// API prefix of the build-worker endpoints.
 const API_PREFIX: &str = "/api/v1/build-worker";
+// Protocol identity, not a missed rename (`x-adaptive-*` headers).
 /// Header that carries the lease token on blob uploads (the body is the blob).
 pub const LEASE_TOKEN_HEADER: &str = "x-adaptive-lease-token";
 /// Largest response body (a lease carries the source bundle and the contract).
@@ -488,7 +489,7 @@ impl Client {
             .header(header::CONTENT_TYPE, content_type)
             .header(
                 header::USER_AGENT,
-                concat!("adaptive-build-worker/", env!("CARGO_PKG_VERSION")),
+                concat!("eachform-build-worker/", env!("CARGO_PKG_VERSION")),
             )
             .header("x-trace-id", trace_id())
             .body(Full::new(body))
@@ -737,7 +738,7 @@ async fn process<R: Runner>(
 
     // Blobs first (the server checks the descriptor's blobs at completion), then complete.
     let mut blobs: Vec<(String, Bytes)> = vec![(
-        adaptive_protocol::digest_bytes(&result.report_json)
+        eachform_protocol::digest_bytes(&result.report_json)
             .as_str()
             .to_owned(),
         Bytes::from(result.report_json.clone()),
@@ -745,7 +746,7 @@ async fn process<R: Runner>(
     if let Some(artifact) = &result.artifact {
         for bytes in artifact.files.values() {
             blobs.push((
-                adaptive_protocol::digest_bytes(bytes).as_str().to_owned(),
+                eachform_protocol::digest_bytes(bytes).as_str().to_owned(),
                 Bytes::from(bytes.clone()),
             ));
         }
@@ -833,9 +834,9 @@ impl Backoff {
     }
 }
 
-/// Structured logs on stderr (`ADAPTIVE_BUILD_WORKER_LOG`, default `info`).
+/// Structured logs on stderr (`EACHFORM_BUILD_WORKER_LOG`, default `info`).
 pub fn init_logging() {
-    let level = match std::env::var("ADAPTIVE_BUILD_WORKER_LOG").as_deref() {
+    let level = match std::env::var("EACHFORM_BUILD_WORKER_LOG").as_deref() {
         Ok("error") => tracing::Level::ERROR,
         Ok("warn") => tracing::Level::WARN,
         Ok("debug") => tracing::Level::DEBUG,

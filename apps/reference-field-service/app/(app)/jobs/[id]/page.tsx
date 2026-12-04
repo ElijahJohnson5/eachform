@@ -1,4 +1,4 @@
-import { AdaptiveSlot } from '@adaptive/react';
+import { EachformSlot } from '@eachform/react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -8,7 +8,7 @@ import { requireActor } from '../../../../src/server/auth/current-actor.ts';
 import { getDb } from '../../../../src/server/db/client.ts';
 import { canApproveJobs } from '../../../../src/server/jobs/permissions.ts';
 import { getJobForActor, type EvidenceRecordView } from '../../../../src/server/jobs/queries.ts';
-import { fieldOpsComponents } from '../../../../src/ui/adaptive-components.tsx';
+import { fieldOpsComponents } from '../../../../src/ui/eachform-components.tsx';
 import { formatCents, formatDay, formatTimestamp, kindLabel } from '../../../../src/ui/format.ts';
 import { StatusBadge } from '../../../../src/ui/status-badge.tsx';
 import { CompleteJobForm } from './complete-job-form.tsx';
@@ -137,7 +137,7 @@ export default async function JobPage({ params }: JobPageProps) {
             )}
           </Card>
           {/* Feature panels installed for the organization; nothing when there are none. */}
-          <AdaptiveSlot
+          <EachformSlot
             name="job.details.sidebar"
             context={{ jobId: job.id }}
             components={fieldOpsComponents}

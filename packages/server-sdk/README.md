@@ -1,7 +1,7 @@
-# @adaptive/server
+# @eachform/server
 
 Host **backend** SDK: register a contract, evaluate guards on the authoritative mutation path, and
-serve the same-origin slot and submit routes for `@adaptive/react`. Server-only, Node ≥ 26,
+serve the same-origin slot and submit routes for `@eachform/react`. Server-only, Node ≥ 26,
 framework-neutral (Web Fetch `Request`/`Response`). Status: Phase 1, plus the Phase 2 feature
 storage, host actions, record data sources and submit route on the canonical Phase 2 protocol
 (`protocol/README.md`), plus the Phase 3 runtime states and the opt-in outage bypass through the
@@ -9,14 +9,14 @@ signed installation index. Every protocol document the SDK sends or receives (`c
 `guard-envelope`, `evaluation-outcome`, `slot-request`, `slot-resolution`, `slot-response`,
 `feature-storage`, `submit-request`, `submit-response`, `submit-problem`, `action-audit-event`,
 `submit-audit-event`,
-`runtime-health`) is typed and validated by `@adaptive/protocol` (limits → parse → schema →
+`runtime-health`) is typed and validated by `@eachform/protocol` (limits → parse → schema →
 semantic); the document types the host sees (`SlotResponse`, `SlotPanel`, `UiTree`, `UiNode`,
 `SubmitRequest`, `SubmitResponse`, `SubmitProblem`, `ActionAuditEvent`, `CollectionDefinition`,
 `FeatureStorage`, `RuntimeHealth`) are re-exported from there.
 
 `runtime.secret` is lowercase hex of at least 32 bytes, the same format as a secret in the
-runtime's `ADAPTIVE_RUNTIME_KEYS=id:hexsecret`, or raw bytes. The link is authenticated both ways
-by the protocol's reference implementation (`@adaptive/protocol/signing`, specified under
+runtime's `EACHFORM_RUNTIME_KEYS=id:hexsecret`, or raw bytes. The link is authenticated both ways
+by the protocol's reference implementation (`@eachform/protocol/signing`, specified under
 "Runtime private API" in `protocol/README.md`), with symmetric primitives only:
 
 - Requests are signed with HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n`.
@@ -44,14 +44,14 @@ installation index (`installationIndex`), which lets tenants that provably have 
 hook proceed: [Runtime outages and the signed installation index](#runtime-outages-and-the-signed-installation-index).
 
 ```ts
-// adaptive.ts — server-only
-import { authorized, createAdaptiveServer, runtimeFromEnv } from '@adaptive/server';
+// eachform.ts — server-only
+import { authorized, createEachformServer, runtimeFromEnv } from '@eachform/server';
 import { z } from 'zod';
 
-export const adaptive = createAdaptiveServer({
+export const eachform = createEachformServer({
   appId: 'fieldservice',
   environment: 'development',
-  // ADAPTIVE_RUNTIME_URL, ADAPTIVE_RUNTIME_KEY_ID, ADAPTIVE_RUNTIME_SECRET; undefined if none is
+  // EACHFORM_RUNTIME_URL, EACHFORM_RUNTIME_KEY_ID, EACHFORM_RUNTIME_SECRET; undefined if none is
   // set (a build, a contract export). Nothing is logged at import; without a runtime the SDK
   // warns once, at the first guard or slot request, and those fail closed.
   runtime: runtimeFromEnv(),
@@ -73,7 +73,7 @@ export const adaptive = createAdaptiveServer({
   onAudit: (event) => auditLog.insert(event),
 });
 
-adaptive.resource('jobs.get', {
+eachform.resource('jobs.get', {
   version: '1.0.0',
   description: 'One job by id.',
   input: z.object({ jobId: z.string() }),
@@ -87,7 +87,7 @@ adaptive.resource('jobs.get', {
   resolve: ({ authorized: job }) => toJobView(job),
 });
 
-export const beforeComplete = adaptive.hook('job.beforeComplete', {
+export const beforeComplete = eachform.hook('job.beforeComplete', {
   version: '1.0.0',
   description: 'Runs inside completeJob before commit.',
   input: CompletionInputSchema, // business data only; the actor travels in the trusted context
@@ -96,7 +96,7 @@ export const beforeComplete = adaptive.hook('job.beforeComplete', {
   deadlineMs: 100,
 });
 
-adaptive.action('jobs.recordInspection', {
+eachform.action('jobs.recordInspection', {
   version: '1.0.0',
   description: 'Records a verified inspection completion for a job.',
   input: z.object({ jobId: z.string(), complete: z.boolean() }),
@@ -112,7 +112,7 @@ adaptive.action('jobs.recordInspection', {
 });
 
 // Register resources and actions first: a slot lists the ones its panels may use.
-adaptive.slot('job.details.sidebar', {
+eachform.slot('job.details.sidebar', {
   version: '1.0.0',
   description: 'Sidebar of the job details page.',
   context: z.object({ jobId: z.string() }),
@@ -125,7 +125,7 @@ adaptive.slot('job.details.sidebar', {
 ```ts
 // inside the authoritative completeJob service, after your own checks, before commit
 await beforeComplete.assertAllowed(snapshot, { context: { tenantId, actor: { id, roles } } });
-// or: const decision = await adaptive.evaluateGuard('job.beforeComplete', snapshot, { context });
+// or: const decision = await eachform.evaluateGuard('job.beforeComplete', snapshot, { context });
 //     if (!decision.allowed) …
 ```
 
@@ -154,17 +154,17 @@ The problem details never contain the runtime URL, the unavailable `kind` or oth
 keeps your API's own codes; it is host configuration and not part of the contract.
 
 ```ts
-// app/api/adaptive/slots/route.ts (Next.js)
-export const POST = (request: Request) => adaptive.handleSlotRequest(request);
-// app/api/adaptive/submit/route.ts
-export const POST = (request: Request) => adaptive.handleSubmitRequest(request);
+// app/api/eachform/slots/route.ts (Next.js)
+export const POST = (request: Request) => eachform.handleSlotRequest(request);
+// app/api/eachform/submit/route.ts
+export const POST = (request: Request) => eachform.handleSubmitRequest(request);
 ```
 
 ```ts
 // scripts/export-contract.ts
-const { digest } = await adaptive.writeContract('contracts/fieldservice.contract.json');
+const { digest } = await eachform.writeContract('contracts/fieldservice.contract.json');
 // CI drift check (canonical JSON, so formatting doesn't matter):
-if (!(await adaptive.checkContract('contracts/fieldservice.contract.json')).upToDate)
+if (!(await eachform.checkContract('contracts/fieldservice.contract.json')).upToDate)
   process.exitCode = 1;
 ```
 
@@ -179,10 +179,10 @@ at the hook's `deadlineMs` (≤ 100 ms).
 
 **No cold first call.** Node loads its HTTP client lazily, and a process's first connection (for
 example through a container's port mapping) can take longer than a whole hook budget. So
-`createAdaptiveServer` warms itself: it starts one unsigned `GET /v1/health` at construction
+`createEachformServer` warms itself: it starts one unsigned `GET /v1/health` at construction
 (the client loads in that tick) and keeps the connection alive. It never blocks construction,
-never throws, and its answer decides nothing (`adaptive.runtime.connected` at `debug`, or
-`adaptive.runtime.unreachable_at_startup` at `warn`). A guard or slot request that arrives while
+never throws, and its answer decides nothing (`eachform.runtime.connected` at `debug`, or
+`eachform.runtime.unreachable_at_startup` at `warn`). A guard or slot request that arrives while
 the warm-up still runs waits for it first, at most 1 s and only once per process, and only then
 starts its own deadline: one-time client setup is excluded from the budget, evaluation is not.
 You need no warm-up code of your own; `runtime.warmUp: false` turns it off.
@@ -204,20 +204,20 @@ generation (which tenants have guards on which hooks; hook names and external te
 the runtime serves it, and the SDK keeps the newest valid one in memory.
 
 ```ts
-import { createAdaptiveServer, installationIndexFromEnv, runtimeFromEnv } from '@adaptive/server';
+import { createEachformServer, installationIndexFromEnv, runtimeFromEnv } from '@eachform/server';
 
-export const adaptive = createAdaptiveServer({
+export const eachform = createEachformServer({
   appId: 'fieldservice',
   environment: 'production',
   runtime: runtimeFromEnv(),
-  // ADAPTIVE_TRUST_ROOT: path to the control plane's trust-root JSON (or the JSON itself)
-  // ADAPTIVE_ENVIRONMENT_ID: this environment's id from the management UI (a UUID)
+  // EACHFORM_TRUST_ROOT: path to the control plane's trust-root JSON (or the JSON itself)
+  // EACHFORM_ENVIRONMENT_ID: this environment's id from the management UI (a UUID)
   installationIndex: installationIndexFromEnv(), // undefined (bypass off) when neither is set
 });
 ```
 
 **Trust root.** The `trust-root` document lists the control plane's **root** public keys
-(SLH-DSA-SHA2-128s, ADR-0010); the platform operator publishes it (`adaptive-keytool`,
+(SLH-DSA-SHA2-128s, ADR-0010); the platform operator publishes it (`eachform-keytool`,
 `mise run keys:dev` locally writes `target/dev-keys/trust-root.json`). It is public, not a
 secret, but it is what the SDK trusts: install it like a CA certificate, from your deployment
 configuration, never from the runtime or a browser. Several roots allow rotation. Pass the
@@ -254,7 +254,7 @@ these hold; every other case fails closed exactly as before:
 
 The decision is then `{ allowed: true, outcome: 'allowed', source: 'installation-index',
 generation, outage: { kind, detail } }` (`assertAllowed` returns it), and the SDK logs one
-`adaptive.guard.outage_bypass` event at `warn` with `hook`, `tenant`, `generation`, `traceId` and
+`eachform.guard.outage_bypass` event at `warn` with `hook`, `tenant`, `generation`, `traceId` and
 the outage `kind`: forward it to your audit log. When the bypass does not apply, the `unavailable`
 decision's `detail` says why (`no outage bypass: no_index`, `index_expired`,
 `index_older_than_seen` or `tenant_has_guard`). A runtime that is up always decides: the index
@@ -303,7 +303,7 @@ primitive-name pattern; `slotContext` an object) are this SDK's choice and live 
 `src/browser-slot-request.ts`. It is still read with the protocol's limit check and strict I-JSON
 parser (no duplicate member names, no lone surrogates, no BOM).
 
-The runtime's `slot-resolution` is validated by `@adaptive/protocol` (schema, unique panels, tree
+The runtime's `slot-resolution` is validated by `@eachform/protocol` (schema, unique panels, tree
 limits, data keys equal to each tree's declared keys with the same resources), and so is the
 `slot-response` the route returns. For each panel, every data call must name a resource the slot
 allows (see below); its
@@ -323,8 +323,8 @@ a panel fails, its queued calls are skipped. A resolver that ignores its `signal
 after its deadline, outside the cap: honour the signal.
 
 **Your own user object in resolvers.** `resolveContext` may return your session's user (or any
-object) as `host` next to `tenantId` and `actor`; `createAdaptiveServer` infers its type (or
-write `createAdaptiveServer<User>(…)`), and every `authorize` and `resolve` receives it as `host`.
+object) as `host` next to `tenantId` and `actor`; `createEachformServer` infers its type (or
+write `createEachformServer<User>(…)`), and every `authorize` and `resolve` receives it as `host`.
 The SDK copies `tenantId` and `actor` out of what you return; those are the only parts that go
 to the runtime. `host` is never sent, logged or exported, and `context` in resolvers holds only
 the trusted part.
@@ -377,12 +377,12 @@ The host must additionally:
   (e.g. `https://app.example.com`, or `http://localhost:3000` in development; scheme, host and
   port exactly as the browser sends `Origin`, validated at construction). Without it, the route
   refuses every request that carries an `Origin` (403, logged at `error`; construction logs
-  `adaptive.slot.origins_not_configured`). The SDK never derives the expected origin from
+  `eachform.slot.origins_not_configured`). The SDK never derives the expected origin from
   `request.url` by default: frameworks build that from the `Host` header, which a DNS-rebinding
   page controls. `slotRoute.trustHostHeader: true` restores that behaviour for setups whose
   session is cookie-bound to the real origin (local development); it cannot be combined with
   `allowedOrigins`. A rejected origin is a bare `403` for the browser (panels simply don't
-  render), so the SDK explains it to you instead: one `adaptive.slot.origin_rejected` warning per
+  render), so the SDK explains it to you instead: one `eachform.slot.origin_rejected` warning per
   distinct origin (at most 32 per process) with `receivedOrigin`, `expectedOrigins` and a hint.
   The usual cause in development is opening the app at `http://127.0.0.1:3000` while
   `APP_ORIGIN` is `http://localhost:3000`: those are different origins.
@@ -421,8 +421,8 @@ cannot be stored (retried 3 times), the key is **outcome unknown**. Retries get
 `action_in_progress` while the call's lease (`timeoutMs` + 60 s) runs, then
 `409 action_outcome_unknown` (audited) for 24 h; the key is recorded as unknown at once when
 storage allows it, and a lease that runs out (a crashed process, a storage outage) turns unknown by
-itself, so nothing ever falls back to "absent". Logged as `adaptive.action.outcome_unknown`,
-`adaptive.action.result_not_stored` or `adaptive.action.output_too_large`; alert on them. For
+itself, so nothing ever falls back to "absent". Logged as `eachform.action.outcome_unknown`,
+`eachform.action.result_not_stored` or `eachform.action.output_too_large`; alert on them. For
 effects that must happen once, also pass `idempotencyKey` to your own write (a unique column) and
 check it before a new attempt. Without `storage` or `onAudit`, every action call fails closed
 (`action_unavailable`), and registration warns once.
@@ -430,14 +430,14 @@ check it before a new attempt. Without `storage` or `onAudit`, every action call
 **Retention and quota** (WP-P2R finding 4). Entries are deleted 24 h after they complete (a pending
 one 24 h after its lease): an expired key is taken over when it returns, calls with new keys sweep
 one page (64 entries) of their tenant's expired entries at most once a minute per process, and
-`await adaptive.sweepActionResults({ tenantId, maxPages? })` sweeps a tenant from the start for a
+`await eachform.sweepActionResults({ tenantId, maxPages? })` sweeps a tenant from the start for a
 periodic job (tenants that went quiet). Each tenant's live entries are counted (one counter key,
 `…/<tenant>/_sys/action-count/n`, changed in the same atomic commit) against
 `maxActionResultsPerTenant` (default 100 000): a new key beyond it is
 `429 action_quota_exceeded` once a sweep could not make room.
 
 **Audit events** are protocol `action-audit-event` documents (`ActionAuditEvent` from
-`@adaptive/protocol`): `appId`, `environment`, `tenantId`, `actorId`, `action`, `actionVersion`,
+`@eachform/protocol`): `appId`, `environment`, `tenantId`, `actorId`, `action`, `actionVersion`,
 `trigger` (feature, slot, panel, `form` or `button` and its id; absent from host code),
 `inputDigest` (`sha256:` of the canonical input), `idempotencyKey`, `outcome` (`succeeded`,
 `replayed`, `denied`, `invalid_input` or `failed`), `code` (the problem code of a refusal or
@@ -446,7 +446,7 @@ or lost its storage), `traceId`, `at`, `durationMs` and, for server-side failure
 `diagnosticId`. **Never the input itself.** Every call of a registered action with JSON input is
 audited, refused ones too; an unknown action name or input that is not JSON is a host
 programming error, refused and logged but not audited (there is no action version or input
-digest to record). A throwing `onAudit` is logged (`adaptive.action.audit_failed`) and does not
+digest to record). A throwing `onAudit` is logged (`eachform.action.audit_failed`) and does not
 undo a call whose effect is committed.
 
 **Record writes and refused submits** (WP-P2R finding 8) go to `onSubmitAudit` as protocol
@@ -458,9 +458,9 @@ render for the user, `records.authorize` refused the write, invalid values, a ve
 full collection, ...), `traceId` and `at`; never values. Refusals before the session is known
 (CSRF, origin, no session) and for unregistered slots are not audited (no actor or slot to name).
 It is a separate sink so that an `onAudit` written for action events keeps receiving only those.
-Without it, record writes are only logged (`adaptive.submit.record_written`, and refusals as
-`adaptive.submit.request_failed`, both with `tenantId` and `actorId`); a throwing sink is logged
-(`adaptive.submit.audit_failed`) and does not change the answer.
+Without it, record writes are only logged (`eachform.submit.record_written`, and refusals as
+`eachform.submit.request_failed`, both with `tenantId` and `actorId`); a throwing sink is logged
+(`eachform.submit.audit_failed`) and does not change the answer.
 
 **Errors** are `ActionError` (`code`, `status`, `traceId`, `diagnosticId?`, `toProblemDetails()`,
 `toResponse()` as `application/problem+json`):
@@ -500,7 +500,7 @@ grants none). Whether _this user_ may see or change the record a slot value name
 decision, so a slot that shows panels with records must say how:
 
 ```ts
-adaptive.slot('job.details.sidebar', {
+eachform.slot('job.details.sidebar', {
   version: '1.0.0',
   description: 'Sidebar of the job details page.',
   context: JobRef,
@@ -553,7 +553,7 @@ with records are dropped (`storage_not_configured`).
 
 ## Submit route: forms and buttons
 
-`handleSubmitRequest` serves `POST /api/adaptive/submit` with exactly the slot route's protections
+`handleSubmitRequest` serves `POST /api/eachform/submit` with exactly the slot route's protections
 (the code is shared: CSRF header, `Sec-Fetch-Site`, `allowedOrigins`, JSON, 16 KiB, strict parse,
 identity from `resolveContext` before any lookup). The body is a protocol `submit-request`: it
 names things and never describes them.
@@ -656,7 +656,7 @@ protocol definition or a name that collides with the schema's own `$defs` is a r
 error. Zod 4 schemas are
 converted without importing `zod` (it is an optional peer dependency), via the converter each
 classic schema carries. Constructs JSON Schema cannot express produce warnings (logged as
-`adaptive.schema.warning`, listed by `schemaWarnings()` and in `exportContract().warnings`; set
+`eachform.schema.warning`, listed by `schemaWarnings()` and in `exportContract().warnings`; set
 `strictSchemas: true` to make them errors):
 
 | Code                  | Construct                                      | Effect                                      |
@@ -669,28 +669,28 @@ classic schema carries. Constructs JSON Schema cannot express produce warnings (
 ## Feature storage: choosing and configuring an adapter
 
 Features that declare storage (for example a checklist's answers) keep their records in **your**
-database, through the adapter you pass to `createAdaptiveServer` ([ADR-0011](../../docs/adr/0011-feature-storage-behind-sdk-adapters.md)).
+database, through the adapter you pass to `createEachformServer` ([ADR-0011](../../docs/adr/0011-feature-storage-behind-sdk-adapters.md)).
 The runtime sidecar stays stateless. Feature data is non-authoritative: guards never read it, and
 anything that matters to your app goes through your own host-authorized actions.
 
 ```ts
-import { postgresStore } from '@adaptive/server/storage/postgres';
-import { postgresTlsConfig } from '@adaptive/server/tls';
+import { postgresStore } from '@eachform/server/storage/postgres';
+import { postgresTlsConfig } from '@eachform/server/tls';
 import { Pool } from 'pg';
 
-const pool = new Pool({ ...postgresTlsConfig(process.env.ADAPTIVE_STORAGE_DATABASE_URL!), max: 5 });
+const pool = new Pool({ ...postgresTlsConfig(process.env.EACHFORM_STORAGE_DATABASE_URL!), max: 5 });
 const storage = postgresStore({ pool, schema: 'adaptive' }); // table adaptive.feature_storage
 await storage.ensureSchema(); // or run postgresStorageSql({ schema: 'adaptive' }) in a migration
 
-export const adaptive = createAdaptiveServer({ ...options, storage });
+export const eachform = createEachformServer({ ...options, storage });
 ```
 
 | Adapter   | Import                              | Use it when                                        | Durability                                                                    |
 | --------- | ----------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Postgres  | `@adaptive/server/storage/postgres` | You run Postgres (the default choice)              | Transactional; your backups cover it                                          |
-| Redis     | `@adaptive/server/storage/redis`    | Redis is your primary store and has persistence on | **Only with AOF and/or RDB persistence**; without it a restart loses all data |
-| SQLite    | `@adaptive/server/storage/sqlite`   | One server, development, demos                     | WAL + `synchronous = FULL`; **single node only** (one local file)             |
-| In-memory | `@adaptive/server/storage/memory`   | Tests                                              | None: gone when the process exits                                             |
+| Postgres  | `@eachform/server/storage/postgres` | You run Postgres (the default choice)              | Transactional; your backups cover it                                          |
+| Redis     | `@eachform/server/storage/redis`    | Redis is your primary store and has persistence on | **Only with AOF and/or RDB persistence**; without it a restart loses all data |
+| SQLite    | `@eachform/server/storage/sqlite`   | One server, development, demos                     | WAL + `synchronous = FULL`; **single node only** (one local file)             |
+| In-memory | `@eachform/server/storage/memory`   | Tests                                              | None: gone when the process exits                                             |
 
 Each adapter is its own entry point, so only the one you import loads. The adapters never import
 a database client: you pass your own `pg` pool or `redis` client (optional peer dependencies,
@@ -707,7 +707,7 @@ built-in `node:sqlite`.
   Three Redis keys per prefix (`<prefix>:v`, `:n`, `:k`) in one cluster hash slot; writes and
   scans are Lua scripts, which Redis runs atomically (versions compared and written as integers).
   One slot means one Redis CPU for every tenant and no cluster scale-out, so on a cluster use
-  `redisStore({ client, prefix: 'adaptive', shardByTenant: true })`: one shard (three keys in
+  `redisStore({ client, prefix: 'eachform', shardByTenant: true })`: one shard (three keys in
   their own hash slot, `<prefix>:{<tenant tag>}:…`) per tenant. Every commit stays atomic, since
   the SDK only commits keys of one tenant together and only scans within one tenant; a commit
   across tenants or a scan that could span several is refused (WP-P2R finding 9). The two layouts
@@ -717,7 +717,7 @@ built-in `node:sqlite`.
   a failover can lose the latest writes. The adapter only calls node-redis's
   `sendCommand(args, { typeMapping })`; another client needs a wrapper with that shape (and must
   pass the conformance suite).
-- **SQLite:** `sqliteStore({ path: '/var/lib/app/adaptive.db' })` (or `{ database }` with your
+- **SQLite:** `sqliteStore({ path: '/var/lib/app/eachform.db' })` (or `{ database }` with your
   own `DatabaseSync`). One file on one machine: several processes on that host are fine, replicas
   on several hosts or a network file system are not. `node:sqlite` is synchronous, so the adapter
   never lets SQLite wait for another process's lock for more than 10 ms inside a call; it waits
@@ -746,7 +746,7 @@ cannot widen access unless it ignores the keys it is given):
   `adaptive/v1/<app>/<env>/<tenant>/<feature>/<collection>/r/<recordId>`, index entries under
   `…/<collection>/i/<field>/<value>/<recordId>`.
 - Collections are protocol `feature-storage` collections (`protocol/README.md`, "Feature
-  storage"), validated with `@adaptive/protocol`: a closed record schema subset, at most 4
+  storage"), validated with `@eachform/protocol`: a closed record schema subset, at most 4
   indexes, `maxRecordBytes` (2 B to 64 KiB of RFC 8785 canonical JSON) and
   `maxRecordsPerTenant` (at most 1,000,000), both required. Records are validated against the
   record schema on every write (compiled once) and capped per tenant. Reads are not validated
@@ -775,7 +775,7 @@ prefix scan) from the `StorageAdapter` type, then run the conformance suite, whi
 tenant isolation through the SDK on top of your adapter:
 
 ```ts
-import { describeStorageAdapter } from '@adaptive/server/testing';
+import { describeStorageAdapter } from '@eachform/server/testing';
 import { describe, it } from 'vitest';
 
 describeStorageAdapter('my adapter', async () => ({ adapter: myAdapter(), cleanup }), {
@@ -784,7 +784,7 @@ describeStorageAdapter('my adapter', async () => ({ adapter: myAdapter(), cleanu
 });
 ```
 
-## Testing your integration: `@adaptive/server/testing`
+## Testing your integration: `@eachform/server/testing`
 
 A fake runtime for host tests, on an ephemeral loopback port. It authenticates exactly like the
 real runtime, using the protocol's reference implementation: the four signature headers once
@@ -795,10 +795,10 @@ only with requests the real runtime would accept, and the SDK accepts the fake's
 because they are authentic.
 
 ```ts
-import { decisions, startFakeRuntime } from '@adaptive/server/testing';
+import { decisions, startFakeRuntime } from '@eachform/server/testing';
 
 const runtime = await startFakeRuntime(); // random key; runtime.config = { url, keyId, secret }
-const adaptive = createAdaptiveServer({ ...options, runtime: runtime.config });
+const eachform = createEachformServer({ ...options, runtime: runtime.config });
 
 runtime.decide = () => decisions.denied('3 verified photos required', { reasonCode: 'photos' });
 runtime.decide = (call) =>
@@ -828,7 +828,7 @@ import {
   createTestSigningAuthority,
   startFakeRuntime,
   testInstallationIndex,
-} from '@adaptive/server/testing';
+} from '@eachform/server/testing';
 
 const signing = createTestSigningAuthority(); // fresh SLH-DSA root + online key (tests only)
 const runtime = await startFakeRuntime({ generation: 5 });
@@ -842,12 +842,12 @@ runtime.installationIndex = signing.signIndex(
     notAfter: '2026-12-04T00:00:00Z',
   }),
 );
-const adaptive = createAdaptiveServer({
+const eachform = createEachformServer({
   ...options,
   runtime: runtime.config,
   installationIndex: { trustRoot: signing.trustRoot, environmentId, clock: () => fixedNow },
 });
-await adaptive.refreshInstallationIndex(); // { outcome: 'stored', generation: 5 }
+await eachform.refreshInstallationIndex(); // { outcome: 'stored', generation: 5 }
 runtime.outage = 'unreachable'; // or 'timeout' (never answers), 'error' (502 without a MAC)
 // tenant-b proceeds (source: 'installation-index'); tenant-a gets GuardUnavailableError
 runtime.health = { mode: 'managed', state: 'expired' }; // guards: unavailable snapshot_expired
@@ -867,7 +867,7 @@ deadline then expires only when the test advances the returned clock; `useRealDe
 restores the system clock. Request signing and the index's `clock` are unaffected.
 
 ```ts
-import { useManualDeadlines, useRealDeadlines } from '@adaptive/server/testing';
+import { useManualDeadlines, useRealDeadlines } from '@eachform/server/testing';
 
 beforeEach(() => void useManualDeadlines());
 afterEach(() => useRealDeadlines());
@@ -875,7 +875,7 @@ afterEach(() => useRealDeadlines());
 it('denies when the runtime hangs', async () => {
   const clock = useManualDeadlines();
   runtime.outage = 'timeout';
-  const decision = adaptive.evaluateGuard('job.beforeComplete', input, { context });
+  const decision = eachform.evaluateGuard('job.beforeComplete', input, { context });
   await vi.waitUntil(() => runtime.requests.length > 0); // the call reached the fake
   clock.advance(100); // the hook's deadlineMs
   expect(await decision).toMatchObject({ allowed: false, unavailable: { kind: 'timeout' } });
@@ -884,7 +884,7 @@ it('denies when the runtime hangs', async () => {
 
 `calls` holds the verified guard envelopes (hook, version, the trusted context the SDK built, the
 input), `slotCalls` the slot requests, `requests` every raw request. It is a separate entry point:
-nothing from it is reachable from `@adaptive/server` (checked by a test).
+nothing from it is reachable from `@eachform/server` (checked by a test).
 
 ## Logging
 
@@ -899,10 +899,10 @@ deployment adds TLS as defense in depth, an `https:` `runtime.url` always means 
 X25519MLKEM768 ([ADR-0010](../../docs/adr/0010-cryptography-policy.md)); pass a private CA as
 `runtime.tls.ca`. A runtime that offers TLS 1.2 or only classical groups is `unreachable`.
 
-`@adaptive/server/tls` gives the same policy to the host's other TLS clients:
+`@eachform/server/tls` gives the same policy to the host's other TLS clients:
 
 ```ts
-import { postgresTlsConfig, secureTlsOptions } from '@adaptive/server/tls';
+import { postgresTlsConfig, secureTlsOptions } from '@eachform/server/tls';
 
 // node-postgres: spread it; TLS parameters left in the URL would override `ssl`
 const pool = new Pool({ ...postgresTlsConfig(process.env.DATABASE_URL!), max: 10 });

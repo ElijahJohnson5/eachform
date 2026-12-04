@@ -44,7 +44,7 @@ cd "$tmp"
 
 # shellcheck disable=SC2086 # $newkey is a list of options
 openssl req -x509 $newkey -noenc -days 365 -keyout ca.key -out ca.crt \
-  -subj '/CN=Adaptive local development CA' \
+  -subj '/CN=Eachform local development CA' \
   -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
   -addext 'keyUsage=critical,keyCertSign,cRLSign' 2>/dev/null
 

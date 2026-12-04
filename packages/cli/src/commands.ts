@@ -13,15 +13,15 @@ import {
   canonicalBytes,
   digestJson,
   parseDocument,
-} from '@adaptive/protocol';
+} from '@eachform/protocol';
 import type {
   BuildReport,
   BuildStatus,
   DocumentName,
   InstallationState,
   SignedEnvelope,
-} from '@adaptive/protocol';
-import { SignatureError, parseTrustRoot, verifyEnvelopeValue } from '@adaptive/protocol/signature';
+} from '@eachform/protocol';
+import { SignatureError, parseTrustRoot, verifyEnvelopeValue } from '@eachform/protocol/signature';
 
 import { ApiError, CliError, UsageError, printable } from './errors.ts';
 import type { ManagementClient } from './http.ts';
@@ -138,7 +138,7 @@ export async function contractsPush(
   );
   context.stdout(`  id: ${registration.id}`);
   context.stdout(
-    `  activate it with: adaptive contracts activate ${registration.digest} --app ${app} --env ${environment}`,
+    `  activate it with: eachform contracts activate ${registration.digest} --app ${app} --env ${environment}`,
   );
 }
 
@@ -195,7 +195,7 @@ export async function featurePush(
     context.stderr(`note: not packed (off the source layout): ${shown}${more}`);
   }
   context.stdout(
-    `  build it with: adaptive build start --app ${app} --feature ${id} --revision ${draft.revision} --env <env> --wait`,
+    `  build it with: eachform build start --app ${app} --feature ${id} --revision ${draft.revision} --env <env> --wait`,
   );
 }
 
@@ -260,7 +260,7 @@ async function waitForBuild(
     if (TERMINAL_BUILD_STATES.has(status.state)) return status;
     if (context.now() >= deadline) {
       throw new CliError(
-        `build ${id} is still ${status.state} after ${timeoutSeconds} s; check again with: adaptive build status ${id} --wait`,
+        `build ${id} is still ${status.state} after ${timeoutSeconds} s; check again with: eachform build status ${id} --wait`,
       );
     }
     // oxlint-disable-next-line no-await-in-loop -- see above
@@ -278,7 +278,7 @@ function finishBuild(context: CommandContext, status: BuildStatus, waited: boole
   }
   if (status.state === 'succeeded' && status.artifactDigest && !context.json) {
     context.stdout(
-      `  approve it with: adaptive release approve ${status.id} --digest ${status.artifactDigest}`,
+      `  approve it with: eachform release approve ${status.id} --digest ${status.artifactDigest}`,
     );
   }
 }
@@ -313,7 +313,7 @@ export async function buildStart(
     context.stdout(
       `${response.status === 201 ? 'queued' : 'existing'} build ${created.buildRunId}: ${created.state}`,
     );
-    context.stdout(`  follow it with: adaptive build status ${created.buildRunId} --wait`);
+    context.stdout(`  follow it with: eachform build status ${created.buildRunId} --wait`);
     return;
   }
   if (!context.json) context.stderr(`build ${created.buildRunId} started`);

@@ -1,5 +1,5 @@
 /**
- * `@adaptive/server/storage/sqlite`: feature storage in a SQLite file through Node's built-in
+ * `@eachform/server/storage/sqlite`: feature storage in a SQLite file through Node's built-in
  * `node:sqlite` (no dependency).
  *
  * **Single node.** A SQLite file lives on one machine: every process that serves the app must
@@ -107,6 +107,7 @@ function toRow(row: unknown): Row {
  * SQL that creates the storage table: `key` TEXT (BINARY collation, so keys sort by UTF-8
  * bytes), `value` BLOB, `version` INTEGER. {@link sqliteStore} runs it on open.
  */
+// Stored identity, not a missed rename: existing hosts keep their `adaptive_storage` table.
 export function sqliteStorageSql(table = 'adaptive_storage'): string {
   if (!IDENTIFIER.test(table)) throw new TypeError(`table must match ${IDENTIFIER.source}`);
   return `CREATE TABLE IF NOT EXISTS "${table}" (

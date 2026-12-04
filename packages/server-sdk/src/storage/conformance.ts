@@ -1,6 +1,6 @@
 /**
  * The storage adapter conformance suite, exported as `describeStorageAdapter` from
- * `@adaptive/server/testing`. Every built-in adapter runs it, and so must a custom one: it checks
+ * `@eachform/server/testing`. Every built-in adapter runs it, and so must a custom one: it checks
  * the contract in `adapter.ts` (compare-and-set, atomic batches, ordered paged prefix scans,
  * concurrent writers, value and key limits, Unicode, durability across a reopen), then runs the
  * feature store on top of the adapter and checks tenant isolation through it.
@@ -10,7 +10,7 @@
  *
  * ```ts
  * import { describe, it } from 'vitest';
- * import { describeStorageAdapter } from '@adaptive/server/testing';
+ * import { describeStorageAdapter } from '@eachform/server/testing';
  *
  * describeStorageAdapter('my adapter', async () => {
  *   const backend = await createIsolatedBackend();
@@ -25,7 +25,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 
-import type { FeatureStorage } from '@adaptive/protocol';
+import type { FeatureStorage } from '@eachform/protocol';
 
 import type { TrustedContext } from '../context.ts';
 import { safeLogger } from '../logger.ts';

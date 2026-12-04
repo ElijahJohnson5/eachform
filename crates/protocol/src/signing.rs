@@ -1,7 +1,7 @@
 //! Signed requests on the runtime private API (host SDK → runtime), reference implementation.
 //!
 //! The scheme is specified in `protocol/README.md` ("Runtime private API") and mirrored in
-//! `@adaptive/protocol/signing`; both assert `protocol/fixtures/signing/vectors.json`.
+//! `@eachform/protocol/signing`; both assert `protocol/fixtures/signing/vectors.json`.
 //!
 //! A request is signed with HMAC-SHA256 over the string to sign
 //!
@@ -30,6 +30,8 @@ use sha2::{Digest as _, Sha256};
 
 use crate::MAX_SAFE_INTEGER;
 
+// Protocol identity, not a missed rename: the `adaptive` names below are wire/signed identity
+// and change only with a protocol version bump.
 /// Header carrying the key identifier.
 pub const HEADER_KEY_ID: &str = "x-adaptive-key-id";
 /// Header carrying the Unix time in milliseconds.
@@ -54,7 +56,7 @@ pub const MAX_CLOCK_SKEW_MS: u64 = 30_000;
 /// Smallest accepted secret.
 pub const MIN_SECRET_BYTES: usize = 32;
 /// Environment variable holding the runtime's keys (`id:hexsecret[,id:hexsecret]`).
-pub const RUNTIME_KEYS_ENV: &str = "ADAPTIVE_RUNTIME_KEYS";
+pub const RUNTIME_KEYS_ENV: &str = "EACHFORM_RUNTIME_KEYS";
 
 const MAX_PATH_BYTES: usize = 2048;
 
@@ -79,7 +81,7 @@ pub enum SigningError {
     KeyId,
     /// Secret is shorter than [`MIN_SECRET_BYTES`].
     Secret,
-    /// `ADAPTIVE_RUNTIME_KEYS` is malformed or lists a key ID twice.
+    /// `EACHFORM_RUNTIME_KEYS` is malformed or lists a key ID twice.
     RuntimeKeys,
 }
 
@@ -418,7 +420,7 @@ fn response_mac(key: &ResponseKey, signing_string: &str) -> Hmac<Sha256> {
     mac
 }
 
-/// Parses `ADAPTIVE_RUNTIME_KEYS`: `id:hexsecret[,id:hexsecret]` with no whitespace, key IDs
+/// Parses `EACHFORM_RUNTIME_KEYS`: `id:hexsecret[,id:hexsecret]` with no whitespace, key IDs
 /// matching [`is_key_id`] and unique, secrets as lower-case hex of at least
 /// [`MIN_SECRET_BYTES`] bytes.
 ///

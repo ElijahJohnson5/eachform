@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, type ProtocolVersion } from '@adaptive/protocol';
+import { PROTOCOL_VERSION, type ProtocolVersion } from '@eachform/protocol';
 
 export * from './guest.ts';
 

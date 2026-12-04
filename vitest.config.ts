@@ -3,7 +3,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     // Resolve workspace packages to their TypeScript source (see each package.json "exports").
-    conditions: ['@adaptive/source'],
+    conditions: ['@eachform/source'],
   },
   test: {
     // Hang ceilings, not performance bounds: a test asserts its own timing (or, better, none;

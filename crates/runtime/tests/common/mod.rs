@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use adaptive_runtime::sandbox::{
+use eachform_runtime::sandbox::{
     CancelToken, CompileBudget, EngineConfig, GuardModule, GuardOutcome, Limits, SandboxEngine,
     UnavailableKind, evaluate_guard, evaluate_guard_with,
 };
@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 
 /// Directory with guest modules built by `mise run guests:build`.
 pub fn guests_dir() -> PathBuf {
-    std::env::var_os("ADAPTIVE_GUEST_WASM_DIR").map_or_else(
+    std::env::var_os("EACHFORM_GUEST_WASM_DIR").map_or_else(
         || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/guests"),
         PathBuf::from,
     )

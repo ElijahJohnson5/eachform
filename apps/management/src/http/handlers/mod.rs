@@ -27,6 +27,8 @@ pub mod members;
 pub mod organizations;
 pub mod runtime_credentials;
 pub mod sessions;
+pub mod studio_drafts;
+pub mod studio_eligibility;
 pub mod tenants;
 pub mod tokens;
 pub mod welcome;

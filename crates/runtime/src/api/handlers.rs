@@ -3,7 +3,7 @@
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use adaptive_protocol::{
+use eachform_protocol::{
     Binding, DataRequest, DataRequestTemplate, Document, Expression, GuardEnvelope, HookDefinition,
     Literal, ResolvedPanel, SlotRequest, SlotResolution, Stage, decode,
 };
@@ -17,14 +17,14 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tracing::{debug, info, warn};
 
-use adaptive_protocol::signing::{self, SigningError};
+use eachform_protocol::signing::{self, SigningError};
 
 use super::auth::Keys;
 use super::host;
 use super::replay::{self, NonceCheck};
 use super::server::ConnectionHandle;
 use super::{ApiOptions, Runtime, Serving};
-use adaptive_protocol::semver;
+use eachform_protocol::semver;
 
 use crate::installations::{Installation, Installations};
 use crate::sandbox::{CancelToken, GuardOutcome, Limits, UnavailableKind, evaluate_hook};
@@ -280,9 +280,9 @@ impl Runtime {
             unavailable_kind = unavailable.map(|u| wire_name(&u.unavailability.kind)),
             unavailable_feature = unavailable.and_then(|u| u.unavailability.feature.clone()),
             reasons = match &wire {
-                adaptive_protocol::EvaluationOutcome::Allowed { reasons, .. }
-                | adaptive_protocol::EvaluationOutcome::Denied { reasons, .. }
-                | adaptive_protocol::EvaluationOutcome::Unavailable { reasons, .. } => reasons.len(),
+                eachform_protocol::EvaluationOutcome::Allowed { reasons, .. }
+                | eachform_protocol::EvaluationOutcome::Denied { reasons, .. }
+                | eachform_protocol::EvaluationOutcome::Unavailable { reasons, .. } => reasons.len(),
             },
             elapsed_ms = elapsed_ms(started),
             "guard evaluated"
@@ -950,7 +950,7 @@ fn wire_name(kind: &UnavailableKind) -> String {
 
 #[cfg(test)]
 mod tests {
-    use adaptive_protocol::{FailurePolicy, HookMode};
+    use eachform_protocol::{FailurePolicy, HookMode};
 
     use super::*;
 

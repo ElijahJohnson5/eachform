@@ -20,6 +20,8 @@ export const routes = {
     `${routes.environment(org, app, env)}/lease`,
   tenants: (org: string, app: string, env: string): string =>
     `${routes.environment(org, app, env)}/tenants`,
+  studioEligibility: (org: string, app: string, env: string): string =>
+    `${routes.tenants(org, app, env)}/studio-eligibility`,
   runtimeCredentials: (org: string, app: string, env: string): string =>
     `${routes.environment(org, app, env)}/credentials`,
   guide: (org: string, app: string, env: string): string =>

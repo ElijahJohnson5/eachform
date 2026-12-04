@@ -1,7 +1,7 @@
 //! Shared helpers for the build-worker tests.
 //!
 //! Tests that start containers need Docker and the build image (`mise run build-worker:image`).
-//! They run only when `ADAPTIVE_BUILD_WORKER_DOCKER_TESTS=1` (`mise run build-worker:test` sets
+//! They run only when `EACHFORM_BUILD_WORKER_DOCKER_TESTS=1` (`mise run build-worker:test` sets
 //! it); otherwise they print why and pass without doing anything.
 #![allow(
     dead_code,
@@ -18,9 +18,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-use adaptive_build_worker::pipeline::{BuildInput, BuildResult, Builder, BuilderConfig};
-use adaptive_build_worker::sandbox::{CONTAINER_LABEL, SandboxConfig};
-use adaptive_build_worker::source::SourceBundle;
+use eachform_build_worker::pipeline::{BuildInput, BuildResult, Builder, BuilderConfig};
+use eachform_build_worker::sandbox::{CONTAINER_LABEL, SandboxConfig};
+use eachform_build_worker::source::SourceBundle;
 
 /// Ceiling for "finished, not hung" (policy: `docs/testing.md`, "How we test timing"): far above what
 /// any bounded step here takes on an idle machine, so machine load never reaches it, while a hang
@@ -31,11 +31,11 @@ pub const NOT_HUNG: Duration = Duration::from_secs(30);
 /// Whether the Docker-backed tests should run.
 #[must_use]
 pub fn docker_tests() -> bool {
-    if std::env::var("ADAPTIVE_BUILD_WORKER_DOCKER_TESTS").as_deref() == Ok("1") {
+    if std::env::var("EACHFORM_BUILD_WORKER_DOCKER_TESTS").as_deref() == Ok("1") {
         true
     } else {
         eprintln!(
-            "skipped: set ADAPTIVE_BUILD_WORKER_DOCKER_TESTS=1 (mise run build-worker:test) to run \
+            "skipped: set EACHFORM_BUILD_WORKER_DOCKER_TESTS=1 (mise run build-worker:test) to run \
              the Docker-backed build-worker tests"
         );
         false
@@ -57,7 +57,7 @@ pub fn contract() -> Vec<u8> {
     .unwrap()
 }
 
-/// The installation-compliance example, packed as `adaptive feature push` would.
+/// The installation-compliance example, packed as `eachform feature push` would.
 #[must_use]
 pub fn example() -> SourceBundle {
     SourceBundle::from_dir(&repo().join("examples/features/installation-compliance")).unwrap()
@@ -100,7 +100,7 @@ pub fn sandbox_config(label: &str, timeout: Duration) -> SandboxConfig {
 pub fn builder(config: SandboxConfig, check_reproducibility: bool) -> Builder {
     Builder::new(BuilderConfig {
         sandbox: config,
-        probe_program: Some(PathBuf::from(env!("CARGO_BIN_EXE_adaptive-build-worker"))),
+        probe_program: Some(PathBuf::from(env!("CARGO_BIN_EXE_eachform-build-worker"))),
         check_reproducibility,
     })
     .unwrap()
@@ -160,7 +160,7 @@ pub fn assert_sanitized(result: &BuildResult) {
         "/tmp/",
         "p3b-",
         "/home/",
-        "/opt/adaptive",
+        "/opt/eachform",
     ] {
         assert!(
             !report.contains(needle),

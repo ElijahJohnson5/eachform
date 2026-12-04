@@ -7,8 +7,8 @@ import {
   canonicalize,
   digestBytes,
   parseDocument,
-} from '@adaptive/protocol';
-import type { ContractBundle, Digest } from '@adaptive/protocol';
+} from '@eachform/protocol';
+import type { ContractBundle, Digest } from '@eachform/protocol';
 
 import type {
   RegisteredAction,
@@ -31,7 +31,7 @@ export interface ContractSources {
   readonly components: ReadonlyMap<string, RegisteredComponent>;
 }
 
-/** Result of {@link AdaptiveServer.exportContract}. */
+/** Result of {@link EachformServer.exportContract}. */
 export interface ExportedContract {
   /** The validated `contract-bundle` document. */
   readonly bundle: ContractBundle;

@@ -12,9 +12,9 @@ mod common;
 
 use std::time::Duration;
 
-use adaptive_protocol::{Document, GuardEnvelope, decode, validate_value};
-use adaptive_runtime::sandbox::{GuardOutcome, Limits, evaluate_guard};
 use common::load;
+use eachform_protocol::{Document, GuardEnvelope, decode, validate_value};
+use eachform_runtime::sandbox::{GuardOutcome, Limits, evaluate_guard};
 use serde_json::{Value, json};
 
 fn fixture(path: &str) -> Vec<u8> {

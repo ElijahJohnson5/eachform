@@ -6,7 +6,7 @@
  *   tenant and actor from `resolveContext`, feature and collection from the feature's
  *   declaration (which the caller takes from the runtime's authenticated resolution, never from
  *   the browser), record ids and index values after validation.
- * - Declarations are protocol `feature-storage` collections (validated by `@adaptive/protocol`,
+ * - Declarations are protocol `feature-storage` collections (validated by `@eachform/protocol`,
  *   compiled once per declaration). Bodies are validated against the collection's record schema
  *   on every write and bounded by `maxRecordBytes` (RFC 8785 canonical bytes); each tenant holds
  *   at most `maxRecordsPerTenant` records per collection. Reads do not re-validate: a record
@@ -27,7 +27,7 @@
  *   out of scope for Phase 2.
  *
  * {@link StorageService.featureStore} is the SDK-internal entry point for the submit and slot
- * routes; it is not exported from `@adaptive/server`.
+ * routes; it is not exported from `@eachform/server`.
  */
 
 /* oxlint-disable no-await-in-loop -- retry loops: each attempt re-reads what the previous
@@ -39,13 +39,13 @@ import {
   checkCollectionCompatibility,
   digestJson,
   validateValue,
-} from '@adaptive/protocol';
-import type { CollectionDefinition, FeatureStorage } from '@adaptive/protocol';
+} from '@eachform/protocol';
+import type { CollectionDefinition, FeatureStorage } from '@eachform/protocol';
 
 import type { TrustedContext } from '../context.ts';
 import { NotJsonError, isJsonObject, toJsonData } from '../json-data.ts';
 import type { JsonObject } from '../json-data.ts';
-import type { AdaptiveLogger } from '../logger.ts';
+import type { EachformLogger } from '../logger.ts';
 import { SchemaError, compileSchema } from '../schema.ts';
 import type { CompiledSchema } from '../schema.ts';
 import type { CommitOp, StorageAdapter } from './adapter.ts';
@@ -158,7 +158,7 @@ export interface FeatureStore {
 export interface StorageServiceOptions {
   readonly adapter: StorageAdapter;
   readonly scope: KeyScope;
-  readonly logger: Required<AdaptiveLogger>;
+  readonly logger: Required<EachformLogger>;
   /** Clock for `createdAt` / `updatedAt`. Default `() => new Date()`. */
   readonly now?: () => Date;
 }
@@ -235,13 +235,13 @@ function indexValueOf(data: JsonObject, field: string): string | number | boolea
 }
 
 /**
- * The storage layer of one {@link AdaptiveServer}: compiled collections, the schema registry
+ * The storage layer of one {@link EachformServer}: compiled collections, the schema registry
  * check, and {@link featureStore} for tenant-scoped access.
  */
 export class StorageService {
   readonly #adapter: StorageAdapter;
   readonly #scope: KeyScope;
-  readonly #logger: Required<AdaptiveLogger>;
+  readonly #logger: Required<EachformLogger>;
   readonly #now: () => Date;
   /**
    * Compiled collections by feature, name and canonical digest of the declaration: each distinct
@@ -453,7 +453,7 @@ export class StorageService {
         { key, value: encodeJson(next), expectedVersion: stored?.version ?? null },
       ]);
       if (result.ok) {
-        this.#logger.info('adaptive.storage.schema_registered', {
+        this.#logger.info('eachform.storage.schema_registered', {
           feature,
           collection: collection.name,
           version: definition.version,
@@ -467,7 +467,7 @@ export class StorageService {
 
   #incompatible(feature: string, collection: ResolvedCollection, reason: string): StorageError {
     const { version } = collection.definition;
-    this.#logger.error('adaptive.storage.incompatible_schema', {
+    this.#logger.error('eachform.storage.incompatible_schema', {
       feature,
       collection: collection.name,
       version,
@@ -750,7 +750,7 @@ class CollectionOps {
   readonly #keys: CollectionKeys;
   readonly #actorId: string;
   readonly #now: () => Date;
-  readonly #logger: Required<AdaptiveLogger>;
+  readonly #logger: Required<EachformLogger>;
   readonly #feature: string;
 
   constructor(
@@ -758,7 +758,7 @@ class CollectionOps {
     keys: CollectionKeys,
     actorId: string,
     now: () => Date,
-    logger: Required<AdaptiveLogger>,
+    logger: Required<EachformLogger>,
     feature: string,
   ) {
     this.#adapter = adapter;
@@ -772,7 +772,7 @@ class CollectionOps {
   #decode(bytes: Uint8Array, version: number, id: string): FeatureRecord {
     const record = decodeRecord(bytes, version, id);
     if (!record) {
-      this.#logger.error('adaptive.storage.corrupt_record', { feature: this.#feature });
+      this.#logger.error('eachform.storage.corrupt_record', { feature: this.#feature });
       throw new StorageError('corrupt_record', 'a stored record is not readable');
     }
     return record;
@@ -827,7 +827,7 @@ class CollectionOps {
     // Record ids use only [A-Za-z0-9_-], which escaping leaves unchanged.
     const id = key.startsWith(prefix) ? key.slice(prefix.length) : '';
     if (!isRecordId(id)) {
-      this.#logger.error('adaptive.storage.corrupt_record', { feature: this.#feature });
+      this.#logger.error('eachform.storage.corrupt_record', { feature: this.#feature });
       throw new StorageError('corrupt_record', 'the adapter returned a key outside the scan');
     }
     return id;

@@ -35,7 +35,7 @@ import type {
   SlotPanel,
   TextInputNode,
   UiNode,
-} from '@adaptive/protocol';
+} from '@eachform/protocol';
 
 import { Limiter, withTimeout } from './async.ts';
 import { Authorized } from './authorized.ts';
@@ -473,13 +473,13 @@ export interface PanelPlan {
 
 export function logDrop(scope: PanelScope, fields: LogFields, error: unknown): undefined {
   if (error instanceof PanelDrop) {
-    scope.deps.logger.warn('adaptive.slot.panel_dropped', {
+    scope.deps.logger.warn('eachform.slot.panel_dropped', {
       ...fields,
       reason: error.reason,
       ...error.subject,
     });
   } else {
-    scope.deps.logger.error('adaptive.slot.panel_dropped', {
+    scope.deps.logger.error('eachform.slot.panel_dropped', {
       ...fields,
       reason: 'internal_error',
       detail: describeError(error),
@@ -569,7 +569,7 @@ export async function runPanel(
         return [entry.key, record] as const;
       }),
     );
-    scope.deps.logger.info('adaptive.slot.panel_served', fields);
+    scope.deps.logger.info('eachform.slot.panel_served', fields);
     return {
       feature: panel.feature,
       panelId: panel.panelId,

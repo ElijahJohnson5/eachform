@@ -63,7 +63,7 @@ fn strip_port(authority: &str) -> &str {
     }
 }
 
-/// Parses `ADAPTIVE_RUNTIME_ALLOWED_HOSTS`: comma-separated host names (no ports).
+/// Parses `EACHFORM_RUNTIME_ALLOWED_HOSTS`: comma-separated host names (no ports).
 ///
 /// # Errors
 ///
@@ -125,20 +125,20 @@ mod tests {
 
     #[test]
     fn refuses_other_names_unless_configured() {
-        let extra = vec!["runtime.adaptive.svc.cluster.local".to_owned()];
+        let extra = vec!["runtime.eachform.svc.cluster.local".to_owned()];
         for host in [
             "evil.test",
             "evil.test:7171",
             "127.0.0.1.nip.io",
             "localhost.evil.test",
-            "runtime.adaptive.svc.cluster.local",
+            "runtime.eachform.svc.cluster.local",
             "",
         ] {
             assert!(!check(Some(host), "/v1/health", &[]), "{host}");
         }
         assert!(!check(None, "/v1/health", &[]));
         assert!(check(
-            Some("Runtime.Adaptive.svc.cluster.local:7171"),
+            Some("Runtime.Eachform.svc.cluster.local:7171"),
             "/v1/health",
             &extra
         ));

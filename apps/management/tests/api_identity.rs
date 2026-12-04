@@ -55,8 +55,8 @@ async fn any_member_lists_desired_and_observed_installations(app: Application) -
     assert_eq!(items[0]["state"], "enabled");
     assert!(items[0]["observed"].is_object());
     // Each item is a protocol `installation-state`.
-    adaptive_protocol::parse_document(
-        adaptive_protocol::Document::InstallationState,
+    eachform_protocol::parse_document(
+        eachform_protocol::Document::InstallationState,
         items[0].to_string().as_bytes(),
     )
     .map_err(|error| laravel::Error::msg(error.to_string()))?;

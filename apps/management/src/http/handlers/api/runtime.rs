@@ -1,6 +1,6 @@
 //! `/api/v1/runtime/*` (contracts §6), for runtime credentials of one environment.
 
-use adaptive_protocol::signature::RuntimeSyncResponse;
+use eachform_protocol::signature::RuntimeSyncResponse;
 use laravel::http::NoContent;
 use laravel::prelude::*;
 use serde_json::Value;

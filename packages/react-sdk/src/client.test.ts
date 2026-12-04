@@ -38,7 +38,7 @@ describe('createBrowserClient: request shape', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe('/api/adaptive/slots');
+    expect(url).toBe('/api/eachform/slots');
     expect(init?.method).toBe('POST');
     expect(init?.credentials).toBe('same-origin');
     expect(init?.cache).toBe('no-store');
@@ -79,7 +79,7 @@ describe('createBrowserClient: request shape', () => {
     'https://runtime.internal:8080/v1/resolve-slot',
     '//evil.example/slots',
     '/\\evil.example',
-    'api/adaptive/slots',
+    'api/eachform/slots',
     'javascript:alert(1)',
     '/api\nx',
   ])('rejects the non-same-origin endpoint %j', (endpoint) => {

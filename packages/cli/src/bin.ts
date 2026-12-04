@@ -16,7 +16,7 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString('utf8').trim();
 }
 
-// A reader that closes the pipe early (`adaptive build status <id> | head -1`) is not an error:
+// A reader that closes the pipe early (`eachform build status <id> | head -1`) is not an error:
 // stop quietly, as a SIGPIPE would, instead of crashing with an unhandled EPIPE.
 for (const stream of [process.stdout, process.stderr]) {
   stream.on('error', (error: NodeJS.ErrnoException) => {

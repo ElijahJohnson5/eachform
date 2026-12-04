@@ -5,9 +5,9 @@
   "description": "Field-service SaaS: organizations, technicians, jobs and job completion.",
   "type": "module",
   "scripts": {
-    "adaptive:contract": "node --conditions=react-server --conditions=@adaptive/source src/scripts/export-contract.ts",
+    "eachform:contract": "node --conditions=react-server --conditions=@eachform/source src/scripts/export-contract.ts",
     "build": "next build",
-    "complete-jobs": "node --conditions=react-server --conditions=@adaptive/source src/scripts/complete-jobs.ts",
+    "complete-jobs": "node --conditions=react-server --conditions=@eachform/source src/scripts/complete-jobs.ts",
     "create-api-token": "node --conditions=react-server src/scripts/create-api-token.ts",
     "db:migrate": "node --conditions=react-server src/scripts/migrate.ts",
     "db:seed": "node --conditions=react-server src/scripts/seed.ts",
@@ -16,9 +16,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@adaptive/protocol": "workspace:*",
-    "@adaptive/react": "workspace:*",
-    "@adaptive/server": "workspace:*",
+    "@eachform/protocol": "workspace:*",
+    "@eachform/react": "workspace:*",
+    "@eachform/server": "workspace:*",
     "drizzle-orm": "catalog:",
     "next": "catalog:",
     "pg": "catalog:",

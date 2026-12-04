@@ -14,7 +14,7 @@ pub struct ShowProps {
     pub app: AppRef,
     pub environment: EnvironmentRef,
     /// The environment's id, which signed installation indexes name and the SDK checks
-    /// (`ADAPTIVE_ENVIRONMENT_ID`).
+    /// (`EACHFORM_ENVIRONMENT_ID`).
     pub environment_id: String,
     /// The control plane's own URL (`APP_URL`), which runtimes sync from.
     pub control_plane_url: String,

@@ -25,6 +25,14 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
               >
                 Jobs
               </Link>
+              {actor.role === 'admin' ? (
+                <Link
+                  href="/studio"
+                  className="ml-4 text-sm font-medium text-slate-700 hover:text-slate-900"
+                >
+                  Eachform Studio
+                </Link>
+              ) : null}
             </nav>
           </div>
           <div className="flex items-center gap-4 text-sm">

@@ -26,11 +26,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use adaptive_protocol::signature::{
+use eachform_protocol::signature::{
     RuntimeSyncResponse, SignatureError, TrustRoot, Verified, verify_envelope, verify_sync_response,
 };
-use adaptive_protocol::utc::{UnixSeconds, parse_utc_seconds};
-use adaptive_protocol::{
+use eachform_protocol::utc::{UnixSeconds, parse_utc_seconds};
+use eachform_protocol::{
     ArtifactDescriptor, ContractBundle, Document, FeatureManifest, InstallationIndex,
     InstallationSnapshot, PROTOCOL_VERSION, canonical_json, decode, digest_bytes,
     installation_index_for,
@@ -52,7 +52,7 @@ use crate::sandbox::{SandboxEngine, sanitize_detail};
 pub(crate) const ENVELOPE_RENEW_SECONDS: UnixSeconds = 14 * 86_400;
 
 /// Largest blob (an artifact file), as the `artifact-descriptor` schema allows.
-pub(crate) const MAX_BLOB_BYTES: u64 = adaptive_protocol::MAX_BLOB_BYTES;
+pub(crate) const MAX_BLOB_BYTES: u64 = eachform_protocol::MAX_BLOB_BYTES;
 
 /// Why a generation was not activated: reported in the next ack's `lastError`.
 #[derive(Debug, Clone, PartialEq, Eq)]

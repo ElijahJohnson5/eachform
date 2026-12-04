@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use adaptive_protocol::ContractBundle;
+use eachform_protocol::ContractBundle;
 use jsonschema::{Draft, PatternOptions};
 use serde::Serialize;
 use serde_json::{Map, Value};

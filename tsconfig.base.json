@@ -4,7 +4,7 @@
     "lib": ["es2024"],
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "customConditions": ["@adaptive/source"],
+    "customConditions": ["@eachform/source"],
     "types": [],
 
     "strict": true,

@@ -1,4 +1,4 @@
-use adaptive_protocol::DraftCreated;
+use eachform_protocol::DraftCreated;
 use laravel::prelude::*;
 
 use crate::actions::drafts;

@@ -9,8 +9,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { digestJson, parseDocument } from '@adaptive/protocol';
-import type { LocalFeatureSource, LocalInstallationConfig } from '@adaptive/protocol';
+import { digestJson, parseDocument } from '@eachform/protocol';
+import type { LocalFeatureSource, LocalInstallationConfig } from '@eachform/protocol';
 
 const file = process.argv[2];
 if (file === undefined) throw new Error('usage: pin-runtime-config.ts <adaptive.local.json>');

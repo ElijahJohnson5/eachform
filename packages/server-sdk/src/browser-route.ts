@@ -16,16 +16,17 @@ import {
   checkLimits,
   parseDocument,
   validateValue,
-} from '@adaptive/protocol';
-import type { SlotRequest, SlotResolution } from '@adaptive/protocol';
+} from '@eachform/protocol';
+import type { SlotRequest, SlotResolution } from '@eachform/protocol';
 
 import type { ActionDependencies } from './actions.ts';
+import { CSRF_HEADER, CSRF_HEADER_VALUE } from './browser-headers.ts';
 import { deadlineClock } from './clock.ts';
 import { buildHostContext } from './context.ts';
 import type { TrustedContext } from './context.ts';
 import { isJsonObject } from './json-data.ts';
 import { describeError } from './logger.ts';
-import type { AdaptiveLogger } from './logger.ts';
+import type { EachformLogger } from './logger.ts';
 import type { RegisteredAction, RegisteredResource, RegisteredSlot } from './registry.ts';
 import { awaitWarmUp, callRuntime } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
@@ -33,11 +34,9 @@ import type { StorageService } from './storage/feature-store.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
 import type { SubmitAuditSink } from './submit-audit.ts';
 
-/** Header the browser client must send. A cross-origin page cannot set it without a CORS preflight. */
-export const CSRF_HEADER = 'x-adaptive-request';
-export const CSRF_HEADER_VALUE = '1';
+export { CSRF_HEADER, CSRF_HEADER_VALUE } from './browser-headers.ts';
 
-/** Options for the same-origin routes ({@link AdaptiveServer.handleSlotRequest} and submit). */
+/** Options for the same-origin routes ({@link EachformServer.handleSlotRequest} and submit). */
 export interface SlotRouteOptions {
   /**
    * The app's public origins (`scheme://host[:port]`, exactly as browsers send `Origin`), e.g.
@@ -95,11 +94,11 @@ export interface SlotHandlerDependencies {
   readonly actionDependencies?: ActionDependencies;
   /** The host's sink for `submit-audit-event`s (record writes, refused submits). */
   readonly onSubmitAudit?: SubmitAuditSink | undefined;
-  readonly logger: Required<AdaptiveLogger>;
+  readonly logger: Required<EachformLogger>;
   readonly options: SlotRouteOptions;
   /** The construction-time connection warm-up while it runs (see `GuardDependencies`). */
   readonly pendingWarmUp?: () => Promise<unknown> | undefined;
-  /** Origins already explained in an `adaptive.slot.origin_rejected` log line (per server). */
+  /** Origins already explained in an `eachform.slot.origin_rejected` log line (per server). */
   readonly rejectedOrigins?: Set<string>;
   /** Receives the generation of each authenticated slot resolution (installation index). */
   readonly observeGeneration?: (generation: number) => void;
@@ -241,7 +240,7 @@ function diagnoseOrigin(
   if (seen === undefined || seen.has(received) || seen.size >= MAX_ORIGIN_DIAGNOSTICS) return;
   seen.add(received);
   const configured = deps.options.allowedOrigins !== undefined;
-  deps.logger.warn('adaptive.slot.origin_rejected', {
+  deps.logger.warn('eachform.slot.origin_rejected', {
     receivedOrigin: received,
     expectedOrigins: configured ? expected.join(' ') : '(slotRoute.allowedOrigins not set)',
     hint: configured

@@ -40,7 +40,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { ProtocolError, canonicalize, parseDocument, validateValue } from '@adaptive/protocol';
+import { ProtocolError, canonicalize, parseDocument, validateValue } from '@eachform/protocol';
 import type {
   ButtonNode,
   FieldError,
@@ -51,7 +51,7 @@ import type {
   SlotPanel,
   SubmitRequest,
   SubmitResponse,
-} from '@adaptive/protocol';
+} from '@eachform/protocol';
 
 import { executeAction, prepareAction } from './actions.ts';
 import type { ActionCall, ActionDependencies, PreparedAction } from './actions.ts';
@@ -278,7 +278,7 @@ async function refresh(submission: Submission): Promise<SlotPanel | undefined> {
   try {
     validateValue('slot-response', { panels: [served] });
   } catch (error) {
-    deps.logger.error('adaptive.submit.panel_invalid', {
+    deps.logger.error('eachform.submit.panel_invalid', {
       traceId: scope.traceId,
       detail: describeError(error),
     });
@@ -338,7 +338,7 @@ async function finish(
  * separated, so the key itself is never stored next to the record).
  */
 function attemptTag(idempotencyKey: string): string {
-  return createHash('sha256').update(`adaptive.submit.attempt\n${idempotencyKey}`).digest('hex');
+  return createHash('sha256').update(`eachform.submit.attempt\n${idempotencyKey}`).digest('hex');
 }
 
 /**
@@ -473,7 +473,7 @@ async function submitForm(
       version = current?.version;
       replayed = true;
     }
-    deps.logger.info('adaptive.submit.record_written', {
+    deps.logger.info('eachform.submit.record_written', {
       traceId: scope.traceId,
       ...actorFields(trail),
       feature: panel.feature,
@@ -601,7 +601,7 @@ async function handle(
   } catch (error) {
     throw new RouteError('internal', `submit-response invalid: ${describeError(error)}`, 'error');
   }
-  deps.logger.info('adaptive.submit.succeeded', {
+  deps.logger.info('eachform.submit.succeeded', {
     traceId,
     slot: slot.name,
     feature: panel.feature,
@@ -642,7 +642,7 @@ export async function handleSubmitRequest(
       routeError.code === 'internal' ||
       routeError.code === 'busy';
     const diagnosticId = exposeDiagnostic ? newDiagnosticId() : undefined;
-    deps.logger[routeError.level]('adaptive.submit.request_failed', {
+    deps.logger[routeError.level]('eachform.submit.request_failed', {
       traceId,
       diagnosticId,
       ...actorFields(trail),

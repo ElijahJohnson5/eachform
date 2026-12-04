@@ -2,10 +2,10 @@
  * Guest-side guard result checks.
  *
  * The limits below mirror `protocol/` (`common.schema.json` and `documents.json`). They are copied
- * rather than imported because the guest bundle must not contain `@adaptive/protocol`'s runtime
+ * rather than imported because the guest bundle must not contain `@eachform/protocol`'s runtime
  * code; `index.test.ts` asserts they equal the protocol's values.
  */
-import type { GuardResult as WireGuardResult } from '@adaptive/protocol';
+import type { GuardResult as WireGuardResult } from '@eachform/protocol';
 
 import type { GuardResult } from './guard.ts';
 

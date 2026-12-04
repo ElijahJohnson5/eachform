@@ -32,13 +32,12 @@ use std::time::{Duration, Instant};
 
 use std::sync::Arc;
 
-use adaptive_protocol::HostContext;
 use admission::{Tenant, host_pool};
 use contract::canonical_envelope_with_context;
+use eachform_protocol::HostContext;
 use engine::refused_failure;
 use limits::deadline_after;
 
-pub use adaptive_protocol::{DenialReason, EvaluationOutcome, Unavailability, UnavailableKind};
 pub use admission::WORKER_STACK_BYTES;
 pub use cache::{CacheLimits, CacheStats};
 pub use compile::{
@@ -48,6 +47,7 @@ pub use contract::{
     EnvelopeError, GuardOutcome, MAX_DETAIL_BYTES, ResultError, Unavailable, canonical_envelope,
     parse_envelope, parse_result, sanitize_detail,
 };
+pub use eachform_protocol::{DenialReason, EvaluationOutcome, Unavailability, UnavailableKind};
 pub use engine::{
     EPOCH_TICK_RANGE, EngineConfig, GUARD_EXPORT, GuardModule, MAX_CONCURRENT_RANGE,
     MAX_MODULE_BYTES, MAX_WASM_STACK_BYTES, RunFailure, RunStats, SandboxEngine, VerifyError,

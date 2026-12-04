@@ -1,6 +1,6 @@
 'use server';
 
-import { GuardDeniedError, GuardUnavailableError } from '@adaptive/server';
+import { GuardDeniedError, GuardUnavailableError } from '@eachform/server';
 import { revalidatePath } from 'next/cache';
 
 import { requireActor } from '../../../../src/server/auth/current-actor.ts';

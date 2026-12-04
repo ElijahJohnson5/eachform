@@ -33,7 +33,7 @@ The output is what the runtime loads (`local-installation-config` → `features.
 `hooks/before-complete.wasm`. The script validates the storage as a protocol `feature-storage`
 and each UI tree as a protocol `ui-tree` that fits that storage (`checkTreeStorage`, the check the
 runtime runs at load), compiles each guard with the pinned guest toolchain
-(`@adaptive/guest/build`) and validates the manifest. The reference app's
+(`@eachform/guest/build`) and validates the manifest. The reference app's
 `mise run refapp:runtime-config` copies the bundle next to the app's contract and pins both in
 the runtime config (`contractDigest`, `manifestDigest`).
 

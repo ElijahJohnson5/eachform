@@ -1,5 +1,5 @@
 /**
- * Preview of a feature's UI trees with the shared `@adaptive/react` renderer (spec §6: prefer
+ * Preview of a feature's UI trees with the shared `@eachform/react` renderer (spec §6: prefer
  * the production renderer), against synthetic fixture data and a **simulated** browser client.
  *
  * The client never touches the network: `fetchSlot` answers from the fixtures, and form submits
@@ -9,9 +9,9 @@
  * is ever called and no live data is read.
  */
 
-import { validatePanel } from '@adaptive/react';
+import { validatePanel } from '@eachform/react';
 import type {
-  AdaptiveBrowserClient,
+  EachformBrowserClient,
   ButtonPressSubmission,
   FormSubmission,
   JsonObject,
@@ -19,7 +19,7 @@ import type {
   SubmitOutcome,
   UiNode,
   UiTree,
-} from '@adaptive/react';
+} from '@eachform/react';
 
 /** The synthetic data one panel renders with. */
 export interface PanelFixture {
@@ -159,10 +159,10 @@ export interface SimulatedClientOptions {
 }
 
 /**
- * A browser client for `AdaptiveProvider` that answers from fixtures and simulates submits. It
+ * A browser client for `EachformProvider` that answers from fixtures and simulates submits. It
  * has no endpoint and never calls `fetch`.
  */
-export function createSimulatedClient(options: SimulatedClientOptions): AdaptiveBrowserClient {
+export function createSimulatedClient(options: SimulatedClientOptions): EachformBrowserClient {
   const specOf = (panelId: string): PreviewPanelSpec | undefined =>
     options.panels.find((panel) => panel.panelId === panelId);
 

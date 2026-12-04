@@ -1,6 +1,6 @@
 //! Host contract snapshots: registered immutably per environment, one active at a time.
 
-use adaptive_protocol::{ContractBundle, Document};
+use eachform_protocol::{ContractBundle, Document};
 use laravel::db;
 use laravel::model::{create, update};
 use serde_json::json;

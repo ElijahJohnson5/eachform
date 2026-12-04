@@ -3,7 +3,7 @@
 //!
 //! Enabled tests pin properties that held. `#[ignore]`d tests assert the property the review
 //! expected and fail today; each names its finding (`WP-P1R finding N`). Run them with
-//! `cargo nextest run -p adaptive-runtime --test review_boundary_replay --run-ignored only`.
+//! `cargo nextest run -p eachform-runtime --test review_boundary_replay --run-ignored only`.
 #![allow(
     clippy::expect_used,
     clippy::panic,
@@ -13,8 +13,8 @@
 
 mod support;
 
-use adaptive_protocol::signing::{MAX_CLOCK_SKEW_MS, is_timestamp_fresh};
-use adaptive_runtime::api::replay::{NONCE_RETENTION_MS, NonceCheck, ReplayCache};
+use eachform_protocol::signing::{MAX_CLOCK_SKEW_MS, is_timestamp_fresh};
+use eachform_runtime::api::replay::{NONCE_RETENTION_MS, NonceCheck, ReplayCache};
 use serde_json::json;
 use support::{
     ApiOptionsExt, Fixture, KEY_ID, Server, Signing, denied_input, envelope, send, sign_headers,

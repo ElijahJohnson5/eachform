@@ -5,8 +5,9 @@ use serde_json::json;
 use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::http::handlers::api::{
     build_approvals, build_worker, builds, contract_activations, contracts, drafts, installation_disables,
-    installation_rollbacks, installations, me, runtime,
+    installation_rollbacks, installations, me, runtime, studio,
 };
+use crate::http::handlers::studio_drafts;
 use crate::support::blobs::MAX_BLOB_BYTES;
 
 pub fn routes(route: &mut Router) {
@@ -14,6 +15,17 @@ pub fn routes(route: &mut Router) {
 
     route.prefix("/v1").group(|route| {
         route.get("/me", me::show);
+
+        route.prefix("/studio").group(|route| {
+            route
+                .post("/sessions", studio::store)
+                .middleware(LimitBody::bytes(studio::MAX_EXCHANGE_BYTES));
+            route.get("/capabilities", studio::show);
+            route
+                .post("/drafts", studio_drafts::store)
+                .middleware(LimitBody::bytes(1024));
+            route.get("/drafts/{id}", studio_drafts::show);
+        });
 
         route.prefix("/apps/{app}").group(|route| {
             route.get("/environments/{environment}/installations", installations::index);

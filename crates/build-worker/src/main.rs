@@ -1,10 +1,10 @@
-//! `adaptive-build-worker`: compiles and validates untrusted feature source in disposable,
+//! `eachform-build-worker`: compiles and validates untrusted feature source in disposable,
 //! isolated containers (`docs/phase3/build-worker.md`).
 //!
 //! ```text
-//! adaptive-build-worker build --src <dir|source-bundle.json> --contract <contract.json> --out <dir>
+//! eachform-build-worker build --src <dir|source-bundle.json> --contract <contract.json> --out <dir>
 //!                             [--app <slug>] [--image <ref>] [--timeout-secs <n>] [--no-reproducibility-check]
-//! adaptive-build-worker run --control-plane <url> --credential-file <path> [--ca-file <pem>]
+//! eachform-build-worker run --control-plane <url> --credential-file <path> [--ca-file <pem>]
 //!                           [--worker-id <id>] [--image <ref>] [--timeout-secs <n>] [--drain-secs <n>]
 //!                           [--no-reproducibility-check] [--allow-plain-http]
 //! ```
@@ -18,7 +18,7 @@
 //! the current build for at most `--drain-secs` (default 20), then cancels it.
 //!
 //! The hidden `__compile-probe` subcommand serves the runtime sandbox's compile-budget probe
-//! (`adaptive_runtime::sandbox::compile_probe_main`): the worker verifies built modules with the
+//! (`eachform_runtime::sandbox::compile_probe_main`): the worker verifies built modules with the
 //! runtime's `SandboxEngine::load`, which compiles untrusted modules in a limited child process of
 //! this binary first.
 
@@ -28,19 +28,19 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use adaptive_build_worker::control::{self, LoopConfig};
-use adaptive_build_worker::ids;
-use adaptive_build_worker::pipeline::{BuildInput, Builder, BuilderConfig};
-use adaptive_build_worker::report::Outcome;
-use adaptive_build_worker::sandbox::SandboxConfig;
-use adaptive_build_worker::source::{MAX_BUNDLE_JSON_BYTES, SourceBundle};
-use adaptive_protocol::Document;
-use adaptive_runtime::sandbox::{PROBE_SUBCOMMAND, compile_probe_main};
+use eachform_build_worker::control::{self, LoopConfig};
+use eachform_build_worker::ids;
+use eachform_build_worker::pipeline::{BuildInput, Builder, BuilderConfig};
+use eachform_build_worker::report::Outcome;
+use eachform_build_worker::sandbox::SandboxConfig;
+use eachform_build_worker::source::{MAX_BUNDLE_JSON_BYTES, SourceBundle};
+use eachform_protocol::Document;
+use eachform_runtime::sandbox::{PROBE_SUBCOMMAND, compile_probe_main};
 
 const USAGE: &str = "usage:
-  adaptive-build-worker build --src <dir|source-bundle.json> --contract <file> --out <dir>
+  eachform-build-worker build --src <dir|source-bundle.json> --contract <file> --out <dir>
                               [--app <slug>] [--image <ref>] [--timeout-secs <n>] [--no-reproducibility-check]
-  adaptive-build-worker run --control-plane <url> --credential-file <path> [--ca-file <pem>]
+  eachform-build-worker run --control-plane <url> --credential-file <path> [--ca-file <pem>]
                             [--worker-id <id>] [--image <ref>] [--timeout-secs <n>] [--drain-secs <n>]
                             [--no-reproducibility-check] [--allow-plain-http]";
 
@@ -53,9 +53,9 @@ fn main() -> ExitCode {
         Some("run") => exit(run(args.collect())),
         Some("--version") => {
             say(&format!(
-                "adaptive-build-worker {} (protocol {})",
+                "eachform-build-worker {} (protocol {})",
                 env!("CARGO_PKG_VERSION"),
-                adaptive_build_worker::supported_protocol_version()
+                eachform_build_worker::supported_protocol_version()
             ));
             ExitCode::SUCCESS
         }
@@ -360,7 +360,7 @@ fn container_label(worker_id: &str) -> String {
     if clean.len() <= 64 && clean == worker_id {
         return clean;
     }
-    let digest = adaptive_protocol::digest_bytes(worker_id.as_bytes());
+    let digest = eachform_protocol::digest_bytes(worker_id.as_bytes());
     let hex = digest.as_str().trim_start_matches("sha256:");
     format!("{}-{}", &clean[..clean.len().min(47)], &hex[..16])
 }

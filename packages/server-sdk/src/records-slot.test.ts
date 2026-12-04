@@ -1,5 +1,5 @@
-import { validateValue } from '@adaptive/protocol';
-import type { SlotResponse } from '@adaptive/protocol';
+import { validateValue } from '@eachform/protocol';
+import type { SlotResponse } from '@eachform/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { featureStorage } from './server.ts';
@@ -36,7 +36,7 @@ afterEach(async () => {
 
 async function slotPanels(slotContext: Record<string, unknown> = { jobId: 'job_1' }) {
   const response = await f.server.handleSlotRequest(
-    browserPost('/api/adaptive/slots', { slot: SLOT, slotContext }),
+    browserPost('/api/eachform/slots', { slot: SLOT, slotContext }),
   );
   expect(response.status).toBe(200);
   const body: SlotResponse = JSON.parse(await response.text());
@@ -47,7 +47,7 @@ async function slotPanels(slotContext: Record<string, unknown> = { jobId: 'job_1
 
 function dropReasons(): unknown[] {
   return f.capture.events
-    .filter((event) => event.event === 'adaptive.slot.panel_dropped')
+    .filter((event) => event.event === 'eachform.slot.panel_dropped')
     .map((event) => event.fields['reason']);
 }
 
@@ -114,7 +114,7 @@ describe('record data sources', () => {
   it('refuses a resolution whose collections do not match its record reads (503)', async () => {
     f.runtime.panels = () => [formPanel('job_1', { collections: undefined })];
     const response = await f.server.handleSlotRequest(
-      browserPost('/api/adaptive/slots', { slot: SLOT, slotContext: { jobId: 'job_1' } }),
+      browserPost('/api/eachform/slots', { slot: SLOT, slotContext: { jobId: 'job_1' } }),
     );
     // The fake validates its own answer like the SDK does: it cannot even send this.
     expect(response.status).toBe(503);
@@ -228,7 +228,7 @@ describe('record data sources', () => {
       },
     ];
     const response = await f.server.handleSlotRequest(
-      browserPost('/api/adaptive/slots', { slot: SLOT, slotContext: { jobId: 'job_1' } }),
+      browserPost('/api/eachform/slots', { slot: SLOT, slotContext: { jobId: 'job_1' } }),
     );
     expect(response.status).toBe(503);
   });

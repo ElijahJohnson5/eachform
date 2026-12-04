@@ -1,27 +1,27 @@
 # Build-worker image
 
-`adaptive-build-worker` (`crates/build-worker`) compiles untrusted feature source. It never runs
+`eachform-build-worker` (`crates/build-worker`) compiles untrusted feature source. It never runs
 the compiler itself: every build runs in a **fresh container of this image** with no network, a
 read-only root filesystem, no capabilities and CPU, memory, pids and time limits. The flags and
 the reasons for each are in [docs/phase3/build-worker.md](../../docs/phase3/build-worker.md).
 
 ```sh
-mise run build-worker:image   # builds adaptive-build-worker:dev and prints its image id
+mise run build-worker:image   # builds eachform-build-worker:dev and prints its image id
 ```
 
 ## What is in the image
 
 | Path                                       | What                                                                                 |
 | ------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `/opt/adaptive/node/bin/node`              | Node.js 26.14.0 (official linux-x64 build, only the `node` binary: no npm, corepack) |
-| `/opt/adaptive/extism-js/extism-js`        | extism-js 1.7.0 (QuickJS + Wizer)                                                    |
-| `/opt/adaptive/binaryen/bin/wasm-opt`      | Binaryen 133 `wasm-opt` and `wasm-merge` (static)                                    |
-| `/opt/adaptive/node_modules/esbuild`       | esbuild 0.28.2 and its `@esbuild/linux-x64` binary                                   |
-| `/opt/adaptive/guest-sdk/src`              | `packages/guest-sdk/src` without tests: guest-side SDK and the guard build scripts   |
-| `/opt/adaptive/toolchain.json`             | Versions and the guest SDK digest; the worker records them in each artifact          |
+| `/opt/eachform/node/bin/node`              | Node.js 26.14.0 (official linux-x64 build, only the `node` binary: no npm, corepack) |
+| `/opt/eachform/extism-js/extism-js`        | extism-js 1.7.0 (QuickJS + Wizer)                                                    |
+| `/opt/eachform/binaryen/bin/wasm-opt`      | Binaryen 133 `wasm-opt` and `wasm-merge` (static)                                    |
+| `/opt/eachform/node_modules/esbuild`       | esbuild 0.28.2 and its `@esbuild/linux-x64` binary                                   |
+| `/opt/eachform/guest-sdk/src`              | `packages/guest-sdk/src` without tests: guest-side SDK and the guard build scripts   |
+| `/opt/eachform/toolchain.json`             | Versions and the guest SDK digest; the worker records them in each artifact          |
 | `/usr/bin/sh`                              | Debian's `dash`: the SDK's build applies `ulimit` through `/bin/sh`                  |
 | `/usr/lib/x86_64-linux-gnu/libatomic.so.1` | libatomic1 14.2.0-19, which the Node binary links                                    |
-| `/opt/adaptive/faketime/libfaketime.so.1`  | libfaketime 0.9.10: freezes the clock of the compile step (reproducible modules)     |
+| `/opt/eachform/faketime/libfaketime.so.1`  | libfaketime 0.9.10: freezes the clock of the compile step (reproducible modules)     |
 
 The base is `gcr.io/distroless/cc-debian13:nonroot` (glibc, libgcc, libstdc++; no package
 manager), pinned by digest like `infra/runtime`. A `debian:trixie-slim` stage, also pinned by
@@ -36,7 +36,7 @@ digest, only unpacks the downloads.
   libatomic1.
 - **Compiler binaries:** after extraction, `extism-js`, `wasm-opt` and `wasm-merge` are checked
   against the hashes in `packages/guest-sdk/src/build/toolchain.ts`, and the SDK checks them
-  again before every build (`ADAPTIVE_GUEST_*_DIR` point at `/opt/adaptive`).
+  again before every build (`EACHFORM_GUEST_*_DIR` point at `/opt/eachform`).
 - **The image itself is reproducible:** the task builds with `SOURCE_DATE_EPOCH=0`, no provenance
   attestation and rewritten layer timestamps. Two `--no-cache` builds on 2026-12-03 gave the
   bit-identical tarball and image id
@@ -53,8 +53,8 @@ own archive, libatomic1 and libfaketime checksums.
 Each build runs two fresh containers of this image (`crates/build-worker/src/pipeline.rs`):
 
 1. **Bundle:** the entrypoint (`node`) runs a short module that calls the SDK's `bundleGuard`
-   (`/opt/adaptive/guest-sdk/src/build/build-guard.ts`) for each guard: imports are confined to
-   `@adaptive/guest` and relative `.ts` files under `/src`, and esbuild runs in its own limited
+   (`/opt/eachform/guest-sdk/src/build/build-guard.ts`) for each guard: imports are confined to
+   `@eachform/guest` and relative `.ts` files under `/src`, and esbuild runs in its own limited
    subprocess. It writes `/out/<name>.js`.
 2. **Compile:** `/usr/bin/sh` runs extism-js (QuickJS + Wizer, which executes the guard's
    top-level code) and wasm-opt on the bundles exactly as the SDK's `buildGuard` does, writing

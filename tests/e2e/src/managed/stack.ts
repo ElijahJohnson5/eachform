@@ -11,7 +11,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { chmodSync, createWriteStream, mkdirSync, writeFileSync, type WriteStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { postgresTlsConfig } from '@adaptive/server/tls';
+import { postgresTlsConfig } from '@eachform/server/tls';
 import { Client } from 'pg';
 
 export const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -22,7 +22,7 @@ const APP_DIR = `${REPO}apps/reference-field-service`;
 export const DEV_KEYS = `${REPO}target/dev-keys/`;
 export const TRUST_ROOT = `${DEV_KEYS}trust-root.json`;
 
-/** What `adaptive:seed-dev` creates. */
+/** What `eachform:seed-dev` creates. */
 export const ORG = 'acme';
 export const APP = 'fieldservice';
 export const ENVIRONMENT = 'development';
@@ -263,17 +263,17 @@ export class ManagedStack {
       APP_ENV: 'local',
       APP_URL: this.managementUrl,
       DATABASE_URL: this.config.controlDatabaseUrl,
-      AWS_ACCESS_KEY_ID: env['S3_ACCESS_KEY_ID'] ?? 'adaptive-dev',
-      AWS_SECRET_ACCESS_KEY: env['S3_SECRET_ACCESS_KEY'] ?? 'adaptive-dev-secret',
+      AWS_ACCESS_KEY_ID: env['S3_ACCESS_KEY_ID'] ?? 'eachform-dev',
+      AWS_SECRET_ACCESS_KEY: env['S3_SECRET_ACCESS_KEY'] ?? 'eachform-dev-secret',
       AWS_DEFAULT_REGION: env['S3_REGION'] ?? 'us-east-1',
       AWS_BUCKET: env['S3_BUCKET'] ?? 'artifacts',
       AWS_ENDPOINT: env['S3_ENDPOINT'] ?? 'http://127.0.0.1:8333',
       AWS_USE_PATH_STYLE_ENDPOINT: 'true',
       QUEUE_CONNECTION: 'database',
       CACHE_STORE: 'database',
-      ADAPTIVE_SIGNING_KEY_FILE: `${DEV_KEYS}online.key.json`,
-      ADAPTIVE_SIGNING_CERT_FILE: `${DEV_KEYS}online.cert.json`,
-      ADAPTIVE_TRUST_ROOT_FILE: TRUST_ROOT,
+      EACHFORM_SIGNING_KEY_FILE: `${DEV_KEYS}online.key.json`,
+      EACHFORM_SIGNING_CERT_FILE: `${DEV_KEYS}online.cert.json`,
+      EACHFORM_TRUST_ROOT_FILE: TRUST_ROOT,
     };
   }
 
@@ -282,7 +282,7 @@ export class ManagedStack {
   }
 
   /**
-   * Dev keys (idempotent), management migrations, then `adaptive:seed-dev`: organization, users,
+   * Dev keys (idempotent), management migrations, then `eachform:seed-dev`: organization, users,
    * app, environment (lease from the config), tenants and fresh tokens, written to 0600 files.
    */
   async prepare(): Promise<Seeded> {
@@ -292,14 +292,14 @@ export class ManagedStack {
     if (migrated.code !== 0)
       throw new Error(`migrate failed:\n${migrated.stdout}${migrated.stderr}`);
     const seed = await this.management([
-      'adaptive:seed-dev',
+      'eachform:seed-dev',
       '--lease-seconds',
       String(this.config.leaseSeconds),
     ]);
-    if (seed.code !== 0) throw new Error(`adaptive:seed-dev failed:\n${seed.stderr}`);
+    if (seed.code !== 0) throw new Error(`eachform:seed-dev failed:\n${seed.stderr}`);
     const value = (name: string): string => {
       const line = seed.stdout.split('\n').find((l) => l.startsWith(`${name}=`));
-      if (line === undefined) throw new Error(`adaptive:seed-dev printed no ${name}`);
+      if (line === undefined) throw new Error(`eachform:seed-dev printed no ${name}`);
       return line.slice(name.length + 1).trim();
     };
     const secret = (file: string, token: string): string => {
@@ -308,15 +308,15 @@ export class ManagedStack {
       chmodSync(path, 0o600);
       return path;
     };
-    const engineer = value('ADAPTIVE_ENGINEER_TOKEN');
-    const publisher = value('ADAPTIVE_PUBLISHER_TOKEN');
+    const engineer = value('EACHFORM_ENGINEER_TOKEN');
+    const publisher = value('EACHFORM_PUBLISHER_TOKEN');
     this.seededValue = {
-      environmentId: value('ADAPTIVE_ENVIRONMENT_ID'),
+      environmentId: value('EACHFORM_ENVIRONMENT_ID'),
       tokenFiles: {
         engineer: secret('engineer-token', engineer),
         publisher: secret('publisher-token', publisher),
-        runtime: secret('runtime-token', value('ADAPTIVE_RUNTIME_TOKEN')),
-        buildWorker: secret('build-worker-token', value('ADAPTIVE_BUILD_WORKER_TOKEN')),
+        runtime: secret('runtime-token', value('EACHFORM_RUNTIME_TOKEN')),
+        buildWorker: secret('build-worker-token', value('EACHFORM_BUILD_WORKER_TOKEN')),
       },
       tokens: { engineer, publisher },
     };
@@ -363,7 +363,7 @@ export class ManagedStack {
   /** The build worker: leases builds and runs each in a fresh container of the build image. */
   startBuildWorker(): void {
     this.buildWorker.start(
-      `${BIN}adaptive-build-worker`,
+      `${BIN}eachform-build-worker`,
       [
         'run',
         '--control-plane',
@@ -390,7 +390,7 @@ export class ManagedStack {
   async startRuntime(): Promise<void> {
     const { runtimeKey: key, ports } = this.config;
     this.runtime.start(
-      `${BIN}adaptive-runtime`,
+      `${BIN}eachform-runtime`,
       [
         'serve',
         '--control-plane',
@@ -412,8 +412,8 @@ export class ManagedStack {
       ],
       {
         PATH: process.env['PATH'] ?? '',
-        ADAPTIVE_RUNTIME_KEYS: `${key.id}:${key.secret}`,
-        ADAPTIVE_RUNTIME_LOG: process.env['ADAPTIVE_RUNTIME_LOG'] ?? 'info',
+        EACHFORM_RUNTIME_KEYS: `${key.id}:${key.secret}`,
+        EACHFORM_RUNTIME_LOG: process.env['EACHFORM_RUNTIME_LOG'] ?? 'info',
       },
     );
     await waitForHttp(`${this.runtimeUrl}/v1/health`, 'runtime');
@@ -423,8 +423,11 @@ export class ManagedStack {
     await this.runtime.stop();
   }
 
-  /** The built reference app (`next start`), signing with the runtime's key, index bypass on. */
-  async startApp(): Promise<void> {
+  /**
+   * The built reference app (`next start`), signing with the runtime's key, index bypass on.
+   * `extraEnv` adds app settings a suite needs (the Studio relay's control-plane URL and broker).
+   */
+  async startApp(extraEnv: NodeJS.ProcessEnv = {}): Promise<void> {
     const { runtimeKey: key, ports } = this.config;
     this.app.start(
       process.execPath,
@@ -436,12 +439,13 @@ export class ManagedStack {
         DATABASE_URL: this.config.appDatabaseUrl,
         PORT: String(ports.app),
         APP_ORIGIN: this.appUrl,
-        ADAPTIVE_RUNTIME_URL: this.runtimeUrl,
-        ADAPTIVE_RUNTIME_KEY_ID: key.id,
-        ADAPTIVE_RUNTIME_SECRET: key.secret,
+        EACHFORM_RUNTIME_URL: this.runtimeUrl,
+        EACHFORM_RUNTIME_KEY_ID: key.id,
+        EACHFORM_RUNTIME_SECRET: key.secret,
         // Managed mode: the signed installation index (outage bypass for proven guardless tenants).
-        ADAPTIVE_TRUST_ROOT: TRUST_ROOT,
-        ADAPTIVE_ENVIRONMENT_ID: this.seeded.environmentId,
+        EACHFORM_TRUST_ROOT: TRUST_ROOT,
+        EACHFORM_ENVIRONMENT_ID: this.seeded.environmentId,
+        ...extraEnv,
       },
       APP_DIR,
     );
@@ -465,19 +469,19 @@ export class ManagedStack {
   }
 
   /**
-   * Runs the `adaptive` CLI (from source) as the engineer or the publisher, with `--json`; the
+   * Runs the `eachform` CLI (from source) as the engineer or the publisher, with `--json`; the
    * token travels in the environment, never on the command line.
    */
   async cli(as: 'engineer' | 'publisher', args: readonly string[]): Promise<RunResult> {
     return capture(
       process.execPath,
-      ['--conditions=@adaptive/source', `${REPO}packages/cli/src/bin.ts`, ...args, '--json'],
+      ['--conditions=@eachform/source', `${REPO}packages/cli/src/bin.ts`, ...args, '--json'],
       {
         PATH: process.env['PATH'] ?? '',
         HOME: this.config.dir,
-        ADAPTIVE_CONFIG: `${this.secrets}/cli-config.json`,
-        ADAPTIVE_API_URL: this.managementUrl,
-        ADAPTIVE_TOKEN: this.seeded.tokens[as],
+        EACHFORM_CONFIG: `${this.secrets}/cli-config.json`,
+        EACHFORM_API_URL: this.managementUrl,
+        EACHFORM_TOKEN: this.seeded.tokens[as],
       },
     );
   }

@@ -1,5 +1,5 @@
 /**
- * Builds a feature's canonical `source-bundle` from a directory (`adaptive feature push`), the
+ * Builds a feature's canonical `source-bundle` from a directory (`eachform feature push`), the
  * same JSON the web upload sends (`protocol/README.md`, Builds and artifacts).
  *
  * Packing follows the build worker's rules (`docs/phase3/build-worker.md`, "Packing a directory";
@@ -38,8 +38,8 @@ import {
   canonicalBytes,
   digestJson,
   parseDocument,
-} from '@adaptive/protocol';
-import type { SourceBundle } from '@adaptive/protocol';
+} from '@eachform/protocol';
+import type { SourceBundle } from '@eachform/protocol';
 
 import { CliError } from './errors.ts';
 

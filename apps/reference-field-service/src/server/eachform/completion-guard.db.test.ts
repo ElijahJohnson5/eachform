@@ -1,10 +1,10 @@
-import { GuardDeniedError, GuardUnavailableError } from '@adaptive/server';
-import { decisions } from '@adaptive/server/testing';
+import { GuardDeniedError, GuardUnavailableError } from '@eachform/server';
+import { decisions } from '@eachform/server/testing';
 import { describe, expect, it } from 'vitest';
 
 import { POST as completeJobRoute } from '../../../app/api/jobs/[id]/complete/route.ts';
-import { fakeRuntime } from '../../test/adaptive-env.ts';
 import { actorFor, readJob, useSeededDatabase } from '../../test/db.ts';
+import { fakeRuntime } from '../../test/eachform-env.ts';
 import { JOBS, USERS } from '../db/seed-data.ts';
 import { completeJob } from '../jobs/complete-job.ts';
 import { runCompleteJobs } from '../jobs/complete-jobs-batch.ts';

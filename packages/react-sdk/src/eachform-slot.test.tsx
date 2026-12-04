@@ -4,10 +4,10 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AdaptiveSlot } from './adaptive-slot.tsx';
 import type { PanelProps } from './components.tsx';
+import { EachformSlot } from './eachform-slot.tsx';
 import { FeatureSlot } from './feature-slot.tsx';
-import { AdaptiveProvider } from './provider.tsx';
+import { EachformProvider } from './provider.tsx';
 import { panel } from './test-fixtures.ts';
 
 afterEach(() => {
@@ -38,11 +38,11 @@ async function settle(): Promise<void> {
   });
 }
 
-describe('AdaptiveSlot', () => {
+describe('EachformSlot', () => {
   it('needs only serializable props: it creates its own client for the endpoint', async () => {
     const fetch = stubRoute([panel()]);
     render(
-      <AdaptiveSlot
+      <EachformSlot
         name="job.details.sidebar"
         context={{ jobId: 'job_123' }}
         endpoint="/custom/slots"
@@ -58,18 +58,18 @@ describe('AdaptiveSlot', () => {
     expect(screen.getByText('Installation compliance')).toBeDefined();
   });
 
-  it('defaults to /api/adaptive/slots', async () => {
+  it('defaults to /api/eachform/slots', async () => {
     const fetch = stubRoute([]);
-    render(<AdaptiveSlot name="job.details.sidebar" context={{ jobId: 'job_123' }} />);
+    render(<EachformSlot name="job.details.sidebar" context={{ jobId: 'job_123' }} />);
     await settle();
-    expect(fetch.mock.calls[0]?.[0]).toBe('/api/adaptive/slots');
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/eachform/slots');
   });
 
   it('refuses an endpoint that is not a same-origin path', () => {
     stubRoute([]);
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() =>
-      render(<AdaptiveSlot name="job.details.sidebar" endpoint="https://evil.example/slots" />),
+      render(<EachformSlot name="job.details.sidebar" endpoint="https://evil.example/slots" />),
     ).toThrow(/same-origin path/);
     errors.mockRestore();
   });
@@ -83,7 +83,7 @@ describe('Panel wrapper', () => {
       panel({ panelId: 'broken', tree: { protocol: 1, data: {}, root: { type: 'script' } } }),
     ]);
     render(
-      <AdaptiveSlot
+      <EachformSlot
         name="job.details.sidebar"
         context={{ jobId: 'job_123' }}
         components={{ Panel: Card }}
@@ -103,9 +103,9 @@ describe('Panel wrapper', () => {
   it('adds no element by default, and nothing for a hidden invalid panel', async () => {
     stubRoute([panel({ panelId: 'broken', tree: { protocol: 1, data: {}, root: {} } })]);
     const { container } = render(
-      <AdaptiveProvider components={{ Panel: Card }} panelErrors="hide" onError={() => undefined}>
+      <EachformProvider components={{ Panel: Card }} panelErrors="hide" onError={() => undefined}>
         <FeatureSlot name="job.details.sidebar" />
-      </AdaptiveProvider>,
+      </EachformProvider>,
     );
     await settle();
     expect(container.innerHTML).toBe('');

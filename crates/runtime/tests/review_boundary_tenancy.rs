@@ -3,7 +3,7 @@
 //!
 //! Enabled tests pin properties that held. `#[ignore]`d tests assert the property the review
 //! expected and fail today; each names its finding (`WP-P1R finding N`). Run them with
-//! `cargo nextest run -p adaptive-runtime --test review_boundary_tenancy --run-ignored only`.
+//! `cargo nextest run -p eachform-runtime --test review_boundary_tenancy --run-ignored only`.
 #![allow(
     clippy::expect_used,
     clippy::panic,
@@ -18,8 +18,8 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use adaptive_runtime::api::{self, ApiOptions, Runtime};
-use adaptive_runtime::sandbox::{EngineConfig, Limits, SandboxEngine};
+use eachform_runtime::api::{self, ApiOptions, Runtime};
+use eachform_runtime::sandbox::{EngineConfig, Limits, SandboxEngine};
 use serde_json::{Value, json};
 use support::{
     BUNDLE, Fixture, Server, Signing, denied_input, envelope, keys, repo_root, send, sign_headers,
@@ -82,7 +82,7 @@ async fn only_the_exact_signed_tenant_id_selects_installations() {
 }
 
 fn hostile_guard() -> Vec<u8> {
-    let dir = std::env::var_os("ADAPTIVE_GUEST_WASM_DIR")
+    let dir = std::env::var_os("EACHFORM_GUEST_WASM_DIR")
         .map_or_else(|| repo_root().join("target/guests"), PathBuf::from);
     std::fs::read(dir.join("hostile.wasm")).expect("run `mise run guests:build` first")
 }

@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config';
 // and the runtime first). Files are `*.e2e.ts` so the root config (`mise run check`) skips them.
 export default defineConfig({
   resolve: {
-    conditions: ['@adaptive/source'],
+    conditions: ['@eachform/source'],
     alias: {
       // The tests import the app's seed/login helpers, which are marked server-only.
       'server-only': fileURLToPath(
@@ -16,8 +16,9 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.e2e.ts'],
-    // The Phase 3 managed-mode suite has its own stack and config (vitest.managed.config.ts).
-    exclude: ['src/phase3*.e2e.ts'],
+    // The Phase 3 managed-mode suite and the M1 Studio suite have their own stack and config
+    // (vitest.managed.config.ts).
+    exclude: ['src/phase3*.e2e.ts', 'src/studio*.e2e.ts'],
     globalSetup: ['src/global-setup.ts'],
     // One shared database, runtime and app: test files run one after another.
     fileParallelism: false,

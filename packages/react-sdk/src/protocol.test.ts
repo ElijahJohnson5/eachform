@@ -15,7 +15,7 @@ import {
   PROTOCOL_VERSION,
   SCHEMA_BASE_URI,
   SCHEMAS,
-} from '@adaptive/protocol';
+} from '@eachform/protocol';
 import { describe, expect, it } from 'vitest';
 
 import {

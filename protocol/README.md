@@ -144,7 +144,7 @@ Name patterns (`schemas/common.schema.json`):
 - Reason codes: `^[a-z0-9_.-]{1,64}$`.
 - Versions: SemVer 2.0.0 without build metadata.
 - Ranges: `1.2.3`, `^1.2.3`, `~1.2.3` or `>=1.2.3 <2.0.0`, with npm semantics (a pre-release
-  satisfies no range): `adaptive_protocol::semver::{satisfies, Range, Version}`.
+  satisfies no range): `eachform_protocol::semver::{satisfies, Range, Version}`.
 - Integers: at most 2^53 − 1.
 
 ## JSON profile
@@ -437,7 +437,7 @@ allowlist.
 
 ## Submitting
 
-The browser posts a `submit-request` to the host's same-origin route `POST /api/adaptive/submit`,
+The browser posts a `submit-request` to the host's same-origin route `POST /api/eachform/submit`,
 with the same CSRF header and origin rules as the slot route. It names the trigger only:
 `formId` with `values`, `expectedVersion` (when the form has `saveRecord`: the shown record's
 `version`, or `null` to create it; absent otherwise) and an `idempotencyKey` (32 lower-case hex,
@@ -681,7 +681,7 @@ A `public-key` file is what a root or online key exports.
 
 **API.**
 
-| Rust (`adaptive_protocol::signature`)                                                                            | TypeScript (`@adaptive/protocol/signature`, Node only)                     |
+| Rust (`eachform_protocol::signature`)                                                                            | TypeScript (`@eachform/protocol/signature`, Node only)                     |
 | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `verify_envelope::<T>(bytes, &trust, now)`, `verify_envelope_value::<T>(&envelope, &trust, now)` → `Verified<T>` | `verifyEnvelope(payloadType, input, trust, now)`, `verifyEnvelopeValue(…)` |
 | `verify_sync_response(bytes, &trust, now)`                                                                       | `verifySyncResponse(input, trust, now)`                                    |
@@ -852,7 +852,7 @@ The runtime checks, in this order, and answers `401` with an empty body at the f
    partition is full the runtime answers `503` `replay_cache_full` instead of evicting live
    nonces. Replicas that share a key do not share nonces: give each replica its own key.
 
-**Keys.** The runtime reads `ADAPTIVE_RUNTIME_KEYS` = `id:hexsecret[,id:hexsecret]` and refuses to
+**Keys.** The runtime reads `EACHFORM_RUNTIME_KEYS` = `id:hexsecret[,id:hexsecret]` and refuses to
 start if it is malformed: no whitespace, unique key IDs, secrets in lower-case hex of at least
 32 bytes. It accepts every listed key; the SDK signs with one. To rotate, add the new key to the
 runtime, switch the SDK, then remove the old key. Secrets are never logged, never echoed in
@@ -923,8 +923,8 @@ with a missing, malformed or wrong MAC is `unavailable` with the SDK-side kind
 closed whether or not it carries a valid MAC; a valid MAC only makes the runtime's error code
 trustworthy in diagnostics. The `traceId` check stays as a consistency check.
 
-**Reference implementations.** `adaptive_protocol::signing` (Rust) and
-`@adaptive/protocol/signing` (TypeScript, Node only: a separate subpath export on `node:crypto`
+**Reference implementations.** `eachform_protocol::signing` (Rust) and
+`@eachform/protocol/signing` (TypeScript, Node only: a separate subpath export on `node:crypto`
 that the main entry point never imports) provide the constants, `signingString`, `sign`,
 `verify`, `bodySha256Hex`, `parseTimestamp`, `isTimestampFresh` and `parseRuntimeKeys`, and for
 responses `ResponseKey::derive` / `deriveResponseKey`, `ResponseSigningInput::signing_string` /

@@ -1,6 +1,6 @@
 [package]
-name = "adaptive-protocol"
-description = "Canonical wire types and verification for the adaptive protocol."
+name = "eachform-protocol"
+description = "Canonical wire types and verification for the eachform protocol."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

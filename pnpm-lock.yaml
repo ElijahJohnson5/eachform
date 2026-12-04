@@ -341,7 +341,7 @@ importers:
 
   apps/management:
     dependencies:
-      '@adaptive/react':
+      '@eachform/react':
         specifier: workspace:*
         version: link:../../packages/react-sdk
       '@fontsource-variable/atkinson-hyperlegible-mono':
@@ -432,13 +432,13 @@ importers:
 
   apps/reference-field-service:
     dependencies:
-      '@adaptive/protocol':
+      '@eachform/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@adaptive/react':
+      '@eachform/react':
         specifier: workspace:*
         version: link:../../packages/react-sdk
-      '@adaptive/server':
+      '@eachform/server':
         specifier: workspace:*
         version: link:../../packages/server-sdk
       drizzle-orm:
@@ -487,10 +487,10 @@ importers:
 
   examples/features/installation-compliance:
     dependencies:
-      '@adaptive/guest':
+      '@eachform/guest':
         specifier: workspace:*
         version: link:../../../packages/guest-sdk
-      '@adaptive/protocol':
+      '@eachform/protocol':
         specifier: workspace:*
         version: link:../../../packages/protocol
     devDependencies:
@@ -500,22 +500,22 @@ importers:
 
   examples/features/installation-compliance/hooks:
     dependencies:
-      '@adaptive/guest':
+      '@eachform/guest':
         specifier: workspace:*
         version: link:../../../../packages/guest-sdk
 
   packages/cli:
     dependencies:
-      '@adaptive/protocol':
+      '@eachform/protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@adaptive/server':
+      '@eachform/server':
         specifier: workspace:*
         version: link:../server-sdk
 
   packages/guest-sdk:
     dependencies:
-      '@adaptive/protocol':
+      '@eachform/protocol':
         specifier: workspace:*
         version: link:../protocol
       esbuild:
@@ -540,7 +540,7 @@ importers:
 
   packages/react-sdk:
     dependencies:
-      '@adaptive/protocol':
+      '@eachform/protocol':
         specifier: workspace:*
         version: link:../protocol
     devDependencies:
@@ -577,7 +577,7 @@ importers:
 
   packages/server-sdk:
     dependencies:
-      '@adaptive/protocol':
+      '@eachform/protocol':
         specifier: workspace:*
         version: link:../protocol
       ajv:
@@ -602,10 +602,10 @@ importers:
 
   tests/bench:
     devDependencies:
-      '@adaptive/protocol':
+      '@eachform/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@adaptive/server':
+      '@eachform/server':
         specifier: workspace:*
         version: link:../../packages/server-sdk
       '@types/node':
@@ -617,13 +617,13 @@ importers:
 
   tests/e2e:
     devDependencies:
-      '@adaptive/protocol':
+      '@eachform/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@adaptive/react':
+      '@eachform/react':
         specifier: workspace:*
         version: link:../../packages/react-sdk
-      '@adaptive/server':
+      '@eachform/server':
         specifier: workspace:*
         version: link:../../packages/server-sdk
       '@types/node':

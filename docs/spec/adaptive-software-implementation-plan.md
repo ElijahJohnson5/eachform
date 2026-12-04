@@ -71,8 +71,8 @@ The ideal initial integration is three steps: install SDK, register a small cont
 Proposed commands (API and names are illustrative, not yet implemented; use provisional package scope):
 
 ```sh
-pnpm add @adaptive/server @adaptive/react
-pnpm dlx @adaptive/cli init
+pnpm add @eachform/server @eachform/react
+pnpm dlx @eachform/cli init
 pnpm adaptive dev
 pnpm adaptive contracts export
 pnpm adaptive contracts check --candidate ./contracts.json

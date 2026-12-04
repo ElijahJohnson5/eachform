@@ -25,7 +25,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adaptive_protocol::{
+use eachform_protocol::{
     DenialReason, Document, KillSwitchPolicy, KillSwitchStatus, decode, digest_bytes, digest_json,
 };
 use tracing::{error, info, warn};

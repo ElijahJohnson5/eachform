@@ -16,7 +16,7 @@ use crate::support::errors::OrNotFound;
 #[validate(authenticated)]
 #[derive(Debug)]
 pub struct NewContract {
-    /// The contract bundle's JSON text, as `adaptive contracts export` writes it.
+    /// The contract bundle's JSON text, as `eachform contracts export` writes it.
     #[validate(required, max_length(1_048_576))]
     bundle: String,
 }

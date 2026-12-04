@@ -1,10 +1,10 @@
 {
-  "name": "@adaptive/cli",
+  "name": "@eachform/cli",
   "version": "0.0.0",
   "private": true,
-  "description": "The adaptive command-line client for the control plane: login, contracts, feature drafts, builds, releases and installations.",
+  "description": "The eachform command-line client for the control plane: login, contracts, feature drafts, builds, releases and installations.",
   "bin": {
-    "adaptive": "./dist/bin.js"
+    "eachform": "./dist/bin.js"
   },
   "files": [
     "dist"
@@ -12,13 +12,13 @@
   "type": "module",
   "exports": {
     ".": {
-      "@adaptive/source": "./src/index.ts",
+      "@eachform/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }
   },
   "dependencies": {
-    "@adaptive/protocol": "workspace:*",
-    "@adaptive/server": "workspace:*"
+    "@eachform/protocol": "workspace:*",
+    "@eachform/server": "workspace:*"
   }
 }

@@ -2,9 +2,9 @@
  * Signed requests on the runtime private API (host SDK → runtime), reference implementation.
  *
  * Node only (`node:crypto`), so it lives behind its own entry point,
- * `@adaptive/protocol/signing`, and nothing in the main entry point imports it: browser and
+ * `@eachform/protocol/signing`, and nothing in the main entry point imports it: browser and
  * guest bundles never pull it in. The scheme is specified in `protocol/README.md` ("Runtime
- * private API") and mirrored in `adaptive_protocol::signing`; both assert
+ * private API") and mirrored in `eachform_protocol::signing`; both assert
  * `protocol/fixtures/signing/vectors.json`.
  *
  * A request is signed with HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n`.
@@ -20,6 +20,8 @@
 
 import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 
+// Protocol identity, not a missed rename: the `adaptive` header names, signing prefixes and HKDF
+// labels in this file are wire identity and change only with a protocol version bump.
 /** Header names, lower-case as they appear in HTTP/2 and in Node's `IncomingMessage`. */
 export const SIGNED_REQUEST_HEADERS = {
   keyId: 'x-adaptive-key-id',
@@ -48,7 +50,7 @@ export const MAX_CLOCK_SKEW_MS = 30_000;
 /** Smallest accepted secret, in bytes. */
 export const MIN_SECRET_BYTES = 32;
 /** Environment variable holding the runtime's keys (`id:hexsecret[,id:hexsecret]`). */
-export const RUNTIME_KEYS_ENV = 'ADAPTIVE_RUNTIME_KEYS';
+export const RUNTIME_KEYS_ENV = 'EACHFORM_RUNTIME_KEYS';
 
 /** Signing input that failed its pattern. Identical to the Rust `SigningError::field` names. */
 export type SigningField =
@@ -243,7 +245,7 @@ export function verifyResponse(
 }
 
 /**
- * Parses `ADAPTIVE_RUNTIME_KEYS`: `id:hexsecret[,id:hexsecret]` with no whitespace, key IDs
+ * Parses `EACHFORM_RUNTIME_KEYS`: `id:hexsecret[,id:hexsecret]` with no whitespace, key IDs
  * matching {@link isKeyId} and unique, secrets as lower-case hex of at least
  * {@link MIN_SECRET_BYTES} bytes.
  *

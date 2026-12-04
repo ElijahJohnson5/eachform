@@ -17,18 +17,18 @@
 
 import { readFileSync } from 'node:fs';
 
-import { DOCUMENTS, indexHasGuard, parseUtcSeconds } from '@adaptive/protocol';
-import type { InstallationIndex, TrustRoot } from '@adaptive/protocol';
-import { SignatureError, parseTrustRoot, verifyEnvelope } from '@adaptive/protocol/signature';
+import { DOCUMENTS, indexHasGuard, parseUtcSeconds } from '@eachform/protocol';
+import type { InstallationIndex, TrustRoot } from '@eachform/protocol';
+import { SignatureError, parseTrustRoot, verifyEnvelope } from '@eachform/protocol/signature';
 
 import { deadlineClock } from './clock.ts';
-import { AdaptiveConfigError } from './errors.ts';
+import { EachformConfigError } from './errors.ts';
 import { describeError } from './logger.ts';
-import type { AdaptiveLogger } from './logger.ts';
+import type { EachformLogger } from './logger.ts';
 import { callRuntime } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
 
-/** `installationIndex` option of `createAdaptiveServer`: enables the outage bypass. */
+/** `installationIndex` option of `createEachformServer`: enables the outage bypass. */
 export interface InstallationIndexOptions {
   /**
    * The control plane's `trust-root` document (root public keys), parsed or as JSON text or
@@ -55,16 +55,16 @@ export interface InstallationIndexOptions {
 
 /** The environment variables {@link installationIndexFromEnv} reads. */
 export const INSTALLATION_INDEX_ENV = {
-  trustRoot: 'ADAPTIVE_TRUST_ROOT',
-  environmentId: 'ADAPTIVE_ENVIRONMENT_ID',
+  trustRoot: 'EACHFORM_TRUST_ROOT',
+  environmentId: 'EACHFORM_ENVIRONMENT_ID',
 } as const;
 
 /**
- * The installation-index settings from `ADAPTIVE_TRUST_ROOT` (a path to a `trust-root` JSON file,
- * or the JSON itself when it starts with `{`) and `ADAPTIVE_ENVIRONMENT_ID`, or `undefined` when
+ * The installation-index settings from `EACHFORM_TRUST_ROOT` (a path to a `trust-root` JSON file,
+ * or the JSON itself when it starts with `{`) and `EACHFORM_ENVIRONMENT_ID`, or `undefined` when
  * neither is set (the bypass stays off and every outage fails closed).
  *
- * @throws {AdaptiveConfigError} when only one is set, or the trust root cannot be read or is
+ * @throws {EachformConfigError} when only one is set, or the trust root cannot be read or is
  *   invalid
  */
 export function installationIndexFromEnv(
@@ -77,7 +77,7 @@ export function installationIndexFromEnv(
     const missing = source
       ? INSTALLATION_INDEX_ENV.environmentId
       : INSTALLATION_INDEX_ENV.trustRoot;
-    throw new AdaptiveConfigError(
+    throw new EachformConfigError(
       `installation index settings are incomplete: set ${missing} too, or neither`,
     );
   }
@@ -88,7 +88,7 @@ export function installationIndexFromEnv(
     try {
       text = readFileSync(source, 'utf8');
     } catch (error) {
-      throw new AdaptiveConfigError(
+      throw new EachformConfigError(
         `${INSTALLATION_INDEX_ENV.trustRoot}: cannot read the trust root file (${describeError(error)})`,
       );
     }
@@ -186,11 +186,11 @@ export interface ResolvedIndexOptions {
 /**
  * Validates the `installationIndex` option.
  *
- * @throws {AdaptiveConfigError}
+ * @throws {EachformConfigError}
  */
 export function resolveIndexOptions(options: InstallationIndexOptions): ResolvedIndexOptions {
   if (typeof options !== 'object' || options === null) {
-    throw new AdaptiveConfigError('installationIndex must be an object');
+    throw new EachformConfigError('installationIndex must be an object');
   }
   let trust: TrustRoot;
   try {
@@ -200,12 +200,12 @@ export function resolveIndexOptions(options: InstallationIndexOptions): Resolved
         ? parseTrustRoot(input)
         : parseTrustRoot(JSON.stringify(input));
   } catch (error) {
-    throw new AdaptiveConfigError(
+    throw new EachformConfigError(
       `installationIndex.trustRoot is not a valid trust-root document (${describeError(error)})`,
     );
   }
   if (typeof options.environmentId !== 'string' || !UUID.test(options.environmentId)) {
-    throw new AdaptiveConfigError(
+    throw new EachformConfigError(
       'installationIndex.environmentId must be the environment id (a lower-case UUID)',
     );
   }
@@ -214,12 +214,12 @@ export function resolveIndexOptions(options: InstallationIndexOptions): Resolved
     !Number.isInteger(interval) ||
     (interval !== 0 && (interval < 1000 || interval > MAX_REFRESH_INTERVAL_MS))
   ) {
-    throw new AdaptiveConfigError(
+    throw new EachformConfigError(
       `installationIndex.refreshIntervalMs must be 0 or an integer from 1000 to ${MAX_REFRESH_INTERVAL_MS}`,
     );
   }
   if (options.clock !== undefined && typeof options.clock !== 'function') {
-    throw new AdaptiveConfigError('installationIndex.clock must be a function');
+    throw new EachformConfigError('installationIndex.clock must be a function');
   }
   return {
     trust,
@@ -233,7 +233,7 @@ export interface IndexCacheDependencies {
   readonly appId: string;
   readonly environment: string;
   readonly runtime: ResolvedRuntime;
-  readonly logger: Required<AdaptiveLogger>;
+  readonly logger: Required<EachformLogger>;
   readonly options: ResolvedIndexOptions;
 }
 
@@ -320,11 +320,11 @@ export class InstallationIndexCache {
     });
     if (!result.ok) {
       if (result.kind === 'http_status' && result.status === 404) {
-        logger.debug('adaptive.index.not_found', { detail: result.detail });
+        logger.debug('eachform.index.not_found', { detail: result.detail });
         return { outcome: 'not_found', detail: result.detail };
       }
       const detail = `${result.kind}: ${result.detail}`;
-      logger.warn('adaptive.index.refresh_failed', { kind: result.kind, detail: result.detail });
+      logger.warn('eachform.index.refresh_failed', { kind: result.kind, detail: result.detail });
       return { outcome: 'failed', detail };
     }
 
@@ -336,7 +336,7 @@ export class InstallationIndexCache {
       const code = error instanceof SignatureError ? error.code : 'invalid_envelope';
       // An authenticated runtime served an index that does not verify: misconfigured trust
       // root, a control plane signing with another root, or tampering behind the runtime.
-      logger.error('adaptive.index.rejected', { code, detail: describeError(error) });
+      logger.error('eachform.index.rejected', { code, detail: describeError(error) });
       return { outcome: 'rejected', detail: code };
     }
     const index = verified.payload;
@@ -349,7 +349,7 @@ export class InstallationIndexCache {
             ? 'environment id'
             : undefined;
     if (mismatch !== undefined) {
-      logger.error('adaptive.index.rejected', {
+      logger.error('eachform.index.rejected', {
         code: 'wrong_environment',
         detail: `the index is for another ${mismatch}`,
         generation: index.generation,
@@ -363,7 +363,7 @@ export class InstallationIndexCache {
       certificate ? seconds(certificate.notAfter) : Number.POSITIVE_INFINITY,
     );
     if (now >= validUntil) {
-      logger.warn('adaptive.index.rejected', {
+      logger.warn('eachform.index.rejected', {
         code: 'expired',
         generation: index.generation,
         notAfter: index.notAfter,
@@ -380,7 +380,7 @@ export class InstallationIndexCache {
       return { outcome: 'unchanged', generation: index.generation };
     }
     this.#cached = { index, objectDigest: verified.objectDigest, validFrom, validUntil };
-    logger.info('adaptive.index.updated', {
+    logger.info('eachform.index.updated', {
       generation: index.generation,
       notAfter: index.notAfter,
       tenantsWithGuards: Object.keys(index.tenants).length,

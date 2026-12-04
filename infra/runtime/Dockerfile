@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 #
-# adaptive-runtime sidecar image. Build from the repository root:
+# eachform-runtime sidecar image. Build from the repository root:
 #
-#   docker build -f infra/runtime/Dockerfile -t adaptive-runtime:dev .
+#   docker build -f infra/runtime/Dockerfile -t eachform-runtime:dev .
 #
 # The build context is filtered by infra/runtime/Dockerfile.dockerignore (allow-list).
 # Base images are pinned by digest; bump the tag and digest together.
@@ -24,26 +24,26 @@ RUN mkdir -p apps/management/src \
   && rustc --version | grep -q '^rustc 1\.100\.1 '
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
   --mount=type=cache,target=/src/target \
-  cargo build --release --locked -p adaptive-runtime --bin adaptive-runtime \
-  && install -D -m 0555 target/release/adaptive-runtime /out/adaptive-runtime
+  cargo build --release --locked -p eachform-runtime --bin eachform-runtime \
+  && install -D -m 0555 target/release/eachform-runtime /out/eachform-runtime
 
 # --- runtime -----------------------------------------------------------------------------------
 # Distroless: glibc + libgcc only, no shell or package manager, non-root user 65532.
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
 # One binary serves the API, the container health check and the sandbox's compile-budget probe
 # (`__compile-probe`), which the runtime starts as a resource-limited child of its own executable:
-# it must stay at this path and be named adaptive-runtime.
-COPY --from=build /out/adaptive-runtime /usr/local/bin/adaptive-runtime
+# it must stay at this path and be named eachform-runtime.
+COPY --from=build /out/eachform-runtime /usr/local/bin/eachform-runtime
 USER 65532:65532
 # Inside the container the API listens on all interfaces so the host backend can reach it over
 # the private compose network. Never publish it on a public interface (see README.md).
-ENV ADAPTIVE_RUNTIME_LISTEN=0.0.0.0:7171 \
-  ADAPTIVE_LOCAL_CONFIG=/etc/adaptive/adaptive.local.json \
-  ADAPTIVE_RUNTIME_LOG_FORMAT=json \
-  ADAPTIVE_RUNTIME_LOG=info
+ENV EACHFORM_RUNTIME_LISTEN=0.0.0.0:7171 \
+  EACHFORM_LOCAL_CONFIG=/etc/eachform/adaptive.local.json \
+  EACHFORM_RUNTIME_LOG_FORMAT=json \
+  EACHFORM_RUNTIME_LOG=info
 EXPOSE 7171
 HEALTHCHECK --interval=5s --timeout=3s --start-period=60s --retries=3 \
-  CMD ["/usr/local/bin/adaptive-runtime", "healthcheck"]
+  CMD ["/usr/local/bin/eachform-runtime", "healthcheck"]
 STOPSIGNAL SIGTERM
-ENTRYPOINT ["/usr/local/bin/adaptive-runtime"]
+ENTRYPOINT ["/usr/local/bin/eachform-runtime"]
 CMD ["serve"]

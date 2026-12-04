@@ -1,5 +1,5 @@
 //! The runtime's private HTTP API (`protocol/README.md`, "Runtime private API"). Bodies are the
-//! protocol's documents: requests are decoded with [`adaptive_protocol::decode`], responses are
+//! protocol's documents: requests are decoded with [`eachform_protocol::decode`], responses are
 //! built from its types.
 //!
 //! | Route                        | Auth   | Success                       | Other statuses          |
@@ -61,8 +61,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use adaptive_protocol::utc::UnixSeconds;
-use adaptive_protocol::{
+use eachform_protocol::utc::UnixSeconds;
+use eachform_protocol::{
     HealthState, HealthStatus, PROTOCOL_VERSION, RuntimeHealthReport, RuntimeMode,
 };
 use hyper::body::Bytes;
@@ -149,7 +149,7 @@ pub struct ApiOptions {
 impl Default for ApiOptions {
     fn default() -> Self {
         Self {
-            max_body_bytes: adaptive_protocol::Document::GuardEnvelope
+            max_body_bytes: eachform_protocol::Document::GuardEnvelope
                 .limits()
                 .max_bytes,
             max_connections: 256,
@@ -163,7 +163,7 @@ impl Default for ApiOptions {
             request_timeout: Duration::from_secs(10),
             replay_capacity: replay::DEFAULT_CAPACITY,
             replay_capacity_per_key: replay::DEFAULT_KEY_CAPACITY,
-            max_clock_skew: Duration::from_millis(adaptive_protocol::signing::MAX_CLOCK_SKEW_MS),
+            max_clock_skew: Duration::from_millis(eachform_protocol::signing::MAX_CLOCK_SKEW_MS),
             accept_timestamps_from: None,
             limits: Limits::default(),
             contract_deadlines: true,

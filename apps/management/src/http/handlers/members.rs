@@ -27,7 +27,7 @@ pub struct RoleChange {
     role: Role,
 }
 
-/// An invitation just made, with its link when `ADAPTIVE_SHOW_INVITE_LINKS` is set.
+/// An invitation just made, with its link when `EACHFORM_SHOW_INVITE_LINKS` is set.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Invited {
@@ -55,7 +55,7 @@ pub async fn index(user: Authenticated<User>, Params(org): Params<String>) -> la
 
 /// `POST /orgs/{org}/members` (owners): invites the email with the role (P3X-1). The answer is
 /// the same whether or not an account has the email. The invitation's link is shown here only
-/// when `ADAPTIVE_SHOW_INVITE_LINKS` is set; it is rendered directly instead of flashed, and
+/// when `EACHFORM_SHOW_INVITE_LINKS` is set; it is rendered directly instead of flashed, and
 /// reloading the URL is a plain `GET` of the list.
 pub async fn store(
     user: Authenticated<User>,

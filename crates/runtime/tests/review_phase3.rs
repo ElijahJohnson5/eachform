@@ -13,10 +13,10 @@
 mod managed_support;
 mod support;
 
-use adaptive_protocol::signature::SignedEnvelope;
-use adaptive_protocol::{InstallationIndex, decode};
-use adaptive_runtime::killswitch::KillSwitchFile;
-use adaptive_runtime::managed::SyncOutcome;
+use eachform_protocol::signature::SignedEnvelope;
+use eachform_protocol::{InstallationIndex, decode};
+use eachform_runtime::killswitch::KillSwitchFile;
+use eachform_runtime::managed::SyncOutcome;
 use managed_support::{World, sync_response};
 use serde_json::{Value, json};
 

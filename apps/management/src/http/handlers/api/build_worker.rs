@@ -1,6 +1,6 @@
 //! `/api/v1/build-worker/*` (contracts §9), for the platform build-worker credential only.
 
-use adaptive_protocol::{BuildHeartbeatRequest, BuildHeartbeatResponse, BuildLeaseRequest};
+use eachform_protocol::{BuildHeartbeatRequest, BuildHeartbeatResponse, BuildLeaseRequest};
 use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -10,6 +10,7 @@ use crate::http::api;
 use crate::support::errors::RegistryError;
 use crate::support::json;
 
+// Protocol identity, not a missed rename (`x-adaptive-*` headers).
 /// The lease token travels in this header on blob uploads, whose body is the blob itself.
 pub const LEASE_TOKEN_HEADER: &str = "x-adaptive-lease-token";
 

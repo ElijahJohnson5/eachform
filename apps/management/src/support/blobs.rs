@@ -16,13 +16,13 @@ use crate::support::errors::RegistryError;
 /// maximum. The build worker caps each output file at the same size, and a build's total uploads
 /// ([`crate::actions::build_worker::MAX_BYTES_PER_BUILD`]) at twice it. A compiled guard is
 /// ~2.5 MiB today.
-pub const MAX_BLOB_BYTES: usize = adaptive_protocol::MAX_BLOB_BYTES as usize;
+pub const MAX_BLOB_BYTES: usize = eachform_protocol::MAX_BLOB_BYTES as usize;
 
 pub fn key(digest: &str) -> laravel::Result<String> {
     digest::require_digest(digest)?;
     Ok(format!(
         "blobs/sha256/{}",
-        digest.trim_start_matches(adaptive_protocol::DIGEST_PREFIX)
+        digest.trim_start_matches(eachform_protocol::DIGEST_PREFIX)
     ))
 }
 
@@ -58,7 +58,7 @@ pub async fn get(digest: &str) -> laravel::Result<Vec<u8>> {
 /// Reads a blob holding a JSON document.
 pub async fn get_json(digest: &str) -> laravel::Result<serde_json::Value> {
     let bytes = get(digest).await?;
-    adaptive_protocol::parse_strict(&bytes).map_err(|error| laravel::Error::msg(format!("blob {digest}: {error}")))
+    eachform_protocol::parse_strict(&bytes).map_err(|error| laravel::Error::msg(format!("blob {digest}: {error}")))
 }
 
 async fn put_verified(digest: &str, bytes: &[u8]) -> laravel::Result<()> {

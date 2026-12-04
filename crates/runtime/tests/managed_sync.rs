@@ -11,9 +11,9 @@
 mod managed_support;
 mod support;
 
-use adaptive_protocol::signature::{FileSigner, Purpose, SignedEnvelope};
-use adaptive_protocol::{InstallationIndex, decode};
-use adaptive_runtime::managed::SyncOutcome;
+use eachform_protocol::signature::{FileSigner, Purpose, SignedEnvelope};
+use eachform_protocol::{InstallationIndex, decode};
+use eachform_runtime::managed::SyncOutcome;
 use managed_support::{
     APP, ControlPlane, ENV_ID, Install, Keys, LEASE, Managed, OTHER_ENV_ID, SnapshotSpec, World,
     allowed_input, certified, sign_artifact, sync_response,
@@ -112,7 +112,7 @@ async fn a_signed_snapshot_activates_and_is_acknowledged() {
     assert!(sent.get("lastError").is_none());
     assert!(sent.get("previousGeneration").is_none());
     // The ack is a valid protocol document.
-    decode::<adaptive_protocol::RuntimeAck>(&serde_json::to_vec(&sent).unwrap()).unwrap();
+    decode::<eachform_protocol::RuntimeAck>(&serde_json::to_vec(&sent).unwrap()).unwrap();
     runtime.stop().await;
 }
 
@@ -128,7 +128,7 @@ async fn the_installation_index_is_served_signed_and_bound_to_the_active_snapsho
     runtime.syncer.sync_once().await;
     let reply = runtime.signed("GET", "/v1/installation-index", b"").await;
     assert_eq!(reply.status, 200);
-    let verified = adaptive_protocol::signature::verify_envelope::<InstallationIndex>(
+    let verified = eachform_protocol::signature::verify_envelope::<InstallationIndex>(
         &reply.body,
         &world.keys.trust,
         world.now,

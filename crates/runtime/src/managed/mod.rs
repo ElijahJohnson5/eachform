@@ -32,9 +32,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use adaptive_protocol::signature::TrustRoot;
-use adaptive_protocol::utc::format_utc_seconds;
-use adaptive_protocol::{AckError, Document, RuntimeAck, RuntimeState};
+use eachform_protocol::signature::TrustRoot;
+use eachform_protocol::utc::format_utc_seconds;
+use eachform_protocol::{AckError, Document, RuntimeAck, RuntimeState};
 use tokio::sync::watch;
 use tracing::{debug, error, info, warn};
 
@@ -401,7 +401,7 @@ impl Syncer {
             return;
         };
         let Ok(response) =
-            adaptive_protocol::decode::<adaptive_protocol::signature::RuntimeSyncResponse>(&bytes)
+            eachform_protocol::decode::<eachform_protocol::signature::RuntimeSyncResponse>(&bytes)
         else {
             return;
         };
@@ -429,7 +429,7 @@ impl Syncer {
                 continue;
             };
             let Ok(envelope) =
-                adaptive_protocol::decode::<adaptive_protocol::signature::SignedEnvelope>(&bytes)
+                eachform_protocol::decode::<eachform_protocol::signature::SignedEnvelope>(&bytes)
             else {
                 continue;
             };
@@ -757,7 +757,7 @@ pub(crate) fn random_hex(bytes: usize) -> String {
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::Relaxed)
         );
-        let digest = adaptive_protocol::digest_bytes(seed.as_bytes());
+        let digest = eachform_protocol::digest_bytes(seed.as_bytes());
         let hex = digest.as_str().trim_start_matches("sha256:");
         return hex.chars().cycle().take(bytes * 2).collect();
     }

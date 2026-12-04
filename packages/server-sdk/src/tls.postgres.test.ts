@@ -1,5 +1,5 @@
 // The compose Postgres against the ADR-0010 TLS policy. Needs `mise run infra:up`; runs in
-// `mise run tls:check` (ADAPTIVE_TLS_CHECK=1) and is skipped in the plain unit test run.
+// `mise run tls:check` (EACHFORM_TLS_CHECK=1) and is skipped in the plain unit test run.
 
 import { readFileSync } from 'node:fs';
 import { connect as connectTcp } from 'node:net';
@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { negotiatedTls, postgresTlsConfig, secureTlsOptions } from './tls.ts';
 import type { NegotiatedTls } from './tls.ts';
 
-const enabled = process.env['ADAPTIVE_TLS_CHECK'] === '1';
+const enabled = process.env['EACHFORM_TLS_CHECK'] === '1';
 
 /** Public key type of the server certificate for each infra/tls/dev-pki.sh algorithm. */
 const KEY_TYPES: Readonly<Record<string, string>> = {

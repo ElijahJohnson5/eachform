@@ -16,8 +16,8 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use adaptive_protocol::UnavailableKind;
-use adaptive_runtime::sandbox::{
+use eachform_protocol::UnavailableKind;
+use eachform_runtime::sandbox::{
     CancelToken, EngineConfig, GuardModule, GuardOutcome, Limits, SandboxEngine, evaluate_guard,
     evaluate_hook,
 };

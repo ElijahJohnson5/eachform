@@ -12,9 +12,9 @@ import { randomBytes } from 'node:crypto';
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 
-import type { JobBeforeCompleteInput } from '@adaptive/protocol';
-import { createAdaptiveServer, protocolSchema } from '@adaptive/server';
-import type { GuardHook, TrustedContext } from '@adaptive/server';
+import type { JobBeforeCompleteInput } from '@eachform/protocol';
+import { createEachformServer, protocolSchema } from '@eachform/server';
+import type { GuardHook, TrustedContext } from '@eachform/server';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -152,16 +152,16 @@ function versionOf(value: string | null | undefined, v1: string, v2: string): 1 
   return value === v2 ? 2 : undefined;
 }
 
-/** Runs the `adaptive` CLI as `as` and parses its `--json` output. */
-async function adaptive(as: 'engineer' | 'publisher', ...args: string[]): Promise<JsonObject> {
+/** Runs the `eachform` CLI as `as` and parses its `--json` output. */
+async function eachform(as: 'engineer' | 'publisher', ...args: string[]): Promise<JsonObject> {
   const result = await stack.cli(as, args);
   if (result.code !== 0) {
     throw new Error(
-      `adaptive ${args.join(' ')} exited ${result.code}:\n${result.stderr}${result.stdout}`,
+      `eachform ${args.join(' ')} exited ${result.code}:\n${result.stderr}${result.stdout}`,
     );
   }
   const parsed: unknown = JSON.parse(result.stdout);
-  if (!isObject(parsed)) throw new Error(`adaptive ${args.join(' ')} printed ${result.stdout}`);
+  if (!isObject(parsed)) throw new Error(`eachform ${args.join(' ')} printed ${result.stdout}`);
   return parsed;
 }
 
@@ -326,8 +326,8 @@ function variantV2(): string {
 
 /** Pushes, builds (real isolated build) and returns the succeeded build. */
 async function pushAndBuild(dir: string): Promise<{ id: string; artifactDigest: string }> {
-  const draft = await adaptive('engineer', 'feature', 'push', dir, '--app', APP);
-  const build = await adaptive(
+  const draft = await eachform('engineer', 'feature', 'push', dir, '--app', APP);
+  const build = await eachform(
     'engineer',
     'build',
     'start',
@@ -352,7 +352,7 @@ async function saveChecklist(page: Page): Promise<void> {
     // oxlint-disable-next-line no-await-in-loop -- one control after another, like a user
     await panel.getByLabel(item).check();
   }
-  const answer = page.waitForResponse((r) => r.url().endsWith('/api/adaptive/submit'));
+  const answer = page.waitForResponse((r) => r.url().endsWith('/api/eachform/submit'));
   await panel.getByRole('button', { name: 'Save inspection' }).click();
   expect((await answer).status()).toBe(200);
   await panel.getByRole('status').filter({ hasText: 'Saved.' }).waitFor();
@@ -374,14 +374,14 @@ beforeAll(async () => {
   rmSync(STATE, { recursive: true, force: true });
   await resetAppDatabase();
   await seed(getDb());
-  await recreateDatabase(adminUrl, 'adaptive_control_e2e');
+  await recreateDatabase(adminUrl, 'eachform_control_e2e');
 
   const [management, runtime, app] = await Promise.all([freePort(), freePort(), freePort()]);
   proxy = new ControlPlaneProxy(`http://127.0.0.1:${management}`);
   const key = { id: 'p3e-1', secret: randomBytes(32).toString('hex') };
   stack = new ManagedStack({
     dir: STATE,
-    controlDatabaseUrl: withDatabase(adminUrl, 'adaptive_control_e2e'),
+    controlDatabaseUrl: withDatabase(adminUrl, 'eachform_control_e2e'),
     appDatabaseUrl,
     ports: { management: management ?? 0, runtime: runtime ?? 0, app: app ?? 0 },
     runtimeControlPlane: await proxy.start(),
@@ -396,7 +396,7 @@ beforeAll(async () => {
   });
 
   // A server SDK of our own against the same runtime: decisions carry their generation.
-  const sdk = createAdaptiveServer({
+  const sdk = createEachformServer({
     appId: APP,
     environment: ENVIRONMENT,
     runtime: { url: stack.runtimeUrl, keyId: key.id, secret: key.secret },
@@ -445,8 +445,8 @@ describe('Phase 3 exit gate: managed mode', () => {
       expect(await health()).toMatchObject({ mode: 'managed', state: 'unknown' });
 
       const contract = `${REPO}apps/reference-field-service/adaptive/contracts/fieldservice.contract.json`;
-      const registered = await adaptive('engineer', 'contracts', 'push', contract, ...APP_ENV);
-      await adaptive(
+      const registered = await eachform('engineer', 'contracts', 'push', contract, ...APP_ENV);
+      await eachform(
         'publisher',
         'contracts',
         'activate',
@@ -466,7 +466,7 @@ describe('Phase 3 exit gate: managed mode', () => {
       await dialog.getByRole('button', { name: 'Approve this digest' }).click();
       await publisher.getByText(/^approved /).waitFor();
 
-      const installed = await adaptive(
+      const installed = await eachform(
         'publisher',
         'install',
         'tenant-a',
@@ -543,7 +543,7 @@ describe('Phase 3 exit gate: managed mode', () => {
       const build = await timed('b build', () => pushAndBuild(variantV2()));
       artifactV2 = build.artifactDigest;
       expect(artifactV2).not.toBe(artifactV1);
-      await adaptive(
+      await eachform(
         'publisher',
         'release',
         'approve',
@@ -610,7 +610,7 @@ describe('Phase 3 exit gate: managed mode', () => {
       };
       await sleep(1500); // v1 traffic first
 
-      await adaptive(
+      await eachform(
         'publisher',
         'install',
         'tenant-a',
@@ -676,7 +676,7 @@ describe('Phase 3 exit gate: managed mode', () => {
   it('c: rollback publishes a higher generation with the earlier artifact; the text reverts and records survive', async () => {
     await timed('c rollback', async () => {
       const before = (await probeGuard()).generation;
-      const rolledBack = await adaptive(
+      const rolledBack = await eachform(
         'publisher',
         'rollback',
         'tenant-a',
@@ -833,7 +833,7 @@ describe('Phase 3 exit gate: managed mode', () => {
     await timed('h tamper', async () => {
       const good = await probeGuard();
       proxy.mode = 'extend-lease';
-      await adaptive(
+      await eachform(
         'publisher',
         'install',
         'tenant-a',
@@ -881,7 +881,7 @@ describe('Phase 3 exit gate: managed mode', () => {
 
       // The next generation carries the short lease.
       const before = (await health()).generation ?? 0;
-      await adaptive(
+      await eachform(
         'publisher',
         'rollback',
         'tenant-a',

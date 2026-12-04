@@ -23,7 +23,7 @@ afterEach(async () => {
 
 async function submit(overrides: Record<string, unknown> = {}): Promise<number> {
   const response = await f.server.handleSubmitRequest(
-    browserPost('/api/adaptive/submit', {
+    browserPost('/api/eachform/submit', {
       slot: SLOT,
       slotContext: { jobId: 'job_1' },
       feature: FEATURE,
@@ -79,7 +79,7 @@ describe('submit audit events', () => {
   it('logs record writes with the tenant and actor', async () => {
     expect(await submit()).toBe(200);
     const written = f.capture.events.find(
-      (event) => event.event === 'adaptive.submit.record_written',
+      (event) => event.event === 'eachform.submit.record_written',
     );
     expect(written?.fields).toMatchObject({
       tenantId: TENANT_A.tenantId,
@@ -150,6 +150,6 @@ describe('submit audit events', () => {
       },
     });
     expect(await submit()).toBe(200);
-    expect(f.capture.events.map((event) => event.event)).toContain('adaptive.submit.audit_failed');
+    expect(f.capture.events.map((event) => event.event)).toContain('eachform.submit.audit_failed');
   });
 });

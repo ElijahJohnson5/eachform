@@ -7,10 +7,10 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use adaptive_protocol::signature::{
+use eachform_protocol::signature::{
     KeyCertificate, PublicKeyFile, RuntimeSyncResponse, SignedEnvelope, SigningKeyFile, TrustRoot,
 };
-use adaptive_protocol::{
+use eachform_protocol::{
     ActionAuditEvent, ApproveRequest, ArtifactDescriptor, BuildCompleteRequest, BuildCreated,
     BuildHeartbeatRequest, BuildHeartbeatResponse, BuildLease, BuildLeaseRequest, BuildReport,
     BuildRequest, BuildStatus, ContractBundle, ContractRegistration, Digest, Document,
@@ -288,7 +288,7 @@ fn blob_size_maximums_are_max_blob_bytes() {
                     {
                         assert_eq!(
                             max.as_u64(),
-                            Some(adaptive_protocol::MAX_BLOB_BYTES),
+                            Some(eachform_protocol::MAX_BLOB_BYTES),
                             "{name}"
                         );
                         seen += 1;

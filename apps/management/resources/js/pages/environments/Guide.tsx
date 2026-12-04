@@ -28,43 +28,43 @@ export default function Guide({
   const env = environment.name;
   const runtimeEnv = [
     `# Runtime sidecar (managed mode): syncs ${app.slug}/${env} from the control plane`,
-    `ADAPTIVE_CONTROL_PLANE_URL=${controlPlaneUrl}`,
-    `ADAPTIVE_ENVIRONMENT_ID=${environmentId}`,
+    `EACHFORM_CONTROL_PLANE_URL=${controlPlaneUrl}`,
+    `EACHFORM_ENVIRONMENT_ID=${environmentId}`,
     '# A file holding the runtime credential (shown once when issued); keep it mode 0600',
-    'ADAPTIVE_RUNTIME_CREDENTIAL_FILE=/etc/adaptive/runtime-credential',
+    'EACHFORM_RUNTIME_CREDENTIAL_FILE=/etc/eachform/runtime-credential',
     '# The trust root from your operator, never fetched from this control plane',
-    'ADAPTIVE_TRUST_ROOT=/etc/adaptive/trust-root.json',
+    'EACHFORM_TRUST_ROOT=/etc/eachform/trust-root.json',
     '# Verified snapshots and artifacts; owned by the runtime user, mode 0700',
-    'ADAPTIVE_RUNTIME_CACHE_DIR=/var/lib/adaptive',
+    'EACHFORM_RUNTIME_CACHE_DIR=/var/lib/eachform',
     '# Optional: the host-local kill switch, read without the control plane',
-    'ADAPTIVE_POLICY_FILE=/etc/adaptive/adaptive.policy.json',
+    'EACHFORM_POLICY_FILE=/etc/eachform/adaptive.policy.json',
     `# Shared with the host backend: id:hexsecret, secret >= 32 random bytes (openssl rand -hex 32)`,
-    `ADAPTIVE_RUNTIME_KEYS=host-1:<hex secret>`,
+    `EACHFORM_RUNTIME_KEYS=host-1:<hex secret>`,
   ].join('\n');
   const runtimeRun = [
     '# Each flag can also come from its variable above',
-    'adaptive-runtime serve \\',
-    `  --control-plane "$ADAPTIVE_CONTROL_PLANE_URL" \\`,
-    '  --environment-id "$ADAPTIVE_ENVIRONMENT_ID" \\',
-    '  --credential-file "$ADAPTIVE_RUNTIME_CREDENTIAL_FILE" \\',
-    '  --trust-root "$ADAPTIVE_TRUST_ROOT" \\',
-    '  --cache-dir "$ADAPTIVE_RUNTIME_CACHE_DIR" \\',
-    '  --policy-file "$ADAPTIVE_POLICY_FILE"',
+    'eachform-runtime serve \\',
+    `  --control-plane "$EACHFORM_CONTROL_PLANE_URL" \\`,
+    '  --environment-id "$EACHFORM_ENVIRONMENT_ID" \\',
+    '  --credential-file "$EACHFORM_RUNTIME_CREDENTIAL_FILE" \\',
+    '  --trust-root "$EACHFORM_TRUST_ROOT" \\',
+    '  --cache-dir "$EACHFORM_RUNTIME_CACHE_DIR" \\',
+    '  --policy-file "$EACHFORM_POLICY_FILE"',
   ].join('\n');
   const hostEnv = [
-    '# Host backend (@adaptive/server): the runtime private API',
-    'ADAPTIVE_RUNTIME_URL=http://127.0.0.1:7171',
-    'ADAPTIVE_RUNTIME_KEY_ID=host-1',
-    'ADAPTIVE_RUNTIME_SECRET=<the same hex secret>',
+    '# Host backend (@eachform/server): the runtime private API',
+    'EACHFORM_RUNTIME_URL=http://127.0.0.1:7171',
+    'EACHFORM_RUNTIME_KEY_ID=host-1',
+    'EACHFORM_RUNTIME_SECRET=<the same hex secret>',
     '# Optional outage bypass: the signed installation index (verified against your trust root)',
-    'ADAPTIVE_TRUST_ROOT=/etc/adaptive/trust-root.json',
-    `ADAPTIVE_ENVIRONMENT_ID=${environmentId}`,
+    'EACHFORM_TRUST_ROOT=/etc/eachform/trust-root.json',
+    `EACHFORM_ENVIRONMENT_ID=${environmentId}`,
   ].join('\n');
   const sdk = [
-    "import { createAdaptiveServer, installationIndexFromEnv, runtimeFromEnv } from '@adaptive/server';",
+    "import { createEachformServer, installationIndexFromEnv, runtimeFromEnv } from '@eachform/server';",
     '',
     '// Tenant and actor always come from your own session, never from the browser.',
-    'export const adaptive = createAdaptiveServer({',
+    'export const eachform = createEachformServer({',
     `  appId: '${app.slug}',`,
     `  environment: '${env}',`,
     '  runtime: runtimeFromEnv(),',
@@ -76,22 +76,22 @@ export default function Guide({
   ].join('\n');
   const appEnv = `--app ${app.slug} --env ${env}`;
   const cli = [
-    '# A CLI token from "CLI tokens"; stdin keeps it out of ps. CI sets ADAPTIVE_API_URL and',
-    '# ADAPTIVE_TOKEN instead of logging in.',
-    `printf '%s' "$TOKEN" | adaptive login --api-url ${controlPlaneUrl} --token-stdin`,
-    '# contract.json: the bundle your backend writes with adaptive.writeContract(file)',
-    `adaptive contracts push contract.json ${appEnv}`,
-    `adaptive contracts activate <sha256:digest> ${appEnv}   # publisher`,
+    '# Read your CLI token from stdin to keep it out of the process list.',
+    '# CI can set EACHFORM_API_URL and EACHFORM_TOKEN to authenticate.',
+    `printf '%s' "$TOKEN" | eachform login --api-url ${controlPlaneUrl} --token-stdin`,
+    '# contract.json: the bundle your backend writes with eachform.writeContract(file)',
+    `eachform contracts push contract.json ${appEnv}`,
+    `eachform contracts activate <sha256:digest> ${appEnv}   # publisher`,
   ].join('\n');
   const ship = [
-    `adaptive feature push ./features/<feature> --app ${app.slug}`,
-    `adaptive build start --app ${app.slug} --feature <feature> --revision <n> --env ${env} --wait`,
+    `eachform feature push ./features/<feature> --app ${app.slug}`,
+    `eachform build start --app ${app.slug} --feature <feature> --revision <n> --env ${env} --wait`,
     '# publisher: the digest must equal the build artifact digest',
-    'adaptive release approve <build-id> --digest <sha256:artifact> --trust-root trust-root.json',
-    `adaptive install <tenant> <feature> ${appEnv} --artifact <sha256:artifact> \\`,
+    'eachform release approve <build-id> --digest <sha256:artifact> --trust-root trust-root.json',
+    `eachform install <tenant> <feature> ${appEnv} --artifact <sha256:artifact> \\`,
     '  --grant <permission> --collection <collection>',
-    `adaptive disable <tenant> <feature> ${appEnv} --reason "<why>"`,
-    `adaptive rollback <tenant> <feature> ${appEnv} --reason "<why>"`,
+    `eachform disable <tenant> <feature> ${appEnv} --reason "<why>"`,
+    `eachform rollback <tenant> <feature> ${appEnv} --reason "<why>"`,
   ].join('\n');
 
   return (
@@ -104,7 +104,7 @@ export default function Guide({
     >
       <PageHeader
         title="Integration guide"
-        description={`Connect ${app.name} (${env}) to Adaptive. This page holds no secrets: credentials are shown once when issued.`}
+        description={`Connect ${app.name} (${env}) to Eachform. Credentials are shown once when issued.`}
       />
 
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -127,7 +127,7 @@ export default function Guide({
           <Step
             number={3}
             title="Wire the host SDK"
-            description="Server side: guards and slot resolution. Browser side: FeatureSlot from @adaptive/react."
+            description="Server side: guards and slot resolution. Browser side: FeatureSlot from @eachform/react."
           >
             <CodeBlock code={hostEnv} />
             <CodeBlock code={sdk} />

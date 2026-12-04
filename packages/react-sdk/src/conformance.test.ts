@@ -15,7 +15,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { canonicalBytes } from '@adaptive/protocol';
+import { canonicalBytes } from '@eachform/protocol';
 import { describe, expect, it } from 'vitest';
 
 import { SubmitRequestError, createBrowserClient } from './client.ts';

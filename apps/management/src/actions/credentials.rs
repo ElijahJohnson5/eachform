@@ -1,5 +1,5 @@
 //! Bearer credentials (spec §8): CLI tokens bound to a user, runtime credentials bound to one
-//! environment, and the platform build-worker credential.
+//! environment, Studio brokers bound to one environment, and platform build workers.
 //!
 //! Tokens are 44 random alphanumerics (~262 bits) from the OS CSPRNG. Only their SHA-256 is
 //! stored: with that much entropy a slow password hash adds nothing, and a fast hash lets the
@@ -97,6 +97,46 @@ pub async fn issue_runtime(
         trace,
     )
     .await
+}
+
+/// Mints a Studio broker credential for one environment (owners only).
+pub async fn issue_studio_broker(
+    member: &Member,
+    trace: &Trace,
+    environment: &Environment,
+    name: &str,
+) -> laravel::Result<Issued> {
+    member.authorize(Ability::ManageCredentials)?;
+    member
+        .application_by_id(environment.application_id)
+        .await?
+        .or_not_found()?;
+
+    mint(
+        CredentialKind::StudioBroker,
+        name,
+        Names::new([Scope::StudioExchange.as_str()]),
+        None,
+        Scoped {
+            organization_id: Some(member.organization_id),
+            user_id: None,
+            environment_id: Some(environment.id),
+        },
+        Some(member.user_id),
+        &member.actor(),
+        trace,
+    )
+    .await
+}
+
+/// The Studio broker credentials of an environment, newest first.
+pub async fn studio_brokers(environment: &Environment) -> laravel::Result<Vec<Credential>> {
+    Credential::query()
+        .filter(Credential::kind.eq(CredentialKind::StudioBroker) & Credential::environment_id.eq(environment.id))
+        .order_by(Credential::created_at.desc())
+        .limit(200)
+        .get()
+        .await
 }
 
 /// Mints the platform build-worker credential. Only operators (console) do this.

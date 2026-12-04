@@ -22,12 +22,12 @@ mod support;
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use adaptive_build_worker::pipeline::Builder;
-use adaptive_build_worker::report::{Outcome, StageOutcome};
-use adaptive_build_worker::sandbox::{
+use eachform_build_worker::pipeline::Builder;
+use eachform_build_worker::report::{Outcome, StageOutcome};
+use eachform_build_worker::sandbox::{
     BuildSandbox, Exit, Mounts, OutputDir, OutputLimits, RunOutput, RunSpec, collect_output,
 };
-use adaptive_build_worker::source::SourceBundle;
+use eachform_build_worker::source::SourceBundle;
 use serde_json::Value;
 use support::{
     assert_sanitized, build, builder, codes, containers, docker_tests, example, label,
@@ -42,7 +42,7 @@ fn guard_with(top_level: &str) -> SourceBundle {
         &example(),
         GUARD,
         &format!(
-            "import {{ defineGuard }} from '@adaptive/guest';\n{top_level}\nexport const guard = defineGuard(() => ({{ allowed: true }}));\n"
+            "import {{ defineGuard }} from '@eachform/guest';\n{top_level}\nexport const guard = defineGuard(() => ({{ allowed: true }}));\n"
         ),
     )
 }
@@ -358,8 +358,8 @@ console.log(JSON.stringify({
         .map(|v| v.as_str().unwrap().to_owned())
         .collect();
     let allowed: BTreeSet<String> = [
-        "ADAPTIVE_GUEST_BINARYEN_DIR",
-        "ADAPTIVE_GUEST_EXTISM_JS_DIR",
+        "EACHFORM_GUEST_BINARYEN_DIR",
+        "EACHFORM_GUEST_EXTISM_JS_DIR",
         "HOME",
         "HOSTNAME",
         "PATH",
@@ -387,7 +387,7 @@ fn writes_outside_out_fail() {
         r"
 import fs from 'node:fs';
 const result = {};
-for (const target of ['/x', '/etc/passwd', '/src/x', '/opt/adaptive/x', '/usr/bin/x', '/proc/sys/kernel/x', '/sys/x']) {
+for (const target of ['/x', '/etc/passwd', '/src/x', '/opt/eachform/x', '/usr/bin/x', '/proc/sys/kernel/x', '/sys/x']) {
   try { fs.writeFileSync(target, 'x'); result[target] = 'written'; } catch (e) { result[target] = e.code; }
 }
 // /tmp is a size-limited tmpfs: fill it with files under the per-file limit.

@@ -62,7 +62,7 @@ than a compile" live in:
 Run the suite on a quiet machine:
 
 ```sh
-mise run test:timing   # strict_timing_* (nextest profile `timing`, serial), then vitest serially with ADAPTIVE_STRICT_TIMING=1
+mise run test:timing   # strict_timing_* (nextest profile `timing`, serial), then vitest serially with EACHFORM_STRICT_TIMING=1
 ```
 
 Throughput and latency percentiles stay in `mise run bench:sandbox` and

@@ -10,8 +10,8 @@ Cross-plane, host, security and outage tests (spec §15): the exit gates of
 - the real runtime sidecar with the app's local installation config (`target/refapp-runtime`,
   pinned to the contract and the freshly built bundle: tenant-a has installation-compliance
   with the inspection checklist form, tenant-b nothing), as a process
-  (`target/debug/adaptive-runtime`, default) or as the compose service (`E2E_RUNTIME=compose`,
-  image `adaptive-runtime:dev`, as in CI),
+  (`target/debug/eachform-runtime`, default) or as the compose service (`E2E_RUNTIME=compose`,
+  image `eachform-runtime:dev`, as in CI),
 - the built reference app under `next start`, three times: with the runtime's key, with a wrong
   key, and pointed at a port nobody listens on,
 - Chromium through Playwright for the job page.
@@ -45,14 +45,39 @@ and tenant B get no panel and cannot write; tenant B still completes; with the r
 panel is absent, a submit is refused and completion fails closed.
 
 `phase2.e2e.ts` covers the canonical Phase 2 flow without the reference app:
-`@adaptive/server` with a SQLite storage adapter resolves the slot through the real runtime binary
+`@eachform/server` with a SQLite storage adapter resolves the slot through the real runtime binary
 loaded with `crates/runtime/tests/fixtures/phase2-local` (its own process, its own key), and the
-`@adaptive/react` browser client sends every request and parses every answer. It checks a record
+`@eachform/react` browser client sends every request and parses every answer. It checks a record
 source binding `null` and then the whole record, a form submit (create from `null`, update by
 version), a stale version (409 with the current record), invalid values (422 field errors), a
 button whose action input comes from SDK-resolved data, an idempotent replay of one attempt, and
 tenant isolation (no panel, no submit and no stored key for another tenant). It needs
-`target/debug/adaptive-runtime` and is skipped, with a warning, when it is missing
+`target/debug/eachform-runtime` and is skipped, with a warning, when it is missing
 (`E2E_RUNTIME=compose` does not build it).
 
 Files are `*.e2e.ts` so the root Vitest config (`mise run check`) doesn't pick them up.
+
+## Managed stack: Phase 3 and M1 Studio (`mise run e2e:managed`)
+
+`vitest.managed.config.ts` runs two files, one after the other, each starting its own stack
+(`src/managed/stack.ts`) against the reference app's `fieldservice_test` database and its own,
+recreated control database:
+
+| File            | Control database              | What it proves                                                                                       |
+| --------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `phase3.e2e.ts` | `eachform_control_e2e`        | Phase 3 exit gate: build, approve, install, ack, atomic activation, rollback, outage, tamper, expiry |
+| `studio.e2e.ts` | `eachform_control_e2e_studio` | M1 Studio gate with two mapped tenants (below)                                                       |
+
+`studio.e2e.ts` starts only management's web server and the built reference app with the
+Studio relay configured (`EACHFORM_STUDIO_URL`, `EACHFORM_STUDIO_BROKER_TOKEN`). The provider
+owner issues the broker and opts tenants in through the Console in Chromium. It checks that an
+Acme admin opens `/studio` without another login and saves and reads back the fixture draft
+(the browser never contacts management); the save is idempotent; Birch cannot read Acme's draft
+by draft or feature ID, through the relay or the control plane, and gets the same response as for
+an unknown ID; provider build and runtime blob routes refuse the tenant-owned slug and source
+digest; sessions are one-time, nonces cannot be replayed, provider API tokens, a Studio session,
+an unmapped tenant and a non-admin role cannot open a session, and an unused session expires in
+real time; the relay refuses host API tokens, a wrong or missing origin, cross-site fetch
+metadata, a missing CSRF header, unlisted operations, query strings and supervisors; a host role
+downgrade, tenant opt-out and host logout cut off the next request; revoking the broker in the
+Console stops the relay, the exchange and sessions issued before.

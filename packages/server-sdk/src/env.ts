@@ -1,20 +1,20 @@
-import { AdaptiveConfigError } from './errors.ts';
+import { EachformConfigError } from './errors.ts';
 import type { RuntimeConfig } from './runtime-client.ts';
 
 /** The environment variables {@link runtimeFromEnv} reads. */
 export const RUNTIME_ENV = {
-  url: 'ADAPTIVE_RUNTIME_URL',
-  keyId: 'ADAPTIVE_RUNTIME_KEY_ID',
-  secret: 'ADAPTIVE_RUNTIME_SECRET',
+  url: 'EACHFORM_RUNTIME_URL',
+  keyId: 'EACHFORM_RUNTIME_KEY_ID',
+  secret: 'EACHFORM_RUNTIME_SECRET',
 } as const;
 
 /**
- * The runtime connection from `ADAPTIVE_RUNTIME_URL`, `ADAPTIVE_RUNTIME_KEY_ID` and
- * `ADAPTIVE_RUNTIME_SECRET`, or `undefined` when none is set (a build, or a script that only
+ * The runtime connection from `EACHFORM_RUNTIME_URL`, `EACHFORM_RUNTIME_KEY_ID` and
+ * `EACHFORM_RUNTIME_SECRET`, or `undefined` when none is set (a build, or a script that only
  * exports the contract). Logs nothing at import or construction: without a runtime, the SDK warns
  * once, at the first guard or slot request that needs one (and every such call fails closed).
  *
- * @throws {AdaptiveConfigError} when only some of the variables are set
+ * @throws {EachformConfigError} when only some of the variables are set
  */
 export function runtimeFromEnv(
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -28,7 +28,7 @@ export function runtimeFromEnv(
     const missing = Object.entries(RUNTIME_ENV)
       .filter(([, name]) => !env[name])
       .map(([, name]) => name);
-    throw new AdaptiveConfigError(
+    throw new EachformConfigError(
       `runtime settings are incomplete: set ${missing.join(' and ')} too, or none of them`,
     );
   }

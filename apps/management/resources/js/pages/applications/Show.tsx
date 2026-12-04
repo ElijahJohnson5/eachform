@@ -170,7 +170,7 @@ export default function Show({ org, app, environments, features }: Props) {
 
           <Section
             title="Features"
-            description="Pushed with adaptive feature push, or uploaded here. Open one for its drafts, builds and releases."
+            description="Pushed with eachform feature push, or uploaded here. Open one for its drafts, builds and releases."
           >
             {features.length === 0 ? (
               <EmptyState title="No features yet">

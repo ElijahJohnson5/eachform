@@ -32,7 +32,7 @@ export interface TestPki {
 export function createTestPki(algorithm: TestPkiAlgorithm): TestPki {
   const caKeys = generateKeys(algorithm);
   const serverKeys = generateKeys(algorithm);
-  const caName = name('adaptive test CA');
+  const caName = name('eachform test CA');
   const ca = issue({
     algorithm,
     issuer: caName,

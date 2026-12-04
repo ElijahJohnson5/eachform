@@ -114,7 +114,7 @@ describe('exit gate 6: the browser route is same-origin only', () => {
   });
 
   it('answers only POST and never exposes runtime details', async () => {
-    const get = await call('GET', '/api/adaptive/slots');
+    const get = await call('GET', '/api/eachform/slots');
     expect(get.status).toBe(405);
     const response = await slotRequest(
       await sessionCookie(USERS.acmeTech1.email),

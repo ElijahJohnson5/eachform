@@ -2,7 +2,7 @@
  * Guard authoring API: types and `defineGuard`.
  *
  * The envelope and result shapes are the protocol's (`protocol/schemas/guard-envelope.schema.json`
- * and `guard-result.schema.json`), imported from `@adaptive/protocol` **as types only**. Guards are
+ * and `guard-result.schema.json`), imported from `@eachform/protocol` **as types only**. Guards are
  * bundled into the WASM guest, which must not contain the protocol package's runtime code (Ajv,
  * hashing); type-only imports are erased before bundling.
  */
@@ -11,7 +11,7 @@ import type {
   GuardEnvelope as ProtocolGuardEnvelope,
   GuardResult as ProtocolGuardResult,
   HostContext,
-} from '@adaptive/protocol';
+} from '@eachform/protocol';
 
 /** Verified actor, resolved by the host from its own session (never from browser input). */
 export type GuardActor = Readonly<Omit<Actor, 'roles'>> & {

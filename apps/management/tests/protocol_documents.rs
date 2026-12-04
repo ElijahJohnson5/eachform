@@ -5,8 +5,8 @@
 
 mod support;
 
-use adaptive_protocol::signature::{RuntimeSyncResponse, SignedEnvelope};
-use adaptive_protocol::{
+use eachform_protocol::signature::{RuntimeSyncResponse, SignedEnvelope};
+use eachform_protocol::{
     BuildCreated, BuildHeartbeatResponse, BuildLease, BuildState, BuildStatus, ContractRegistration, DesiredState,
     DraftCreated, InstallationState, WireDocument,
 };
@@ -15,7 +15,7 @@ use laravel::testing::{TestResponse, prelude::*};
 use support::*;
 
 fn decoded<T: WireDocument>(response: &TestResponse) -> T {
-    adaptive_protocol::decode(response.text().as_bytes()).unwrap_or_else(|error| {
+    eachform_protocol::decode(response.text().as_bytes()).unwrap_or_else(|error| {
         panic!(
             "not a valid {} document: {error}\n{}",
             T::DOCUMENT.name(),
@@ -69,7 +69,7 @@ async fn every_response_body_is_a_valid_protocol_document(app: Application) -> l
     let lease: BuildLease = decoded(&leased);
     assert_eq!(&lease.build_run_id, run);
     assert_eq!(
-        adaptive_protocol::digest_json(&lease.source)?.as_str(),
+        eachform_protocol::digest_json(&lease.source)?.as_str(),
         draft.source_digest,
         "the leased source is the pushed draft"
     );

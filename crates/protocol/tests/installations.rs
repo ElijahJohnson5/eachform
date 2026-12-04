@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use adaptive_protocol::{
+use eachform_protocol::{
     FeatureManifest, IndexError, InstallationIndex, InstallationSnapshot, RuntimeHealth,
     canonical_json, decode, installation_index_for,
 };
@@ -17,7 +17,7 @@ fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../protocol/fixtures")
 }
 
-fn typed<T: adaptive_protocol::WireDocument>(value: &Value) -> T {
+fn typed<T: eachform_protocol::WireDocument>(value: &Value) -> T {
     decode(&canonical_json(value).unwrap()).unwrap_or_else(|err| panic!("{err}: {value}"))
 }
 

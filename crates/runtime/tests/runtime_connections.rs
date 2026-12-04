@@ -14,7 +14,7 @@ mod timing;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use adaptive_runtime::api::ApiOptions;
+use eachform_runtime::api::ApiOptions;
 use support::{Fixture, Server, Signing, denied_input, envelope, sign_headers, test_options};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;

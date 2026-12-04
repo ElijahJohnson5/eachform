@@ -1,4 +1,4 @@
-import { GuardBlockedError } from '@adaptive/server';
+import { GuardBlockedError } from '@eachform/server';
 
 /** The job does not exist, belongs to another organization, or is not visible to the actor. */
 export class JobNotFoundError extends Error {

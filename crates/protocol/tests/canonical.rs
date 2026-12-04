@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use adaptive_protocol::canonical_json;
+use eachform_protocol::canonical_json;
 use serde_json::Value;
 
 fn vectors() -> Value {

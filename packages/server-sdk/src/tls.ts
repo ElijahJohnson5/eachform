@@ -1,5 +1,5 @@
 /**
- * `@adaptive/server/tls`: TLS client settings for ADR-0010. TLS 1.3 only (no 1.2 fallback) and
+ * `@eachform/server/tls`: TLS client settings for ADR-0010. TLS 1.3 only (no 1.2 fallback) and
  * post-quantum key exchange only (X25519MLKEM768 by default), with certificate and host name
  * verification always on. For `node:tls`, `node:https` agents, and node-postgres (`pg`) pools.
  *

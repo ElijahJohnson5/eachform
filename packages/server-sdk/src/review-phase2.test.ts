@@ -5,7 +5,7 @@
  * fails on the reviewed revision (run it with `it.only` / without `.skip` to see the
  * vulnerability). The other tests pin properties that held under attack and stay enabled.
  */
-import type { CollectionDefinition, FeatureStorage, FormNode, UiTree } from '@adaptive/protocol';
+import type { CollectionDefinition, FeatureStorage, FormNode, UiTree } from '@eachform/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -59,7 +59,7 @@ interface Answer {
 
 async function submit(body: Record<string, unknown>): Promise<Answer> {
   const response = await f.server.handleSubmitRequest(
-    browserPost('/api/adaptive/submit', {
+    browserPost('/api/eachform/submit', {
       slot: SLOT,
       slotContext: { jobId: 'job_1' },
       feature: FEATURE,
@@ -76,7 +76,7 @@ async function submit(body: Record<string, unknown>): Promise<Answer> {
 
 async function slotData(jobId: string): Promise<unknown[]> {
   const response = await f.server.handleSlotRequest(
-    browserPost('/api/adaptive/slots', { slot: SLOT, slotContext: { jobId } }),
+    browserPost('/api/eachform/slots', { slot: SLOT, slotContext: { jobId } }),
   );
   expect(response.status).toBe(200);
   const body: { panels: { data: unknown }[] } = JSON.parse(await response.text());
@@ -283,7 +283,7 @@ describe('WP-P2R finding 3: a result that was not stored lets the same key run a
     };
     expect((await submit(press)).status).toBe(200);
     expect(f.runRecord).toHaveBeenCalledTimes(1);
-    // The review also expected `adaptive.action.result_not_stored` here: since H6 the SDK
+    // The review also expected `eachform.action.result_not_stored` here: since H6 the SDK
     // retries storing the result, so a one-commit blip loses nothing and is not logged (the
     // outage case below is).
     // The pending lease (timeoutMs 500 + 60 s) runs out; the client (or anyone replaying the
@@ -308,7 +308,7 @@ describe('WP-P2R finding 3: a result that was not stored lets the same key run a
     expect((await submit(press)).status).toBe(200);
     f.storage.failCommits = false;
     expect(
-      f.capture.events.some((event) => event.event === 'adaptive.action.result_not_stored'),
+      f.capture.events.some((event) => event.event === 'eachform.action.result_not_stored'),
     ).toBe(true);
     // After the lease the same attempt gets a distinct, audited answer: never a second run.
     vi.setSystemTime(new Date('2026-12-03T10:01:01Z'));

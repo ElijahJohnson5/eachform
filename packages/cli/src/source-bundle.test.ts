@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { base64Decode, digestJson } from '@adaptive/protocol';
+import { base64Decode, digestJson } from '@eachform/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildSourceBundle } from './source-bundle.ts';
@@ -26,7 +26,7 @@ beforeEach(() => {
   put('feature.json', FEATURE_JSON);
   put('storage.json');
   put('ui/panel.json');
-  put('hooks/before-complete.ts', "import { guard } from '@adaptive/guest';\n");
+  put('hooks/before-complete.ts', "import { guard } from '@eachform/guest';\n");
   put('hooks/lib/rules.ts', 'export const rule = 1;\n');
   put('tests/acceptance.json', '{"cases":[]}');
   put('README.md', '# Demo\n');
@@ -71,7 +71,7 @@ describe('buildSourceBundle', () => {
     mkdirSync(join(dir, 'hooks/node_modules'));
     // Off-layout symlinks are skipped, never followed.
     symlinkSync(join(outside, 'secret.ts'), join(dir, 'scripts/link.ts'));
-    symlinkSync(outside, join(dir, 'hooks/node_modules/@adaptive'));
+    symlinkSync(outside, join(dir, 'hooks/node_modules/@eachform'));
     const built = buildSourceBundle(dir);
     expect(Object.keys(built.bundle.files)).toHaveLength(7);
     expect(built.skipped).toEqual(

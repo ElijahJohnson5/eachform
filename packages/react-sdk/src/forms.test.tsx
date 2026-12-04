@@ -651,13 +651,13 @@ describe('submitting', () => {
 
   it('cannot submit through a client without a submit method', async () => {
     const { render } = await import('@testing-library/react');
-    const { AdaptiveProvider } = await import('./provider.tsx');
+    const { EachformProvider } = await import('./provider.tsx');
     const { FeatureSlot } = await import('./feature-slot.tsx');
     const client = { fetchSlot: async () => ({ panels: [inspectionPanel(RECORD)] }) };
     render(
-      <AdaptiveProvider client={client}>
+      <EachformProvider client={client}>
         <FeatureSlot name="job.details.sidebar" context={{ jobId: 'job_1' }} />
-      </AdaptiveProvider>,
+      </EachformProvider>,
     );
     await userEvent.click(await screen.findByRole('button', { name: 'Save checklist' }));
     expect(textOf(screen.getByRole('alert'))).toContain('This form cannot be submitted here.');

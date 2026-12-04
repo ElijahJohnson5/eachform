@@ -69,7 +69,7 @@ export default function Index({ org, members, invitations, currentUserId, invite
       />
       {invited?.link !== undefined && (
         <IssuedSecret
-          title={`Invitation link for ${invited.email} (development: ADAPTIVE_SHOW_INVITE_LINKS)`}
+          title={`Invitation link for ${invited.email} (development: EACHFORM_SHOW_INVITE_LINKS)`}
           label="invitation link"
           secret={invited.link}
         />

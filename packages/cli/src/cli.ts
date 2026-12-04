@@ -1,8 +1,8 @@
 /**
- * `adaptive`: command-line client for the control plane's management API.
+ * `eachform`: command-line client for the control plane's management API.
  *
- * Settings come from flags, then `ADAPTIVE_API_URL` / `ADAPTIVE_TOKEN` / `ADAPTIVE_CA_FILE`, then
- * the config file that `adaptive login` writes (see `config.ts`). Tokens are never printed.
+ * Settings come from flags, then `EACHFORM_API_URL` / `EACHFORM_TOKEN` / `EACHFORM_CA_FILE`, then
+ * the config file that `eachform login` writes (see `config.ts`). Tokens are never printed.
  * Exit codes: 0 success, 1 failure (API error, failed build, invalid input), 2 usage error.
  */
 
@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import type { ParseArgsConfig } from 'node:util';
 
-import { PROTOCOL_VERSION } from '@adaptive/protocol';
+import { PROTOCOL_VERSION } from '@eachform/protocol';
 
 import {
   buildStart,
@@ -34,7 +34,7 @@ export const CLI_VERSION = '0.0.0';
 
 /** Returns the CLI version banner. */
 export function versionBanner(version: string = CLI_VERSION): string {
-  return `adaptive ${version} (protocol ${PROTOCOL_VERSION})`;
+  return `eachform ${version} (protocol ${PROTOCOL_VERSION})`;
 }
 
 /** Everything the CLI touches outside itself; `nodeIo()` in `bin.ts`, fakes in tests. */
@@ -45,7 +45,7 @@ export interface CliIo extends CommandIo, ConfigEnvironment {
 
 export const USAGE: string = `${versionBanner()}
 
-Usage: adaptive <command> [options]
+Usage: eachform <command> [options]
 
   login --api-url <url> [--token <token> | --token-stdin]
                                   Check a CLI token and store it (config file, mode 0600)
@@ -71,13 +71,13 @@ Usage: adaptive <command> [options]
                                   Desired vs observed state of every installation
 
 Options for every command that calls the API:
-  --api-url <url>        Management URL (default: $ADAPTIVE_API_URL, then the config file)
-  --ca-file <file>       PEM CA to trust for https (default: $ADAPTIVE_CA_FILE)
+  --api-url <url>        Management URL (default: $EACHFORM_API_URL, then the config file)
+  --ca-file <file>       PEM CA to trust for https (default: $EACHFORM_CA_FILE)
   --allow-plain-http     Allow http:// to a host that is not loopback (the token is sent in clear)
   --timeout <seconds>    Per request (default 30); with --wait, the total wait (default 900)
   --json                 Print the API's JSON instead of a summary
 
-The token comes from $ADAPTIVE_TOKEN, else the config file ($ADAPTIVE_CONFIG, else
+The token comes from $EACHFORM_TOKEN, else the config file ($EACHFORM_CONFIG, else
 $XDG_CONFIG_HOME/adaptive/config.json, else ~/.config/adaptive/config.json). https is TLS 1.3
 with X25519MLKEM768 key exchange only.`;
 
@@ -213,7 +213,7 @@ function seconds(values: Values, fallback: number): number {
 }
 
 function readCa(io: CliIo, values: Values): string | undefined {
-  const file = stringFlag(values, 'ca-file') ?? (io.env['ADAPTIVE_CA_FILE'] || undefined);
+  const file = stringFlag(values, 'ca-file') ?? (io.env['EACHFORM_CA_FILE'] || undefined);
   if (file === undefined) return undefined;
   try {
     return readFileSync(file, 'utf8');
@@ -225,17 +225,17 @@ function readCa(io: CliIo, values: Values): string | undefined {
 /** A client from flags, environment and config file. */
 function clientFor(io: CliIo, values: Values, timeoutMs: number): ManagementClient {
   const config = readConfig(io);
-  const apiUrl = stringFlag(values, 'api-url') ?? (io.env['ADAPTIVE_API_URL'] || config.apiUrl);
+  const apiUrl = stringFlag(values, 'api-url') ?? (io.env['EACHFORM_API_URL'] || config.apiUrl);
   if (!apiUrl) {
     throw new UsageError(
-      'no management URL: pass --api-url, set ADAPTIVE_API_URL, or run adaptive login',
+      'no management URL: pass --api-url, set EACHFORM_API_URL, or run eachform login',
     );
   }
-  const envToken = io.env['ADAPTIVE_TOKEN'];
-  const token = envToken ? checkToken(envToken, 'ADAPTIVE_TOKEN') : config.token;
+  const envToken = io.env['EACHFORM_TOKEN'];
+  const token = envToken ? checkToken(envToken, 'EACHFORM_TOKEN') : config.token;
   if (!token) {
     throw new UsageError(
-      'not logged in: run adaptive login --api-url <url> --token-stdin, or set ADAPTIVE_TOKEN',
+      'not logged in: run eachform login --api-url <url> --token-stdin, or set EACHFORM_TOKEN',
     );
   }
   const ca = readCa(io, values);
@@ -293,7 +293,7 @@ async function whoAmI(client: ManagementClient): Promise<string | undefined> {
 }
 
 async function login(io: CliIo, values: Values): Promise<void> {
-  const apiUrlText = stringFlag(values, 'api-url') ?? io.env['ADAPTIVE_API_URL'];
+  const apiUrlText = stringFlag(values, 'api-url') ?? io.env['EACHFORM_API_URL'];
   if (!apiUrlText) throw new UsageError('--api-url is required');
   const allowPlainHttp = values['allow-plain-http'] === true;
   const apiUrl = parseApiUrl(apiUrlText, allowPlainHttp).href.replace(/\/$/u, '');
@@ -303,10 +303,10 @@ async function login(io: CliIo, values: Values): Promise<void> {
   }
   const raw =
     flag ??
-    (values['token-stdin'] === true ? await io.readStdin() : (io.env['ADAPTIVE_TOKEN'] ?? ''));
+    (values['token-stdin'] === true ? await io.readStdin() : (io.env['EACHFORM_TOKEN'] ?? ''));
   if (raw === '') {
     throw new UsageError(
-      'pass the token with --token-stdin (preferred), --token or ADAPTIVE_TOKEN',
+      'pass the token with --token-stdin (preferred), --token or EACHFORM_TOKEN',
     );
   }
   const token = checkToken(raw, 'the token');
@@ -468,7 +468,7 @@ function resolveCommand(argv: readonly string[]): { name: CommandName; rest: rea
       `${first} needs a subcommand: ${group.map((name) => name.split(' ')[1]).join(', ')}`,
     );
   }
-  throw new UsageError(`unknown command ${printable(first, 60)}; run adaptive --help`);
+  throw new UsageError(`unknown command ${printable(first, 60)}; run eachform --help`);
 }
 
 /**
@@ -502,7 +502,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     }
     if (parsed.positionals.length !== spec.positionals.length) {
       const expected = spec.positionals.map((positional) => `<${positional}>`).join(' ');
-      throw new UsageError(`usage: adaptive ${name}${expected ? ` ${expected}` : ''} [options]`);
+      throw new UsageError(`usage: eachform ${name}${expected ? ` ${expected}` : ''} [options]`);
     }
     await dispatch(io, name, parsed.positionals, parsed.values);
     return 0;

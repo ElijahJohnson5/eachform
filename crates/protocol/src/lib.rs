@@ -1,7 +1,7 @@
-//! Canonical wire types and verification for the adaptive protocol.
+//! Canonical wire types and verification for the eachform protocol.
 //!
 //! The JSON Schemas in `/protocol/schemas` (draft 2020-12) are the source of truth. Every inbound
-//! document goes through the same four stages as in `@adaptive/protocol`:
+//! document goes through the same four stages as in `@eachform/protocol`:
 //!
 //! 1. **limits**: raw byte size and nesting depth ([`check_limits`]), before parsing;
 //! 2. **parse**: strict I-JSON parsing ([`parse_strict`]): valid UTF-8, no BOM, no lone

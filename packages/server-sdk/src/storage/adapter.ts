@@ -5,7 +5,7 @@
  * schema validation, sizes, caps, grants) lives above them (`feature-store.ts`).
  *
  * Shared by every built-in adapter and checked by the conformance suite
- * (`@adaptive/server/testing`, `describeStorageAdapter`). A custom adapter must pass that suite.
+ * (`@eachform/server/testing`, `describeStorageAdapter`). A custom adapter must pass that suite.
  */
 
 /** One stored entry. `version` is ≥ 1 and grows by one on every successful put. */

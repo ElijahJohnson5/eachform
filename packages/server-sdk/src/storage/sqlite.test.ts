@@ -53,7 +53,7 @@ function runChild(script: string, args: string[]): Promise<number | string> {
 
 // The child-process tests start several Node processes; they load the machine enough to upset
 // the Phase 1 latency-budget tests running beside them, so they run in `mise run storage:test`.
-const multiProcess = process.env['ADAPTIVE_STORAGE_TEST'] === '1';
+const multiProcess = process.env['EACHFORM_STORAGE_TEST'] === '1';
 
 describe('sqliteStore', () => {
   let dir: string;

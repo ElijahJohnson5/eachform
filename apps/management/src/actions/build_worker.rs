@@ -2,7 +2,7 @@
 //! completion. The worker is untrusted: everything it reports is checked against the leased
 //! run, and only blobs it uploaded under that lease can become part of an artifact.
 
-use adaptive_protocol::{
+use eachform_protocol::{
     ArtifactDescriptor, BlobRef, BuildCompleteRequest, BuildLease, BuildOutcome, BuildReport, ContractBundle, Document,
     FeatureManifest, FeatureStorage, SourceBundle,
 };
@@ -26,7 +26,7 @@ use crate::support::{blobs, digest, json, paths};
 pub const MAX_BLOBS_PER_BUILD: i64 = 256;
 /// What one build may upload in total: twice the per-blob cap, the same total the build worker
 /// collects from a build's output.
-pub const MAX_BYTES_PER_BUILD: i64 = 2 * adaptive_protocol::MAX_BLOB_BYTES as i64;
+pub const MAX_BYTES_PER_BUILD: i64 = 2 * eachform_protocol::MAX_BLOB_BYTES as i64;
 pub const MAX_ARTIFACT_FILES: usize = 128;
 pub const ARTIFACT_EXTENSIONS: &[&str] = &[".json", ".wasm"];
 pub const MAX_COMPLETION_BYTES: usize = 256 * 1024;
@@ -196,7 +196,7 @@ pub async fn complete(id: Uuid, bytes: &[u8]) -> laravel::Result<()> {
     }
     require_live_lease(&run, &completion.lease_token)?;
     require_uploaded(&run, &completion.report).await?;
-    let report: BuildReport = adaptive_protocol::decode(&blobs::get(&completion.report.digest).await?)
+    let report: BuildReport = eachform_protocol::decode(&blobs::get(&completion.report.digest).await?)
         .map_err(|error| RegistryError::invalid(format!("Report: {error}")))?;
     if report.outcome != completion.outcome {
         return Err(RegistryError::invalid(
@@ -382,7 +382,7 @@ async fn verify_descriptor(
     if manifest.id != feature.slug || manifest.version != descriptor.version {
         return invalid("the manifest's id and version must match the descriptor");
     }
-    let mut refs: Vec<&adaptive_protocol::FileRef> = manifest.ui.values().chain(manifest.logic.values()).collect();
+    let mut refs: Vec<&eachform_protocol::FileRef> = manifest.ui.values().chain(manifest.logic.values()).collect();
     refs.extend(manifest.storage.iter());
     refs.extend(manifest.tests.iter());
     for file in refs {

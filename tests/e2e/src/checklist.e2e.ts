@@ -7,8 +7,8 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
-import { parseDocument } from '@adaptive/protocol';
-import { postgresStore } from '@adaptive/server/storage/postgres';
+import { parseDocument } from '@eachform/protocol';
+import { postgresStore } from '@eachform/server/storage/postgres';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -58,7 +58,7 @@ function focusedName(page: Page): Promise<string | null> {
 
 /** The submit answer for the next form submit the page sends. */
 function nextSubmit(page: Page) {
-  return page.waitForResponse((r) => r.url().endsWith('/api/adaptive/submit'));
+  return page.waitForResponse((r) => r.url().endsWith('/api/eachform/submit'));
 }
 
 /** Ticks the given checklist items with the mouse and saves. */
@@ -198,7 +198,7 @@ describe('Phase 2 exit gate: the inspection checklist in the browser', () => {
     // The browser caps the field at 300 (maxlength, and the SDK checks before sending). Send 301
     // anyway, as an outdated or modified client would: the server is the one that decides. (Over
     // 500 characters the protocol itself refuses the request with a 400 before any field check.)
-    await page.route('**/api/adaptive/submit', async (route) => {
+    await page.route('**/api/eachform/submit', async (route) => {
       const body = parseDocument('submit-request', route.request().postData() ?? '');
       if (!('values' in body)) throw new Error('expected a form submit');
       const values = { ...body.values, notes: 'x'.repeat(301) };
@@ -231,7 +231,7 @@ describe('Phase 2 exit gate: the inspection checklist in the browser', () => {
     }
     const submits: string[] = [];
     page.on('request', (request) => {
-      if (request.url().endsWith('/api/adaptive/submit')) submits.push(request.url());
+      if (request.url().endsWith('/api/eachform/submit')) submits.push(request.url());
     });
     const answer = nextSubmit(page);
     await panel.getByRole('button', { name: 'Save inspection' }).dblclick();
@@ -249,7 +249,7 @@ describe('Phase 2 exit gate: the inspection checklist in the browser', () => {
     const bodies: string[] = [];
     // The first attempt reaches the app and succeeds, but its answer is lost on the way back
     // (a 503 from a proxy). The browser client retries once with the same body and key.
-    await page.route('**/api/adaptive/submit', async (route) => {
+    await page.route('**/api/eachform/submit', async (route) => {
       bodies.push(route.request().postData() ?? '');
       if (bodies.length > 1) {
         await route.continue();

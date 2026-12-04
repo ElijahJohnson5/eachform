@@ -14,8 +14,8 @@ pub fn parse(bytes: &[u8], max_bytes: usize) -> laravel::Result<Value> {
         return Err(RegistryError::TooLarge(format!("The body is limited to {max_bytes} bytes.")).into());
     }
     let mut value =
-        adaptive_protocol::parse_strict(bytes).map_err(|error| RegistryError::invalid(error.to_string()))?;
-    adaptive_protocol::normalize_integers(&mut value);
+        eachform_protocol::parse_strict(bytes).map_err(|error| RegistryError::invalid(error.to_string()))?;
+    eachform_protocol::normalize_integers(&mut value);
     Ok(value)
 }
 
@@ -24,22 +24,22 @@ pub fn from_value<T: DeserializeOwned>(value: Value) -> laravel::Result<T> {
 }
 
 /// A protocol document through all four checks (limits, parse, schema, semantics).
-pub fn protocol_document(doc: adaptive_protocol::Document, bytes: &[u8]) -> laravel::Result<Value> {
+pub fn protocol_document(doc: eachform_protocol::Document, bytes: &[u8]) -> laravel::Result<Value> {
     let mut value =
-        adaptive_protocol::parse_document(doc, bytes).map_err(|error| RegistryError::invalid(error.to_string()))?;
-    adaptive_protocol::normalize_integers(&mut value);
+        eachform_protocol::parse_document(doc, bytes).map_err(|error| RegistryError::invalid(error.to_string()))?;
+    eachform_protocol::normalize_integers(&mut value);
     Ok(value)
 }
 
 /// A protocol document decoded through all four checks into its canonical type. A body over
 /// `max_bytes` (the route's cap) or over the document's own limit is 413; any other document
 /// the protocol rejects is 422.
-pub fn document<T: adaptive_protocol::WireDocument>(bytes: &[u8], max_bytes: usize) -> laravel::Result<T> {
+pub fn document<T: eachform_protocol::WireDocument>(bytes: &[u8], max_bytes: usize) -> laravel::Result<T> {
     if bytes.len() > max_bytes {
         return Err(RegistryError::TooLarge(format!("The body is limited to {max_bytes} bytes.")).into());
     }
-    adaptive_protocol::decode::<T>(bytes).map_err(|error| match error.stage() {
-        adaptive_protocol::Stage::Limits => RegistryError::TooLarge(error.to_string()).into(),
+    eachform_protocol::decode::<T>(bytes).map_err(|error| match error.stage() {
+        eachform_protocol::Stage::Limits => RegistryError::TooLarge(error.to_string()).into(),
         _ => RegistryError::invalid(error.to_string()),
     })
 }

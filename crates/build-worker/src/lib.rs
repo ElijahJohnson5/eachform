@@ -14,7 +14,7 @@
 //! The worker never holds signing keys or database credentials: it only sees the leased job
 //! (source and contract) and talks to the control plane through the narrow build-worker API.
 
-use adaptive_protocol::PROTOCOL_VERSION;
+use eachform_protocol::PROTOCOL_VERSION;
 
 pub mod acceptance;
 pub mod control;

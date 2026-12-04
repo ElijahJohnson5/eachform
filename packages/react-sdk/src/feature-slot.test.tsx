@@ -3,14 +3,14 @@ import { StrictMode } from 'react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { AdaptiveBrowserClient, FetchSlotOptions, SlotRequest } from './client.ts';
+import type { EachformBrowserClient, FetchSlotOptions, SlotRequest } from './client.ts';
 import { SlotRequestError } from './client.ts';
 import type { HostComponents, PanelFallbackProps, TextProps } from './components.tsx';
 import { FeatureSlot, contextKey } from './feature-slot.tsx';
 import type { FeatureSlotProps } from './feature-slot.tsx';
 import type { SlotResponseEnvelope } from './protocol.ts';
-import { AdaptiveProvider } from './provider.tsx';
-import type { AdaptiveErrorEvent, AdaptiveProviderProps } from './provider.tsx';
+import { EachformProvider } from './provider.tsx';
+import type { EachformErrorEvent, EachformProviderProps } from './provider.tsx';
 import {
   DIAGNOSTIC_ID,
   nestedConditions,
@@ -30,7 +30,7 @@ interface PendingCall {
 }
 
 /** A client whose calls stay pending until the test settles them. */
-function controlledClient(): AdaptiveBrowserClient & { readonly calls: PendingCall[] } {
+function controlledClient(): EachformBrowserClient & { readonly calls: PendingCall[] } {
   const calls: PendingCall[] = [];
   return {
     calls,
@@ -44,9 +44,9 @@ function controlledClient(): AdaptiveBrowserClient & { readonly calls: PendingCa
 
 function resolvedClient(
   response: SlotResponseEnvelope | (() => SlotResponseEnvelope),
-): AdaptiveBrowserClient {
+): EachformBrowserClient {
   return {
-    fetchSlot: vi.fn<AdaptiveBrowserClient['fetchSlot']>(async () =>
+    fetchSlot: vi.fn<EachformBrowserClient['fetchSlot']>(async () =>
       typeof response === 'function' ? response() : response,
     ),
   };
@@ -57,16 +57,16 @@ function Page({
   slot,
   children,
 }: {
-  readonly provider: Omit<AdaptiveProviderProps, 'children'>;
+  readonly provider: Omit<EachformProviderProps, 'children'>;
   readonly slot?: Partial<FeatureSlotProps>;
   readonly children?: ReactNode;
 }): ReactNode {
   return (
-    <AdaptiveProvider onError={ignoreErrors} {...provider}>
+    <EachformProvider onError={ignoreErrors} {...provider}>
       <h1>Job details</h1>
       <FeatureSlot name="job.details.sidebar" context={{ jobId: 'job_123' }} {...slot} />
       {children}
-    </AdaptiveProvider>
+    </EachformProvider>
   );
 }
 
@@ -78,15 +78,15 @@ function ContextHost({
   jobId,
   tick,
 }: {
-  readonly client: AdaptiveBrowserClient;
+  readonly client: EachformBrowserClient;
   readonly jobId: string;
   readonly tick: number;
 }): ReactNode {
   return (
-    <AdaptiveProvider client={client} onError={ignoreErrors}>
+    <EachformProvider client={client} onError={ignoreErrors}>
       <p>render {tick}</p>
       <FeatureSlot name="job.details.sidebar" context={{ jobId, scope: { b: 1, a: [true] } }} />
-    </AdaptiveProvider>
+    </EachformProvider>
   );
 }
 
@@ -139,8 +139,8 @@ describe('FeatureSlot: fetching', () => {
   });
 
   it('renders nothing and reports when the request fails, without throwing', async () => {
-    const onError = vi.fn<(event: AdaptiveErrorEvent) => void>();
-    const client: AdaptiveBrowserClient = {
+    const onError = vi.fn<(event: EachformErrorEvent) => void>();
+    const client: EachformBrowserClient = {
       fetchSlot: async () => {
         throw new SlotRequestError('http_status', 'slot route answered 500', 500);
       },
@@ -207,14 +207,14 @@ describe('FeatureSlot: fetching', () => {
   });
 
   it('reports a non-JSON context and renders nothing', async () => {
-    const onError = vi.fn<(event: AdaptiveErrorEvent) => void>();
+    const onError = vi.fn<(event: EachformErrorEvent) => void>();
     const client = controlledClient();
     const { container } = render(
-      <AdaptiveProvider client={client} onError={onError}>
+      <EachformProvider client={client} onError={onError}>
         <h1>Job details</h1>
         {/* @ts-expect-error -- a Date is not plain JSON */}
         <FeatureSlot name="job.details.sidebar" context={{ when: new Date(0) }} />
-      </AdaptiveProvider>,
+      </EachformProvider>,
     );
     await settle();
     expect(client.calls).toHaveLength(0);
@@ -255,7 +255,7 @@ describe('FeatureSlot: panel isolation', () => {
   it.each(invalidTrees)(
     'isolates a tree with %s behind the fallback and keeps other panels',
     async (_label, tree) => {
-      const onError = vi.fn<(event: AdaptiveErrorEvent) => void>();
+      const onError = vi.fn<(event: EachformErrorEvent) => void>();
       const client = resolvedClient({
         panels: [
           panel({ tree, diagnosticId: DIAGNOSTIC_ID }),
@@ -291,7 +291,7 @@ describe('FeatureSlot: panel isolation', () => {
   });
 
   it('isolates a host component that throws while rendering', async () => {
-    const onError = vi.fn<(event: AdaptiveErrorEvent) => void>();
+    const onError = vi.fn<(event: EachformErrorEvent) => void>();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const client = resolvedClient({
@@ -333,7 +333,7 @@ describe('FeatureSlot: panel isolation', () => {
   });
 
   it('renders nothing for the slot when even the host fallback throws', async () => {
-    const onError = vi.fn<(event: AdaptiveErrorEvent) => void>();
+    const onError = vi.fn<(event: EachformErrorEvent) => void>();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const components: Partial<HostComponents> = { PanelFallback: ThrowingFallback };

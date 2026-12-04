@@ -1,6 +1,6 @@
 /**
  * Request signing for the runtime private API, on top of the protocol reference implementation
- * (`@adaptive/protocol/signing`), which owns the scheme, the field patterns and the shared vectors.
+ * (`@eachform/protocol/signing`), which owns the scheme, the field patterns and the shared vectors.
  *
  * String to sign: `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n`, PATH exactly as sent (no
  * query string, no decoding), TIMESTAMP canonical decimal milliseconds, BODY_SHA256_HEX over the
@@ -16,7 +16,7 @@ import {
   isKeyId,
   sign,
   signingString,
-} from '@adaptive/protocol/signing';
+} from '@eachform/protocol/signing';
 
 export { MIN_SECRET_BYTES, SIGNED_REQUEST_HEADERS, isKeyId };
 
@@ -29,7 +29,7 @@ const SECRET_HEX = /^(?:[0-9a-f]{2})+$/;
 
 /**
  * Decodes a runtime secret. A string must be lowercase hex, the same format as a secret in
- * `ADAPTIVE_RUNTIME_KEYS=id:hexsecret`; bytes are used as they are. Either way it must be at
+ * `EACHFORM_RUNTIME_KEYS=id:hexsecret`; bytes are used as they are. Either way it must be at
  * least {@link MIN_SECRET_BYTES} bytes.
  *
  * @throws {TypeError} whose message never contains the secret

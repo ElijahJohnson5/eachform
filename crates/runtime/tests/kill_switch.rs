@@ -11,8 +11,8 @@
 mod managed_support;
 mod support;
 
-use adaptive_runtime::clock::ManualClock;
-use adaptive_runtime::managed::SyncOutcome;
+use eachform_runtime::clock::ManualClock;
+use eachform_runtime::managed::SyncOutcome;
 use managed_support::{Managed, World, allowed_input};
 use serde_json::json;
 use support::{Fixture, Server, denied_input, envelope, slot_request};

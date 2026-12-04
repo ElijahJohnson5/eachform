@@ -3,7 +3,7 @@
 //!
 //! Enabled tests pin properties that held under attack. `#[ignore]`d tests assert the property
 //! the review expected and fail today; each names its finding (`WP-P1R finding N`). Run them with
-//! `cargo nextest run -p adaptive-runtime --test review_boundary_http --run-ignored only`.
+//! `cargo nextest run -p eachform-runtime --test review_boundary_http --run-ignored only`.
 #![allow(
     clippy::expect_used,
     clippy::panic,
@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use adaptive_runtime::api::ApiOptions;
+use eachform_runtime::api::ApiOptions;
 use serde_json::Value;
 use support::{Fixture, Server, Signing, denied_input, envelope, send, sign_headers, test_options};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

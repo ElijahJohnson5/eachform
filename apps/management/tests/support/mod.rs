@@ -3,8 +3,6 @@
 //! that drive the API through a whole build → approve → install flow.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic, unreachable_pub)]
 
-use adaptive_protocol::signature::{Verified, verify_envelope, verify_sync_response};
-use adaptive_protocol::{ArtifactDescriptor, InstallationIndex, InstallationSnapshot};
 use app::actions::access::{Member, Trace};
 use app::actions::credentials;
 use app::models::{
@@ -13,6 +11,8 @@ use app::models::{
 use app::support::blobs;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use eachform_protocol::signature::{Verified, verify_envelope, verify_sync_response};
+use eachform_protocol::{ArtifactDescriptor, InstallationIndex, InstallationSnapshot};
 use laravel::model::create;
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
@@ -164,11 +164,11 @@ pub fn contract_bundle(fx: &Fixture) -> Value {
 }
 
 pub fn digest(bytes: &[u8]) -> String {
-    adaptive_protocol::digest_bytes(bytes).as_str().to_owned()
+    eachform_protocol::digest_bytes(bytes).as_str().to_owned()
 }
 
 pub fn canonical(value: &Value) -> Vec<u8> {
-    adaptive_protocol::canonical_json(value).unwrap()
+    eachform_protocol::canonical_json(value).unwrap()
 }
 
 /// Registers the reference contract (engineer) and activates it (publisher).
@@ -428,7 +428,7 @@ pub async fn verify_all_generations() -> usize {
             snapshot.payload.generation,
             u64::try_from(generation.generation).unwrap()
         );
-        let stored: InstallationSnapshot = adaptive_protocol::decode(&canonical(&generation.payload)).unwrap();
+        let stored: InstallationSnapshot = eachform_protocol::decode(&canonical(&generation.payload)).unwrap();
         assert_eq!(stored, snapshot.payload);
     }
     generations.len()

@@ -4,7 +4,7 @@
  *   node scripts/bundle.ts [--out <dir>]     (default: <repo>/target/features/installation-compliance)
  *
  * Reads the authoring manifest `feature.json`, compiles each `logic` guard to WASM with the pinned
- * guest toolchain (`@adaptive/guest/build`), validates the `storage` document and each `ui` tree
+ * guest toolchain (`@eachform/guest/build`), validates the `storage` document and each `ui` tree
  * (also against that storage, as the runtime will), and writes `<out>/` with `manifest.json` (a
  * protocol `feature-manifest`), `storage.json`, `ui/*.json` and `hooks/*.wasm`.
  *
@@ -21,9 +21,9 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { buildGuard } from '@adaptive/guest/build';
-import { checkTreeStorage, digestJson, parseDocument, validateValue } from '@adaptive/protocol';
-import type { FeatureManifest, FeatureStorage, FileRef } from '@adaptive/protocol';
+import { buildGuard } from '@eachform/guest/build';
+import { checkTreeStorage, digestJson, parseDocument, validateValue } from '@eachform/protocol';
+import type { FeatureManifest, FeatureStorage, FileRef } from '@eachform/protocol';
 
 const FEATURE_DIR = fileURLToPath(new URL('..', import.meta.url));
 const REPO_ROOT = resolve(FEATURE_DIR, '../../..');

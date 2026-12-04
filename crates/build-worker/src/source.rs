@@ -31,10 +31,10 @@
 //!   | `**/<name>.md`          | no       | Documentation; never built or shipped                  |
 //!
 //!   Anything else (another JSON file, a `.ts` file outside `hooks/`, `package.json`, ...) is
-//!   refused. There is no npm dependency: guards may only import `@adaptive/guest` and relative
+//!   refused. There is no npm dependency: guards may only import `@eachform/guest` and relative
 //!   `.ts` files under `hooks/` (enforced by the guest SDK's bundler in the build container).
 //!
-//! **Packing a directory** ([`SourceBundle::from_dir`], what `adaptive feature push <dir>`
+//! **Packing a directory** ([`SourceBundle::from_dir`], what `eachform feature push <dir>`
 //! should send): the files above, found by walking the directory without following symlinks,
 //! skipping hidden entries, `node_modules/`, `dist/`, `*.test.ts` and everything that is not on
 //! the layout. Symlinks and special files on the layout are refused rather than skipped.
@@ -42,8 +42,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use adaptive_protocol::encoding::{base64_decode, base64_encode};
-use adaptive_protocol::{
+use eachform_protocol::encoding::{base64_decode, base64_encode};
+use eachform_protocol::{
     Document, Limits, canonical_json, check_limits, digest_bytes, parse_strict, validate_value,
 };
 use serde_json::Value;
@@ -88,7 +88,7 @@ pub struct SourceBundle {
 }
 
 /// The wire form: the protocol's `source-bundle` document.
-type Wire = adaptive_protocol::SourceBundle;
+type Wire = eachform_protocol::SourceBundle;
 
 impl SourceBundle {
     /// A bundle from already-decoded files (no checks; see [`SourceBundle::check`]).
@@ -129,7 +129,7 @@ impl SourceBundle {
         let invalid = |message: String| Diagnostic::error("source.invalid", message);
         let wire: Wire =
             serde_json::from_value(value).map_err(|e| invalid(format!("source bundle: {e}")))?;
-        if wire.protocol != adaptive_protocol::PROTOCOL_VERSION {
+        if wire.protocol != eachform_protocol::PROTOCOL_VERSION {
             return Err(invalid(format!(
                 "source bundle protocol {} is not supported",
                 wire.protocol
@@ -218,7 +218,7 @@ impl SourceBundle {
     /// Only if canonicalization fails, which a decoded bundle cannot trigger.
     pub fn to_canonical_json(&self) -> Result<Vec<u8>, Diagnostic> {
         let wire = Wire {
-            protocol: adaptive_protocol::PROTOCOL_VERSION,
+            protocol: eachform_protocol::PROTOCOL_VERSION,
             feature: self.feature.clone(),
             files: self
                 .files

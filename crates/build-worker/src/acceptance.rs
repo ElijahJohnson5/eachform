@@ -40,12 +40,12 @@
 
 use std::collections::BTreeSet;
 
-use adaptive_protocol::{
+use eachform_protocol::{
     Actor, ContractBundle, GuardEnvelope, HostContext, Limits as JsonLimits, check_limits,
     parse_strict,
 };
-use adaptive_runtime::installations::LoadedFeature;
-use adaptive_runtime::sandbox::{CancelToken, GuardOutcome, Limits, evaluate_hook};
+use eachform_runtime::installations::LoadedFeature;
+use eachform_runtime::sandbox::{CancelToken, GuardOutcome, Limits, evaluate_hook};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -159,7 +159,7 @@ impl Fixtures {
         .map_err(|e| invalid(e.to_string()))?;
         let value = parse_strict(bytes).map_err(|e| invalid(e.to_string()))?;
         let fixtures: Self = serde_json::from_value(value).map_err(|e| invalid(e.to_string()))?;
-        if fixtures.protocol != adaptive_protocol::PROTOCOL_VERSION {
+        if fixtures.protocol != eachform_protocol::PROTOCOL_VERSION {
             return Err(invalid(format!(
                 "protocol {} is not supported",
                 fixtures.protocol
@@ -196,7 +196,7 @@ impl Fixtures {
 }
 
 /// Runs every case against the verified `feature`. `schemas` are the contract's compiled schemas
-/// ([`contract_schemas`](adaptive_runtime::installations::contract_schemas)).
+/// ([`contract_schemas`](eachform_runtime::installations::contract_schemas)).
 #[must_use]
 pub fn run(
     fixtures: &Fixtures,
@@ -286,7 +286,7 @@ fn run_guard_case(
         actor: None,
     });
     let envelope = GuardEnvelope {
-        protocol: adaptive_protocol::PROTOCOL_VERSION,
+        protocol: eachform_protocol::PROTOCOL_VERSION,
         hook: case.hook.clone(),
         hook_version: hook.version.clone(),
         context: HostContext {

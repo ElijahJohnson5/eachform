@@ -5,7 +5,7 @@
 //! separate process cannot be loaded back (`Module::deserialize` is `unsafe`, and trusting a
 //! compiler that just processed hostile input would defeat the point). Instead:
 //!
-//! 1. A **budget probe** compiles the module in a child process (the `adaptive-runtime` binary's
+//! 1. A **budget probe** compiles the module in a child process (the `eachform-runtime` binary's
 //!    hidden [`PROBE_SUBCOMMAND`]) with the engine's exact code-generation settings,
 //!    single-threaded, an empty environment, `/` as working directory, only stdin/stdout/stderr
 //!    open, hard `RLIMIT_AS`/`RLIMIT_CPU` limits (plus no core dumps, no file writes, no new
@@ -32,10 +32,10 @@ use wasmtime::{Engine, Module};
 
 use super::engine::{MAX_MODULE_BYTES, VerifyError, wasm_config};
 
-/// Hidden `adaptive-runtime` subcommand that runs the budget probe.
+/// Hidden `eachform-runtime` subcommand that runs the budget probe.
 pub const PROBE_SUBCOMMAND: &str = "__compile-probe";
 /// Name of the binary that serves [`PROBE_SUBCOMMAND`].
-pub const PROBE_BINARY: &str = "adaptive-runtime";
+pub const PROBE_BINARY: &str = "eachform-runtime";
 /// Probe protocol version, checked by the child so a stale binary fails closed.
 const PROBE_PROTOCOL: &str = concat!("h1a-probe-1/", env!("CARGO_PKG_VERSION"));
 /// Child exit code: the module is invalid or failed to compile (message on stdout).
@@ -60,8 +60,8 @@ pub struct CompileBudget {
     pub memory_bytes: u64,
     /// Compilations (probe + in-process compile) running at once; more wait for a slot.
     pub max_concurrent: usize,
-    /// The `adaptive-runtime` binary that runs the probe. `None`: the current executable if it is
-    /// `adaptive-runtime` (production), else the nearest `adaptive-runtime` file in the five
+    /// The `eachform-runtime` binary that runs the probe. `None`: the current executable if it is
+    /// `eachform-runtime` (production), else the nearest `eachform-runtime` file in the five
     /// directories above it (Cargo's `target/<profile>/` layout, for tests, benches and
     /// examples). Embedders other than the runtime binary should set this. If none is found,
     /// every load that needs compiling fails with [`VerifyError::Probe`](super::VerifyError).

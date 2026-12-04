@@ -40,7 +40,7 @@ export interface ToolchainManifest {
 export const GUEST_TOOLCHAIN: ToolchainManifest = {
   extismJs: {
     version: 'extism/js-pdk 1.7.0',
-    dirEnv: 'ADAPTIVE_GUEST_EXTISM_JS_DIR',
+    dirEnv: 'EACHFORM_GUEST_EXTISM_JS_DIR',
     files: {
       'linux-x64': {
         'extism-js': 'bf15c04c89976431fd05f285e2d20c0f4de379308699be394097fac8321bc377',
@@ -58,7 +58,7 @@ export const GUEST_TOOLCHAIN: ToolchainManifest = {
   },
   binaryen: {
     version: 'WebAssembly/binaryen version_133',
-    dirEnv: 'ADAPTIVE_GUEST_BINARYEN_DIR',
+    dirEnv: 'EACHFORM_GUEST_BINARYEN_DIR',
     files: {
       'linux-x64': {
         'bin/wasm-merge': '4b55992e09b833bcc6719dbc0540783dfdb05dba319c03eb1059ade20211c957',

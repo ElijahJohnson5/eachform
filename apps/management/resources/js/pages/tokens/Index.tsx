@@ -51,7 +51,7 @@ export default function Index({
     <AppLayout org={org} title="CLI tokens" crumbs={[{ label: 'CLI tokens' }]}>
       <PageHeader
         title="CLI tokens"
-        description="For the adaptive CLI and CI. A token is bound to you and this organization, expires, and can never do more than your role."
+        description="For the Eachform CLI and CI. A token is bound to you and this organization, expires, and can never do more than your role."
       />
       {issued !== undefined && (
         <IssuedSecret

@@ -4,7 +4,7 @@ import type {
   DenialReason,
   UnavailableKind,
   UnavailableOutcome,
-} from '@adaptive/protocol';
+} from '@eachform/protocol';
 
 /**
  * Why the SDK itself could not obtain a valid runtime decision. Every kind blocks like a denial.
@@ -48,7 +48,7 @@ export interface RuntimeAllowedDecision extends AllowedOutcome {
  * The runtime was down (see {@link RuntimeOutageKind}), and the cached signed installation
  * index proves that the tenant has no guard on the hook, so the operation proceeds as the runtime
  * would have let it (ADR-0008, "Runtime outage and tenants without guards"). Only with
- * `installationIndex` configured (opt-in). Logged as `adaptive.guard.outage_bypass`.
+ * `installationIndex` configured (opt-in). Logged as `eachform.guard.outage_bypass`.
  */
 export interface IndexAllowedDecision {
   readonly allowed: true;
@@ -103,7 +103,7 @@ export interface SdkUnavailableDecision {
 }
 
 /**
- * Result of {@link AdaptiveServer.evaluateGuard}: the runtime's `evaluation-outcome` plus
+ * Result of {@link EachformServer.evaluateGuard}: the runtime's `evaluation-outcome` plus
  * `allowed` and `source`. `allowed` is `true` only for a schema-valid `allowed` outcome from
  * the runtime whose traceId matches the request, or (with `installationIndex` configured) for a
  * runtime outage during which the signed installation index proves the tenant has no guard on the
@@ -160,7 +160,7 @@ const UNAVAILABLE_DETAIL =
   'The rules for this operation could not be checked, so it was not carried out. Try again later.';
 
 /**
- * Base class for errors thrown by {@link AdaptiveServer.assertAllowed}. Map it to your own
+ * Base class for errors thrown by {@link EachformServer.assertAllowed}. Map it to your own
  * response in a few lines:
  *
  * ```ts
@@ -276,11 +276,11 @@ export class GuardUnavailableError extends GuardBlockedError {
   }
 }
 
-/** Invalid `createAdaptiveServer` options or registration. Thrown at startup, never per request. */
-export class AdaptiveConfigError extends Error {
+/** Invalid `createEachformServer` options or registration. Thrown at startup, never per request. */
+export class EachformConfigError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'AdaptiveConfigError';
+    this.name = 'EachformConfigError';
   }
 }
 

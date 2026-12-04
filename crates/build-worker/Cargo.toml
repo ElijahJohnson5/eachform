@@ -1,5 +1,5 @@
 [package]
-name = "adaptive-build-worker"
+name = "eachform-build-worker"
 description = "Disposable worker that compiles and validates untrusted feature source."
 version.workspace = true
 edition.workspace = true
@@ -7,10 +7,10 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-adaptive-protocol.workspace = true
+eachform-protocol.workspace = true
 # Artifact verification (`installations::verify_feature_bundle`) and acceptance runs
 # (`sandbox::evaluate_hook`) use the runtime's own code.
-adaptive-runtime.workspace = true
+eachform-runtime.workspace = true
 http-body-util.workspace = true
 # The control-plane client: HTTP/1.1 client connections over tokio.
 hyper = { workspace = true, features = ["client"] }

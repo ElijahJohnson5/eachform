@@ -5,7 +5,7 @@
  * more than $5,000.00 (500000 cents) may complete only with at least 3 verified photos, a completed
  * checklist and an approving supervisor. The first failing requirement is reported.
  */
-import { defineGuard, type GuardDefinition, type GuardResult } from '@adaptive/guest';
+import { defineGuard, type GuardDefinition, type GuardResult } from '@eachform/guest';
 
 /** `job.beforeComplete` v1.0.0 input. Evidence fields are host-verified records. */
 export interface BeforeCompleteInput {

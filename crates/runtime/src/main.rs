@@ -1,35 +1,35 @@
-//! `adaptive-runtime` binary.
+//! `eachform-runtime` binary.
 //!
 //! ```text
-//! adaptive-runtime serve [--config <adaptive.local.json>] [--listen <addr:port>] [--policy-file <path>]
-//! adaptive-runtime serve --control-plane <url> --environment-id <uuid> --credential-file <path>
+//! eachform-runtime serve [--config <adaptive.local.json>] [--listen <addr:port>] [--policy-file <path>]
+//! eachform-runtime serve --control-plane <url> --environment-id <uuid> --credential-file <path>
 //!                        --trust-root <path> --cache-dir <dir> [--policy-file <path>]
 //!                        [--poll-interval <s>] [--ca-file <pem>] [--allow-plain-http]
 //!                        [--listen <addr:port>]
-//! adaptive-runtime healthcheck [--listen <addr:port>]
-//! adaptive-runtime version
+//! eachform-runtime healthcheck [--listen <addr:port>]
+//! eachform-runtime version
 //! ```
 //!
 //! The first form is **local mode** (`adaptive.local.json`); `--control-plane` selects **managed
-//! mode** (signed snapshots, `adaptive_runtime::managed`). The two are exclusive.
+//! mode** (signed snapshots, `eachform_runtime::managed`). The two are exclusive.
 //!
 //! | Variable                          | Meaning                                                    |
 //! | --------------------------------- | ---------------------------------------------------------- |
-//! | `ADAPTIVE_LOCAL_CONFIG`           | Config file when `--config` is not given                   |
-//! | `ADAPTIVE_RUNTIME_LISTEN`         | Listen address when `--listen` is not given (`127.0.0.1:7171`) |
-//! | `ADAPTIVE_RUNTIME_KEYS`           | Signing keys, `id:hexsecret[,id:hexsecret]` (required)     |
-//! | `ADAPTIVE_RUNTIME_LOG`            | `error`, `warn`, `info` (default), `debug` or `trace`      |
-//! | `ADAPTIVE_RUNTIME_LOG_FORMAT`     | `text` (default) or `json`                                 |
-//! | `ADAPTIVE_RUNTIME_ALLOWED_HOSTS`  | Extra `Host` names health accepts, comma-separated         |
-//! | `ADAPTIVE_POLICY_FILE`            | `--policy-file`: the local kill switch (both modes)        |
-//! | `ADAPTIVE_CONTROL_PLANE_URL`      | `--control-plane`                                          |
-//! | `ADAPTIVE_ENVIRONMENT_ID`         | `--environment-id`                                         |
-//! | `ADAPTIVE_RUNTIME_CREDENTIAL_FILE`| `--credential-file`                                        |
-//! | `ADAPTIVE_TRUST_ROOT`             | `--trust-root`                                             |
-//! | `ADAPTIVE_RUNTIME_CACHE_DIR`      | `--cache-dir`                                              |
-//! | `ADAPTIVE_POLL_INTERVAL`          | `--poll-interval` in seconds (default 30)                  |
-//! | `ADAPTIVE_CONTROL_PLANE_CA_FILE`  | `--ca-file`                                                |
-//! | `ADAPTIVE_ALLOW_PLAIN_HTTP`       | `1`: `--allow-plain-http`                                  |
+//! | `EACHFORM_LOCAL_CONFIG`           | Config file when `--config` is not given                   |
+//! | `EACHFORM_RUNTIME_LISTEN`         | Listen address when `--listen` is not given (`127.0.0.1:7171`) |
+//! | `EACHFORM_RUNTIME_KEYS`           | Signing keys, `id:hexsecret[,id:hexsecret]` (required)     |
+//! | `EACHFORM_RUNTIME_LOG`            | `error`, `warn`, `info` (default), `debug` or `trace`      |
+//! | `EACHFORM_RUNTIME_LOG_FORMAT`     | `text` (default) or `json`                                 |
+//! | `EACHFORM_RUNTIME_ALLOWED_HOSTS`  | Extra `Host` names health accepts, comma-separated         |
+//! | `EACHFORM_POLICY_FILE`            | `--policy-file`: the local kill switch (both modes)        |
+//! | `EACHFORM_CONTROL_PLANE_URL`      | `--control-plane`                                          |
+//! | `EACHFORM_ENVIRONMENT_ID`         | `--environment-id`                                         |
+//! | `EACHFORM_RUNTIME_CREDENTIAL_FILE`| `--credential-file`                                        |
+//! | `EACHFORM_TRUST_ROOT`             | `--trust-root`                                             |
+//! | `EACHFORM_RUNTIME_CACHE_DIR`      | `--cache-dir`                                              |
+//! | `EACHFORM_POLL_INTERVAL`          | `--poll-interval` in seconds (default 30)                  |
+//! | `EACHFORM_CONTROL_PLANE_CA_FILE`  | `--ca-file`                                                |
+//! | `EACHFORM_ALLOW_PLAIN_HTTP`       | `1`: `--allow-plain-http`                                  |
 //!
 //! Local mode: `serve` refuses to start on an invalid configuration. `SIGHUP` reloads the
 //! configuration; a failed reload, or one that does not finish within 60 s, makes the
@@ -46,7 +46,7 @@
 //!
 //! The hidden [`PROBE_SUBCOMMAND`] runs the sandbox's compile-budget probe: the runtime starts
 //! this binary as a resource-limited child to find out whether an untrusted module compiles
-//! within budget (see `adaptive_runtime::sandbox::compile_probe_main`).
+//! within budget (see `eachform_runtime::sandbox::compile_probe_main`).
 
 use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
@@ -56,39 +56,39 @@ use std::process::ExitCode;
 use std::str::FromStr;
 use std::time::Duration;
 
-use adaptive_runtime::api::{self, ApiOptions, Keys, Runtime};
-use adaptive_runtime::managed::{ManagedConfig, Syncer};
-use adaptive_runtime::sandbox::{
+use eachform_runtime::api::{self, ApiOptions, Keys, Runtime};
+use eachform_runtime::managed::{ManagedConfig, Syncer};
+use eachform_runtime::sandbox::{
     EngineConfig, PROBE_SUBCOMMAND, SandboxEngine, compile_probe_main,
 };
 use tracing::level_filters::LevelFilter;
 use tracing::{error, info, warn};
 
-const CONFIG_ENV: &str = "ADAPTIVE_LOCAL_CONFIG";
-const LISTEN_ENV: &str = "ADAPTIVE_RUNTIME_LISTEN";
-const LOG_ENV: &str = "ADAPTIVE_RUNTIME_LOG";
-const LOG_FORMAT_ENV: &str = "ADAPTIVE_RUNTIME_LOG_FORMAT";
-const ALLOWED_HOSTS_ENV: &str = "ADAPTIVE_RUNTIME_ALLOWED_HOSTS";
-const POLICY_ENV: &str = "ADAPTIVE_POLICY_FILE";
-const CONTROL_PLANE_ENV: &str = "ADAPTIVE_CONTROL_PLANE_URL";
-const ENVIRONMENT_ENV: &str = "ADAPTIVE_ENVIRONMENT_ID";
-const CREDENTIAL_ENV: &str = "ADAPTIVE_RUNTIME_CREDENTIAL_FILE";
-const TRUST_ROOT_ENV: &str = "ADAPTIVE_TRUST_ROOT";
-const CACHE_DIR_ENV: &str = "ADAPTIVE_RUNTIME_CACHE_DIR";
-const POLL_INTERVAL_ENV: &str = "ADAPTIVE_POLL_INTERVAL";
-const CA_FILE_ENV: &str = "ADAPTIVE_CONTROL_PLANE_CA_FILE";
-const ALLOW_PLAIN_HTTP_ENV: &str = "ADAPTIVE_ALLOW_PLAIN_HTTP";
+const CONFIG_ENV: &str = "EACHFORM_LOCAL_CONFIG";
+const LISTEN_ENV: &str = "EACHFORM_RUNTIME_LISTEN";
+const LOG_ENV: &str = "EACHFORM_RUNTIME_LOG";
+const LOG_FORMAT_ENV: &str = "EACHFORM_RUNTIME_LOG_FORMAT";
+const ALLOWED_HOSTS_ENV: &str = "EACHFORM_RUNTIME_ALLOWED_HOSTS";
+const POLICY_ENV: &str = "EACHFORM_POLICY_FILE";
+const CONTROL_PLANE_ENV: &str = "EACHFORM_CONTROL_PLANE_URL";
+const ENVIRONMENT_ENV: &str = "EACHFORM_ENVIRONMENT_ID";
+const CREDENTIAL_ENV: &str = "EACHFORM_RUNTIME_CREDENTIAL_FILE";
+const TRUST_ROOT_ENV: &str = "EACHFORM_TRUST_ROOT";
+const CACHE_DIR_ENV: &str = "EACHFORM_RUNTIME_CACHE_DIR";
+const POLL_INTERVAL_ENV: &str = "EACHFORM_POLL_INTERVAL";
+const CA_FILE_ENV: &str = "EACHFORM_CONTROL_PLANE_CA_FILE";
+const ALLOW_PLAIN_HTTP_ENV: &str = "EACHFORM_ALLOW_PLAIN_HTTP";
 /// How often the kill switch file is checked for changes.
 const POLICY_POLL: Duration = Duration::from_secs(2);
 /// Blocking threads beyond the evaluation slots (configuration reloads, module compiles).
 const SPARE_BLOCKING_THREADS: usize = 4;
 const USAGE: &str =
-    "usage: adaptive-runtime serve [--config <adaptive.local.json>] [--listen <addr:port>] [--policy-file <path>]
-       adaptive-runtime serve --control-plane <url> --environment-id <uuid> --credential-file <path>
+    "usage: eachform-runtime serve [--config <adaptive.local.json>] [--listen <addr:port>] [--policy-file <path>]
+       eachform-runtime serve --control-plane <url> --environment-id <uuid> --credential-file <path>
                               --trust-root <path> --cache-dir <dir> [--policy-file <path>]
                               [--poll-interval <s>] [--ca-file <pem>] [--allow-plain-http] [--listen <addr:port>]
-       adaptive-runtime healthcheck [--listen <addr:port>]
-       adaptive-runtime version";
+       eachform-runtime healthcheck [--listen <addr:port>]
+       eachform-runtime version";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
@@ -114,15 +114,15 @@ fn main() -> ExitCode {
 #[allow(clippy::print_stdout, reason = "CLI output")]
 fn print_version() {
     println!(
-        "adaptive-runtime {} (protocol {})",
+        "eachform-runtime {} (protocol {})",
         env!("CARGO_PKG_VERSION"),
-        adaptive_runtime::supported_protocol_version()
+        eachform_runtime::supported_protocol_version()
     );
 }
 
 #[allow(clippy::print_stderr, reason = "CLI output before logging is set up")]
 fn usage_error(message: &str) -> ExitCode {
-    eprintln!("adaptive-runtime: {message}\n{USAGE}");
+    eprintln!("eachform-runtime: {message}\n{USAGE}");
     ExitCode::from(2)
 }
 
@@ -267,7 +267,7 @@ fn serve(flags: Flags) -> ExitCode {
         }
     };
     // Never logged: the error names the key id at most.
-    let keys = match std::env::var(adaptive_protocol::signing::RUNTIME_KEYS_ENV) {
+    let keys = match std::env::var(eachform_protocol::signing::RUNTIME_KEYS_ENV) {
         Ok(spec) => Keys::parse(&spec),
         Err(_) => Keys::parse(""),
     };
@@ -316,7 +316,7 @@ fn serve(flags: Flags) -> ExitCode {
                     keys,
                     engine,
                     options,
-                    adaptive_runtime::clock::system(),
+                    eachform_runtime::clock::system(),
                 );
                 if let Some(policy) = &flags.policy_file {
                     runtime.set_kill_switch_file(policy);

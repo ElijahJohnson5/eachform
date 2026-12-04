@@ -1,4 +1,4 @@
-# Adaptive (working name)
+# Eachform
 
 Infrastructure for mass-customized B2B software: deliver tenant-specific features (native UI,
 tenant-scoped data and bounded server-side guards) into an existing SaaS product without forks.

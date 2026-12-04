@@ -1,7 +1,7 @@
 /**
  * The clock the SDK measures its own deadlines with: guard and runtime-call deadlines, the
  * connection warm-up bound, health probe and action timeouts. Production always uses the system
- * clock ({@link systemClock}); only the test-only entry point `@adaptive/server/testing`
+ * clock ({@link systemClock}); only the test-only entry point `@eachform/server/testing`
  * (`useManualDeadlines()`) can change it.
  *
  * Tests swap it (`test-clock.ts`) so that a deadline expires when the test advances time, not when
@@ -35,7 +35,7 @@ export function deadlineClock(): Clock {
 /**
  * Test-only: replaces the deadline clock for this module instance (each vitest file has its own),
  * or restores the system clock with `undefined`. Reached from outside the package only through
- * `@adaptive/server/testing`.
+ * `@eachform/server/testing`.
  */
 export function setDeadlineClockForTesting(clock: Clock | undefined): void {
   current = clock ?? systemClock;

@@ -1,9 +1,9 @@
 //! What runtimes pull and report (contracts §6). A runtime credential reaches only its own
 //! environment, and only objects that environment's retained snapshots reference.
 
-use adaptive_protocol::signature::SignedEnvelope;
-use adaptive_protocol::utc::parse_utc_seconds;
-use adaptive_protocol::{RuntimeAck, RuntimeState as AckState};
+use eachform_protocol::signature::SignedEnvelope;
+use eachform_protocol::utc::parse_utc_seconds;
+use eachform_protocol::{RuntimeAck, RuntimeState as AckState};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -367,6 +367,6 @@ fn validate(ack: RuntimeAck) -> laravel::Result<Ack> {
 
 /// A stored envelope, decoded as a protocol `signed-envelope`.
 async fn envelope(blob_digest: &str) -> laravel::Result<SignedEnvelope> {
-    adaptive_protocol::decode(&blobs::get(blob_digest).await?)
+    eachform_protocol::decode(&blobs::get(blob_digest).await?)
         .map_err(|error| RegistryError::invalid(format!("Stored envelope {blob_digest}: {error}")))
 }

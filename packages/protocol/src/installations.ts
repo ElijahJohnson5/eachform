@@ -10,7 +10,7 @@ import type {
  * installed artifacts has a guard for (the keys of the manifest's `logic`). `manifests` maps
  * artifact digest to that artifact's built manifest. The index copies the snapshot's app,
  * environment, generation, `issuedAt` and `notAfter`, and binds to it by object digest. Mirrors
- * `adaptive_protocol::installation_index_for`.
+ * `eachform_protocol::installation_index_for`.
  *
  * @throws {Error} when an installed artifact has no manifest in `manifests`
  */

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use adaptive_protocol::UnavailableKind;
+use eachform_protocol::UnavailableKind;
 use sha2::{Digest, Sha256};
 use wasmtime::{
     Config, Engine, ExternType, InstancePre, Linker, Module, OptLevel, Store, Trap, UpdateDeadline,
@@ -27,7 +27,7 @@ use super::state::{CancelToken, Fault, Limiter, StoreState};
 /// Export the host calls: `evaluate() -> i32` (0 = success).
 pub const GUARD_EXPORT: &str = "evaluate";
 /// Largest module accepted for verification.
-pub const MAX_MODULE_BYTES: usize = adaptive_protocol::MAX_BLOB_BYTES as usize;
+pub const MAX_MODULE_BYTES: usize = eachform_protocol::MAX_BLOB_BYTES as usize;
 /// Largest wasm stack a guest may use.
 pub const MAX_WASM_STACK_BYTES: usize = 512 * 1024;
 

@@ -8,7 +8,7 @@ use crate::http::handlers::{
     credentials, dashboard, draft_diffs, draft_previews, drafts, environment_leases, environments, features,
     fixture_checks, installation_disables, installation_rollbacks, installations, integration_guides,
     invitation_acceptances, invitation_sign_ins, invitations, member_invitations, members, organizations,
-    runtime_credentials, sessions, tenants, tokens, welcome,
+    runtime_credentials, sessions, studio_eligibility, tenants, tokens, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -56,6 +56,7 @@ pub fn routes(route: &mut Router) {
                     route.get("/", environments::show);
                     route.put("/lease", environment_leases::update);
                     route.post("/tenants", tenants::store);
+                    route.put("/tenants/studio-eligibility", studio_eligibility::update);
                     route.get("/credentials", runtime_credentials::index);
                     route.post("/credentials", runtime_credentials::store);
                     route.get("/guide", integration_guides::show);

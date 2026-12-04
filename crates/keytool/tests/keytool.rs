@@ -1,4 +1,4 @@
-//! End-to-end: the `adaptive-keytool` binary generates a root and an online key, certifies the
+//! End-to-end: the `eachform-keytool` binary generates a root and an online key, certifies the
 //! key, exports a trust root, signs a snapshot and verifies it; and it never prints a secret.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn keytool(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_adaptive-keytool"))
+    Command::new(env!("CARGO_BIN_EXE_eachform-keytool"))
         .current_dir(dir)
         .args(args)
         .output()

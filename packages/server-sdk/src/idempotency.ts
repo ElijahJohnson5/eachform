@@ -26,7 +26,7 @@
 /* oxlint-disable no-await-in-loop -- retry loops: each attempt re-reads what the previous one
    found changed, so attempts cannot run in parallel. */
 
-import { canonicalBytes } from '@adaptive/protocol';
+import { canonicalBytes } from '@eachform/protocol';
 
 import { isJsonObject } from './json-data.ts';
 import type { JsonValue } from './json-data.ts';

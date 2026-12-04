@@ -1,26 +1,26 @@
-// The public fake runtime (`@adaptive/server/testing`) must authenticate like the real runtime,
+// The public fake runtime (`@eachform/server/testing`) must authenticate like the real runtime,
 // or host tests would pass against something the SDK would reject (or accept) in production.
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { parseDocument } from '@adaptive/protocol';
+import { parseDocument } from '@eachform/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { decisions, startFakeRuntime } from './fake-runtime.ts';
 import type { FakeRuntime } from './fake-runtime.ts';
-import { createAdaptiveServer } from './server.ts';
-import type { AdaptiveServer, GuardHook } from './server.ts';
+import { createEachformServer } from './server.ts';
+import type { EachformServer, GuardHook } from './server.ts';
 import { decodeSecret, generateNonce, signedHeaders } from './signing.ts';
 import { deadlines, deferred } from './test-clock.ts';
 import { FEATURE, INSPECTIONS, INSTALLED, PANEL_ID, TREE, formPanel } from './test-phase2.ts';
 import { COMPLETION_INPUT_SCHEMA, TENANT_A, captureLogger, completionInput } from './testing.ts';
 
 let runtime: FakeRuntime;
-let adaptive: AdaptiveServer;
+let eachform: EachformServer;
 let guard: GuardHook<unknown>;
 
-function serverFor(config: FakeRuntime['config']): AdaptiveServer {
-  const server = createAdaptiveServer({
+function serverFor(config: FakeRuntime['config']): EachformServer {
+  const server = createEachformServer({
     appId: 'app_1',
     environment: 'development',
     runtime: config,
@@ -40,8 +40,8 @@ function serverFor(config: FakeRuntime['config']): AdaptiveServer {
 
 beforeEach(async () => {
   runtime = await startFakeRuntime();
-  adaptive = serverFor(runtime.config);
-  guard = adaptive.hook('job.beforeComplete', {
+  eachform = serverFor(runtime.config);
+  guard = eachform.hook('job.beforeComplete', {
     version: '1.0.0',
     description: 'Fake runtime test hook.',
     input: COMPLETION_INPUT_SCHEMA,
@@ -204,8 +204,8 @@ describe('authentication, like the runtime', () => {
 });
 
 function slotRequest(): Promise<Response> {
-  return adaptive.handleSlotRequest(
-    new Request('https://app.example/api/adaptive/slots', {
+  return eachform.handleSlotRequest(
+    new Request('https://app.example/api/eachform/slots', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -344,7 +344,7 @@ describe('packaging', () => {
     const pkg: { exports: Record<string, Record<string, string>> } = JSON.parse(
       await readFile(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'),
     );
-    expect(pkg.exports['./testing']?.['@adaptive/source']).toBe('./src/fake-runtime.ts');
+    expect(pkg.exports['./testing']?.['@eachform/source']).toBe('./src/fake-runtime.ts');
     // Walk the main entry point's relative imports (`./` and `../`, resolved per file).
     const seen = new Set<string>();
     const visit = async (url: URL): Promise<void> => {

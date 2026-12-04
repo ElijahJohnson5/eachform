@@ -1,10 +1,10 @@
 /**
  * The body the browser posts to the same-origin slot route: `{ slot, slotContext }`.
  *
- * This is **not a protocol document**. It only travels from `@adaptive/react` to this SDK's
+ * This is **not a protocol document**. It only travels from `@eachform/react` to this SDK's
  * route, so its schema and limits are this package's choice and are not registered in
  * `protocol/documents.json`. Every protocol document the route sends or returns (`slot-request`,
- * `slot-resolution`, `slot-response`) is validated by `@adaptive/protocol` instead.
+ * `slot-resolution`, `slot-response`) is validated by `@eachform/protocol` instead.
  *
  * The body goes through the same stages as a protocol document (limits → strict parse → schema),
  * using the protocol's limit check and I-JSON parser, and its `slot` reuses the protocol's
@@ -18,8 +18,8 @@ import {
   SCHEMA_BASE_URI,
   checkLimits,
   parseJson,
-} from '@adaptive/protocol';
-import type { Limits, PrimitiveName } from '@adaptive/protocol';
+} from '@eachform/protocol';
+import type { Limits, PrimitiveName } from '@eachform/protocol';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { AnySchemaObject, ValidateFunction } from 'ajv/dist/2020.js';
 
@@ -54,7 +54,7 @@ const MAX_REPORTED_ERRORS = 5;
 let compiled: ValidateFunction | undefined;
 
 function validator(): ValidateFunction {
-  // Same Ajv settings as @adaptive/protocol's validator. The protocol schemas are registered so
+  // Same Ajv settings as @eachform/protocol's validator. The protocol schemas are registered so
   // the `primitiveName` reference resolves to the canonical definition.
   compiled ??= new Ajv2020({
     strict: true,

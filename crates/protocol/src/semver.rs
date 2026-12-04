@@ -1,5 +1,5 @@
 //! The protocol's constrained semver ranges (`semverRange` in `protocol/schemas/common.schema.json`).
-//! Shared by the runtime and the control plane (moved from `adaptive-runtime`'s
+//! Shared by the runtime and the control plane (moved from `eachform-runtime`'s
 //! `installations::semver`; management had a copy) so both decide compatibility the same way.
 //!
 //! Exact (`1.2.3`), caret (`^1.2.3`), tilde (`~1.2.3`) and one bounded interval (`>=1.2.0 <2.0.0`),

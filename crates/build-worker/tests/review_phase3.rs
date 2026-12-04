@@ -2,7 +2,7 @@
 //!
 //! Each test asserts the property the review expected and names its finding (`P3X-n`); they
 //! failed before H7 fixed the findings and are regression tests now. The Docker-backed ones
-//! also need `ADAPTIVE_BUILD_WORKER_DOCKER_TESTS=1` and the build image
+//! also need `EACHFORM_BUILD_WORKER_DOCKER_TESTS=1` and the build image
 //! (`mise run build-worker:image`), like `hostile.rs`; `mise run build-worker:test` runs them.
 #![allow(
     clippy::expect_used,
@@ -16,7 +16,7 @@ mod support;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use adaptive_build_worker::sandbox::{
+use eachform_build_worker::sandbox::{
     BuildSandbox, CONTAINER_LABEL, Exit, IN_CONTAINER_GRACE, OutputDir, RunSpec, SandboxConfig,
 };
 use support::{docker_tests, label, repo, sandbox_config};
@@ -120,7 +120,7 @@ fn a_killed_worker_leaves_no_build_container_running() {
     let source = support::with_file(
         &support::example(),
         "hooks/before-complete.ts",
-        "import { defineGuard } from '@adaptive/guest';\nwhile (true) {}\nexport const guard = defineGuard(() => ({ allowed: true }));\n",
+        "import { defineGuard } from '@eachform/guest';\nwhile (true) {}\nexport const guard = defineGuard(() => ({ allowed: true }));\n",
     );
     let src = work.path().join("source.json");
     std::fs::write(&src, source.to_canonical_json().unwrap()).unwrap();
@@ -133,7 +133,7 @@ fn a_killed_worker_leaves_no_build_container_running() {
     );
     // The worker's own limit; the container's is this plus IN_CONTAINER_GRACE.
     let timeout = Duration::from_secs(20);
-    let mut worker = Command::new(env!("CARGO_BIN_EXE_adaptive-build-worker"))
+    let mut worker = Command::new(env!("CARGO_BIN_EXE_eachform-build-worker"))
         .arg("build")
         .arg("--src")
         .arg(&src)
@@ -203,7 +203,7 @@ fn a_restarted_worker_sweeps_its_leftover_containers() {
         let output = Command::new("docker")
             .args(["create", "--label"])
             .arg(format!("{CONTAINER_LABEL}={label}"))
-            .args(["--network", "none", "adaptive-build-worker:dev", "-e", "0"])
+            .args(["--network", "none", "eachform-build-worker:dev", "-e", "0"])
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");

@@ -1,10 +1,10 @@
 /**
  * Signed envelopes, key certificates and trust roots: SLH-DSA-SHA2-128s (FIPS 205), per
  * ADR-0010. Specified in `protocol/README.md` ("Signatures") and mirrored in
- * `adaptive_protocol::signature`; both assert `protocol/fixtures/signatures/`.
+ * `eachform_protocol::signature`; both assert `protocol/fixtures/signatures/`.
  *
  * Node only (`node:crypto`, OpenSSL 3.5), so it lives behind its own entry point,
- * `@adaptive/protocol/signature`; browser and guest bundles never pull it in.
+ * `@eachform/protocol/signature`; browser and guest bundles never pull it in.
  *
  * The signed message is `adaptive-signature-v1\n<payloadType>\n<RFC 8785 payload>`, signed with
  * the payload type as FIPS 205 context. Verification: decode the envelope strictly, check the
@@ -45,6 +45,8 @@ import { parseDocument, validateValue } from './index.ts';
 import { checkLimits } from './json.ts';
 import { parseUtcSeconds } from './utc.ts';
 
+// Protocol identity, not a missed rename: the `adaptive` names below are wire/signed identity
+// and change only with a protocol version bump.
 /** First line of every signed message (scheme version 1). */
 export const SIGNING_PREFIX = 'adaptive-signature-v1';
 /** The one v1 signature algorithm. */
@@ -435,7 +437,7 @@ export function signerFromKeyFile(file: SigningKey): Signer {
     publicKey,
     sign: (message, context) => new Uint8Array(nodeSign(null, message, { key, context })),
   };
-  const probe = new TextEncoder().encode('adaptive key check');
+  const probe = new TextEncoder().encode('eachform key check');
   if (!verifyFips205(publicKey, probe, probe, signer.sign(probe, probe))) {
     throw new Error('the private and public keys do not match');
   }
