@@ -2,9 +2,12 @@
   "protocol": 1,
   "appId": "fieldservice",
   "environment": "development",
-  "generation": 4,
+  "generation": 5,
   "contract": "contracts/fieldservice.contract.json",
   "features": {
+    "customer-issue-tracking": {
+      "bundle": "features/customer-issue-tracking"
+    },
     "equipment-management": {
       "bundle": "features/equipment-management"
     },
@@ -34,6 +37,15 @@
       "collections": ["equipment"],
       "collectionOperations": {
         "equipment": ["read", "list", "create", "update"]
+      }
+    },
+    {
+      "tenantId": "tenant-a",
+      "feature": "customer-issue-tracking",
+      "grants": ["jobs.read"],
+      "collections": ["issues"],
+      "collectionOperations": {
+        "issues": ["read", "list", "create", "update"]
       }
     }
   ]
