@@ -12,7 +12,6 @@ import {
 import type { CatalogCheck, ExportedCatalog } from './catalog.ts';
 import { deadlineClock } from './clock.ts';
 import { newTraceId } from './context.ts';
-import type { ResolvedContext, TrustedContext } from './context.ts';
 import { buildBundle, checkContractFile, exportBundle, writeContractFile } from './contract.ts';
 import type {
   ContractCheck,
@@ -27,11 +26,7 @@ import type { GuardCallOptions, GuardDependencies } from './guard.ts';
 import { storageIdempotencyPort } from './idempotency.ts';
 import type { IdempotencyPort } from './idempotency.ts';
 import { InstallationIndexCache, resolveIndexOptions } from './installation-index.ts';
-import type {
-  IndexRefreshResult,
-  InstallationIndexOptions,
-  InstallationIndexStatus,
-} from './installation-index.ts';
+import type { IndexRefreshResult, InstallationIndexStatus } from './installation-index.ts';
 import { consoleLogger, safeLogger } from './logger.ts';
 import type { EachformLogger } from './logger.ts';
 import { handlePageRequest, listNavigation, resolvePage } from './page-route.ts';
@@ -51,8 +46,6 @@ import type {
   ComponentOptions,
   HookOptions,
   PageSurfaceOptions,
-  RecordOperation,
-  RegisteredAccessClass,
   RegisteredAction,
   RegisteredComponent,
   RegisteredHook,
@@ -67,10 +60,24 @@ import type {
   SlotRecordOptions,
 } from './registry.ts';
 import { callRuntime, resolveRuntimeConfig, warmUpConnection } from './runtime-client.ts';
-import type { ResolvedRuntime, RuntimeCallFailureKind, RuntimeConfig } from './runtime-client.ts';
+import type { ResolvedRuntime } from './runtime-client.ts';
 import { SchemaError, compileSchema } from './schema.ts';
 import type { CompiledSchema, InferValue, SchemaSource } from './schema.ts';
 import { storageJournalPort } from './sequence-journal.ts';
+import type {
+  ActionHandle,
+  EachformServerOptions,
+  GuardHook,
+  RuntimeHealthReport,
+  RuntimeState,
+  SweepActionResultsReport,
+} from './server-options.ts';
+import {
+  contextProperties,
+  createStorage,
+  registerAccessClasses,
+  slotRecords,
+} from './server-validation.ts';
 import {
   handleSlotRequest,
   validateSlotRouteOptions,
@@ -78,172 +85,20 @@ import {
 } from './slot-handler.ts';
 import type { SlotHandlerDependencies, SlotRouteOptions } from './slot-handler.ts';
 import type { StorageAdapter } from './storage/adapter.ts';
-import { StorageService } from './storage/feature-store.ts';
-import { PATTERNS } from './storage/keys.ts';
+import type { StorageService } from './storage/feature-store.ts';
 import type { SubmitAuditSink } from './submit-audit.ts';
 import { handleSubmitRequest } from './submit-handler.ts';
 import type { SchemaDirection } from './zod.ts';
 
-/** Options of {@link createEachformServer}. */
-export interface EachformServerOptions<THost = undefined> {
-  /** Application id (`opaqueId`). */
-  readonly appId: string;
-  /** Environment name, e.g. `development` or `production`. */
-  readonly environment: string;
-  /**
-   * Runtime connection. Optional so that scripts which only export the contract need no
-   * credentials; without it every guard is `unavailable` / `not_configured` (fail closed).
-   */
-  readonly runtime?: RuntimeConfig | undefined;
-  /**
-   * Derives tenant and actor from the host's verified session for browser requests (the slot
-   * route). Return `null`/`undefined` when there is no authenticated session. Never read tenant
-   * or actor from the request body, query string or any other browser-controlled value.
-   */
-  readonly resolveContext?: (
-    request: Request,
-  ) =>
-    | Promise<ResolvedContext<THost> | null | undefined>
-    | ResolvedContext<THost>
-    | null
-    | undefined;
-  /** Permission catalog: scopes features can be granted, with plain-text descriptions. */
-  readonly permissions?: Readonly<Record<string, { readonly description: string }>>;
-  /** Host UI component catalog (spec §5.5). */
-  readonly components?: Readonly<Record<string, ComponentOptions>>;
-  /** Structured logger. Default: JSON lines on stderr for warnings and errors. */
-  readonly logger?: EachformLogger;
-  /** Turn schema conversion warnings into registration errors. Default `false`. */
-  readonly strictSchemas?: boolean;
-  /** Same-origin slot route settings. */
-  readonly slotRoute?: SlotRouteOptions;
-  /**
-   * Feature storage adapter (ADR-0011): records for panels and forms, and the stored results
-   * that make actions idempotent. Without it, record sources drop their panel and every action
-   * call fails closed (`action_unavailable`).
-   */
-  readonly storage?: StorageAdapter | undefined;
-  /**
-   * Receives one audit event per action call (succeeded, replayed, denied, failed, ...): actor,
-   * action, scope, input digest, outcome, trace id; never raw input. Write it to your own audit
-   * log. Required for actions: without it every action call fails closed. A throw is logged
-   * (`eachform.action.audit_failed`) and does not undo the call.
-   */
-  readonly onAudit?: AuditSink | undefined;
-  /**
-   * Receives one protocol `submit-audit-event` per feature record the submit route writes
-   * (`written`, or `replayed` for a transport retry of the same attempt) and per submit it
-   * refuses after the user was identified (`refused` with the problem `code`: the panel does not
-   * render for them, a write `records.authorize` refused, invalid values, a version conflict, ...):
-   * tenant, actor, slot, feature, panel, form or button, record (collection, id, version), key,
-   * trace id; never values. Action calls go to `onAudit`. A throw is logged
-   * (`eachform.submit.audit_failed`) and does not change the answer. Optional: without it, record
-   * writes and refusals are only logged (with tenant and actor ids).
-   */
-  readonly onSubmitAudit?: SubmitAuditSink | undefined;
-  /**
-   * Most stored action results (idempotency entries, kept 24 h) one tenant may hold, 1 to
-   * 10 000 000. A call with a new key beyond it is refused (`action_quota_exceeded`, 429) after
-   * a sweep of the tenant's expired entries could not make room. Default 100 000.
-   */
-  readonly maxActionResultsPerTenant?: number | undefined;
-  /**
-   * Opt-in runtime-outage bypass (ADR-0008): the control plane's trust root and this
-   * environment's id. The SDK then fetches the runtime's signed installation index, keeps the
-   * newest valid one in memory, and during a runtime outage lets a guarded operation proceed for
-   * a tenant the index proves has no guard on the hook. Without it every outage fails closed.
-   * `installationIndexFromEnv()` reads `EACHFORM_TRUST_ROOT` and `EACHFORM_ENVIRONMENT_ID`.
-   * Ignored without `runtime`.
-   */
-  readonly installationIndex?: InstallationIndexOptions | undefined;
-}
-
-/** Result of {@link EachformServer.sweepActionResults}. */
-export interface SweepActionResultsReport {
-  /** Expired entries deleted. */
-  readonly deleted: number;
-  /** Entries looked at. */
-  readonly scanned: number;
-  /** `true` when the sweep went through all of the tenant's entries. */
-  readonly complete: boolean;
-}
-
-/** Options of {@link ActionHandle.invoke}: a call from host code instead of a panel. */
-export interface ActionInvokeOptions<THost = undefined> {
-  /** Tenant and actor from your verified session. */
-  readonly context: TrustedContext;
-  /** Your own user object, passed to `authorize` and `run` as `host`. */
-  readonly host?: THost;
-  /**
-   * Idempotency key: 32 lower-case hex characters (protocol `idempotencyKey`, as the submit route
-   * uses), one per logical operation, e.g. `randomBytes(16).toString('hex')` stored with it.
-   */
-  readonly idempotencyKey: string;
-  /** W3C trace id to log under; default a fresh one. */
-  readonly traceId?: string;
-}
-
-/** A registered action with a typed helper for host-side calls. */
-export interface ActionHandle<I, O, THost = undefined> {
-  readonly name: string;
-  readonly version: string;
-  /**
-   * Runs the full action path (input schema, `authorize`, idempotency, `run`, output schema,
-   * audit) from host code.
-   *
-   * @throws {ActionError} when the call is refused or fails
-   */
-  invoke(input: I, options: ActionInvokeOptions<THost>): Promise<O>;
-}
-
-/** A registered guard hook with typed helpers. */
-export interface GuardHook<I> {
-  readonly name: string;
-  readonly version: string;
-  /** {@link EachformServer.evaluateGuard} for this hook. */
-  evaluate(input: I, options: GuardCallOptions): Promise<GuardDecision>;
-  /** {@link EachformServer.assertAllowed} for this hook. */
-  assertAllowed(input: I, options: GuardCallOptions): Promise<AllowedDecision>;
-}
-
-/** The runtime's installation state as health reports it (Phase 3). */
-export type RuntimeState = 'active' | 'expired' | 'unknown';
-
-/** Result of {@link EachformServer.runtimeHealth}. Never contains credentials. */
-export type RuntimeHealthReport =
-  | {
-      readonly reachable: true;
-      /** `status: ok`, protocol 1, a known installation state, and `state` not `expired`. */
-      readonly healthy: boolean;
-      readonly health: RuntimeHealth;
-      /**
-       * `local` (`eachform.local.json`) or `managed` (signed snapshots from the control plane);
-       * `undefined` for a runtime that does not report it (Phase 1/2).
-       */
-      readonly mode: 'local' | 'managed' | undefined;
-      /**
-       * `active`, `expired` (the snapshot's lease ended: guards answer `snapshot_expired`) or
-       * `unknown` (no valid snapshot: `state_unknown`). Both of the latter block every guarded
-       * operation. A runtime that does not report `state` is `active` when its installation state
-       * is known.
-       */
-      readonly state: RuntimeState;
-      /** Active generation, or `null` when the state is unknown. */
-      readonly generation: number | null;
-      /** The active snapshot's lease end (`utcSeconds`), when the runtime reports it. */
-      readonly notAfter: string | null;
-      readonly latencyMs: number;
-      /** The cached installation index, with `installationIndex` configured. */
-      readonly installationIndex?: InstallationIndexStatus;
-    }
-  | {
-      readonly reachable: false;
-      readonly healthy: false;
-      readonly reason: RuntimeCallFailureKind | 'invalid_response' | 'not_configured';
-      readonly detail: string;
-      readonly latencyMs: number;
-      readonly installationIndex?: InstallationIndexStatus;
-    };
+export type {
+  ActionHandle,
+  ActionInvokeOptions,
+  EachformServerOptions,
+  GuardHook,
+  RuntimeHealthReport,
+  RuntimeState,
+  SweepActionResultsReport,
+} from './server-options.ts';
 
 /** Reads a server's storage service; assigned in the class's static block (declared first: TDZ). */
 let storageOf: (server: EachformServer<never>) => StorageService | undefined;
@@ -1259,201 +1114,6 @@ export class EachformServer<THost = undefined> {
       props.warnings,
     );
   }
-}
-
-/**
- * Validates a slot's `records` option: an object with an `authorize` function and an optional
- * `collections` allowlist (feature id to distinct collection names). Checked at run time too:
- * plain JavaScript callers get the same errors.
- */
-const RECORD_OPERATIONS: ReadonlySet<string> = new Set([
-  'read',
-  'list',
-  'create',
-  'update',
-  'transition',
-]);
-const ACCESS_CLASS_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
-const ENTITY_NAME = /^[a-z][A-Za-z0-9]*$/;
-const ROLE_NAME = /^[a-z][a-z0-9_.:-]{0,63}$/;
-
-/** The top-level property names of a (compiled) context schema. */
-function contextProperties(schema: unknown): ReadonlySet<string> {
-  if (typeof schema !== 'object' || schema === null) return new Set();
-  const properties: unknown = Reflect.get(schema, 'properties');
-  if (typeof properties !== 'object' || properties === null) return new Set();
-  return new Set(Object.keys(properties));
-}
-
-function isOperation(value: unknown): value is RecordOperation {
-  return typeof value === 'string' && RECORD_OPERATIONS.has(value);
-}
-
-/**
- * Validates a page surface's access classes (ADR-0016): kebab-case names, a description, an
- * anchor entity and (optional) context field of the surface, known operations, roles per known
- * operation, and an `authorize` function.
- */
-function registerAccessClasses(
-  label: string,
-  classes: Readonly<Record<string, AccessClassOptions<unknown>>> | undefined,
-  contextFields: ReadonlySet<string>,
-): ReadonlyMap<string, RegisteredAccessClass> {
-  const registered = new Map<string, RegisteredAccessClass>();
-  if (classes === undefined) return registered;
-  const shape: unknown = classes;
-  if (typeof shape !== 'object' || shape === null || Array.isArray(shape)) {
-    throw new EachformConfigError(`${label}: accessClasses must map class names to options`);
-  }
-  const entries = Object.entries(classes);
-  if (entries.length > 16) throw new EachformConfigError(`${label}: more than 16 access classes`);
-  for (const [name, options] of entries) {
-    const at = `${label}: access class ${name}`;
-    if (!ACCESS_CLASS_NAME.test(name) || name.length > 64) {
-      throw new EachformConfigError(`${at}: the name must be kebab-case (e.g. job-anchored)`);
-    }
-    const value: unknown = options;
-    if (typeof value !== 'object' || value === null) {
-      throw new EachformConfigError(`${at}: options must be an object`);
-    }
-    for (const key of Object.keys(options)) {
-      if (!['description', 'anchor', 'operations', 'roles', 'authorize'].includes(key)) {
-        throw new EachformConfigError(`${at}: no option ${key}`);
-      }
-    }
-    if (typeof options.description !== 'string' || options.description.length === 0) {
-      throw new EachformConfigError(`${at}: description is required`);
-    }
-    if (typeof options.authorize !== 'function') {
-      throw new EachformConfigError(`${at}: authorize must be a function (deny by default)`);
-    }
-    const anchor: unknown = options.anchor;
-    const entity: unknown =
-      typeof anchor === 'object' && anchor !== null ? options.anchor.entity : undefined;
-    if (typeof entity !== 'string' || !ENTITY_NAME.test(entity) || entity.length > 64) {
-      throw new EachformConfigError(`${at}: anchor.entity must be an entity name (e.g. job)`);
-    }
-    const anchorContext = options.anchor.context;
-    if (anchorContext !== undefined && !contextFields.has(anchorContext)) {
-      throw new EachformConfigError(
-        `${at}: anchor.context ${anchorContext} is not a property of the context schema`,
-      );
-    }
-    const operationList: unknown = options.operations;
-    if (
-      !Array.isArray(operationList) ||
-      operationList.length === 0 ||
-      !operationList.every(isOperation) ||
-      new Set(operationList).size !== operationList.length
-    ) {
-      throw new EachformConfigError(
-        `${at}: operations must list read, list, create, update and/or transition, each once`,
-      );
-    }
-    const operations = new Set<RecordOperation>(options.operations);
-    const roles = new Map<RecordOperation, readonly string[]>();
-    for (const [operation, names] of Object.entries(options.roles ?? {})) {
-      const list: unknown = names;
-      if (
-        !isOperation(operation) ||
-        !operations.has(operation) ||
-        !Array.isArray(list) ||
-        list.length === 0 ||
-        list.length > 16 ||
-        !list.every((role) => typeof role === 'string' && ROLE_NAME.test(role))
-      ) {
-        throw new EachformConfigError(
-          `${at}: roles must map its operations to non-empty lists of role names`,
-        );
-      }
-      roles.set(operation, [...(names ?? [])]);
-    }
-    registered.set(name, {
-      name,
-      description: options.description,
-      anchor: { entity, context: anchorContext },
-      operations,
-      roles,
-      authorize: options.authorize,
-    });
-  }
-  return registered;
-}
-
-function slotRecords(
-  label: string,
-  records: SlotRecordOptions<unknown> | undefined,
-): RegisteredSlot['records'] {
-  if (records === undefined) return undefined;
-  const shape: unknown = records;
-  if (typeof shape !== 'object' || shape === null || Array.isArray(shape)) {
-    throw new EachformConfigError(`${label}: records must be { authorize, collections? }`);
-  }
-  const { authorize, collections: allowlist } = records;
-  if (typeof authorize !== 'function') {
-    throw new EachformConfigError(
-      `${label}: records.authorize must be a function (host authorization of each record access)`,
-    );
-  }
-  for (const key of Object.keys(records)) {
-    if (key !== 'authorize' && key !== 'collections') {
-      throw new EachformConfigError(`${label}: records has no option ${key}`);
-    }
-  }
-  if (allowlist === undefined) return { authorize, collections: undefined };
-  const map: unknown = allowlist;
-  if (typeof map !== 'object' || map === null || Array.isArray(map)) {
-    throw new EachformConfigError(
-      `${label}: records.collections must map feature ids to collection names`,
-    );
-  }
-  const pairs = new Set<string>();
-  for (const [feature, names] of Object.entries(allowlist)) {
-    if (!PATTERNS.feature.test(feature) || feature.length > 64) {
-      throw new EachformConfigError(
-        `${label}: records.collections: ${feature} is not a feature id`,
-      );
-    }
-    const list: unknown = names;
-    if (!Array.isArray(list)) {
-      throw new EachformConfigError(
-        `${label}: records.collections.${feature} must be an array of collection names`,
-      );
-    }
-    for (const name of list) {
-      if (typeof name !== 'string' || !PATTERNS.collection.test(name)) {
-        throw new EachformConfigError(
-          `${label}: records.collections.${feature} must be an array of collection names`,
-        );
-      }
-      const pair = `${feature}\n${name}`;
-      if (pairs.has(pair)) {
-        throw new EachformConfigError(
-          `${label}: records.collections.${feature} lists ${name} twice`,
-        );
-      }
-      pairs.add(pair);
-    }
-  }
-  return { authorize, collections: pairs };
-}
-
-function createStorage(
-  adapter: StorageAdapter | undefined,
-  appId: string,
-  environment: string,
-  logger: Required<EachformLogger>,
-): StorageService | undefined {
-  if (adapter === undefined) return undefined;
-  const methods = adapter as Partial<Record<keyof StorageAdapter, unknown>> | null;
-  if (
-    typeof methods?.get !== 'function' ||
-    typeof methods.commit !== 'function' ||
-    typeof methods.scan !== 'function'
-  ) {
-    throw new EachformConfigError('storage must be a storage adapter (get, commit, scan)');
-  }
-  return new StorageService({ adapter, scope: { appId, environment }, logger });
 }
 
 /**
