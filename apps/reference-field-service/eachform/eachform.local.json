@@ -2,9 +2,12 @@
   "protocol": 1,
   "appId": "fieldservice",
   "environment": "development",
-  "generation": 3,
+  "generation": 4,
   "contract": "contracts/fieldservice.contract.json",
   "features": {
+    "equipment-management": {
+      "bundle": "features/equipment-management"
+    },
     "installation-compliance": {
       "bundle": "features/installation-compliance"
     },
@@ -23,6 +26,15 @@
       "tenantId": "tenant-a",
       "feature": "scheduled-jobs",
       "grants": ["jobs.read"]
+    },
+    {
+      "tenantId": "tenant-a",
+      "feature": "equipment-management",
+      "grants": ["jobs.read"],
+      "collections": ["equipment"],
+      "collectionOperations": {
+        "equipment": ["read", "list", "create", "update"]
+      }
     }
   ]
 }
