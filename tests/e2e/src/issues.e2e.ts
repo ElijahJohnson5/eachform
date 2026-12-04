@@ -5,6 +5,8 @@
 // members log issues on a job and work them from an issue queue. Installed for tenant A only, next
 // to Equipment Management and Scheduled jobs. Everyone the app's rules refuse gets its ordinary
 // 404, one feature never reaches the other's records, and the browser only ever talks to the app.
+// A new issue's status is fixed by the plan (`set: { status: { const: "open" } }` on the create
+// view): the log form has no status control and a status sent with a new issue is refused.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
@@ -92,12 +94,12 @@ function pageSubmit(
   });
 }
 
+/** What the log form asks for (no status: every new issue starts open). */
 interface IssueValues {
   summary: string;
   details?: string;
   category: string;
   severity: string;
-  status: string;
 }
 
 /** Logs an issue on a job through the job's issues page. */
@@ -177,6 +179,35 @@ async function queue(cookie: string): Promise<{ open: unknown[]; inProgress: unk
   };
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Form `id` of a page response's tree: its control names and its `createRecord`. */
+function formOf(body: unknown, id: string): { controls: string[]; createRecord: unknown } {
+  const page = isObject(body) ? body['page'] : undefined;
+  const panel = isObject(page) ? page['panel'] : undefined;
+  const stack: unknown[] = [
+    isObject(panel) && isObject(panel['tree']) ? panel['tree']['root'] : null,
+  ];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (Array.isArray(node)) stack.push(...node);
+    if (!isObject(node)) continue;
+    if (node['type'] === 'form' && node['id'] === id) {
+      const children = Array.isArray(node['children']) ? node['children'] : [];
+      const submit = node['submit'];
+      return {
+        controls: children.flatMap((child) =>
+          isObject(child) && typeof child['name'] === 'string' ? [child['name']] : [],
+        ),
+        createRecord: isObject(submit) ? submit['createRecord'] : undefined,
+      };
+    }
+    stack.push(...Object.values(node));
+  }
+  throw new Error(`no form ${id}`);
+}
+
 async function onlyItem(items: Promise<Item[]>): Promise<Item> {
   const all = await items;
   expect(all).toHaveLength(1);
@@ -224,11 +255,17 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     await page.getByLabel('Details').fill('Customer noticed scratches after the install');
     await page.getByLabel('Category').selectOption('damage');
     await page.getByLabel('Severity').selectOption('high');
-    await page.getByLabel('Status').selectOption('open');
+    // No status control: the plan fixes a new issue's status to open.
+    expect(await page.getByLabel('Status').count()).toBe(0);
     const logged = page.waitForResponse((r) => r.url().endsWith('/api/eachform/page-submit'));
     await page.getByRole('button', { name: 'Log issue' }).click();
     expect((await logged).status()).toBe(200);
     await page.getByText('Scratched skylight frame', { exact: true }).waitFor();
+    const cookie = await sessionCookie(USERS.acmeSupervisor.email);
+    expect(await onlyItem(jobIssues(cookie, JOB.id))).toMatchObject({
+      version: 1,
+      body: { status: 'open' },
+    });
 
     // The queue lists it as open; its status page moves it to in progress.
     await mainNav(page).getByRole('link', { name: 'Issue queue', exact: true }).click();
@@ -246,7 +283,6 @@ describe('authorized members (tenant A supervisor and admin)', () => {
     await page.getByRole('link', { name: 'Back to the issue queue' }).click();
     await page.waitForURL('**/custom/issue-queue');
     await page.getByText('Scratched skylight frame', { exact: true }).waitFor();
-    const cookie = await sessionCookie(USERS.acmeSupervisor.email);
     expect(await queue(cookie)).toEqual({ open: [], inProgress: ['Scratched skylight frame'] });
 
     // Resolved: it leaves the queue, and the job's issues show it as resolved.
@@ -293,20 +329,25 @@ describe('authorized members (tenant A supervisor and admin)', () => {
       summary: 'Invoice total wrong',
       category: 'billing',
       severity: 'medium',
-      status: 'open',
     });
     await logIssue(admin, OTHER_JOB.id, {
       summary: 'Crew arrived late',
       category: 'schedule',
       severity: 'low',
-      status: 'in_progress',
     });
     await logIssue(admin, OTHER_JOB.id, {
       summary: 'Old complaint',
       category: 'other',
       severity: 'low',
-      status: 'resolved',
     });
+    // Every issue starts open; two of them move on through their status page.
+    const bySummary = new Map(
+      (await jobIssues(admin, OTHER_JOB.id)).map((item) => [item.body['summary'], item.id]),
+    );
+    const late = bySummary.get('Crew arrived late') ?? '';
+    const old = bySummary.get('Old complaint') ?? '';
+    expect((await changeStatus(admin, late, 'in_progress', 1)).status).toBe(200);
+    expect((await changeStatus(admin, old, 'resolved', 1)).status).toBe(200);
     expect(await queue(admin)).toEqual({
       open: ['Invoice total wrong'],
       inProgress: ['Crew arrived late'],
@@ -336,7 +377,6 @@ describe('authorized members (tenant A supervisor and admin)', () => {
       summary: 'Ladder marks on wall',
       category: 'damage',
       severity: 'low',
-      status: 'open',
     });
 
     const { page, requests } = await signIn(USERS.acmeAdmin.email);
@@ -386,7 +426,6 @@ describe('one feature cannot reach the other’s records', () => {
       summary: 'Gutter dented',
       category: 'damage',
       severity: 'medium',
-      status: 'open',
     });
     const equipment = await onlyItem(listOf(cookie, 'job-equipment', 'items', { jobId: JOB.id }));
     const issue = await onlyItem(jobIssues(cookie, JOB.id));
@@ -468,6 +507,65 @@ describe('one feature cannot reach the other’s records', () => {
   });
 });
 
+describe('a new issue’s status is the plan’s, not the member’s', () => {
+  it('has no status control, stores open, and refuses a status sent with a new issue', async () => {
+    const cookie = await sessionCookie(USERS.acmeSupervisor.email);
+    // The page the browser gets: the log form asks for four fields and fixes the status.
+    const page = await pageRequest(cookie, 'job-issues', { jobId: JOB.id });
+    expect(page.status).toBe(200);
+    expect(formOf(page.body, 'log')).toEqual({
+      controls: ['summary', 'details', 'category', 'severity'],
+      createRecord: {
+        collection: 'issues',
+        set: { jobId: { bind: 'slot.jobId' }, status: 'open' },
+      },
+    });
+
+    await logIssue(cookie, JOB.id, {
+      summary: 'Cracked tile',
+      category: 'damage',
+      severity: 'low',
+    });
+    const issue = await onlyItem(jobIssues(cookie, JOB.id));
+    expect(issue).toMatchObject({
+      version: 1,
+      body: {
+        jobId: JOB.id,
+        summary: 'Cracked tile',
+        category: 'damage',
+        severity: 'low',
+        status: 'open',
+      },
+    });
+    expect(await queue(cookie)).toEqual({ open: ['Cracked tile'], inProgress: [] });
+
+    // A status sent directly with a new issue is not a field of the form: the whole submit is
+    // refused (whatever the value, the fixed one included), and nothing is stored.
+    const direct: Record<string, Awaited<ReturnType<typeof pageSubmit>>> = {};
+    for (const status of ['open', 'in_progress', 'resolved']) {
+      // oxlint-disable-next-line no-await-in-loop -- one submit at a time
+      direct[status] = await pageSubmit(cookie, {
+        slug: 'job-issues',
+        pageContext: { jobId: JOB.id },
+        formId: 'log',
+        values: { summary: 'Planted', details: '', category: 'other', severity: 'low', status },
+      });
+    }
+    evidence(
+      'status sent with a new issue',
+      Object.fromEntries(
+        Object.entries(direct).map(([name, r]) => [name, `${r.status} ${r.text}`]),
+      ),
+    );
+    for (const [status, response] of Object.entries(direct)) {
+      expect({ status, response: response.status }).toEqual({ status, response: 422 });
+      expect(response.body).toMatchObject({ code: 'invalid_values', title: 'Invalid values' });
+      expect(response.body).not.toHaveProperty('errors');
+    }
+    expect(await storedRecords()).toEqual([expect.objectContaining({ id: issue.id, version: 1 })]);
+  });
+});
+
 describe('invalid records and stale versions', () => {
   it('rejects invalid issues with 422 and stores nothing', async () => {
     const cookie = await sessionCookie(USERS.acmeSupervisor.email);
@@ -476,7 +574,6 @@ describe('invalid records and stale versions', () => {
       details: '',
       category: 'quality',
       severity: 'high',
-      status: 'open',
     };
     const log = (values: Record<string, unknown>) =>
       pageSubmit(cookie, {
@@ -488,7 +585,6 @@ describe('invalid records and stale versions', () => {
     const { summary: _summary, ...withoutSummary } = valid;
     const cases = {
       badSeverity: await log({ ...valid, severity: 'urgent' }),
-      badStatus: await log({ ...valid, status: 'closed' }),
       badCategory: await log({ ...valid, category: 'noise' }),
       missingSummary: await log(withoutSummary),
       emptySummary: await log({ ...valid, summary: '' }),
@@ -502,9 +598,9 @@ describe('invalid records and stale versions', () => {
     for (const [name, response] of Object.entries(cases)) {
       expect({ name, status: response.status }).toEqual({ name, status: 422 });
     }
-    expect(cases.badStatus.body).toMatchObject({
+    expect(cases.badSeverity.body).toMatchObject({
       code: 'invalid_values',
-      errors: [{ field: 'status', message: 'Choose one of the options.' }],
+      errors: [{ field: 'severity', message: 'Choose one of the options.' }],
     });
     expect(cases.longSummary.body).toMatchObject({
       errors: [{ field: 'summary', message: 'Must be at most 120 characters.' }],
@@ -530,7 +626,6 @@ describe('invalid records and stale versions', () => {
       summary: 'Loose cable tie',
       category: 'quality',
       severity: 'low',
-      status: 'open',
     });
     const issue = await onlyItem(jobIssues(cookie, JOB.id));
     expect((await changeStatus(cookie, issue.id, 'in_progress', 1)).status).toBe(200);
@@ -556,7 +651,6 @@ describe('everyone else gets the uniform 404', () => {
       summary: 'Noisy inverter',
       category: 'quality',
       severity: 'medium',
-      status: 'open',
     });
     const issue = await onlyItem(jobIssues(owner, JOB.id));
 
@@ -585,7 +679,6 @@ describe('everyone else gets the uniform 404', () => {
       summary: 'Noisy inverter',
       category: 'quality',
       severity: 'medium',
-      status: 'open',
     });
     const issue = await onlyItem(jobIssues(owner, JOB.id));
 
@@ -608,7 +701,6 @@ describe('everyone else gets the uniform 404', () => {
         details: '',
         category: 'other',
         severity: 'low',
-        status: 'open',
       },
     });
     expect(create.status).toBe(404);
@@ -634,7 +726,6 @@ describe('everyone else gets the uniform 404', () => {
         details: '',
         category: 'other',
         severity: 'low',
-        status: 'open',
       },
     });
     expect(create.status).toBe(404);
@@ -651,7 +742,6 @@ describe('changes take effect on the next request', () => {
       summary: 'Missing warranty papers',
       category: 'other',
       severity: 'low',
-      status: 'open',
     });
     const issue = await onlyItem(jobIssues(cookie, JOB.id));
 
@@ -668,7 +758,7 @@ describe('changes take effect on the next request', () => {
       slug: 'job-issues',
       pageContext: { jobId: JOB.id },
       formId: 'log',
-      values: { summary: 'Late', details: '', category: 'other', severity: 'low', status: 'open' },
+      values: { summary: 'Late', details: '', category: 'other', severity: 'low' },
     });
     expect(completedLog.status).toBe(403);
     // Another job of the organization is still open: its issues can be logged and changed.
@@ -676,7 +766,6 @@ describe('changes take effect on the next request', () => {
       summary: 'Panel smudged',
       category: 'quality',
       severity: 'low',
-      status: 'open',
     });
     const other = await onlyItem(jobIssues(cookie, OTHER_JOB.id));
     expect((await changeStatus(cookie, other.id, 'in_progress', 1)).status).toBe(200);
@@ -694,7 +783,7 @@ describe('changes take effect on the next request', () => {
       slug: 'job-issues',
       pageContext: { jobId: OTHER_JOB.id },
       formId: 'log',
-      values: { summary: 'After', details: '', category: 'other', severity: 'low', status: 'open' },
+      values: { summary: 'After', details: '', category: 'other', severity: 'low' },
     });
     expect(downgradedLog.status).toBe(404);
     expect(
@@ -791,7 +880,7 @@ describe('issues are the app’s data', () => {
       await logIssue(
         cookie,
         JOB.id,
-        { summary: 'Shade cloth torn', category: 'damage', severity: 'medium', status: 'open' },
+        { summary: 'Shade cloth torn', category: 'damage', severity: 'medium' },
         first.app,
       );
     } finally {

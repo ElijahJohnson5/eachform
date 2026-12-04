@@ -156,6 +156,7 @@
           "title": "Log an issue",
           "collection": "issues",
           "anchor": { "context": "jobId" },
+          "set": { "status": { "const": "open" } },
           "fields": [
             { "field": "summary", "label": "Summary" },
             { "field": "details", "label": "Details" },
@@ -174,11 +175,6 @@
               "field": "severity",
               "label": "Severity",
               "options": { "low": "Low", "medium": "Medium", "high": "High" }
-            },
-            {
-              "field": "status",
-              "label": "Status",
-              "options": { "open": "Open", "in_progress": "In progress", "resolved": "Resolved" }
             }
           ],
           "submitLabel": "Log issue"
