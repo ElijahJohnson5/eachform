@@ -249,13 +249,14 @@ These steps caused the only flakes:
   Attempt 2 passed.
 
 For the runtime's owners: both the start-time freshness check and the lease expiry compare against
-the wall clock, so a backwards step can briefly re-admit what had been refused. For this machine:
+the wall clock, so a backwards step can briefly re-admit what had been refused. Lease expiry is now latched
+per generation (`7694400`, `m2-slice1-report.md`); the freshness check is unchanged. For this machine:
 stop one of the two time-sync sources in WSL.
 
 ## Remaining gaps
 
-- Tenant switch within one host session is not exercised separately. Role downgrade, tenant
-  opt-out, host logout and broker revocation are.
+- Closed in `a6ab356` (`m2-slice1-report.md`): tenant switch within one host session is now
+  exercised, and it exposed a stale-tab bug that is fixed.
 - The build-worker toolchain digest and image id changed with the rename (see "The rename").
   Artifacts built before the rename record the old toolchain.
 - The `@eachform/source` condition of `@eachform/react` cannot be loaded by plain node (`.tsx`);
