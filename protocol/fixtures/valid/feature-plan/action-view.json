@@ -1,0 +1,204 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "feature-b",
+    "version": "1.0.0",
+    "description": "Notes kept per job; new notes start open and unpinned."
+  },
+  "pins": {
+    "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "contract": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "permissions": ["jobs.notes.write", "pages.show"],
+  "collections": {
+    "notes": {
+      "description": "Notes about one job.",
+      "access": "job-anchored",
+      "anchor": {
+        "field": "jobId",
+        "entity": "job"
+      },
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "state": {
+            "type": "string",
+            "enum": ["open", "done"]
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": ["jobId", "title", "state"]
+      },
+      "indexes": ["jobId", "state"],
+      "maxRecordBytes": 2048,
+      "maxRecordsPerTenant": 1000
+    }
+  },
+  "pages": {
+    "job-notes": {
+      "surface": "custom.page",
+      "slug": "job-notes",
+      "title": "Job notes",
+      "views": [
+        {
+          "id": "notes",
+          "kind": "list",
+          "collection": "notes",
+          "where": {
+            "jobId": {
+              "context": "jobId"
+            }
+          },
+          "fields": [
+            {
+              "label": "Title",
+              "value": {
+                "field": "title"
+              }
+            },
+            {
+              "label": "State",
+              "value": {
+                "field": "state"
+              },
+              "display": "badge"
+            }
+          ],
+          "links": [
+            {
+              "label": "Edit",
+              "page": "note-edit",
+              "context": {
+                "recordId": {
+                  "record": "id"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "add",
+          "kind": "create",
+          "title": "Add a note",
+          "collection": "notes",
+          "anchor": {
+            "context": "jobId"
+          },
+          "set": {
+            "state": {
+              "const": "open"
+            },
+            "pinned": {
+              "const": false
+            }
+          },
+          "fields": [
+            {
+              "field": "title",
+              "label": "Title"
+            }
+          ],
+          "submitLabel": "Add note"
+        }
+      ]
+    },
+    "note-edit": {
+      "surface": "custom.page",
+      "slug": "note-edit",
+      "title": "Edit note",
+      "view": {
+        "kind": "edit",
+        "collection": "notes",
+        "record": {
+          "context": "recordId"
+        },
+        "fields": [
+          {
+            "field": "title",
+            "label": "Title"
+          },
+          {
+            "field": "state",
+            "label": "State"
+          }
+        ],
+        "links": [
+          {
+            "label": "Back",
+            "page": "job-notes",
+            "context": {
+              "jobId": {
+                "field": "jobId"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "note-close": {
+      "surface": "custom.page",
+      "slug": "note-close",
+      "title": "Close note",
+      "views": [
+        {
+          "id": "close",
+          "kind": "action",
+          "collection": "notes",
+          "record": {
+            "context": "recordId"
+          },
+          "steps": [
+            {
+              "id": "close",
+              "transition": {
+                "field": "state",
+                "from": ["open"],
+                "to": "done"
+              }
+            },
+            {
+              "id": "note",
+              "action": "jobs.addInternalNote",
+              "input": {
+                "jobId": {
+                  "field": "jobId"
+                },
+                "text": {
+                  "input": "comment"
+                },
+                "source": {
+                  "const": "feature"
+                }
+              }
+            }
+          ],
+          "fields": [
+            {
+              "input": "comment",
+              "label": "Comment"
+            }
+          ],
+          "submitLabel": "Close"
+        }
+      ]
+    }
+  }
+}

@@ -64,6 +64,9 @@
     "valid/build-status/succeeded.json": {
       "digest": "sha256:474df547358e3919d1456e046f2beb72409bb921b1cb8217aebd9237010c8ba8"
     },
+    "valid/capability-catalog/action-effect.json": {
+      "digest": "sha256:2e48e5cb51d078d03018c788fd778df62565b729ce995810c0c4094df7b8372e"
+    },
     "valid/capability-catalog/fieldservice.json": {
       "digest": "sha256:c3a0e2f23d73bcf593d15aaaaca6ccf2333aeb2dfb5d7c00b194c3934ba30421"
     },
@@ -150,6 +153,9 @@
     },
     "valid/feature-manifest/ui-only.json": {
       "digest": "sha256:c5d1a76cd2810fff6476aa2066185b847e74fd263a4e5dcd4409e565100ea8bc"
+    },
+    "valid/feature-plan/action-view.json": {
+      "digest": "sha256:7b7e2eabe98d7b20a929dbd9debe23b87c56e840c4ea3656538d299ffcc990b3"
     },
     "valid/feature-plan/collections.json": {
       "digest": "sha256:834f3f9723f8aadff370e9919673050e0efa127975d1b21950ac3f28677e09be"
@@ -326,7 +332,7 @@
       "digest": "sha256:0c845687c133938f588b1f22d8b657f2e34cde8be5c6da1e714b5fa8221b3c87"
     },
     "valid/local-installation-config/collection-operations.json": {
-      "digest": "sha256:7331d7cca6260679d7d5bb80b2204468ae30cf64a068d8d21d624c320273adde"
+      "digest": "sha256:b5c5922041d55a6fa0747247154a2d3d66187009eecfea33e366b1446d523668"
     },
     "valid/local-installation-config/field-service.json": {
       "digest": "sha256:a4eacc3bf3afaacfddd1ea5b8e7a6d9aef0063bc4da4f67ec46be8307301f336"
@@ -445,6 +451,9 @@
     "valid/slot-resolution/no-panels.json": {
       "digest": "sha256:3d8184d356fb959916c514b34805ea7c80a5306750798d14f4fac9f9da79615a"
     },
+    "valid/slot-resolution/page-action-sequence.json": {
+      "digest": "sha256:ab6931737b241dbba9d18932bf6c752c536d4b63786ecb4407b088a2060d246b"
+    },
     "valid/slot-resolution/query-and-create.json": {
       "digest": "sha256:1e4404eeabaa99a128e4c3ca5622c3e90dd0e18bba0b91a76544af3dbbdda7ff"
     },
@@ -499,6 +508,12 @@
     "valid/submit-problem/invalid-values.json": {
       "digest": "sha256:43da062b7e6716212290f4584bf8179a882577ef9cc33e95f18ab1657bfa386a"
     },
+    "valid/submit-problem/sequence-partial.json": {
+      "digest": "sha256:a695fd17828cef262ef0ebac48aa9a0620a06df2341b8dd36fba9cf91bd3101e"
+    },
+    "valid/submit-problem/sequence-unresolved.json": {
+      "digest": "sha256:a048bf758307b4ce31ea73e619814960866dfb309fc6d77c4a7eb50b4d9025b6"
+    },
     "valid/submit-problem/unavailable.json": {
       "digest": "sha256:c8d471fb7ad3e9b9e1578bab13ca3c0442e4a46ca1e4d351032ec721ff224963"
     },
@@ -528,6 +543,9 @@
     },
     "valid/submit-response/refreshed-panel.json": {
       "digest": "sha256:bf8acbe741f5c7a71d6145a52dfb7da083c9842d66897d1eba68d82b81d07a49"
+    },
+    "valid/submit-response/sequence-completed.json": {
+      "digest": "sha256:d84778ae7d6d7b707683e737435a645023bd8bc5626699609f0e6520f37743ee"
     },
     "valid/trust-root/two-roots.json": {
       "digest": "sha256:5412827c3573a69520faf639df0de0e575aca376c8bbe1f4f8f27b5e4bcd2ac5"
@@ -573,6 +591,9 @@
     },
     "valid/ui-tree/nodes-200.json": {
       "digest": "sha256:62ddf50af41bfa083b494f11b9df69d4caec1e6cb4bfc9b7bb60019be4857037"
+    },
+    "valid/ui-tree/page-action-sequence.json": {
+      "digest": "sha256:983b1b9378c48e75b0b9a09303e1f17e03e26c8f3a3c2a663a3f297e0d65779c"
     },
     "valid/ui-tree/page-edit-form.json": {
       "digest": "sha256:2651ad8949bad235d39b3f22d460851a583ca3f6e253971e24db14824e636512"
@@ -3548,6 +3569,102 @@
     "invalid/ui-tree/when-missing-then.json": {
       "stage": "schema",
       "reason": "then is required"
+    },
+    "invalid/ui-tree/steps-with-save-record.json": {
+      "stage": "semantic",
+      "reason": "steps exclude saveRecord, createRecord and thenAction"
+    },
+    "invalid/ui-tree/steps-two-transitions.json": {
+      "stage": "semantic",
+      "reason": "a form has at most one transition"
+    },
+    "invalid/ui-tree/steps-duplicate-id.json": {
+      "stage": "semantic",
+      "reason": "step ids are unique in a form"
+    },
+    "invalid/ui-tree/steps-to-in-from.json": {
+      "stage": "semantic",
+      "reason": "a transition never moves to one of its own from states"
+    },
+    "invalid/ui-tree/steps-transition-not-record-source.json": {
+      "stage": "semantic",
+      "reason": "a transition moves one of the tree's record sources"
+    },
+    "invalid/ui-tree/steps-form-bind-unknown-field.json": {
+      "stage": "semantic",
+      "reason": "form.* binds name a field of the form"
+    },
+    "invalid/ui-tree/steps-undeclared-data.json": {
+      "stage": "semantic",
+      "reason": "data.* binds name a declared data key"
+    },
+    "invalid/ui-tree/steps-empty.json": {
+      "stage": "schema",
+      "reason": "steps has 1 to 4 items"
+    },
+    "invalid/slot-resolution/steps-other-record.json": {
+      "stage": "semantic",
+      "reason": "a resolved transition is the record its source reads"
+    },
+    "invalid/slot-resolution/steps-differ.json": {
+      "stage": "semantic",
+      "reason": "resolved steps are the tree's steps in order"
+    },
+    "invalid/slot-resolution/steps-action-not-in-actions.json": {
+      "stage": "semantic",
+      "reason": "a step's action is among the panel's actions"
+    },
+    "invalid/submit-response/sequence-step-failed.json": {
+      "stage": "semantic",
+      "reason": "a submit-response lists only succeeded steps"
+    },
+    "invalid/submit-response/sequence-duplicate-step.json": {
+      "stage": "semantic",
+      "reason": "step ids are unique"
+    },
+    "invalid/submit-response/sequence-succeeded-with-code.json": {
+      "stage": "semantic",
+      "reason": "only a failed or unknown step has a code"
+    },
+    "invalid/submit-problem/sequence-succeeded-with-code.json": {
+      "stage": "semantic",
+      "reason": "only a failed or unknown step has a code"
+    },
+    "invalid/submit-problem/sequence-without-steps.json": {
+      "stage": "semantic",
+      "reason": "outcome and steps are present exactly with sequence_incomplete"
+    },
+    "invalid/submit-problem/steps-with-other-code.json": {
+      "stage": "semantic",
+      "reason": "outcome and steps are present exactly with sequence_incomplete"
+    },
+    "invalid/submit-problem/sequence-partial-without-failed.json": {
+      "stage": "semantic",
+      "reason": "a partial sequence has a succeeded and a failed step"
+    },
+    "invalid/submit-problem/sequence-partial-with-unknown.json": {
+      "stage": "semantic",
+      "reason": "a sequence is unresolved exactly when a step is unknown"
+    },
+    "invalid/submit-problem/sequence-unresolved-without-unknown.json": {
+      "stage": "semantic",
+      "reason": "a sequence is unresolved exactly when a step is unknown"
+    },
+    "invalid/capability-catalog/authorable-action-without-effect.json": {
+      "stage": "semantic",
+      "reason": "an authorable action has an effect"
+    },
+    "invalid/capability-catalog/effect-on-resource.json": {
+      "stage": "semantic",
+      "reason": "only action capabilities have an effect"
+    },
+    "invalid/capability-catalog/effect-transactional.json": {
+      "stage": "schema",
+      "reason": "an action effect is never transactional"
+    },
+    "invalid/feature-plan/step-transition-with-input.json": {
+      "stage": "schema",
+      "reason": "a transition step has no input"
     }
   }
 }

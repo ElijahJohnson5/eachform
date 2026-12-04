@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
   "title": "UiTree",
-  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, or query result), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
+  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, or query result), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "data", "root"],
@@ -211,7 +211,7 @@
     },
     "formBinding": {
       "title": "FormBinding",
-      "description": "The submitted value of a field of the enclosing form. Only in a form's `thenAction.input`.",
+      "description": "The submitted value of a field of the enclosing form. Only in a form's `thenAction.input` and its action steps' `input`.",
       "type": "object",
       "additionalProperties": false,
       "required": ["bind"],
@@ -645,7 +645,7 @@
     },
     "formSubmit": {
       "title": "FormSubmit",
-      "description": "What submitting does, in this order: write the record (compare-and-set against the version the browser saw) or create one, then call the host action. At least one of them; `saveRecord` and `createRecord` exclude each other. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version.",
+      "description": "What submitting does, in this order: write the record (compare-and-set against the version the browser saw) or create one, then call the host action. At least one of them; `saveRecord` and `createRecord` exclude each other. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version. Or, instead of all three, `steps` (page trees only, ADR-0018): an ordered action sequence the host SDK runs as one journaled execution.",
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
@@ -658,8 +658,128 @@
         },
         "thenAction": {
           "$ref": "#/$defs/thenAction"
+        },
+        "steps": {
+          "description": "An ordered action sequence (ADR-0018): each step runs only after the previous one succeeded, each step's authority is checked just before it runs, and a retry of the same submit (same idempotency key) resumes after the last step that succeeded. The form's fields feed the steps' inputs; they are never saved as record fields. After schema validation (stage `semantic`): not together with `saveRecord`, `createRecord` or `thenAction`, step ids unique, at most one `transition` step, a transition's `record` names one of the tree's record sources and its `to` is not among its `from`, and every `form.<field>` and `data.<key>` binding names a field of this form and a declared data key.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/submitStep"
+          }
         }
       }
+    },
+    "submitStep": {
+      "title": "SubmitStep",
+      "description": "One step of a form's action sequence: a record transition or a host action.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/transitionStep"
+        },
+        {
+          "$ref": "#/$defs/actionStep"
+        }
+      ]
+    },
+    "stepId": {
+      "title": "StepId",
+      "description": "Identifier of a step, unique within its form (lowerCamelCase), e.g. resolve.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z][A-Za-z0-9]*$"
+    },
+    "transitionStep": {
+      "title": "TransitionStep",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "transition"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/stepId"
+        },
+        "transition": {
+          "$ref": "#/$defs/recordTransition"
+        }
+      }
+    },
+    "recordTransition": {
+      "title": "RecordTransition",
+      "description": "Moves one field of the record that record source `record` reads from one of the `from` values to `to`, changing nothing else, with compare-and-set against the version the browser saw (the access class's `transition` operation, ADR-0018). The field is a string property of the collection's record schema that accepts every value named here and is not the collection's anchor (`check_tree_storage`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "field", "from", "to"],
+      "properties": {
+        "record": {
+          "$ref": "#/$defs/dataKey"
+        },
+        "field": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "from": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/optionValue"
+          }
+        },
+        "to": {
+          "$ref": "#/$defs/optionValue"
+        }
+      }
+    },
+    "actionStep": {
+      "title": "ActionStep",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "action"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/stepId"
+        },
+        "action": {
+          "$ref": "#/$defs/stepAction"
+        }
+      }
+    },
+    "stepAction": {
+      "title": "StepAction",
+      "description": "A host action of the sequence. `input` maps action input fields to literals, `slot.*` bindings, `form.<field>` values of this form or `data.*` values the host SDK resolved for the page (never sent by the browser); the SDK builds it on the server from the authoritative tree just before the step runs and validates it against the action's input schema.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "input"],
+      "properties": {
+        "name": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "input": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "$ref": "#/$defs/inputField"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/stepValue"
+          }
+        }
+      }
+    },
+    "stepValue": {
+      "title": "StepValue",
+      "description": "A literal, a `data.*` or `slot.*` binding, or a submitted form value.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/literal"
+        },
+        {
+          "$ref": "#/$defs/binding"
+        },
+        {
+          "$ref": "#/$defs/formBinding"
+        }
+      ]
     },
     "createRecord": {
       "title": "CreateRecord",

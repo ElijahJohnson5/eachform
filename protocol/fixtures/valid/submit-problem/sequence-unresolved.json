@@ -1,0 +1,22 @@
+{
+  "type": "about:blank",
+  "title": "Outcome unknown",
+  "status": 500,
+  "detail": "A step may have taken effect, but its result is unknown. It is not repeated; check before trying again.",
+  "code": "sequence_incomplete",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "outcome": "unresolved",
+  "steps": [
+    {
+      "id": "resolve",
+      "kind": "transition",
+      "state": "succeeded"
+    },
+    {
+      "id": "note",
+      "kind": "action",
+      "state": "unknown",
+      "code": "action_timeout"
+    }
+  ]
+}

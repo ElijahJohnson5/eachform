@@ -1040,7 +1040,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/capability-catalog.schema.json",
     "title": "CapabilityCatalog",
-    "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1200,6 +1200,33 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "items": {
               "$ref": "#/$defs/relationship"
             }
+          },
+          "effect": {
+            "$ref": "#/$defs/effect"
+          }
+        }
+      },
+      "effect": {
+        "title": "ActionEffect",
+        "description": "What an `action` capability changes in the host (ADR-0018), from the provider: `description` says what is written and where; `idempotency` is always `key` (the host server SDK runs an action at most once per tenant, action and idempotency key and replays the stored result); `transactional` is always `false`: the effect commits on its own, never in one transaction with a feature record or another action, so a sequence that uses it reports partial outcomes. Only action capabilities have it, and an action is authorable only with it.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "description",
+          "idempotency",
+          "transactional"
+        ],
+        "properties": {
+          "description": {
+            "$ref": "common.schema.json#/$defs/description"
+          },
+          "idempotency": {
+            "type": "string",
+            "const": "key"
+          },
+          "transactional": {
+            "type": "boolean",
+            "const": false
           }
         }
       },
@@ -1378,7 +1405,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "operations": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 4,
+            "maxItems": 5,
             "uniqueItems": true,
             "items": {
               "$ref": "common.schema.json#/$defs/recordOperation"
@@ -1399,6 +1426,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "$ref": "#/$defs/roleList"
               },
               "update": {
+                "$ref": "#/$defs/roleList"
+              },
+              "transition": {
                 "$ref": "#/$defs/roleList"
               }
             }
@@ -1558,13 +1588,14 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "recordOperation": {
         "title": "RecordOperation",
-        "description": "An operation on feature records under an access class: `read` one record, `list` records by a bounded query, `create` a record (server-generated id), `update` a record (compare-and-set).",
+        "description": "An operation on feature records under an access class: `read` one record, `list` records by a bounded query, `create` a record (server-generated id), `update` a record (compare-and-set), `transition` one declared field of a record from an allowed state to a target state, changing nothing else (compare-and-set, ADR-0018).",
         "type": "string",
         "enum": [
           "read",
           "list",
           "create",
-          "update"
+          "update",
+          "transition"
         ]
       },
       "traceId": {
@@ -2580,7 +2611,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
     "title": "FeaturePlan",
-    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit` or `create`, ADR-0016), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. Pre-parse limits: 64 KiB, depth 16.",
+    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. Pre-parse limits: 64 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -2895,7 +2926,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "collectionView": {
         "title": "CollectionView",
-        "description": "A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context) and fixed values from `set` (record fields the form does not ask for, each a literal the field's schema accepts). Which members each kind takes is checked by the plan checker.",
+        "description": "A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context) and fixed values from `set` (record fields the form does not ask for, each a literal the field's schema accepts). `action` (ADR-0018): a form over one record (`record`) that runs `steps` in order, at most one record `transition` and authorable host actions whose inputs bind to the record, the route context, literals or the form's own `fields` (each `{input, label}`, a control typed like the action input it feeds; never saved on the record). Which members each kind takes is checked by the plan checker.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -2913,7 +2944,8 @@ export const SCHEMAS: readonly SchemaDocument[] = [
               "list",
               "detail",
               "edit",
-              "create"
+              "create",
+              "action"
             ]
           },
           "title": {
@@ -2966,6 +2998,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 },
                 {
                   "$ref": "#/$defs/editField"
+                },
+                {
+                  "$ref": "#/$defs/inputField"
                 }
               ]
             }
@@ -2975,6 +3010,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "submitLabel": {
             "$ref": "#/$defs/label"
+          },
+          "steps": {
+            "description": "`action` only: the sequence, in order (1 to 4 steps, step ids unique, at most one `transition`).",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/$defs/step"
+            }
           }
         }
       },
@@ -3128,6 +3172,136 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000
+          }
+        }
+      },
+      "inputField": {
+        "title": "InputField",
+        "description": "`action` views: a form control that is not a record field but an input of the view's steps (`{ \"input\": <name> }` in a step's `input`), typed like the action input property it feeds (text, number, checkbox, or select for an `enum` with `options` labelling its values).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "input",
+          "label"
+        ],
+        "properties": {
+          "input": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "label": {
+            "$ref": "#/$defs/label"
+          },
+          "options": {
+            "$ref": "#/$defs/editField/properties/options"
+          }
+        }
+      },
+      "step": {
+        "title": "PlanStep",
+        "description": "One step of an `action` view: `transition` moves the view's record from one of `from` to `to` on `field` (a string field with `enum`, through the access class's `transition` operation; nothing else changes), or `action` runs an authorable host action with `input` bound to literals, the route context, the record (`field`, `record`) or the form (`input`).",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "transition"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/stepId"
+              },
+              "transition": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field",
+                  "from",
+                  "to"
+                ],
+                "properties": {
+                  "field": {
+                    "$ref": "common.schema.json#/$defs/fieldName"
+                  },
+                  "from": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "to": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "action",
+              "input"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/stepId"
+              },
+              "action": {
+                "$ref": "common.schema.json#/$defs/primitiveName"
+              },
+              "input": {
+                "type": "object",
+                "maxProperties": 32,
+                "propertyNames": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/stepBinding"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "stepId": {
+        "title": "PlanStepId",
+        "type": "string",
+        "maxLength": 32,
+        "pattern": "^[a-z][A-Za-z0-9]*$"
+      },
+      "stepBinding": {
+        "title": "PlanStepBinding",
+        "description": "A step input: a `PlanBinding` (`const`, `context`, `field` and `record` of the view's record), or `input`: a value the form asks for (one of the view's `fields`).",
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "maxProperties": 1,
+        "properties": {
+          "const": {
+            "$ref": "#/$defs/binding/properties/const"
+          },
+          "context": {
+            "$ref": "#/$defs/fieldPath"
+          },
+          "field": {
+            "$ref": "#/$defs/fieldPath"
+          },
+          "record": {
+            "$ref": "#/$defs/binding/properties/record"
+          },
+          "input": {
+            "$ref": "common.schema.json#/$defs/fieldName"
           }
         }
       }
@@ -3773,7 +3947,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "additionalProperties": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 4,
+          "maxItems": 5,
           "uniqueItems": true,
           "items": {
             "$ref": "common.schema.json#/$defs/recordOperation"
@@ -3886,7 +4060,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "additionalProperties": {
               "type": "array",
               "minItems": 1,
-              "maxItems": 4,
+              "maxItems": 5,
               "items": {
                 "$ref": "common.schema.json#/$defs/recordOperation"
               }
@@ -3957,7 +4131,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "additionalProperties": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 4,
+          "maxItems": 5,
           "uniqueItems": true,
           "items": {
             "$ref": "common.schema.json#/$defs/recordOperation"
@@ -4276,7 +4450,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "additionalProperties": {
               "type": "array",
               "minItems": 1,
-              "maxItems": 4,
+              "maxItems": 5,
               "uniqueItems": true,
               "items": {
                 "$ref": "common.schema.json#/$defs/recordOperation"
@@ -5101,7 +5275,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/slot-resolution.schema.json",
     "title": "SlotResolution",
-    "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal, for a query a query of the tree's collection with the tree's `where` fields, literal values and `limit`, 20 when the tree has none), `collections` names exactly the tree's record, query and `createRecord` collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `createRecord` the tree's collection with exactly its `set` fields and literal values, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
+    "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal, for a query a query of the tree's collection with the tree's `where` fields, literal values and `limit`, 20 when the tree has none), `collections` names exactly the tree's record, query and `createRecord` collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `createRecord` the tree's collection with exactly its `set` fields and literal values, `thenAction` the action's name, `steps` the tree's steps in order with each transition's record equal to the data entry of its record source and each action's name), and `actions` exactly the actions the tree's forms (also their action steps) and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -5340,7 +5514,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "resolvedForm": {
         "title": "ResolvedForm",
-        "description": "What submitting one form writes (`saveRecord`, with its id substituted, or `createRecord`, with its `set` values substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).",
+        "description": "What submitting one form writes (`saveRecord`, with its id substituted, or `createRecord`, with its `set` values substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`), or its action sequence (`steps`).",
         "type": "object",
         "additionalProperties": false,
         "minProperties": 1,
@@ -5352,6 +5526,36 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "$ref": "#/$defs/resolvedCreate"
           },
           "thenAction": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "steps": {
+            "description": "The form's action sequence, step by step in the tree's order: a transition with the record it moves (the data entry of its record source) or an action by name (an entry of the panel's `actions`).",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/$defs/resolvedStep"
+            }
+          }
+        }
+      },
+      "resolvedStep": {
+        "title": "ResolvedStep",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "minProperties": 2,
+        "maxProperties": 2,
+        "properties": {
+          "id": {
+            "$ref": "ui-tree.schema.json#/$defs/stepId"
+          },
+          "transition": {
+            "$ref": "#/$defs/resolvedRecord"
+          },
+          "action": {
             "$ref": "common.schema.json#/$defs/primitiveName"
           }
         }
@@ -5624,7 +5828,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/submit-problem.schema.json",
     "title": "SubmitProblem",
-    "description": "Every non-`200` body of the submit route (`application/problem+json`, RFC 9457), host server SDK -> browser. `code` is stable; `title` and `detail` are plain text for the user. Extension members: `panel` (the refreshed panel, when the SDK could build one, so the UI shows what was saved), `current` (with `version_conflict`: the record as stored now, null if it was deleted), `errors` (with `invalid_values`: per-field messages) and `reasons` (with `action_blocked`: the guard denials that blocked the action). Never contains runtime URLs, credentials, stack traces or raw input. After schema validation (stage `semantic`): `current` is present exactly with `version_conflict` (status 409), `errors` only with `invalid_values` (status 422), `reasons` only with `action_blocked`, and `panel` passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Every non-`200` body of the submit route (`application/problem+json`, RFC 9457), host server SDK -> browser. `code` is stable; `title` and `detail` are plain text for the user. Extension members: `panel` (the refreshed panel, when the SDK could build one, so the UI shows what was saved), `current` (with `version_conflict`: the record as stored now, null if it was deleted), `errors` (with `invalid_values`: per-field messages) `reasons` (with `action_blocked`: the guard denials that blocked the action), and `outcome` and `steps` (with `sequence_incomplete`: an action sequence that did not complete, ADR-0018). Never contains runtime URLs, credentials, stack traces or raw input. After schema validation (stage `semantic`): `current` is present exactly with `version_conflict` (status 409), `errors` only with `invalid_values` (status 422), `reasons` only with `action_blocked`, `outcome` and `steps` exactly with `sequence_incomplete` (step ids unique; `unresolved` exactly when a step is `unknown`, otherwise `partial` with at least one step `succeeded` and one `failed`), and `panel` passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -5696,6 +5900,23 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "maxItems": 16,
         "items": {
           "$ref": "#/$defs/blockReason"
+        }
+      },
+      "outcome": {
+        "description": "With `sequence_incomplete`: `partial` (some steps succeeded, a later one failed and none is unknown: submitting the same attempt again resumes) or `unresolved` (a step's outcome is unknown: submitting the same attempt again re-checks it through its attempt tag or idempotency key and never repeats it; until then the sequence stays incomplete).",
+        "type": "string",
+        "enum": [
+          "partial",
+          "unresolved"
+        ]
+      },
+      "steps": {
+        "description": "With `sequence_incomplete`: each step's outcome, in order.",
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "items": {
+          "$ref": "submit-response.schema.json#/$defs/stepOutcome"
         }
       }
     },
@@ -5900,7 +6121,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/submit-response.schema.json",
     "title": "SubmitResponse",
-    "description": "`200` body of the submit route (host server SDK -> browser): the refreshed panel after the record write and the action, in the `slot-response` panel shape, or null when the panel no longer renders for this user. Failures are `submit-problem` documents. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+    "description": "`200` body of the submit route (host server SDK -> browser): the refreshed panel after the record write and the action, in the `slot-response` panel shape, or null when the panel no longer renders for this user. For a form with an action sequence (`steps`, ADR-0018) it is sent only once every step succeeded, and `steps` lists them. Failures, also a sequence that did not complete, are `submit-problem` documents. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks, step ids are unique and every step `succeeded`. Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -5916,6 +6137,52 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "null"
           }
         ]
+      },
+      "steps": {
+        "description": "For a form with an action sequence: each step's outcome, in order (all `succeeded`).",
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "items": {
+          "$ref": "#/$defs/stepOutcome"
+        }
+      }
+    },
+    "$defs": {
+      "stepOutcome": {
+        "title": "StepOutcome",
+        "description": "The outcome of one step of an action sequence (ADR-0018): `succeeded` (done, in this attempt or an earlier one of the same execution; a retry never repeats it), `failed` (definitely not done; a retry runs it again), `unknown` (it may have taken effect, but its result is unknown; never run again automatically) or `pending` (not attempted, because an earlier step did not succeed). `code` says why a step failed or is unknown.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "ui-tree.schema.json#/$defs/stepId"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "transition",
+              "action"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "failed",
+              "unknown",
+              "pending"
+            ]
+          },
+          "code": {
+            "$ref": "submit-problem.schema.json#/$defs/problemCode"
+          }
+        }
       }
     }
   },
@@ -5966,7 +6233,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
     "title": "UiTree",
-    "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, or query result), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
+    "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, or query result), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -6197,7 +6464,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "formBinding": {
         "title": "FormBinding",
-        "description": "The submitted value of a field of the enclosing form. Only in a form's `thenAction.input`.",
+        "description": "The submitted value of a field of the enclosing form. Only in a form's `thenAction.input` and its action steps' `input`.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -6695,7 +6962,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "formSubmit": {
         "title": "FormSubmit",
-        "description": "What submitting does, in this order: write the record (compare-and-set against the version the browser saw) or create one, then call the host action. At least one of them; `saveRecord` and `createRecord` exclude each other. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version.",
+        "description": "What submitting does, in this order: write the record (compare-and-set against the version the browser saw) or create one, then call the host action. At least one of them; `saveRecord` and `createRecord` exclude each other. `saveRecord` must equal one of the tree's record sources (stage `semantic`), so the browser knows the expected version. Or, instead of all three, `steps` (page trees only, ADR-0018): an ordered action sequence the host SDK runs as one journaled execution.",
         "type": "object",
         "additionalProperties": false,
         "minProperties": 1,
@@ -6708,8 +6975,142 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "thenAction": {
             "$ref": "#/$defs/thenAction"
+          },
+          "steps": {
+            "description": "An ordered action sequence (ADR-0018): each step runs only after the previous one succeeded, each step's authority is checked just before it runs, and a retry of the same submit (same idempotency key) resumes after the last step that succeeded. The form's fields feed the steps' inputs; they are never saved as record fields. After schema validation (stage `semantic`): not together with `saveRecord`, `createRecord` or `thenAction`, step ids unique, at most one `transition` step, a transition's `record` names one of the tree's record sources and its `to` is not among its `from`, and every `form.<field>` and `data.<key>` binding names a field of this form and a declared data key.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/$defs/submitStep"
+            }
           }
         }
+      },
+      "submitStep": {
+        "title": "SubmitStep",
+        "description": "One step of a form's action sequence: a record transition or a host action.",
+        "anyOf": [
+          {
+            "$ref": "#/$defs/transitionStep"
+          },
+          {
+            "$ref": "#/$defs/actionStep"
+          }
+        ]
+      },
+      "stepId": {
+        "title": "StepId",
+        "description": "Identifier of a step, unique within its form (lowerCamelCase), e.g. resolve.",
+        "type": "string",
+        "maxLength": 32,
+        "pattern": "^[a-z][A-Za-z0-9]*$"
+      },
+      "transitionStep": {
+        "title": "TransitionStep",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "transition"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/stepId"
+          },
+          "transition": {
+            "$ref": "#/$defs/recordTransition"
+          }
+        }
+      },
+      "recordTransition": {
+        "title": "RecordTransition",
+        "description": "Moves one field of the record that record source `record` reads from one of the `from` values to `to`, changing nothing else, with compare-and-set against the version the browser saw (the access class's `transition` operation, ADR-0018). The field is a string property of the collection's record schema that accepts every value named here and is not the collection's anchor (`check_tree_storage`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record",
+          "field",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "record": {
+            "$ref": "#/$defs/dataKey"
+          },
+          "field": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "from": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/optionValue"
+            }
+          },
+          "to": {
+            "$ref": "#/$defs/optionValue"
+          }
+        }
+      },
+      "actionStep": {
+        "title": "ActionStep",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "action"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/stepId"
+          },
+          "action": {
+            "$ref": "#/$defs/stepAction"
+          }
+        }
+      },
+      "stepAction": {
+        "title": "StepAction",
+        "description": "A host action of the sequence. `input` maps action input fields to literals, `slot.*` bindings, `form.<field>` values of this form or `data.*` values the host SDK resolved for the page (never sent by the browser); the SDK builds it on the server from the authoritative tree just before the step runs and validates it against the action's input schema.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "input"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "common.schema.json#/$defs/primitiveName"
+          },
+          "input": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "$ref": "#/$defs/inputField"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/stepValue"
+            }
+          }
+        }
+      },
+      "stepValue": {
+        "title": "StepValue",
+        "description": "A literal, a `data.*` or `slot.*` binding, or a submitted form value.",
+        "anyOf": [
+          {
+            "$ref": "#/$defs/literal"
+          },
+          {
+            "$ref": "#/$defs/binding"
+          },
+          {
+            "$ref": "#/$defs/formBinding"
+          }
+        ]
       },
       "createRecord": {
         "title": "CreateRecord",

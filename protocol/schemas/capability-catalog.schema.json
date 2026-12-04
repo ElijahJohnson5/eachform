@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/capability-catalog.schema.json",
   "title": "CapabilityCatalog",
-  "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. Pre-parse limits: 1 MiB, depth 64.",
+  "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. Pre-parse limits: 1 MiB, depth 64.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -115,7 +115,22 @@
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/relationship" }
+        },
+        "effect": {
+          "$ref": "#/$defs/effect"
         }
+      }
+    },
+    "effect": {
+      "title": "ActionEffect",
+      "description": "What an `action` capability changes in the host (ADR-0018), from the provider: `description` says what is written and where; `idempotency` is always `key` (the host server SDK runs an action at most once per tenant, action and idempotency key and replays the stored result); `transactional` is always `false`: the effect commits on its own, never in one transaction with a feature record or another action, so a sequence that uses it reports partial outcomes. Only action capabilities have it, and an action is authorable only with it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "idempotency", "transactional"],
+      "properties": {
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "idempotency": { "type": "string", "const": "key" },
+        "transactional": { "type": "boolean", "const": false }
       }
     },
     "relationship": {
@@ -230,7 +245,7 @@
         "operations": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 4,
+          "maxItems": 5,
           "uniqueItems": true,
           "items": { "$ref": "common.schema.json#/$defs/recordOperation" }
         },
@@ -242,7 +257,8 @@
             "read": { "$ref": "#/$defs/roleList" },
             "list": { "$ref": "#/$defs/roleList" },
             "create": { "$ref": "#/$defs/roleList" },
-            "update": { "$ref": "#/$defs/roleList" }
+            "update": { "$ref": "#/$defs/roleList" },
+            "transition": { "$ref": "#/$defs/roleList" }
           }
         }
       }

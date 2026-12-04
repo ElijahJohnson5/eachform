@@ -1,0 +1,16 @@
+{
+  "panel": null,
+  "steps": [
+    {
+      "id": "resolve",
+      "kind": "transition",
+      "state": "succeeded"
+    },
+    {
+      "id": "note",
+      "kind": "action",
+      "state": "succeeded",
+      "code": "action_failed"
+    }
+  ]
+}

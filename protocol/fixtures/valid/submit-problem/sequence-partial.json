@@ -1,0 +1,23 @@
+{
+  "type": "about:blank",
+  "title": "Partly done",
+  "status": 500,
+  "detail": "Some steps were done and a later one failed. Submit again to finish; done steps are not repeated.",
+  "code": "sequence_incomplete",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "outcome": "partial",
+  "steps": [
+    {
+      "id": "resolve",
+      "kind": "transition",
+      "state": "succeeded"
+    },
+    {
+      "id": "note",
+      "kind": "action",
+      "state": "failed",
+      "code": "action_failed"
+    }
+  ],
+  "panel": null
+}

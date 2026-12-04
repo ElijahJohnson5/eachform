@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/submit-response.schema.json",
   "title": "SubmitResponse",
-  "description": "`200` body of the submit route (host server SDK -> browser): the refreshed panel after the record write and the action, in the `slot-response` panel shape, or null when the panel no longer renders for this user. Failures are `submit-problem` documents. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+  "description": "`200` body of the submit route (host server SDK -> browser): the refreshed panel after the record write and the action, in the `slot-response` panel shape, or null when the panel no longer renders for this user. For a form with an action sequence (`steps`, ADR-0018) it is sent only once every step succeeded, and `steps` lists them. Failures, also a sequence that did not complete, are `submit-problem` documents. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks, step ids are unique and every step `succeeded`. Pre-parse limits: 1 MiB, depth 64.",
   "type": "object",
   "additionalProperties": false,
   "required": ["panel"],
@@ -16,6 +16,40 @@
           "type": "null"
         }
       ]
+    },
+    "steps": {
+      "description": "For a form with an action sequence: each step's outcome, in order (all `succeeded`).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "$ref": "#/$defs/stepOutcome"
+      }
+    }
+  },
+  "$defs": {
+    "stepOutcome": {
+      "title": "StepOutcome",
+      "description": "The outcome of one step of an action sequence (ADR-0018): `succeeded` (done, in this attempt or an earlier one of the same execution; a retry never repeats it), `failed` (definitely not done; a retry runs it again), `unknown` (it may have taken effect, but its result is unknown; never run again automatically) or `pending` (not attempted, because an earlier step did not succeed). `code` says why a step failed or is unknown.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "state"],
+      "properties": {
+        "id": {
+          "$ref": "ui-tree.schema.json#/$defs/stepId"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["transition", "action"]
+        },
+        "state": {
+          "type": "string",
+          "enum": ["succeeded", "failed", "unknown", "pending"]
+        },
+        "code": {
+          "$ref": "submit-problem.schema.json#/$defs/problemCode"
+        }
+      }
     }
   }
 }

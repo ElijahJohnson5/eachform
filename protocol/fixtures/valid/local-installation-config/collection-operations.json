@@ -40,7 +40,7 @@
       "grants": ["jobs.read"],
       "collections": ["notes"],
       "collectionOperations": {
-        "notes": ["read", "list", "create", "update"]
+        "notes": ["read", "list", "create", "update", "transition"]
       }
     }
   ]
