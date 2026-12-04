@@ -79,6 +79,7 @@ impl Installations {
                 grants: entry.grants.clone(),
                 collections: entry.granted_collections().to_vec(),
                 operations: entry.collection_operations.clone().unwrap_or_default(),
+                artifact: None,
             });
         }
         Self::assemble(
@@ -118,6 +119,7 @@ impl Installations {
                 grants,
                 collections,
                 operations,
+                artifact,
             } = entry;
             let id = &feature.manifest.id;
             for grant in &grants {
@@ -153,6 +155,7 @@ impl Installations {
             let installs = tenants.entry(tenant).or_default();
             installs.push(Installation {
                 feature,
+                artifact,
                 grants: grants.into_iter().collect(),
                 collections: collections.into_iter().collect(),
                 operations: operations

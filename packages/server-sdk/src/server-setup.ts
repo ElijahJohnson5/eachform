@@ -4,10 +4,11 @@
  * background work (connection warm-up, installation index).
  */
 import { EachformConfigError } from './errors.ts';
+import { resolveGuardFleet } from './guard-fleet.ts';
 import { storageIdempotencyPort } from './idempotency.ts';
 import { InstallationIndexCache, resolveIndexOptions } from './installation-index.ts';
 import { consoleLogger, safeLogger } from './logger.ts';
-import { resolveRuntimeConfig } from './runtime-client.ts';
+import { resolveRuntimeConfig, warmUpConnection } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
 import type { EachformServerOptions } from './server-options.ts';
 import { commitRegistration, registerComponent } from './server-registration.ts';
@@ -96,6 +97,7 @@ export function createServerState<THost>(
       error instanceof Error ? error.message : 'invalid runtime config',
     );
   }
+  const fleet = resolveGuardFleet(options.guardFleet);
   const indexOptions =
     options.installationIndex === undefined
       ? undefined
@@ -136,6 +138,7 @@ export function createServerState<THost>(
     warmUp: undefined,
     storageService: undefined,
     installationIndex,
+    fleet,
   };
   for (const [name, permission] of Object.entries(options.permissions ?? {})) {
     state.permissions.set(name, { description: permission.description });
@@ -157,6 +160,8 @@ export function createServerState<THost>(
     logger,
   );
   if (runtime?.warmUp) startWarmUp(state, runtime);
+  // Fleet members' connections too (fire and forget: a cold member fails closed, never open).
+  for (const member of fleet.values()) if (member.warmUp) void warmUpConnection(member);
   if (installationIndex) startInstallationIndex(state, installationIndex);
   return state;
 }

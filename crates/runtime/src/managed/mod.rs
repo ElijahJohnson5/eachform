@@ -185,6 +185,8 @@ impl Syncer {
         let instance_id = store
             .instance_id(|| format!("rt-{}", random_hex(16)))
             .map_err(StartError)?;
+        // Attestations name this instance (ADR-0021).
+        runtime.set_instance_id(&instance_id);
         let syncer = Self {
             inner: Arc::new(Inner {
                 runtime,

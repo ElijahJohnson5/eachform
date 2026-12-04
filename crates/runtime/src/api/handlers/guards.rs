@@ -3,23 +3,28 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use eachform_protocol::attestation::{ATTESTATION_HEADER, GuardSetMember};
 use eachform_protocol::{GuardEnvelope, HookDefinition, Stage, decode};
 use hyper::body::Bytes;
+use hyper::header::HeaderValue;
 use hyper::{Response, StatusCode};
 use serde_json::Value;
 use tracing::{debug, info, warn};
 
 use super::{ResponseBody, elapsed_ms, error, json, wire_name};
-use crate::api::{ApiOptions, Runtime, Serving};
-use crate::installations::{Installation, Installations};
+use crate::api::attest::{Evaluated, enforced};
+use crate::api::{Active, ApiOptions, Runtime, Serving};
+use crate::installations::Installations;
 use crate::sandbox::{CancelToken, GuardOutcome, Limits, UnavailableKind, evaluate_hook};
 
 impl Runtime {
     pub(super) async fn evaluate_guard(
         &self,
-        installations: &Arc<Installations>,
+        active: &Arc<Active>,
+        key_id: &str,
         body: Bytes,
     ) -> Response<ResponseBody> {
+        let installations = active.installations();
         let started = Instant::now();
         let envelope: GuardEnvelope = match decode(&body) {
             Ok(envelope) => envelope,
@@ -34,7 +39,7 @@ impl Runtime {
             }
         };
         let generation = installations.generation();
-        let outcome = self.evaluate(installations, &envelope, body).await;
+        let (outcome, guard_set) = self.evaluate(installations, &envelope, body.clone()).await;
         let wire = outcome.to_evaluation_outcome(generation, envelope.context.trace_id.as_str());
         let (kind, unavailable) = match &outcome {
             GuardOutcome::Allowed => ("allowed", None),
@@ -60,17 +65,46 @@ impl Runtime {
             // Sanitized host-side diagnostic; may quote guest text, never the input.
             debug!(trace_id = %envelope.context.trace_id, detail = %unavailable.detail, "guard unavailable");
         }
-        json(StatusCode::OK, &wire)
+        let mut response = json(StatusCode::OK, &wire);
+        // The receipt a host enforcing this hook as mandatory keeps (ADR-0021). Without a guard
+        // set (the request never reached the guards) there is nothing to attest.
+        if let Some(guard_set) = guard_set {
+            let evaluated = Evaluated {
+                key_id,
+                tenant: &envelope.context.tenant_id,
+                hook: &envelope.hook,
+                trace_id: envelope.context.trace_id.as_str(),
+                request_body: &body,
+                guard_set: &guard_set,
+                outcome: kind,
+            };
+            let token = self.evaluation_attestation(active, &evaluated);
+            match token.and_then(|token| HeaderValue::from_str(&token).ok()) {
+                Some(value) => {
+                    response.headers_mut().insert(ATTESTATION_HEADER, value);
+                }
+                None => {
+                    warn!(trace_id = %envelope.context.trace_id, "evaluation attestation could not be sealed")
+                }
+            }
+        }
+        response
     }
 
+    /// Evaluates the envelope; also returns the guard set the evaluation enforced, once the
+    /// request got as far as choosing guards (`None` for invalid input).
     async fn evaluate(
         &self,
         installations: &Installations,
         envelope: &GuardEnvelope,
         body: Bytes,
-    ) -> GuardOutcome {
-        let invalid =
-            |detail: &str| GuardOutcome::call_unavailable(UnavailableKind::InvalidInput, detail);
+    ) -> (GuardOutcome, Option<Vec<GuardSetMember>>) {
+        let invalid = |detail: &str| {
+            (
+                GuardOutcome::call_unavailable(UnavailableKind::InvalidInput, detail),
+                None,
+            )
+        };
         let context = &envelope.context;
         if context.app_id != installations.app_id()
             || context.environment != installations.environment()
@@ -91,24 +125,28 @@ impl Runtime {
         // disabled feature's guards are removed.
         let kill_switch = self.kill_switch();
         let installs = installations.installations(&context.tenant_id);
+        // The guards that run, without the kill switch's effective disables, and their set.
+        let (guards, guard_set) = enforced(
+            &kill_switch,
+            installations,
+            &context.tenant_id,
+            &envelope.hook,
+            &hook.version,
+        );
         let denied = kill_switch.deny_reasons(&context.tenant_id, &envelope.hook, installs);
         if !denied.is_empty() {
-            return GuardOutcome::Denied { reasons: denied };
+            return (GuardOutcome::Denied { reasons: denied }, Some(guard_set));
         }
         if kill_switch.denies_everything() {
             // A tenant without installed features: no feature for a denial reason to name.
-            return GuardOutcome::call_unavailable(
-                UnavailableKind::KillSwitch,
-                "the kill switch policy was invalid at start: everything is denied",
+            return (
+                GuardOutcome::call_unavailable(
+                    UnavailableKind::KillSwitch,
+                    "the kill switch policy was invalid at start: everything is denied",
+                ),
+                Some(guard_set),
             );
         }
-        let mut guards = installations.guards(&context.tenant_id, &envelope.hook, &hook.version);
-        let disabled: Vec<&str> = installs
-            .iter()
-            .filter(|install| kill_switch.disables(&context.tenant_id, install))
-            .map(Installation::feature_id)
-            .collect();
-        guards.retain(|guard| !disabled.contains(&guard.feature()));
         let limits = hook_limits(&self.inner.options, hook);
 
         // Per-tenant admission before the global permit (WP-P1R finding 3, `admission`): a
@@ -121,9 +159,12 @@ impl Runtime {
         })
         .await;
         let Ok(Some(permit)) = admitted else {
-            return GuardOutcome::call_unavailable(
-                UnavailableKind::Timeout,
-                "no evaluation slot within the hook budget",
+            return (
+                GuardOutcome::call_unavailable(
+                    UnavailableKind::Timeout,
+                    "no evaluation slot within the hook budget",
+                ),
+                Some(guard_set),
             );
         };
         let cancel = CancelToken::new();
@@ -132,9 +173,10 @@ impl Runtime {
             tokio::task::spawn_blocking(move || evaluate_hook(&guards, &body, &limits, &cancel));
         let outcome = task.await;
         drop(permit);
-        outcome.unwrap_or_else(|_| {
+        let outcome = outcome.unwrap_or_else(|_| {
             GuardOutcome::call_unavailable(UnavailableKind::Trap, "evaluation task failed")
-        })
+        });
+        (outcome, Some(guard_set))
     }
 }
 

@@ -2,6 +2,7 @@ import 'server-only';
 import {
   authorized,
   createEachformServer,
+  guardFleetFromEnv,
   installationIndexFromEnv,
   jsonSchema,
   protocolSchema,
@@ -134,6 +135,10 @@ export const eachform = createEachformServer({
   // complete jobs; everyone else still fails closed. Neither set (local mode, a build, the
   // contract export): undefined, and every outage fails closed as before.
   installationIndex: installationIndexFromEnv(),
+  // Mandatory completion guard through a fleet of runtime instances (ADR-0021):
+  // EACHFORM_GUARD_FLEET="a=http://127.0.0.1:7171,b=http://127.0.0.1:7172" (same key as above).
+  // Only organizations with a guard_enforcement row use it (see eachform/guard-enforcement.ts).
+  guardFleet: guardFleetFromEnv(),
   // Same authentication as the REST API: bearer token, or session cookie plus same-origin check.
   resolveContext: async (request) => {
     const auth = await authenticateRequest(getDb(), request);

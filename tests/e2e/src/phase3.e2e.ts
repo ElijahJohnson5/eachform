@@ -22,6 +22,8 @@ import { closeDb, getDb } from '../../../apps/reference-field-service/src/server
 import { seed } from '../../../apps/reference-field-service/src/server/db/seed.ts';
 import { setup as resetAppDatabase } from '../../../apps/reference-field-service/src/test/global-setup.ts';
 import {
+  addChecklist,
+  addVerifiedPhotos,
   call,
   cloneJob,
   completeViaRest,
@@ -30,6 +32,7 @@ import {
   sessionCookie,
   slotRequest,
   storedRecords,
+  TENANTS,
   USERS,
 } from './harness.ts';
 import { ControlPlaneProxy } from './managed/proxy.ts';
@@ -71,7 +74,8 @@ const HIGH = JOBS.acmeCommercialHigh;
 /** Tenant A jobs the scenarios add (clones of HIGH: commercial, tech1, no photos). */
 const GUARDED = 'job_p3e_guarded'; // 7 500 $: the guard always denies (photos missing)
 const RECORDS = 'job_p3e_records'; // checklist answers written under v1.2.0, read after rollback
-const allowedJob = (n: number) => `job_p3e_allowed_${n}`; // 3 000 $: the guard allows
+// 3 000 $ with 3 verified photos and a checklist: the guard allows (no approval at or under $5,000).
+const allowedJob = (n: number) => `job_p3e_allowed_${n}`;
 const birchJob = (n: number) => `job_p3e_birch_${n}`; // tenant B: no feature installed
 
 const timings: Record<string, number> = {};
@@ -419,6 +423,10 @@ beforeAll(async () => {
   for (let n = 1; n <= 6; n += 1) {
     // oxlint-disable-next-line no-await-in-loop -- a handful of rows
     await cloneJob(HIGH.id, allowedJob(n), 300_000);
+    // oxlint-disable-next-line no-await-in-loop -- a handful of rows
+    await addVerifiedPhotos(allowedJob(n), TENANTS.acme.id, 3, USERS.acmeSupervisor.id);
+    // oxlint-disable-next-line no-await-in-loop -- a handful of rows
+    await addChecklist(allowedJob(n), TENANTS.acme.id, USERS.acmeTech1.id);
     // oxlint-disable-next-line no-await-in-loop -- a handful of rows
     await cloneJob(JOBS.birchCommercialHigh.id, birchJob(n), 750_000);
   }

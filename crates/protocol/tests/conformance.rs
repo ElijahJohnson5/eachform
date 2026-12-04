@@ -225,23 +225,26 @@ fn raw_parse_vectors_match() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// Tentative reference rule for the installation-compliance guard (spec §12).
+/// Reference rule for the installation-compliance guard (approved, ADR-0021): every commercial
+/// job needs 3 verified photos and a complete checklist; over 500000 cents also an approval.
 fn reference_rule(input: &JobBeforeCompleteInput) -> Value {
     let (job, evidence) = (&input.job, &input.evidence);
-    if job.kind == JobKind::Commercial && job.value_cents > 500_000 {
-        if evidence.verified_photo_refs.len() < 3 {
-            return json!({"allowed": false, "reasonCode": "compliance.photos_missing"});
-        }
-        if !evidence.checklist_complete {
-            return json!({"allowed": false, "reasonCode": "compliance.checklist_incomplete"});
-        }
-        if !evidence
+    if job.kind != JobKind::Commercial {
+        return json!({"allowed": true});
+    }
+    if evidence.verified_photo_refs.len() < 3 {
+        return json!({"allowed": false, "reasonCode": "compliance.photos_missing"});
+    }
+    if !evidence.checklist_complete {
+        return json!({"allowed": false, "reasonCode": "compliance.checklist_incomplete"});
+    }
+    if job.value_cents > 500_000
+        && !evidence
             .supervisor_approval
             .as_ref()
             .is_some_and(|approval| approval.approved)
-        {
-            return json!({"allowed": false, "reasonCode": "compliance.supervisor_approval_missing"});
-        }
+    {
+        return json!({"allowed": false, "reasonCode": "compliance.supervisor_approval_missing"});
     }
     json!({"allowed": true})
 }
@@ -263,14 +266,26 @@ fn guard_cases_follow_the_reference_rule() {
         .collect();
     assert_eq!(envelopes, cases.keys().cloned().collect::<BTreeSet<_>>());
 
+    // The approval threshold: 499999 and 500000 complete with evidence alone, 500001 does not.
+    for value in ["499999", "500000"] {
+        assert_eq!(
+            cases[format!("valid/guard-envelope/jbc-commercial-{value}-evidence-no-approval.json")
+                .as_str()],
+            json!({"allowed": true})
+        );
+    }
     assert_eq!(
-        cases["valid/guard-envelope/jbc-commercial-500000-no-evidence.json"],
-        json!({"allowed": true})
+        cases["valid/guard-envelope/jbc-commercial-500001-approval-null.json"],
+        json!({"allowed": false, "reasonCode": "compliance.supervisor_approval_missing"})
     );
-    assert_eq!(
-        cases["valid/guard-envelope/jbc-commercial-500001-no-evidence.json"],
-        json!({"allowed": false, "reasonCode": "compliance.photos_missing"})
-    );
+    // Evidence is required at every value, approval or not.
+    for value in ["499999", "500000", "500001"] {
+        assert_eq!(
+            cases[format!("valid/guard-envelope/jbc-commercial-{value}-no-evidence-approved.json")
+                .as_str()],
+            json!({"allowed": false, "reasonCode": "compliance.photos_missing"})
+        );
+    }
 
     for (path, expected) in cases {
         let envelope: GuardEnvelope = decode(&read(path)).unwrap();

@@ -196,11 +196,35 @@
     "valid/guard-envelope/jbc-commercial-0-no-evidence.json": {
       "digest": "sha256:a672e4329f564a9497c483c32d3580a4bff33ff0f55f13765ed649cc548dfd1c"
     },
+    "valid/guard-envelope/jbc-commercial-499999-evidence-no-approval.json": {
+      "digest": "sha256:1e3f590fbec6f53f46030c5a236c7ed690b001dd711cf9a742929c428a58803e"
+    },
+    "valid/guard-envelope/jbc-commercial-499999-no-evidence-approved.json": {
+      "digest": "sha256:3c1c9eb9d0cb78c77e18539c97663264448fe1bde38dc068a631d26a3215b3bf"
+    },
+    "valid/guard-envelope/jbc-commercial-499999-no-evidence.json": {
+      "digest": "sha256:2f4ea6c9a73e7c2fef3d71a3cfc545700c5f4dbe1ae51b837c1d4909cbc6b614"
+    },
+    "valid/guard-envelope/jbc-commercial-499999-photos-only-approved.json": {
+      "digest": "sha256:e950494b81924448386284164afc4c6d5b5942f14cf17e62557f0d97739560f8"
+    },
+    "valid/guard-envelope/jbc-commercial-500000-evidence-no-approval.json": {
+      "digest": "sha256:23d339874fd776571bdc6561475c29b48ba0969edbde9370db4ed37ea9f8ba03"
+    },
     "valid/guard-envelope/jbc-commercial-500000-float-notation.json": {
       "digest": "sha256:c5038ccbc117a49350f897bdc788553bfab37efe75469e7f19a5d6533c40cdaa"
     },
+    "valid/guard-envelope/jbc-commercial-500000-full-evidence.json": {
+      "digest": "sha256:dab144bf91c5c71c94894442a782ce0e880aa7599d9712bd46d7792d84a13841"
+    },
+    "valid/guard-envelope/jbc-commercial-500000-no-evidence-approved.json": {
+      "digest": "sha256:96ae6acfff886ac69f5299311115c8c5978751fc59671cac04ffc32864f7acf6"
+    },
     "valid/guard-envelope/jbc-commercial-500000-no-evidence.json": {
       "digest": "sha256:c5038ccbc117a49350f897bdc788553bfab37efe75469e7f19a5d6533c40cdaa"
+    },
+    "valid/guard-envelope/jbc-commercial-500000-photos-only-approved.json": {
+      "digest": "sha256:15ce9999b6c8d850fb87ca3062979f373bf25ff1a5e3859a35fbd27fee02c45b"
     },
     "valid/guard-envelope/jbc-commercial-500001-approval-false.json": {
       "digest": "sha256:2c3bf8d37286b803beb5e60647b0410c5d32807cf73eb2535c74e5abde06879b"
@@ -213,6 +237,9 @@
     },
     "valid/guard-envelope/jbc-commercial-500001-full-evidence.json": {
       "digest": "sha256:d5b5da6263b9bbfc2c3c26b8e1150ce5f467da65be7a7ffe81c92160ef51c0a8"
+    },
+    "valid/guard-envelope/jbc-commercial-500001-no-evidence-approved.json": {
+      "digest": "sha256:eaca91456bfd947e97c3015e790d8f77a662ac6044f54da38dc2f14792dc2a33"
     },
     "valid/guard-envelope/jbc-commercial-500001-no-evidence.json": {
       "digest": "sha256:c878db20c1147d69770bf4c07eccb275be8be652a8109fe1c2f4901ac7ad1bc6"

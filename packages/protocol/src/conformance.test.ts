@@ -64,18 +64,20 @@ function parse(c: RawCase): unknown {
   return parseDocument(documentName(c.document), fromHex(c.hex));
 }
 
-/** Tentative reference rule for the installation-compliance guard (spec §12). */
+/**
+ * Reference rule for the installation-compliance guard (approved, ADR-0021): every commercial job
+ * needs 3 verified photos and a complete checklist; over 500000 cents also an approval.
+ */
 function referenceRule({ job, evidence }: JobBeforeCompleteInput): GuardResult {
-  if (job.kind === 'commercial' && job.valueCents > 500_000) {
-    if (evidence.verifiedPhotoRefs.length < 3) {
-      return { allowed: false, reasonCode: 'compliance.photos_missing' };
-    }
-    if (!evidence.checklistComplete) {
-      return { allowed: false, reasonCode: 'compliance.checklist_incomplete' };
-    }
-    if (evidence.supervisorApproval?.approved !== true) {
-      return { allowed: false, reasonCode: 'compliance.supervisor_approval_missing' };
-    }
+  if (job.kind !== 'commercial') return { allowed: true };
+  if (evidence.verifiedPhotoRefs.length < 3) {
+    return { allowed: false, reasonCode: 'compliance.photos_missing' };
+  }
+  if (!evidence.checklistComplete) {
+    return { allowed: false, reasonCode: 'compliance.checklist_incomplete' };
+  }
+  if (job.valueCents > 500_000 && evidence.supervisorApproval?.approved !== true) {
+    return { allowed: false, reasonCode: 'compliance.supervisor_approval_missing' };
   }
   return { allowed: true };
 }
@@ -126,6 +128,9 @@ describe('raw parse vectors', () => {
   });
 });
 
+const commercialCase = (name: string) =>
+  guards.cases[`valid/guard-envelope/jbc-commercial-${name}.json`];
+
 describe('installation-compliance guard cases', () => {
   const envelopes = Object.keys(expectations.valid).filter((path) => {
     if (documentOf(path) !== 'guard-envelope') return false;
@@ -137,11 +142,19 @@ describe('installation-compliance guard cases', () => {
     expect(Object.keys(guards.cases).toSorted()).toEqual(envelopes.toSorted());
   });
 
-  it('includes the 500000 / 500001 cent boundary', () => {
-    const at = guards.cases['valid/guard-envelope/jbc-commercial-500000-no-evidence.json'];
-    const over = guards.cases['valid/guard-envelope/jbc-commercial-500001-no-evidence.json'];
-    expect(at).toEqual({ allowed: true });
-    expect(over).toEqual({ allowed: false, reasonCode: 'compliance.photos_missing' });
+  it('includes the 499999 / 500000 / 500001 cent approval boundary, evidence required at each', () => {
+    expect(commercialCase('499999-evidence-no-approval')).toEqual({ allowed: true });
+    expect(commercialCase('500000-evidence-no-approval')).toEqual({ allowed: true });
+    expect(commercialCase('500001-approval-null')).toEqual({
+      allowed: false,
+      reasonCode: 'compliance.supervisor_approval_missing',
+    });
+    for (const value of ['499999', '500000', '500001']) {
+      expect(commercialCase(`${value}-no-evidence-approved`)).toEqual({
+        allowed: false,
+        reasonCode: 'compliance.photos_missing',
+      });
+    }
   });
 
   it.each(Object.entries(guards.cases))('%s', (path, expected) => {

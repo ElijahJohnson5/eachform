@@ -4,6 +4,8 @@ import { checkContractFile, exportBundle, writeContractFile } from './contract.t
 import type { ContractCheck, ExportedContract, WriteContractOptions } from './contract.ts';
 import { GuardDeniedError, GuardUnavailableError } from './errors.ts';
 import type { AllowedDecision, GuardDecision } from './errors.ts';
+import { openFleetAttestation, requestReadiness } from './guard-fleet.ts';
+import type { AttestationClaims, ReadinessRequest, ReadinessResult } from './guard-fleet.ts';
 import { evaluateGuard } from './guard.ts';
 import type { GuardCallOptions } from './guard.ts';
 import type { IndexRefreshResult, InstallationIndexStatus } from './installation-index.ts';
@@ -289,6 +291,41 @@ export class EachformServer<THost = undefined> {
     const codes = this.#state.hooks.get(hook)?.errorCodes;
     if (decision.outcome === 'denied') throw new GuardDeniedError(hook, decision, codes?.denied);
     throw new GuardUnavailableError(hook, decision, codes?.unavailable);
+  }
+
+  /** The guard fleet's member names (`guardFleet`), in configuration order. */
+  guardFleetMembers(): readonly string[] {
+    return [...this.#state.fleet.keys()];
+  }
+
+  /**
+   * Asks fleet member `member` for a readiness attestation for a tenant and hook (ADR-0021):
+   * its instance and boot, the generation it serves, its lease, the guard set it enforces and
+   * whether its kill switch denies the hook. Verified (MAC, kind, challenge) before it is
+   * returned. Never throws.
+   */
+  attestGuardReadiness(
+    member: string,
+    request: ReadinessRequest,
+    options: { readonly timeoutMs?: number } = {},
+  ): Promise<ReadinessResult> {
+    const runtime = this.#state.fleet.get(member);
+    if (!runtime) {
+      return Promise.resolve({
+        ok: false,
+        detail: `guard fleet member ${member} is not configured`,
+      });
+    }
+    return requestReadiness(runtime, request, options.timeoutMs);
+  }
+
+  /**
+   * Verifies an attestation token (a stored readiness token, or an allowed decision's
+   * `receipt.token`) under fleet member `member`'s key. `undefined` if it does not verify.
+   */
+  openGuardAttestation(member: string, token: string): AttestationClaims | undefined {
+    const runtime = this.#state.fleet.get(member);
+    return runtime ? openFleetAttestation(runtime, token) : undefined;
   }
 
   /**

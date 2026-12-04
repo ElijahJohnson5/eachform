@@ -79,6 +79,7 @@
 
 mod bundle;
 mod files;
+mod guard_set;
 mod load;
 mod panels;
 mod steps;
@@ -283,6 +284,8 @@ impl LoadedPanel {
 #[derive(Debug, Clone)]
 pub struct Installation {
     feature: Arc<LoadedFeature>,
+    /// Managed mode: the artifact descriptor digest this installation runs (ADR-0021).
+    artifact: Option<String>,
     grants: BTreeSet<String>,
     /// Storage collections granted to this installation (each declared by the feature).
     collections: BTreeSet<String>,
@@ -301,6 +304,15 @@ impl Installation {
     #[must_use]
     pub fn manifest(&self) -> &FeatureManifest {
         &self.feature.manifest
+    }
+
+    /// The exact artifact this installation runs: the artifact descriptor digest in managed mode,
+    /// the manifest digest in local mode. A guard set names guards by it (ADR-0021).
+    #[must_use]
+    pub fn artifact(&self) -> &str {
+        self.artifact
+            .as_deref()
+            .unwrap_or(&self.feature.manifest_digest)
     }
 
     /// Permissions granted to this installation.
@@ -394,4 +406,6 @@ pub(crate) struct InstallationEntry {
     pub(crate) collections: Vec<String>,
     /// Granted record operations per collection.
     pub(crate) operations: BTreeMap<String, Vec<RecordOperation>>,
+    /// Managed mode: the artifact descriptor digest.
+    pub(crate) artifact: Option<String>,
 }

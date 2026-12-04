@@ -225,6 +225,14 @@ export async function addVerifiedPhotos(
   }
 }
 
+/** Records the job's inspection checklist as completed by `userId` (host evidence). */
+export async function addChecklist(jobId: string, tenantId: string, userId: string): Promise<void> {
+  await getPool().query(
+    'INSERT INTO job_checklists (job_id, tenant_id, completed_by) VALUES ($1, $2, $3)',
+    [jobId, tenantId, userId],
+  );
+}
+
 /** Inserts an in-progress job like an existing one but with another id and value. */
 export async function cloneJob(fromId: string, id: string, valueCents: number): Promise<void> {
   await getPool().query(

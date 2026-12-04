@@ -111,10 +111,10 @@ fn probe(mode_name: &str) -> Result<String, (UnavailableKind, String)> {
 // --- allow / deny (reference rule, boundary fixtures) -----------------------------------------
 
 #[test]
-fn allow_boundary_500000_without_evidence() {
+fn allow_boundary_500000_with_evidence_without_approval() {
     let outcome = evaluate_guard(
         &reference(),
-        &envelope("tenant-a", job("commercial", 500_000, 0, false, None)),
+        &envelope("tenant-a", job("commercial", 500_000, 3, true, None)),
         &limits(),
     );
     assert_eq!(outcome, GuardOutcome::Allowed);
@@ -126,7 +126,7 @@ fn allow_standard_and_fully_evidenced_commercial() {
     for input in [
         job("standard", 10_000_000, 0, false, None),
         job("commercial", 500_001, 3, true, Some(true)),
-        job("commercial", 0, 0, false, None),
+        job("commercial", 0, 3, true, None),
     ] {
         assert_eq!(
             evaluate_guard(&module, &envelope("tenant-a", input), &limits()),
@@ -172,6 +172,15 @@ fn deny_reports_first_failing_requirement() {
         (
             job("commercial", 500_001, 3, true, Some(false)),
             "compliance.supervisor_approval_missing",
+        ),
+        // Evidence is required at every value (ADR-0021), approval only above 500000.
+        (
+            job("commercial", 500_000, 0, false, Some(true)),
+            "compliance.photos_missing",
+        ),
+        (
+            job("commercial", 499_999, 3, false, None),
+            "compliance.checklist_incomplete",
         ),
     ];
     for (input, code) in cases {
@@ -897,7 +906,7 @@ fn concurrency_32_parallel_evaluations() {
                     let value = 500_000 + u64::from((i + j) % 2 == 1);
                     let outcome = evaluate_guard(
                         &module,
-                        &envelope("tenant-a", job("commercial", value, 0, false, None)),
+                        &envelope("tenant-a", job("commercial", value, 3, true, None)),
                         &limits(),
                     );
                     if value > 500_000 {
@@ -1030,7 +1039,7 @@ fn hook_deny_wins_in_stable_feature_order() {
     let deny = load("b-deny", "deny-all");
     let allow = load("c-allow", "allow-all");
     let over = envelope("tenant-a", job("commercial", 500_001, 0, false, None));
-    let at = envelope("tenant-a", job("commercial", 500_000, 0, false, None));
+    let at = envelope("tenant-a", job("commercial", 500_000, 3, true, None));
     let cancel = CancelToken::new();
 
     // Given in reverse order; reasons come back sorted by feature id.

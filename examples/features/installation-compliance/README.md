@@ -1,9 +1,11 @@
 # installation-compliance
 
 Reference feature for the breakthrough demo (spec §1, §12): a read-only inspection panel in the
-job sidebar and the `job.beforeComplete` guard. Rule (ADR-0006 gate decision 5): a `commercial`
-job worth strictly more than $5,000.00 (`valueCents > 500000`) can be completed only with at
-least 3 verified photos, a complete checklist and an approving supervisor.
+job sidebar and the `job.beforeComplete` guard. Rule (approved, ADR-0021; it replaces ADR-0006
+gate decision 5): a `commercial` job of any value can be completed only with at least 3 verified
+photos and a complete checklist, and one worth strictly more than $5,000.00
+(`valueCents > 500000`) also needs an approving supervisor. Standard jobs are not checked. The
+guard only denies: who may complete a job at all is the host's own rule.
 
 Phase 2 adds an **inspection checklist form** to the panel (feature version 1.1.0). The feature
 stores the technician's answers in its own `inspections` collection (feature storage, kept by

@@ -884,19 +884,34 @@ The host server SDK calls the runtime over HTTP/1.1 with JSON bodies, on loopbac
 network. The base path is `/v1`. Browsers never reach it: the host's same-origin route
 (`slot-response`) is the only thing the browser sees.
 
-| Endpoint                      | Auth   | Request body         | `200` body                                        |
-| ----------------------------- | ------ | -------------------- | ------------------------------------------------- |
-| `POST /v1/evaluate-guard`     | signed | `guard-envelope`     | `evaluation-outcome`                              |
-| `POST /v1/resolve-slot`       | signed | `slot-request`       | `slot-resolution`                                 |
-| `POST /v1/resolve-navigation` | signed | `navigation-request` | `navigation-resolution`                           |
-| `POST /v1/resolve-page`       | signed | `page-request`       | `page-resolution`                                 |
-| `GET /v1/installation-index`  | signed | none                 | `signed-envelope` (`eachform/installation-index`) |
-| `GET /v1/health`              | none   | none                 | `runtime-health`                                  |
+| Endpoint                      | Auth   | Request body                | `200` body                                        |
+| ----------------------------- | ------ | --------------------------- | ------------------------------------------------- |
+| `POST /v1/evaluate-guard`     | signed | `guard-envelope`            | `evaluation-outcome`                              |
+| `POST /v1/resolve-slot`       | signed | `slot-request`              | `slot-resolution`                                 |
+| `POST /v1/resolve-navigation` | signed | `navigation-request`        | `navigation-resolution`                           |
+| `POST /v1/resolve-page`       | signed | `page-request`              | `page-resolution`                                 |
+| `GET /v1/installation-index`  | signed | none                        | `signed-envelope` (`eachform/installation-index`) |
+| `POST /v1/guard-readiness`    | signed | `{tenant, hook, challenge}` | `{"attestation": token}` (ADR-0021)               |
+| `GET /v1/health`              | none   | none                        | `runtime-health`                                  |
 
 - `installation-index` (Phase 3, managed mode) returns the active snapshot's signed index
   envelope as canonical JSON, also after its lease ended (the SDK checks `notAfter`). In local
   mode or before a snapshot is active it answers `404` `not_found`, with the response MAC like
   every answer to a verified request.
+
+- **Attestations** (ADR-0021). Every evaluated `evaluate-guard` answer also carries
+  `x-eachform-guard-attestation`: an evaluation receipt binding the instance, its boot, the
+  generation, the guard set (`sha256:` of the sorted `{feature, artifact}` list the instance runs
+  for the tenant and hook after kill-switch disables), the lease end, `issuedAt` (ms), the request
+  body's sha256, the trace id and the outcome. `guard-readiness` answers a readiness attestation
+  (identity, generation, guard set and its members, lease end, `killSwitchDeny`, the host's
+  challenge of 32–128 lowercase hex) only for an active generation within its lease; otherwise
+  `503` `snapshot_expired` / `state_unknown` (`400` `invalid_request` / `unknown_hook` for a bad
+  body). A token is `v1.<base64url(canonical JSON)>.<hex HMAC-SHA256>` under
+  HKDF-SHA256(salt `eachform/v1`, IKM runtime secret, info `eachform/v1/attestation`) over
+  `eachform-attestation-v1\n` followed by the canonical JSON; vectors in
+  `fixtures/attestation/vectors.json`. The response MAC still authenticates the answer; the token
+  is what a host keeps and verifies again in its own transaction.
 
 - `resolve-slot` serves the slot's panels for one tenant (Slot resolutions below). The host SDK
   calls it to render a slot and again before every form submit and button press, and never uses

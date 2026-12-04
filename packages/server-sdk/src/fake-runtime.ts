@@ -49,6 +49,7 @@ import type {
 } from '@eachform/protocol';
 import { SIGNED_REQUEST_HEADERS } from '@eachform/protocol/signing';
 
+import { deriveAttestationKey } from './attestation.ts';
 import { decisions } from './fake-runtime-api.ts';
 import type {
   FakeDecision,
@@ -61,6 +62,7 @@ import type {
   PageCall,
   SlotCall,
 } from './fake-runtime-api.ts';
+import { defaultAttestation, readinessAnswer, receiptHeaders } from './fake-runtime-attest.ts';
 import {
   bodyBytes,
   decodeSecret,
@@ -86,6 +88,7 @@ export type {
   SlotCall,
 } from './fake-runtime-api.ts';
 
+export type { FakeAttestation } from './fake-runtime-attest.ts';
 export { resolveInstalledPanel } from './fake-runtime-panels.ts';
 export type { FakeInstalledPanel, FakePanel } from './fake-runtime-panels.ts';
 export { createTestSigningAuthority, testInstallationIndex } from './fake-runtime-signing.ts';
@@ -143,9 +146,10 @@ const send = (
   status: number,
   body: unknown,
   mac: { request: RecordedRequest; keyId: string; secret: Uint8Array } | undefined,
+  extra: Readonly<Record<string, string>> = {},
 ): void => {
   const bytes = body instanceof Uint8Array ? Buffer.from(body) : bodyBytes(body);
-  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  const headers: Record<string, string> = { 'content-type': 'application/json', ...extra };
   if (mac)
     Object.assign(headers, responseMacHeaders(mac.request, mac.keyId, mac.secret, status, bytes));
   response.writeHead(status, headers);
@@ -159,6 +163,8 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
   const keys: Readonly<Record<string, Uint8Array>> = { [keyId]: secretBytes };
   const generation = options.generation ?? 1;
   const impostorSecret = Uint8Array.from(randomBytes(32));
+  const attestationKey = deriveAttestationKey(secretBytes);
+  const attestation = () => defaultAttestation(options.appId, options.environment);
   const seenNonces = new Map<string, number>();
   const sockets = new Set<Socket>();
 
@@ -184,6 +190,7 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
     health: {} as FakeHealthState,
     installationIndex: undefined as FakeRuntime['installationIndex'],
     outage: false as FakeRuntime['outage'],
+    attestation: attestation(),
     reset() {
       runtime.calls.length = 0;
       runtime.slotCalls.length = 0;
@@ -197,6 +204,7 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
       runtime.health = {};
       runtime.installationIndex = undefined;
       runtime.outage = false;
+      runtime.attestation = attestation();
     },
     close: async () => {
       for (const socket of sockets) socket.destroy();
@@ -246,7 +254,8 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
       route === 'POST /v1/resolve-slot' ||
       route === 'POST /v1/resolve-page' ||
       route === 'POST /v1/resolve-navigation' ||
-      route === 'GET /v1/installation-index';
+      route === 'GET /v1/installation-index' ||
+      route === 'POST /v1/guard-readiness';
     if (!known) {
       send(response, request.path.includes('?') ? 400 : 404, undefined, undefined);
       return;
@@ -282,6 +291,13 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
           ? 'state_unknown'
           : undefined;
 
+    if (route === 'POST /v1/guard-readiness') {
+      const key = runtime.impostor ? impostorSecret : attestationKey;
+      const ready = readinessAnswer(runtime, key, request.body, stateKind);
+      send(response, ready.status, ready.body, mac);
+      return;
+    }
+
     if (route === 'POST /v1/evaluate-guard') {
       let envelope;
       try {
@@ -314,7 +330,16 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
         envelope.context.traceId,
       );
       validateValue('evaluation-outcome', outcome);
-      send(response, 200, outcome, mac);
+      const skip = runtime.impostor || stateKind !== undefined;
+      const receipt = receiptHeaders(
+        runtime,
+        attestationKey,
+        skip,
+        envelope,
+        request.body,
+        outcome,
+      );
+      send(response, 200, outcome, mac, receipt);
       return;
     }
 

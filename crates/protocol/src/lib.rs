@@ -14,6 +14,7 @@
 
 mod api;
 mod artifacts;
+pub mod attestation;
 mod canonical;
 mod checks;
 mod compat;

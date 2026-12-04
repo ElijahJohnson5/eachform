@@ -110,7 +110,7 @@ impl fmt::Display for SigningError {
 
 impl std::error::Error for SigningError {}
 
-fn is_lower_hex(value: &str, len: usize) -> bool {
+pub(crate) fn is_lower_hex(value: &str, len: usize) -> bool {
     value.len() == len
         && value
             .bytes()
@@ -324,7 +324,7 @@ impl ResponseKey {
 
 /// HKDF-SHA256 (RFC 5869) with a 32-byte output, which is the single expand block
 /// `T(1) = HMAC(PRK, info || 0x01)` with `PRK = HMAC(salt, IKM)`.
-fn hkdf_sha256_32(salt: &[u8], ikm: &[u8], info: &[u8]) -> Option<[u8; 32]> {
+pub(crate) fn hkdf_sha256_32(salt: &[u8], ikm: &[u8], info: &[u8]) -> Option<[u8; 32]> {
     let mut extract = Hmac::<Sha256>::new_from_slice(salt).ok()?;
     extract.update(ikm);
     let prk = extract.finalize().into_bytes();
@@ -445,7 +445,7 @@ pub fn parse_runtime_keys(value: &str) -> Result<BTreeMap<String, Vec<u8>>, Sign
     Ok(keys)
 }
 
-fn to_hex(bytes: &[u8]) -> String {
+pub(crate) fn to_hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
@@ -455,7 +455,7 @@ fn to_hex(bytes: &[u8]) -> String {
     out
 }
 
-fn from_hex(hex: &str) -> Option<Vec<u8>> {
+pub(crate) fn from_hex(hex: &str) -> Option<Vec<u8>> {
     if !hex.len().is_multiple_of(2) {
         return None;
     }

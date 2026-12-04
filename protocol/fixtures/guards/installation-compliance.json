@@ -1,18 +1,50 @@
 {
-  "$comment": "Expected guard results for the installation-compliance reference guard on the guard-envelope fixtures (tentative rule, docs/plans/phase0-shared-contracts.md). Compare `allowed` and `reasonCode` only; `message` is free text. Shared by crates/protocol, packages/protocol, the sandbox spike and later host tests.",
+  "$comment": "Expected guard results for the installation-compliance reference guard on the guard-envelope fixtures (approved rule, ADR-0021). Compare `allowed` and `reasonCode` only; `message` is free text. Shared by crates/protocol, packages/protocol, the compiled guard in crates/runtime and the guard's own tests.",
   "feature": "installation-compliance",
   "hook": "job.beforeComplete",
   "hookVersion": "1.0.0",
-  "rule": "A commercial job with valueCents > 500000 (strictly over $5,000.00) is allowed only with >= 3 verifiedPhotoRefs, checklistComplete true and supervisorApproval.approved true; otherwise denied with the first failing reason in this order: compliance.photos_missing, compliance.checklist_incomplete, compliance.supervisor_approval_missing. Standard jobs and jobs <= 500000 cents are allowed. Reading the spec's 'photos, checklist or approved supervisor' as all three is an open question.",
+  "rule": "A commercial job of any value is allowed only with >= 3 verifiedPhotoRefs and checklistComplete true; a commercial job with valueCents > 500000 (strictly over $5,000.00) also needs supervisorApproval.approved true. Otherwise denied with the first failing reason in this order: compliance.photos_missing, compliance.checklist_incomplete, compliance.supervisor_approval_missing. Standard jobs are always allowed (the guard is deny-only; host authorization is separate).",
   "cases": {
     "valid/guard-envelope/jbc-commercial-0-no-evidence.json": {
+      "allowed": false,
+      "reasonCode": "compliance.photos_missing"
+    },
+    "valid/guard-envelope/jbc-commercial-499999-evidence-no-approval.json": {
+      "allowed": true
+    },
+    "valid/guard-envelope/jbc-commercial-499999-no-evidence-approved.json": {
+      "allowed": false,
+      "reasonCode": "compliance.photos_missing"
+    },
+    "valid/guard-envelope/jbc-commercial-499999-no-evidence.json": {
+      "allowed": false,
+      "reasonCode": "compliance.photos_missing"
+    },
+    "valid/guard-envelope/jbc-commercial-499999-photos-only-approved.json": {
+      "allowed": false,
+      "reasonCode": "compliance.checklist_incomplete"
+    },
+    "valid/guard-envelope/jbc-commercial-500000-evidence-no-approval.json": {
       "allowed": true
     },
     "valid/guard-envelope/jbc-commercial-500000-float-notation.json": {
+      "allowed": false,
+      "reasonCode": "compliance.photos_missing"
+    },
+    "valid/guard-envelope/jbc-commercial-500000-full-evidence.json": {
       "allowed": true
     },
+    "valid/guard-envelope/jbc-commercial-500000-no-evidence-approved.json": {
+      "allowed": false,
+      "reasonCode": "compliance.photos_missing"
+    },
     "valid/guard-envelope/jbc-commercial-500000-no-evidence.json": {
-      "allowed": true
+      "allowed": false,
+      "reasonCode": "compliance.photos_missing"
+    },
+    "valid/guard-envelope/jbc-commercial-500000-photos-only-approved.json": {
+      "allowed": false,
+      "reasonCode": "compliance.checklist_incomplete"
     },
     "valid/guard-envelope/jbc-commercial-500001-approval-false.json": {
       "allowed": false,
@@ -28,6 +60,10 @@
     },
     "valid/guard-envelope/jbc-commercial-500001-full-evidence.json": {
       "allowed": true
+    },
+    "valid/guard-envelope/jbc-commercial-500001-no-evidence-approved.json": {
+      "allowed": false,
+      "reasonCode": "compliance.photos_missing"
     },
     "valid/guard-envelope/jbc-commercial-500001-no-evidence.json": {
       "allowed": false,

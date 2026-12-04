@@ -285,6 +285,39 @@ fetches now; `close()` stops the periodic refresh.
   same rules. Anyone who can answer on the health port can raise the generation floor and so
   turn the bypass off (fail closed).
 
+## Mandatory guards across runtime instances (guard fleet)
+
+A host that sends a guarded operation to more than one runtime instance and treats the guard as
+mandatory (ADR-0021) names the instances and keeps its own enforcement state:
+
+```ts
+import { createEachformServer, guardFleetFromEnv, runtimeFromEnv } from '@eachform/server';
+
+export const eachform = createEachformServer({
+  // ...
+  runtime: runtimeFromEnv(),
+  // EACHFORM_GUARD_FLEET="a=http://10.0.0.5:7171,b=http://10.0.0.6:7171" (key: EACHFORM_RUNTIME_*)
+  guardFleet: guardFleetFromEnv(),
+});
+```
+
+- `evaluateGuard(hook, input, { context, member: 'a' })` evaluates on that member, never uses the
+  installation-index bypass, and an allowed decision carries `receipt` (`member`, `token`,
+  `requestSha256`): the member's MACed evaluation attestation.
+- `attestGuardReadiness(member, { tenant, hook, challenge })` returns the member's verified
+  readiness claims (instance, boot, generation, guard set, lease end, kill switch deny);
+  `newChallenge()` makes a challenge.
+- `openGuardAttestation(member, token)` verifies a stored token again (inside your transaction).
+- `checkReadiness(claims, scope)` and `checkReceipt(claims, scope)` return `undefined` when the
+  claims prove what your locked state requires (guard set from `guardSetDigest`, generation floor,
+  freshness, lease, request digest and trace id, instance and boot), else a reason for your logs.
+- Refuse with `new GuardFenceError(hook, traceId, userText, diagnostic, code)`: a
+  `GuardUnavailableError` (503, kind `enforcement_fenced`) whose `detail` is your text.
+
+The reference app's `src/server/eachform/guard-enforcement.ts` and `guard-rollout.ts` show the
+complete barrier and rollout. The fake runtime attests too (`runtime.attestation`: instance, boot,
+guards, lease, kill switch deny, `restart()`).
+
 ## Same-origin slot route: what the SDK does and what the host must do
 
 The handler accepts only `POST` with `content-type: application/json`, a body ≤ 16 KiB

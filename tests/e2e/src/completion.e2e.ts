@@ -58,13 +58,13 @@ describe('exit gate 1: tenant A, commercial job over $5,000 with missing evidenc
       '--user',
       USERS.acmeSupervisor.email,
       HIGH.id,
-      JOBS.acmeCommercialLow.id,
+      JOBS.acmeStandardHigh.id,
     ]);
     expect(result.code).toBe(1);
     expect(result.stdout).toContain(
       `${HIGH.id}\tfailed\tcompletion_blocked\t3 verified photos required, 2 provided`,
     );
-    expect(result.stdout).toContain(`${JOBS.acmeCommercialLow.id}\tcompleted`);
+    expect(result.stdout).toContain(`${JOBS.acmeStandardHigh.id}\tcompleted`);
     expect(await jobStatus(HIGH.id)).toBe('in_progress');
   });
 
@@ -105,23 +105,51 @@ describe('exit gate 2: tenant A with full evidence', () => {
     });
   });
 
-  it('applies the rule strictly above $5,000.00: 500000 completes, 500001 does not', async () => {
+  it('needs approval strictly above $5,000.00: with evidence, 499999 and 500000 complete, 500001 does not', async () => {
     const tech = USERS.acmeTech1.apiToken;
+    await cloneJob(JOBS.acmeCommercialAtThreshold.id, 'job_e2e_499999', 499_999);
     await cloneJob(JOBS.acmeCommercialAtThreshold.id, 'job_e2e_500001', 500_001);
-    expect((await completeViaRest('job_e2e_500001', tech)).status).toBe(422);
+    const jobs = ['job_e2e_499999', JOBS.acmeCommercialAtThreshold.id, 'job_e2e_500001'];
+    for (const id of jobs) {
+      // Without evidence every commercial job is blocked, whatever its value.
+      // oxlint-disable-next-line no-await-in-loop -- one job at a time
+      expect(await completeViaRest(id, tech)).toMatchObject(
+        blocked('compliance.photos_missing', '3 verified photos required, 0 provided'),
+      );
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await addVerifiedPhotos(id, TENANTS.acme.id, 3, USERS.acmeSupervisor.id);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect((await call('POST', `/api/jobs/${id}/checklist`, { token: tech })).status).toBe(200);
+    }
+    expect(await completeViaRest('job_e2e_500001', tech)).toMatchObject(
+      blocked(
+        'compliance.supervisor_approval_missing',
+        'supervisor approval required for commercial jobs over $5,000',
+      ),
+    );
+    expect(await completeViaRest('job_e2e_499999', tech)).toMatchObject({
+      status: 200,
+      body: { job: { valueCents: 499_999, status: 'completed' } },
+    });
     expect(await completeViaRest(JOBS.acmeCommercialAtThreshold.id, tech)).toMatchObject({
       status: 200,
       body: { job: { valueCents: 500_000, status: 'completed' } },
     });
+    expect(await jobStatus('job_e2e_500001')).toBe('in_progress');
   });
 
-  it('leaves standard jobs and small commercial jobs to the original rules', async () => {
+  it('leaves standard jobs alone and needs evidence, not approval, on small commercial jobs', async () => {
     expect((await completeViaRest(JOBS.acmeStandardHigh.id, USERS.acmeTech1.apiToken)).status).toBe(
       200,
     );
-    expect(
-      (await completeViaRest(JOBS.acmeCommercialLow.id, USERS.acmeTech2.apiToken)).status,
-    ).toBe(200);
+    const tech2 = USERS.acmeTech2.apiToken;
+    const low = JOBS.acmeCommercialLow.id;
+    expect(await completeViaRest(low, tech2)).toMatchObject(
+      blocked('compliance.photos_missing', '3 verified photos required, 0 provided'),
+    );
+    await addVerifiedPhotos(low, TENANTS.acme.id, 3, USERS.acmeSupervisor.id);
+    expect((await call('POST', `/api/jobs/${low}/checklist`, { token: tech2 })).status).toBe(200);
+    expect((await completeViaRest(low, tech2)).status).toBe(200);
   });
 });
 

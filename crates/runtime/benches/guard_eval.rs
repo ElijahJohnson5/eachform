@@ -49,9 +49,9 @@ fn envelope(value_cents: u64) -> Result<Vec<u8>> {
         "input": {
             "job": { "id": "job_1", "kind": "commercial", "valueCents": value_cents, "status": "in_progress" },
             "evidence": {
-                "verifiedPhotoRefs": [{ "id": "ph_1" }, { "id": "ph_2" }],
+                "verifiedPhotoRefs": [{ "id": "ph_1" }, { "id": "ph_2" }, { "id": "ph_3" }],
                 "checklistComplete": true,
-                "supervisorApproval": { "approved": true, "approverId": "user_9" }
+                "supervisorApproval": null
             }
         }
     }))?)

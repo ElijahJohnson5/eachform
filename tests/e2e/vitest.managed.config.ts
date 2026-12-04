@@ -12,6 +12,8 @@ import { defineConfig } from 'vitest/config';
 // src/issues-managed/) publishes Customer Issue Tracking with its action sequence the same way.
 // M3 slice 3 (src/studio-publish.e2e.ts, stack in src/studio-publish/) runs Studio preview,
 // publication request, provider approval, activation and rollback on its own control database.
+// M3 slice 4 (src/guard-rollout.e2e.ts, stack in src/guard-rollout/) rolls the completion guard
+// out, suspends it and rolls it back across two runtime instances on its own control database.
 export default defineConfig({
   resolve: {
     conditions: ['@eachform/source'],
@@ -28,6 +30,7 @@ export default defineConfig({
       'src/studio*.e2e.ts',
       'src/equipment-managed.e2e.ts',
       'src/issues-managed.e2e.ts',
+      'src/guard-rollout.e2e.ts',
     ],
     fileParallelism: false,
     // Real builds, a real lease running out and control-plane outages: minutes, not seconds.

@@ -12,6 +12,7 @@
     "db:migrate": "node --conditions=react-server src/scripts/migrate.ts",
     "db:seed": "node --conditions=react-server src/scripts/seed.ts",
     "dev": "next dev",
+    "guard-rollout": "node --conditions=react-server --conditions=@eachform/source src/scripts/guard-rollout.ts",
     "start": "next start",
     "test": "vitest run"
   },

@@ -1,9 +1,11 @@
 /**
  * `job.beforeComplete` v1.0.0 guard for the installation-compliance reference feature.
  *
- * Rule (tentative, see docs/plans/phase0-shared-contracts.md): a `commercial` job worth strictly
- * more than $5,000.00 (500000 cents) may complete only with at least 3 verified photos, a completed
- * checklist and an approving supervisor. The first failing requirement is reported.
+ * Rule (approved, ADR-0021): a `commercial` job of any value may complete only with at least 3
+ * verified photos and a completed checklist; one worth strictly more than $5,000.00 (500000 cents)
+ * also needs an approving supervisor. Standard jobs are not checked. The first failing requirement
+ * is reported, in that order. The guard only denies (deny-only): host authorization still decides
+ * who may complete a job at all.
  */
 import { defineGuard, type GuardDefinition, type GuardResult } from '@eachform/guest';
 
@@ -22,17 +24,15 @@ export interface BeforeCompleteInput {
   };
 }
 
-/** Jobs above this value (in cents) need full compliance evidence. */
+/** Commercial jobs above this value (in cents) also need supervisor approval. */
 export const HIGH_VALUE_THRESHOLD_CENTS = 500_000;
-/** Minimum number of verified photos for a high-value commercial job. */
+/** Minimum number of verified photos for every commercial job. */
 export const REQUIRED_PHOTOS = 3;
 
 /** The rule as a plain function, so it can be unit-tested outside the sandbox. */
 export function checkBeforeComplete(input: BeforeCompleteInput): GuardResult {
   const { job, evidence } = input;
-  if (job.kind !== 'commercial' || job.valueCents <= HIGH_VALUE_THRESHOLD_CENTS) {
-    return { allowed: true };
-  }
+  if (job.kind !== 'commercial') return { allowed: true };
   if (evidence.verifiedPhotoRefs.length < REQUIRED_PHOTOS) {
     return {
       allowed: false,
@@ -47,7 +47,10 @@ export function checkBeforeComplete(input: BeforeCompleteInput): GuardResult {
       message: 'installation checklist must be complete',
     };
   }
-  if (evidence.supervisorApproval?.approved !== true) {
+  if (
+    job.valueCents > HIGH_VALUE_THRESHOLD_CENTS &&
+    evidence.supervisorApproval?.approved !== true
+  ) {
     return {
       allowed: false,
       reasonCode: 'compliance.supervisor_approval_missing',

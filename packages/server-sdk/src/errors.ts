@@ -6,6 +6,8 @@ import type {
   UnavailableOutcome,
 } from '@eachform/protocol';
 
+import type { GuardReceipt } from './guard-fleet.ts';
+
 /**
  * Why the SDK itself could not obtain a valid runtime decision. Every kind blocks like a denial.
  *
@@ -25,6 +27,9 @@ import type {
  *   key. SDK-only: the runtime never produces it, so it is not a protocol `UnavailableKind`.
  *   Logged at `error`.
  * - `internal_error`: an unexpected error inside the SDK (a bug); still fails closed
+ * - `enforcement_fenced`: the host's own enforcement state for a mandatory guard refused the
+ *   operation (a rollout in progress or blocked, a suspension, or a receipt that does not prove
+ *   the current rules ran; ADR-0021). Raised by the host through `GuardFenceError`.
  */
 export type SdkUnavailableKind =
   | 'timeout'
@@ -36,12 +41,15 @@ export type SdkUnavailableKind =
   | 'runtime_rejected'
   | 'invalid_response'
   | 'unauthenticated_response'
-  | 'internal_error';
+  | 'internal_error'
+  | 'enforcement_fenced';
 
 /** The runtime allowed the operation. */
 export interface RuntimeAllowedDecision extends AllowedOutcome {
   readonly allowed: true;
   readonly source: 'runtime';
+  /** For a call with `member` (a guard fleet, ADR-0021): the member's evaluation receipt. */
+  readonly receipt?: GuardReceipt;
 }
 
 /**

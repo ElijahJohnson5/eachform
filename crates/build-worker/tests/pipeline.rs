@@ -53,7 +53,7 @@ fn the_example_builds_reproducibly_into_a_verified_artifact() {
         "{:#?}",
         result.report.diagnostics
     );
-    assert_eq!(result.report.tests.len(), 8);
+    assert_eq!(result.report.tests.len(), 9);
     assert!(
         result
             .report
