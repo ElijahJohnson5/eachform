@@ -240,11 +240,6 @@ depends = ["build-worker:image"]
 run = "cargo nextest run -p eachform-build-worker --locked"
 env.EACHFORM_BUILD_WORKER_DOCKER_TESTS = "1"
 
-[tasks."sandbox:extism-comparison"]
-description = "Re-run the sandbox matrix against the Extism host SDK (spike evidence)"
-depends = ["guests:build"]
-run = "cargo nextest run -p eachform-runtime --features extism-comparison --test extism_comparison --locked"
-
 [tasks."rust:deny"]
 description = "Dependency advisories, licenses, bans and sources"
 run = "cargo deny --locked check"

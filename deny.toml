@@ -23,12 +23,6 @@ allow = [
 confidence-threshold = 0.9
 unused-allowed-license = "allow"
 
-[[licenses.exceptions]]
-# Build-time only (header generator in extism's build.rs; nothing is linked into our binaries).
-# Reached only through eachform-runtime's optional `extism-comparison` feature (WP-B evidence).
-crate = "cbindgen"
-allow = ["MPL-2.0"]
-
 [licenses.private]
 # Workspace crates are `publish = false` and unlicensed until a license is chosen (spec §18).
 ignore = true

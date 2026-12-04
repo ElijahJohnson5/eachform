@@ -1,7 +1,7 @@
 //! Guard sandbox (Phase 0 spike, WP-B): run pure TypeScript guards compiled to WASM.
 //!
-//! - **Engine:** Wasmtime, used directly. Extism was evaluated first; see `docs/phase0/sandbox.md`
-//!   for why it is only kept behind the `extism-comparison` feature.
+//! - **Engine:** Wasmtime, used directly. Extism was evaluated first and rejected; see
+//!   `docs/phase0/sandbox.md` and ADR-0004.
 //! - **Guest ABI:** modules produced by `extism-js` (Extism JS PDK). The Extism kernel functions are
 //!   implemented host-side in [`kernel`]; the WASI preview 1 surface is a deny-by-default shim in
 //!   [`imports`]. Clock and randomness trap; there is no filesystem, network, env or stdin.
@@ -20,8 +20,6 @@ mod cache;
 mod compile;
 pub mod contract;
 mod engine;
-#[cfg(feature = "extism-comparison")]
-pub mod extism_comparison;
 pub mod imports;
 mod kernel;
 pub mod limits;
