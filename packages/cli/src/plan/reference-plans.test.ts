@@ -196,19 +196,26 @@ describe('schema diagnostics on verbatim authoring inputs (docs/phase0)', () => 
     ]);
   });
 
-  it('phase B: the create view with set is now a valid plan, the committed issue plan', () => {
-    const attempt = check(regression('issues-create-set'));
+  it('phase B: the create view with set is now a valid plan, the committed issue plan before M3 slice 2', () => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked below
+    const recorded = regression('issues-create-set') as FeaturePlan;
+    // Re-pinned: the recorded input was written against the catalog of its day.
+    const input: FeaturePlan = { ...recorded, pins: plan('customer-issue-tracking').pins };
+    const attempt = check(input);
     expect(attempt.diagnostics).toEqual([]);
     expect(attempt.ok).toBe(true);
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked just above
-    const bundle = lowered(regression('issues-create-set') as FeaturePlan);
-    expect(bundle.manifestDigest).toBe(lowered(plan('customer-issue-tracking')).manifestDigest);
+    // The committed plan less what M3 slice 2 added (version, permission, the resolve view).
+    const before = structuredClone(plan('customer-issue-tracking'));
+    before.feature = { ...before.feature, ...recorded.feature };
+    before.permissions = ['jobs.read'];
+    expect(before.pages['issue-status']?.views?.pop()?.id).toBe('resolve');
+    expect(lowered(input).manifestDigest).toBe(lowered(before).manifestDigest);
   });
 
   it('phase B: an unknown member of a collection view is explained by the collection view', () => {
     const result = check(regression('issues-sort'));
     expect(lines(result)).toEqual([
-      "plan.schema at /pages/issue-queue/views/0/sort: must NOT have additional property 'sort' | Remove `sort`: CollectionView takes `id`, `kind`, `title`, `collection`, `where`, `limit`, `record`, `anchor`, `set`, `fields`, `links`, `submitLabel`.",
+      "plan.schema at /pages/issue-queue/views/0/sort: must NOT have additional property 'sort' | Remove `sort`: CollectionView takes `id`, `kind`, `title`, `collection`, `where`, `limit`, `record`, `anchor`, `set`, `fields`, `links`, `submitLabel`, `steps`.",
     ]);
   });
 });

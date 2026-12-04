@@ -64,6 +64,8 @@ const VIEW_OPERATIONS: Readonly<Record<CollectionView['kind'], readonly RecordOp
   detail: ['read'],
   edit: ['read', 'update'],
   create: ['create'],
+  // `transition` only with a transition step (checked by `action-view.ts`).
+  action: ['read'],
 };
 
 /** The record operations a collection view needs. */

@@ -72,7 +72,8 @@ Usage: eachform <command> [options]
           [--grant <permission>]... [--collection <name>]...
           [--operations <collection>=<op>[,<op>]...]...
                                   Install an approved artifact for a tenant; --operations grants
-                                  page record operations (read, list, create, update) on a
+                                  page record operations (read, list, create, update,
+                                  transition) on a
                                   granted collection (none without it)
   disable <tenant> <feature> --app <app> --env <env> --reason <text>
   rollback <tenant> <feature> --app <app> --env <env> --reason <text>
@@ -517,7 +518,7 @@ async function dispatch(
   }
 }
 
-const RECORD_OPERATIONS = new Set(['read', 'list', 'create', 'update']);
+const RECORD_OPERATIONS = new Set(['read', 'list', 'create', 'update', 'transition']);
 
 /** `--operations <collection>=<op>[,<op>]` flags as the API's `collectionOperations`. */
 function collectionOperations(flags: readonly string[]): Record<string, string[]> {
@@ -528,7 +529,7 @@ function collectionOperations(flags: readonly string[]): Record<string, string[]
     const operations = at < 0 ? [] : flag.slice(at + 1).split(',');
     if (operations.length === 0 || !operations.every((op) => RECORD_OPERATIONS.has(op))) {
       throw new UsageError(
-        '--operations must be <collection>=<op>[,<op>] with ops from read, list, create, update',
+        '--operations must be <collection>=<op>[,<op>] with ops from read, list, create, update, transition',
       );
     }
     if (Object.hasOwn(granted, collection)) {

@@ -892,8 +892,8 @@ describe('checkPlan schema diagnostics', () => {
       {
         code: 'plan.schema',
         pointer: '/pages/job-notes/views/1/kind',
-        message: 'must be one of "list", "detail", "edit", "create"',
-        alternative: 'Use one of: "list", "detail", "edit", "create".',
+        message: 'must be one of "list", "detail", "edit", "create", "action"',
+        alternative: 'Use one of: "list", "detail", "edit", "create", "action".',
       },
     ]);
   });
