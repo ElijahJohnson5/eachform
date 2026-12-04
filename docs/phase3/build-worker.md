@@ -198,9 +198,11 @@ container starts (`crates/build-worker/src/source.rs`).
 
   | Path                                 | Required | What                                                         |
   | ------------------------------------ | -------- | ------------------------------------------------------------ |
-  | `feature.json`                       | yes      | Manifest template                                            |
+  | `feature.json`                       | one of   | Manifest template                                            |
+  | `manifest.json`                      | one of   | Built manifest of a declarative bundle (ADR-0017)            |
   | `storage.json`                       | no       | `feature-storage` document                                   |
   | `ui/<name>.json`                     | no       | `ui-tree` documents. No subfolders. `<name>` is the panel id |
+  | `pages/<name>.json`                  | no       | Page `ui-tree` documents of a declarative bundle             |
   | `hooks/<name>.ts`, `hooks/**/<x>.ts` | no       | Guard entry points (directly in `hooks/`) and helpers        |
   | `tests/acceptance.json`              | no       | Acceptance fixtures                                          |
   | `**/<name>.md`                       | no       | Documentation. Never built or shipped                        |
@@ -219,6 +221,16 @@ container starts (`crates/build-worker/src/source.rs`).
     the file exists.
   - `id` must equal the bundle's `feature`. Everything else must pass the protocol's
     `feature-manifest` rules on the built manifest.
+- **Declarative bundle** (`manifest.json`, ADR-0017, `crates/build-worker/src/declared.rs`): the
+  bundle `eachform plan build` writes. Exactly one of `feature.json` and `manifest.json` is
+  present (both: `source.unexpected_file`; neither: `source.missing_feature`). The built manifest
+  must decode as a `feature-manifest` with the bundle's `id`, have no `logic`, and the bundle
+  holds exactly the files it pins (plus `.md`), no `hooks/`. Nothing is compiled and no
+  container runs; `validate` canonicalizes every JSON file, and the runtime's verification checks
+  each pinned digest against the canonical bytes, so a changed page is refused
+  (`manifest.contract`). The manifest is passed through unchanged, so the descriptor's
+  `manifest.digest` is the digest `plan build` printed; the report adds the info diagnostic
+  `manifest.declarative` naming it. `reproducible` is `null` (nothing to rebuild).
 - **Packing a directory** (`SourceBundle::from_dir`, what `adaptive feature push <dir>` should
   send): walk without following symlinks and take the layout files. Skip hidden entries,
   `node_modules/`, `dist/`, `*.test.ts` and anything off the layout. A symlink or special file on

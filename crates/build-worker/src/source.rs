@@ -21,17 +21,20 @@
 //!   decoded in total. Every file is UTF-8 text without NUL characters.
 //! - **Layout** (where each kind of file may be):
 //!
-//!   | Path                    | Required | What                                                   |
-//!   | ----------------------- | -------- | ------------------------------------------------------ |
-//!   | `feature.json`          | yes      | The manifest template ([`crate::template`])            |
-//!   | `storage.json`          | no       | Protocol `feature-storage` document                    |
-//!   | `ui/<name>.json`        | no       | Protocol `ui-tree` documents (one level, no subfolders) |
-//!   | `hooks/**/<name>.ts`    | no       | Guard entry points (directly in `hooks/`) and helpers  |
-//!   | `tests/acceptance.json` | no       | Acceptance fixtures ([`crate::acceptance`])            |
-//!   | `**/<name>.md`          | no       | Documentation; never built or shipped                  |
+//!   | Path                    | Required        | What                                                     |
+//!   | ----------------------- | --------------- | -------------------------------------------------------- |
+//!   | `feature.json`          | one of the two  | The manifest template ([`crate::template`])              |
+//!   | `manifest.json`         | one of the two  | A declarative bundle's built manifest ([`crate::declared`]) |
+//!   | `storage.json`          | no              | Protocol `feature-storage` document                      |
+//!   | `ui/<name>.json`        | no              | Protocol `ui-tree` documents (one level, no subfolders)   |
+//!   | `pages/<name>.json`     | no              | Page `ui-tree` documents (one level, no subfolders)       |
+//!   | `hooks/**/<name>.ts`    | no              | Guard entry points (directly in `hooks/`) and helpers    |
+//!   | `tests/acceptance.json` | no              | Acceptance fixtures ([`crate::acceptance`])              |
+//!   | `**/<name>.md`          | no              | Documentation; never built or shipped                    |
 //!
-//!   Anything else (another JSON file, a `.ts` file outside `hooks/`, `package.json`, ...) is
-//!   refused. There is no npm dependency: guards may only import `@eachform/guest` and relative
+//!   A bundle has `feature.json` (compiled from the template) or `manifest.json` (declarative:
+//!   passed through as built, ADR-0017), never both. Anything else (another JSON file, a `.ts`
+//!   file outside `hooks/`, `package.json`, ...) is refused. There is no npm dependency: guards may only import `@eachform/guest` and relative
 //!   `.ts` files under `hooks/` (enforced by the guest SDK's bundler in the build container).
 //!
 //! **Packing a directory** ([`SourceBundle::from_dir`], what `eachform feature push <dir>`
@@ -70,6 +73,10 @@ const MAX_BUNDLE_JSON_DEPTH: usize = 2;
 
 /// The manifest template.
 pub const FEATURE_FILE: &str = "feature.json";
+/// The built manifest of a declarative bundle (ADR-0017).
+pub const MANIFEST_FILE: &str = eachform_protocol::BUILT_MANIFEST_PATH;
+/// Directory of page UI trees.
+pub const PAGES_DIR: &str = "pages";
 /// The feature storage declaration.
 pub const STORAGE_FILE: &str = "storage.json";
 /// The acceptance fixtures.
@@ -179,13 +186,14 @@ impl SourceBundle {
         }
         let feature = files
             .get(FEATURE_FILE)
+            .or_else(|| files.get(MANIFEST_FILE))
             .and_then(|bytes| parse_strict(bytes).ok())
             .and_then(|value| value.get("id").and_then(Value::as_str).map(str::to_owned))
             .ok_or_else(|| {
                 vec![
                     Diagnostic::error(
                         "source.missing_feature",
-                        "feature.json with a string `id` is required",
+                        "feature.json (or a declarative manifest.json) with a string `id` is required",
                     )
                     .in_file(FEATURE_FILE),
                 ]
@@ -317,11 +325,25 @@ impl SourceBundle {
                 );
             }
         }
-        if !self.files.contains_key(FEATURE_FILE) {
-            errors.push(
-                Diagnostic::error("source.missing_feature", "feature.json is required")
-                    .in_file(FEATURE_FILE),
-            );
+        match (
+            self.files.contains_key(FEATURE_FILE),
+            self.files.contains_key(MANIFEST_FILE),
+        ) {
+            (true, false) | (false, true) => {}
+            (false, false) => errors.push(
+                Diagnostic::error(
+                    "source.missing_feature",
+                    "feature.json (or, for a declarative bundle, manifest.json) is required",
+                )
+                .in_file(FEATURE_FILE),
+            ),
+            (true, true) => errors.push(
+                Diagnostic::error(
+                    "source.unexpected_file",
+                    "a bundle has feature.json (a template to build) or manifest.json (a declarative bundle), not both",
+                )
+                .in_file(MANIFEST_FILE),
+            ),
         }
         // The worker's rules include the protocol's; this keeps the two from ever disagreeing.
         if errors.is_empty()
@@ -458,8 +480,8 @@ fn check_layout(path: &str) -> Result<(), String> {
     let segments: Vec<&str> = path.split('/').collect();
     let allowed = match segments.as_slice() {
         _ if path.ends_with(".md") => true,
-        [FEATURE_FILE | STORAGE_FILE] => true,
-        [UI_DIR, name] => name.ends_with(".json"),
+        [FEATURE_FILE | MANIFEST_FILE | STORAGE_FILE] => true,
+        [UI_DIR | PAGES_DIR, name] => name.ends_with(".json"),
         [HOOKS_DIR, .., name] => name.ends_with(".ts"),
         ["tests", "acceptance.json"] => true,
         _ => false,
@@ -468,8 +490,8 @@ fn check_layout(path: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(
-            "not part of the source layout: feature.json, storage.json, ui/*.json, \
-             hooks/**/*.ts, tests/acceptance.json and *.md"
+            "not part of the source layout: feature.json or manifest.json, storage.json, \
+             ui/*.json, pages/*.json, hooks/**/*.ts, tests/acceptance.json and *.md"
                 .into(),
         )
     }
@@ -705,6 +727,24 @@ mod tests {
                 "ui/nested/x.json"
             ]
         );
+    }
+
+    #[test]
+    fn declarative_bundles_have_manifest_json_and_pages() {
+        let source = bundle(&[
+            ("manifest.json", "{}"),
+            ("pages/list.json", "{}"),
+            ("pages/nested/x.json", "{}"),
+            ("storage.json", "{}"),
+        ]);
+        let errors = source.check();
+        let files: Vec<_> = errors.iter().filter_map(|d| d.file.as_deref()).collect();
+        assert_eq!(files, ["pages/nested/x.json"], "{errors:?}");
+
+        let both = bundle(&[("manifest.json", "{}"), ("feature.json", "{}")]).check();
+        assert_eq!(codes(&both), ["source.unexpected_file"]);
+        let neither = bundle(&[("storage.json", "{}")]).check();
+        assert_eq!(codes(&neither), ["source.missing_feature"]);
     }
 
     #[test]

@@ -159,3 +159,104 @@ fn failing_acceptance_cases_fail_the_build() {
     support::assert_sanitized(&result);
     assert!(containers(&label).is_empty());
 }
+
+/// A declarative bundle (ADR-0017): a built manifest with one page and no logic, as
+/// `eachform plan build` writes it (pretty JSON, digests over the canonical form).
+fn declarative() -> (eachform_build_worker::source::SourceBundle, String) {
+    use eachform_protocol::{canonical_json, digest_bytes};
+    use serde_json::json;
+    let canonical_digest = |value: &serde_json::Value| {
+        digest_bytes(&canonical_json(value).unwrap())
+            .as_str()
+            .to_owned()
+    };
+    let page = json!({ "protocol": 1, "data": {}, "root": { "type": "text", "value": "Hello" } });
+    let manifest = json!({
+        "protocol": 1,
+        "id": "hello-page",
+        "version": "1.0.0",
+        "requires": {
+            "slots": {}, "resources": {}, "actions": {}, "hooks": {}, "components": {},
+            "pageSurfaces": { "custom.page": "^1.0.0" }
+        },
+        "permissions": ["jobs.read"],
+        "ui": {},
+        "logic": {},
+        "pages": {
+            "hello": {
+                "surface": "custom.page", "slug": "hello", "title": "Hello",
+                "audience": { "roles": ["supervisor"] },
+                "ui": { "path": "pages/hello.json", "digest": canonical_digest(&page) }
+            }
+        }
+    });
+    let files = [
+        (
+            "manifest.json",
+            serde_json::to_vec_pretty(&manifest).unwrap(),
+        ),
+        (
+            "pages/hello.json",
+            serde_json::to_vec_pretty(&page).unwrap(),
+        ),
+        ("README.md", b"# Hello\n".to_vec()),
+    ]
+    .into_iter()
+    .map(|(path, bytes)| (path.to_owned(), bytes))
+    .collect();
+    (
+        eachform_build_worker::source::SourceBundle::new("hello-page", files),
+        canonical_digest(&manifest),
+    )
+}
+
+#[test]
+fn a_declarative_bundle_passes_through_with_its_manifest_digest() {
+    if !docker_tests() {
+        return;
+    }
+    let label = label("declarative");
+    let builder = builder(sandbox_config(&label, Duration::from_secs(180)), true);
+    let (source, manifest_digest) = declarative();
+    let result = build(&builder, &source);
+    assert_eq!(
+        result.report.outcome,
+        Outcome::Succeeded,
+        "{:#?}",
+        result.report
+    );
+    // Nothing to compile: no container ran, so nothing to compare either.
+    assert_eq!(result.report.reproducible, None);
+    assert!(codes(&result).contains(&"manifest.declarative".to_owned()));
+    let artifact = result.artifact.as_ref().unwrap();
+    // The artifact's manifest is the pushed one: same canonical digest, recorded in the
+    // descriptor that the publisher approves.
+    assert_eq!(artifact.descriptor.manifest.digest, manifest_digest);
+    assert_eq!(
+        digest_bytes(&artifact.files["manifest.json"]).as_str(),
+        manifest_digest
+    );
+    let paths: Vec<_> = artifact
+        .descriptor
+        .files
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(paths, ["manifest.json", "pages/hello.json"]);
+    assert!(containers(&label).is_empty());
+
+    // A pinned file that does not match its digest is refused by the runtime's verification.
+    let tampered = support::with_file(
+        &source,
+        "pages/hello.json",
+        r#"{"protocol":1,"data":{},"root":{"type":"text","value":"Bye"}}"#,
+    );
+    let refused = build(&builder, &tampered);
+    assert_eq!(refused.report.outcome, Outcome::Failed);
+    assert!(refused.artifact.is_none());
+    assert!(
+        codes(&refused).contains(&"manifest.contract".to_owned()),
+        "{:?}",
+        codes(&refused)
+    );
+}

@@ -3,6 +3,7 @@
 //!
 //! - [`source`]: source bundles, their path, limit and layout rules, and directory packing.
 //! - [`template`]: the manifest template (`feature.json`) and the manifest it becomes.
+//! - [`declared`]: declarative bundles (`manifest.json`, no logic), passed through (ADR-0017).
 //! - [`sandbox`]: the isolation wrapper, one fresh locked-down Docker container per build.
 //! - [`pipeline`]: validate → compile (in the container) → verify → acceptance tests → artifact
 //!   files, descriptor and report.
@@ -18,6 +19,7 @@ use eachform_protocol::PROTOCOL_VERSION;
 
 pub mod acceptance;
 pub mod control;
+pub mod declared;
 pub mod diag;
 pub mod ids;
 pub mod pipeline;
