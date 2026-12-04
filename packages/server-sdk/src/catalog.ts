@@ -33,6 +33,7 @@ import type {
 } from '@eachform/protocol';
 
 import { catalogEffect } from './catalog-effect.ts';
+import { capabilityRoles, catalogRoles } from './catalog-roles.ts';
 import type { ContractSources, ExportedContract } from './contract.ts';
 import { schemaKey } from './contract.ts';
 import type {
@@ -198,8 +199,10 @@ export function exportCatalog(
         permissions: surface.permissions,
         schemas: {},
         relationships: [{ type: 'opens', target: `pageSurface:${surface.name}` }],
-        // Authorable exactly when its surface is.
-        catalog: surface.catalog?.authorable ? { authorable: true } : undefined,
+        // Authorable exactly when its surface is, for the roles its surface admits.
+        catalog: surface.catalog?.authorable
+          ? { authorable: true, ...(surface.catalog.roles ? { roles: surface.catalog.roles } : {}) }
+          : undefined,
         plannable: true,
       });
     }
@@ -370,6 +373,7 @@ export function exportCatalog(
       );
     }
 
+    const roles = capabilityRoles(id, entry.catalog?.roles, sources.roles, diagnostics);
     capabilities[id] = {
       kind: entry.kind,
       name: entry.name,
@@ -381,8 +385,10 @@ export function exportCatalog(
       permissions: [...entry.permissions],
       schemas: { ...entry.schemas },
       relationships,
+      ...(roles === undefined ? {} : { roles }),
     };
   }
+  const roles = catalogRoles(sources.roles);
 
   const nodes = rendererNodes();
   const catalog: CapabilityCatalog = {
@@ -399,6 +405,7 @@ export function exportCatalog(
     },
     storage: storageSupport(sources),
     diagnostics,
+    ...(roles === undefined ? {} : { roles }),
   };
   const bytes = canonicalBytes(catalog);
   const parsed = parseDocument('capability-catalog', bytes);

@@ -3,6 +3,7 @@
  * with these messages), builds the server state, registers the components and starts the
  * background work (connection warm-up, installation index).
  */
+import { checkDeclaredRoles } from './catalog-roles.ts';
 import { EachformConfigError } from './errors.ts';
 import { resolveGuardFleet } from './guard-fleet.ts';
 import { storageIdempotencyPort } from './idempotency.ts';
@@ -125,6 +126,7 @@ export function createServerState<THost>(
     onAudit,
     onSubmitAudit,
     permissions: new Map(),
+    roles: checkDeclaredRoles(options.roles),
     resources: new Map(),
     actions: new Map(),
     hooks: new Map(),

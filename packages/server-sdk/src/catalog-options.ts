@@ -4,6 +4,7 @@
  */
 
 import { checkEffectOption } from './catalog-effect.ts';
+import { checkRoleList } from './catalog-roles.ts';
 import { EachformConfigError } from './errors.ts';
 import type { CatalogOptions } from './registry.ts';
 
@@ -22,7 +23,7 @@ export function checkCatalogOptions(
     throw new EachformConfigError(`${label}: catalog.${what}`);
   };
   if (typeof options !== 'object' || options === null || Array.isArray(options)) {
-    fail('must be { authorable?, meaning?, relationships?, effect? }');
+    fail('must be { authorable?, meaning?, relationships?, effect?, roles? }');
   }
   if (options.authorable !== undefined && typeof options.authorable !== 'boolean') {
     fail('authorable must be a boolean');
@@ -40,6 +41,7 @@ export function checkCatalogOptions(
     fail('relationships must be an array of at most 16 relationships');
   }
   const effect = checkEffectOption(options, fail);
+  const roles = options.roles === undefined ? undefined : checkRoleList(options.roles, fail);
   return Object.freeze({
     ...(effect === undefined ? {} : { effect }),
     ...(options.authorable === undefined ? {} : { authorable: options.authorable }),
@@ -47,5 +49,6 @@ export function checkCatalogOptions(
     ...(options.relationships === undefined
       ? {}
       : { relationships: Object.freeze(relationships.map((r) => Object.freeze({ ...r }))) }),
+    ...(roles === undefined ? {} : { roles }),
   });
 }

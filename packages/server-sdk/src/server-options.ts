@@ -38,6 +38,12 @@ export interface EachformServerOptions<THost = undefined> {
     | undefined;
   /** Permission catalog: scopes features can be granted, with plain-text descriptions. */
   readonly permissions?: Readonly<Record<string, { readonly description: string }>>;
+  /**
+   * Actor roles the host describes for feature authoring (ADR-0023), by the role name its
+   * sessions assert (`actor.roles`), with what each means. Published in the Capability Catalog
+   * as the vocabulary of page audiences and declared capability roles; descriptive only.
+   */
+  readonly roles?: Readonly<Record<string, { readonly description: string }>>;
   /** Host UI component catalog (spec §5.5). */
   readonly components?: Readonly<Record<string, ComponentOptions>>;
   /** Structured logger. Default: JSON lines on stderr for warnings and errors. */

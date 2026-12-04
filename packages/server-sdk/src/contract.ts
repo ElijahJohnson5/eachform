@@ -25,6 +25,8 @@ export interface ContractSources {
   readonly appId: string;
   readonly environment: string;
   readonly permissions: ReadonlyMap<string, { readonly description: string }>;
+  /** Actor roles described for authoring (catalog only; never in the contract). */
+  readonly roles?: ReadonlyMap<string, { readonly description: string }>;
   readonly resources: ReadonlyMap<string, RegisteredResource>;
   readonly actions: ReadonlyMap<string, RegisteredAction>;
   readonly hooks: ReadonlyMap<string, RegisteredHook>;
