@@ -109,8 +109,8 @@ By hand on a managed stack with two runtimes and the app started with
   through `enforceCompletion`.
 - Runtime: persisted instance id now part of attestations (no new configuration); new route
   `/v1/guard-readiness`.
-- Root config (requested, not made): the `e2e:managed` task description and comment in
-  `mise.toml` should list `eachform_control_e2e_guard_rollout` and slice 4.
+- Root config: the `e2e:managed` task description and comment in `mise.toml` list slice 4 and
+  `eachform_control_e2e_guard_rollout` (made by the lead in `bbd4a6c`).
 
 ## Commits (proposed groups, compiling order)
 
