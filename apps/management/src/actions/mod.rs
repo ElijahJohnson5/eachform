@@ -23,6 +23,8 @@ pub mod signatures;
 pub mod snapshots;
 pub mod studio;
 pub mod studio_catalog;
+pub mod studio_conversation_input;
+pub mod studio_conversations;
 pub mod studio_drafts;
 pub mod studio_offers;
 pub mod studio_review;
