@@ -1040,7 +1040,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/capability-catalog.schema.json",
     "title": "CapabilityCatalog",
-    "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. An authorable `hook` is a guard hook a feature plan may attach deny-only rules to over its `input` schema (ADR-0022); it needs no permission of its own, because a guard can only deny. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -2611,7 +2611,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
     "title": "FeaturePlan",
-    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. Pre-parse limits: 64 KiB, depth 16.",
+    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -2675,14 +2675,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "pages": {
         "type": "object",
-        "minProperties": 1,
+        "minProperties": 0,
         "maxProperties": 16,
         "propertyNames": {
           "$ref": "common.schema.json#/$defs/pageId"
         },
         "additionalProperties": {
           "$ref": "#/$defs/page"
-        }
+        },
+        "description": "Pages by page id; empty in a plan that only has guards."
       },
       "collections": {
         "description": "The feature's own collections by name (stable: renaming a collection is a new collection). Optional.",
@@ -2693,6 +2694,18 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         },
         "additionalProperties": {
           "$ref": "#/$defs/collection"
+        }
+      },
+      "guards": {
+        "description": "Deny-only rules by guard hook name (ADR-0022). Optional; at most four hooks.",
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 4,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/guard"
         }
       }
     },
@@ -3302,6 +3315,231 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "input": {
             "$ref": "common.schema.json#/$defs/fieldName"
+          }
+        }
+      },
+      "guard": {
+        "title": "PlanGuard",
+        "description": "The rules at one guard hook, evaluated in order on the hook's input; the first rule that applies (`when` holds or is absent) and is not met (`require` does not hold) denies with its `deny`. No rule denying allows. A guard can only deny: the host's own authorization still decides who may perform the operation at all.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rules"
+        ],
+        "properties": {
+          "rules": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/$defs/guardRule"
+            }
+          }
+        }
+      },
+      "guardRule": {
+        "title": "PlanGuardRule",
+        "description": "One rule: when `when` holds (or is absent) and `require` does not hold, the guard denies with `deny`. `id` is stable and unique per guard.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "require",
+          "deny"
+        ],
+        "properties": {
+          "id": {
+            "description": "Stable rule id (unique per guard).",
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "when": {
+            "$ref": "#/$defs/condition"
+          },
+          "require": {
+            "$ref": "#/$defs/condition"
+          },
+          "deny": {
+            "$ref": "#/$defs/guardDeny"
+          }
+        }
+      },
+      "guardDeny": {
+        "title": "PlanGuardDeny",
+        "description": "The denial: a reason code and a message for users. `{count:<pointer>}` in the message is replaced by the number of elements of that input array.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reasonCode",
+          "message"
+        ],
+        "properties": {
+          "reasonCode": {
+            "$ref": "common.schema.json#/$defs/reasonCode"
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/message",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      },
+      "inputPointer": {
+        "title": "PlanInputPointer",
+        "description": "A JSON Pointer to a member of the hook's input, e.g. `/job/valueCents` (member names only; no array indexes).",
+        "type": "string",
+        "maxLength": 256,
+        "pattern": "^(/[A-Za-z][A-Za-z0-9_]*){1,8}$"
+      },
+      "condition": {
+        "title": "PlanCondition",
+        "description": "A deterministic predicate over the hook's input. `all`/`any`: 1 to 8 conditions that must all / at least one hold. `field` with exactly one of `equals` (a string, integer or boolean: strict equality), `atLeast`, `atMost`, `greaterThan`, `lessThan` (integers: the field must be a number). `count` (an array field) with exactly one of the same comparators on its number of elements. `present`: the field exists and is not null. A field that is missing or has another type never satisfies a comparison.",
+        "oneOf": [
+          {
+            "$ref": "#/$defs/allCondition"
+          },
+          {
+            "$ref": "#/$defs/anyCondition"
+          },
+          {
+            "$ref": "#/$defs/fieldCondition"
+          },
+          {
+            "$ref": "#/$defs/countCondition"
+          },
+          {
+            "$ref": "#/$defs/presentCondition"
+          }
+        ]
+      },
+      "allCondition": {
+        "title": "PlanAllCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "all"
+        ],
+        "properties": {
+          "all": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/$defs/condition"
+            }
+          }
+        }
+      },
+      "anyCondition": {
+        "title": "PlanAnyCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "any"
+        ],
+        "properties": {
+          "any": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/$defs/condition"
+            }
+          }
+        }
+      },
+      "fieldCondition": {
+        "title": "PlanFieldCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field"
+        ],
+        "minProperties": 2,
+        "maxProperties": 2,
+        "properties": {
+          "field": {
+            "$ref": "#/$defs/inputPointer"
+          },
+          "equals": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/message"
+              },
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "atLeast": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "atMost": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "greaterThan": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "lessThan": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "countCondition": {
+        "title": "PlanCountCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "count"
+        ],
+        "minProperties": 2,
+        "maxProperties": 2,
+        "properties": {
+          "count": {
+            "$ref": "#/$defs/inputPointer"
+          },
+          "equals": {
+            "$ref": "common.schema.json#/$defs/safeUint"
+          },
+          "atLeast": {
+            "$ref": "common.schema.json#/$defs/safeUint"
+          },
+          "atMost": {
+            "$ref": "common.schema.json#/$defs/safeUint"
+          },
+          "greaterThan": {
+            "$ref": "common.schema.json#/$defs/safeUint"
+          },
+          "lessThan": {
+            "$ref": "common.schema.json#/$defs/safeUint"
+          }
+        }
+      },
+      "presentCondition": {
+        "title": "PlanPresentCondition",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "present"
+        ],
+        "properties": {
+          "present": {
+            "$ref": "#/$defs/inputPointer"
           }
         }
       }
