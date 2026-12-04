@@ -5,7 +5,10 @@ import { authorized, createEachformServer, jsonSchema, runtimeFromEnv } from '@e
 import { findJobForUser, sessionUser } from './app.ts';
 import type { User } from './app.ts';
 
-const appOrigin = process.env['APP_ORIGIN'];
+// The app's public origin, exactly as browsers send `Origin`. Defaults to the dev server's address,
+// so the contract export (which runs before `.eachform/dev.env` exists) configures the slot route too.
+export const appOrigin =
+  process.env['APP_ORIGIN'] ?? `http://127.0.0.1:${process.env['PORT'] ?? 3310}`;
 
 export const eachform = createEachformServer<User>({
   appId: 'acme-jobs',
@@ -19,8 +22,7 @@ export const eachform = createEachformServer<User>({
       user && { tenantId: user.tenantId, actor: { id: user.id, roles: [user.role] }, host: user }
     );
   },
-  // The app's public origin, exactly as browsers send `Origin` (not needed to export the contract).
-  ...(appOrigin === undefined ? {} : { slotRoute: { allowedOrigins: [appOrigin] } }),
+  slotRoute: { allowedOrigins: [appOrigin] },
   permissions: { 'jobs.read': { description: 'Read a job of the current organization.' } },
 });
 

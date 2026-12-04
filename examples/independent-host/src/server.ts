@@ -6,10 +6,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 
 import { sessionUser, signIn } from './app.ts';
-import { eachform } from './eachform.ts';
+import { appOrigin as origin, eachform } from './eachform.ts';
 
 const port = Number(process.env['PORT'] ?? 3310);
-const origin = process.env['APP_ORIGIN'] ?? `http://127.0.0.1:${port}`;
 const clientScript = new URL('../public/client.js', import.meta.url);
 
 // --- Eachform glue: node:http <-> Fetch, for the SDK's framework-neutral handler ---------------
