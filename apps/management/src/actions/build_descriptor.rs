@@ -27,12 +27,12 @@ pub(crate) async fn verify_descriptor(
     descriptor: &ArtifactDescriptor,
     report: &BlobRef,
 ) -> laravel::Result<VerifiedArtifact> {
-    let (application, feature, draft, contract) = inputs(run).await?;
+    let (application, feature, source, contract) = inputs(run).await?;
     let invalid = |message: &str| Err(RegistryError::invalid(format!("Descriptor: {message}")));
     if descriptor.app != application.slug || descriptor.feature != feature.slug {
         return invalid("app and feature must match the leased build");
     }
-    if descriptor.source.digest != draft.source_digest || descriptor.contract.digest != contract.digest {
+    if descriptor.source.digest != source || descriptor.contract.digest != contract.digest {
         return invalid("source and contract must match the leased build's inputs");
     }
     if descriptor.build.build_run_id != run.id.to_string() || &descriptor.build.report != report {

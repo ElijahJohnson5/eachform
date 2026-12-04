@@ -15,7 +15,9 @@ use crate::actions::revision_contents;
 use crate::actions::studio::Principal;
 use crate::actions::studio_review;
 use crate::actions::{contracts, installation_history};
-use crate::models::{Artifact, Environment, ExternalTenant, Feature, Installation, PublicationRequest, StudioOffer};
+use crate::models::{
+    Artifact, Environment, ExternalTenant, Feature, Installation, PublicationRequest, StudioCandidate, StudioOffer,
+};
 use crate::support::blobs;
 use crate::support::errors::{OrNotFound, Refusal};
 
@@ -35,7 +37,11 @@ async fn scope(principal: &Principal) -> laravel::Result<(Environment, ExternalT
 pub async fn features(principal: &Principal) -> laravel::Result<Value> {
     let (environment, tenant) = scope(principal).await?;
     let offers = StudioOffer::query()
-        .filter(StudioOffer::environment_id.eq(environment.id) & StudioOffer::superseded_at.is_null())
+        .filter(
+            StudioOffer::environment_id.eq(environment.id)
+                & StudioOffer::superseded_at.is_null()
+                & (StudioOffer::tenant_id.is_null() | StudioOffer::tenant_id.eq(tenant.id)),
+        )
         .order_by(StudioOffer::created_at.asc())
         .get()
         .await?;
@@ -73,6 +79,7 @@ async fn feature_view(
             "version": offer.version,
             "artifactDigest": artifact.digest,
             "offeredAt": offer.created_at,
+            "origin": origin_view(offer).await?,
         }));
     }
     let requests = PublicationRequest::query()
@@ -114,6 +121,20 @@ async fn feature_view(
     }))
 }
 
+/// `null` for a provider offer; the conversation and draft of a Studio draft build.
+async fn origin_view(offer: &StudioOffer) -> laravel::Result<Value> {
+    let Some(id) = offer.candidate_id else {
+        return Ok(Value::Null);
+    };
+    let candidate = StudioCandidate::find(id).await?.or_not_found()?;
+    Ok(json!({
+        "kind": "studio_draft",
+        "conversation": candidate.conversation_id,
+        "draftVersion": candidate.draft_version,
+        "planDigest": candidate.plan_digest,
+    }))
+}
+
 /// The distinct revisions the installation had, newest first, with whether each is current.
 async fn history_view(installation: &Installation) -> laravel::Result<Vec<Value>> {
     let revisions = installation_history::revisions(installation.id).await?;
@@ -142,7 +163,11 @@ pub async fn preview(principal: &Principal, offer_id: Uuid) -> laravel::Result<V
     let offer = publication_requests::offer_in_scope(principal, offer_id).await?;
     let fixtures = blobs::get_json(&offer.fixtures_digest).await?;
     let subject = publication_binding::subject(&environment, &tenant, offer).await?;
-    let (binding, problem) = match publication_binding::derive(&subject).await {
+    let derived = match publication_binding::derive(&subject).await {
+        Ok(derived) => publication_binding::blockers(&subject).map(|()| derived),
+        Err(error) => Err(error),
+    };
+    let (binding, problem) = match derived {
         Ok((binding, digest)) => (json!({ "document": binding, "digest": digest }), Value::Null),
         Err(error) => match error.downcast_ref::<Refusal>() {
             Some(refusal) => (
@@ -184,6 +209,7 @@ pub async fn preview(principal: &Principal, offer_id: Uuid) -> laravel::Result<V
             "contractDigest": subject.artifact.contract_digest,
             "catalogDigest": subject.offer.catalog_digest,
             "fixturesDigest": subject.offer.fixtures_digest,
+            "origin": origin_view(&subject.offer).await?,
         },
         "kind": "tested_artifact",
         "tenant": tenant.external_id,

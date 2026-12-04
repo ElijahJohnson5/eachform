@@ -120,3 +120,35 @@ pub async fn offer(app: &Application, fx: &Fixture, run: Uuid, artifact: &str) -
     response.assert_created();
     response.json()["id"].as_str().unwrap().to_owned()
 }
+
+/// What `eachform plan build` would lower a page plan of the example feature into: a declarative
+/// bundle (`manifest.json`, the panel tree, the storage, no logic), as the build worker would
+/// pass it through. Returns the worker's output and the source bundle the host sends.
+pub fn declared(version: &str) -> (Built, Value) {
+    let mut built = Built::new(version, "succeeded");
+    let mut manifest: Value = serde_json::from_slice(&built.files[0].1).unwrap();
+    manifest["logic"] = json!({});
+    manifest["requires"]["hooks"] = json!({});
+    built.files[0].1 = canonical(&manifest);
+    built.files.retain(|(path, _)| !path.ends_with(".wasm"));
+    let encode = |bytes: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes);
+    let files: serde_json::Map<String, Value> = built
+        .files
+        .iter()
+        .map(|(path, bytes)| (path.clone(), json!(encode(bytes))))
+        .collect();
+    let source = json!({ "protocol": 1, "feature": super::FEATURE, "files": files });
+    (built, source)
+}
+
+/// A failed build's report, naming one error.
+pub fn failed_report(code: &str, message: &str) -> Vec<u8> {
+    canonical(&json!({
+        "protocol": 1,
+        "outcome": "failed",
+        "stages": [],
+        "diagnostics": [{ "severity": "error", "code": code, "message": message }],
+        "tests": [],
+        "reproducible": null
+    }))
+}

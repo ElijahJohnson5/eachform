@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use crate::actions::publication_requests::{lock_scope, tenant_actor};
 use crate::actions::studio::Principal;
+use crate::actions::studio_candidate_status;
 use crate::actions::studio_conversation_input::{self as input, TurnReply};
 use crate::models::{
     Artifact, ConversationState, DesiredState, Feature, Installation, StudioConversation, StudioConversationDraft,
@@ -50,7 +51,7 @@ pub struct Turn {
 }
 
 /// The tenant's enabled installation of a provider feature, with its artifact.
-async fn installed(principal: &Principal, feature: &Feature) -> laravel::Result<Option<Artifact>> {
+pub(crate) async fn installed(principal: &Principal, feature: &Feature) -> laravel::Result<Option<Artifact>> {
     let installation = Installation::query()
         .filter(
             Installation::environment_id.eq(principal.environment_id)
@@ -140,7 +141,7 @@ pub async fn start(principal: &Principal, start: Start) -> laravel::Result<Value
 }
 
 /// A conversation of the principal's tenant (any other id is not found).
-async fn in_scope(principal: &Principal, id: Uuid) -> laravel::Result<StudioConversation> {
+pub(crate) async fn in_scope(principal: &Principal, id: Uuid) -> laravel::Result<StudioConversation> {
     StudioConversation::query()
         .filter(
             StudioConversation::id.eq(id)
@@ -268,6 +269,7 @@ async fn view(principal: &Principal, conversation: &StudioConversation) -> larav
     } else {
         None
     };
+    let candidates = studio_candidate_status::for_conversation(conversation).await?;
     Ok(json!({
         "id": conversation.id,
         "tenant": principal.tenant_external_id,
@@ -297,5 +299,6 @@ async fn view(principal: &Principal, conversation: &StudioConversation) -> larav
             "manifestDigest": draft.manifest_digest,
             "briefDigest": draft.brief_digest,
         })),
+        "candidates": candidates,
     }))
 }

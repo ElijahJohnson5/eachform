@@ -74,10 +74,15 @@ pub async fn lock_scope(principal: &Principal) -> laravel::Result<(Environment, 
     Ok((environment, tenant))
 }
 
-/// An offer of the principal's environment (another environment's id is not found).
+/// An offer of the principal's environment: a provider offer, or a Studio draft build of the
+/// principal's own tenant (another environment's or tenant's id is not found).
 pub async fn offer_in_scope(principal: &Principal, id: Uuid) -> laravel::Result<StudioOffer> {
     StudioOffer::query()
-        .filter(StudioOffer::id.eq(id) & StudioOffer::environment_id.eq(principal.environment_id))
+        .filter(
+            StudioOffer::id.eq(id)
+                & StudioOffer::environment_id.eq(principal.environment_id)
+                & (StudioOffer::tenant_id.is_null() | StudioOffer::tenant_id.eq(principal.tenant_id)),
+        )
         .first()
         .await?
         .or_not_found()
@@ -97,13 +102,6 @@ pub async fn ask(
         let offer = offer_in_scope(principal, offer_id).await?;
         let subject = publication_binding::subject(&environment, &tenant, offer).await?;
         let (binding, binding_digest) = publication_binding::derive(&subject).await?;
-        if binding_digest != ask.binding_digest {
-            return Err(Refusal::with(
-                "stale_revision",
-                "What you reviewed has changed since. Review the revision again before you request it.",
-                json!({ "bindingDigest": binding_digest }),
-            ));
-        }
         if let Some(installation) = &subject.installation
             && installation.artifact_id == subject.artifact.id
             && installation.desired_state == DesiredState::Enabled
@@ -111,6 +109,14 @@ pub async fn ask(
             return Err(Refusal::plain(
                 "already_active",
                 "This revision is already published for your organization.",
+            ));
+        }
+        publication_binding::blockers(&subject)?;
+        if binding_digest != ask.binding_digest {
+            return Err(Refusal::with(
+                "stale_revision",
+                "What you reviewed has changed since. Review the revision again before you request it.",
+                json!({ "bindingDigest": binding_digest }),
             ));
         }
 
@@ -346,7 +352,7 @@ async fn fresh(request: &PublicationRequest, subject: &Subject) -> laravel::Resu
     let changed = match &derived {
         Ok((_, digest)) if *digest == request.binding_digest => return Ok(()),
         Ok((binding, _)) => publication_binding::differences(&request.binding, binding),
-        Err(_) => vec!["checks".to_owned()],
+        Err(error) => vec![changed_check(error)],
     };
     let now = laravel::now().timestamp();
     let id = request.id;
@@ -368,6 +374,18 @@ async fn fresh(request: &PublicationRequest, subject: &Subject) -> laravel::Resu
         ),
         json!({ "changed": changed }),
     ))
+}
+
+/// The member a failed check stands for (a newer build, contract or storage), or `checks`.
+fn changed_check(error: &laravel::Error) -> String {
+    let code = error.downcast_ref::<Refusal>().map(|refusal| refusal.code);
+    match code {
+        Some("stale_build") => "build",
+        Some("stale_contract") => "contract",
+        Some("incompatible_storage") => "storage",
+        _ => "checks",
+    }
+    .to_owned()
 }
 
 async fn record(
@@ -411,6 +429,7 @@ pub async fn view(request: &PublicationRequest) -> laravel::Result<Value> {
         "version": request.binding["version"],
         "artifactDigest": request.binding["artifact"],
         "bindingDigest": request.binding_digest,
+        "origin": if request.binding["origin"].is_object() { "studio_draft" } else { "offer" },
         "binding": request.binding,
         "requestedAt": request.created_at,
         "decidedAt": request.decided_at,

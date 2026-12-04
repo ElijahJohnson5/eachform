@@ -152,7 +152,7 @@ async fn create_feature(application: &HostApplication, slug: &str) -> laravel::R
 /// The management rules on top of the protocol's `source-bundle` checks (paths, base64, UTF-8,
 /// per-file and total sizes, `feature.json`): the bundle names the feature in the path, has at
 /// most [`MAX_FILES`] files, and only source extensions. Returns the decoded size.
-fn validate(bundle: &SourceBundle, feature_slug: &str) -> laravel::Result<usize> {
+pub fn validate(bundle: &SourceBundle, feature_slug: &str) -> laravel::Result<usize> {
     if bundle.feature != feature_slug {
         return Err(RegistryError::invalid(
             "The bundle's feature must match the feature in the path.",

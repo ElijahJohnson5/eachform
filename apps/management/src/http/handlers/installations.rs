@@ -97,7 +97,8 @@ pub async fn index(
     for feature in &features {
         let mut installable = Vec::new();
         for artifact in releases::artifacts(feature.id).await? {
-            if !artifact.is_approved() {
+            // A Studio draft build (ADR-0024) is installed only through its tenant's request.
+            if !artifact.is_approved() || artifact.scope_tenant_id.is_some() {
                 continue;
             }
             let compatible = installations::require_compatible(&environment, &artifact).await.is_ok();

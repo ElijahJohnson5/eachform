@@ -12,8 +12,8 @@ use laravel::time::{Dates, Timestamp, ToSpan};
 use serde_json::{Value, json};
 
 use crate::actions::access::{Actor, Trace};
+use crate::actions::audit;
 use crate::actions::build_descriptor::{VerifiedArtifact, verify_descriptor};
-use crate::actions::{audit, drafts};
 use crate::config::registry::Registry;
 use crate::models::{
     Artifact, ArtifactFile, BuildRun, BuildRunBlob, BuildStatus, ContractSnapshot, Feature, FeatureDraft,
@@ -41,7 +41,7 @@ pub async fn lease(credential_id: Uuid, worker_id: &str) -> laravel::Result<Opti
     let token = str::random(44);
     let claimed = db::transaction(async |_| {
         let Some(id) = db::query!(
-            "SELECT id FROM build_runs WHERE status = 'queued' AND draft_id IS NOT NULL
+            "SELECT id FROM build_runs WHERE status = 'queued' AND (draft_id IS NOT NULL OR source_digest IS NOT NULL)
              ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED"
         )
         .select_as::<Uuid>()
@@ -76,9 +76,9 @@ pub async fn lease(credential_id: Uuid, worker_id: &str) -> laravel::Result<Opti
     let Some(run) = claimed else {
         return Ok(None);
     };
-    let (application, feature, draft, contract) = inputs(&run).await?;
+    let (application, feature, source, contract) = inputs(&run).await?;
 
-    let source: SourceBundle = json::from_value(drafts::source(&draft).await?)?;
+    let source: SourceBundle = json::from_value(blobs::get_json(&source).await?)?;
     let contract: ContractBundle = json::from_value(contract.bundle)?;
     Ok(Some(BuildLease {
         build_run_id: run.id.to_string(),
@@ -242,13 +242,24 @@ pub async fn expire_stale_leases() -> laravel::Result<usize> {
     Ok(expired.len())
 }
 
-pub(crate) async fn inputs(
-    run: &BuildRun,
-) -> laravel::Result<(HostApplication, Feature, FeatureDraft, ContractSnapshot)> {
+/// A run's application, feature, source digest and contract. The source is a provider draft's, or
+/// for a Studio draft build (ADR-0024) the run's own; a tenant fixture draft never builds.
+pub(crate) async fn inputs(run: &BuildRun) -> laravel::Result<(HostApplication, Feature, String, ContractSnapshot)> {
+    let source = match (run.draft_id, &run.source_digest, run.scope_tenant_id) {
+        (Some(draft_id), None, None) => {
+            let draft = FeatureDraft::find(draft_id).await?.or_not_found()?;
+            if draft.tenant_actor_id.is_some() {
+                return Err(RegistryError::not_found());
+            }
+            draft.source_digest
+        }
+        (None, Some(source), Some(_)) => source.clone(),
+        _ => return Err(RegistryError::not_found()),
+    };
     Ok((
         HostApplication::find(run.application_id).await?.or_not_found()?,
         Feature::find(run.feature_id.or_not_found()?).await?.or_not_found()?,
-        FeatureDraft::find(run.draft_id.or_not_found()?).await?.or_not_found()?,
+        source,
         ContractSnapshot::find(run.contract_snapshot_id.or_not_found()?)
             .await?
             .or_not_found()?,
@@ -375,6 +386,7 @@ async fn finish(
                     digest: verified.digest.as_str(),
                     application_id: run.application_id,
                     feature_id: run.feature_id.or_not_found()?,
+                    scope_tenant_id: run.scope_tenant_id,
                     build_run_id: run.id,
                     version: descriptor.version.as_str(),
                     source_digest: descriptor.source.digest.as_str(),
