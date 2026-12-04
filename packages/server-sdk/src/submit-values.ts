@@ -1,0 +1,154 @@
+// Submitted values and record writes: field checks, action input mapping, attempt tags and
+// feature store failures.
+
+import { createHash } from 'node:crypto';
+
+import { canonicalize } from '@eachform/protocol';
+import type { FieldError, FormNode } from '@eachform/protocol';
+
+import { RouteError } from './browser-route.ts';
+import type { JsonObject, JsonValue } from './json-data.ts';
+import { describeError } from './logger.ts';
+import { evaluate, formFields } from './panels.ts';
+import type { FieldNode } from './panels.ts';
+import { StorageError } from './storage/errors.ts';
+import type { FeatureRecord } from './storage/record.ts';
+import { InvalidValues } from './submit-problems.ts';
+
+const DEFAULT_MAX_TEXT = 500;
+
+/** Why a value does not fit its field, as plain text for the user (never the value). */
+function fieldProblem(field: FieldNode, value: JsonValue): string | undefined {
+  if (field.type === 'checkbox')
+    return typeof value === 'boolean' ? undefined : 'Must be checked or unchecked.';
+  if (field.type === 'select') {
+    return typeof value === 'string' && field.options.some((option) => option.value === value)
+      ? undefined
+      : 'Choose one of the options.';
+  }
+  if (field.inputType === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return 'Must be a number.';
+    if (field.min !== undefined && value < field.min) return `Must be at least ${field.min}.`;
+    if (field.max !== undefined && value > field.max) return `Must be at most ${field.max}.`;
+    return undefined;
+  }
+  if (typeof value !== 'string') return 'Must be text.';
+  const max = field.maxLength ?? DEFAULT_MAX_TEXT;
+  // Code points, as JSON Schema `maxLength` counts them.
+  // oxlint-disable-next-line typescript/no-misused-spread -- code points on purpose
+  return [...value].length > max ? `Must be at most ${max} characters.` : undefined;
+}
+
+/**
+ * The submitted values, accepted only for the form's own fields and typed like them.
+ *
+ * @throws {RouteError} `invalid_values` (with field errors)
+ */
+export function checkValues(
+  form: FormNode,
+  values: Readonly<Record<string, JsonValue | undefined>>,
+): JsonObject {
+  const fields = new Map(formFields(form).map((field) => [field.name, field]));
+  const accepted: JsonObject = {};
+  const errors: FieldError[] = [];
+  for (const [name, value] of Object.entries(values)) {
+    if (value === undefined) continue; // parsed JSON never holds undefined
+    const field = fields.get(name);
+    // A name the form does not have: refuse the whole submit without naming it back.
+    if (!field) throw new RouteError('invalid_values', `${name} is not a field of form ${form.id}`);
+    const message = fieldProblem(field, value);
+    if (message) errors.push({ field: name, message });
+    else accepted[name] = value;
+  }
+  if (errors.length > 0) {
+    throw new InvalidValues(`fields ${errors.map((error) => error.field).join(', ')}`, errors);
+  }
+  return accepted;
+}
+
+const FIELD_PATH = /^\/([a-z][a-zA-Z0-9]{0,31})(?:\/|$)/;
+const REQUIRED = /^\/? ?must have required property '([a-z][a-zA-Z0-9]{0,31})'$/;
+
+/**
+ * Field errors from the record schema's validation details (`/path message`), for the fields
+ * they name. Messages are the SDK's own; schema messages and values are never echoed.
+ */
+function schemaFieldErrors(details: readonly string[], form: FormNode): FieldError[] {
+  const fields = new Set(formFields(form).map((field) => field.name));
+  const errors = new Map<string, string>();
+  for (const detail of details) {
+    const [path = '', ...rest] = detail.split(' ');
+    const required = REQUIRED.exec(`${path} ${rest.join(' ')}`.trim());
+    const field = required?.[1] ?? FIELD_PATH.exec(path)?.[1];
+    if (field === undefined || !fields.has(field) || errors.has(field)) continue;
+    errors.set(field, required ? 'This field is required.' : 'This value is not allowed.');
+  }
+  return [...errors].map(([field, message]) => ({ field, message }));
+}
+
+/** Maps an action input template (literals and bindings) against trusted sources. */
+export function mapInput(
+  template: Readonly<Record<string, unknown>>,
+  sources: Readonly<Record<string, unknown>>,
+): JsonObject {
+  return Object.fromEntries(
+    Object.entries(template).map(([field, expression]) => [field, evaluate(expression, sources)]),
+  );
+}
+
+/**
+ * The tag a write stores for its attempt: a digest of the attempt's idempotency key (domain
+ * separated, so the key itself is never stored next to the record).
+ */
+export function attemptTag(idempotencyKey: string): string {
+  return createHash('sha256').update(`eachform.submit.attempt\n${idempotencyKey}`).digest('hex');
+}
+
+/**
+ * Whether `current` is exactly this write already done: a transport retry of **the same
+ * attempt** (same idempotency key, WP-P2R finding 5), not merely the same values. A second
+ * attempt with a new key on a stale version is a conflict like anyone else's.
+ */
+export function sameWrite(
+  current: FeatureRecord | null,
+  expectedVersion: number | null,
+  actorId: string,
+  body: JsonObject,
+  attempt: string,
+): boolean {
+  return (
+    current !== null &&
+    current.version === (expectedVersion ?? 0) + 1 &&
+    current.updatedBy === actorId &&
+    current.attempt === attempt &&
+    canonicalize(current.body) === canonicalize(body)
+  );
+}
+
+/**
+ * Maps a feature store failure on the submit path to the route's answer.
+ *
+ * - `invalid_record`, `record_too_large`: 422 `invalid_values` (field errors where the schema
+ *   names a field of the form)
+ * - `record_limit`: 409 `record_limit`
+ * - `busy`: 503 `busy` (retry)
+ * - anything else (an incompatible or invalid collection, a corrupt stored record, a backend
+ *   failure): 500 `internal`; the panel's own read would have dropped it
+ */
+export function storageFailure(error: unknown, form: FormNode): RouteError {
+  if (!(error instanceof StorageError)) {
+    return new RouteError('unavailable', `record write ${describeError(error)}`, 'error');
+  }
+  switch (error.code) {
+    case 'invalid_record':
+      return new InvalidValues('record schema', schemaFieldErrors(error.details, form));
+    case 'record_too_large':
+      return new InvalidValues('record too large', []);
+    case 'record_limit':
+      return new RouteError('record_limit', error.message);
+    case 'busy':
+      return new RouteError('busy', error.message, 'warn');
+    default:
+      return new RouteError('internal', `record ${error.code}: ${error.message}`, 'error');
+  }
+}
