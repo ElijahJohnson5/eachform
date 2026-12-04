@@ -1,8 +1,9 @@
 # ADR-0022: Deny-only guard rules in feature plans, compiled through the reviewed build
 
 - **Status:** accepted (reference slice: Installation Compliance on `job.beforeComplete`, two
-  thresholds, FieldOps); the predicate set, the nesting and rule limits and the one-recipe-per-plan
-  rule are tentative
+  thresholds, FieldOps), confirmed by the owner on 2026-12-04; the predicate set and the nesting
+  and rule limits stay tentative until another hook or feature shows what must change. The
+  one-recipe-per-plan rule is superseded by the owner decision below (pages and guards in one plan)
 - **Date:** 2026-12-04
 - **Spec refs:** self-service plan §9 (M3: "two structurally different trusted plans compile with
   the same emitter. One exercises an action sequence and one a mandatory direct-API guard"),
@@ -89,6 +90,23 @@ identity, authorization and the commit.
   digests are shared; the page lowering and the guard lowering are separate modules. A plan
   cannot yet carry pages and a guard together.
 - Deny messages are provider text in plan data (at most 300 characters) and reach end users.
+
+## Owner decisions after the slice (2026-12-04)
+
+1. **One plan may carry pages and guards.** Build this for the full Installation Compliance demo
+   before the M5 validation suite is frozen: one approved revision binds both outputs (the
+   declared pages and the compiled guard) under one artifact digest, and Studio shows the guard
+   as active only after the coordinated rollout (ADR-0021) has completed for that revision.
+   `plan.guard.mixed` is therefore temporary. M4's first authoring slice does not wait on this.
+2. **`plan build` does not require guard test cases.** Authors can build and preview drafts
+   without them. Before release approval, independent, provider-owned behavioural tests must pass
+   against the exact artifact; author-supplied `--acceptance` cases do not count as that
+   evidence. When a draft cannot be published, Studio explains which evidence is missing.
+3. **This ADR stays "accepted (reference slice)"**: it describes what was proven. The condition
+   set and limits stay provisional as above.
+
+Not built yet: (1) and the release-approval evidence gate in (2) are open work, not part of
+M3 slice 5.
 
 ## Verification
 
