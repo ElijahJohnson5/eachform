@@ -44,7 +44,13 @@
 //!    actions) passes the protocol's `slot-resolution` checks. Whether an installation's grants
 //!    cover the actions is decided per request by `resolve-slot`, which withholds the panel
 //!    otherwise (as for resources).
-
+//!
+//! M2 slice 3 additions (pages, ADR-0015):
+//!
+//! 10. Every page's UI tree decodes as a protocol `ui-tree` with the rule 9 checks, has no form
+//!     or button (the page submit path does not exist yet), and the page as it will be served is
+//!     a valid `page-resolution`. `requires.pageSurfaces` entries are checked like rule 4.
+//! 11. Per tenant, no two installed pages share a slug on one page surface.
 //!
 //! The build worker (`crates/build-worker`) checks the artifacts it builds with the same rules:
 //! [`verify_feature_bundle`] runs rules 4, 5, 8 and 9 on one bundle directory, and
@@ -60,11 +66,11 @@ use std::sync::Arc;
 
 use eachform_protocol::{
     CollectionDefinition, ContractBundle, DataRequest, DataRequestTemplate, Document, Expression,
-    FeatureManifest, FeatureStorage, FieldSchema, FileRef, HookDefinition, InputType, Literal,
-    LocalInstallationConfig, OperationDefinition, PROTOCOL_VERSION, RecordLocator, ResolvedAction,
-    ResolvedForm, ResolvedPanel, ResolvedRecord, SlotDefinition, SlotResolution, TreeTrigger,
-    UiNode, UiTree, canonical_json, check_tree_storage, decode, digest_bytes, parse_strict,
-    validate_value,
+    FeatureManifest, FeaturePage, FeatureStorage, FieldSchema, FileRef, HookDefinition, InputType,
+    Literal, LocalInstallationConfig, OperationDefinition, PROTOCOL_VERSION, PageResolution,
+    PageSurfaceDefinition, RecordLocator, ResolvedAction, ResolvedForm, ResolvedPage,
+    ResolvedPanel, ResolvedRecord, SlotDefinition, SlotResolution, TreeTrigger, UiNode, UiTree,
+    canonical_json, check_tree_storage, decode, digest_bytes, parse_strict, validate_value,
 };
 use jsonschema::{Draft, Validator};
 use serde_json::{Map, Value};
@@ -112,6 +118,8 @@ pub struct LoadedFeature {
     manifest_digest: String,
     guards: BTreeMap<String, GuardModule>,
     panels: BTreeMap<String, LoadedPanel>,
+    /// Page panels by page id (each panel's id is its page id).
+    pages: BTreeMap<String, LoadedPanel>,
     /// The verified `feature-storage` declaration, if the manifest has one.
     storage: Option<FeatureStorage>,
 }
@@ -133,6 +141,12 @@ impl LoadedFeature {
     #[must_use]
     pub fn panel(&self, slot: &str) -> Option<&LoadedPanel> {
         self.panels.get(slot)
+    }
+
+    /// The feature's panel for page `id`, if it has that page.
+    #[must_use]
+    pub fn page_panel(&self, id: &str) -> Option<&LoadedPanel> {
+        self.pages.get(id)
     }
 }
 
@@ -240,6 +254,19 @@ impl Installation {
     #[must_use]
     pub fn panel(&self, slot: &str) -> Option<&LoadedPanel> {
         self.feature.panels.get(slot)
+    }
+
+    /// The feature's pages on `surface`: page id, page and its panel, in page-id order.
+    pub fn pages_on<'a>(
+        &'a self,
+        surface: &'a str,
+    ) -> impl Iterator<Item = (&'a str, &'a FeaturePage, &'a LoadedPanel)> + 'a {
+        self.feature
+            .manifest
+            .pages
+            .iter()
+            .filter(move |(_, page)| page.surface == surface)
+            .filter_map(|(id, page)| Some((id.as_str(), page, self.feature.pages.get(id)?)))
     }
 
     /// The feature's declaration of collection `name`, if its storage declares it.
@@ -421,6 +448,7 @@ impl Installations {
             });
             // Stable order everywhere: by feature id.
             installs.sort_by(|a, b| a.feature_id().cmp(b.feature_id()));
+            check_page_slugs(&at, installs)?;
         }
 
         Ok(Self {
@@ -486,6 +514,12 @@ impl Installations {
     #[must_use]
     pub fn resource(&self, name: &str) -> Option<&OperationDefinition> {
         self.contract.resources.get(name)
+    }
+
+    /// The page surface's contract definition.
+    #[must_use]
+    pub fn page_surface(&self, name: &str) -> Option<&PageSurfaceDefinition> {
+        self.contract.page_surfaces.get(name)
     }
 
     /// The action's version, required permissions and input schema key.
@@ -702,6 +736,25 @@ fn load_feature_dir(
         panels.insert(slot.clone(), panel);
     }
 
+    let mut pages = BTreeMap::new();
+    for (page_id, page) in &manifest.pages {
+        let at = format!("page `{page_id}`");
+        let bytes = read_pinned(&dir, &page.ui, max_bytes(Document::UiTree))
+            .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+        let mut panel = load_panel(page_id.clone(), &bytes)
+            .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+        if !panel.tree.triggers().is_empty() {
+            return fail(format!(
+                "{at}: a page tree cannot have forms or buttons yet (no page submit path)"
+            ));
+        }
+        check_references(&manifest, storage.as_ref(), contract, &mut panel)
+            .map_err(|e| ConfigError::new(format!("{at}: {e}")))?;
+        check_servable_page(id, page, &panel, generation)
+            .map_err(|e| ConfigError::new(format!("{at}: cannot be served: {e}")))?;
+        pages.insert(page_id.clone(), panel);
+    }
+
     if let Some(file) = &manifest.tests {
         read_pinned(&dir, file, MAX_AUX_FILE_BYTES)
             .map_err(|e| ConfigError::new(format!("`{}`: {e}", file.path)))?;
@@ -712,8 +765,31 @@ fn load_feature_dir(
         manifest_digest,
         guards,
         panels,
+        pages,
         storage,
     })
+}
+
+/// Per tenant, no two installed pages share a slug on one page surface (rule 11), so a slug
+/// names at most one page and resolving it never depends on install order.
+fn check_page_slugs(at: &str, installs: &[Installation]) -> Result<(), ConfigError> {
+    let mut seen: BTreeMap<(&str, &str), &str> = BTreeMap::new();
+    for install in installs {
+        for page in install.manifest().pages.values() {
+            let key = (page.surface.as_str(), page.slug.as_str());
+            if let Some(other) = seen.insert(key, install.feature_id())
+                && other != install.feature_id()
+            {
+                return fail(format!(
+                    "{at}: page slug `{}` on `{}` is used by both `{other}` and `{}`",
+                    page.slug,
+                    page.surface,
+                    install.feature_id()
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Most code points a text input accepts without its own `maxLength` (`protocol/README.md`).
@@ -985,6 +1061,11 @@ fn check_requirements(
             &requires.components,
             versions(&contract.components, |d| &d.version),
         ),
+        (
+            "pageSurfaces",
+            &requires.page_surfaces,
+            versions(&contract.page_surfaces, |d| &d.version),
+        ),
     ];
     for (section, required, declared) in &sections {
         for (name, range) in *required {
@@ -1023,6 +1104,38 @@ fn check_servable(feature: &str, panel: &LoadedPanel, generation: u64) -> Result
     };
     let value = serde_json::to_value(&probe).map_err(|e| e.to_string())?;
     validate_value(Document::SlotResolution, &value).map_err(|e| e.to_string())
+}
+
+/// [`check_servable`] for a page: the page as it will be served passes the protocol's
+/// `page-resolution` checks.
+fn check_servable_page(
+    feature: &str,
+    page: &FeaturePage,
+    panel: &LoadedPanel,
+    generation: u64,
+) -> Result<(), String> {
+    let probe = panel.resolve(
+        feature,
+        |_| Ok::<_, String>(Map::new()),
+        |id| match id {
+            Expression::Literal(Literal::String(id)) => Ok(id.clone()),
+            Expression::Literal(_) => Err("a record id literal is not a string".to_owned()),
+            Expression::Bind(_) => Ok("probe".to_owned()),
+        },
+    )?;
+    let probe = PageResolution {
+        generation,
+        trace_id: "0".repeat(32),
+        page: Some(ResolvedPage {
+            slug: page.slug.clone(),
+            title: page.title.clone(),
+            navigation: page.navigation.clone(),
+            audience: page.audience.clone(),
+            panel: probe,
+        }),
+    };
+    let value = serde_json::to_value(&probe).map_err(|e| e.to_string())?;
+    validate_value(Document::PageResolution, &value).map_err(|e| e.to_string())
 }
 
 /// A digest pin from the local config: absent pins pass (optional in v1), present ones must
