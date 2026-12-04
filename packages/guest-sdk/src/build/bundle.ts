@@ -52,7 +52,7 @@ const GUEST_ENTRY_ID = 'eachform:guest-entry';
 const SDK_DIR = fileURLToPath(new URL('../', import.meta.url));
 const SDK_EXT = extname(fileURLToPath(import.meta.url));
 const SDK_FILES: ReadonlySet<string> = new Set(
-  ['guest', 'guard', 'result', 'guest-entry'].map((name) => `${name}${SDK_EXT}`),
+  ['guest', 'guard', 'result', 'rule', 'guest-entry'].map((name) => `${name}${SDK_EXT}`),
 );
 
 /**
