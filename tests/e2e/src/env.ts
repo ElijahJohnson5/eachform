@@ -11,6 +11,12 @@ export interface E2eEnv {
   readonly deadRuntimeUrl: string;
   readonly runtimeKey: { readonly id: string; readonly secret: string };
   readonly runtimeControl: RuntimeControl;
+  /** phase2.e2e.ts's own runtime (its test bundle); `null` without the runtime binary. */
+  readonly phase2Runtime: {
+    readonly url: string;
+    readonly keyId: string;
+    readonly secret: string;
+  } | null;
 }
 
 /** How to pause and resume the runtime (to simulate a hung sidecar). */
