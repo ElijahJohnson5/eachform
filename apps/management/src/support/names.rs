@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use laravel::db;
 use serde::{Deserialize, Serialize};
 
@@ -28,5 +30,29 @@ impl Names {
 
     pub fn as_slice(&self) -> &[String] {
         &self.0
+    }
+}
+
+/// Record operations granted per collection (ADR-0016, ADR-0017), stored as a JSON object of
+/// sorted, de-duplicated operation names. A collection without a key, or an empty object, grants
+/// no operations.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, db::Json)]
+#[serde(transparent)]
+pub struct CollectionOperations(pub BTreeMap<String, Names>);
+
+impl CollectionOperations {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Only the collections in `collections`.
+    pub fn within(&self, collections: &Names) -> Self {
+        Self(
+            self.0
+                .iter()
+                .filter(|(collection, _)| collections.contains(collection))
+                .map(|(collection, operations)| (collection.clone(), operations.clone()))
+                .collect(),
+        )
     }
 }

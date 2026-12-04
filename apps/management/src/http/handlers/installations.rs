@@ -180,6 +180,9 @@ pub async fn update(
                 artifact_digest: form.artifact_digest,
                 grants: form.grants,
                 collections: form.collections,
+                // The install form does not show record-operation grants yet: keep the current
+                // ones for the collections still granted (ADR-0017).
+                collection_operations: None,
             },
             form.reason.as_deref(),
         )

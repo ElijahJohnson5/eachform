@@ -76,8 +76,10 @@ pub async fn show(
     let feature = drafts::find_feature(&application, &slug).await?.or_not_found()?;
     let draft = drafts::revision(&feature, revision).await?.or_not_found()?;
     let files = drafts::files(&draft).await?;
+    // A declarative bundle (ADR-0017) carries its built manifest instead of a template.
     let manifest = files
         .get("feature.json")
+        .or_else(|| files.get("manifest.json"))
         .and_then(|text| serde_json::from_str(text).ok());
     let author = match draft.author_id {
         Some(id) => User::find(id).await?.map(|user| user.name),
