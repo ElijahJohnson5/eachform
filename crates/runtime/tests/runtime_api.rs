@@ -215,7 +215,8 @@ async fn authentication_failures_are_401_with_an_empty_body() {
     ));
 
     let mut signing = Signing::now(EVALUATE, &body);
-    signing.nonce = signing.nonce.to_uppercase();
+    // Force a letter: a nonce of decimal digits only would be unchanged by upper-casing.
+    signing.nonce = format!("a{}", &signing.nonce[1..]).to_uppercase();
     cases.push((
         "uppercase nonce",
         sign_headers(&signing),
@@ -503,7 +504,7 @@ async fn unknown_installation_state_answers_503_until_a_reload_succeeds() {
     // Restore the bundle with a new generation: known again.
     server
         .fixture
-        .edit_json("adaptive.local.json", |c| c["generation"] = json!(8));
+        .edit_json("eachform.local.json", |c| c["generation"] = json!(8));
     let source = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/local")
