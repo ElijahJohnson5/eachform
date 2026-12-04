@@ -41,9 +41,10 @@
       "version": "1.0.0"
     },
     "hook:job.beforeComplete": {
-      "authorable": false,
+      "authorable": true,
       "description": "Runs inside the job completion transaction, with the job row locked, after the app checked access and status. Evidence comes from host records.",
       "kind": "hook",
+      "meaning": "A rule can only block completion, never allow one the app refuses. valueCents is the job value in US cents (500000 is $5,000.00); verifiedPhotoRefs are photos the app verified; checklistComplete means the app recorded a complete inspection checklist; supervisorApproval is the latest supervisor decision, or null.",
       "name": "job.beforeComplete",
       "permissions": [],
       "relationships": [],

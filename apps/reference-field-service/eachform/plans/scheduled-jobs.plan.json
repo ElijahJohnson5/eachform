@@ -6,7 +6,7 @@
     "description": "Scheduled jobs: the organization's upcoming jobs on one page, and a summary page for one job, for supervisors and admins."
   },
   "pins": {
-    "catalog": "sha256:bb2f74f65d787e3fe666fc1b72d4e4cd43d63b2b9c335abd3d34aecac4359ac2",
+    "catalog": "sha256:91cdc2a5941412b0e2dd4daa766cce0b2ac58dcd6cbd7c5e31c98981a6f3e221",
     "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869"
   },
   "permissions": ["jobs.read"],
