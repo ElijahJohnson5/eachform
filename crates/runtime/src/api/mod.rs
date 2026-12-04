@@ -8,6 +8,7 @@
 //! | `POST /v1/evaluate-guard`    | signed | 200 `evaluation-outcome`      | 400, 401, 405, 503      |
 //! | `POST /v1/resolve-slot`      | signed | 200 `slot-resolution`         | 400, 401, 405, 503      |
 //! | `GET /v1/installation-index` | signed | 200 index `signed-envelope`   | 400, 401, 404, 405      |
+//! | `POST /v1/guard-readiness`   | signed | 200 `{"attestation": token}`  | 400, 401, 405, 503      |
 //! | anything else                | none   | —                             | 404                     |
 //!
 //! - **Managed mode** ([`Runtime::start_managed`]): `installation-index` returns the active
@@ -51,6 +52,7 @@
 
 mod active;
 mod admission;
+mod attest;
 pub mod auth;
 mod handlers;
 mod host;
@@ -135,6 +137,7 @@ struct Inner {
     reloads_running: AtomicUsize,
     evaluations: Semaphore,
     tenant_evaluations: admission::TenantGates,
+    identity: attest::Identity,
 }
 
 impl Runtime {
@@ -225,6 +228,7 @@ impl Runtime {
                     },
                 }),
                 reloads_running: AtomicUsize::new(0),
+                identity: attest::Identity::new(),
                 state: RwLock::new(state),
                 kill_switch: RwLock::new(None),
                 no_kill_switch: Arc::new(KillSwitch::none()),

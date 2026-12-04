@@ -39,6 +39,8 @@ pub(crate) const RESOLVE_NAVIGATION_PATH: &str = "/v1/resolve-navigation";
 pub(crate) const RESOLVE_PAGE_PATH: &str = "/v1/resolve-page";
 /// Installation index route (managed mode).
 pub(crate) const INSTALLATION_INDEX_PATH: &str = "/v1/installation-index";
+/// Guard readiness attestation route (ADR-0021).
+pub(crate) const GUARD_READINESS_PATH: &str = "/v1/guard-readiness";
 
 /// A response body.
 pub(crate) type ResponseBody = Full<Bytes>;
@@ -66,7 +68,8 @@ impl Runtime {
                 EVALUATE_GUARD_PATH
                 | RESOLVE_SLOT_PATH
                 | RESOLVE_NAVIGATION_PATH
-                | RESOLVE_PAGE_PATH,
+                | RESOLVE_PAGE_PATH
+                | GUARD_READINESS_PATH,
                 &Method::POST,
             )
             | (INSTALLATION_INDEX_PATH, &Method::GET) => {
@@ -83,7 +86,8 @@ impl Runtime {
                 | RESOLVE_SLOT_PATH
                 | RESOLVE_NAVIGATION_PATH
                 | RESOLVE_PAGE_PATH
-                | INSTALLATION_INDEX_PATH,
+                | INSTALLATION_INDEX_PATH
+                | GUARD_READINESS_PATH,
                 _,
             ) => error(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed"),
             _ => error(StatusCode::NOT_FOUND, "not_found"),
@@ -207,10 +211,12 @@ impl Runtime {
                 "installation_state_unknown",
             );
         }
+        let key_id = headers.key_id.as_str();
         let handled = async {
             match (path, &serving) {
+                (GUARD_READINESS_PATH, _) => self.guard_readiness(key_id, &serving, &body),
                 (EVALUATE_GUARD_PATH, Serving::Active(active)) => {
-                    self.evaluate_guard(active.installations(), body).await
+                    self.evaluate_guard(active, key_id, body).await
                 }
                 (EVALUATE_GUARD_PATH, _) => guard_without_state(&serving, &body),
                 (RESOLVE_NAVIGATION_PATH, Serving::Active(active)) => {
@@ -307,6 +313,16 @@ fn unauthorized(reason: &'static str, key_id: Option<&str>) -> Response<Response
     no_store(response)
 }
 
+/// `{"error": code}` with `status` (for sibling API modules).
+pub(crate) fn error_response(status: StatusCode, code: &'static str) -> Response<ResponseBody> {
+    error(status, code)
+}
+
+/// `value` as a JSON response with `status` (for sibling API modules).
+pub(crate) fn json_response<T: Serialize>(status: StatusCode, value: &T) -> Response<ResponseBody> {
+    json(status, value)
+}
+
 /// `{"error": code}` with `status`.
 fn error(status: StatusCode, code: &'static str) -> Response<ResponseBody> {
     json(status, &serde_json::json!({ "error": code }))
@@ -345,6 +361,7 @@ fn route_label(path: &str) -> &'static str {
         RESOLVE_NAVIGATION_PATH => RESOLVE_NAVIGATION_PATH,
         RESOLVE_PAGE_PATH => RESOLVE_PAGE_PATH,
         INSTALLATION_INDEX_PATH => INSTALLATION_INDEX_PATH,
+        GUARD_READINESS_PATH => GUARD_READINESS_PATH,
         _ => "other",
     }
 }

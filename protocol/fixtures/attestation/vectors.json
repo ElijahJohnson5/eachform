@@ -1,0 +1,83 @@
+{
+  "$comment": "Runtime attestation tokens (ADR-0021): HKDF-SHA256 key from the runtime secret (salt eachform/v1, info eachform/v1/attestation), HMAC-SHA256 over \"eachform-attestation-v1\\n\" + canonical JSON, token v1.<base64url>.<hex>. Asserted by crates/protocol (attestation.rs) and packages/server-sdk (attestation.test.ts).",
+  "secret": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "key": "776e119eaa20e28dad287c1fd6124a821f4c3d0c8eeab880f31582de3ff876cd",
+  "tokens": [
+    {
+      "value": {
+        "attestation": 1,
+        "kind": "evaluation",
+        "keyId": "rt-key-1",
+        "instance": "rt-0123456789abcdef0123456789abcdef",
+        "boot": "00112233445566778899aabbccddeeff",
+        "app": "fieldservice",
+        "environment": "development",
+        "tenant": "tenant-a",
+        "hook": "job.beforeComplete",
+        "generation": 9,
+        "guardSet": "sha256:c00631d9e6c3c42e11b9ef7309eb57d7b232ae34e31a6656305105321c670c30",
+        "leaseNotAfter": 1765000000,
+        "issuedAt": 1764900000123,
+        "request": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "outcome": "allowed"
+      },
+      "token": "v1.eyJhcHAiOiJmaWVsZHNlcnZpY2UiLCJhdHRlc3RhdGlvbiI6MSwiYm9vdCI6IjAwMTEyMjMzNDQ1NTY2Nzc4ODk5YWFiYmNjZGRlZWZmIiwiZW52aXJvbm1lbnQiOiJkZXZlbG9wbWVudCIsImdlbmVyYXRpb24iOjksImd1YXJkU2V0Ijoic2hhMjU2OmMwMDYzMWQ5ZTZjM2M0MmUxMWI5ZWY3MzA5ZWI1N2Q3YjIzMmFlMzRlMzFhNjY1NjMwNTEwNTMyMWM2NzBjMzAiLCJob29rIjoiam9iLmJlZm9yZUNvbXBsZXRlIiwiaW5zdGFuY2UiOiJydC0wMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZiIsImlzc3VlZEF0IjoxNzY0OTAwMDAwMTIzLCJrZXlJZCI6InJ0LWtleS0xIiwia2luZCI6ImV2YWx1YXRpb24iLCJsZWFzZU5vdEFmdGVyIjoxNzY1MDAwMDAwLCJvdXRjb21lIjoiYWxsb3dlZCIsInJlcXVlc3QiOiJjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkIiwidGVuYW50IjoidGVuYW50LWEiLCJ0cmFjZUlkIjoiNGJmOTJmMzU3N2IzNGRhNmEzY2U5MjlkMGUwZTQ3MzYifQ.bf9c6d4384163a3cbf780ffa497a847d1ec7117501268a01c20a6fe545e4b5de"
+    },
+    {
+      "value": {
+        "attestation": 1,
+        "kind": "readiness",
+        "keyId": "rt-key-1",
+        "instance": "rt-0123456789abcdef0123456789abcdef",
+        "boot": "00112233445566778899aabbccddeeff",
+        "app": "fieldservice",
+        "environment": "development",
+        "tenant": "tenant-a",
+        "hook": "job.beforeComplete",
+        "generation": 9,
+        "guardSet": "sha256:c00631d9e6c3c42e11b9ef7309eb57d7b232ae34e31a6656305105321c670c30",
+        "guards": [
+          {
+            "feature": "installation-compliance",
+            "artifact": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ],
+        "leaseNotAfter": 1765000000,
+        "issuedAt": 1764900000456,
+        "challenge": "efefefefefefefefefefefefefefefef",
+        "killSwitchDeny": false,
+        "state": "active"
+      },
+      "token": "v1.eyJhcHAiOiJmaWVsZHNlcnZpY2UiLCJhdHRlc3RhdGlvbiI6MSwiYm9vdCI6IjAwMTEyMjMzNDQ1NTY2Nzc4ODk5YWFiYmNjZGRlZWZmIiwiY2hhbGxlbmdlIjoiZWZlZmVmZWZlZmVmZWZlZmVmZWZlZmVmZWZlZmVmZWYiLCJlbnZpcm9ubWVudCI6ImRldmVsb3BtZW50IiwiZ2VuZXJhdGlvbiI6OSwiZ3VhcmRTZXQiOiJzaGEyNTY6YzAwNjMxZDllNmMzYzQyZTExYjllZjczMDllYjU3ZDdiMjMyYWUzNGUzMWE2NjU2MzA1MTA1MzIxYzY3MGMzMCIsImd1YXJkcyI6W3siYXJ0aWZhY3QiOiJzaGEyNTY6YWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiIsImZlYXR1cmUiOiJpbnN0YWxsYXRpb24tY29tcGxpYW5jZSJ9XSwiaG9vayI6ImpvYi5iZWZvcmVDb21wbGV0ZSIsImluc3RhbmNlIjoicnQtMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJpc3N1ZWRBdCI6MTc2NDkwMDAwMDQ1Niwia2V5SWQiOiJydC1rZXktMSIsImtpbGxTd2l0Y2hEZW55IjpmYWxzZSwia2luZCI6InJlYWRpbmVzcyIsImxlYXNlTm90QWZ0ZXIiOjE3NjUwMDAwMDAsInN0YXRlIjoiYWN0aXZlIiwidGVuYW50IjoidGVuYW50LWEifQ.e4c0c1c01ef559184bb39449d26a739917f72c44e2d0b424980ba8ab86614dfa"
+    }
+  ],
+  "guardSets": [
+    {
+      "members": [],
+      "digest": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "members": [
+        {
+          "feature": "installation-compliance",
+          "artifact": "sha256:abababababababababababababababababababababababababababababababab"
+        }
+      ],
+      "digest": "sha256:c00631d9e6c3c42e11b9ef7309eb57d7b232ae34e31a6656305105321c670c30"
+    },
+    {
+      "members": [
+        {
+          "feature": "z-feature",
+          "artifact": "sha256:0101010101010101010101010101010101010101010101010101010101010101"
+        },
+        {
+          "feature": "installation-compliance",
+          "artifact": "sha256:abababababababababababababababababababababababababababababababab"
+        }
+      ],
+      "digest": "sha256:b5db72e4b6c79db76ddfee23949add49e49cf13e84edaade4b42d9c82646bae7"
+    }
+  ]
+}

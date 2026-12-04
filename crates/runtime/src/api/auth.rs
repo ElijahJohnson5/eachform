@@ -12,17 +12,20 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use eachform_protocol::attestation::{self, AttestationKey};
 use eachform_protocol::signing::{self, MIN_SECRET_BYTES, RUNTIME_KEYS_ENV, ResponseKey};
 
 /// The configured signing keys by key id. `Debug` lists the ids only.
 #[derive(Clone, Default)]
 pub struct Keys(BTreeMap<String, Key>);
 
-/// One key: the secret that verifies requests and the response key derived from it once.
+/// One key: the secret that verifies requests, and the response and attestation keys derived
+/// from it once.
 #[derive(Clone)]
 struct Key {
     secret: Vec<u8>,
     response: ResponseKey,
+    attestation: AttestationKey,
 }
 
 impl fmt::Debug for Keys {
@@ -61,7 +64,16 @@ impl Keys {
             .into_iter()
             .map(|(id, secret)| {
                 let response = ResponseKey::derive(&secret).map_err(|_| KeysError::Malformed)?;
-                Ok((id, Key { secret, response }))
+                let attestation =
+                    AttestationKey::derive(&secret).map_err(|_| KeysError::Malformed)?;
+                Ok((
+                    id,
+                    Key {
+                        secret,
+                        response,
+                        attestation,
+                    },
+                ))
             })
             .collect::<Result<_, _>>()
             .map(Self)
@@ -89,6 +101,15 @@ impl Keys {
         self.0
             .get(id)
             .map(|key| signing::sign_response(&key.response, signing_string))
+    }
+
+    /// Seals `value` as an attestation under the attestation key of `id`
+    /// ([`attestation::seal`]). `None` for an unknown key or a value that cannot be sealed.
+    #[must_use]
+    pub fn seal_attestation(&self, id: &str, value: &serde_json::Value) -> Option<String> {
+        self.0
+            .get(id)
+            .and_then(|key| attestation::seal(&key.attestation, value).ok())
     }
 }
 

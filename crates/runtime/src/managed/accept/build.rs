@@ -204,6 +204,7 @@ fn build_in(
             // before the member existed) is no operations, so a page that uses a collection with
             // an access class is withheld, as in local mode.
             operations: installation.granted_operations(),
+            artifact: Some(installation.artifact.clone()),
         });
     }
     check_index(candidate, &features).map_err(|message| refuse("index_mismatch", message))?;
