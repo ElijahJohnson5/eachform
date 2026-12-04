@@ -8,8 +8,9 @@ Cross-plane, host, security and outage tests (spec §15): the exit gates of
 - the reference app's feature storage in the same database (`eachform.feature_storage`, the SDK's
   Postgres adapter), cleared with the rest of the data by every reseed,
 - the real runtime sidecar with the app's local installation config (`target/refapp-runtime`,
-  pinned to the contract and the freshly built bundle: tenant-a has installation-compliance
-  with the inspection checklist form, tenant-b nothing), as a process
+  pinned to the contract and the freshly built bundles: tenant-a has installation-compliance
+  with the inspection checklist form and scheduled-jobs, built from
+  `eachform/plans/scheduled-jobs.plan.json`; tenant-b nothing), as a process
   (`target/debug/eachform-runtime`, default) or as the compose service (`E2E_RUNTIME=compose`,
   image `eachform-runtime:dev`, as in CI),
 - the built reference app under `next start`, three times: with the runtime's key, with a wrong
@@ -24,14 +25,15 @@ E2E_RUNTIME=compose mise run e2e   # same against the container (mise run runtim
 E2E_VERBOSE=1 mise run e2e         # also print runtime and app logs
 ```
 
-| File                | Exit-gate tests                                                                         |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| `completion.e2e.ts` | 1 (REST, batch), 2 (full evidence, 500000 vs 500001), 3 (tenant B completes), 7         |
-| `slots.e2e.ts`      | 3 (no panel for tenant B), 4 (panel with `jobs.get` data, no leaks), 6 (route security) |
-| `outage.e2e.ts`     | 5 (runtime down, wrong key, hung; tenant B too), batch included                         |
-| `browser.e2e.ts`    | 1 (server action), 3 and 4 (rendered page), 6 (the browser only talks to the app)       |
-| `checklist.e2e.ts`  | Phase 2 exit gate in the reference app (below)                                          |
-| `phase2.e2e.ts`     | Phase 2 canonical flow (below)                                                          |
+| File                  | Exit-gate tests                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `completion.e2e.ts`   | 1 (REST, batch), 2 (full evidence, 500000 vs 500001), 3 (tenant B completes), 7         |
+| `slots.e2e.ts`        | 3 (no panel for tenant B), 4 (panel with `jobs.get` data, no leaks), 6 (route security) |
+| `outage.e2e.ts`       | 5 (runtime down, wrong key, hung; tenant B too), batch included                         |
+| `browser.e2e.ts`      | 1 (server action), 3 and 4 (rendered page), 6 (the browser only talks to the app)       |
+| `checklist.e2e.ts`    | Phase 2 exit gate in the reference app (below)                                          |
+| `phase2.e2e.ts`       | Phase 2 canonical flow (below)                                                          |
+| `custom-pages.e2e.ts` | M2 slice 3: a plan-built feature's navigation entry and pages; uniform 404 otherwise    |
 
 `checklist.e2e.ts` is the Phase 2 exit gate (`docs/phase2/integration-report.md`): in Chromium,
 a technician fills the inspection checklist by keyboard and submits it (answers stored, reload
