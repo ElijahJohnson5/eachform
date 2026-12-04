@@ -23,10 +23,10 @@ pub enum CredentialKind {
 impl CredentialKind {
     pub const fn token_prefix(self) -> &'static str {
         match self {
-            Self::UserToken => "adp_u_",
-            Self::Runtime => "adp_r_",
-            Self::BuildWorker => "adp_b_",
-            Self::StudioBroker => "adp_sb_",
+            Self::UserToken => "efm_u_",
+            Self::Runtime => "efm_r_",
+            Self::BuildWorker => "efm_b_",
+            Self::StudioBroker => "efm_sb_",
         }
     }
 

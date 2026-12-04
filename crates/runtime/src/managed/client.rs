@@ -3,7 +3,7 @@
 //! | Request                                  | Answer                                                         |
 //! | ---------------------------------------- | -------------------------------------------------------------- |
 //! | `GET /api/v1/runtime/snapshots/latest`   | `200` `runtime-sync-response` + `ETag`, `304` on `If-None-Match`, `404` |
-//! | `GET /api/v1/runtime/artifacts/{digest}` | `200` `signed-envelope` (`adaptive/artifact`), `404`           |
+//! | `GET /api/v1/runtime/artifacts/{digest}` | `200` `signed-envelope` (`eachform/artifact`), `404`           |
 //! | `GET /api/v1/runtime/blobs/{digest}`     | `200` the bytes, `404`                                         |
 //! | `POST /api/v1/runtime/ack`               | `204` (`runtime-ack` body)                                     |
 //!

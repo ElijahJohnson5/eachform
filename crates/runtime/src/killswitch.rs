@@ -1,4 +1,4 @@
-//! The host-local kill switch (`adaptive.policy.json`, protocol `kill-switch-policy`, ADR-0008).
+//! The host-local kill switch (`eachform.policy.json`, protocol `kill-switch-policy`, ADR-0008).
 //!
 //! The host operator writes the file; the runtime reads it without the control plane, in local
 //! and managed mode alike, so it works fully offline.
@@ -343,7 +343,7 @@ mod tests {
     #[test]
     fn a_missing_file_at_start_denies_everything_and_later_errors_keep_the_policy() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("adaptive.policy.json");
+        let path = dir.path().join("eachform.policy.json");
         let file = KillSwitchFile::open(&path);
         assert!(file.current().denies_everything());
         assert!(file.error().is_some());

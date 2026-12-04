@@ -5,10 +5,10 @@
       "comment": "An installation snapshot signed by online-2026-12a, certified by root-2026a.",
       "envelope": "envelopes/snapshot.json",
       "name": "snapshot",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:520f1b77e35142393b25a91ea723881230d9800aa991ec5466603c357c347920",
+        "envelopeDigest": "sha256:62994b1cf9da3c72f6a33152c29f2fb20959aae7570940490173bd229d7fb24b",
         "keyId": "online-2026-12a",
         "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
       }
@@ -17,10 +17,10 @@
       "comment": "The index of that snapshot, same key.",
       "envelope": "envelopes/index.json",
       "name": "index",
-      "payloadType": "adaptive/installation-index",
+      "payloadType": "eachform/installation-index",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:5fb0782d65f0a29757dd03e0f7ba86f3b57950b5f64fa353d27dbd64fe211574",
+        "envelopeDigest": "sha256:0f52a67b74fcdacc5cce37b8704d36212a75c944e5f8453471375185fa8ff115",
         "keyId": "online-2026-12a",
         "objectDigest": "sha256:ec2d2759f478c4bdd644551a00fc9edc4dc1a30d43016c524a82f5f430555c1e"
       }
@@ -29,10 +29,10 @@
       "comment": "An approved artifact descriptor.",
       "envelope": "envelopes/artifact.json",
       "name": "artifact",
-      "payloadType": "adaptive/artifact",
+      "payloadType": "eachform/artifact",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:368f8835572c434b48796abbb50f8a1f35e44d6ffc5289bbebf1428e8ff28f48",
+        "envelopeDigest": "sha256:b69aa6fbb3f3cffb977747360a372440181345afe866c7d3771a7cfde309d5a5",
         "keyId": "online-2026-12a",
         "objectDigest": "sha256:311b649c5b629ee6a7ee5fa68f347bde0154a6a2b50210de9064ed029c0e2d2c"
       }
@@ -41,22 +41,22 @@
       "comment": "A key certificate verified on its own (root-signed, no certificate).",
       "envelope": "envelopes/key-certificate.json",
       "name": "key-certificate",
-      "payloadType": "adaptive/key-certificate",
+      "payloadType": "eachform/key-certificate",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:cd8bd702aa54a4cce2fef9d8881d55146d210e2ea03f76466bdd9ddf957cfa0a",
+        "envelopeDigest": "sha256:78e4d23cc780e22ff7d791bb264388d756d9b3d7a14e1eb003a501c7cce0ecc0",
         "keyId": "root-2026a",
-        "objectDigest": "sha256:44ab021ccc81fc84cc1c5e1e1c835136c0bcf62fec8e12585f522675c1a095cb"
+        "objectDigest": "sha256:b7c1aa3a02f41bb55796a3fe8c5dbd6442b45b17d0966a6519be0f9dfa4c9de8"
       }
     },
     {
       "comment": "Signed under the second trusted root (rotation).",
       "envelope": "envelopes/rotated-root.json",
       "name": "rotated-root",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:1170aa034dd1a62c72a6c934fa61d09e38a08bfbd0f1262704b9835aa7cdd1f1",
+        "envelopeDigest": "sha256:50e28fc06d3037c0b6ee08d16fd8fc21b9399bb77724062dcb6bebafad707779",
         "keyId": "online-2026-12b",
         "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
       }
@@ -66,10 +66,10 @@
       "envelope": "envelopes/snapshot.json",
       "name": "certificate-not-before-boundary",
       "now": "2026-12-01T00:00:00Z",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:520f1b77e35142393b25a91ea723881230d9800aa991ec5466603c357c347920",
+        "envelopeDigest": "sha256:62994b1cf9da3c72f6a33152c29f2fb20959aae7570940490173bd229d7fb24b",
         "keyId": "online-2026-12a",
         "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
       }
@@ -80,7 +80,7 @@
       "error": "certificate_expired",
       "name": "certificate-not-after-boundary",
       "now": "2027-03-01T00:00:00Z",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -89,7 +89,7 @@
       "error": "certificate_not_yet_valid",
       "name": "certificate-not-yet-valid",
       "now": "2026-11-30T23:59:59Z",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -97,7 +97,7 @@
       "envelope": "envelopes/snapshot.json",
       "error": "unknown_root",
       "name": "root-not-trusted",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "only-b"
     },
     {
@@ -105,7 +105,7 @@
       "envelope": "envelopes/wrong-root.json",
       "error": "unknown_root",
       "name": "wrong-root",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -113,7 +113,7 @@
       "envelope": "envelopes/certificate-expired.json",
       "error": "certificate_expired",
       "name": "certificate-expired",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -121,7 +121,7 @@
       "envelope": "envelopes/wrong-purpose.json",
       "error": "wrong_purpose",
       "name": "wrong-purpose",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -129,7 +129,7 @@
       "envelope": "envelopes/key-mismatch.json",
       "error": "key_mismatch",
       "name": "key-mismatch",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -137,7 +137,7 @@
       "envelope": "envelopes/key-relabelled.json",
       "error": "signature_invalid",
       "name": "key-relabelled",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -145,7 +145,7 @@
       "envelope": "envelopes/certificate-tampered.json",
       "error": "certificate_signature_invalid",
       "name": "certificate-tampered",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -153,7 +153,7 @@
       "envelope": "envelopes/certificate-purpose-added.json",
       "error": "certificate_signature_invalid",
       "name": "certificate-purpose-added",
-      "payloadType": "adaptive/installation-index",
+      "payloadType": "eachform/installation-index",
       "trustRoot": "default"
     },
     {
@@ -161,7 +161,7 @@
       "envelope": "envelopes/issuer-mismatch.json",
       "error": "issuer_mismatch",
       "name": "issuer-mismatch",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -169,7 +169,7 @@
       "envelope": "envelopes/certificate-self-signed.json",
       "error": "invalid_certificate",
       "name": "certificate-self-signed",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "semantic",
       "trustRoot": "default"
     },
@@ -178,7 +178,7 @@
       "envelope": "envelopes/certificate-lifetime-over-400-days.json",
       "error": "invalid_certificate",
       "name": "certificate-lifetime-over-400-days",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "semantic",
       "trustRoot": "default"
     },
@@ -187,7 +187,7 @@
       "envelope": "envelopes/certificate-public-key-non-canonical.json",
       "error": "invalid_certificate",
       "name": "certificate-public-key-non-canonical",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
@@ -196,7 +196,7 @@
       "envelope": "envelopes/certificate-oversize.json",
       "error": "invalid_certificate",
       "name": "certificate-oversize",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "limits",
       "trustRoot": "default"
     },
@@ -205,7 +205,7 @@
       "envelope": "envelopes/key-certificate-expired.json",
       "error": "certificate_expired",
       "name": "key-certificate-expired",
-      "payloadType": "adaptive/key-certificate",
+      "payloadType": "eachform/key-certificate",
       "trustRoot": "default"
     },
     {
@@ -213,7 +213,7 @@
       "envelope": "envelopes/payload-tampered.json",
       "error": "signature_invalid",
       "name": "payload-tampered",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -221,7 +221,7 @@
       "envelope": "envelopes/signature-tampered.json",
       "error": "signature_invalid",
       "name": "signature-tampered",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -229,7 +229,7 @@
       "envelope": "envelopes/signature-from-other-payload.json",
       "error": "signature_invalid",
       "name": "signature-from-other-payload",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -237,7 +237,7 @@
       "envelope": "envelopes/index.json",
       "error": "wrong_payload_type",
       "name": "wrong-payload-type",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -245,15 +245,15 @@
       "envelope": "envelopes/payload-type-relabelled.json",
       "error": "signature_invalid",
       "name": "payload-type-relabelled",
-      "payloadType": "adaptive/installation-index",
+      "payloadType": "eachform/installation-index",
       "trustRoot": "default"
     },
     {
-      "comment": "A snapshot payload signed as adaptive/artifact, then relabelled as a snapshot.",
+      "comment": "A snapshot payload signed as eachform/artifact, then relabelled as a snapshot.",
       "envelope": "envelopes/signed-under-another-type.json",
       "error": "signature_invalid",
       "name": "signed-under-another-type",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default"
     },
     {
@@ -261,7 +261,7 @@
       "envelope": "envelopes/payload-invalid-semantic.json",
       "error": "invalid_payload",
       "name": "payload-invalid-semantic",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "semantic",
       "trustRoot": "default"
     },
@@ -270,7 +270,7 @@
       "envelope": "envelopes/payload-extra-member.json",
       "error": "invalid_payload",
       "name": "payload-extra-member",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
@@ -279,7 +279,7 @@
       "envelope": "envelopes/unknown-alg.json",
       "error": "invalid_envelope",
       "name": "unknown-alg",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
@@ -288,7 +288,7 @@
       "envelope": "envelopes/signature-too-long.json",
       "error": "invalid_envelope",
       "name": "signature-too-long",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
@@ -297,7 +297,7 @@
       "envelope": "envelopes/signature-too-short.json",
       "error": "invalid_envelope",
       "name": "signature-too-short",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
@@ -306,7 +306,7 @@
       "envelope": "envelopes/signature-non-canonical-base64.json",
       "error": "invalid_envelope",
       "name": "signature-non-canonical-base64",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
@@ -315,7 +315,7 @@
       "envelope": "envelopes/signature-padded.json",
       "error": "invalid_envelope",
       "name": "signature-padded",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
@@ -324,7 +324,7 @@
       "envelope": "envelopes/envelope-extra-member.json",
       "error": "invalid_envelope",
       "name": "envelope-extra-member",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
@@ -333,7 +333,7 @@
       "envelope": "envelopes/signature-extra-member.json",
       "error": "invalid_envelope",
       "name": "signature-extra-member",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
@@ -342,7 +342,7 @@
       "envelope": "envelopes/certificate-envelope-extra-member.json",
       "error": "invalid_envelope",
       "name": "certificate-envelope-extra-member",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
@@ -351,7 +351,7 @@
       "envelope": "envelopes/certificate-chain-two-levels.json",
       "error": "invalid_envelope",
       "name": "certificate-chain-two-levels",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
@@ -360,7 +360,7 @@
       "envelope": "envelopes/certificate-missing.json",
       "error": "invalid_envelope",
       "name": "certificate-missing",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "semantic",
       "trustRoot": "default"
     },
@@ -369,7 +369,7 @@
       "envelope": "envelopes/key-certificate-with-certificate.json",
       "error": "invalid_envelope",
       "name": "key-certificate-with-certificate",
-      "payloadType": "adaptive/key-certificate",
+      "payloadType": "eachform/key-certificate",
       "stage": "semantic",
       "trustRoot": "default"
     },
@@ -378,22 +378,22 @@
       "envelope": "envelopes/protocol-2.json",
       "error": "invalid_envelope",
       "name": "protocol-2",
-      "payloadType": "adaptive/installation-snapshot",
+      "payloadType": "eachform/installation-snapshot",
       "stage": "schema",
       "trustRoot": "default"
     },
     {
+      "name": "node-snapshot",
       "comment": "Signed by Node 26 (OpenSSL 3.5, hedged): root-2026a certifies a Node-generated online key for snapshots.",
       "envelope": "envelopes/node-snapshot.json",
-      "name": "node-snapshot",
-      "payloadType": "adaptive/installation-snapshot",
-      "signedBy": "node",
+      "payloadType": "eachform/installation-snapshot",
       "trustRoot": "default",
       "valid": {
-        "envelopeDigest": "sha256:36a001bd2880b5a71b04d88e2d596865dcbe14bae5ff4f7d3d82b008af58c2ad",
-        "keyId": "online-node",
-        "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
-      }
+        "objectDigest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e",
+        "envelopeDigest": "sha256:7e01aa1e5a428b7efd666d7f34f56b8cf032c47808769d5ddfb23ca98b438243",
+        "keyId": "online-node"
+      },
+      "signedBy": "node"
     }
   ],
   "now": "2026-12-03T10:00:00Z",
@@ -404,12 +404,12 @@
         {
           "alg": "slh-dsa-sha2-128s",
           "keyId": "root-2026a",
-          "publicKey": "NBkbi8JxND81CCZqpJC83tRoZh_wRFyXgAiMHX3nGTM"
+          "publicKey": "XpcnPJIdl01fK15Jog_TsYztiPWRQfH1YN9bpYP5kU8"
         },
         {
           "alg": "slh-dsa-sha2-128s",
           "keyId": "root-2026b",
-          "publicKey": "wFzCqd-doioCJe9LY7p1_0mJBEynmJ1fCuA5ca_9NU0"
+          "publicKey": "1yMR-8MD9Tuh2rE2QiBRrB7Wvz4Ofb6nIgZ6Jr729NQ"
         }
       ]
     },
@@ -419,7 +419,7 @@
         {
           "alg": "slh-dsa-sha2-128s",
           "keyId": "root-2026b",
-          "publicKey": "wFzCqd-doioCJe9LY7p1_0mJBEynmJ1fCuA5ca_9NU0"
+          "publicKey": "1yMR-8MD9Tuh2rE2QiBRrB7Wvz4Ofb6nIgZ6Jr729NQ"
         }
       ]
     }

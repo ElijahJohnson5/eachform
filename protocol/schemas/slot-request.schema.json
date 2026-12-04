@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/slot-request.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/slot-request.schema.json",
   "title": "SlotRequest",
   "description": "Slot resolution request (host server SDK -> runtime, `POST /v1/resolve-slot`). The host SDK builds `context` from its verified session, never from browser input. `slotContext` is a hint, not a credential; the runtime validates it against the slot's `context` schema from the contract bundle. Pre-parse limits: 64 KiB, depth 32.",
   "type": "object",

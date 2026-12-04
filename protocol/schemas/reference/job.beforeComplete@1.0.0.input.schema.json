@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/reference/job.beforeComplete@1.0.0.input.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/reference/job.beforeComplete@1.0.0.input.schema.json",
   "title": "JobBeforeCompleteInput",
   "description": "Reference field-service app contract: input snapshot for hook job.beforeComplete 1.0.0 (spec 12). It belongs to the reference host contract and lives here as the shared Phase 0 fixture schema. Evidence fields are host-verified records read inside the completion transaction, never client-supplied flags.",
   "type": "object",

@@ -20,7 +20,7 @@ by the protocol's reference implementation (`@eachform/protocol/signing`, specif
 "Runtime private API" in `protocol/README.md`), with symmetric primitives only:
 
 - Requests are signed with HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n`.
-- The runtime MACs its answer (`x-adaptive-response-signature`) under a key derived from the same
+- The runtime MACs its answer (`x-eachform-response-signature`) under a key derived from the same
   secret with HKDF-SHA256, binding the status, the exact response bytes and this request's key
   id, nonce, timestamp, path and body hash. The SDK checks it in constant time before it parses
   anything. A `200` without a valid MAC is `unavailable` / `unauthenticated_response` (logged at
@@ -68,7 +68,7 @@ export const eachform = createEachformServer({
     'inspections.write': { description: 'Record inspections' },
   },
   // Feature storage (ADR-0011): feature records and the stored results of actions.
-  storage: postgresStore({ pool, schema: 'adaptive' }), // any `StorageAdapter`
+  storage: postgresStore({ pool, schema: 'eachform' }), // any `StorageAdapter`
   // One event per action call, into your own audit log. Required for actions.
   onAudit: (event) => auditLog.insert(event),
 });
@@ -230,7 +230,7 @@ reports (guard outcomes, slot resolutions, `runtimeHealth()`) and every `refresh
 calls the signed `GET /v1/installation-index` (request signature and response MAC as for guards)
 and keeps the index only if:
 
-1. the envelope verifies under the trust root (`verifyEnvelope('adaptive/installation-index', …)`:
+1. the envelope verifies under the trust root (`verifyEnvelope('eachform/installation-index', …)`:
    root, certificate, purpose, SLH-DSA signature, payload schema);
 2. it names this `appId`, `environment` and `environmentId`;
 3. its lease has not ended (`notAfter`) and its signing certificate is still valid;
@@ -288,7 +288,7 @@ fetches now; `close()` stops the periodic refresh.
 ## Same-origin slot route: what the SDK does and what the host must do
 
 The handler accepts only `POST` with `content-type: application/json`, a body ≤ 16 KiB
-(configurable), and the header `x-adaptive-request: 1`. A cross-origin page cannot send that
+(configurable), and the header `x-eachform-request: 1`. A cross-origin page cannot send that
 header without a CORS preflight, which the route never answers. It also rejects requests whose
 `Sec-Fetch-Site` is anything but `same-origin`, or whose `Origin` is not one of
 `slotRoute.allowedOrigins`. Tenant and actor always come from `resolveContext`; the body
@@ -404,7 +404,7 @@ is the protocol's `idempotencyKey`, 32 lower-case hex characters, from host code
    `authorized(value)` allows (as for resources); anything else, a throw or a timeout refuses;
 3. an **idempotency claim** for (app, environment, tenant, action, key), compare-and-set on the
    storage adapter under the storage layer's reserved system keys
-   (`adaptive/v1/<app>/<env>/<tenant>/_sys/actions/<action>/<key>`, never colliding with feature
+   (`eachform/v1/<app>/<env>/<tenant>/_sys/actions/<action>/<key>`, never colliding with feature
    records): a key whose result is stored replays it without running `run` again; a key
    used with other input or by another actor is `idempotency_conflict`; a key whose call still
    runs is `action_in_progress`; a key whose outcome is unknown (below) is
@@ -495,7 +495,7 @@ per-call deadline, concurrency limit and per-request budget (`maxResourceCallsPe
 tree has at most 4 record sources.
 
 **Records are host-authorized, per actor and per record (ADR-0012).** The runtime only knows
-which collections an installation is granted (`collections` in `adaptive.local.json`; absent
+which collections an installation is granted (`collections` in `eachform.local.json`; absent
 grants none). Whether _this user_ may see or change the record a slot value names is the host's
 decision, so a slot that shows panels with records must say how:
 
@@ -646,7 +646,7 @@ Validation always uses the schema itself, whatever the type says.
 Raw JSON Schema is used as is, with local `#…` references. References to the **protocol's own
 schemas** are allowed too: register a protocol schema directly with
 `protocolSchema('job.beforeComplete@1.0.0.input')` (typed with the protocol's generated type), or
-`$ref` a protocol definition by absolute URI (`https://adaptive.invalid/protocol/v1/common.schema.json#/$defs/opaqueId`).
+`$ref` a protocol definition by absolute URI (`https://eachform.invalid/protocol/v1/common.schema.json#/$defs/opaqueId`).
 The contract must be self-contained (the runtime resolves no remote references), so the SDK
 copies each referenced protocol definition unchanged into the schema's `$defs` under its own
 name, points the reference at the copy and drops a protocol `$id`. The result depends only on the
@@ -679,8 +679,8 @@ import { postgresTlsConfig } from '@eachform/server/tls';
 import { Pool } from 'pg';
 
 const pool = new Pool({ ...postgresTlsConfig(process.env.EACHFORM_STORAGE_DATABASE_URL!), max: 5 });
-const storage = postgresStore({ pool, schema: 'adaptive' }); // table adaptive.feature_storage
-await storage.ensureSchema(); // or run postgresStorageSql({ schema: 'adaptive' }) in a migration
+const storage = postgresStore({ pool, schema: 'eachform' }); // table eachform.feature_storage
+await storage.ensureSchema(); // or run postgresStorageSql({ schema: 'eachform' }) in a migration
 
 export const eachform = createEachformServer({ ...options, storage });
 ```
@@ -698,12 +698,12 @@ tested with `pg` 8.23.1 and `redis` 6.3.1; install only the one you use). SQLite
 built-in `node:sqlite`.
 
 - **Postgres:** one table, `key text COLLATE "C" PRIMARY KEY, value bytea, version bigint`, in a
-  schema you name (default `adaptive.feature_storage`). Writes are transactions with
+  schema you name (default `eachform.feature_storage`). Writes are transactions with
   compare-and-set on `version`; batches lock rows in key order, so they cannot deadlock each
   other. All SQL is parameterised; the schema and table names are validated identifiers. TLS is
   your pool's configuration: build it with `postgresTlsConfig` (TLS 1.3 with ML-KEM key
   exchange, ADR-0010), as above.
-- **Redis:** `redisStore({ client, prefix: '{adaptive}' })` with a connected node-redis client.
+- **Redis:** `redisStore({ client, prefix: '{eachform}' })` with a connected node-redis client.
   Three Redis keys per prefix (`<prefix>:v`, `:n`, `:k`) in one cluster hash slot; writes and
   scans are Lua scripts, which Redis runs atomically (versions compared and written as integers).
   One slot means one Redis CPU for every tenant and no cluster scale-out, so on a cluster use
@@ -728,12 +728,12 @@ built-in `node:sqlite`.
 **Isolation recommendations.** The SDK scopes every key to app, environment and tenant itself,
 but keep feature data apart from your business data too:
 
-- Postgres: a separate schema (`adaptive`) and a role that may only use it:
-  `CREATE ROLE adaptive_storage LOGIN; GRANT USAGE ON SCHEMA adaptive TO adaptive_storage;`
-  `GRANT SELECT, INSERT, UPDATE, DELETE ON adaptive.feature_storage TO adaptive_storage;` and a
+- Postgres: a separate schema (`eachform`) and a role that may only use it:
+  `CREATE ROLE eachform_storage LOGIN; GRANT USAGE ON SCHEMA eachform TO eachform_storage;`
+  `GRANT SELECT, INSERT, UPDATE, DELETE ON eachform.feature_storage TO eachform_storage;` and a
   separate pool for it. Create the table with a migration role, not the app role.
 - Redis: a dedicated key prefix, ideally a dedicated database or ACL user restricted to that
-  prefix (`~{adaptive}:*`, or `~adaptive:*` with `shardByTenant`) and to `EVAL`, `EVALSHA`.
+  prefix (`~{eachform}:*`, or `~eachform:*` with `shardByTenant`) and to `EVAL`, `EVALSHA`.
 - SQLite: a file of its own, readable only by the app's user.
 
 **What the SDK enforces above the adapter** (an adapter is a dumb versioned key-value store and
@@ -743,7 +743,7 @@ cannot widen access unless it ignores the keys it is given):
   tenant and actor from `resolveContext`, feature and collection from the feature's declaration,
   record ids (`^[A-Za-z0-9_-]{1,64}$`) and index values after validation. Every segment is
   length-checked and percent-escaped, so no id can contain the `/` separator:
-  `adaptive/v1/<app>/<env>/<tenant>/<feature>/<collection>/r/<recordId>`, index entries under
+  `eachform/v1/<app>/<env>/<tenant>/<feature>/<collection>/r/<recordId>`, index entries under
   `…/<collection>/i/<field>/<value>/<recordId>`.
 - Collections are protocol `feature-storage` collections (`protocol/README.md`, "Feature
   storage"), validated with `@eachform/protocol`: a closed record schema subset, at most 4

@@ -18,7 +18,7 @@ use eachform_runtime::sandbox::SandboxEngine;
 use serde_json::{Value, json};
 use support::{BUNDLE, Fixture, Server};
 
-const CONFIG: &str = "adaptive.local.json";
+const CONFIG: &str = "eachform.local.json";
 const CONTRACT: &str = "contract.json";
 const FEATURE: &str = "installation-compliance";
 

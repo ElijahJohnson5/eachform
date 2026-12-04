@@ -89,15 +89,14 @@ export const eachform = createEachformServer({
   // rebinding can't pass). Set APP_ORIGIN to the app's public origin in every environment.
   slotRoute: { allowedOrigins: [appOrigin()] },
   // Feature records (the inspection checklist's answers) and action results, in the app's own
-  // Postgres: table adaptive.feature_storage (migration 0005), through the app's pool, created
+  // Postgres: table eachform.feature_storage (migration 0005), through the app's pool, created
   // on first use (a build or the contract export has no database).
   storage: postgresStore({
     pool: {
       query: (text, values) => getPool().query(text, values),
       connect: () => getPool().connect(),
     },
-    // Stored identity, not a missed rename: the storage schema keeps its original name.
-    schema: 'adaptive',
+    schema: 'eachform',
   }),
   // One event per action call into the app's audit log.
   onAudit: recordActionAudit,

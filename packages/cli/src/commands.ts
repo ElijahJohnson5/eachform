@@ -377,7 +377,7 @@ export async function releaseApprove(
     response.body,
     response.traceId,
   );
-  if (envelope.payloadType !== 'adaptive/artifact' || digestJson(envelope.payload) !== digest) {
+  if (envelope.payloadType !== 'eachform/artifact' || digestJson(envelope.payload) !== digest) {
     throw new CliError(
       `the control plane returned an envelope that does not sign artifact ${digest}`,
       { traceId: response.traceId },
@@ -387,7 +387,7 @@ export async function releaseApprove(
   if (trust) {
     try {
       verifiedBy = verifyEnvelopeValue(
-        'adaptive/artifact',
+        'eachform/artifact',
         envelope,
         trust,
         Math.floor(context.now() / 1000),

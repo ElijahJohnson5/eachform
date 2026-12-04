@@ -36,7 +36,7 @@ export const MANAGEMENT_USERS = {
 export const MANAGEMENT_PASSWORD = 'password';
 
 export interface StackConfig {
-  /** State directory: secrets/ (0700), runtime-cache/<environment id>/, logs/, adaptive.policy.json. */
+  /** State directory: secrets/ (0700), runtime-cache/<environment id>/, logs/, eachform.policy.json. */
   readonly dir: string;
   /** Management's DATABASE_URL (TLS settings included). */
   readonly controlDatabaseUrl: string;
@@ -204,7 +204,7 @@ export class ManagedStack {
     this.config = config;
     this.logs = `${config.dir}/logs`;
     this.secrets = `${config.dir}/secrets`;
-    this.policyFile = `${config.dir}/adaptive.policy.json`;
+    this.policyFile = `${config.dir}/eachform.policy.json`;
     mkdirSync(this.logs, { recursive: true });
     mkdirSync(this.secrets, { recursive: true, mode: 0o700 });
     chmodSync(this.secrets, 0o700);

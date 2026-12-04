@@ -39,7 +39,7 @@ const snapshot = parseDocument(
   'installation-snapshot',
   read('valid/installation-snapshot/two-tenants.json'),
 );
-const envelope = signEnvelope('adaptive/installation-snapshot', snapshot, online, certificate);
+const envelope = signEnvelope('eachform/installation-snapshot', snapshot, online, certificate);
 const file = 'envelopes/node-snapshot.json';
 writeFileSync(join(fixtures, 'signatures', file), `${JSON.stringify(envelope, null, 2)}\n`);
 
@@ -54,7 +54,7 @@ vectors.cases.push({
   comment:
     'Signed by Node 26 (OpenSSL 3.5, hedged): root-2026a certifies a Node-generated online key for snapshots.',
   envelope: file,
-  payloadType: 'adaptive/installation-snapshot',
+  payloadType: 'eachform/installation-snapshot',
   trustRoot: 'default',
   valid: {
     objectDigest: digestJson(envelope.payload),

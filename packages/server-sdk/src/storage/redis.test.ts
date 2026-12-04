@@ -97,7 +97,7 @@ describe.skipIf(!enabled)('redis storage adapter', () => {
           // oxlint-disable-next-line no-await-in-loop -- one tenant after the other
           await store.commit([
             {
-              key: `adaptive/v1/app/env/${tenant}/f/c/r/1`,
+              key: `eachform/v1/app/env/${tenant}/f/c/r/1`,
               value: new Uint8Array([1]),
               expectedVersion: null,
             },
@@ -110,7 +110,7 @@ describe.skipIf(!enabled)('redis storage adapter', () => {
         const tags = new Set(keys.map((key) => /\{([0-9a-f]+)\}/.exec(key)?.[1]));
         expect(tags.size).toBe(2);
         expect(
-          (await store.scan('adaptive/v1/app/env/tenant-a/', { limit: 10 })).items,
+          (await store.scan('eachform/v1/app/env/tenant-a/', { limit: 10 })).items,
         ).toHaveLength(1);
       } finally {
         await dropPrefix(client, prefix);
@@ -202,15 +202,15 @@ describe('redisStore shardByTenant routing (no server)', () => {
 
   it('refuses a commit across tenants before sending anything', async () => {
     await expect(
-      store.commit([op('adaptive/v1/a/e/tenant-a/x'), op('adaptive/v1/a/e/tenant-b/x')]),
+      store.commit([op('eachform/v1/a/e/tenant-a/x'), op('eachform/v1/a/e/tenant-b/x')]),
     ).rejects.toThrow(TypeError);
     // One tenant's keys reach the server (which this fake does not have).
     await expect(
-      store.commit([op('adaptive/v1/a/e/tenant-a/x'), op('adaptive/v1/a/e/tenant-a/y')]),
+      store.commit([op('eachform/v1/a/e/tenant-a/x'), op('eachform/v1/a/e/tenant-a/y')]),
     ).rejects.toThrow('no server');
   });
 
-  it.each(['', 'adaptive/', 'adaptive/v1/a/e/', 'adaptive/v1/a/e/tenant'])(
+  it.each(['', 'eachform/', 'eachform/v1/a/e/', 'eachform/v1/a/e/tenant'])(
     'refuses a scan of %j, which several tenants may share',
     async (prefix) => {
       await expect(store.scan(prefix, { limit: 1 })).rejects.toThrow(RangeError);

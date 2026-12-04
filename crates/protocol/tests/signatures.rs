@@ -50,11 +50,10 @@ fn fixture(path: &str) -> Value {
     read_json(&fixtures_dir().join(path))
 }
 
-/// Fixed test seed for a key id: `SHA-256(label 0) || SHA-256(label 1)[..16]`. The `adaptive`
-/// label is fixture identity, not a missed rename: it derives the committed signature fixtures.
+/// Fixed test seed for a key id: `SHA-256(label 0) || SHA-256(label 1)[..16]`.
 fn seed(key_id: &str) -> [u8; 48] {
-    let a = Sha256::digest(format!("adaptive test key {key_id} 0").as_bytes());
-    let b = Sha256::digest(format!("adaptive test key {key_id} 1").as_bytes());
+    let a = Sha256::digest(format!("eachform test key {key_id} 0").as_bytes());
+    let b = Sha256::digest(format!("eachform test key {key_id} 1").as_bytes());
     let mut out = [0; 48];
     out[..32].copy_from_slice(&a);
     out[32..].copy_from_slice(&b[..16]);
@@ -575,7 +574,7 @@ fn generate() -> BTreeMap<String, Value> {
         "An index envelope verified as a snapshot.",
     ));
     let mut relabelled = to_value(&snapshot_envelope);
-    relabelled["payloadType"] = json!("adaptive/installation-index");
+    relabelled["payloadType"] = json!("eachform/installation-index");
     cases.push(Case::invalid("payload-type-relabelled", relabelled, PayloadType::InstallationIndex,
         "signature_invalid", None,
         "A snapshot envelope relabelled as an index: the payload type is part of the signed message and the context."));
@@ -586,14 +585,14 @@ fn generate() -> BTreeMap<String, Value> {
         Some(&online_certified),
     );
     let mut relabelled_artifact = to_value(&artifact_signed_as_snapshot);
-    relabelled_artifact["payloadType"] = json!("adaptive/installation-snapshot");
+    relabelled_artifact["payloadType"] = json!("eachform/installation-snapshot");
     cases.push(Case::invalid(
         "signed-under-another-type",
         relabelled_artifact,
         PayloadType::InstallationSnapshot,
         "signature_invalid",
         None,
-        "A snapshot payload signed as adaptive/artifact, then relabelled as a snapshot.",
+        "A snapshot payload signed as eachform/artifact, then relabelled as a snapshot.",
     ));
     let mut bad_payload = snapshot.clone();
     bad_payload["notAfter"] = json!("2026-12-02T10:00:00Z");

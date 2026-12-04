@@ -6,7 +6,7 @@
   "contract": "contracts/fieldservice.contract.json",
   "features": {
     "installation-compliance": {
-      "bundle": "/etc/adaptive/features"
+      "bundle": "/etc/eachform/features"
     }
   },
   "installations": [

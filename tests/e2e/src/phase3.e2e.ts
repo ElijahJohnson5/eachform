@@ -444,7 +444,7 @@ describe('Phase 3 exit gate: managed mode', () => {
       // Before anything is published the runtime knows nothing, so every guard fails closed.
       expect(await health()).toMatchObject({ mode: 'managed', state: 'unknown' });
 
-      const contract = `${REPO}apps/reference-field-service/adaptive/contracts/fieldservice.contract.json`;
+      const contract = `${REPO}apps/reference-field-service/eachform/contracts/fieldservice.contract.json`;
       const registered = await eachform('engineer', 'contracts', 'push', contract, ...APP_ENV);
       await eachform(
         'publisher',

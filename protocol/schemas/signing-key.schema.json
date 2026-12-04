@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/signing-key.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/signing-key.schema.json",
   "title": "SigningKey",
   "description": "One private key file (a root or an online key in dev and tests; production online keys belong in a KMS or HSM). Written with mode 0600 and refused when group or others can access it (Unix). Never log it. After schema validation (stage `semantic`): the last 32 bytes of `privateKey` (PK.seed || PK.root) equal `publicKey`; loaders also re-derive the key from its seeds. Pre-parse limits: 1 KiB, depth 2.",
   "type": "object",

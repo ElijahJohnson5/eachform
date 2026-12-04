@@ -52,7 +52,7 @@ pub fn repo() -> PathBuf {
 #[must_use]
 pub fn contract() -> Vec<u8> {
     std::fs::read(
-        repo().join("apps/reference-field-service/adaptive/contracts/fieldservice.contract.json"),
+        repo().join("apps/reference-field-service/eachform/contracts/fieldservice.contract.json"),
     )
     .unwrap()
 }

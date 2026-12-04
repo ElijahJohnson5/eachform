@@ -30,7 +30,7 @@ async fn me_describes_the_token_without_secrets(app: Application) -> laravel::Re
     assert_eq!(worker["kind"], "build_worker");
 
     app.get("/api/v1/me").await.assert_unauthorized();
-    app.get("/api/v1/me").token("adp_u_nope").await.assert_unauthorized();
+    app.get("/api/v1/me").token("efm_u_nope").await.assert_unauthorized();
     Ok(())
 }
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/installation-state.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/installation-state.schema.json",
   "title": "InstallationState",
   "description": "An installation's desired and observed state: the answer to an installation `PUT`, `disable` or `rollback`. `state` is the desired state; `observed` is what runtimes last acknowledged (all null until then). Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `observed.at` exists when present. Pre-parse limits: 8 KiB, depth 4.",
   "type": "object",

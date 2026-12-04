@@ -48,21 +48,21 @@ pub enum Document {
     SubmitAuditEvent,
     /// Feature source pushed as a draft revision (`source-bundle`).
     SourceBundle,
-    /// Built artifact, payload `adaptive/artifact` (`artifact-descriptor`).
+    /// Built artifact, payload `eachform/artifact` (`artifact-descriptor`).
     ArtifactDescriptor,
     /// What a build run did (`build-report`).
     BuildReport,
-    /// Desired installations of an environment, payload `adaptive/installation-snapshot` (`installation-snapshot`).
+    /// Desired installations of an environment, payload `eachform/installation-snapshot` (`installation-snapshot`).
     InstallationSnapshot,
-    /// Tenants with guards per hook, payload `adaptive/installation-index` (`installation-index`).
+    /// Tenants with guards per hook, payload `eachform/installation-index` (`installation-index`).
     InstallationIndex,
-    /// Host-local kill switch, `adaptive.policy.json` (`kill-switch-policy`).
+    /// Host-local kill switch, `eachform.policy.json` (`kill-switch-policy`).
     KillSwitchPolicy,
     /// Runtime acknowledgement, runtime → control plane (`runtime-ack`).
     RuntimeAck,
     /// A signed payload with its key certificate (`signed-envelope`).
     SignedEnvelope,
-    /// Root-signed online key, payload `adaptive/key-certificate` (`key-certificate`).
+    /// Root-signed online key, payload `eachform/key-certificate` (`key-certificate`).
     KeyCertificate,
     /// Trusted root public keys (`trust-root`).
     TrustRoot,
@@ -332,9 +332,8 @@ impl Document {
     }
 }
 
-// Protocol identity, not a missed rename: schema `$id`s are part of every validated document.
 /// Base URI of every protocol v1 schema `$id`.
-pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
+pub const SCHEMA_BASE_URI: &str = "https://eachform.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
 pub(crate) const SCHEMA_FILES: [(&str, &str); 47] = [

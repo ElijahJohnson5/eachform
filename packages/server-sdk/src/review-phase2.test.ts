@@ -258,7 +258,7 @@ describe('WP-P2R finding 2: record sources and saves have no per-actor authoriza
     });
     expect(answer.status).toBe(200);
     expect(recordKeys()).toEqual([
-      `adaptive/v1/${APP_ID}/${ENVIRONMENT}/tenant-a/${FEATURE}/inspections/r/job_9`,
+      `eachform/v1/${APP_ID}/${ENVIRONMENT}/tenant-a/${FEATURE}/inspections/r/job_9`,
     ]);
     // Tenant B sees nothing of it, under the same slot context.
     f.session = TENANT_B;
@@ -511,7 +511,7 @@ describe('held: storage keys keep tenants, features and collections apart', () =
     const sloppy: StorageAdapter = {
       get: (key) => inner.get(key),
       commit: (ops) => inner.commit(ops),
-      scan: (_prefix, options) => inner.scan('adaptive/', options),
+      scan: (_prefix, options) => inner.scan('eachform/', options),
     };
     const leaky = new StorageService({ adapter: sloppy, scope, logger: capture.logger });
     const attacker = leaky

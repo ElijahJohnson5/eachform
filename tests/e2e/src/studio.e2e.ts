@@ -47,7 +47,7 @@ const STATE = `${REPO}target/e2e-studio`;
 const CONTROL_DATABASE = 'eachform_control_e2e_studio';
 const ENV_PATH = `/orgs/${ORG}/apps/${APP}/environments/${ENVIRONMENT}`;
 const RELAY = '/api/eachform/studio';
-const CSRF = 'x-adaptive-request';
+const CSRF = 'x-eachform-request';
 /** Studio sessions live 60 s (apps/management/src/actions/studio.rs). */
 const SESSION_SECONDS = 60;
 

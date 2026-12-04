@@ -323,7 +323,7 @@ impl Built {
 pub async fn upload(app: &Application, fx: &Fixture, run: Uuid, lease_token: &str, bytes: &[u8]) -> TestResponse {
     app.put(format!("/api/v1/build-worker/builds/{run}/blobs/{}", digest(bytes)))
         .token(&fx.worker_token)
-        .header("x-adaptive-lease-token", lease_token)
+        .header("x-eachform-lease-token", lease_token)
         .header("content-type", "application/octet-stream")
         .body(bytes.to_vec())
         .await

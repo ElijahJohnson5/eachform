@@ -29,7 +29,7 @@ async fn studio_exchanges_hash_secrets_and_deny_nonce_and_session_replay(app: Ap
     let nonce = "nonce-first-session";
     let session = issued(&app, &broker.token, "tenant-a", nonce).await?;
     assert!(session.expires_at > laravel::now().timestamp());
-    assert!(session.token.starts_with("adp_ss_"));
+    assert!(session.token.starts_with("efm_ss_"));
     app.assert_database_has(
         "studio_sessions",
         json!({

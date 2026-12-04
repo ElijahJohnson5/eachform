@@ -4,7 +4,7 @@
  *
  * String to sign: `METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n`, PATH exactly as sent (no
  * query string, no decoding), TIMESTAMP canonical decimal milliseconds, BODY_SHA256_HEX over the
- * raw body bytes. Header `x-adaptive-signature: v1=<lowercase hex HMAC-SHA256>`.
+ * raw body bytes. Header `x-eachform-signature: v1=<lowercase hex HMAC-SHA256>`.
  */
 
 import { randomBytes } from 'node:crypto';

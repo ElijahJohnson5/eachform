@@ -86,7 +86,7 @@ async function panels(): Promise<unknown> {
   const response = await eachform.handleSlotRequest(
     new Request(`${ORIGIN}/api/eachform/slots`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-adaptive-request': '1', origin: ORIGIN },
+      headers: { 'content-type': 'application/json', 'x-eachform-request': '1', origin: ORIGIN },
       body: JSON.stringify({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_1' } }),
     }),
   );

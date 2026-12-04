@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/installation-request.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/installation-request.schema.json",
   "title": "InstallationRequest",
   "description": "Body of `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` (publisher role): the approved artifact and the permissions and collections granted to it. The control plane checks the artifact is approved and built for this app, its `requires` against the active contract, the grants and collections against what it requests, and the tenant mapping. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 8 KiB, depth 3.",
   "type": "object",

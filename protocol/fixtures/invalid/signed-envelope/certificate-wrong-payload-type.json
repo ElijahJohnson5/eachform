@@ -10,7 +10,7 @@
       "publicKey": "NveI9kGfS3CvA4Uu84B6eAMCI8x1VdLceWfox1nblz4",
       "purposes": ["artifact", "snapshot", "index"]
     },
-    "payloadType": "adaptive/artifact",
+    "payloadType": "eachform/artifact",
     "protocol": 1,
     "signature": {
       "alg": "slh-dsa-sha2-128s",
@@ -59,7 +59,7 @@
     "notAfter": "2026-12-04T10:00:00Z",
     "protocol": 1
   },
-  "payloadType": "adaptive/installation-snapshot",
+  "payloadType": "eachform/installation-snapshot",
   "protocol": 1,
   "signature": {
     "alg": "slh-dsa-sha2-128s",

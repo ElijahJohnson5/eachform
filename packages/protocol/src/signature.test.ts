@@ -137,8 +137,8 @@ describe('TS signing', () => {
 
   it('signs and verifies a snapshot under a certified key', () => {
     const certified = certify(certificate(['snapshot', 'index']), root);
-    const envelope = signEnvelope('adaptive/installation-snapshot', snapshot, online, certified);
-    const verified = verifyEnvelopeValue('adaptive/installation-snapshot', envelope, trust, NOW);
+    const envelope = signEnvelope('eachform/installation-snapshot', snapshot, online, certified);
+    const verified = verifyEnvelopeValue('eachform/installation-snapshot', envelope, trust, NOW);
     expect(verified.payload).toEqual(snapshot);
     expect(verified.rootKeyId).toBe('root-ts');
     expect(verified.certificate?.keyId).toBe('online-ts');
@@ -147,15 +147,15 @@ describe('TS signing', () => {
   it('refuses what a verifier would reject', () => {
     const indexOnly = certify(certificate(['index']), root);
     expect(() =>
-      signEnvelope('adaptive/installation-snapshot', snapshot, online, indexOnly),
+      signEnvelope('eachform/installation-snapshot', snapshot, online, indexOnly),
     ).toThrow(/does not allow/u);
-    expect(() => signEnvelope('adaptive/installation-snapshot', snapshot, online)).toThrow(
+    expect(() => signEnvelope('eachform/installation-snapshot', snapshot, online)).toThrow(
       /certificate is required/u,
     );
     expect(() => certify(certificate(['index']), online)).toThrow(/issuer/u);
     const invalid = { ...snapshot, notAfter: snapshot.issuedAt };
     const all = certify(certificate(['snapshot']), root);
-    expect(() => signEnvelope('adaptive/installation-snapshot', invalid, online, all)).toThrow(
+    expect(() => signEnvelope('eachform/installation-snapshot', invalid, online, all)).toThrow(
       /semantic/u,
     );
   });
@@ -190,18 +190,18 @@ describe('TS signing', () => {
   it('a tampered TS envelope fails in the right place', () => {
     const certified = certify(certificate(['snapshot']), root);
     const envelope: SignedEnvelope = signEnvelope(
-      'adaptive/installation-snapshot',
+      'eachform/installation-snapshot',
       snapshot,
       online,
       certified,
     );
     const tampered = { ...envelope, payload: { ...envelope.payload, generation: 43 } };
     expect(() =>
-      verifyEnvelopeValue('adaptive/installation-snapshot', tampered, trust, NOW),
+      verifyEnvelopeValue('eachform/installation-snapshot', tampered, trust, NOW),
     ).toThrow(/signature_invalid/u);
     expect(() =>
       verifyEnvelopeValue(
-        'adaptive/installation-snapshot',
+        'eachform/installation-snapshot',
         envelope,
         trust,
         seconds('2027-03-01T00:00:00Z'),

@@ -23,7 +23,7 @@ function setup(slotRoute: SlotRouteOptions): {
     eachform.handleSlotRequest(
       new Request('http://localhost:3000/api/eachform/slots', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-adaptive-request': '1', origin },
+        headers: { 'content-type': 'application/json', 'x-eachform-request': '1', origin },
         body: JSON.stringify({ slot: 'job.details.sidebar', slotContext: {} }),
       }),
     );

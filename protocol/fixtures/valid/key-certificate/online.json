@@ -5,6 +5,6 @@
   "notAfter": "2027-03-01T00:00:00Z",
   "notBefore": "2026-12-01T00:00:00Z",
   "protocol": 1,
-  "publicKey": "NveI9kGfS3CvA4Uu84B6eAMCI8x1VdLceWfox1nblz4",
+  "publicKey": "tx_QH7cAEGLmm5z0GWsnCrEokk2ANFh36wdyrnDyZc0",
   "purposes": ["artifact", "snapshot", "index"]
 }

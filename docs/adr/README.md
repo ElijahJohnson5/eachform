@@ -18,5 +18,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0010](0010-cryptography-policy.md)                        | Cryptography policy: post-quantum where possible, no RSA/ECC in our protocols                         | accepted            |
 | [0011](0011-feature-storage-behind-sdk-adapters.md)        | Feature storage in the server SDK behind pluggable adapters                                           | accepted            |
 | [0012](0012-record-authorization-and-collection-grants.md) | Host authorization of every record access, explicit collection grants, per-tenant schema registry     | accepted            |
+| [0013](0013-eachform-protocol-identifiers.md)              | Protocol identifiers renamed to Eachform in place, before any release                                 | accepted            |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).

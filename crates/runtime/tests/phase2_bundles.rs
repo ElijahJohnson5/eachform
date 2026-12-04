@@ -147,7 +147,7 @@ fn inconsistent_phase2_bundles_are_refused() {
         ),
         (
             "collection grant the feature does not declare",
-            edit("adaptive.local.json", |c| {
+            edit("eachform.local.json", |c| {
                 c["installations"][0]["collections"] = json!(["inspections", "payroll"]);
             }),
             "installations[0] (tenant `tenant-a`): collection `payroll` is not declared by the `installation-compliance` feature's storage",
@@ -278,7 +278,7 @@ fn inconsistent_phase2_bundles_are_refused() {
             "action permission the manifest does not request",
             Box::new(|f: &Fixture| {
                 f.edit_json(MANIFEST, |m| m["permissions"] = json!(["jobs.read"]));
-                f.edit_json("adaptive.local.json", |c| {
+                f.edit_json("eachform.local.json", |c| {
                     for installation in c["installations"].as_array_mut().unwrap() {
                         installation["grants"] = json!([]);
                     }
@@ -376,7 +376,7 @@ async fn a_reload_onto_an_inconsistent_phase2_bundle_is_refused() {
         .edit_json(PANEL, |t| button(t)["action"] = json!("jobs.approve"));
     server
         .fixture
-        .edit_json("adaptive.local.json", |c| c["generation"] = json!(8));
+        .edit_json("eachform.local.json", |c| c["generation"] = json!(8));
     server.fixture.refresh_digests();
     let error = server.reload().await.unwrap_err();
     assert!(error.contains("jobs.approve"), "{error}");
@@ -520,7 +520,7 @@ async fn phase1_panels_keep_the_phase1_resolution_shape() {
 #[tokio::test]
 async fn the_static_phase2_fixture_serves_the_canonical_panel() {
     let fixture = Fixture::phase2_local();
-    let config = fixture.json("adaptive.local.json");
+    let config = fixture.json("eachform.local.json");
     assert!(config["contractDigest"].is_string());
     assert!(config["features"]["installation-compliance"]["manifestDigest"].is_string());
     let server = Server::start(fixture).await;

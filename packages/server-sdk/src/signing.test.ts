@@ -79,19 +79,19 @@ describe('signedHeaders against the shared vectors', () => {
   it.each(vectors.sign.map((vector) => [vector.name, vector] as const))('%s', (_name, vector) => {
     const { headers } = recorded(vector);
     expect(headers).toEqual({
-      'x-adaptive-key-id': vector.keyId,
-      'x-adaptive-timestamp': vector.timestamp,
-      'x-adaptive-nonce': vector.nonce,
-      'x-adaptive-signature': vector.signature,
+      'x-eachform-key-id': vector.keyId,
+      'x-eachform-timestamp': vector.timestamp,
+      'x-eachform-nonce': vector.nonce,
+      'x-eachform-signature': vector.signature,
     });
   });
 
   it('uses the protocol header names', () => {
     expect(SIGNED_REQUEST_HEADERS).toEqual({
-      keyId: 'x-adaptive-key-id',
-      timestamp: 'x-adaptive-timestamp',
-      nonce: 'x-adaptive-nonce',
-      signature: 'x-adaptive-signature',
+      keyId: 'x-eachform-key-id',
+      timestamp: 'x-eachform-timestamp',
+      nonce: 'x-eachform-nonce',
+      signature: 'x-eachform-signature',
     });
   });
 
@@ -127,10 +127,10 @@ describe('runtime-side verification (fake runtime) against the shared vectors', 
       method: changed.method,
       path: changed.path,
       headers: {
-        'x-adaptive-key-id': changed.keyId,
-        'x-adaptive-timestamp': changed.timestamp,
-        'x-adaptive-nonce': changed.nonce,
-        'x-adaptive-signature': vector.change.signature ?? signed.headers['x-adaptive-signature'],
+        'x-eachform-key-id': changed.keyId,
+        'x-eachform-timestamp': changed.timestamp,
+        'x-eachform-nonce': changed.nonce,
+        'x-eachform-signature': vector.change.signature ?? signed.headers['x-eachform-signature'],
       },
       body: Buffer.from(changed.bodyHex, 'hex'),
     };

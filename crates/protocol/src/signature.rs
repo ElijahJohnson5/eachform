@@ -6,7 +6,7 @@
 //! signs artifacts, installation snapshots and installation indexes. Verifiers trust only root
 //! public keys (a [`TrustRoot`]), and every non-certificate envelope carries its one certificate.
 //!
-//! The signed message is `adaptive-signature-v1\n<payloadType>\n<RFC 8785 payload>`, signed with
+//! The signed message is `eachform-signature-v1\n<payloadType>\n<RFC 8785 payload>`, signed with
 //! the payload type as the FIPS 205 context string. The object digest of an envelope is the
 //! digest of its payload, so re-signing never changes an artifact's identity.
 //!
@@ -33,10 +33,8 @@ use crate::types::WireDocument;
 use crate::utc::{UnixSeconds, parse_utc_seconds};
 use crate::{decode, parse_document, validate_value};
 
-// Protocol identity, not a missed rename: the `adaptive` names below are wire/signed identity
-// and change only with a protocol version bump.
 /// First line of every signed message (scheme version 1).
-pub const SIGNING_PREFIX: &str = "adaptive-signature-v1";
+pub const SIGNING_PREFIX: &str = "eachform-signature-v1";
 /// SLH-DSA-SHA2-128s public key size.
 pub const PUBLIC_KEY_BYTES: usize = 32;
 /// SLH-DSA-SHA2-128s private key size (`SK.seed || SK.prf || PK.seed || PK.root`).
@@ -74,16 +72,16 @@ impl SignatureAlg {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PayloadType {
     /// A root-signed key certificate.
-    #[serde(rename = "adaptive/key-certificate")]
+    #[serde(rename = "eachform/key-certificate")]
     KeyCertificate,
     /// An approved artifact descriptor.
-    #[serde(rename = "adaptive/artifact")]
+    #[serde(rename = "eachform/artifact")]
     Artifact,
     /// An installation snapshot.
-    #[serde(rename = "adaptive/installation-snapshot")]
+    #[serde(rename = "eachform/installation-snapshot")]
     InstallationSnapshot,
     /// An installation index.
-    #[serde(rename = "adaptive/installation-index")]
+    #[serde(rename = "eachform/installation-index")]
     InstallationIndex,
 }
 
@@ -96,14 +94,14 @@ impl PayloadType {
         Self::InstallationIndex,
     ];
 
-    /// Wire name, e.g. `adaptive/artifact`. Also the FIPS 205 context string.
+    /// Wire name, e.g. `eachform/artifact`. Also the FIPS 205 context string.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::KeyCertificate => "adaptive/key-certificate",
-            Self::Artifact => "adaptive/artifact",
-            Self::InstallationSnapshot => "adaptive/installation-snapshot",
-            Self::InstallationIndex => "adaptive/installation-index",
+            Self::KeyCertificate => "eachform/key-certificate",
+            Self::Artifact => "eachform/artifact",
+            Self::InstallationSnapshot => "eachform/installation-snapshot",
+            Self::InstallationIndex => "eachform/installation-index",
         }
     }
 
@@ -141,11 +139,11 @@ impl PayloadType {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Purpose {
-    /// `adaptive/artifact`.
+    /// `eachform/artifact`.
     Artifact,
-    /// `adaptive/installation-snapshot`.
+    /// `eachform/installation-snapshot`.
     Snapshot,
-    /// `adaptive/installation-index`.
+    /// `eachform/installation-index`.
     Index,
 }
 
@@ -203,7 +201,7 @@ impl SignedEnvelope {
     }
 }
 
-/// A root-signed online key (`key-certificate`, payload type `adaptive/key-certificate`).
+/// A root-signed online key (`key-certificate`, payload type `eachform/key-certificate`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KeyCertificate {
@@ -360,7 +358,7 @@ impl SignedPayload for InstallationIndex {
     const PAYLOAD_TYPE: PayloadType = PayloadType::InstallationIndex;
 }
 
-/// The bytes that are signed: `adaptive-signature-v1\n<payloadType>\n<canonical payload>`.
+/// The bytes that are signed: `eachform-signature-v1\n<payloadType>\n<canonical payload>`.
 #[must_use]
 pub fn signing_message(payload_type: PayloadType, canonical_payload: &[u8]) -> Vec<u8> {
     let mut message = format!("{SIGNING_PREFIX}\n{}\n", payload_type.as_str()).into_bytes();
@@ -866,7 +864,7 @@ pub(crate) fn write_new_private(path: &Path, bytes: &[u8]) -> Result<(), KeyFile
 
 fn certificate_payload(certificate: &SignedEnvelope) -> Result<KeyCertificate, String> {
     if certificate.payload_type != PayloadType::KeyCertificate {
-        return Err("the certificate is not an adaptive/key-certificate envelope".to_owned());
+        return Err("the certificate is not an eachform/key-certificate envelope".to_owned());
     }
     let bytes = canonical_json(&certificate.payload).map_err(|err| err.to_string())?;
     decode(&bytes).map_err(|err| err.to_string())

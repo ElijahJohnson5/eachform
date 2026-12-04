@@ -57,7 +57,7 @@ export type SqliteStoreOptions = (
       readonly path?: undefined;
     }
 ) & {
-  /** Table name (`^[a-z_][a-z0-9_]{0,62}$`). Default `adaptive_storage`. */
+  /** Table name (`^[a-z_][a-z0-9_]{0,62}$`). Default `eachform_storage`. */
   readonly table?: string;
   /**
    * How long a call waits in total for another connection's lock, in ms, without blocking the
@@ -107,8 +107,7 @@ function toRow(row: unknown): Row {
  * SQL that creates the storage table: `key` TEXT (BINARY collation, so keys sort by UTF-8
  * bytes), `value` BLOB, `version` INTEGER. {@link sqliteStore} runs it on open.
  */
-// Stored identity, not a missed rename: existing hosts keep their `adaptive_storage` table.
-export function sqliteStorageSql(table = 'adaptive_storage'): string {
+export function sqliteStorageSql(table = 'eachform_storage'): string {
   if (!IDENTIFIER.test(table)) throw new TypeError(`table must match ${IDENTIFIER.source}`);
   return `CREATE TABLE IF NOT EXISTS "${table}" (
   key TEXT NOT NULL PRIMARY KEY COLLATE BINARY,
@@ -119,7 +118,7 @@ export function sqliteStorageSql(table = 'adaptive_storage'): string {
 
 /** Opens (or adopts) a SQLite database as a storage adapter. */
 export function sqliteStore(options: SqliteStoreOptions): SqliteStore {
-  const table = options.table ?? 'adaptive_storage';
+  const table = options.table ?? 'eachform_storage';
   const ddl = sqliteStorageSql(table);
   const owned = options.database === undefined;
   const db = options.database ?? new DatabaseSync(options.path);

@@ -8,11 +8,11 @@
  * Layout (`<…>` are escaped segments):
  *
  * ```text
- * adaptive/v1/<app>/<env>/<tenant>/<feature>/<collection>/r/<recordId>               record
- * adaptive/v1/<app>/<env>/<tenant>/<feature>/<collection>/i/<field>/<value>/<recordId> index entry
- * adaptive/v1/<app>/<env>/<tenant>/<feature>/<collection>/m                          tenant meta (record count)
- * adaptive/v1/<app>/<env>/_schema/<feature>/<collection>                             collection schema registry
- * adaptive/v1/<app>/<env>/<tenant>/_sys/<namespace>/<segment>…                       reserved for SDK internals
+ * eachform/v1/<app>/<env>/<tenant>/<feature>/<collection>/r/<recordId>               record
+ * eachform/v1/<app>/<env>/<tenant>/<feature>/<collection>/i/<field>/<value>/<recordId> index entry
+ * eachform/v1/<app>/<env>/<tenant>/<feature>/<collection>/m                          tenant meta (record count)
+ * eachform/v1/<app>/<env>/_schema/<feature>/<collection>                             collection schema registry
+ * eachform/v1/<app>/<env>/<tenant>/_sys/<namespace>/<segment>…                       reserved for SDK internals
  * ```
  *
  * The reserved `_schema` and `_sys` segments cannot collide with a tenant or a feature: tenant
@@ -24,9 +24,8 @@ import { createHash } from 'node:crypto';
 
 import { utf8Length } from './adapter.ts';
 
-// Stored identity, not a missed rename: existing feature records live under this prefix.
 /** Root of every key the SDK writes; the `v1` is the key layout version. */
-export const KEY_ROOT = 'adaptive/v1';
+export const KEY_ROOT = 'eachform/v1';
 
 /** Kinds of trusted key segments. */
 export type SegmentKind =
@@ -181,12 +180,12 @@ function join(parts: readonly string[]): string {
   return key;
 }
 
-/** `adaptive/v1/<app>/<env>/` */
+/** `eachform/v1/<app>/<env>/` */
 export function scopePrefix(scope: KeyScope): string {
   return `${join([KEY_ROOT, segment('appId', scope.appId), segment('environment', scope.environment)])}/`;
 }
 
-/** `adaptive/v1/<app>/<env>/<tenant>/` */
+/** `eachform/v1/<app>/<env>/<tenant>/` */
 export function tenantPrefix(scope: KeyScope, tenantId: string): string {
   return `${scopePrefix(scope)}${segment('tenantId', tenantId)}/`;
 }

@@ -44,7 +44,7 @@
 //! Error bodies other than 401 are `{"error": "<code>"}` and never echo request content.
 //!
 //! Every response to a request whose signature verified (200, the 400s and 503s after
-//! verification) carries `x-adaptive-key-id` and `x-adaptive-response-signature`, a MAC over the
+//! verification) carries `x-eachform-key-id` and `x-eachform-response-signature`, a MAC over the
 //! status and the exact body bytes sent, bound to that request (`protocol/README.md`, "Signed
 //! responses"). 401s, the 400s before verification, unrouted 404s, 405 and health never do
 //! (the `installation-index` 404 is signed).
@@ -293,7 +293,7 @@ pub(crate) enum Serving {
 /// How the runtime gets its installations.
 #[derive(Debug)]
 enum Source {
-    /// `adaptive.local.json`, reloaded on SIGHUP.
+    /// `eachform.local.json`, reloaded on SIGHUP.
     Local(PathBuf),
     /// Signed snapshots from the control plane (`crate::managed`).
     Managed,

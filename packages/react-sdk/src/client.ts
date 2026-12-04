@@ -37,9 +37,8 @@ import {
   validateSubmitResponse,
 } from './validate.ts';
 
-// Protocol identity, not a missed rename: hosts and proxies already allow this header name.
 /** Header the server SDK requires on slot requests. A cross-site form cannot set it (CSRF guard). */
-export const EACHFORM_REQUEST_HEADER = 'x-adaptive-request';
+export const EACHFORM_REQUEST_HEADER = 'x-eachform-request';
 
 export const DEFAULT_SLOT_ENDPOINT = '/api/eachform/slots';
 

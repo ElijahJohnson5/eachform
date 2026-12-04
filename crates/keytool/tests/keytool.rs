@@ -130,7 +130,7 @@ fn keys_certificates_trust_roots_sign_and_verify() {
         ],
     );
     assert!(
-        verified.contains("valid adaptive/installation-snapshot"),
+        verified.contains("valid eachform/installation-snapshot"),
         "{verified}"
     );
     assert!(verified.contains("object digest sha256:"), "{verified}");
@@ -153,7 +153,7 @@ fn keys_certificates_trust_roots_sign_and_verify() {
         ],
     );
     assert!(
-        certificate.contains("valid adaptive/key-certificate"),
+        certificate.contains("valid eachform/key-certificate"),
         "{certificate}"
     );
 
@@ -492,8 +492,8 @@ fn verifies_a_whole_sync_response() {
     write("response.json", "index.json");
     let verified = ok(dir, &verify("response.json"));
     assert!(
-        verified.contains("valid adaptive/installation-snapshot")
-            && verified.contains("valid adaptive/installation-index"),
+        verified.contains("valid eachform/installation-snapshot")
+            && verified.contains("valid eachform/installation-index"),
         "{verified}"
     );
     // An index of another snapshot is refused at the semantic stage.

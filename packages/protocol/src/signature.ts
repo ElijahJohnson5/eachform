@@ -6,7 +6,7 @@
  * Node only (`node:crypto`, OpenSSL 3.5), so it lives behind its own entry point,
  * `@eachform/protocol/signature`; browser and guest bundles never pull it in.
  *
- * The signed message is `adaptive-signature-v1\n<payloadType>\n<RFC 8785 payload>`, signed with
+ * The signed message is `eachform-signature-v1\n<payloadType>\n<RFC 8785 payload>`, signed with
  * the payload type as FIPS 205 context. Verification: decode the envelope strictly, check the
  * payload type, verify the certificate under a trusted root (signature, validity at `now`),
  * check its purpose and key, then the envelope signature, then decode the payload strictly.
@@ -45,10 +45,8 @@ import { parseDocument, validateValue } from './index.ts';
 import { checkLimits } from './json.ts';
 import { parseUtcSeconds } from './utc.ts';
 
-// Protocol identity, not a missed rename: the `adaptive` names below are wire/signed identity
-// and change only with a protocol version bump.
 /** First line of every signed message (scheme version 1). */
-export const SIGNING_PREFIX = 'adaptive-signature-v1';
+export const SIGNING_PREFIX = 'eachform-signature-v1';
 /** The one v1 signature algorithm. */
 export const SIGNATURE_ALG = 'slh-dsa-sha2-128s';
 /** Node's key type name for it. */
@@ -65,24 +63,24 @@ export type Purpose = KeyCertificate['purposes'][number];
 
 /** The payload document of each payload type. */
 export interface PayloadDocuments {
-  'adaptive/key-certificate': KeyCertificate;
-  'adaptive/artifact': ArtifactDescriptor;
-  'adaptive/installation-snapshot': InstallationSnapshot;
-  'adaptive/installation-index': InstallationIndex;
+  'eachform/key-certificate': KeyCertificate;
+  'eachform/artifact': ArtifactDescriptor;
+  'eachform/installation-snapshot': InstallationSnapshot;
+  'eachform/installation-index': InstallationIndex;
 }
 
 const PAYLOAD_DOCUMENTS: Readonly<Record<PayloadType, DocumentName>> = {
-  'adaptive/key-certificate': 'key-certificate',
-  'adaptive/artifact': 'artifact-descriptor',
-  'adaptive/installation-snapshot': 'installation-snapshot',
-  'adaptive/installation-index': 'installation-index',
+  'eachform/key-certificate': 'key-certificate',
+  'eachform/artifact': 'artifact-descriptor',
+  'eachform/installation-snapshot': 'installation-snapshot',
+  'eachform/installation-index': 'installation-index',
 };
 
 const PURPOSES: Readonly<Record<PayloadType, Purpose | undefined>> = {
-  'adaptive/key-certificate': undefined,
-  'adaptive/artifact': 'artifact',
-  'adaptive/installation-snapshot': 'snapshot',
-  'adaptive/installation-index': 'index',
+  'eachform/key-certificate': undefined,
+  'eachform/artifact': 'artifact',
+  'eachform/installation-snapshot': 'snapshot',
+  'eachform/installation-index': 'index',
 };
 
 /** Stable error codes, identical to `SignatureError::code` in Rust. */
@@ -135,7 +133,7 @@ export interface Verified<T> {
   readonly certificate: KeyCertificate | undefined;
 }
 
-/** The bytes that are signed: `adaptive-signature-v1\n<payloadType>\n<canonical payload>`. */
+/** The bytes that are signed: `eachform-signature-v1\n<payloadType>\n<canonical payload>`. */
 export function signingMessage(payloadType: PayloadType, canonicalPayload: Uint8Array): Uint8Array {
   const prefix = new TextEncoder().encode(`${SIGNING_PREFIX}\n${payloadType}\n`);
   const message = new Uint8Array(prefix.length + canonicalPayload.length);
@@ -219,7 +217,7 @@ function verifyCertificate(
   if (
     key === undefined ||
     signature === undefined ||
-    !verifySignature(key, 'adaptive/key-certificate', canonical, signature)
+    !verifySignature(key, 'eachform/key-certificate', canonical, signature)
   ) {
     throw new SignatureError('certificate_signature_invalid');
   }
@@ -363,8 +361,8 @@ export function verifySyncResponse(
     throw protocolFailure('invalid_envelope', error);
   }
   return {
-    snapshot: verifyEnvelopeValue('adaptive/installation-snapshot', response.snapshot, trust, now),
-    index: verifyEnvelopeValue('adaptive/installation-index', response.index, trust, now),
+    snapshot: verifyEnvelopeValue('eachform/installation-snapshot', response.snapshot, trust, now),
+    index: verifyEnvelopeValue('eachform/installation-index', response.index, trust, now),
   };
 }
 
@@ -450,8 +448,8 @@ export function publicKeyOf(file: SigningKey): PublicKey {
 }
 
 function certificatePayload(certificate: SignedEnvelope): KeyCertificate {
-  if (certificate.payloadType !== 'adaptive/key-certificate') {
-    throw new Error('the certificate is not an adaptive/key-certificate envelope');
+  if (certificate.payloadType !== 'eachform/key-certificate') {
+    throw new Error('the certificate is not an eachform/key-certificate envelope');
   }
   return parseDocument('key-certificate', canonicalBytes(certificate.payload));
 }
@@ -509,7 +507,7 @@ export function signEnvelope<P extends PayloadType>(
   };
   if (certificate !== undefined) {
     const { protocol, payloadType: kind, payload: body, signature: block } = certificate;
-    if (kind !== 'adaptive/key-certificate') throw new Error('not a key certificate envelope');
+    if (kind !== 'eachform/key-certificate') throw new Error('not a key certificate envelope');
     envelope.certificate = { protocol, payloadType: kind, payload: body, signature: block };
   }
   return envelope;
@@ -517,5 +515,5 @@ export function signEnvelope<P extends PayloadType>(
 
 /** A root signs a key certificate. */
 export function certify(certificate: KeyCertificate, root: Signer): SignedEnvelope {
-  return signEnvelope('adaptive/key-certificate', certificate, root);
+  return signEnvelope('eachform/key-certificate', certificate, root);
 }

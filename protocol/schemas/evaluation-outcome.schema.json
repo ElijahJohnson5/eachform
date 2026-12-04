@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/evaluation-outcome.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/evaluation-outcome.schema.json",
   "title": "EvaluationOutcome",
   "description": "Aggregated result of all enabled guards for one hook invocation (runtime -> host SDK). Deny wins; guards run in stable feature-id order; the installation generation is pinned for the whole request. `unavailable` blocks like `denied` (fail closed) and is never mapped to allowed. Tentative precedence: unavailable > denied > allowed; denials collected before the failure stay in `reasons`.",
   "oneOf": [

@@ -1,4 +1,4 @@
-//! The host-local kill switch (`adaptive.policy.json`) in local and managed mode: `deny`,
+//! The host-local kill switch (`eachform.policy.json`) in local and managed mode: `deny`,
 //! `disable`, `overrideRequired`, an invalid file at start and later, offline operation, and
 //! its report in the ack.
 #![allow(
@@ -27,7 +27,7 @@ fn write_policy(path: &std::path::Path, policy: &serde_json::Value) {
 #[tokio::test(flavor = "multi_thread")]
 async fn local_mode_deny_and_disable() {
     let server = Server::start(Fixture::new()).await;
-    let policy = server.fixture.root().join("adaptive.policy.json");
+    let policy = server.fixture.root().join("eachform.policy.json");
     write_policy(&policy, &json!({ "protocol": 1 }));
     server.runtime.set_kill_switch_file(&policy);
     let outcome = server
@@ -128,7 +128,7 @@ async fn local_mode_deny_and_disable() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_invalid_file_at_start_denies_everything() {
     let server = Server::start(Fixture::new()).await;
-    let policy = server.fixture.root().join("adaptive.policy.json");
+    let policy = server.fixture.root().join("eachform.policy.json");
     std::fs::write(&policy, b"not json").unwrap();
     server.runtime.set_kill_switch_file(&policy);
     let outcome = server
@@ -174,7 +174,7 @@ async fn an_invalid_file_at_start_denies_everything() {
 async fn managed_mode_applies_the_kill_switch_offline_and_reports_it() {
     let world = World::new().await;
     world.publish(1, &world.guarded);
-    let policy = world.dir.path().join("adaptive.policy.json");
+    let policy = world.dir.path().join("eachform.policy.json");
     write_policy(
         &policy,
         &json!({ "protocol": 1, "deny": [{ "feature": "installation-compliance", "hook": "job.beforeComplete" }] }),

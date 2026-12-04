@@ -40,7 +40,7 @@
     "notAfter": "2026-12-04T10:00:00Z",
     "protocol": 1
   },
-  "payloadType": "adaptive/installation-snapshot",
+  "payloadType": "eachform/installation-snapshot",
   "protocol": 1,
   "signature": {
     "alg": "slh-dsa-sha2-128s",

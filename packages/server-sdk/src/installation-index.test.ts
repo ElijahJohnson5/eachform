@@ -474,7 +474,7 @@ describe('outage bypass: the index must be valid, current and ours', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          'x-adaptive-request': '1',
+          'x-eachform-request': '1',
           origin: 'http://app.test',
           'sec-fetch-site': 'same-origin',
         },

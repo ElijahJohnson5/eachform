@@ -82,19 +82,19 @@ describe('collectionKeys', () => {
 
   it('follows the draft layout', () => {
     expect(keys.record('job_1')).toBe(
-      'adaptive/v1/app_fieldservice/production/tenant-a/installation-compliance/inspections/r/job_1',
+      'eachform/v1/app_fieldservice/production/tenant-a/installation-compliance/inspections/r/job_1',
     );
     expect(keys.records).toBe(
-      'adaptive/v1/app_fieldservice/production/tenant-a/installation-compliance/inspections/r/',
+      'eachform/v1/app_fieldservice/production/tenant-a/installation-compliance/inspections/r/',
     );
     expect(keys.indexEntry('jobId', 'job_1', 'rec')).toBe(
-      'adaptive/v1/app_fieldservice/production/tenant-a/installation-compliance/inspections/i/jobId/s.job_1/rec',
+      'eachform/v1/app_fieldservice/production/tenant-a/installation-compliance/inspections/i/jobId/s.job_1/rec',
     );
     expect(keys.meta).toBe(
-      'adaptive/v1/app_fieldservice/production/tenant-a/installation-compliance/inspections/m',
+      'eachform/v1/app_fieldservice/production/tenant-a/installation-compliance/inspections/m',
     );
     expect(schemaRegistryKey(scope, 'tenant-a', 'installation-compliance', 'inspections')).toBe(
-      'adaptive/v1/app_fieldservice/production/tenant-a/_sys/schema/installation-compliance/inspections',
+      'eachform/v1/app_fieldservice/production/tenant-a/_sys/schema/installation-compliance/inspections',
     );
   });
 
@@ -165,7 +165,7 @@ describe('encodeIndexValue', () => {
 describe('systemKey', () => {
   it('builds tenant-scoped keys in a reserved namespace', () => {
     expect(systemKey(scope, 'tenant-a', 'idempotency', ['jobs.recordInspection', 'a/b'])).toBe(
-      'adaptive/v1/app_fieldservice/production/tenant-a/_sys/idempotency/jobs.recordInspection/a%2Fb',
+      'eachform/v1/app_fieldservice/production/tenant-a/_sys/idempotency/jobs.recordInspection/a%2Fb',
     );
     expect(() => systemKey(scope, 'tenant-a', '_x', ['a'])).toThrow(KeyError);
     expect(() => systemKey(scope, 'tenant-a', 'idempotency', [])).toThrow(KeyError);

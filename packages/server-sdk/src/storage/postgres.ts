@@ -9,8 +9,8 @@
  * import { postgresStore } from '@eachform/server/storage/postgres';
  *
  * const pool = new Pool({ ...postgresTlsConfig(process.env.EACHFORM_STORAGE_DATABASE_URL!), max: 5 });
- * const storage = postgresStore({ pool, schema: 'adaptive' });
- * await storage.ensureSchema(); // or apply postgresStorageSql({ schema: 'adaptive' }) in a migration
+ * const storage = postgresStore({ pool, schema: 'eachform' });
+ * await storage.ensureSchema(); // or apply postgresStorageSql({ schema: 'eachform' }) in a migration
  * ```
  *
  * TLS is the pool's business: build it with `postgresTlsConfig` from `@eachform/server/tls` for
@@ -55,7 +55,7 @@ export interface PgPoolLike {
 
 /** Where the table lives. */
 export interface PostgresStorageLocation {
-  /** Schema (`^[a-z_][a-z0-9_]{0,62}$`). Default `adaptive`. */
+  /** Schema (`^[a-z_][a-z0-9_]{0,62}$`). Default `eachform`. */
   readonly schema?: string;
   /** Table (same pattern). Default `feature_storage`. */
   readonly table?: string;
@@ -76,8 +76,7 @@ export interface PostgresStore extends StorageAdapter {
 const IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/;
 
 function qualifiedName(location: PostgresStorageLocation): { schema: string; table: string } {
-  // Stored identity, not a missed rename: existing hosts keep their `adaptive` storage schema.
-  const schema = location.schema ?? 'adaptive';
+  const schema = location.schema ?? 'eachform';
   const table = location.table ?? 'feature_storage';
   if (!IDENTIFIER.test(schema)) throw new TypeError(`schema must match ${IDENTIFIER.source}`);
   if (!IDENTIFIER.test(table)) throw new TypeError(`table must match ${IDENTIFIER.source}`);

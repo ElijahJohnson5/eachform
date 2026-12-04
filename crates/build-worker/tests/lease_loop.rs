@@ -102,7 +102,7 @@ async fn handle(state: &Shared, request: Request<Incoming>) -> Response<Full<Byt
         .to_owned();
     let lease_token = request
         .headers()
-        .get("x-adaptive-lease-token")
+        .get("x-eachform-lease-token")
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_owned();

@@ -46,11 +46,11 @@ describe('ApprovalDialog', () => {
 describe('IssuedSecret', () => {
   it('shows the secret until it is dismissed, then never again', async () => {
     const user = userEvent.setup();
-    render(<IssuedSecret title="Token created" label="token" secret="adp_u_secret" />);
-    expect(screen.getByLabelText('token').textContent).toBe('adp_u_secret');
+    render(<IssuedSecret title="Token created" label="token" secret="efm_u_secret" />);
+    expect(screen.getByLabelText('token').textContent).toBe('efm_u_secret');
     expect(screen.getByText(/shown only this once/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'I have stored it' }));
-    expect(screen.queryByText('adp_u_secret')).toBeNull();
+    expect(screen.queryByText('efm_u_secret')).toBeNull();
   });
 });
 

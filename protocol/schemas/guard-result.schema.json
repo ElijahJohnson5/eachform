@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/guard-result.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/guard-result.schema.json",
   "title": "GuardResult",
   "description": "Pure guard output (guest -> runtime). Anything that does not validate, or exceeds the pre-parse limits (16 KiB, depth 4), is invalid output and yields an `unavailable` outcome, never `allowed`.",
   "type": "object",

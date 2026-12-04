@@ -209,7 +209,7 @@ async fn uploads_are_checked_against_their_digest_and_lease(app: Application) ->
 
     app.put(&url)
         .token(&fx.worker_token)
-        .header("x-adaptive-lease-token", &leased.token)
+        .header("x-eachform-lease-token", &leased.token)
         .body(b"something else".to_vec())
         .await
         .assert_unprocessable();
@@ -220,7 +220,7 @@ async fn uploads_are_checked_against_their_digest_and_lease(app: Application) ->
         .assert_status(409);
     app.put(format!("/api/v1/build-worker/builds/{}/blobs/sha256:nope", leased.run))
         .token(&fx.worker_token)
-        .header("x-adaptive-lease-token", &leased.token)
+        .header("x-eachform-lease-token", &leased.token)
         .body(b"expected".to_vec())
         .await
         .assert_unprocessable();

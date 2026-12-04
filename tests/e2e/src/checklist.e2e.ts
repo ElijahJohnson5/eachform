@@ -1,7 +1,7 @@
 // Phase 2 exit gate (docs/plans/phase2-plan.md): the installation-compliance feature's inspection
 // checklist form, against the real pieces: the runtime loaded with the pinned bundle (feature
 // storage, the form, jobs.recordInspection), the built app with Postgres feature storage
-// (adaptive.feature_storage), and Chromium. The technician fills the form in the job sidebar; the
+// (eachform.feature_storage), and Chromium. The technician fills the form in the job sidebar; the
 // SDK stores the answers and runs the host action, which writes the host's checklist record. The
 // guard keeps deciding from host records only.
 import { randomBytes } from 'node:crypto';
@@ -302,7 +302,7 @@ describe('Phase 2 exit gate: authority stays with the host', () => {
       ),
     );
     const service = new StorageService({
-      adapter: postgresStore({ pool: getPool(), schema: 'adaptive' }),
+      adapter: postgresStore({ pool: getPool(), schema: 'eachform' }),
       scope: { appId: 'fieldservice', environment: 'development' },
       logger: { debug: quiet, info: quiet, warn: quiet, error: quiet },
     });

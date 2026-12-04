@@ -1,7 +1,7 @@
 /** Light, dark, or whatever the system prefers (the default). Kept in this browser only. */
 export type Theme = 'system' | 'light' | 'dark';
 
-const KEY = 'adaptive.theme';
+const KEY = 'eachform.theme';
 
 export function storedTheme(): Theme {
   if (typeof localStorage === 'undefined') return 'system';

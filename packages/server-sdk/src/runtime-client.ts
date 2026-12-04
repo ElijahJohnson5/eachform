@@ -4,7 +4,7 @@
  * can map it to a fail-closed result.
  *
  * Signed calls are authenticated in both directions (`protocol/README.md`, "Signed responses"):
- * a 200 is returned only if its `x-adaptive-response-signature` verifies, in constant time, over
+ * a 200 is returned only if its `x-eachform-response-signature` verifies, in constant time, over
  * the status and the exact body bytes received, bound to this request's key id, nonce,
  * timestamp, path and body hash. Nothing is parsed before that check.
  */

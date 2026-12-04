@@ -1,6 +1,6 @@
 # Subagent implementation plan
 
-**Status:** Phase 0 complete; awaiting gate review ([gate report](../phase0/gate-report.md)) · **Date:** 2026-12-02 · **Source spec:** `adaptive-software-implementation-plan.md` (rev 0.1)
+**Status:** Phase 0 complete; awaiting gate review ([gate report](../phase0/gate-report.md)) · **Date:** 2026-12-02 · **Source spec:** `eachform-software-implementation-plan.md` (rev 0.1)
 
 This plan turns the spec into work packages (WPs) that subagents can run in parallel. Phase 0 is planned in detail. Phases 1–6 are only sketched, because the Phase 0 spikes will change them. Work stops at the Phase 0 gate for human review (spec §17.5).
 
@@ -81,7 +81,7 @@ Every later WP depends on this, and worktrees need an initial commit, so the orc
 - `.gitattributes`: `* text=auto eol=lf` (important on WSL), lockfiles marked `-diff linguist-generated`, `*.wasm binary`.
 - `.gitignore`: `node_modules/`, `target/`, `dist/`, `.env*` (except `.env.example`), `coverage/`, `*.log`, `.DS_Store`, `infra/data/`, `.mise.local.toml`, `/tmp/`.
 - `.editorconfig`: LF, UTF-8, 2-space indent (4 for `*.rs`), final newline.
-- Move the spec to `docs/spec/adaptive-software-implementation-plan.md` so the root stays clean. Every brief refers to it there.
+- Move the spec to `docs/spec/eachform-software-implementation-plan.md` so the root stays clean. Every brief refers to it there.
 
 ### 3.2 Toolchain pinning — `mise.toml`
 

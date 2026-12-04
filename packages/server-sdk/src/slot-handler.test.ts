@@ -871,7 +871,7 @@ describe('handleSlotRequest: trusted context and runtime failures', () => {
       'a resolution with a forged response MAC',
       (request) => ({
         ...resolution([panel('installation-compliance')])(request),
-        headers: { 'x-adaptive-response-signature': `v1=${'a'.repeat(64)}` },
+        headers: { 'x-eachform-response-signature': `v1=${'a'.repeat(64)}` },
       }),
     ],
   ];

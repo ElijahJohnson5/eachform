@@ -435,7 +435,7 @@ export function browserPost(
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-adaptive-request': '1',
+      'x-eachform-request': '1',
       'sec-fetch-site': 'same-origin',
       origin: ORIGIN,
       ...headers,

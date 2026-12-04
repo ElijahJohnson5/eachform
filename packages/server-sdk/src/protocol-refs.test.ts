@@ -14,7 +14,7 @@ import { createEachformServer } from './server.ts';
 import { captureLogger } from './testing.ts';
 
 const FIXTURES = fileURLToPath(new URL('../../../protocol/fixtures/', import.meta.url));
-const COMMON = 'https://adaptive.invalid/protocol/v1/common.schema.json';
+const COMMON = 'https://eachform.invalid/protocol/v1/common.schema.json';
 
 interface Expectations {
   readonly invalid: Readonly<Record<string, { readonly stage: string }>>;
@@ -151,6 +151,6 @@ describe('protocol schemas as host schemas', () => {
     const { bundle } = eachform.exportContract();
     const embedded = JSON.stringify(bundle.schemas);
     expect(embedded).not.toContain('common.schema.json');
-    expect(embedded).not.toContain('adaptive.invalid');
+    expect(embedded).not.toContain('eachform.invalid');
   });
 });

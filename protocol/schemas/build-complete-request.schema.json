@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/build-complete-request.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/build-complete-request.schema.json",
   "title": "BuildCompleteRequest",
-  "description": "Body of `POST /api/v1/build-worker/builds/{id}/complete`. The worker first uploads every artifact file and the `build-report` as blobs (`PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`, body = the bytes, lease token in `x-adaptive-lease-token`); `report` references the report blob by the digest and size of its exact bytes. The control plane checks that every descriptor file was uploaded under this build with that digest and size, and that the descriptor matches the leased run. A repeated identical completion is `204`, a contradicting one `409`. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `descriptor` is present exactly when `outcome` is `succeeded`, passes the `artifact-descriptor` checks, and its `build.report` equals `report`. Pre-parse limits: 320 KiB, depth 6.",
+  "description": "Body of `POST /api/v1/build-worker/builds/{id}/complete`. The worker first uploads every artifact file and the `build-report` as blobs (`PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`, body = the bytes, lease token in `x-eachform-lease-token`); `report` references the report blob by the digest and size of its exact bytes. The control plane checks that every descriptor file was uploaded under this build with that digest and size, and that the descriptor matches the leased run. A repeated identical completion is `204`, a contradicting one `409`. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `descriptor` is present exactly when `outcome` is `succeeded`, passes the `artifact-descriptor` checks, and its `build.report` equals `report`. Pre-parse limits: 320 KiB, depth 6.",
   "type": "object",
   "additionalProperties": false,
   "required": ["leaseToken", "outcome", "report"],

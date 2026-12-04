@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/build-report.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/build-report.schema.json",
   "title": "BuildReport",
   "description": "What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.",
   "type": "object",

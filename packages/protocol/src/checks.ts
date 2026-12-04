@@ -232,7 +232,7 @@ export function checkRuntimeHealth(health: unknown): void {
 
 /** Checks a schema-valid `signed-envelope`: a certificate exactly when the payload is not one. */
 export function checkSignedEnvelope(envelope: unknown): void {
-  const isCertificate = strOf(envelope, 'payloadType') === 'adaptive/key-certificate';
+  const isCertificate = strOf(envelope, 'payloadType') === 'eachform/key-certificate';
   if (isCertificate === (member(envelope, 'certificate') !== undefined)) {
     throw new Error(
       isCertificate

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/key-certificate.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/key-certificate.schema.json",
   "title": "KeyCertificate",
-  "description": "An online signing key, certified by an offline root (payload type `adaptive/key-certificate`, signed directly by the root named in `issuer`). `purposes` says what the key may sign: `artifact` (`adaptive/artifact`), `snapshot` (`adaptive/installation-snapshot`), `index` (`adaptive/installation-index`). Valid from `notBefore` (inclusive) to `notAfter` (exclusive) at the verifier's clock. After schema validation (stage `semantic`): both times are real instants and `notAfter` is later than `notBefore`; `keyId` differs from `issuer`. Pre-parse limits: 4 KiB, depth 4.",
+  "description": "An online signing key, certified by an offline root (payload type `eachform/key-certificate`, signed directly by the root named in `issuer`). `purposes` says what the key may sign: `artifact` (`eachform/artifact`), `snapshot` (`eachform/installation-snapshot`), `index` (`eachform/installation-index`). Valid from `notBefore` (inclusive) to `notAfter` (exclusive) at the verifier's clock. After schema validation (stage `semantic`): both times are real instants and `notAfter` is later than `notBefore`; `keyId` differs from `issuer`. Pre-parse limits: 4 KiB, depth 4.",
   "type": "object",
   "additionalProperties": false,
   "required": [

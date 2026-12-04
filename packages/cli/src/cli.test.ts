@@ -24,7 +24,7 @@ import { run } from './cli.ts';
 import type { CliIo } from './cli.ts';
 import { ManagementClient, parseApiUrl } from './http.ts';
 
-const TOKEN = 'adp_u_' + 'T'.repeat(44);
+const TOKEN = 'efm_u_' + 'T'.repeat(44);
 const APP = 'fieldservice';
 const ENV = 'development';
 const BUILD_ID = '0193a5b0-7e1c-7cc2-8b1a-6f0e5d4c3b2a';
@@ -145,7 +145,7 @@ function authed(argv: readonly string[], options: { now?: number } = {}): Promis
   return cli(argv, { env: { EACHFORM_API_URL: apiUrl, EACHFORM_TOKEN: TOKEN }, ...options });
 }
 
-const configFile = (): string => join(home, 'config', 'adaptive', 'config.json');
+const configFile = (): string => join(home, 'config', 'eachform', 'config.json');
 
 function expectNoToken(result: Result): void {
   expect(result.stdout).not.toContain(TOKEN);
@@ -174,7 +174,7 @@ describe('login and logout', () => {
       status: 200,
       body: {
         kind: 'user_token',
-        credential: { id: 'c', name: 'laptop', prefix: 'adp_u_TTTTTT', scopes: [] },
+        credential: { id: 'c', name: 'laptop', prefix: 'efm_u_TTTTTT', scopes: [] },
         user: { id: 1, name: 'Ada', email: 'ada@acme.test' },
         organization: { id: 'o', slug: 'acme', name: 'Acme' },
         role: 'engineer',
@@ -264,7 +264,7 @@ describe('login and logout', () => {
     mkdirSync(dirname(configFile()), { recursive: true, mode: 0o700 });
     writeFileSync(
       configFile(),
-      JSON.stringify({ apiUrl: 'http://127.0.0.1:9', token: 'adp_u_' + 'C'.repeat(44) }),
+      JSON.stringify({ apiUrl: 'http://127.0.0.1:9', token: 'efm_u_' + 'C'.repeat(44) }),
       {
         mode: 0o600,
       },
@@ -280,7 +280,7 @@ describe('login and logout', () => {
     expect(requests.at(-1)?.headers.authorization).toBe(`Bearer ${TOKEN}`);
     const viaFlag = await cli(['build', 'status', BUILD_ID, '--api-url', apiUrl]);
     expect(viaFlag.code).toBe(0);
-    expect(requests.at(-1)?.headers.authorization).toBe(`Bearer adp_u_${'C'.repeat(44)}`);
+    expect(requests.at(-1)?.headers.authorization).toBe(`Bearer efm_u_${'C'.repeat(44)}`);
   });
 });
 

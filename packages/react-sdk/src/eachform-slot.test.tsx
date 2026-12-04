@@ -54,7 +54,7 @@ describe('EachformSlot', () => {
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(url).toBe('/custom/slots');
     expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin' });
-    expect(new Headers(init?.headers).get('x-adaptive-request')).toBe('1');
+    expect(new Headers(init?.headers).get('x-eachform-request')).toBe('1');
     expect(screen.getByText('Installation compliance')).toBeDefined();
   });
 

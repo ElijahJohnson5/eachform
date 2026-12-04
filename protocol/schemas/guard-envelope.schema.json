@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/guard-envelope.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/guard-envelope.schema.json",
   "title": "GuardEnvelope",
   "description": "Guard invocation envelope (host -> runtime -> guest). The host builds it before evaluation from its verified session and authoritative records; it is the guest's only input. `input` is validated separately against the hook's input schema from the host contract (e.g. reference/job.beforeComplete@1.0.0.input). Pre-parse limits: 64 KiB, depth 32 (protocol/documents.json).",
   "type": "object",

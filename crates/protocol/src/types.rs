@@ -1508,7 +1508,7 @@ pub enum ActionOutcome {
 // Runtime configuration and health
 // ---------------------------------------------------------------------------
 
-/// Phase 1 local installation file (`adaptive.local.json`).
+/// Phase 1 local installation file (`eachform.local.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LocalInstallationConfig {

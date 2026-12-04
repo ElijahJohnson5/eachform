@@ -109,7 +109,7 @@ export function slotRequest(
     cookie,
     origin: base,
     'sec-fetch-site': 'same-origin',
-    'x-adaptive-request': '1',
+    'x-eachform-request': '1',
     ...overrides.headers,
   }).filter(([, value]) => value !== '');
   return call('POST', '/api/eachform/slots', { base, body, headers: Object.fromEntries(headers) });
@@ -126,13 +126,13 @@ export function submitRequest(
     cookie,
     origin: base,
     'sec-fetch-site': 'same-origin',
-    'x-adaptive-request': '1',
+    'x-eachform-request': '1',
     ...overrides.headers,
   }).filter(([, value]) => value !== '');
   return call('POST', '/api/eachform/submit', { base, body, headers: Object.fromEntries(headers) });
 }
 
-/** A stored feature record, from its storage key (`adaptive/v1/<app>/<env>/<tenant>/...`). */
+/** A stored feature record, from its storage key (`eachform/v1/<app>/<env>/<tenant>/...`). */
 export interface StoredRecord {
   readonly tenant: string;
   readonly feature: string;
@@ -141,10 +141,10 @@ export interface StoredRecord {
   readonly version: number;
 }
 
-/** Every feature record in the app's feature storage (adaptive.feature_storage), in key order. */
+/** Every feature record in the app's feature storage (eachform.feature_storage), in key order. */
 export async function storedRecords(): Promise<StoredRecord[]> {
   const result = await getPool().query<{ key: string; version: string }>(
-    "SELECT key, version FROM adaptive.feature_storage WHERE key LIKE 'adaptive/v1/%/r/%' ORDER BY key",
+    "SELECT key, version FROM eachform.feature_storage WHERE key LIKE 'eachform/v1/%/r/%' ORDER BY key",
   );
   return result.rows.map(({ key, version }) => {
     const [, , , , tenant = '', feature = '', collection = '', , id = ''] = key.split('/');

@@ -784,7 +784,7 @@ struct ResponseSeal {
 }
 
 impl ResponseSeal {
-    /// Adds `x-adaptive-key-id` and `x-adaptive-response-signature` over the status and the exact
+    /// Adds `x-eachform-key-id` and `x-eachform-response-signature` over the status and the exact
     /// body bytes that are sent. A 401 (a replayed nonce) is never MACed. If the MAC cannot be
     /// computed (impossible for fields that verified), the response goes out without it and the
     /// SDK fails closed.

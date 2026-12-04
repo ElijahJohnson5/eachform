@@ -86,7 +86,7 @@ async function prepareConfig(): Promise<void> {
   await rm(CONFIG_DIR, { recursive: true, force: true });
   await mkdir(join(CONFIG_DIR, 'features'), { recursive: true });
   await cp(
-    join(REPO, 'apps/reference-field-service/adaptive/contracts/fieldservice.contract.json'),
+    join(REPO, 'apps/reference-field-service/eachform/contracts/fieldservice.contract.json'),
     join(CONFIG_DIR, 'contract.json'),
   );
   for (const id of FEATURES) {
@@ -109,7 +109,7 @@ async function prepareConfig(): Promise<void> {
       ...FEATURES.map((id) => ({ tenantId: TENANT_THREE_GUARDS, feature: id, grants: [] })),
     ],
   };
-  await writeFile(join(CONFIG_DIR, 'adaptive.local.json'), `${JSON.stringify(config, null, 2)}\n`);
+  await writeFile(join(CONFIG_DIR, 'eachform.local.json'), `${JSON.stringify(config, null, 2)}\n`);
 }
 
 /** A structured runtime log line (`EACHFORM_RUNTIME_LOG_FORMAT=json`, flattened). */
@@ -134,7 +134,7 @@ async function startRuntime(): Promise<RuntimeProcess> {
   const started = performance.now();
   const child = spawn(
     RUNTIME_BIN,
-    ['serve', '--listen', `127.0.0.1:${PORT}`, '--config', join(CONFIG_DIR, 'adaptive.local.json')],
+    ['serve', '--listen', `127.0.0.1:${PORT}`, '--config', join(CONFIG_DIR, 'eachform.local.json')],
     {
       env: {
         ...process.env,

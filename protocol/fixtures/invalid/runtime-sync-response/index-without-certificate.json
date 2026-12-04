@@ -20,7 +20,7 @@
         }
       }
     },
-    "payloadType": "adaptive/installation-index",
+    "payloadType": "eachform/installation-index",
     "protocol": 1,
     "signature": {
       "alg": "slh-dsa-sha2-128s",
@@ -40,7 +40,7 @@
         "publicKey": "NveI9kGfS3CvA4Uu84B6eAMCI8x1VdLceWfox1nblz4",
         "purposes": ["artifact", "snapshot", "index"]
       },
-      "payloadType": "adaptive/key-certificate",
+      "payloadType": "eachform/key-certificate",
       "protocol": 1,
       "signature": {
         "alg": "slh-dsa-sha2-128s",
@@ -89,7 +89,7 @@
       "notAfter": "2026-12-04T10:00:00Z",
       "protocol": 1
     },
-    "payloadType": "adaptive/installation-snapshot",
+    "payloadType": "eachform/installation-snapshot",
     "protocol": 1,
     "signature": {
       "alg": "slh-dsa-sha2-128s",

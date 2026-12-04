@@ -24,7 +24,7 @@
       "file": "hooks/before-complete.ts",
       "line": 3,
       "code": "import.not_allowed",
-      "message": "only @adaptive/guest can be imported"
+      "message": "only @eachform/guest can be imported"
     },
     {
       "severity": "info",

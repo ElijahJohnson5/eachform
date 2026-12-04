@@ -66,7 +66,7 @@ async fn an_index_that_omits_a_guarded_tenant_is_refused() {
 #[test]
 fn a_policy_edit_with_the_same_size_and_mtime_takes_effect() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("adaptive.policy.json");
+    let path = dir.path().join("eachform.policy.json");
     std::fs::write(
         &path,
         br#"{"protocol":1,"deny":[{"feature":"feature-a","tenant":"tenant-b"}]}"#,

@@ -24,7 +24,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const BINARY = `${REPO}target/debug/eachform-runtime`;
-const CONFIG = `${REPO}crates/runtime/tests/fixtures/phase2-local/adaptive.local.json`;
+const CONFIG = `${REPO}crates/runtime/tests/fixtures/phase2-local/eachform.local.json`;
 const ORIGIN = 'http://app.e2e.test';
 const SLOT = 'job.details.sidebar';
 const FEATURE = 'installation-compliance';
@@ -396,7 +396,7 @@ describe.skipIf(!available)('Phase 2: SDKs and the real runtime', () => {
     const post = () =>
       browserFetch('tech')('/api/eachform/submit', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-adaptive-request': '1' },
+        headers: { 'content-type': 'application/json', 'x-eachform-request': '1' },
         body,
       });
     const first = await post();
@@ -434,7 +434,7 @@ describe.skipIf(!available)('Phase 2: SDKs and the real runtime', () => {
     );
     expect(crossJob.kind === 'rejected' ? crossJob.problem.status : crossJob.kind).toBe(404);
     // Every stored key belongs to tenant-a.
-    const keys = (await storage.scan('adaptive/v1/', { limit: 500 })).items.map((item) => item.key);
+    const keys = (await storage.scan('eachform/v1/', { limit: 500 })).items.map((item) => item.key);
     const tenants = new Set(
       keys.filter((key) => !key.includes('/_schema/')).map((key) => key.split('/')[4]),
     );

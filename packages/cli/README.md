@@ -24,7 +24,7 @@ eachform logout
 `login` checks the token with one cheap authenticated call (`GET /api/v1/builds/<id that cannot
 exist>`: `404` means the token is valid, `401` rejected, `403` not a CLI token) and only then
 writes the config file. Set `EACHFORM_CONFIG` to choose a path. The CLI uses
-`$XDG_CONFIG_HOME/adaptive/config.json` or `~/.config/adaptive/config.json` by default so it can
+`$XDG_CONFIG_HOME/eachform/config.json` or `~/.config/eachform/config.json` by default so it can
 reuse existing credentials. The file is written atomically with mode `0600` in a `0700` directory,
 and every command refuses it when it is a symlink, belongs to another user or is accessible to
 group or others. Tokens are never printed.

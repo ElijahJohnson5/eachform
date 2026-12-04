@@ -12,7 +12,7 @@ use crate::models::{Ability, Credential, ExternalTenant};
 use crate::support::digest;
 use crate::support::errors::{OrNotFound, RegistryError};
 
-const SESSION_PREFIX: &str = "adp_ss_";
+const SESSION_PREFIX: &str = "efm_ss_";
 const SESSION_RANDOM_LENGTH: usize = 44;
 const SESSION_SECONDS: i64 = 60;
 

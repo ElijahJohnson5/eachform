@@ -39,11 +39,9 @@ export interface BundleRequest {
   readonly raw: boolean;
 }
 
-// Protocol identity, not a missed rename: esbuild writes these namespaces into the guard bundle
-// (`// adaptive-feature:hooks/a.ts`), so renaming them would change every artifact digest.
-const NS_ENTRY = 'adaptive-entry';
-const NS_FEATURE = 'adaptive-feature';
-const NS_SDK = 'adaptive-guest';
+const NS_ENTRY = 'eachform-entry';
+const NS_FEATURE = 'eachform-feature';
+const NS_SDK = 'eachform-guest';
 
 const ENTRY_ID = 'eachform:entry';
 const PRELUDE_ID = 'eachform:prelude';

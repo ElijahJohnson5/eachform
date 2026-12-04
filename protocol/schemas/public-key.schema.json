@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/public-key.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/public-key.schema.json",
   "title": "PublicKey",
-  "description": "One public key file, as `adaptive-keytool` exports it for a root (to build a trust root) or an online key (to certify it). Pre-parse limits: 1 KiB, depth 2.",
+  "description": "One public key file, as `eachform-keytool` exports it for a root (to build a trust root) or an online key (to certify it). Pre-parse limits: 1 KiB, depth 2.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "keyId", "alg", "publicKey"],

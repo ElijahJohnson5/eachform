@@ -42,7 +42,7 @@ async fn an_installed_artifact_reaches_the_runtime_as_a_signed_snapshot(app: App
     assert!(!verified_index.payload.has_guard("tenant-b", "job.beforeComplete"));
     let body = latest.json();
     let snapshot = &body["snapshot"]["payload"];
-    assert_eq!(body["snapshot"]["payloadType"], "adaptive/installation-snapshot");
+    assert_eq!(body["snapshot"]["payloadType"], "eachform/installation-snapshot");
     assert_eq!(snapshot["generation"], 2);
     for time in ["issuedAt", "notAfter"] {
         let text = snapshot[time].as_str().unwrap_or_default();

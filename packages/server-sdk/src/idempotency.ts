@@ -4,7 +4,7 @@
  * without running the action again.
  *
  * Entries live under the storage layer's reserved system keys,
- * `adaptive/v1/<app>/<env>/<tenant>/_sys/actions/<action>/<key>` (`storage/keys.ts`), so they can
+ * `eachform/v1/<app>/<env>/<tenant>/_sys/actions/<action>/<key>` (`storage/keys.ts`), so they can
  * never collide with feature records, and every segment is escaped there like any other key.
  * Tenant and actor come from the trusted context only.
  *

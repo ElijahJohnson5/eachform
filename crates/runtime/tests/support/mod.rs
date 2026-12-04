@@ -108,7 +108,7 @@ impl Fixture {
     /// The config file.
     #[must_use]
     pub fn config_path(&self) -> PathBuf {
-        self.root().join("adaptive.local.json")
+        self.root().join("eachform.local.json")
     }
 
     /// Writes a file relative to the config directory, creating directories.
@@ -219,7 +219,7 @@ impl Fixture {
                 serde_json::json!({ "jobs.recordInspection": "^1.0.0" });
             manifest["storage"] = serde_json::json!({ "path": "storage.json", "digest": "" });
         });
-        fixture.edit_json("adaptive.local.json", |config| {
+        fixture.edit_json("eachform.local.json", |config| {
             config["installations"] = serde_json::json!([
                 { "tenantId": "tenant-a", "feature": "installation-compliance", "grants": ["jobs.read", "inspections.write"], "collections": ["inspections"] },
                 { "tenantId": "tenant-c", "feature": "installation-compliance", "grants": [] },
@@ -423,7 +423,7 @@ pub fn sign_headers(signing: &Signing) -> Vec<(String, String)> {
 
 /// Whether `reply` carries a valid response MAC for the request `signing` describes, verified as
 /// the SDK does (`protocol/README.md`, "Signed responses"): the echoed key id is the one the
-/// request was signed with (exactly once), and `x-adaptive-response-signature` (exactly once)
+/// request was signed with (exactly once), and `x-eachform-response-signature` (exactly once)
 /// verifies over the status and the exact body bytes received.
 #[must_use]
 pub fn response_mac_valid(signing: &Signing, reply: &Reply) -> bool {

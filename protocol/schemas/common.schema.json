@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/common.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/common.schema.json",
   "title": "Common",
-  "description": "Shared definitions for adaptive protocol v1. Not a wire message on its own. Patterns use ASCII classes only ([0-9], never \\d or \\w) so Rust and ECMAScript regex engines agree.",
+  "description": "Shared definitions for eachform protocol v1. Not a wire message on its own. Patterns use ASCII classes only ([0-9], never \\d or \\w) so Rust and ECMAScript regex engines agree.",
   "$defs": {
     "protocolMajor": {
       "title": "ProtocolMajor",

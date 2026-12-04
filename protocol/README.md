@@ -20,7 +20,7 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/slot-request.schema.json`                             | Slot resolution request, host SDK → runtime                                        |
 | `schemas/slot-resolution.schema.json`                          | Panels with resource calls and record reads, runtime → host SDK                    |
 | `schemas/slot-response.schema.json`                            | Same-origin slot route response, host SDK → browser                                |
-| `schemas/local-installation-config.schema.json`                | `adaptive.local.json`, the runtime's Phase 1 installation file                     |
+| `schemas/local-installation-config.schema.json`                | `eachform.local.json`, the runtime's Phase 1 installation file                     |
 | `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                                          |
 | `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)                             |
 | `schemas/feature-record.schema.json`                           | One stored record: system fields and `body`                                        |
@@ -30,14 +30,14 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/action-audit-event.schema.json`                       | One action invocation, as passed to the host's `onAudit`                           |
 | `schemas/submit-audit-event.schema.json`                       | One record write or refused submit, for the host's `onSubmitAudit`                 |
 | `schemas/source-bundle.schema.json`                            | Feature source pushed as a draft revision (Phase 3)                                |
-| `schemas/artifact-descriptor.schema.json`                      | Built artifact (payload `adaptive/artifact`)                                       |
+| `schemas/artifact-descriptor.schema.json`                      | Built artifact (payload `eachform/artifact`)                                       |
 | `schemas/build-report.schema.json`                             | Stages, diagnostics and tests of one build run                                     |
-| `schemas/installation-snapshot.schema.json`                    | Desired installations of an environment (payload `adaptive/installation-snapshot`) |
-| `schemas/installation-index.schema.json`                       | Tenants with guards per hook (payload `adaptive/installation-index`)               |
-| `schemas/kill-switch-policy.schema.json`                       | `adaptive.policy.json`, the host-local kill switch                                 |
+| `schemas/installation-snapshot.schema.json`                    | Desired installations of an environment (payload `eachform/installation-snapshot`) |
+| `schemas/installation-index.schema.json`                       | Tenants with guards per hook (payload `eachform/installation-index`)               |
+| `schemas/kill-switch-policy.schema.json`                       | `eachform.policy.json`, the host-local kill switch                                 |
 | `schemas/runtime-ack.schema.json`                              | `POST /api/v1/runtime/ack` body, runtime → control plane                           |
 | `schemas/signed-envelope.schema.json`                          | A signed payload with its key certificate (Signatures)                             |
-| `schemas/key-certificate.schema.json`                          | Root-signed online key (payload `adaptive/key-certificate`)                        |
+| `schemas/key-certificate.schema.json`                          | Root-signed online key (payload `eachform/key-certificate`)                        |
 | `schemas/trust-root.schema.json`                               | Root public keys a runtime or SDK trusts                                           |
 | `schemas/public-key.schema.json`                               | One public key file                                                                |
 | `schemas/signing-key.schema.json`                              | One private key file (dev and tests)                                               |
@@ -504,7 +504,7 @@ may contain; the protocol checks only the container:
 The **source digest** is `digest_json` / `digestJson` of the bundle. Pushing identical source
 again returns the existing revision.
 
-**Artifact descriptor** (`artifact-descriptor`, payload type `adaptive/artifact`). Its object
+**Artifact descriptor** (`artifact-descriptor`, payload type `eachform/artifact`). Its object
 digest (the digest of the document) is the **artifact digest**: approvals and installations
 reference it, never a version label. `files` lists every file of the artifact (1–4 segments of
 `[A-Za-z0-9_-]` runs joined by single dots, ending in `.json` or `.wasm`; no two equal ignoring
@@ -542,12 +542,12 @@ the date exists (no `2026-02-30`). `utc::parse_utc_seconds` / `parseUtcSeconds` 
 `format_utc_seconds` / `formatUtcSeconds` convert to Unix seconds. Leap seconds are not
 representable.
 
-**Installation snapshot** (`installation-snapshot`, payload type `adaptive/installation-snapshot`).
+**Installation snapshot** (`installation-snapshot`, payload type `eachform/installation-snapshot`).
 The desired state of one environment at one `generation` (1 to 2^53 − 1, strictly increasing per
 environment), bound to the app slug and the environment (`{id, name}`), with `issuedAt`,
 `notAfter` (at most `issuedAt` + the environment's lease, ADR-0008, and never later than the
 signing certificate's `notAfter`: management clamps the lease to it) and the digest of the active
-contract snapshot. Each installation is the managed equivalent of an `adaptive.local.json`
+contract snapshot. Each installation is the managed equivalent of an `eachform.local.json`
 installation with an artifact digest instead of a bundle path. A tenant or feature that is not
 listed has nothing installed, and that state is known.
 
@@ -564,7 +564,7 @@ its active generation, the clock, the artifacts) and are the runtime's. The cont
 the environment's newest 10 generations (`GET /api/v1/runtime/artifacts/{digest}` and
 `/blobs/{digest}`), so a runtime more than 10 generations behind syncs the latest snapshot.
 
-**Installation index** (`installation-index`, payload type `adaptive/installation-index`).
+**Installation index** (`installation-index`, payload type `eachform/installation-index`).
 Exactly one per snapshot generation, with the same app, environment, generation, `issuedAt` and
 `notAfter`, bound to the snapshot by its object digest. `tenants` maps an external tenant id to
 the hooks that have at least one guard for it (non-empty, sorted, unique). A tenant or hook that
@@ -577,7 +577,7 @@ build it from a snapshot and each artifact's built `feature-manifest` (by artifa
 tenant's hooks are the union of the `logic` keys of its installed artifacts.
 `fixtures/installations/index-for.json` pins the result in both languages.
 
-**Local kill switch** (`kill-switch-policy`, the host operator's `adaptive.policy.json`). `deny`
+**Local kill switch** (`kill-switch-policy`, the host operator's `eachform.policy.json`). `deny`
 entries (`feature`, optional `tenant`, `hook` and `reason`) force `denied` with reason code
 `kill_switch` (the `reasonCode` pattern `^[a-z0-9_.-]{1,64}$` admits no upper case; drafts said
 `killSwitch`). `disable` entries (`feature`, optional `tenant`, a required `reason`, and
@@ -619,12 +619,12 @@ envelope of the signing key. A key certificate envelope is signed directly by a 
 
 | Payload type                     | Payload document        | Certificate purpose |
 | -------------------------------- | ----------------------- | ------------------- |
-| `adaptive/key-certificate`       | `key-certificate`       | (signed by a root)  |
-| `adaptive/artifact`              | `artifact-descriptor`   | `artifact`          |
-| `adaptive/installation-snapshot` | `installation-snapshot` | `snapshot`          |
-| `adaptive/installation-index`    | `installation-index`    | `index`             |
+| `eachform/key-certificate`       | `key-certificate`       | (signed by a root)  |
+| `eachform/artifact`              | `artifact-descriptor`   | `artifact`          |
+| `eachform/installation-snapshot` | `installation-snapshot` | `snapshot`          |
+| `eachform/installation-index`    | `installation-index`    | `index`             |
 
-**What is signed.** The message is the bytes `adaptive-signature-v1\n<payloadType>\n` followed by
+**What is signed.** The message is the bytes `eachform-signature-v1\n<payloadType>\n` followed by
 the RFC 8785 canonical payload, signed with SLH-DSA-SHA2-128s (pure, not pre-hashed) with the
 payload type's ASCII bytes as the FIPS 205 context string. The payload type is therefore bound
 twice: a signature never verifies for another type. Signatures are 7,856 bytes and public keys 32,
@@ -707,17 +707,17 @@ control plane's clock writes them); signed documents keep `utcSeconds`.
 | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `POST /api/v1/build-worker/lease`                                            | `build-lease-request` → `build-lease` or `204`                                          |
 | `POST /api/v1/build-worker/builds/{id}/heartbeat`                            | `build-heartbeat-request` → `build-heartbeat-response`; `409` if the lease is lost      |
-| `PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`                        | the blob's bytes, lease token in the `x-adaptive-lease-token` header → `204`            |
+| `PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`                        | the blob's bytes, lease token in the `x-eachform-lease-token` header → `204`            |
 | `POST /api/v1/build-worker/builds/{id}/complete`                             | `build-complete-request` → `204` (an identical repeat `204`, a contradicting one `409`) |
 | `POST /api/v1/apps/{app}/environments/{env}/contracts`                       | `contract-bundle` → `contract-registration`                                             |
 | `POST /api/v1/apps/{app}/features/{feature}/drafts`                          | `source-bundle` → `draft-created`                                                       |
 | `POST /api/v1/apps/{app}/features/{feature}/drafts/{revision}/builds`        | `build-request` → `build-created`                                                       |
 | `GET /api/v1/builds/{id}`                                                    | → `build-status`                                                                        |
-| `POST /api/v1/builds/{id}/approve`                                           | `approve-request` → `signed-envelope` (`adaptive/artifact`)                             |
+| `POST /api/v1/builds/{id}/approve`                                           | `approve-request` → `signed-envelope` (`eachform/artifact`)                             |
 | `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` | `installation-request` → `installation-state`                                           |
 | `POST …/installations/{tenant}/{feature}/disable` and `/rollback`            | `installation-change-request` → `installation-state`                                    |
 | `GET /api/v1/runtime/snapshots/latest`                                       | → `runtime-sync-response` with `ETag: "<snapshot envelope digest>"`, `304`, or `404`    |
-| `GET /api/v1/runtime/artifacts/{digest}`                                     | → `signed-envelope` (`adaptive/artifact`), newest 10 generations only                   |
+| `GET /api/v1/runtime/artifacts/{digest}`                                     | → `signed-envelope` (`eachform/artifact`), newest 10 generations only                   |
 | `GET /api/v1/runtime/blobs/{digest}`                                         | → the blob's bytes, newest 10 generations only                                          |
 | `POST /api/v1/runtime/ack`                                                   | `runtime-ack` → `204`                                                                   |
 
@@ -725,7 +725,7 @@ control plane's clock writes them); signed documents keep `utcSeconds`.
 completes with the descriptor (when the build succeeded) and a reference to the report blob
 (`{digest, size}` of its exact bytes); the descriptor's `build.report` must be the same reference.
 The lease token is a secret: the worker sends it in the body (heartbeat, completion) or the
-`x-adaptive-lease-token` header (blob uploads) and never logs it. `build-status` carries
+`x-eachform-lease-token` header (blob uploads) and never logs it. `build-status` carries
 `artifactDigest` (only when `succeeded`) and the `build-report` document, each absent or `null`
 until the build has them.
 
@@ -741,7 +741,7 @@ granted to it. `collections` is optional: absent or empty grants none, so every 
 or saves a record is withheld for that tenant. The runtime refuses a configuration that grants a
 collection the feature's `feature-storage` does not declare.
 
-`local-installation-config` (`adaptive.local.json`) may pin the files it names: an optional
+`local-installation-config` (`eachform.local.json`) may pin the files it names: an optional
 `contractDigest` next to `contract`, and an optional `manifestDigest` per feature source. Both
 are protocol digests over the file's RFC 8785 canonical form (`digest_json` / `digestJson` of
 the parsed file), so reformatting a file does not change them. The runtime refuses to load a
@@ -759,7 +759,7 @@ network. The base path is `/v1`. Browsers never reach it: the host's same-origin
 | ---------------------------- | ------ | ---------------- | ------------------------------------------------- |
 | `POST /v1/evaluate-guard`    | signed | `guard-envelope` | `evaluation-outcome`                              |
 | `POST /v1/resolve-slot`      | signed | `slot-request`   | `slot-resolution`                                 |
-| `GET /v1/installation-index` | signed | none             | `signed-envelope` (`adaptive/installation-index`) |
+| `GET /v1/installation-index` | signed | none             | `signed-envelope` (`eachform/installation-index`) |
 | `GET /v1/health`             | none   | none             | `runtime-health`                                  |
 
 - `installation-index` (Phase 3, managed mode) returns the active snapshot's signed index
@@ -809,10 +809,10 @@ match its pattern.
 
 | Header                 | Value                                                                          |
 | ---------------------- | ------------------------------------------------------------------------------ |
-| `x-adaptive-key-id`    | Key identifier, `^[a-z0-9-]{1,32}$`, so keys can be rotated                    |
-| `x-adaptive-timestamp` | Unix time in milliseconds, `^(0\|[1-9][0-9]{0,15})$`, at most 2^53 − 1         |
-| `x-adaptive-nonce`     | `^[0-9a-f]{32}$`: 128 bits from a cryptographically secure generator           |
-| `x-adaptive-signature` | `v1=` + lower-case hex HMAC-SHA256 of the string to sign (`^v1=[0-9a-f]{64}$`) |
+| `x-eachform-key-id`    | Key identifier, `^[a-z0-9-]{1,32}$`, so keys can be rotated                    |
+| `x-eachform-timestamp` | Unix time in milliseconds, `^(0\|[1-9][0-9]{0,15})$`, at most 2^53 − 1         |
+| `x-eachform-nonce`     | `^[0-9a-f]{32}$`: 128 bits from a cryptographically secure generator           |
+| `x-eachform-signature` | `v1=` + lower-case hex HMAC-SHA256 of the string to sign (`^v1=[0-9a-f]{64}$`) |
 
 The **string to sign** is these five fields, each followed by a line feed (`\n`, also after the
 last one):
@@ -825,8 +825,8 @@ METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256\n
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `METHOD`      | The request method, `^[A-Z]{1,16}$`                                                                                                                                                       |
 | `PATH`        | The request target's path exactly as sent, with no decoding or normalization: starts with `/`, RFC 3986 `pchar` and `/` only, well-formed `%XX`, at most 2048 bytes, no query or fragment |
-| `TIMESTAMP`   | The `x-adaptive-timestamp` value                                                                                                                                                          |
-| `NONCE`       | The `x-adaptive-nonce` value                                                                                                                                                              |
+| `TIMESTAMP`   | The `x-eachform-timestamp` value                                                                                                                                                          |
+| `NONCE`       | The `x-eachform-nonce` value                                                                                                                                                              |
 | `BODY_SHA256` | Lower-case hex SHA-256 of the raw body bytes as sent (no `Content-Encoding` in v1). Without a body: `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`                    |
 
 Fields are validated before they are joined, so no field can carry a line feed into another
@@ -867,14 +867,14 @@ peer). Two headers, each sent once:
 
 | Header                          | Value                                                                           |
 | ------------------------------- | ------------------------------------------------------------------------------- |
-| `x-adaptive-key-id`             | The key ID the request was verified with                                        |
-| `x-adaptive-response-signature` | `v1=` + lower-case hex HMAC-SHA256 under the response key (`^v1=[0-9a-f]{64}$`) |
+| `x-eachform-key-id`             | The key ID the request was verified with                                        |
+| `x-eachform-response-signature` | `v1=` + lower-case hex HMAC-SHA256 under the response key (`^v1=[0-9a-f]{64}$`) |
 
 **Response key.** HKDF-SHA256 (RFC 5869) of the key's secret, computed once per key:
 
 ```text
-K_resp = HKDF-SHA256(salt = "adaptive/v1", IKM = secret, info = "adaptive/v1/response", L = 32)
-       = HMAC-SHA256(PRK, "adaptive/v1/response" || 0x01),  PRK = HMAC-SHA256("adaptive/v1", secret)
+K_resp = HKDF-SHA256(salt = "eachform/v1", IKM = secret, info = "eachform/v1/response", L = 32)
+       = HMAC-SHA256(PRK, "eachform/v1/response" || 0x01),  PRK = HMAC-SHA256("eachform/v1", secret)
 ```
 
 Salt and info are the ASCII bytes shown. The salt is fixed and public; it only separates this
@@ -886,7 +886,7 @@ other's place, independent of the string formats.
 the last one):
 
 ```text
-adaptive-response-v1\nKEY_ID\nSTATUS\nMETHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256\nRESPONSE_BODY_SHA256\n
+eachform-response-v1\nKEY_ID\nSTATUS\nMETHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256\nRESPONSE_BODY_SHA256\n
 ```
 
 | Field                    | Rule                                                                                   |
@@ -917,7 +917,7 @@ response cannot be relabelled to another key.
 **Verification in the SDK.** Before it parses or trusts anything, the SDK reads the body under
 its size limit, recomputes the string to sign from the request it sent (its own key ID, nonce,
 timestamp, path and body hash) and the exact received body bytes, and compares the tag in
-constant time. It also requires `x-adaptive-key-id` to equal the key ID it signed with. A `200`
+constant time. It also requires `x-eachform-key-id` to equal the key ID it signed with. A `200`
 with a missing, malformed or wrong MAC is `unavailable` with the SDK-side kind
 `unauthenticated_response` (never `allowed`, never a panel). Every other status still fails
 closed whether or not it carries a valid MAC; a valid MAC only makes the runtime's error code

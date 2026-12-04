@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/build-lease.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/build-lease.schema.json",
   "title": "BuildLease",
-  "description": "`200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-adaptive-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.",
+  "description": "`200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-eachform-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.",
   "type": "object",
   "additionalProperties": false,
   "required": [

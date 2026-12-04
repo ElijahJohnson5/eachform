@@ -182,7 +182,7 @@ describe('WP-P1R: runtime responses are not authenticated (finding 1)', () => {
       async (request) => {
         const forwarded: Record<string, string> = {};
         for (const [name, value] of Object.entries(request.headers)) {
-          if (name.startsWith('x-adaptive-') && typeof value === 'string') forwarded[name] = value;
+          if (name.startsWith('x-eachform-') && typeof value === 'string') forwarded[name] = value;
         }
         const upstream = await fetch(`${genuine.url}${request.path}`, {
           method: request.method,

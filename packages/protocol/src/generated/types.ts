@@ -220,7 +220,7 @@ export type Digest1 = string;
  */
 export type Digest2 = string;
 /**
- * Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Phase 3 adds optional members: `mode` (`local`: `adaptive.local.json`; `managed`: signed snapshots from the control plane), `state` (`active` or `expired` when known, `unknown` otherwise) and, when known, `notAfter` (the active snapshot's lease end). A Phase 1/2 runtime omits them. Pre-parse limits: 4 KiB, depth 4.
+ * Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Phase 3 adds optional members: `mode` (`local`: `eachform.local.json`; `managed`: signed snapshots from the control plane), `state` (`active` or `expired` when known, `unknown` otherwise) and, when known, `notAfter` (the active snapshot's lease end). A Phase 1/2 runtime omits them. Pre-parse limits: 4 KiB, depth 4.
  */
 export type RuntimeHealth = RuntimeHealthKnown | RuntimeHealthUnknown;
 export type RuntimeMode = 'local' | 'managed';
@@ -237,7 +237,7 @@ export type Timestamp = string;
  */
 export type OpaqueId1 = string;
 /**
- * Body of the host's same-origin submit route, `POST /api/adaptive/submit` (browser React SDK -> host server SDK), for a form submit or a button press. It names the trigger only (`formId` or `buttonId`): the SDK derives tenant and actor from its verified session, re-resolves the slot through the runtime (`resolve-slot`) and takes the action, its input mapping and the record from that authoritative tree, never from the browser. Same CSRF header and origin rules as the slot route. Pre-parse limits: 16 KiB, depth 16.
+ * Body of the host's same-origin submit route, `POST /api/eachform/submit` (browser React SDK -> host server SDK), for a form submit or a button press. It names the trigger only (`formId` or `buttonId`): the SDK derives tenant and actor from its verified session, re-resolves the slot through the runtime (`resolve-slot`) and takes the action, its input mapping and the record from that authoritative tree, never from the browser. Same CSRF header and origin rules as the slot route. Pre-parse limits: 16 KiB, depth 16.
  */
 export type SubmitRequest = FormSubmission | ButtonPress;
 /**
@@ -301,10 +301,10 @@ export type OpaqueId2 = string;
  */
 export type Digest4 = string;
 export type PayloadType =
-  | 'adaptive/key-certificate'
-  | 'adaptive/artifact'
-  | 'adaptive/installation-snapshot'
-  | 'adaptive/installation-index';
+  | 'eachform/key-certificate'
+  | 'eachform/artifact'
+  | 'eachform/installation-snapshot'
+  | 'eachform/installation-index';
 /**
  * Id of a signing key (root or online), e.g. root-2026a or online-2026-12a: lower-case letters, digits and hyphens, at most 64 characters.
  */
@@ -1138,7 +1138,7 @@ export interface ResourceOutput {
   [k: string]: unknown | undefined;
 }
 /**
- * Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, collection grants within the feature's storage, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.
+ * Local installation file (`eachform.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, collection grants within the feature's storage, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.
  */
 export interface LocalInstallationConfig {
   protocol: ProtocolMajor;
@@ -1406,7 +1406,7 @@ export interface AuditedRecord {
   version?: number;
 }
 /**
- * A feature's source as pushed to the control plane as a draft revision (CLI `adaptive feature push` and the web upload send the same JSON; the server never unpacks archives). `files` maps a relative path to the file's bytes in padded standard base64. Paths: up to 4 segments of [A-Za-z0-9_-] runs joined by single dots, separated by '/', ending in .json, .ts or .md, so '.', '..', hidden files, absolute paths and backslashes cannot be written. After schema validation (stage `semantic`): every value is canonical base64 of UTF-8 text, at most 256 KiB decoded, 1 MiB decoded in total; `feature.json` is present; no two paths differ only in ASCII case; and no path is also a directory of another path. The `sourceDigest` of a draft is the digest of this document. Pre-parse limits: 1.5 MiB, depth 4.
+ * A feature's source as pushed to the control plane as a draft revision (CLI `eachform feature push` and the web upload send the same JSON; the server never unpacks archives). `files` maps a relative path to the file's bytes in padded standard base64. Paths: up to 4 segments of [A-Za-z0-9_-] runs joined by single dots, separated by '/', ending in .json, .ts or .md, so '.', '..', hidden files, absolute paths and backslashes cannot be written. After schema validation (stage `semantic`): every value is canonical base64 of UTF-8 text, at most 256 KiB decoded, 1 MiB decoded in total; `feature.json` is present; no two paths differ only in ASCII case; and no path is also a directory of another path. The `sourceDigest` of a draft is the digest of this document. Pre-parse limits: 1.5 MiB, depth 4.
  */
 export interface SourceBundle {
   protocol: ProtocolMajor;
@@ -1416,7 +1416,7 @@ export interface SourceBundle {
   };
 }
 /**
- * Describes one immutable built feature artifact (payload type `adaptive/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. File digests are the sha256 of each file's exact uploaded bytes, JSON files included. `manifest` is the built `feature-manifest`, always `manifest.json`, whose file references are relative to the artifact root. File paths are 1-4 segments ending in .json or .wasm. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files["manifest.json"]` exists with `manifest`'s digest and size; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.
+ * Describes one immutable built feature artifact (payload type `eachform/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. File digests are the sha256 of each file's exact uploaded bytes, JSON files included. `manifest` is the built `feature-manifest`, always `manifest.json`, whose file references are relative to the artifact root. File paths are 1-4 segments ending in .json or .wasm. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files["manifest.json"]` exists with `manifest`'s digest and size; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.
  */
 export interface ArtifactDescriptor {
   protocol: ProtocolMajor;
@@ -1523,7 +1523,7 @@ export interface BuildReport {
   reproducible: boolean | null;
 }
 /**
- * Desired installations of one environment at one generation (payload type `adaptive/installation-snapshot`), signed by the control plane and pulled by the runtime. Each installation is the managed equivalent of an `adaptive.local.json` installation with an artifact digest instead of a bundle path. `contract` is the digest of the environment's active contract snapshot (a `contract-bundle`). A tenant or feature that is not listed has nothing installed, and that state is known. After schema validation (stage `semantic`): `issuedAt` and `notAfter` are real instants and `notAfter` is later; installations are sorted by (tenant, feature) with no pair twice; `grants` and `collections` are sorted and unique; `artifacts` is sorted, unique and exactly the set of artifact digests the installations reference. Pre-parse limits: 2 MiB, depth 6.
+ * Desired installations of one environment at one generation (payload type `eachform/installation-snapshot`), signed by the control plane and pulled by the runtime. Each installation is the managed equivalent of an `eachform.local.json` installation with an artifact digest instead of a bundle path. `contract` is the digest of the environment's active contract snapshot (a `contract-bundle`). A tenant or feature that is not listed has nothing installed, and that state is known. After schema validation (stage `semantic`): `issuedAt` and `notAfter` are real instants and `notAfter` is later; installations are sorted by (tenant, feature) with no pair twice; `grants` and `collections` are sorted and unique; `artifacts` is sorted, unique and exactly the set of artifact digests the installations reference. Pre-parse limits: 2 MiB, depth 6.
  */
 export interface InstallationSnapshot {
   protocol: ProtocolMajor;
@@ -1574,7 +1574,7 @@ export interface SnapshotInstallation {
   collections: CollectionName[];
 }
 /**
- * Which tenants have guards on which hooks in one snapshot generation (payload type `adaptive/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks and external tenant ids only, never feature logic. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.
+ * Which tenants have guards on which hooks in one snapshot generation (payload type `eachform/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks and external tenant ids only, never feature logic. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.
  */
 export interface InstallationIndex {
   protocol: ProtocolMajor;
@@ -1600,7 +1600,7 @@ export interface InstallationIndex {
   };
 }
 /**
- * Host-local kill switch (`adaptive.policy.json`), written by the host operator and read by the runtime without the control plane (ADR-0008). A `deny` entry forces `denied` with reason code `kill_switch` (the `reasonCode` pattern is lower case) for the matching guard invocations; it is always allowed, being the safe direction. A `disable` entry hides the feature's UI and removes its guards; because every guard is required (ADR-0006), disabling a feature that has guards needs `overrideRequired: true`, and the runtime logs it as a privileged action. An absent `tenant` or `hook` matches all. The runtime reads the file at start and on change and reports its digest and entry count in the ack; an invalid file keeps the previous policy and reports an error, and at start an invalid file denies everything. Pre-parse limits: 64 KiB, depth 4.
+ * Host-local kill switch (`eachform.policy.json`), written by the host operator and read by the runtime without the control plane (ADR-0008). A `deny` entry forces `denied` with reason code `kill_switch` (the `reasonCode` pattern is lower case) for the matching guard invocations; it is always allowed, being the safe direction. A `disable` entry hides the feature's UI and removes its guards; because every guard is required (ADR-0006), disabling a feature that has guards needs `overrideRequired: true`, and the runtime logs it as a privileged action. An absent `tenant` or `hook` matches all. The runtime reads the file at start and on change and reports its digest and entry count in the ack; an invalid file keeps the previous policy and reports an error, and at start an invalid file denies everything. Pre-parse limits: 64 KiB, depth 4.
  */
 export interface KillSwitchPolicy {
   protocol: ProtocolMajor;
@@ -1649,7 +1649,7 @@ export interface RuntimeAck {
   observedAt: UtcSeconds;
 }
 /**
- * A signed payload (ADR-0010; protocol/README.md, Signatures). The signature is SLH-DSA-SHA2-128s over `adaptive-signature-v1\n<payloadType>\n<RFC 8785 canonical payload>` with the payload type as FIPS 205 context. A key certificate (`adaptive/key-certificate`) is signed by a trusted root and has no `certificate`; every other envelope carries exactly one, the root-signed certificate of its signing key (one level). The payload is any object here; verification decodes it strictly as its type's document after checking the signature. The object digest is the digest of `payload`; the envelope digest the digest of the whole envelope. After schema validation (stage `semantic`): `certificate` is present exactly when `payloadType` is not `adaptive/key-certificate`. Pre-parse limits: 2112 KiB (the largest payload, a 2 MiB snapshot, plus signatures), depth 12.
+ * A signed payload (ADR-0010; protocol/README.md, Signatures). The signature is SLH-DSA-SHA2-128s over `eachform-signature-v1\n<payloadType>\n<RFC 8785 canonical payload>` with the payload type as FIPS 205 context. A key certificate (`eachform/key-certificate`) is signed by a trusted root and has no `certificate`; every other envelope carries exactly one, the root-signed certificate of its signing key (one level). The payload is any object here; verification decodes it strictly as its type's document after checking the signature. The object digest is the digest of `payload`; the envelope digest the digest of the whole envelope. After schema validation (stage `semantic`): `certificate` is present exactly when `payloadType` is not `eachform/key-certificate`. Pre-parse limits: 2112 KiB (the largest payload, a 2 MiB snapshot, plus signatures), depth 12.
  */
 export interface SignedEnvelope {
   protocol: ProtocolMajor;
@@ -1668,12 +1668,12 @@ export interface SignatureBlock {
  */
 export interface CertificateEnvelope {
   protocol: ProtocolMajor;
-  payloadType: 'adaptive/key-certificate';
+  payloadType: 'eachform/key-certificate';
   payload: {};
   signature: SignatureBlock;
 }
 /**
- * An online signing key, certified by an offline root (payload type `adaptive/key-certificate`, signed directly by the root named in `issuer`). `purposes` says what the key may sign: `artifact` (`adaptive/artifact`), `snapshot` (`adaptive/installation-snapshot`), `index` (`adaptive/installation-index`). Valid from `notBefore` (inclusive) to `notAfter` (exclusive) at the verifier's clock. After schema validation (stage `semantic`): both times are real instants and `notAfter` is later than `notBefore`; `keyId` differs from `issuer`. Pre-parse limits: 4 KiB, depth 4.
+ * An online signing key, certified by an offline root (payload type `eachform/key-certificate`, signed directly by the root named in `issuer`). `purposes` says what the key may sign: `artifact` (`eachform/artifact`), `snapshot` (`eachform/installation-snapshot`), `index` (`eachform/installation-index`). Valid from `notBefore` (inclusive) to `notAfter` (exclusive) at the verifier's clock. After schema validation (stage `semantic`): both times are real instants and `notAfter` is later than `notBefore`; `keyId` differs from `issuer`. Pre-parse limits: 4 KiB, depth 4.
  */
 export interface KeyCertificate {
   protocol: ProtocolMajor;
@@ -1706,7 +1706,7 @@ export interface RootKey {
   publicKey: PublicKeyValue;
 }
 /**
- * One public key file, as `adaptive-keytool` exports it for a root (to build a trust root) or an online key (to certify it). Pre-parse limits: 1 KiB, depth 2.
+ * One public key file, as `eachform-keytool` exports it for a root (to build a trust root) or an online key (to certify it). Pre-parse limits: 1 KiB, depth 2.
  */
 export interface PublicKey {
   protocol: ProtocolMajor;
@@ -1729,10 +1729,10 @@ export interface SigningKey {
  */
 export interface RuntimeSyncResponse {
   snapshot: SignedEnvelope & {
-    payloadType?: 'adaptive/installation-snapshot';
+    payloadType?: 'eachform/installation-snapshot';
   };
   index: SignedEnvelope & {
-    payloadType?: 'adaptive/installation-index';
+    payloadType?: 'eachform/installation-index';
   };
 }
 /**
@@ -1742,7 +1742,7 @@ export interface BuildLeaseRequest {
   workerId: OpaqueId;
 }
 /**
- * `200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-adaptive-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.
+ * `200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-eachform-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.
  */
 export interface BuildLease {
   buildRunId: Uuid;
@@ -1773,7 +1773,7 @@ export interface BuildHeartbeatResponse {
   leaseExpiresAt: UtcInstant;
 }
 /**
- * Body of `POST /api/v1/build-worker/builds/{id}/complete`. The worker first uploads every artifact file and the `build-report` as blobs (`PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`, body = the bytes, lease token in `x-adaptive-lease-token`); `report` references the report blob by the digest and size of its exact bytes. The control plane checks that every descriptor file was uploaded under this build with that digest and size, and that the descriptor matches the leased run. A repeated identical completion is `204`, a contradicting one `409`. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `descriptor` is present exactly when `outcome` is `succeeded`, passes the `artifact-descriptor` checks, and its `build.report` equals `report`. Pre-parse limits: 320 KiB, depth 6.
+ * Body of `POST /api/v1/build-worker/builds/{id}/complete`. The worker first uploads every artifact file and the `build-report` as blobs (`PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`, body = the bytes, lease token in `x-eachform-lease-token`); `report` references the report blob by the digest and size of its exact bytes. The control plane checks that every descriptor file was uploaded under this build with that digest and size, and that the descriptor matches the leased run. A repeated identical completion is `204`, a contradicting one `409`. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `descriptor` is present exactly when `outcome` is `succeeded`, passes the `artifact-descriptor` checks, and its `build.report` equals `report`. Pre-parse limits: 320 KiB, depth 6.
  */
 export interface BuildCompleteRequest {
   /**
@@ -1822,7 +1822,7 @@ export interface BuildStatus {
   report?: BuildReport | null;
 }
 /**
- * Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `adaptive/artifact`); approval is bound to the digest and idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ * Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `eachform/artifact`); approval is bound to the digest and idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
  */
 export interface ApproveRequest {
   artifactDigest: Digest;

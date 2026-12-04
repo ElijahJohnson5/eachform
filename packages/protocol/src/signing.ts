@@ -13,38 +13,36 @@
  *
  * The runtime authenticates its answer to a verified request with HMAC-SHA256 under a response
  * key derived from the same secret ({@link deriveResponseKey}, HKDF-SHA256) over
- * `adaptive-response-v1\nKEY_ID\nSTATUS\nMETHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\nRESPONSE_BODY_SHA256_HEX\n`,
- * sent as `x-adaptive-response-signature` ({@link responseSigningString}, {@link signResponse},
+ * `eachform-response-v1\nKEY_ID\nSTATUS\nMETHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\nRESPONSE_BODY_SHA256_HEX\n`,
+ * sent as `x-eachform-response-signature` ({@link responseSigningString}, {@link signResponse},
  * {@link verifyResponse}).
  */
 
 import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 
-// Protocol identity, not a missed rename: the `adaptive` header names, signing prefixes and HKDF
-// labels in this file are wire identity and change only with a protocol version bump.
 /** Header names, lower-case as they appear in HTTP/2 and in Node's `IncomingMessage`. */
 export const SIGNED_REQUEST_HEADERS = {
-  keyId: 'x-adaptive-key-id',
-  timestamp: 'x-adaptive-timestamp',
-  nonce: 'x-adaptive-nonce',
-  signature: 'x-adaptive-signature',
+  keyId: 'x-eachform-key-id',
+  timestamp: 'x-eachform-timestamp',
+  nonce: 'x-eachform-nonce',
+  signature: 'x-eachform-signature',
 } as const;
 /**
  * Headers of an authenticated response: the key id the request was verified with, and `v1=` +
  * the lower-case hex HMAC-SHA256 of the response string to sign under the response key.
  */
 export const SIGNED_RESPONSE_HEADERS = {
-  keyId: 'x-adaptive-key-id',
-  signature: 'x-adaptive-response-signature',
+  keyId: 'x-eachform-key-id',
+  signature: 'x-eachform-response-signature',
 } as const;
 /** Prefix of the signature header value (scheme version 1). */
 export const SIGNATURE_PREFIX = 'v1=';
 /** First line of the response string to sign (scheme version 1). */
-export const RESPONSE_SIGNING_PREFIX = 'adaptive-response-v1';
+export const RESPONSE_SIGNING_PREFIX = 'eachform-response-v1';
 /** HKDF-SHA256 salt of the response key (fixed, public, ASCII). */
-export const RESPONSE_KEY_SALT = 'adaptive/v1';
+export const RESPONSE_KEY_SALT = 'eachform/v1';
 /** HKDF-SHA256 info of the response key (ASCII). */
-export const RESPONSE_KEY_INFO = 'adaptive/v1/response';
+export const RESPONSE_KEY_INFO = 'eachform/v1/response';
 /** Largest accepted distance between the request timestamp and the receiver's clock. */
 export const MAX_CLOCK_SKEW_MS = 30_000;
 /** Smallest accepted secret, in bytes. */
@@ -167,8 +165,8 @@ export function verify(secret: Uint8Array, input: string, signature: string): bo
 }
 
 /**
- * The key that MACs runtime responses: `HKDF-SHA256(salt = "adaptive/v1", IKM = secret,
- * info = "adaptive/v1/response", L = 32)` (RFC 5869). A response is never MACed with the raw
+ * The key that MACs runtime responses: `HKDF-SHA256(salt = "eachform/v1", IKM = secret,
+ * info = "eachform/v1/response", L = 32)` (RFC 5869). A response is never MACed with the raw
  * secret, which signs requests in v1. Treat the result as secret.
  *
  * @throws {SigningError} field `secret` if the secret is shorter than {@link MIN_SECRET_BYTES}
@@ -183,14 +181,14 @@ export function deriveResponseKey(secret: Uint8Array): Uint8Array {
  * verified request it answers (key id, method, path, timestamp, nonce and body hash).
  */
 export interface ResponseSigningInput {
-  /** The key id the request was verified with (echoed in `x-adaptive-key-id`). */
+  /** The key id the request was verified with (echoed in `x-eachform-key-id`). */
   readonly keyId: string;
   /** The response status, an integer in `100..=599`, written in decimal (three digits). */
   readonly status: number;
   readonly method: string;
   /** The request path exactly as signed. */
   readonly path: string;
-  /** The request's `x-adaptive-timestamp` (a number is written in decimal). */
+  /** The request's `x-eachform-timestamp` (a number is written in decimal). */
   readonly timestamp: number | string;
   readonly nonce: string;
   /** Lower-case hex SHA-256 of the request body bytes. */
@@ -200,7 +198,7 @@ export interface ResponseSigningInput {
 }
 
 /**
- * The canonical response string to sign: `adaptive-response-v1` and the eight fields, each line
+ * The canonical response string to sign: `eachform-response-v1` and the eight fields, each line
  * followed by `\n`.
  *
  * @throws {SigningError} for the first field, in string order, that does not match its pattern
@@ -222,7 +220,7 @@ export function responseSigningString(input: ResponseSigningInput): string {
 }
 
 /**
- * The `x-adaptive-response-signature` value for a response string to sign: `v1=` + lower-case
+ * The `x-eachform-response-signature` value for a response string to sign: `v1=` + lower-case
  * hex HMAC-SHA256 under `responseKey` (from {@link deriveResponseKey}).
  *
  * @throws {SigningError} field `secret` if the key is shorter than 32 bytes

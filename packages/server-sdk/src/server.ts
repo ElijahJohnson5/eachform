@@ -195,7 +195,7 @@ export type RuntimeHealthReport =
       readonly healthy: boolean;
       readonly health: RuntimeHealth;
       /**
-       * `local` (`adaptive.local.json`) or `managed` (signed snapshots from the control plane);
+       * `local` (`eachform.local.json`) or `managed` (signed snapshots from the control plane);
        * `undefined` for a runtime that does not report it (Phase 1/2).
        */
       readonly mode: 'local' | 'managed' | undefined;

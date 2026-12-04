@@ -5,7 +5,7 @@
 //! | ----------------------------------------------------- | -------------------------------------------------------------------------------- |
 //! | `POST /api/v1/build-worker/lease`                     | `build-lease-request` → `200` `build-lease` ([`Lease`]) or `204` (no job)        |
 //! | `POST /api/v1/build-worker/builds/{id}/heartbeat`     | `build-heartbeat-request` → `build-heartbeat-response`; `409` when the lease is lost |
-//! | `PUT /api/v1/build-worker/builds/{id}/blobs/{digest}` | the bytes, lease token in `x-adaptive-lease-token` → `204`                       |
+//! | `PUT /api/v1/build-worker/builds/{id}/blobs/{digest}` | the bytes, lease token in `x-eachform-lease-token` → `204`                       |
 //! | `POST /api/v1/build-worker/builds/{id}/complete`      | `build-complete-request` ([`Completion`]) → `204`; `409` lost                    |
 //!
 //! A lease is decoded through the protocol's four stages, so its build run id is a UUIDv7, its
@@ -56,9 +56,8 @@ use crate::source::SourceBundle;
 
 /// API prefix of the build-worker endpoints.
 const API_PREFIX: &str = "/api/v1/build-worker";
-// Protocol identity, not a missed rename (`x-adaptive-*` headers).
 /// Header that carries the lease token on blob uploads (the body is the blob).
-pub const LEASE_TOKEN_HEADER: &str = "x-adaptive-lease-token";
+pub const LEASE_TOKEN_HEADER: &str = "x-eachform-lease-token";
 /// Largest response body (a lease carries the source bundle and the contract).
 const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 /// Longest credential.

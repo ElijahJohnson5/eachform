@@ -38,7 +38,7 @@ USER 65532:65532
 # Inside the container the API listens on all interfaces so the host backend can reach it over
 # the private compose network. Never publish it on a public interface (see README.md).
 ENV EACHFORM_RUNTIME_LISTEN=0.0.0.0:7171 \
-  EACHFORM_LOCAL_CONFIG=/etc/eachform/adaptive.local.json \
+  EACHFORM_LOCAL_CONFIG=/etc/eachform/eachform.local.json \
   EACHFORM_RUNTIME_LOG_FORMAT=json \
   EACHFORM_RUNTIME_LOG=info
 EXPOSE 7171

@@ -38,7 +38,7 @@ custom client (`createBrowserClient({ fetch })` for instrumentation) can still b
 - **Slot context is a hint, not authorization.** The server SDK derives tenant and actor from the
   host session and must re-authorize every id in `context` (e.g. that the actor may read
   `jobId`). Never put secrets or trust decisions in it.
-- Requests are `POST` with `credentials: 'same-origin'` and the `x-adaptive-request: 1` header,
+- Requests are `POST` with `credentials: 'same-origin'` and the `x-eachform-request: 1` header,
   which the server SDK requires as a CSRF guard. `endpoint` must be a same-origin path.
 - Every panel is validated in the browser before rendering, and text is rendered as React text
   only. No HTML, URLs, styles or event handlers come from a tree (see Protocol conformance).

@@ -36,22 +36,25 @@ async function fixtures(kind: 'valid' | 'invalid'): Promise<[string, unknown][]>
 describe('Eachform contract', () => {
   it('matches the committed contract file (run `mise run refapp:contract` after changes)', async () => {
     const file = fileURLToPath(
-      new URL('../../adaptive/contracts/fieldservice.contract.json', import.meta.url),
+      new URL('../../eachform/contracts/fieldservice.contract.json', import.meta.url),
     );
     expect(await eachform.checkContract(file)).toMatchObject({ upToDate: true });
   });
 
-  it('keeps feature storage in its own schema, created by migration 0005', async () => {
-    const migration = await readFile(
-      new URL('../../migrations/0005_adaptive_feature_storage.sql', import.meta.url),
-      'utf8',
+  it('keeps feature storage in its own schema, created by migrations 0005 and 0006', async () => {
+    const dir = new URL('../../migrations/', import.meta.url);
+    const created = await readFile(new URL('0005_adaptive_feature_storage.sql', dir), 'utf8');
+    const renamed = await readFile(new URL('0006_eachform_storage_schema.sql', dir), 'utf8');
+    // Exactly the adapter's DDL under the schema's first name, then renamed to the SDK default,
+    // so the table is what the SDK expects.
+    expect(created).toContain(
+      postgresStorageSql({ schema: 'eachform' }).replaceAll('"eachform"', '"adaptive"'),
     );
-    // Exactly the adapter's DDL, so the table is what the SDK expects.
-    expect(migration).toContain(postgresStorageSql({ schema: 'adaptive' }));
+    expect(renamed).toContain('ALTER SCHEMA "adaptive" RENAME TO "eachform";');
     const { rows } = await getPool().query<{ table: string | null }>(
-      "SELECT to_regclass('adaptive.feature_storage')::text AS table",
+      "SELECT to_regclass('eachform.feature_storage')::text AS table",
     );
-    expect(rows).toEqual([{ table: 'adaptive.feature_storage' }]);
+    expect(rows).toEqual([{ table: 'eachform.feature_storage' }]);
   });
 
   it('declares one slot, one resource, one action and one guard hook, with no schema warnings', () => {

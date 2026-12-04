@@ -8,10 +8,10 @@ async fn seeding_twice_reuses_data_and_replaces_tokens(app: Application) -> lara
     let first = app.command("eachform:seed-dev --lease-seconds 120").await;
     first
         .assert_successful()
-        .assert_output_contains("EACHFORM_ENGINEER_TOKEN=adp_u_")
-        .assert_output_contains("EACHFORM_PUBLISHER_TOKEN=adp_u_")
-        .assert_output_contains("EACHFORM_RUNTIME_TOKEN=adp_r_")
-        .assert_output_contains("EACHFORM_BUILD_WORKER_TOKEN=adp_b_");
+        .assert_output_contains("EACHFORM_ENGINEER_TOKEN=efm_u_")
+        .assert_output_contains("EACHFORM_PUBLISHER_TOKEN=efm_u_")
+        .assert_output_contains("EACHFORM_RUNTIME_TOKEN=efm_r_")
+        .assert_output_contains("EACHFORM_BUILD_WORKER_TOKEN=efm_b_");
     app.command("eachform:seed-dev --lease-seconds 120")
         .await
         .assert_successful();

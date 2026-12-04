@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/submit-request.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/submit-request.schema.json",
   "title": "SubmitRequest",
-  "description": "Body of the host's same-origin submit route, `POST /api/adaptive/submit` (browser React SDK -> host server SDK), for a form submit or a button press. It names the trigger only (`formId` or `buttonId`): the SDK derives tenant and actor from its verified session, re-resolves the slot through the runtime (`resolve-slot`) and takes the action, its input mapping and the record from that authoritative tree, never from the browser. Same CSRF header and origin rules as the slot route. Pre-parse limits: 16 KiB, depth 16.",
+  "description": "Body of the host's same-origin submit route, `POST /api/eachform/submit` (browser React SDK -> host server SDK), for a form submit or a button press. It names the trigger only (`formId` or `buttonId`): the SDK derives tenant and actor from its verified session, re-resolves the slot through the runtime (`resolve-slot`) and takes the action, its input mapping and the record from that authoritative tree, never from the browser. Same CSRF header and origin rules as the slot route. Pre-parse limits: 16 KiB, depth 16.",
   "oneOf": [
     {
       "$ref": "#/$defs/formSubmission"

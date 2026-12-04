@@ -259,7 +259,7 @@ pub(crate) fn check_runtime_health(health: &Value) -> Check {
 
 /// Checks a schema-valid `signed-envelope`: a certificate exactly when the payload is not one.
 pub(crate) fn check_signed_envelope(envelope: &Value) -> Check {
-    let is_certificate = str_of(envelope, "payloadType") == "adaptive/key-certificate";
+    let is_certificate = str_of(envelope, "payloadType") == "eachform/key-certificate";
     if is_certificate == envelope.get("certificate").is_some() {
         return Err(if is_certificate {
             "a key certificate envelope has no certificate".to_owned()

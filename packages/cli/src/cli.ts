@@ -78,7 +78,7 @@ Options for every command that calls the API:
   --json                 Print the API's JSON instead of a summary
 
 The token comes from $EACHFORM_TOKEN, else the config file ($EACHFORM_CONFIG, else
-$XDG_CONFIG_HOME/adaptive/config.json, else ~/.config/adaptive/config.json). https is TLS 1.3
+$XDG_CONFIG_HOME/eachform/config.json, else ~/.config/eachform/config.json). https is TLS 1.3
 with X25519MLKEM768 key exchange only.`;
 
 type Options = NonNullable<ParseArgsConfig['options']>;

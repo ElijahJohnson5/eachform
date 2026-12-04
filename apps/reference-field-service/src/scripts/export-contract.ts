@@ -1,12 +1,12 @@
 // Writes the app's Eachform contract bundle for the runtime's local config:
-//   pnpm eachform:contract           write adaptive/contracts/fieldservice.contract.json
+//   pnpm eachform:contract           write eachform/contracts/fieldservice.contract.json
 //   pnpm eachform:contract --check   fail if the committed file differs from src/server/eachform.ts
 import { fileURLToPath } from 'node:url';
 
 import { eachform } from '../server/eachform.ts';
 
 const file = fileURLToPath(
-  new URL('../../adaptive/contracts/fieldservice.contract.json', import.meta.url),
+  new URL('../../eachform/contracts/fieldservice.contract.json', import.meta.url),
 );
 
 if (process.argv.includes('--check')) {

@@ -7,7 +7,7 @@
  * import { redisStore } from '@eachform/server/storage/redis';
  *
  * const client = await createClient({ url: process.env.REDIS_URL }).connect();
- * const storage = redisStore({ client, prefix: '{adaptive}' });
+ * const storage = redisStore({ client, prefix: '{eachform}' });
  * ```
  *
  * **Durability: Redis keeps data in memory.** Feature data survives a Redis restart only with
@@ -23,14 +23,14 @@
  * keys of one hash slot on Redis Cluster, so an atomic commit needs all its keys in one shard.
  *
  * **Sharding (WP-P2R finding 9).** By default every entry lives in one shard, `<prefix>:v|n|k`
- * (the default prefix `{adaptive}` is a cluster hash tag): any batch of keys commits atomically,
+ * (the default prefix `{eachform}` is a cluster hash tag): any batch of keys commits atomically,
  * but all tenants share three Redis keys and one cluster slot, so one CPU serves them all and a
  * noisy tenant slows every other. With `shardByTenant: true` each tenant gets its own shard,
  * `<prefix>:{<tenant tag>}:v|n|k`, spread over the cluster's slots. That keeps every commit the
  * SDK makes atomic, because the SDK only ever commits keys of one tenant together (a record, its
  * index entries and the tenant's count; an action result and its count) and only scans within
  * one tenant. The shard of a key is the hash of its first five `/` segments
- * (`adaptive/v1/<app>/<env>/<tenant>`); keys of any other shape share one default shard. A commit
+ * (`eachform/v1/<app>/<env>/<tenant>`); keys of any other shape share one default shard. A commit
  * across shards, or a scan whose prefix does not name one tenant but could match several, is a
  * programming error (`TypeError`/`RangeError`), never a silent partial write. Switching an
  * existing deployment between the modes needs a data migration (the Redis keys differ).
@@ -70,9 +70,9 @@ export interface RedisStoreOptions {
   /** A connected client. The adapter never closes it. */
   readonly client: RedisClientLike;
   /**
-   * Prefix of the adapter's Redis keys. Default `{adaptive}`; without `shardByTenant`, keep a
+   * Prefix of the adapter's Redis keys. Default `{eachform}`; without `shardByTenant`, keep a
    * `{…}` hash tag in it on Redis Cluster so the three keys share a slot. With `shardByTenant`
-   * it must not contain `{` or `}` (each shard brings its own hash tag); default `adaptive`.
+   * it must not contain `{` or `}` (each shard brings its own hash tag); default `eachform`.
    */
   readonly prefix?: string;
   /**
@@ -162,8 +162,8 @@ function text(value: unknown): string {
   throw new TypeError('unexpected Redis reply');
 }
 
-/** The SDK's key layout: `adaptive/v1/<app>/<env>/<tenant>` then `/` or the end. */
-const TENANT_KEY = /^(adaptive\/v1\/[^/]+\/[^/]+\/[^/]+)(?:\/|$)/;
+/** The SDK's key layout: `eachform/v1/<app>/<env>/<tenant>` then `/` or the end. */
+const TENANT_KEY = /^(eachform\/v1\/[^/]+\/[^/]+\/[^/]+)(?:\/|$)/;
 
 /** A short, brace-free hash tag for one tenant's shard. */
 function shardTag(tenantPrefix: string): string {
@@ -186,7 +186,7 @@ function prefixShard(prefix: string): string {
   // The prefix names one tenant and continues past it: every key with it is that tenant's.
   if (match?.[1] !== undefined && prefix.length > match[1].length) return shardTag(match[1]);
   // A prefix that SDK-layout keys of several tenants may share cannot be served by one shard.
-  if ('adaptive/v1/'.startsWith(prefix) || prefix.startsWith('adaptive/v1/')) {
+  if ('eachform/v1/'.startsWith(prefix) || prefix.startsWith('eachform/v1/')) {
     throw new RangeError('with shardByTenant, a scan must stay within one tenant');
   }
   return '_';
@@ -206,8 +206,7 @@ export function redisStore(options: RedisStoreOptions): StorageAdapter {
   }
   const sharded = options.shardByTenant ?? false;
   if (typeof sharded !== 'boolean') throw new TypeError('shardByTenant must be a boolean');
-  // Stored identity, not a missed rename: existing Redis keys use the `adaptive` prefix.
-  const prefix = options.prefix ?? (sharded ? 'adaptive' : '{adaptive}');
+  const prefix = options.prefix ?? (sharded ? 'eachform' : '{eachform}');
   if (typeof prefix !== 'string' || prefix.length === 0 || prefix.length > 128) {
     throw new TypeError('prefix must be a string of 1 to 128 characters');
   }

@@ -38,7 +38,7 @@ async fn approval_is_bound_to_the_builds_digest(app: Application) -> laravel::Re
     assert!(!Artifact::query().first().await?.or_abort(500)?.is_approved());
 
     let envelope = approve(&app, &fx, run, &artifact).await;
-    assert_eq!(envelope["payloadType"], "adaptive/artifact");
+    assert_eq!(envelope["payloadType"], "eachform/artifact");
     assert_eq!(digest(&canonical(&envelope["payload"])), artifact);
     assert_eq!(envelope["signature"]["keyId"], "test-online");
     assert_eq!(

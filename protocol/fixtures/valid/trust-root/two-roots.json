@@ -4,12 +4,12 @@
     {
       "alg": "slh-dsa-sha2-128s",
       "keyId": "root-2026a",
-      "publicKey": "NBkbi8JxND81CCZqpJC83tRoZh_wRFyXgAiMHX3nGTM"
+      "publicKey": "XpcnPJIdl01fK15Jog_TsYztiPWRQfH1YN9bpYP5kU8"
     },
     {
       "alg": "slh-dsa-sha2-128s",
       "keyId": "root-2026b",
-      "publicKey": "wFzCqd-doioCJe9LY7p1_0mJBEynmJ1fCuA5ca_9NU0"
+      "publicKey": "1yMR-8MD9Tuh2rE2QiBRrB7Wvz4Ofb6nIgZ6Jr729NQ"
     }
   ]
 }

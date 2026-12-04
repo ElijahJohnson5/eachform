@@ -10,9 +10,8 @@ use crate::http::api;
 use crate::support::errors::RegistryError;
 use crate::support::json;
 
-// Protocol identity, not a missed rename (`x-adaptive-*` headers).
 /// The lease token travels in this header on blob uploads, whose body is the blob itself.
-pub const LEASE_TOKEN_HEADER: &str = "x-adaptive-lease-token";
+pub const LEASE_TOKEN_HEADER: &str = "x-eachform-lease-token";
 
 /// `POST /lease`: the next queued build, or 204 when there is none.
 pub async fn lease(request: Request) -> laravel::Result<Response> {

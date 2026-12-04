@@ -82,7 +82,7 @@ describe('submitForm: request', () => {
     expect(init?.headers).toEqual({
       accept: 'application/json',
       'content-type': 'application/json',
-      'x-adaptive-request': '1',
+      'x-eachform-request': '1',
     });
     const [body] = bodies(fetchMock);
     expect(Object.keys(body ?? {}).toSorted()).toEqual([

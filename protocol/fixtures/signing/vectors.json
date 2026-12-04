@@ -1,5 +1,5 @@
 {
-  "$comment": "Signed-request vectors for the runtime private API (protocol/README.md, 'Runtime private API'). Expected values were computed with Python's hashlib and hmac, independently of the Rust (adaptive_protocol::signing) and TS (@adaptive/protocol/signing) implementations, which both assert this file. `secrets` are hex. `sign`: request -> bodySha256, signingString, signature. `verify`: apply `change` to the `base` sign case after signing, recompute the string to sign from the changed request with the changed key, and verify the (possibly changed) signature. `invalidInputs`: signingString must reject the named field (error null: accepted). `timestamps`: freshness against `now` (ms), 30 s inclusive. `runtimeKeys`: ADAPTIVE_RUNTIME_KEYS parsing (keys null: rejected). Response MAC (v1 addition): `responseKeys`: HKDF-SHA256(salt, IKM = secret, info) -> 32-byte response key per secret, hex (HKDF written by hand from RFC 5869 and checked against its test cases A.1 and A.3). `responseSign`: response -> responseBodySha256, signingString, signature (HMAC-SHA256 under the response key of keyId). `responseVerify`: apply `change` to the `base` responseSign case (responseBodyHex replaces the body, signature null means the header is missing, verifyWith names the secret whose response key verifies, default keyId), rebuild the string to sign and verify. `responseInvalidInputs`: the response signing string must reject the named field (error null: accepted).",
+  "$comment": "Signed-request vectors for the runtime private API (protocol/README.md, 'Runtime private API'). Expected values were computed with Python's hashlib and hmac, independently of the Rust (eachform_protocol::signing) and TS (@eachform/protocol/signing) implementations, which both assert this file. `secrets` are hex. `sign`: request -> bodySha256, signingString, signature. `verify`: apply `change` to the `base` sign case after signing, recompute the string to sign from the changed request with the changed key, and verify the (possibly changed) signature. `invalidInputs`: signingString must reject the named field (error null: accepted). `timestamps`: freshness against `now` (ms), 30 s inclusive. `runtimeKeys`: EACHFORM_RUNTIME_KEYS parsing (keys null: rejected). Response MAC (v1 addition): `responseKeys`: HKDF-SHA256(salt, IKM = secret, info) -> 32-byte response key per secret, hex (HKDF written by hand from RFC 5869 and checked against its test cases A.1 and A.3). `responseSign`: response -> responseBodySha256, signingString, signature (HMAC-SHA256 under the response key of keyId). `responseVerify`: apply `change` to the `base` responseSign case (responseBodyHex replaces the body, signature null means the header is missing, verifyWith names the secret whose response key verifies, default keyId), rebuild the string to sign and verify. `responseInvalidInputs`: the response signing string must reject the named field (error null: accepted).",
   "secrets": {
     "k1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
     "rotated-2026": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -329,7 +329,7 @@
     {
       "name": "path-non-ascii",
       "method": "POST",
-      "path": "/v1/\u00e9",
+      "path": "/v1/é",
       "timestamp": "1796169600000",
       "nonce": "8f3c2a1b9d4e5f60718293a4b5c6d7e8",
       "bodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -587,11 +587,11 @@
     }
   ],
   "responseKeys": {
-    "salt": "adaptive/v1",
-    "info": "adaptive/v1/response",
+    "salt": "eachform/v1",
+    "info": "eachform/v1/response",
     "keys": {
-      "k1": "7bd7b37ce9f227d7c6833e94c62b22245efa45d7cf01062179238e2c8ad8bde1",
-      "rotated-2026": "81424f724cc21140e7bf7c4a4c7cf90385df0c6621aeaa4cf39657004f91d2ce"
+      "k1": "24eee93d4839839138210ad6016c7bba65b98e5e1d46cceda85d97cbc043275a",
+      "rotated-2026": "7719cbd99f897a2d8f084409ca0f9872f0123e6297738030842bd9489fb14a04"
     }
   },
   "responseSign": [
@@ -606,8 +606,8 @@
       "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
       "responseBodyHex": "7b226f7574636f6d65223a2264656e696564222c22726561736f6e73223a5b7b2266656174757265223a22696e7374616c6c6174696f6e2d636f6d706c69616e6365222c22726561736f6e436f6465223a22636f6d706c69616e63652e70686f746f735f6d697373696e67227d5d2c2267656e65726174696f6e223a372c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336227d",
       "responseBodySha256": "4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe",
-      "signingString": "adaptive-response-v1\nk1\n200\nPOST\n/v1/evaluate-guard\n1796169600000\n8f3c2a1b9d4e5f60718293a4b5c6d7e8\n6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42\n4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe\n",
-      "signature": "v1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c"
+      "signingString": "eachform-response-v1\nk1\n200\nPOST\n/v1/evaluate-guard\n1796169600000\n8f3c2a1b9d4e5f60718293a4b5c6d7e8\n6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42\n4bb2f0652ffc634d8205a4146144f7541d866dbd833d0040438db37db8f126fe\n",
+      "signature": "v1=eafb32f3fbb13920631f9663d258ead52f2c96f931cc0099ad6fb4a6e6aeb8aa"
     },
     {
       "name": "resolve-slot-no-panels",
@@ -620,8 +620,8 @@
       "requestBodySha256": "4cc0e8260054a72e76e4b6020d4a68861301db7d269a36f59708b9afb4d8fe10",
       "responseBodyHex": "7b2267656e65726174696f6e223a372c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336222c2270616e656c73223a5b5d7d",
       "responseBodySha256": "4ca34d77f15c833fe0dcea9f594abc8b8269d6f2b784426002199cb58f7963d4",
-      "signingString": "adaptive-response-v1\nk1\n200\nPOST\n/v1/resolve-slot\n1796169600000\n00000000000000000000000000000000\n4cc0e8260054a72e76e4b6020d4a68861301db7d269a36f59708b9afb4d8fe10\n4ca34d77f15c833fe0dcea9f594abc8b8269d6f2b784426002199cb58f7963d4\n",
-      "signature": "v1=443619b376395ee90aa63fb28fcb9979617b0542a2fd45c84031c69f2b42b2c1"
+      "signingString": "eachform-response-v1\nk1\n200\nPOST\n/v1/resolve-slot\n1796169600000\n00000000000000000000000000000000\n4cc0e8260054a72e76e4b6020d4a68861301db7d269a36f59708b9afb4d8fe10\n4ca34d77f15c833fe0dcea9f594abc8b8269d6f2b784426002199cb58f7963d4\n",
+      "signature": "v1=f9407c9718d4833b1715a91c919b0805985ac30353e0c1a4e27b21b453e83088"
     },
     {
       "name": "post-verification-400",
@@ -634,8 +634,8 @@
       "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
       "responseBodyHex": "7b226572726f72223a22696e76616c69645f656e76656c6f7065227d",
       "responseBodySha256": "bbc24e9c889763699906e8032135c99904ed1c5e6bb3e18eab4e45304654c96e",
-      "signingString": "adaptive-response-v1\nk1\n400\nPOST\n/v1/evaluate-guard\n1796169600000\n8f3c2a1b9d4e5f60718293a4b5c6d7e8\n6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42\nbbc24e9c889763699906e8032135c99904ed1c5e6bb3e18eab4e45304654c96e\n",
-      "signature": "v1=dbecbee172014abd684baa739d381e1dc34fd717918ca24e2917dec3033e841f"
+      "signingString": "eachform-response-v1\nk1\n400\nPOST\n/v1/evaluate-guard\n1796169600000\n8f3c2a1b9d4e5f60718293a4b5c6d7e8\n6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42\nbbc24e9c889763699906e8032135c99904ed1c5e6bb3e18eab4e45304654c96e\n",
+      "signature": "v1=9a40f2a977fb33edb5f005d3751c9fa4c9d0741dafa5a16838bb3e5546464b06"
     },
     {
       "name": "installation-state-unknown-503",
@@ -648,8 +648,8 @@
       "requestBodySha256": "4cc0e8260054a72e76e4b6020d4a68861301db7d269a36f59708b9afb4d8fe10",
       "responseBodyHex": "7b226572726f72223a22696e7374616c6c6174696f6e5f73746174655f756e6b6e6f776e227d",
       "responseBodySha256": "44330cdd47486b1b5925b94fe94a0fa05a0a3e673156ed92ce930d03d79b1efd",
-      "signingString": "adaptive-response-v1\nk1\n503\nPOST\n/v1/resolve-slot\n1796169600000\n00000000000000000000000000000000\n4cc0e8260054a72e76e4b6020d4a68861301db7d269a36f59708b9afb4d8fe10\n44330cdd47486b1b5925b94fe94a0fa05a0a3e673156ed92ce930d03d79b1efd\n",
-      "signature": "v1=826d390329dcdc1581be3c73a4121ec8b63e2afeeed11f4b49dcddf209eb76e6"
+      "signingString": "eachform-response-v1\nk1\n503\nPOST\n/v1/resolve-slot\n1796169600000\n00000000000000000000000000000000\n4cc0e8260054a72e76e4b6020d4a68861301db7d269a36f59708b9afb4d8fe10\n44330cdd47486b1b5925b94fe94a0fa05a0a3e673156ed92ce930d03d79b1efd\n",
+      "signature": "v1=d392fcfe69413cd9fe2d6bb1edf4b4b5964c97f0e2f7f81b7d408fca811085ec"
     },
     {
       "name": "empty-body",
@@ -662,8 +662,8 @@
       "requestBodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "responseBodyHex": "",
       "responseBodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "signingString": "adaptive-response-v1\nk1\n200\nPOST\n/v1/evaluate-guard\n0\nffffffffffffffffffffffffffffffff\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n",
-      "signature": "v1=3e0fd4c78f93a0b09086b2c5c840bcecefaef1c7574211823533060f9076dda9"
+      "signingString": "eachform-response-v1\nk1\n200\nPOST\n/v1/evaluate-guard\n0\nffffffffffffffffffffffffffffffff\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n",
+      "signature": "v1=0a0ab249495aba0dc39f461b049074489e8247e2fa87e9c9edb4e3ba66879090"
     },
     {
       "name": "rotated-key-allowed",
@@ -676,8 +676,8 @@
       "requestBodySha256": "6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42",
       "responseBodyHex": "7b226f7574636f6d65223a22616c6c6f776564222c22726561736f6e73223a5b5d2c2267656e65726174696f6e223a372c2274726163654964223a223462663932663335373762333464613661336365393239643065306534373336227d",
       "responseBodySha256": "a66688c88f7b3f0b4cfd386240f35cf86a167b1f190240222f79e36dcbebbfda",
-      "signingString": "adaptive-response-v1\nrotated-2026\n200\nPOST\n/v1/evaluate-guard\n9007199254740991\n8f3c2a1b9d4e5f60718293a4b5c6d7e8\n6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42\na66688c88f7b3f0b4cfd386240f35cf86a167b1f190240222f79e36dcbebbfda\n",
-      "signature": "v1=a8df1eda1c08153e8bf2dda6fcaaa74ec40e7de136cb6bd02e12f6a847be579a"
+      "signingString": "eachform-response-v1\nrotated-2026\n200\nPOST\n/v1/evaluate-guard\n9007199254740991\n8f3c2a1b9d4e5f60718293a4b5c6d7e8\n6bccab0b15a62fce4b36fce1fa9a49eec115b2301ce35bbbc899532dffc56e42\na66688c88f7b3f0b4cfd386240f35cf86a167b1f190240222f79e36dcbebbfda\n",
+      "signature": "v1=02471fd555826ee055d8de238561b983282a61e9b6a33cfcb9e7121fb81ef168"
     }
   ],
   "responseVerify": [
@@ -788,7 +788,7 @@
       "name": "mac-under-the-raw-secret",
       "base": "evaluate-guard-denied",
       "change": {
-        "signature": "v1=5e24d38baea2b783dd8b251f5bf967229a8b311db3e6e47e45f550a1ac93482c"
+        "signature": "v1=d936cc848c6111d9b4c3f83dc4252f3385c0f49e736579eeaf4b438e22631de8"
       },
       "valid": false
     },
@@ -820,7 +820,7 @@
       "name": "signature-without-prefix",
       "base": "evaluate-guard-denied",
       "change": {
-        "signature": "3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c"
+        "signature": "eafb32f3fbb13920631f9663d258ead52f2c96f931cc0099ad6fb4a6e6aeb8aa"
       },
       "valid": false
     },
@@ -828,7 +828,7 @@
       "name": "signature-v2-prefix",
       "base": "evaluate-guard-denied",
       "change": {
-        "signature": "v2=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c"
+        "signature": "v2=eafb32f3fbb13920631f9663d258ead52f2c96f931cc0099ad6fb4a6e6aeb8aa"
       },
       "valid": false
     },
@@ -836,7 +836,7 @@
       "name": "signature-request-prefix-casing",
       "base": "evaluate-guard-denied",
       "change": {
-        "signature": "V1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c"
+        "signature": "V1=eafb32f3fbb13920631f9663d258ead52f2c96f931cc0099ad6fb4a6e6aeb8aa"
       },
       "valid": false
     },
@@ -844,7 +844,7 @@
       "name": "signature-upper-case-hex",
       "base": "evaluate-guard-denied",
       "change": {
-        "signature": "v1=3A2016941BA666A2FE4528C4E6F4A6B1C48800F3CABB57D96E2344D577A7D93C"
+        "signature": "v1=EAFB32F3FBB13920631F9663D258EAD52F2C96F931CC0099AD6FB4A6E6AEB8AA"
       },
       "valid": false
     },
@@ -852,7 +852,7 @@
       "name": "signature-truncated",
       "base": "evaluate-guard-denied",
       "change": {
-        "signature": "v1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d9"
+        "signature": "v1=eafb32f3fbb13920631f9663d258ead52f2c96f931cc0099ad6fb4a6e6aeb8"
       },
       "valid": false
     },
@@ -860,7 +860,7 @@
       "name": "signature-extended",
       "base": "evaluate-guard-denied",
       "change": {
-        "signature": "v1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c00"
+        "signature": "v1=eafb32f3fbb13920631f9663d258ead52f2c96f931cc0099ad6fb4a6e6aeb8aa00"
       },
       "valid": false
     },
@@ -868,7 +868,7 @@
       "name": "signature-last-digit-flipped",
       "base": "evaluate-guard-denied",
       "change": {
-        "signature": "v1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d930"
+        "signature": "v1=eafb32f3fbb13920631f9663d258ead52f2c96f931cc0099ad6fb4a6e6aeb8a0"
       },
       "valid": false
     },
@@ -876,7 +876,7 @@
       "name": "signature-with-space",
       "base": "evaluate-guard-denied",
       "change": {
-        "signature": " v1=3a2016941ba666a2fe4528c4e6f4a6b1c48800f3cabb57d96e2344d577a7d93c"
+        "signature": " v1=eafb32f3fbb13920631f9663d258ead52f2c96f931cc0099ad6fb4a6e6aeb8aa"
       },
       "valid": false
     },

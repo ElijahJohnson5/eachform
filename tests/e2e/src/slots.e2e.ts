@@ -99,7 +99,7 @@ describe('exit gate 6: the browser route is same-origin only', () => {
   it('requires the CSRF header, a same-origin request and a session', async () => {
     const cookie = await sessionCookie(USERS.acmeTech1.email);
     const body = sidebar(HIGH.id);
-    const noHeader = await slotRequest(cookie, body, { headers: { 'x-adaptive-request': '' } });
+    const noHeader = await slotRequest(cookie, body, { headers: { 'x-eachform-request': '' } });
     expect(noHeader.status).toBe(403);
     const crossOrigin = await slotRequest(cookie, body, {
       headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },

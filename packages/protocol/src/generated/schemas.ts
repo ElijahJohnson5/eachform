@@ -2,7 +2,7 @@
 // Regenerate with `mise run protocol:generate`.
 
 /** Base URI of every protocol v1 schema `$id`. */
-export const SCHEMA_BASE_URI = "https://adaptive.invalid/protocol/v1/";
+export const SCHEMA_BASE_URI = "https://eachform.invalid/protocol/v1/";
 
 /** A validatable wire document (see protocol/documents.json). */
 export type DocumentName = "contract-bundle" | "feature-manifest" | "guard-envelope" | "guard-result" | "evaluation-outcome" | "job.beforeComplete@1.0.0.input" | "ui-tree" | "slot-request" | "slot-resolution" | "slot-response" | "local-installation-config" | "runtime-health" | "feature-storage" | "feature-record" | "submit-request" | "submit-response" | "submit-problem" | "action-audit-event" | "submit-audit-event" | "source-bundle" | "artifact-descriptor" | "build-report" | "installation-snapshot" | "installation-index" | "kill-switch-policy" | "runtime-ack" | "signed-envelope" | "key-certificate" | "trust-root" | "public-key" | "signing-key" | "runtime-sync-response" | "build-lease-request" | "build-lease" | "build-heartbeat-request" | "build-heartbeat-response" | "build-complete-request" | "contract-registration" | "draft-created" | "build-request" | "build-created" | "build-status" | "approve-request" | "installation-request" | "installation-change-request" | "installation-state";
@@ -75,277 +75,277 @@ export const DOCUMENT_NAMES: readonly DocumentName[] = [
 export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
   "contract-bundle": {
     "schema": "contract-bundle.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/contract-bundle.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/contract-bundle.schema.json",
     "maxBytes": 1048576,
     "maxDepth": 64
   },
   "feature-manifest": {
     "schema": "feature-manifest.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/feature-manifest.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/feature-manifest.schema.json",
     "maxBytes": 65536,
     "maxDepth": 16
   },
   "guard-envelope": {
     "schema": "guard-envelope.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/guard-envelope.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/guard-envelope.schema.json",
     "maxBytes": 65536,
     "maxDepth": 32
   },
   "guard-result": {
     "schema": "guard-result.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/guard-result.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/guard-result.schema.json",
     "maxBytes": 16384,
     "maxDepth": 4
   },
   "evaluation-outcome": {
     "schema": "evaluation-outcome.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/evaluation-outcome.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/evaluation-outcome.schema.json",
     "maxBytes": 65536,
     "maxDepth": 8
   },
   "job.beforeComplete@1.0.0.input": {
     "schema": "reference/job.beforeComplete@1.0.0.input.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/reference/job.beforeComplete@1.0.0.input.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/reference/job.beforeComplete@1.0.0.input.schema.json",
     "maxBytes": 65536,
     "maxDepth": 31
   },
   "ui-tree": {
     "schema": "ui-tree.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/ui-tree.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
     "maxBytes": 16384,
     "maxDepth": 32
   },
   "slot-request": {
     "schema": "slot-request.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/slot-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/slot-request.schema.json",
     "maxBytes": 65536,
     "maxDepth": 32
   },
   "slot-resolution": {
     "schema": "slot-resolution.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/slot-resolution.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/slot-resolution.schema.json",
     "maxBytes": 524288,
     "maxDepth": 64
   },
   "slot-response": {
     "schema": "slot-response.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/slot-response.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/slot-response.schema.json",
     "maxBytes": 1048576,
     "maxDepth": 64
   },
   "local-installation-config": {
     "schema": "local-installation-config.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/local-installation-config.schema.json",
     "maxBytes": 262144,
     "maxDepth": 8
   },
   "runtime-health": {
     "schema": "runtime-health.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/runtime-health.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/runtime-health.schema.json",
     "maxBytes": 4096,
     "maxDepth": 4
   },
   "feature-storage": {
     "schema": "feature-storage.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/feature-storage.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/feature-storage.schema.json",
     "maxBytes": 65536,
     "maxDepth": 32
   },
   "feature-record": {
     "schema": "feature-record.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/feature-record.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/feature-record.schema.json",
     "maxBytes": 73728,
     "maxDepth": 32
   },
   "submit-request": {
     "schema": "submit-request.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/submit-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/submit-request.schema.json",
     "maxBytes": 16384,
     "maxDepth": 16
   },
   "submit-response": {
     "schema": "submit-response.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/submit-response.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/submit-response.schema.json",
     "maxBytes": 1048576,
     "maxDepth": 64
   },
   "submit-problem": {
     "schema": "submit-problem.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/submit-problem.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/submit-problem.schema.json",
     "maxBytes": 1048576,
     "maxDepth": 64
   },
   "action-audit-event": {
     "schema": "action-audit-event.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/action-audit-event.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/action-audit-event.schema.json",
     "maxBytes": 8192,
     "maxDepth": 4
   },
   "submit-audit-event": {
     "schema": "submit-audit-event.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/submit-audit-event.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/submit-audit-event.schema.json",
     "maxBytes": 8192,
     "maxDepth": 4
   },
   "source-bundle": {
     "schema": "source-bundle.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/source-bundle.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/source-bundle.schema.json",
     "maxBytes": 1572864,
     "maxDepth": 4
   },
   "artifact-descriptor": {
     "schema": "artifact-descriptor.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/artifact-descriptor.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/artifact-descriptor.schema.json",
     "maxBytes": 262144,
     "maxDepth": 4
   },
   "build-report": {
     "schema": "build-report.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/build-report.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/build-report.schema.json",
     "maxBytes": 1048576,
     "maxDepth": 16
   },
   "installation-snapshot": {
     "schema": "installation-snapshot.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/installation-snapshot.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/installation-snapshot.schema.json",
     "maxBytes": 2097152,
     "maxDepth": 6
   },
   "installation-index": {
     "schema": "installation-index.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/installation-index.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/installation-index.schema.json",
     "maxBytes": 1048576,
     "maxDepth": 6
   },
   "kill-switch-policy": {
     "schema": "kill-switch-policy.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/kill-switch-policy.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/kill-switch-policy.schema.json",
     "maxBytes": 65536,
     "maxDepth": 4
   },
   "runtime-ack": {
     "schema": "runtime-ack.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/runtime-ack.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/runtime-ack.schema.json",
     "maxBytes": 8192,
     "maxDepth": 4
   },
   "signed-envelope": {
     "schema": "signed-envelope.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/signed-envelope.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/signed-envelope.schema.json",
     "maxBytes": 2162688,
     "maxDepth": 12
   },
   "key-certificate": {
     "schema": "key-certificate.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/key-certificate.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/key-certificate.schema.json",
     "maxBytes": 4096,
     "maxDepth": 4
   },
   "trust-root": {
     "schema": "trust-root.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/trust-root.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/trust-root.schema.json",
     "maxBytes": 8192,
     "maxDepth": 4
   },
   "public-key": {
     "schema": "public-key.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/public-key.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/public-key.schema.json",
     "maxBytes": 1024,
     "maxDepth": 2
   },
   "signing-key": {
     "schema": "signing-key.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/signing-key.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/signing-key.schema.json",
     "maxBytes": 1024,
     "maxDepth": 2
   },
   "runtime-sync-response": {
     "schema": "runtime-sync-response.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/runtime-sync-response.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/runtime-sync-response.schema.json",
     "maxBytes": 3276800,
     "maxDepth": 13
   },
   "build-lease-request": {
     "schema": "build-lease-request.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/build-lease-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/build-lease-request.schema.json",
     "maxBytes": 1024,
     "maxDepth": 2
   },
   "build-lease": {
     "schema": "build-lease.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/build-lease.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/build-lease.schema.json",
     "maxBytes": 2752512,
     "maxDepth": 66
   },
   "build-heartbeat-request": {
     "schema": "build-heartbeat-request.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/build-heartbeat-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/build-heartbeat-request.schema.json",
     "maxBytes": 1024,
     "maxDepth": 2
   },
   "build-heartbeat-response": {
     "schema": "build-heartbeat-response.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/build-heartbeat-response.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/build-heartbeat-response.schema.json",
     "maxBytes": 1024,
     "maxDepth": 2
   },
   "build-complete-request": {
     "schema": "build-complete-request.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/build-complete-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/build-complete-request.schema.json",
     "maxBytes": 327680,
     "maxDepth": 6
   },
   "contract-registration": {
     "schema": "contract-registration.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/contract-registration.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/contract-registration.schema.json",
     "maxBytes": 1024,
     "maxDepth": 2
   },
   "draft-created": {
     "schema": "draft-created.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/draft-created.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/draft-created.schema.json",
     "maxBytes": 1024,
     "maxDepth": 2
   },
   "build-request": {
     "schema": "build-request.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/build-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/build-request.schema.json",
     "maxBytes": 1024,
     "maxDepth": 2
   },
   "build-created": {
     "schema": "build-created.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/build-created.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/build-created.schema.json",
     "maxBytes": 1024,
     "maxDepth": 2
   },
   "build-status": {
     "schema": "build-status.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/build-status.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/build-status.schema.json",
     "maxBytes": 1064960,
     "maxDepth": 17
   },
   "approve-request": {
     "schema": "approve-request.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/approve-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/approve-request.schema.json",
     "maxBytes": 1024,
     "maxDepth": 2
   },
   "installation-request": {
     "schema": "installation-request.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/installation-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/installation-request.schema.json",
     "maxBytes": 8192,
     "maxDepth": 3
   },
   "installation-change-request": {
     "schema": "installation-change-request.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/installation-change-request.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/installation-change-request.schema.json",
     "maxBytes": 4096,
     "maxDepth": 2
   },
   "installation-state": {
     "schema": "installation-state.schema.json",
-    "schemaId": "https://adaptive.invalid/protocol/v1/installation-state.schema.json",
+    "schemaId": "https://eachform.invalid/protocol/v1/installation-state.schema.json",
     "maxBytes": 8192,
     "maxDepth": 4
   }
@@ -355,7 +355,7 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
 export const SCHEMAS: readonly SchemaDocument[] = [
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/action-audit-event.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/action-audit-event.schema.json",
     "title": "ActionAuditEvent",
     "description": "One host action invocation as the server SDK reports it to the host's `onAudit` callback (spec 4.5). Records who did what, where and with which outcome, and a digest of the input, never raw input values. `trigger` is absent when host code called the action directly. `code` names the refusal or failure (the problem code the caller got), `diagnosticId` the server log entry of a failure. Pre-parse limits: 8 KiB, depth 4.",
     "type": "object",
@@ -473,9 +473,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/approve-request.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/approve-request.schema.json",
     "title": "ApproveRequest",
-    "description": "Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `adaptive/artifact`); approval is bound to the digest and idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+    "description": "Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `eachform/artifact`); approval is bound to the digest and idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -489,9 +489,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/artifact-descriptor.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/artifact-descriptor.schema.json",
     "title": "ArtifactDescriptor",
-    "description": "Describes one immutable built feature artifact (payload type `adaptive/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. File digests are the sha256 of each file's exact uploaded bytes, JSON files included. `manifest` is the built `feature-manifest`, always `manifest.json`, whose file references are relative to the artifact root. File paths are 1-4 segments ending in .json or .wasm. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files[\"manifest.json\"]` exists with `manifest`'s digest and size; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.",
+    "description": "Describes one immutable built feature artifact (payload type `eachform/artifact`). Its object digest (the digest of this document) is the artifact digest that approvals and installations reference. Every file, the build report and the source bundle are content-addressed blobs. File digests are the sha256 of each file's exact uploaded bytes, JSON files included. `manifest` is the built `feature-manifest`, always `manifest.json`, whose file references are relative to the artifact root. File paths are 1-4 segments ending in .json or .wasm. The descriptor exists unsigned after a build and is signed (a `signed-envelope`) only when a publisher approves it. After schema validation (stage `semantic`): `files[\"manifest.json\"]` exists with `manifest`'s digest and size; no two paths differ only in ASCII case; and no path is also a directory of another path. Pre-parse limits: 256 KiB, depth 4.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -606,9 +606,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/build-complete-request.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/build-complete-request.schema.json",
     "title": "BuildCompleteRequest",
-    "description": "Body of `POST /api/v1/build-worker/builds/{id}/complete`. The worker first uploads every artifact file and the `build-report` as blobs (`PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`, body = the bytes, lease token in `x-adaptive-lease-token`); `report` references the report blob by the digest and size of its exact bytes. The control plane checks that every descriptor file was uploaded under this build with that digest and size, and that the descriptor matches the leased run. A repeated identical completion is `204`, a contradicting one `409`. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `descriptor` is present exactly when `outcome` is `succeeded`, passes the `artifact-descriptor` checks, and its `build.report` equals `report`. Pre-parse limits: 320 KiB, depth 6.",
+    "description": "Body of `POST /api/v1/build-worker/builds/{id}/complete`. The worker first uploads every artifact file and the `build-report` as blobs (`PUT /api/v1/build-worker/builds/{id}/blobs/{digest}`, body = the bytes, lease token in `x-eachform-lease-token`); `report` references the report blob by the digest and size of its exact bytes. The control plane checks that every descriptor file was uploaded under this build with that digest and size, and that the descriptor matches the leased run. A repeated identical completion is `204`, a contradicting one `409`. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `descriptor` is present exactly when `outcome` is `succeeded`, passes the `artifact-descriptor` checks, and its `build.report` equals `report`. Pre-parse limits: 320 KiB, depth 6.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -639,7 +639,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/build-created.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/build-created.schema.json",
     "title": "BuildCreated",
     "description": "Answer to a build request (`201`; the same run for the same draft and contract). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
     "type": "object",
@@ -659,7 +659,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/build-heartbeat-request.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/build-heartbeat-request.schema.json",
     "title": "BuildHeartbeatRequest",
     "description": "Body of `POST /api/v1/build-worker/builds/{id}/heartbeat`. `409` when the lease is lost. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
     "type": "object",
@@ -677,7 +677,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/build-heartbeat-response.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/build-heartbeat-response.schema.json",
     "title": "BuildHeartbeatResponse",
     "description": "`200` answer to a heartbeat: the extended lease end. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists. Pre-parse limits: 1 KiB, depth 2.",
     "type": "object",
@@ -693,7 +693,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/build-lease-request.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/build-lease-request.schema.json",
     "title": "BuildLeaseRequest",
     "description": "Body of `POST /api/v1/build-worker/lease` (build worker -> control plane, credential scope `build:lease`). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
     "type": "object",
@@ -709,9 +709,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/build-lease.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/build-lease.schema.json",
     "title": "BuildLease",
-    "description": "`200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-adaptive-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.",
+    "description": "`200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-eachform-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -757,7 +757,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/build-report.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/build-report.schema.json",
     "title": "BuildReport",
     "description": "What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.",
     "type": "object",
@@ -905,7 +905,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/build-request.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/build-request.schema.json",
     "title": "BuildRequest",
     "description": "Body of `POST /api/v1/apps/{app}/features/{feature}/drafts/{revision}/builds`: the environment whose active contract to build against. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
     "type": "object",
@@ -921,7 +921,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/build-status.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/build-status.schema.json",
     "title": "BuildStatus",
     "description": "Answer to `GET /api/v1/builds/{id}`. `state` is `queued`, `leased`, `running`, `succeeded`, `failed`, `cancelled` or `expired` (lease lost after the maximum attempts). `artifactDigest` and `report` (the `build-report` document) are present, or null, until the build has them. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): an `artifactDigest` only when `succeeded`; the report passes the `build-report` checks. Pre-parse limits: 1040 KiB, depth 17.",
     "type": "object",
@@ -982,9 +982,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/common.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/common.schema.json",
     "title": "Common",
-    "description": "Shared definitions for adaptive protocol v1. Not a wire message on its own. Patterns use ASCII classes only ([0-9], never \\d or \\w) so Rust and ECMAScript regex engines agree.",
+    "description": "Shared definitions for eachform protocol v1. Not a wire message on its own. Patterns use ASCII classes only ([0-9], never \\d or \\w) so Rust and ECMAScript regex engines agree.",
     "$defs": {
       "protocolMajor": {
         "title": "ProtocolMajor",
@@ -1358,7 +1358,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/contract-bundle.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/contract-bundle.schema.json",
     "title": "ContractBundle",
     "description": "Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
@@ -1603,7 +1603,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/contract-registration.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/contract-registration.schema.json",
     "title": "ContractRegistration",
     "description": "Answer to `POST /api/v1/apps/{app}/environments/{env}/contracts` (body: a `contract-bundle`): the immutable contract snapshot's id and digest. Registering the same digest again is idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
     "type": "object",
@@ -1623,7 +1623,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/draft-created.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/draft-created.schema.json",
     "title": "DraftCreated",
     "description": "Answer to `POST /api/v1/apps/{app}/features/{feature}/drafts` (body: a `source-bundle`): the immutable draft revision and its source digest (`201`, or `200` for source identical to an existing revision). Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
     "type": "object",
@@ -1645,7 +1645,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/evaluation-outcome.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/evaluation-outcome.schema.json",
     "title": "EvaluationOutcome",
     "description": "Aggregated result of all enabled guards for one hook invocation (runtime -> host SDK). Deny wins; guards run in stable feature-id order; the installation generation is pinned for the whole request. `unavailable` blocks like `denied` (fail closed) and is never mapped to allowed. Tentative precedence: unavailable > denied > allowed; denials collected before the failure stay in `reasons`.",
     "oneOf": [
@@ -1807,7 +1807,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/feature-manifest.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/feature-manifest.schema.json",
     "title": "FeatureManifest",
     "description": "Canonical JSON form of a feature bundle manifest (spec 5.1). YAML is only an authoring convenience. Every referenced file is pinned by digest; installations reference the manifest digest, not the mutable version label. Every map is required (possibly empty) so one manifest has exactly one canonical form. `storage` points at a `feature-storage` document (the collections the host server SDK stores for this feature, ADR-0011), `tests` at acceptance fixtures. After schema validation (stage `semantic`): at least one of `ui` and `logic` is non-empty, `ui` keys appear in requires.slots and `logic` keys in requires.hooks. Pre-parse limits: 64 KiB, depth 16.",
     "type": "object",
@@ -1926,7 +1926,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/feature-record.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/feature-record.schema.json",
     "title": "FeatureRecord",
     "description": "One stored record as the host server SDK returns it: system fields the SDK manages, and the `body` the collection's record schema describes (validated by the SDK against that schema, not by this one). A record source binds to this shape. After schema validation (stage `semantic`): `updatedAt` is not before `createdAt`, and the body's canonical form is at most 64 KiB. Pre-parse limits: 72 KiB, depth 32.",
     "type": "object",
@@ -1968,7 +1968,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/feature-storage.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/feature-storage.schema.json",
     "title": "FeatureStorage",
     "description": "Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean. Pre-parse limits: 64 KiB, depth 32.",
     "type": "object",
@@ -2363,7 +2363,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/guard-envelope.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/guard-envelope.schema.json",
     "title": "GuardEnvelope",
     "description": "Guard invocation envelope (host -> runtime -> guest). The host builds it before evaluation from its verified session and authoritative records; it is the guest's only input. `input` is validated separately against the hook's input schema from the host contract (e.g. reference/job.beforeComplete@1.0.0.input). Pre-parse limits: 64 KiB, depth 32 (protocol/documents.json).",
     "type": "object",
@@ -2397,7 +2397,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/guard-result.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/guard-result.schema.json",
     "title": "GuardResult",
     "description": "Pure guard output (guest -> runtime). Anything that does not validate, or exceeds the pre-parse limits (16 KiB, depth 4), is invalid output and yields an `unavailable` outcome, never `allowed`.",
     "type": "object",
@@ -2419,7 +2419,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/installation-change-request.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/installation-change-request.schema.json",
     "title": "InstallationChangeRequest",
     "description": "Body of `POST …/installations/{tenant}/{feature}/disable` and `/rollback` (publisher role). Rollback installs the previous approved artifact as a new generation. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 4 KiB, depth 2.",
     "type": "object",
@@ -2437,9 +2437,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/installation-index.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/installation-index.schema.json",
     "title": "InstallationIndex",
-    "description": "Which tenants have guards on which hooks in one snapshot generation (payload type `adaptive/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks and external tenant ids only, never feature logic. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.",
+    "description": "Which tenants have guards on which hooks in one snapshot generation (payload type `eachform/installation-index`, ADR-0008). Every generation has exactly one index; `snapshot` is the object digest of that generation's snapshot. A tenant missing from `tenants`, or a hook missing from a tenant's `hooks`, is proven to have no guard. The runtime serves it to the host SDK, which may let a guarded operation proceed during a runtime outage only when the index verifies under its trust root, its environment matches, the current time is before `notAfter`, its generation is at least the highest the SDK has seen, and the tenant has no guard on the hook. It names hooks and external tenant ids only, never feature logic. After schema validation (stage `semantic`): `notAfter` is later than `issuedAt` (both real instants); each `hooks` list is sorted and unique. Pre-parse limits: 1 MiB, depth 6.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -2503,7 +2503,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/installation-request.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/installation-request.schema.json",
     "title": "InstallationRequest",
     "description": "Body of `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` (publisher role): the approved artifact and the permissions and collections granted to it. The control plane checks the artifact is approved and built for this app, its `requires` against the active contract, the grants and collections against what it requests, and the tenant mapping. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 8 KiB, depth 3.",
     "type": "object",
@@ -2537,9 +2537,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/installation-snapshot.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/installation-snapshot.schema.json",
     "title": "InstallationSnapshot",
-    "description": "Desired installations of one environment at one generation (payload type `adaptive/installation-snapshot`), signed by the control plane and pulled by the runtime. Each installation is the managed equivalent of an `adaptive.local.json` installation with an artifact digest instead of a bundle path. `contract` is the digest of the environment's active contract snapshot (a `contract-bundle`). A tenant or feature that is not listed has nothing installed, and that state is known. After schema validation (stage `semantic`): `issuedAt` and `notAfter` are real instants and `notAfter` is later; installations are sorted by (tenant, feature) with no pair twice; `grants` and `collections` are sorted and unique; `artifacts` is sorted, unique and exactly the set of artifact digests the installations reference. Pre-parse limits: 2 MiB, depth 6.",
+    "description": "Desired installations of one environment at one generation (payload type `eachform/installation-snapshot`), signed by the control plane and pulled by the runtime. Each installation is the managed equivalent of an `eachform.local.json` installation with an artifact digest instead of a bundle path. `contract` is the digest of the environment's active contract snapshot (a `contract-bundle`). A tenant or feature that is not listed has nothing installed, and that state is known. After schema validation (stage `semantic`): `issuedAt` and `notAfter` are real instants and `notAfter` is later; installations are sorted by (tenant, feature) with no pair twice; `grants` and `collections` are sorted and unique; `artifacts` is sorted, unique and exactly the set of artifact digests the installations reference. Pre-parse limits: 2 MiB, depth 6.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -2635,7 +2635,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/installation-state.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/installation-state.schema.json",
     "title": "InstallationState",
     "description": "An installation's desired and observed state: the answer to an installation `PUT`, `disable` or `rollback`. `state` is the desired state; `observed` is what runtimes last acknowledged (all null until then). Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `observed.at` exists when present. Pre-parse limits: 8 KiB, depth 4.",
     "type": "object",
@@ -2746,9 +2746,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/key-certificate.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/key-certificate.schema.json",
     "title": "KeyCertificate",
-    "description": "An online signing key, certified by an offline root (payload type `adaptive/key-certificate`, signed directly by the root named in `issuer`). `purposes` says what the key may sign: `artifact` (`adaptive/artifact`), `snapshot` (`adaptive/installation-snapshot`), `index` (`adaptive/installation-index`). Valid from `notBefore` (inclusive) to `notAfter` (exclusive) at the verifier's clock. After schema validation (stage `semantic`): both times are real instants and `notAfter` is later than `notBefore`; `keyId` differs from `issuer`. Pre-parse limits: 4 KiB, depth 4.",
+    "description": "An online signing key, certified by an offline root (payload type `eachform/key-certificate`, signed directly by the root named in `issuer`). `purposes` says what the key may sign: `artifact` (`eachform/artifact`), `snapshot` (`eachform/installation-snapshot`), `index` (`eachform/installation-index`). Valid from `notBefore` (inclusive) to `notAfter` (exclusive) at the verifier's clock. After schema validation (stage `semantic`): both times are real instants and `notAfter` is later than `notBefore`; `keyId` differs from `issuer`. Pre-parse limits: 4 KiB, depth 4.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -2801,9 +2801,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/kill-switch-policy.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/kill-switch-policy.schema.json",
     "title": "KillSwitchPolicy",
-    "description": "Host-local kill switch (`adaptive.policy.json`), written by the host operator and read by the runtime without the control plane (ADR-0008). A `deny` entry forces `denied` with reason code `kill_switch` (the `reasonCode` pattern is lower case) for the matching guard invocations; it is always allowed, being the safe direction. A `disable` entry hides the feature's UI and removes its guards; because every guard is required (ADR-0006), disabling a feature that has guards needs `overrideRequired: true`, and the runtime logs it as a privileged action. An absent `tenant` or `hook` matches all. The runtime reads the file at start and on change and reports its digest and entry count in the ack; an invalid file keeps the previous policy and reports an error, and at start an invalid file denies everything. Pre-parse limits: 64 KiB, depth 4.",
+    "description": "Host-local kill switch (`eachform.policy.json`), written by the host operator and read by the runtime without the control plane (ADR-0008). A `deny` entry forces `denied` with reason code `kill_switch` (the `reasonCode` pattern is lower case) for the matching guard invocations; it is always allowed, being the safe direction. A `disable` entry hides the feature's UI and removes its guards; because every guard is required (ADR-0006), disabling a feature that has guards needs `overrideRequired: true`, and the runtime logs it as a privileged action. An absent `tenant` or `hook` matches all. The runtime reads the file at start and on change and reports its digest and entry count in the ack; an invalid file keeps the previous policy and reports an error, and at start an invalid file denies everything. Pre-parse limits: 64 KiB, depth 4.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -2872,9 +2872,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/local-installation-config.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/local-installation-config.schema.json",
     "title": "LocalInstallationConfig",
-    "description": "Local installation file (`adaptive.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, collection grants within the feature's storage, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
+    "description": "Local installation file (`eachform.local.json`) read by the runtime at startup in Phase 1, in place of signed snapshots (Phase 3). The runtime refuses to start if it is invalid. Paths are relative to the config file's directory; `contract` names a `contract-bundle` file. A tenant with no listed installation has no features, and that state is known. After schema validation (stage `semantic`): every installation's feature is a key of `features`, and (tenantId, feature) pairs are unique. Checks that need other files (grants within the manifest's and the contract's permissions, collection grants within the feature's storage, bundle file digests, and the optional `contractDigest` and `manifestDigest` pins) are the runtime's. Pre-parse limits: 256 KiB, depth 8.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -2992,9 +2992,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/public-key.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/public-key.schema.json",
     "title": "PublicKey",
-    "description": "One public key file, as `adaptive-keytool` exports it for a root (to build a trust root) or an online key (to certify it). Pre-parse limits: 1 KiB, depth 2.",
+    "description": "One public key file, as `eachform-keytool` exports it for a root (to build a trust root) or an online key (to certify it). Pre-parse limits: 1 KiB, depth 2.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -3020,7 +3020,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/reference/job.beforeComplete@1.0.0.input.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/reference/job.beforeComplete@1.0.0.input.schema.json",
     "title": "JobBeforeCompleteInput",
     "description": "Reference field-service app contract: input snapshot for hook job.beforeComplete 1.0.0 (spec 12). It belongs to the reference host contract and lives here as the shared Phase 0 fixture schema. Evidence fields are host-verified records read inside the completion transaction, never client-supplied flags.",
     "type": "object",
@@ -3124,7 +3124,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/runtime-ack.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/runtime-ack.schema.json",
     "title": "RuntimeAck",
     "description": "Body of `POST /api/v1/runtime/ack`, runtime -> control plane: what the runtime instance runs now. `state` is `active` (a snapshot is active and within its lease), `expired` (the active snapshot's lease ended; required guards fail closed), `unknown` (no valid snapshot: cold start, everything fails closed) or `error` (the last sync or activation failed; last-known-good stays active if there is one). `lastError` reports the last failure (with the generation it concerned, if any); `killSwitch` the digest and entry count of the local policy in force. After schema validation (stage `semantic`): `activeGeneration` and `activeSnapshot` are present together, and present exactly when `state` is `active` or `expired` (with `error` they are optional); `previousGeneration` needs `activeGeneration` and is lower; `observedAt` is a real instant. Pre-parse limits: 8 KiB, depth 4.",
     "type": "object",
@@ -3211,9 +3211,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/runtime-health.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/runtime-health.schema.json",
     "title": "RuntimeHealth",
-    "description": "Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Phase 3 adds optional members: `mode` (`local`: `adaptive.local.json`; `managed`: signed snapshots from the control plane), `state` (`active` or `expired` when known, `unknown` otherwise) and, when known, `notAfter` (the active snapshot's lease end). A Phase 1/2 runtime omits them. Pre-parse limits: 4 KiB, depth 4.",
+    "description": "Response of the unauthenticated `GET /v1/health` (runtime -> anyone on the private network). Non-sensitive state only. `generation` is present exactly when the installation state is known. Phase 3 adds optional members: `mode` (`local`: `eachform.local.json`; `managed`: signed snapshots from the control plane), `state` (`active` or `expired` when known, `unknown` otherwise) and, when known, `notAfter` (the active snapshot's lease end). A Phase 1/2 runtime omits them. Pre-parse limits: 4 KiB, depth 4.",
     "oneOf": [
       {
         "$ref": "#/$defs/known"
@@ -3315,7 +3315,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/runtime-sync-response.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/runtime-sync-response.schema.json",
     "title": "RuntimeSyncResponse",
     "description": "`200` body of `GET /api/v1/runtime/snapshots/latest` (control plane -> runtime): the environment's latest snapshot envelope and its index envelope, sent with `ETag: \"<snapshot envelope digest>\"`. Like the other API bodies it has no `protocol` member (the path is versioned). Integrity comes from the signatures, which the runtime verifies before anything else. After schema validation (stage `semantic`): both envelopes pass the `signed-envelope` checks, and the index's payload names the snapshot payload's object digest, generation, app and environment. Pre-parse limits: 3200 KiB, depth 13.",
     "type": "object",
@@ -3335,7 +3335,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "properties": {
               "payloadType": {
                 "type": "string",
-                "const": "adaptive/installation-snapshot"
+                "const": "eachform/installation-snapshot"
               }
             }
           }
@@ -3351,7 +3351,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "properties": {
               "payloadType": {
                 "type": "string",
-                "const": "adaptive/installation-index"
+                "const": "eachform/installation-index"
               }
             }
           }
@@ -3361,9 +3361,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/signed-envelope.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/signed-envelope.schema.json",
     "title": "SignedEnvelope",
-    "description": "A signed payload (ADR-0010; protocol/README.md, Signatures). The signature is SLH-DSA-SHA2-128s over `adaptive-signature-v1\\n<payloadType>\\n<RFC 8785 canonical payload>` with the payload type as FIPS 205 context. A key certificate (`adaptive/key-certificate`) is signed by a trusted root and has no `certificate`; every other envelope carries exactly one, the root-signed certificate of its signing key (one level). The payload is any object here; verification decodes it strictly as its type's document after checking the signature. The object digest is the digest of `payload`; the envelope digest the digest of the whole envelope. After schema validation (stage `semantic`): `certificate` is present exactly when `payloadType` is not `adaptive/key-certificate`. Pre-parse limits: 2112 KiB (the largest payload, a 2 MiB snapshot, plus signatures), depth 12.",
+    "description": "A signed payload (ADR-0010; protocol/README.md, Signatures). The signature is SLH-DSA-SHA2-128s over `eachform-signature-v1\\n<payloadType>\\n<RFC 8785 canonical payload>` with the payload type as FIPS 205 context. A key certificate (`eachform/key-certificate`) is signed by a trusted root and has no `certificate`; every other envelope carries exactly one, the root-signed certificate of its signing key (one level). The payload is any object here; verification decodes it strictly as its type's document after checking the signature. The object digest is the digest of `payload`; the envelope digest the digest of the whole envelope. After schema validation (stage `semantic`): `certificate` is present exactly when `payloadType` is not `eachform/key-certificate`. Pre-parse limits: 2112 KiB (the largest payload, a 2 MiB snapshot, plus signatures), depth 12.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -3394,10 +3394,10 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "title": "PayloadType",
         "type": "string",
         "enum": [
-          "adaptive/key-certificate",
-          "adaptive/artifact",
-          "adaptive/installation-snapshot",
-          "adaptive/installation-index"
+          "eachform/key-certificate",
+          "eachform/artifact",
+          "eachform/installation-snapshot",
+          "eachform/installation-index"
         ]
       },
       "signature": {
@@ -3438,7 +3438,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "payloadType": {
             "type": "string",
-            "const": "adaptive/key-certificate"
+            "const": "eachform/key-certificate"
           },
           "payload": {
             "type": "object"
@@ -3452,7 +3452,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/signing-key.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/signing-key.schema.json",
     "title": "SigningKey",
     "description": "One private key file (a root or an online key in dev and tests; production online keys belong in a KMS or HSM). Written with mode 0600 and refused when group or others can access it (Unix). Never log it. After schema validation (stage `semantic`): the last 32 bytes of `privateKey` (PK.seed || PK.root) equal `publicKey`; loaders also re-derive the key from its seeds. Pre-parse limits: 1 KiB, depth 2.",
     "type": "object",
@@ -3484,7 +3484,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/slot-request.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/slot-request.schema.json",
     "title": "SlotRequest",
     "description": "Slot resolution request (host server SDK -> runtime, `POST /v1/resolve-slot`). The host SDK builds `context` from its verified session, never from browser input. `slotContext` is a hint, not a credential; the runtime validates it against the slot's `context` schema from the contract bundle. Pre-parse limits: 64 KiB, depth 32.",
     "type": "object",
@@ -3518,7 +3518,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/slot-resolution.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/slot-resolution.schema.json",
     "title": "SlotResolution",
     "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal), `collections` names exactly the tree's record collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
     "type": "object",
@@ -3705,7 +3705,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/slot-response.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/slot-response.schema.json",
     "title": "SlotResponse",
     "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object and every record key null or a valid `feature-record` (schema and semantic checks). Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
@@ -3782,9 +3782,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/source-bundle.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/source-bundle.schema.json",
     "title": "SourceBundle",
-    "description": "A feature's source as pushed to the control plane as a draft revision (CLI `adaptive feature push` and the web upload send the same JSON; the server never unpacks archives). `files` maps a relative path to the file's bytes in padded standard base64. Paths: up to 4 segments of [A-Za-z0-9_-] runs joined by single dots, separated by '/', ending in .json, .ts or .md, so '.', '..', hidden files, absolute paths and backslashes cannot be written. After schema validation (stage `semantic`): every value is canonical base64 of UTF-8 text, at most 256 KiB decoded, 1 MiB decoded in total; `feature.json` is present; no two paths differ only in ASCII case; and no path is also a directory of another path. The `sourceDigest` of a draft is the digest of this document. Pre-parse limits: 1.5 MiB, depth 4.",
+    "description": "A feature's source as pushed to the control plane as a draft revision (CLI `eachform feature push` and the web upload send the same JSON; the server never unpacks archives). `files` maps a relative path to the file's bytes in padded standard base64. Paths: up to 4 segments of [A-Za-z0-9_-] runs joined by single dots, separated by '/', ending in .json, .ts or .md, so '.', '..', hidden files, absolute paths and backslashes cannot be written. After schema validation (stage `semantic`): every value is canonical base64 of UTF-8 text, at most 256 KiB decoded, 1 MiB decoded in total; `feature.json` is present; no two paths differ only in ASCII case; and no path is also a directory of another path. The `sourceDigest` of a draft is the digest of this document. Pre-parse limits: 1.5 MiB, depth 4.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -3830,7 +3830,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/submit-audit-event.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/submit-audit-event.schema.json",
     "title": "SubmitAuditEvent",
     "description": "One outcome of the host's submit route for a signed-in user, as the server SDK reports it to the host's `onSubmitAudit` callback (spec 5.4 actor context, spec 11 audit): a feature record written (or found already written by the same attempt), or a refusal after the user was identified (the panel does not render for them, a record write was refused, values were invalid, a version conflict, a full collection). Action calls are reported separately as `action-audit-event`. Every member comes from the session, the server's configuration or the runtime's authenticated resolution, never from the request body; never raw values. `feature`, `panelId` and `trigger` are present once the panel and its form or button were found, `record` when the form saves a record. Pre-parse limits: 8 KiB, depth 4.",
     "type": "object",
@@ -3948,7 +3948,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/submit-problem.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/submit-problem.schema.json",
     "title": "SubmitProblem",
     "description": "Every non-`200` body of the submit route (`application/problem+json`, RFC 9457), host server SDK -> browser. `code` is stable; `title` and `detail` are plain text for the user. Extension members: `panel` (the refreshed panel, when the SDK could build one, so the UI shows what was saved), `current` (with `version_conflict`: the record as stored now, null if it was deleted), `errors` (with `invalid_values`: per-field messages) and `reasons` (with `action_blocked`: the guard denials that blocked the action). Never contains runtime URLs, credentials, stack traces or raw input. After schema validation (stage `semantic`): `current` is present exactly with `version_conflict` (status 409), `errors` only with `invalid_values` (status 422), `reasons` only with `action_blocked`, and `panel` passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
@@ -4097,9 +4097,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/submit-request.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/submit-request.schema.json",
     "title": "SubmitRequest",
-    "description": "Body of the host's same-origin submit route, `POST /api/adaptive/submit` (browser React SDK -> host server SDK), for a form submit or a button press. It names the trigger only (`formId` or `buttonId`): the SDK derives tenant and actor from its verified session, re-resolves the slot through the runtime (`resolve-slot`) and takes the action, its input mapping and the record from that authoritative tree, never from the browser. Same CSRF header and origin rules as the slot route. Pre-parse limits: 16 KiB, depth 16.",
+    "description": "Body of the host's same-origin submit route, `POST /api/eachform/submit` (browser React SDK -> host server SDK), for a form submit or a button press. It names the trigger only (`formId` or `buttonId`): the SDK derives tenant and actor from its verified session, re-resolves the slot through the runtime (`resolve-slot`) and takes the action, its input mapping and the record from that authoritative tree, never from the browser. Same CSRF header and origin rules as the slot route. Pre-parse limits: 16 KiB, depth 16.",
     "oneOf": [
       {
         "$ref": "#/$defs/formSubmission"
@@ -4224,7 +4224,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/submit-response.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/submit-response.schema.json",
     "title": "SubmitResponse",
     "description": "`200` body of the submit route (host server SDK -> browser): the refreshed panel after the record write and the action, in the `slot-response` panel shape, or null when the panel no longer renders for this user. Failures are `submit-problem` documents. After schema validation (stage `semantic`): the panel passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
@@ -4247,7 +4247,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/trust-root.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/trust-root.schema.json",
     "title": "TrustRoot",
     "description": "The root public keys a runtime or host SDK trusts for signed envelopes. Several roots allow rotation: add the new root everywhere, certify online keys under it, then remove the old one. After schema validation (stage `semantic`): key ids are unique. Pre-parse limits: 8 KiB, depth 4.",
     "type": "object",
@@ -4290,7 +4290,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
   },
   {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://adaptive.invalid/protocol/v1/ui-tree.schema.json",
+    "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
     "title": "UiTree",
     "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output or record), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
     "type": "object",

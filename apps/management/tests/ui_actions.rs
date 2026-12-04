@@ -145,7 +145,7 @@ async fn a_token_is_shown_once_and_only_its_hash_is_stored(app: Application) -> 
     let shown = page.assert_inertia();
     shown.component("tokens/Index").equals("issued.name", "ci");
     let token = text_prop(&shown, "issued.token")?;
-    assert!(token.starts_with("adp_u_"), "{token}");
+    assert!(token.starts_with("efm_u_"), "{token}");
     let stored = Credential::first_where(Credential::name.eq("ci")).await?.unwrap();
     assert_eq!(stored.scopes.as_slice(), ["builds:write", "drafts:write"]);
     assert_ne!(stored.token_hash, token);
@@ -177,7 +177,7 @@ async fn runtime_credentials_are_issued_once_and_revoked(app: Application) -> la
         .assert_inertia();
     shown.component("environments/Credentials");
     let token = text_prop(&shown, "issued.token")?;
-    assert!(token.starts_with("adp_r_"));
+    assert!(token.starts_with("efm_r_"));
     let credential = Credential::first_where(Credential::name.eq("runtime-2"))
         .await?
         .unwrap();

@@ -12,8 +12,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 
 import { compile } from 'json-schema-to-typescript';
 
-// Protocol identity, not a missed rename: schema `$id`s are part of every validated document.
-const SCHEMA_BASE_URI = 'https://adaptive.invalid/protocol/v1/';
+const SCHEMA_BASE_URI = 'https://eachform.invalid/protocol/v1/';
 const META_SCHEMA_URI = 'https://json-schema.org/draft/2020-12/schema';
 
 const packageDir = resolve(import.meta.dirname, '..');

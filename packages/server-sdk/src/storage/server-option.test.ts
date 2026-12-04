@@ -39,7 +39,7 @@ describe('createEachformServer({ storage })', () => {
       .collection('inspections');
     await store?.create('job_1', { photos: true });
     expect(adapter.keys()).toContain(
-      'adaptive/v1/app_fieldservice/production/tenant-a/installation-compliance/inspections/r/job_1',
+      'eachform/v1/app_fieldservice/production/tenant-a/installation-compliance/inspections/r/job_1',
     );
     const other = featureStorage(staging)?.featureStore(CONTEXT, FEATURE).collection('inspections');
     expect(await other?.get('job_1')).toBeNull();

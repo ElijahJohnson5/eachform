@@ -125,7 +125,7 @@ fn a_killed_worker_leaves_no_build_container_running() {
     let src = work.path().join("source.json");
     std::fs::write(&src, source.to_canonical_json().unwrap()).unwrap();
     let contract =
-        repo().join("apps/reference-field-service/adaptive/contracts/fieldservice.contract.json");
+        repo().join("apps/reference-field-service/eachform/contracts/fieldservice.contract.json");
     let path = format!(
         "{}:{}",
         bin.display(),

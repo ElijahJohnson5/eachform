@@ -1,7 +1,7 @@
 # Eachform
 
 Infrastructure for delivering customer-specific features into B2B SaaS apps without forks.
-Spec: `docs/spec/adaptive-software-implementation-plan.md`. Plan and work packages:
+Spec: `docs/spec/eachform-software-implementation-plan.md`. Plan and work packages:
 `docs/plans/implementation-plan.md`. **Phase 3 complete** (gate report: `docs/phase3/gate-report.md`); Phase 4 drafted, not started (`docs/plans/phase4-plan.md`).
 
 ## Repo map

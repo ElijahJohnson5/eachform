@@ -47,7 +47,7 @@
       "digest": "sha256:99461c56dcee1884b292aa8d8e3c19fe52141442b612e986597c0fffac26ade3"
     },
     "valid/build-report/failed.json": {
-      "digest": "sha256:c775e28910ec39d7b36f8e4242f7eebf17de1dde0786a98997d21fd7d297703d"
+      "digest": "sha256:f766425733066fa3031af1116ef6ee65c2ec0f8f35ba92ef88f5426a565fd207"
     },
     "valid/build-report/succeeded.json": {
       "digest": "sha256:863b230f4e29c311e3d936da93a3139080a08250e5424f87611a6f3ca5f79731"
@@ -272,13 +272,13 @@
       "digest": "sha256:891e28f73afa23a1bc8825620c49a9b0dfe228d79083c915fef999723cc08920"
     },
     "valid/key-certificate/index-only.json": {
-      "digest": "sha256:6c49c3498ee53d4a190b518730962b9827b2b6fffda1b84fcd21cdab0538f6ea"
+      "digest": "sha256:3bb6ba3d1d40359dcd5373c1ebbe6acb1fb983ffd72e564c8a1c12afda23d505"
     },
     "valid/key-certificate/lifetime-400-days.json": {
       "digest": "sha256:ddbbfe45d09e1542b96e99d40315e48d6655dd006ffe3f657c8e5deef824812f"
     },
     "valid/key-certificate/online.json": {
-      "digest": "sha256:44ab021ccc81fc84cc1c5e1e1c835136c0bcf62fec8e12585f522675c1a095cb"
+      "digest": "sha256:b7c1aa3a02f41bb55796a3fe8c5dbd6442b45b17d0966a6519be0f9dfa4c9de8"
     },
     "valid/kill-switch-policy/deny-and-disable.json": {
       "digest": "sha256:0032b0baa76ca1a172d374f2efb2383ee9927d4d890ec240cc7cefe03f8c7bf8"
@@ -305,7 +305,7 @@
       "digest": "sha256:63cd614f2a6f59e8a95487fe597229bde1b7238e9f3e5bfb56192fd19b54d91e"
     },
     "valid/public-key/root.json": {
-      "digest": "sha256:7de92aef643543c2a6112c2b323119ad03478c13c07e11eba655c10738948eea"
+      "digest": "sha256:2f87032817202c506632db5918e03cd7aaf38aec0b5e25c0646ae601f10c6e87"
     },
     "valid/runtime-ack/active.json": {
       "digest": "sha256:b54b65dc0e13acac8c694529bddbc65c0dd7aac14b419a2c8281a56c5e3ecd08"
@@ -341,16 +341,16 @@
       "digest": "sha256:ee4f13bcdf565cf9b6f575e1c917a27e73651f1af6cbc31dce825f8de288e644"
     },
     "valid/runtime-sync-response/latest.json": {
-      "digest": "sha256:d90d2688d7e559cdf29d374148459a072cb57cc649db8ad5681f83d79ef9496f"
+      "digest": "sha256:9d3bd428f1692683e72d5f2393552d821f7a7ddfc1b364948bb3e6891e814dcc"
     },
     "valid/signed-envelope/key-certificate.json": {
-      "digest": "sha256:cd8bd702aa54a4cce2fef9d8881d55146d210e2ea03f76466bdd9ddf957cfa0a"
+      "digest": "sha256:78e4d23cc780e22ff7d791bb264388d756d9b3d7a14e1eb003a501c7cce0ecc0"
     },
     "valid/signed-envelope/snapshot.json": {
-      "digest": "sha256:520f1b77e35142393b25a91ea723881230d9800aa991ec5466603c357c347920"
+      "digest": "sha256:62994b1cf9da3c72f6a33152c29f2fb20959aae7570940490173bd229d7fb24b"
     },
     "valid/signing-key/test-root.json": {
-      "digest": "sha256:773d304b3e0b0872352d2148469a7d3627ea8ee27740070a331c8abf34774a52"
+      "digest": "sha256:bae9390b063500d18fecbe22c569dbfe615be4435702613ee8ed0ac79cea5716"
     },
     "valid/slot-request/empty-slot-context.json": {
       "digest": "sha256:616481313ddc1d26b29db0e5f39f87a773ec9cd69eade31a81d2124b097ea0b4"
@@ -452,7 +452,7 @@
       "digest": "sha256:bf8acbe741f5c7a71d6145a52dfb7da083c9842d66897d1eba68d82b81d07a49"
     },
     "valid/trust-root/two-roots.json": {
-      "digest": "sha256:1349b29c1f1e4c021b78929738018ccb4d95ac4b74401ac1f722e0d78be1d370"
+      "digest": "sha256:5412827c3573a69520faf639df0de0e575aca376c8bbe1f4f8f27b5e4bcd2ac5"
     },
     "valid/ui-tree/all-node-types.json": {
       "digest": "sha256:5a5a6fb4e6ad8c7945359b614586022fd3cc6184d5ca51393581f1e32339dd73"

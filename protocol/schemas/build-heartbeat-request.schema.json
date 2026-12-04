@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/build-heartbeat-request.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/build-heartbeat-request.schema.json",
   "title": "BuildHeartbeatRequest",
   "description": "Body of `POST /api/v1/build-worker/builds/{id}/heartbeat`. `409` when the lease is lost. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
   "type": "object",

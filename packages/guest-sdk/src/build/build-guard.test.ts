@@ -147,16 +147,9 @@ describe('bundleGuard', () => {
     expect(bundle).toContain('serializeGuardResult');
     expect(bundle).not.toMatch(/\brequire\(/);
     // The SDK imports @eachform/protocol for types only; none of its runtime may reach the guest.
-    expect(bundle).not.toMatch(/ajv|noble|sha256|adaptive\.invalid|PROTOCOL_VERSION/i);
+    expect(bundle).not.toMatch(/ajv|noble|sha256|eachform\.invalid|PROTOCOL_VERSION/i);
     // Module ids are root-relative: nothing about the build machine's paths is embedded.
     expect(bundle).not.toContain(dir);
-  });
-
-  it('rejects the retired @adaptive/guest package name', async () => {
-    const file = await source(
-      `import { defineGuard } from '@adaptive/guest';\nexport const guard = defineGuard(() => ({ allowed: true }));`,
-    );
-    expect(await rejection(file)).toMatch(/package import "@adaptive\/guest"/);
   });
 
   it('allows relative .ts imports inside the root, including symlinks that stay inside', async () => {

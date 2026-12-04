@@ -82,7 +82,7 @@ impl Keys {
             .is_some_and(|key| signing::verify(&key.secret, signing_string, signature))
     }
 
-    /// The `x-adaptive-response-signature` value for a response string to sign, under the
+    /// The `x-eachform-response-signature` value for a response string to sign, under the
     /// response key of `id` ([`signing::sign_response`]). `None` for an unknown key.
     #[must_use]
     pub fn sign_response(&self, id: &str, signing_string: &str) -> Option<String> {
@@ -123,7 +123,7 @@ mod tests {
     #[test]
     fn signs_responses_with_the_derived_key_of_the_named_key() {
         let keys = Keys::parse(&format!("k1:{K1},k2:{}", "ab".repeat(32))).unwrap();
-        let input = "adaptive-response-v1\nk1\n200\n";
+        let input = "eachform-response-v1\nk1\n200\n";
         let signature = keys.sign_response("k1", input).unwrap();
         let secret: Vec<u8> = (0..32).collect();
         let derived = ResponseKey::derive(&secret).unwrap();

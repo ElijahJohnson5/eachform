@@ -136,7 +136,7 @@ async fn wp_p2r_finding_2_a_record_source_is_gated_by_a_host_authorization() {
         }),
     );
     // Tenant A keeps its grants but not the collection; tenant D is granted the collection.
-    fixture.edit_json("adaptive.local.json", |config| {
+    fixture.edit_json("eachform.local.json", |config| {
         for installation in config["installations"].as_array_mut().unwrap() {
             if installation["tenantId"] == "tenant-a" {
                 installation.as_object_mut().unwrap().remove("collections");
@@ -173,7 +173,7 @@ async fn wp_p2r_finding_2_a_record_source_is_gated_by_a_host_authorization() {
 #[tokio::test]
 async fn collections_are_granted_per_installation_and_absent_means_none() {
     let fixture = Fixture::phase2();
-    fixture.edit_json("adaptive.local.json", |config| {
+    fixture.edit_json("eachform.local.json", |config| {
         for installation in config["installations"].as_array_mut().unwrap() {
             installation.as_object_mut().unwrap().remove("collections");
         }

@@ -39,7 +39,7 @@ export const BROWSER_SLOT_REQUEST_LIMITS: Limits = { maxBytes: 16_384, maxDepth:
 /** JSON Schema of the browser body. SDK-owned `$id`, outside the protocol's schema base. */
 const BROWSER_SLOT_REQUEST_SCHEMA = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
-  $id: 'https://adaptive.invalid/server-sdk/browser-slot-request.schema.json',
+  $id: 'https://eachform.invalid/server-sdk/browser-slot-request.schema.json',
   type: 'object',
   additionalProperties: false,
   required: ['slot', 'slotContext'],

@@ -1,4 +1,4 @@
-//! Local installation loading (`adaptive.local.json`): every inconsistency refuses the whole
+//! Local installation loading (`eachform.local.json`): every inconsistency refuses the whole
 //! configuration, and the `eachform-runtime serve` binary refuses to start on it.
 #![allow(
     clippy::expect_used,
@@ -25,7 +25,7 @@ fn engine() -> &'static SandboxEngine {
 }
 
 const MANIFEST: &str = "features/installation-compliance/manifest.json";
-const CONFIG: &str = "adaptive.local.json";
+const CONFIG: &str = "eachform.local.json";
 
 #[test]
 fn the_fixture_loads() {
@@ -266,7 +266,7 @@ fn json_files_may_be_pinned_by_their_canonical_digest() {
 
 #[test]
 fn the_container_example_config_loads() {
-    let config = support::repo_root().join("infra/runtime/example/adaptive.local.json");
+    let config = support::repo_root().join("infra/runtime/example/eachform.local.json");
     let installations = Installations::load(&config, engine()).unwrap();
     assert_eq!(installations.installations("tenant-a").len(), 1);
 }

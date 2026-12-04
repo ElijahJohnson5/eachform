@@ -8,7 +8,7 @@ async fn issue(app: &Application, args: &[&str]) -> String {
     let result = app.command_args(args.iter().copied()).await;
     result.assert_successful();
     let token = result.output().trim().to_owned();
-    assert!(token.starts_with("adp_b_"), "stdout is the token alone: {token:?}");
+    assert!(token.starts_with("efm_b_"), "stdout is the token alone: {token:?}");
     token
 }
 

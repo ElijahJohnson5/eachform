@@ -74,7 +74,7 @@ describe('sqliteStore', () => {
     expect(db.prepare('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'wal' });
     expect(
       String(
-        db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'adaptive_storage'").get()?.['sql'],
+        db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'eachform_storage'").get()?.['sql'],
       ),
     ).toContain('STRICT');
     db.close();
@@ -150,8 +150,8 @@ describe('sqliteStore', () => {
       const db = new DatabaseSync(process.argv[1]);
       db.exec('PRAGMA journal_mode = WAL');
       db.exec('BEGIN IMMEDIATE');
-      db.prepare('INSERT INTO adaptive_storage (key, value, version) VALUES (?, ?, 1)').run('half', new Uint8Array([2]));
-      db.prepare('UPDATE adaptive_storage SET value = ?, version = 2 WHERE key = ?').run(new Uint8Array([9]), 'kept');
+      db.prepare('INSERT INTO eachform_storage (key, value, version) VALUES (?, ?, 1)').run('half', new Uint8Array([2]));
+      db.prepare('UPDATE eachform_storage SET value = ?, version = 2 WHERE key = ?').run(new Uint8Array([9]), 'kept');
       process.exit(7);
     `;
       expect(await runChild(script, [path])).toBe(7);

@@ -93,7 +93,7 @@ pub async fn list(console: &mut Console) -> laravel::Result<()> {
 /// Revoke a platform build-worker credential by id or token prefix.
 #[command("build-worker:revoke")]
 pub async fn revoke(
-    /// The credential's id, or its token prefix (`adp_b_…`, as `build-worker:list` shows).
+    /// The credential's id, or its token prefix (`efm_b_…`, as `build-worker:list` shows).
     credential: String,
     /// Who is revoking it, for the audit log.
     #[arg(long)]

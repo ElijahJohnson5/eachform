@@ -4,7 +4,7 @@ Infrastructure for mass-customized B2B software: deliver tenant-specific feature
 tenant-scoped data and bounded server-side guards) into an existing SaaS product without forks.
 
 > Status: Phase 0 (spikes). Nothing here is production-ready. See
-> [the spec](docs/spec/adaptive-software-implementation-plan.md) and
+> [the spec](docs/spec/eachform-software-implementation-plan.md) and
 > [the implementation plan](docs/plans/implementation-plan.md).
 
 ## Prerequisites

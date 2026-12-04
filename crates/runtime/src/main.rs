@@ -1,7 +1,7 @@
 //! `eachform-runtime` binary.
 //!
 //! ```text
-//! eachform-runtime serve [--config <adaptive.local.json>] [--listen <addr:port>] [--policy-file <path>]
+//! eachform-runtime serve [--config <eachform.local.json>] [--listen <addr:port>] [--policy-file <path>]
 //! eachform-runtime serve --control-plane <url> --environment-id <uuid> --credential-file <path>
 //!                        --trust-root <path> --cache-dir <dir> [--policy-file <path>]
 //!                        [--poll-interval <s>] [--ca-file <pem>] [--allow-plain-http]
@@ -10,7 +10,7 @@
 //! eachform-runtime version
 //! ```
 //!
-//! The first form is **local mode** (`adaptive.local.json`); `--control-plane` selects **managed
+//! The first form is **local mode** (`eachform.local.json`); `--control-plane` selects **managed
 //! mode** (signed snapshots, `eachform_runtime::managed`). The two are exclusive.
 //!
 //! | Variable                          | Meaning                                                    |
@@ -83,7 +83,7 @@ const POLICY_POLL: Duration = Duration::from_secs(2);
 /// Blocking threads beyond the evaluation slots (configuration reloads, module compiles).
 const SPARE_BLOCKING_THREADS: usize = 4;
 const USAGE: &str =
-    "usage: eachform-runtime serve [--config <adaptive.local.json>] [--listen <addr:port>] [--policy-file <path>]
+    "usage: eachform-runtime serve [--config <eachform.local.json>] [--listen <addr:port>] [--policy-file <path>]
        eachform-runtime serve --control-plane <url> --environment-id <uuid> --credential-file <path>
                               --trust-root <path> --cache-dir <dir> [--policy-file <path>]
                               [--poll-interval <s>] [--ca-file <pem>] [--allow-plain-http] [--listen <addr:port>]
@@ -255,7 +255,7 @@ fn serve(flags: Flags) -> ExitCode {
     };
     if managed.is_none() && flags.config.is_none() {
         error!(
-            "no configuration: pass --config <adaptive.local.json> (or set {CONFIG_ENV}) for local mode, or --control-plane for managed mode"
+            "no configuration: pass --config <eachform.local.json> (or set {CONFIG_ENV}) for local mode, or --control-plane for managed mode"
         );
         return ExitCode::FAILURE;
     }

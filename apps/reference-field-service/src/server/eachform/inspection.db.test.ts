@@ -31,7 +31,7 @@ const readJson = async (path: string): Promise<unknown> =>
 const TREE = (await readJson('ui/inspection-panel.json')) as UiTree;
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the bundle script validates them
 const STORAGE = (await readJson('storage.json')) as FeatureStorage;
-// tenant-a's installation grants the collection (ADR-0012: absent = no access), like adaptive.local.json.
+// tenant-a's installation grants the collection (ADR-0012: absent = no access), like eachform.local.json.
 const PANEL = {
   feature: 'installation-compliance',
   panelId: 'inspection-panel',
@@ -70,7 +70,7 @@ async function submit(
         authorization: `Bearer ${token}`,
         origin: ORIGIN,
         'sec-fetch-site': 'same-origin',
-        'x-adaptive-request': '1',
+        'x-eachform-request': '1',
         'content-type': 'application/json',
       },
       body: JSON.stringify({
@@ -93,7 +93,7 @@ const checklistOf = async (jobId: string) =>
 
 async function storedRecordKeys(): Promise<string[]> {
   const { rows } = await getPool().query<{ key: string }>(
-    "SELECT key FROM adaptive.feature_storage WHERE key LIKE '%/inspections/r/%' ORDER BY key",
+    "SELECT key FROM eachform.feature_storage WHERE key LIKE '%/inspections/r/%' ORDER BY key",
   );
   return rows.map((row) => row.key);
 }
@@ -130,7 +130,7 @@ describe('the inspection checklist form', () => {
       },
     });
     expect(await storedRecordKeys()).toEqual([
-      `adaptive/v1/fieldservice/development/tenant-a/installation-compliance/inspections/r/${HIGH.id}`,
+      `eachform/v1/fieldservice/development/tenant-a/installation-compliance/inspections/r/${HIGH.id}`,
     ]);
     expect(await checklistOf(HIGH.id)).toMatchObject({ completedBy: USERS.acmeTech1.id });
     const audit = await listActionAudit(getDb(), 'tenant-a', 'jobs.recordInspection');

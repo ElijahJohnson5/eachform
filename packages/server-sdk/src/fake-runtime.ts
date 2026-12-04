@@ -344,7 +344,7 @@ export type FakeOutage = 'unreachable' | 'timeout' | 'error';
 export interface TestSigningAuthority {
   /** The `trust-root` document to give the SDK (`installationIndex.trustRoot`). */
   readonly trustRoot: TrustRoot;
-  /** Signs an index (an `adaptive/installation-index` envelope with the online key's certificate). */
+  /** Signs an index (an `eachform/installation-index` envelope with the online key's certificate). */
   signIndex(index: InstallationIndex): SignedEnvelope;
 }
 
@@ -435,7 +435,7 @@ export function createTestSigningAuthority(options: TestSigningOptions = {}): Te
       protocol: 1,
       roots: [{ keyId: rootFile.keyId, alg: rootFile.alg, publicKey: rootFile.publicKey }],
     },
-    signIndex: (index) => signEnvelope('adaptive/installation-index', index, online, certificate),
+    signIndex: (index) => signEnvelope('eachform/installation-index', index, online, certificate),
   };
 }
 

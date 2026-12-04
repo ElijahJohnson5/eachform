@@ -105,7 +105,7 @@ function recordKeys(): string[] {
 
 describe('same-origin protections (shared with the slot route)', () => {
   it.each([
-    ['no CSRF header', { 'x-adaptive-request': '' }],
+    ['no CSRF header', { 'x-eachform-request': '' }],
     ['a cross-site fetch', { 'sec-fetch-site': 'cross-site' }],
     ['a foreign origin', { origin: 'https://evil.test' }],
   ])('refuses %s with 403 before any runtime call or write', async (_, headers) => {
@@ -152,7 +152,7 @@ describe('identity and the authoritative tree', () => {
     expect(f.runRecord.mock.calls[0]?.[0].tenantId).toBe(TENANT_A.tenantId);
     expect(f.runRecord.mock.calls[0]?.[0].actor).toEqual(TENANT_A.actor);
     expect(recordKeys()).toEqual([
-      'adaptive/v1/app_fieldservice/development/tenant-a/installation-compliance/inspections/r/job_1',
+      'eachform/v1/app_fieldservice/development/tenant-a/installation-compliance/inspections/r/job_1',
     ]);
   });
 

@@ -63,13 +63,13 @@ async fn generations_only_move_forward() {
     let tenant_c = envelope("tenant-c", &denied_input());
 
     // Same content, reformatted: accepted.
-    server.fixture.edit_json("adaptive.local.json", |_| {});
+    server.fixture.edit_json("eachform.local.json", |_| {});
     assert_eq!(server.reload().await, Ok(GENERATION));
 
     // A lower generation: refused, generation 7 stays active.
     server
         .fixture
-        .edit_json("adaptive.local.json", |c| c["generation"] = json!(6));
+        .edit_json("eachform.local.json", |c| c["generation"] = json!(6));
     let error = server.reload().await.unwrap_err();
     assert!(error.contains("lower than generation 7"), "{error}");
     let status = health(&server).await;
@@ -77,7 +77,7 @@ async fn generations_only_move_forward() {
     assert_eq!(status["generation"], GENERATION);
 
     // Different content under generation 7 (tenant C uninstalled): refused, still installed.
-    server.fixture.edit_json("adaptive.local.json", |c| {
+    server.fixture.edit_json("eachform.local.json", |c| {
         c["generation"] = json!(7);
         c["installations"].as_array_mut().unwrap().pop();
     });
@@ -91,7 +91,7 @@ async fn generations_only_move_forward() {
     // The same change under a new generation: accepted.
     server
         .fixture
-        .edit_json("adaptive.local.json", |c| c["generation"] = json!(8));
+        .edit_json("eachform.local.json", |c| c["generation"] = json!(8));
     assert_eq!(server.reload().await, Ok(8));
     assert_eq!(
         server.post_ok(EVALUATE, &tenant_c).await["outcome"],
@@ -100,13 +100,13 @@ async fn generations_only_move_forward() {
 
     // A failed reload makes the state unknown; going back to generation 7 from there is still
     // a rollback and is refused, so the state stays unknown.
-    server.fixture.edit_json("adaptive.local.json", |c| {
+    server.fixture.edit_json("eachform.local.json", |c| {
         c["generation"] = json!(9);
         c["contract"] = json!("missing.json");
     });
     assert!(server.reload().await.is_err());
     assert_eq!(health(&server).await["installationState"], "unknown");
-    server.fixture.edit_json("adaptive.local.json", |c| {
+    server.fixture.edit_json("eachform.local.json", |c| {
         c["generation"] = json!(7);
         c["contract"] = json!("contract.json");
     });
@@ -115,7 +115,7 @@ async fn generations_only_move_forward() {
     assert_eq!(health(&server).await["installationState"], "unknown");
     server
         .fixture
-        .edit_json("adaptive.local.json", |c| c["generation"] = json!(9));
+        .edit_json("eachform.local.json", |c| c["generation"] = json!(9));
     assert_eq!(server.reload().await, Ok(9));
     server.stop().await;
 }

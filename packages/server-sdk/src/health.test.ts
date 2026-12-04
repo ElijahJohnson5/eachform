@@ -38,7 +38,7 @@ describe('runtimeHealth', () => {
     const [request] = runtime.requests;
     expect(request?.method).toBe('GET');
     expect(request?.path).toBe('/v1/health');
-    expect(request?.headers['x-adaptive-signature']).toBeUndefined();
+    expect(request?.headers['x-eachform-signature']).toBeUndefined();
   });
 
   it('is reachable but unhealthy while the installation state is unknown', async () => {

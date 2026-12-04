@@ -154,7 +154,7 @@ describe('authentication, like the runtime', () => {
   it('refuses a request signed with another secret: 401, unrecorded, not MACed', async () => {
     const response = await signedPost('/v1/evaluate-guard', '{}', { secret: 'ab'.repeat(32) });
     expect(response.status).toBe(401);
-    expect(response.headers.get('x-adaptive-response-signature')).toBeNull();
+    expect(response.headers.get('x-eachform-response-signature')).toBeNull();
     expect(await response.text()).toBe('');
     expect(runtime.calls).toEqual([]);
 
@@ -183,7 +183,7 @@ describe('authentication, like the runtime', () => {
   it('MACs its 400 for an invalid envelope, so the SDK can trust the error code', async () => {
     const response = await signedPost('/v1/evaluate-guard', '{"protocol":1}');
     expect(response.status).toBe(400);
-    expect(response.headers.get('x-adaptive-response-signature')).toMatch(/^v1=[0-9a-f]{64}$/);
+    expect(response.headers.get('x-eachform-response-signature')).toMatch(/^v1=[0-9a-f]{64}$/);
     expect(await response.json()).toEqual({ error: 'invalid_document' });
   });
 
@@ -209,7 +209,7 @@ function slotRequest(): Promise<Response> {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'x-adaptive-request': '1',
+        'x-eachform-request': '1',
         origin: 'https://app.example',
       },
       body: JSON.stringify({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_1' } }),
@@ -266,7 +266,7 @@ describe('Phase 2 resolutions', () => {
     runtime.panels = () => [INSTALLED];
     const response = await resolveSlot('job_7');
     expect(response.status).toBe(200);
-    expect(response.headers.get('x-adaptive-response-signature')).toMatch(/^v1=[0-9a-f]{64}$/);
+    expect(response.headers.get('x-eachform-response-signature')).toMatch(/^v1=[0-9a-f]{64}$/);
     const resolution = parseDocument(
       'slot-resolution',
       new Uint8Array(await response.arrayBuffer()),
@@ -335,7 +335,7 @@ describe('Phase 2 resolutions', () => {
     runtime.panels = () => [{ ...formPanel('job_1'), forms: undefined, actions: undefined }];
     const response = await resolveSlot('job_1');
     expect(response.status).not.toBe(200);
-    expect(response.headers.get('x-adaptive-response-signature')).toBeNull();
+    expect(response.headers.get('x-eachform-response-signature')).toBeNull();
   });
 });
 

@@ -37,7 +37,7 @@ export default function Guide({
     '# Verified snapshots and artifacts; owned by the runtime user, mode 0700',
     'EACHFORM_RUNTIME_CACHE_DIR=/var/lib/eachform',
     '# Optional: the host-local kill switch, read without the control plane',
-    'EACHFORM_POLICY_FILE=/etc/eachform/adaptive.policy.json',
+    'EACHFORM_POLICY_FILE=/etc/eachform/eachform.policy.json',
     `# Shared with the host backend: id:hexsecret, secret >= 32 random bytes (openssl rand -hex 32)`,
     `EACHFORM_RUNTIME_KEYS=host-1:<hex secret>`,
   ].join('\n');

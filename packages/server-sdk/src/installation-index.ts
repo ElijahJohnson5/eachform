@@ -331,7 +331,7 @@ export class InstallationIndexCache {
     const now = this.#nowSeconds();
     let verified;
     try {
-      verified = verifyEnvelope('adaptive/installation-index', result.body, options.trust, now);
+      verified = verifyEnvelope('eachform/installation-index', result.body, options.trust, now);
     } catch (error) {
       const code = error instanceof SignatureError ? error.code : 'invalid_envelope';
       // An authenticated runtime served an index that does not verify: misconfigured trust

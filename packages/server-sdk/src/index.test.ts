@@ -12,6 +12,6 @@ describe('package entry point', () => {
     expect(typeof sdk.createEachformServer).toBe('function');
     expect(typeof sdk.jsonSchema).toBe('function');
     expect(new sdk.EachformConfigError('x')).toBeInstanceOf(Error);
-    expect(sdk.CSRF_HEADER).toBe('x-adaptive-request');
+    expect(sdk.CSRF_HEADER).toBe('x-eachform-request');
   });
 });

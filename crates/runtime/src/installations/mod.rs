@@ -1,4 +1,4 @@
-//! Local installations (Phase 1): `adaptive.local.json`, its contract bundle and feature bundles.
+//! Local installations (Phase 1): `eachform.local.json`, its contract bundle and feature bundles.
 //!
 //! [`Installations::load`] reads and verifies everything up front and refuses on the first
 //! inconsistency; nothing is loaded lazily, so a loaded value is a complete, verified state for

@@ -707,9 +707,9 @@ fn compiler_messages(stderr: &str) -> Vec<Diagnostic> {
         .take(20)
         .map(|line| {
             let clean = diag::sanitize_message(line);
-            // The bundler names feature modules by namespace: `adaptive-feature:hooks/a.ts:3:7: …`.
+            // The bundler names feature modules by namespace: `eachform-feature:hooks/a.ts:3:7: …`.
             let clean = clean
-                .strip_prefix("adaptive-feature:")
+                .strip_prefix("eachform-feature:")
                 .map_or(clean.clone(), str::to_owned);
             let mut parts = clean.splitn(4, ':');
             let (file, line_no, column, rest) =
@@ -886,7 +886,7 @@ mod tests {
 
     #[test]
     fn compiler_lines_become_located_diagnostics() {
-        let stderr = "guard /src/hooks/a.ts was rejected by the bundler:\n  hooks/a.ts:3:7: package import \"lodash\" is not allowed\n  adaptive-feature:hooks/b.ts:9:1: x\n";
+        let stderr = "guard /src/hooks/a.ts was rejected by the bundler:\n  hooks/a.ts:3:7: package import \"lodash\" is not allowed\n  eachform-feature:hooks/b.ts:9:1: x\n";
         let diagnostics = compiler_messages(stderr);
         assert_eq!(diagnostics.len(), 3);
         assert_eq!(diagnostics[2].file.as_deref(), Some("hooks/b.ts"));

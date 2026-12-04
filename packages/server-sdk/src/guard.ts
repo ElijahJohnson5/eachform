@@ -129,7 +129,7 @@ const STATE_DIAGNOSTICS: Readonly<Partial<Record<string, string>>> = {
     'cache it could not verify); every guarded operation is blocked until it activates one',
   kill_switch:
     "the runtime's local kill switch denies everything (its policy file was missing or invalid " +
-    'at start); every guarded operation is blocked until the operator fixes adaptive.policy.json',
+    'at start); every guarded operation is blocked until the operator fixes eachform.policy.json',
 };
 
 class Unavailable extends Error {

@@ -43,9 +43,9 @@ echo "EACHFORM_RUNTIME_KEYS=dev-1:$(openssl rand -hex 32)" >> .env   # runtime a
 mise run runtime:image                                             # eachform-runtime:dev
 ```
 
-In Phase 1 the runtime reads a local `adaptive.local.json`: your exported contract, the feature
+In Phase 1 the runtime reads a local `eachform.local.json`: your exported contract, the feature
 bundles, and which tenant has which feature with which grants. The reference app's is
-`apps/reference-field-service/adaptive/adaptive.local.json`; `mise run refapp:runtime:up`
+`apps/reference-field-service/eachform/eachform.local.json`; `mise run refapp:runtime:up`
 assembles it with the bundle and starts the container.
 
 ## 2. Register a contract (server only)
@@ -131,7 +131,7 @@ eachform.slot('job.details.sidebar', {
 ```
 
 Export the contract for the runtime and commit it:
-`const { digest } = await eachform.writeContract('adaptive/contracts/app.contract.json')` (the
+`const { digest } = await eachform.writeContract('eachform/contracts/app.contract.json')` (the
 reference app's `mise run refapp:contract`; `refapp:contract-check` fails on drift).
 
 ## 3. Guard the authoritative operation
@@ -219,7 +219,7 @@ wrapper to your design system; it must come from a `'use client'` module. With n
 installed the slot renders nothing; an invalid panel shows a fallback with a diagnostic id and the
 page keeps working.
 
-The route checks the `x-adaptive-request: 1` header, `Sec-Fetch-Site` and that `Origin` is one of
+The route checks the `x-eachform-request: 1` header, `Sec-Fetch-Site` and that `Origin` is one of
 `slotRoute.allowedOrigins`. Open the app at exactly that origin (`localhost` and `127.0.0.1` are
 different origins); otherwise the route answers 403, the slot stays empty, and the server logs
 `eachform.slot.origin_rejected` with the received and expected origin.
@@ -235,9 +235,9 @@ schemas and versions them. Postgres, Redis, SQLite and in-memory adapters ship w
 (`packages/server-sdk/README.md`, "Feature storage").
 
 ```sql
--- a migration: exactly postgresStorageSql({ schema: 'adaptive' }) from @eachform/server/storage/postgres
-CREATE SCHEMA IF NOT EXISTS "adaptive";
-CREATE TABLE IF NOT EXISTS "adaptive"."feature_storage" (
+-- a migration: exactly postgresStorageSql({ schema: 'eachform' }) from @eachform/server/storage/postgres
+CREATE SCHEMA IF NOT EXISTS "eachform";
+CREATE TABLE IF NOT EXISTS "eachform"."feature_storage" (
   key text COLLATE "C" NOT NULL PRIMARY KEY CHECK (key <> '' AND octet_length(key) <= 1024),
   value bytea NOT NULL CHECK (octet_length(value) <= 131072),
   version bigint NOT NULL CHECK (version >= 1)
@@ -255,14 +255,14 @@ export const eachform = createEachformServer({
       query: (text, values) => getPool().query(text, values),
       connect: () => getPool().connect(),
     },
-    schema: 'adaptive',
+    schema: 'eachform',
   }),
   // Required for actions: one event per call (actor, action, trigger, outcome, input digest).
   onAudit: (event) => auditLog.insert(event),
 });
 ```
 
-In production give the schema its own login role (`USAGE` on `adaptive`, DML on the table) and a
+In production give the schema its own login role (`USAGE` on `eachform`, DML on the table) and a
 second pool. Feature data is never authoritative: guards don't see it, and your app shouldn't
 decide anything from it.
 

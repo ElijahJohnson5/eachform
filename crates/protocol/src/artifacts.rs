@@ -70,7 +70,7 @@ pub struct ManifestRef {
     pub size: u64,
 }
 
-/// One built feature artifact, payload type `adaptive/artifact` (`artifact-descriptor`).
+/// One built feature artifact, payload type `eachform/artifact` (`artifact-descriptor`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactDescriptor {

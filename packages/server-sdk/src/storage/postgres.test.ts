@@ -118,7 +118,7 @@ describe.skipIf(!enabled)('postgres storage adapter', () => {
     it('validates identifiers and never interpolates anything else', () => {
       expect(() => postgresStorageSql({ schema: 'x"; DROP SCHEMA public; --' })).toThrow(TypeError);
       expect(() => postgresStore({ pool, table: 'Data' })).toThrow(TypeError);
-      expect(postgresStorageSql({ schema: 'adaptive' })).toContain('"adaptive"."feature_storage"');
+      expect(postgresStorageSql({ schema: 'eachform' })).toContain('"eachform"."feature_storage"');
     });
 
     it('returns a failed connection to the pool as broken, and keeps working', async () => {

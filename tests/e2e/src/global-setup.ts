@@ -21,7 +21,7 @@ import { composeArgs, run } from './processes.ts';
 
 export const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const APP_DIR = `${REPO}apps/reference-field-service`;
-const CONFIG = `${REPO}target/refapp-runtime/adaptive.local.json`;
+const CONFIG = `${REPO}target/refapp-runtime/eachform.local.json`;
 
 const children: ChildProcess[] = [];
 let control: RuntimeControl | undefined;

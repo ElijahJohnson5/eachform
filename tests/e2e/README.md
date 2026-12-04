@@ -5,7 +5,7 @@ Cross-plane, host, security and outage tests (spec §15): the exit gates of
 
 - Postgres from `mise run infra:up` (the reference app's `fieldservice_test` database, reset per
   run and reseeded per test; don't run `refapp:test` at the same time),
-- the reference app's feature storage in the same database (`adaptive.feature_storage`, the SDK's
+- the reference app's feature storage in the same database (`eachform.feature_storage`, the SDK's
   Postgres adapter), cleared with the rest of the data by every reseed,
 - the real runtime sidecar with the app's local installation config (`target/refapp-runtime`,
   pinned to the contract and the freshly built bundle: tenant-a has installation-compliance

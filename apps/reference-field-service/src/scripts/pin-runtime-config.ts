@@ -1,5 +1,5 @@
 // Pins an assembled runtime config to the files it names (protocol "Local installation config"):
-//   node src/scripts/pin-runtime-config.ts <dir>/adaptive.local.json
+//   node src/scripts/pin-runtime-config.ts <dir>/eachform.local.json
 // sets `contractDigest` to the digest of the contract it names and `manifestDigest` of every
 // feature to the digest of `<bundle>/manifest.json` (RFC 8785 canonical JSON, so formatting
 // doesn't matter). The runtime then refuses to load a contract or manifest that was swapped after
@@ -13,7 +13,7 @@ import { digestJson, parseDocument } from '@eachform/protocol';
 import type { LocalFeatureSource, LocalInstallationConfig } from '@eachform/protocol';
 
 const file = process.argv[2];
-if (file === undefined) throw new Error('usage: pin-runtime-config.ts <adaptive.local.json>');
+if (file === undefined) throw new Error('usage: pin-runtime-config.ts <eachform.local.json>');
 const dir = dirname(file);
 const config = parseDocument('local-installation-config', await readFile(file));
 

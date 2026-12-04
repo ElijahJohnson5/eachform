@@ -9,17 +9,17 @@
 //! METHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\n
 //! ```
 //!
-//! and sent with the `x-adaptive-*` headers. Every field is checked against a strict pattern
+//! and sent with the `x-eachform-*` headers. Every field is checked against a strict pattern
 //! before it is joined, so no field can smuggle a newline into another field's position.
 //!
 //! The runtime authenticates its answer to a verified request with HMAC-SHA256 under a
 //! response key derived from the same secret ([`ResponseKey::derive`], HKDF-SHA256) over
 //!
 //! ```text
-//! adaptive-response-v1\nKEY_ID\nSTATUS\nMETHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\nRESPONSE_BODY_SHA256_HEX\n
+//! eachform-response-v1\nKEY_ID\nSTATUS\nMETHOD\nPATH\nTIMESTAMP\nNONCE\nBODY_SHA256_HEX\nRESPONSE_BODY_SHA256_HEX\n
 //! ```
 //!
-//! sent as `x-adaptive-response-signature` ([`ResponseSigningInput`], [`sign_response`],
+//! sent as `x-eachform-response-signature` ([`ResponseSigningInput`], [`sign_response`],
 //! [`verify_response`]).
 
 use std::collections::BTreeMap;
@@ -30,27 +30,25 @@ use sha2::{Digest as _, Sha256};
 
 use crate::MAX_SAFE_INTEGER;
 
-// Protocol identity, not a missed rename: the `adaptive` names below are wire/signed identity
-// and change only with a protocol version bump.
 /// Header carrying the key identifier.
-pub const HEADER_KEY_ID: &str = "x-adaptive-key-id";
+pub const HEADER_KEY_ID: &str = "x-eachform-key-id";
 /// Header carrying the Unix time in milliseconds.
-pub const HEADER_TIMESTAMP: &str = "x-adaptive-timestamp";
+pub const HEADER_TIMESTAMP: &str = "x-eachform-timestamp";
 /// Header carrying the 128-bit nonce.
-pub const HEADER_NONCE: &str = "x-adaptive-nonce";
+pub const HEADER_NONCE: &str = "x-eachform-nonce";
 /// Header carrying `v1=` + the lower-case hex HMAC-SHA256.
-pub const HEADER_SIGNATURE: &str = "x-adaptive-signature";
+pub const HEADER_SIGNATURE: &str = "x-eachform-signature";
 /// Prefix of the signature header value (scheme version 1).
 pub const SIGNATURE_PREFIX: &str = "v1=";
 /// Response header carrying `v1=` + the lower-case hex HMAC-SHA256 of the response string to
 /// sign under the response key. The response also echoes [`HEADER_KEY_ID`].
-pub const HEADER_RESPONSE_SIGNATURE: &str = "x-adaptive-response-signature";
+pub const HEADER_RESPONSE_SIGNATURE: &str = "x-eachform-response-signature";
 /// First line of the response string to sign (scheme version 1).
-pub const RESPONSE_SIGNING_PREFIX: &str = "adaptive-response-v1";
+pub const RESPONSE_SIGNING_PREFIX: &str = "eachform-response-v1";
 /// HKDF-SHA256 salt of the response key (fixed, public, ASCII).
-pub const RESPONSE_KEY_SALT: &[u8] = b"adaptive/v1";
+pub const RESPONSE_KEY_SALT: &[u8] = b"eachform/v1";
 /// HKDF-SHA256 info of the response key (ASCII).
-pub const RESPONSE_KEY_INFO: &[u8] = b"adaptive/v1/response";
+pub const RESPONSE_KEY_INFO: &[u8] = b"eachform/v1/response";
 /// Largest accepted distance between the request timestamp and the receiver's clock.
 pub const MAX_CLOCK_SKEW_MS: u64 = 30_000;
 /// Smallest accepted secret.
@@ -277,8 +275,8 @@ pub fn verify(secret: &[u8], signing_string: &str, signature: &str) -> bool {
     mac(secret, signing_string).is_ok_and(|mac| mac.verify_slice(&tag).is_ok())
 }
 
-/// The key that MACs runtime responses: `HKDF-SHA256(salt = "adaptive/v1", IKM = secret,
-/// info = "adaptive/v1/response", L = 32)` (RFC 5869). A response is never MACed with the raw
+/// The key that MACs runtime responses: `HKDF-SHA256(salt = "eachform/v1", IKM = secret,
+/// info = "eachform/v1/response", L = 32)` (RFC 5869). A response is never MACed with the raw
 /// secret, which signs requests in v1. `Debug` does not show the key.
 #[derive(Clone)]
 pub struct ResponseKey {
@@ -340,7 +338,7 @@ fn hkdf_sha256_32(salt: &[u8], ikm: &[u8], info: &[u8]) -> Option<[u8; 32]> {
 /// verified request it answers (key id, method, path, timestamp, nonce and body hash).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResponseSigningInput<'a> {
-    /// The key id the request was verified with (echoed in `x-adaptive-key-id`).
+    /// The key id the request was verified with (echoed in `x-eachform-key-id`).
     pub key_id: &'a str,
     /// The response status, `100..=599`, written in decimal (three digits).
     pub status: u16,
@@ -348,9 +346,9 @@ pub struct ResponseSigningInput<'a> {
     pub method: &'a str,
     /// The request path exactly as signed.
     pub path: &'a str,
-    /// The request's `x-adaptive-timestamp`.
+    /// The request's `x-eachform-timestamp`.
     pub timestamp: &'a str,
-    /// The request's `x-adaptive-nonce`.
+    /// The request's `x-eachform-nonce`.
     pub nonce: &'a str,
     /// Lower-case hex SHA-256 of the request body bytes.
     pub request_body_sha256: &'a str,
@@ -359,7 +357,7 @@ pub struct ResponseSigningInput<'a> {
 }
 
 impl ResponseSigningInput<'_> {
-    /// The canonical response string to sign: `adaptive-response-v1` and the eight fields, each
+    /// The canonical response string to sign: `eachform-response-v1` and the eight fields, each
     /// line followed by `\n`.
     ///
     /// # Errors
@@ -389,7 +387,7 @@ impl ResponseSigningInput<'_> {
     }
 }
 
-/// The `x-adaptive-response-signature` value for a response string to sign: `v1=` + lower-case
+/// The `x-eachform-response-signature` value for a response string to sign: `v1=` + lower-case
 /// hex HMAC-SHA256 under `key`.
 #[must_use]
 pub fn sign_response(key: &ResponseKey, signing_string: &str) -> String {

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adaptive.invalid/protocol/v1/feature-record.schema.json",
+  "$id": "https://eachform.invalid/protocol/v1/feature-record.schema.json",
   "title": "FeatureRecord",
   "description": "One stored record as the host server SDK returns it: system fields the SDK manages, and the `body` the collection's record schema describes (validated by the SDK against that schema, not by this one). A record source binds to this shape. After schema validation (stage `semantic`): `updatedAt` is not before `createdAt`, and the body's canonical form is at most 64 KiB. Pre-parse limits: 72 KiB, depth 32.",
   "type": "object",

@@ -40,7 +40,7 @@ The tasks set `DATABASE_URL` from the repo-root `.env` (`FIELDSERVICE_DB_PASSWOR
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `mise run refapp:dev`                                                           | Development server (`PORT` to change the port)                      |
 | `mise run refapp:runtime:up` / `refapp:runtime:down`                            | Start (recreate) / stop the runtime sidecar for the app             |
-| `mise run refapp:contract`                                                      | Re-export `adaptive/contracts/fieldservice.contract.json`           |
+| `mise run refapp:contract`                                                      | Re-export `eachform/contracts/fieldservice.contract.json`           |
 | `mise run e2e`                                                                  | Exit-gate tests against the real runtime and Chromium (`tests/e2e`) |
 | `mise run refapp:migrate`                                                       | Apply pending `migrations/*.sql`                                    |
 | `mise run refapp:seed`                                                          | Migrate, then reset the development data to the demo data           |
@@ -111,7 +111,7 @@ supervisor) and `_3` (not verified). All ids are in `src/server/db/seed-data.ts`
 ## Eachform integration
 
 Tenant `tenant-a` (Acme) has the `installation-compliance` feature installed
-(`adaptive/adaptive.local.json`); `tenant-b` (Birch) has nothing. The feature adds an inspection
+(`eachform/eachform.local.json`); `tenant-b` (Birch) has nothing. The feature adds an inspection
 panel to the job sidebar (the evidence status, read-only, and an inspection checklist form whose
 answers the feature stores) and a guard on job completion: a commercial job over $5,000.00 needs
 3 verified photos, a complete checklist and a supervisor approval. The checklist counts only once
@@ -124,10 +124,10 @@ the host has recorded it (`jobs.recordInspection` or "Mark checklist complete").
 | `app/api/eachform/slots/route.ts`               | Same-origin slot route (`eachform.handleSlotRequest`)                                                                                                                                                                    |
 | `app/(app)/jobs/[id]/page.tsx`                  | `<EachformSlot name="job.details.sidebar" …>` in the job page's sidebar (a server component; no wrapper of the app's own)                                                                                                |
 | `src/ui/eachform-components.tsx`                | Panels and form controls render with the app's Tailwind styles, each panel in a card (`Panel`)                                                                                                                           |
-| `adaptive/contracts/fieldservice.contract.json` | The exported contract (committed; `refapp:contract-check` in `check` fails on drift)                                                                                                                                     |
-| `adaptive/adaptive.local.json`                  | The runtime's local installation config (tenant A: `jobs.read`, `inspections.write`); `refapp:runtime-config` pins it to the contract and bundle                                                                         |
+| `eachform/contracts/fieldservice.contract.json` | The exported contract (committed; `refapp:contract-check` in `check` fails on drift)                                                                                                                                     |
+| `eachform/eachform.local.json`                  | The runtime's local installation config (tenant A: `jobs.read`, `inspections.write`); `refapp:runtime-config` pins it to the contract and bundle                                                                         |
 | `app/api/eachform/submit/route.ts`              | Same-origin submit route for feature forms (`eachform.handleSubmitRequest`)                                                                                                                                              |
-| `migrations/0005_adaptive_feature_storage.sql`  | Feature storage table `adaptive.feature_storage` (the SDK's Postgres adapter DDL)                                                                                                                                        |
+| `migrations/0005_*.sql`, `0006_*.sql`           | Feature storage table `eachform.feature_storage` (the SDK's Postgres adapter DDL, then the schema rename)                                                                                                                |
 | `src/server/audit/action-audit.ts`              | The app's action audit log (`onAudit`), table `action_audit_events` (migration 0004)                                                                                                                                     |
 | `src/scripts/pin-runtime-config.ts`             | Sets `contractDigest`/`manifestDigest` in the assembled runtime config                                                                                                                                                   |
 
@@ -167,21 +167,21 @@ the app opts in to the signed installation index with two settings and no code b
 integration guide). Then, during a runtime outage, a tenant the newest verified index proves has
 no `job.beforeComplete` guard (tenant B) can still complete jobs; tenant A still fails closed.
 Neither set (local mode, `next build`, the contract export): the bypass is off. The feature
-itself then comes from the control plane, not from `adaptive/adaptive.local.json`.
+itself then comes from the control plane, not from `eachform/eachform.local.json`.
 
 **Slots.** The browser posts `{ slot, slotContext: { jobId } }` to `/api/eachform/slots` with the
-`x-adaptive-request: 1` header. The SDK asks the runtime which panels apply to the session's
+`x-eachform-request: 1` header. The SDK asks the runtime which panels apply to the session's
 tenant, then resolves `jobs.get` with the app's `getJobForActor`, so a job the user can't see
 yields no panel (logged with a diagnostic id). The browser never talks to the runtime.
 
-**Feature storage.** `createEachformServer({ storage: postgresStore({ pool, schema: 'adaptive' }) })`
+**Feature storage.** `createEachformServer({ storage: postgresStore({ pool, schema: 'eachform' }) })`
 keeps feature records (the checklist answers, one record per job, keyed by job id under the
-session's tenant) and the stored results of action calls in `adaptive.feature_storage`, created
-by migration 0005 with exactly the SDK's DDL. What development uses: the app's own Postgres, role
+session's tenant) and the stored results of action calls in `eachform.feature_storage`, created
+by migration 0005 with exactly the SDK's DDL and renamed to the SDK's default schema by 0006. What development uses: the app's own Postgres, role
 (`fieldservice`) and pool, handed over lazily (`{ query, connect }` that calls `getPool()`) because
 `next build` and the contract export import `eachform.ts` without a database. The schema keeps
 feature data apart from the app's tables, and `PUBLIC` has no rights on it. In production, follow
-the SDK's isolation advice instead: a login role that may only use the `adaptive` schema
+the SDK's isolation advice instead: a login role that may only use the `eachform` schema
 (`USAGE` on it, `SELECT, INSERT, UPDATE, DELETE` on the table; see the migration) and a second
 pool for that role; create the table with the migration role. The seed and the test reset clear
 the table with the rest of the data. Feature records are never authoritative: completion reads
@@ -279,7 +279,7 @@ rely on Next.js's built-in Origin/Host check.
   races, REST auth/RBAC/CSRF, sessions and tokens, the batch command and script, the inspection
   service, the audit log, and `eachform/inspection.db.test.ts`: the checklist form submitted
   through the submit route with the feature's real tree and storage, against Postgres feature
-  storage). It drops and re-migrates the `fieldservice_test` schemas (`public`, `adaptive`) once
+  storage). It drops and re-migrates the `fieldservice_test` schemas (`public`, `eachform`) once
   per run and reseeds before each test, and
   refuses to touch a database whose name doesn't end in `_test`. Guard calls go to the SDK's
   fake runtime (`@eachform/server/testing`, set up in `src/test/eachform-env.ts`; it checks

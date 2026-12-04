@@ -262,7 +262,7 @@ describe('feature store records', () => {
     expect((await store.findBy('photos', true)).records).toEqual([]);
     const indexKeys = adapter.keys().filter((key) => key.includes('/i/'));
     expect(indexKeys).toEqual([
-      'adaptive/v1/app_fieldservice/test/tenant-a/installation-compliance/inspections/i/jobId/s.after/job_1',
+      'eachform/v1/app_fieldservice/test/tenant-a/installation-compliance/inspections/i/jobId/s.after/job_1',
     ]);
   });
 

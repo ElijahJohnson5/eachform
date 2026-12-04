@@ -18,7 +18,7 @@ async fn requests_without_a_valid_token_are_unauthenticated(app: Application) ->
 
     app.post(&url).json(source_bundle("1.0.0")).await.assert_unauthorized();
     app.post(&url)
-        .token("adp_u_not-a-real-token")
+        .token("efm_u_not-a-real-token")
         .json(source_bundle("1.0.0"))
         .await
         .assert_unauthorized();
@@ -41,7 +41,7 @@ async fn only_the_sha256_of_a_token_is_stored(_app: Application) -> laravel::Res
     let stored = Credential::find(issued.credential.id).await?.or_abort(500)?;
     assert_eq!(stored.token_hash, app::support::digest::secret_hash(&issued.token));
     assert_ne!(stored.token_hash, issued.token);
-    assert!(issued.token.starts_with("adp_u_") && issued.token.len() == 50);
+    assert!(issued.token.starts_with("efm_u_") && issued.token.len() == 50);
     assert_eq!(stored.prefix, issued.token[..12]);
     assert!(
         !serde_json::to_string(&stored)?.contains(&stored.token_hash),

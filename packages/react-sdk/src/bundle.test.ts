@@ -97,8 +97,8 @@ describe('client bundle', () => {
     'innerHTML',
     'dangerouslySetInnerHTML',
     'signing',
-    'x-adaptive-signature',
-    'x-adaptive-key-id',
+    'x-eachform-signature',
+    'x-eachform-key-id',
     'createHmac',
   ])('does not contain %j', (needle) => {
     expect(readable.code).not.toContain(needle);

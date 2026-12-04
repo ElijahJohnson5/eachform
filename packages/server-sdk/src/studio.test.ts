@@ -20,7 +20,7 @@ const draft = { featureId, draftId, slug: 'studio-tenant-test', revision: 1, sou
 function browser(method = 'GET', init: RequestInit = {}): Request {
   const headers = new Headers({
     ...(method === 'POST' ? { origin } : {}),
-    'x-adaptive-request': '1',
+    'x-eachform-request': '1',
     cookie: 'host-session=private',
   });
   for (const [name, value] of new Headers(init.headers)) headers.set(name, value);
@@ -30,14 +30,14 @@ function browser(method = 'GET', init: RequestInit = {}): Request {
 function relay(resolveAuthor: () => Promise<TrustedContext | null> = async () => author) {
   return createStudioHandlers({
     allowedOrigin: origin,
-    controlPlane: { url: 'http://127.0.0.1:8000', brokerToken: 'adp_sb_private' },
+    controlPlane: { url: 'http://127.0.0.1:8000', brokerToken: 'efm_sb_private' },
     resolveAuthor,
   });
 }
 
 function stubExchange(): ReturnType<typeof vi.fn<typeof fetch>> {
   const transport = vi.fn<typeof fetch>();
-  transport.mockResolvedValueOnce(Response.json({ token: 'adp_ss_private', expiresAt: 'unused' }));
+  transport.mockResolvedValueOnce(Response.json({ token: 'efm_ss_private', expiresAt: 'unused' }));
   vi.stubGlobal('fetch', transport);
   return transport;
 }
@@ -60,7 +60,7 @@ describe('Studio host relay', () => {
       'http://127.0.0.1:8000/api/v1/studio/capabilities',
     ]);
     const exchange = transport.mock.calls[0]?.[1];
-    expect(exchange?.headers).toMatchObject({ authorization: 'Bearer adp_sb_private' });
+    expect(exchange?.headers).toMatchObject({ authorization: 'Bearer efm_sb_private' });
     expect(new Headers(exchange?.headers).has('cookie')).toBe(false);
     const sent = exchange?.body;
     if (!(sent instanceof Uint8Array)) throw new Error('the exchange must send a JSON body');
@@ -73,7 +73,7 @@ describe('Studio host relay', () => {
     });
     expect(transport.mock.calls[1]?.[1]?.headers).toEqual({
       accept: 'application/json',
-      authorization: 'Bearer adp_ss_private',
+      authorization: 'Bearer efm_ss_private',
     });
   });
 
@@ -82,7 +82,7 @@ describe('Studio host relay', () => {
     transport.mockResolvedValueOnce(
       Response.json({ ...draft, source: 'never_return' }, { status: 201 }),
     );
-    transport.mockResolvedValueOnce(Response.json({ token: 'adp_ss_next' }));
+    transport.mockResolvedValueOnce(Response.json({ token: 'efm_ss_next' }));
     transport.mockResolvedValueOnce(Response.json(draft));
     const studio = relay();
     const created = await studio.handle(browser('POST'), ['drafts']);
@@ -121,7 +121,7 @@ describe('Studio host relay', () => {
       studio.handle(browser('GET', { headers: { 'sec-fetch-site': 'cross-site' } }), [
         'capabilities',
       ]),
-      studio.handle(browser('GET', { headers: { 'x-adaptive-request': '' } }), ['capabilities']),
+      studio.handle(browser('GET', { headers: { 'x-eachform-request': '' } }), ['capabilities']),
       studio.handle(browser(), ['drafts', '../publish']),
       studio.handle(browser('POST', { body: JSON.stringify({ tenantId: 'tenant-b' }) }), [
         'drafts',

@@ -269,10 +269,10 @@ describe('idempotency', () => {
     const keys = storage.inner.keys();
     // One entry per tenant, and each tenant's own count of live entries (its quota).
     expect(keys).toEqual([
-      'adaptive/v1/app_fieldservice/development/tenant-a/_sys/action-count/n',
-      `adaptive/v1/app_fieldservice/development/tenant-a/_sys/actions/jobs.recordInspection/${KEY}`,
-      'adaptive/v1/app_fieldservice/development/tenant-b/_sys/action-count/n',
-      `adaptive/v1/app_fieldservice/development/tenant-b/_sys/actions/jobs.recordInspection/${KEY}`,
+      'eachform/v1/app_fieldservice/development/tenant-a/_sys/action-count/n',
+      `eachform/v1/app_fieldservice/development/tenant-a/_sys/actions/jobs.recordInspection/${KEY}`,
+      'eachform/v1/app_fieldservice/development/tenant-b/_sys/action-count/n',
+      `eachform/v1/app_fieldservice/development/tenant-b/_sys/actions/jobs.recordInspection/${KEY}`,
     ]);
   });
 
@@ -406,7 +406,7 @@ function entries(tenant = 'tenant-a'): string[] {
 /** The tenant's live entry count (its quota counter). */
 async function liveCount(tenant = 'tenant-a'): Promise<number> {
   const entry = await storage.inner.get(
-    `adaptive/v1/app_fieldservice/development/${tenant}/_sys/action-count/n`,
+    `eachform/v1/app_fieldservice/development/${tenant}/_sys/action-count/n`,
   );
   if (!entry) return 0;
   const parsed: { count: number } = JSON.parse(new TextDecoder().decode(entry.value));

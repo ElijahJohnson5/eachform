@@ -204,7 +204,7 @@ run = [
 # --- Runtime sidecar (P1-C) -------------------------------------------------
 [tasks."runtime:serve"]
 description = "Run the runtime sidecar on 127.0.0.1:7171 (needs EACHFORM_RUNTIME_KEYS; config: EACHFORM_LOCAL_CONFIG, default the infra/runtime example)"
-run = "cargo run -q -p eachform-runtime --bin eachform-runtime --locked -- serve --config \"${EACHFORM_LOCAL_CONFIG:-infra/runtime/example/adaptive.local.json}\""
+run = "cargo run -q -p eachform-runtime --bin eachform-runtime --locked -- serve --config \"${EACHFORM_LOCAL_CONFIG:-infra/runtime/example/eachform.local.json}\""
 
 [tasks."runtime:image"]
 description = "Build the runtime sidecar container image (eachform-runtime:dev)"
@@ -342,11 +342,11 @@ env.EACHFORM_RUNTIME_KEY_ID = "{{env.EACHFORM_RUNTIME_KEYS | default(value='') |
 env.EACHFORM_RUNTIME_SECRET = "{{env.EACHFORM_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | last}}"
 
 [tasks."refapp:contract"]
-description = "Export the reference app's Eachform contract (src/server/eachform.ts) to adaptive/contracts/"
+description = "Export the reference app's Eachform contract (src/server/eachform.ts) to eachform/contracts/"
 dir = "apps/reference-field-service"
 run = [
   "pnpm run eachform:contract",
-  "pnpm exec oxfmt --write adaptive/contracts/fieldservice.contract.json",
+  "pnpm exec oxfmt --write eachform/contracts/fieldservice.contract.json",
 ]
 
 [tasks."refapp:contract-check"]
@@ -362,11 +362,11 @@ run = [
   "mkdir -p target/refapp-runtime",
   "find target/refapp-runtime -mindepth 1 -delete",
   "mkdir -p target/refapp-runtime/contracts target/refapp-runtime/features",
-  "cp apps/reference-field-service/adaptive/adaptive.local.json target/refapp-runtime/",
-  "cp apps/reference-field-service/adaptive/contracts/fieldservice.contract.json target/refapp-runtime/contracts/",
+  "cp apps/reference-field-service/eachform/eachform.local.json target/refapp-runtime/",
+  "cp apps/reference-field-service/eachform/contracts/fieldservice.contract.json target/refapp-runtime/contracts/",
   "cp -R target/features/installation-compliance target/refapp-runtime/features/",
   # Pin the contract and the freshly built manifest by digest (contractDigest, manifestDigest).
-  "node --conditions=@eachform/source apps/reference-field-service/src/scripts/pin-runtime-config.ts target/refapp-runtime/adaptive.local.json",
+  "node --conditions=@eachform/source apps/reference-field-service/src/scripts/pin-runtime-config.ts target/refapp-runtime/eachform.local.json",
 ]
 
 [tasks."refapp:runtime:up"]

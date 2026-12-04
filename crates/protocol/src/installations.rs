@@ -22,7 +22,7 @@ pub struct EnvironmentRef {
 }
 
 /// Desired installations of one environment at one generation, payload type
-/// `adaptive/installation-snapshot` (`installation-snapshot`).
+/// `eachform/installation-snapshot` (`installation-snapshot`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct InstallationSnapshot {
@@ -66,7 +66,7 @@ pub struct SnapshotInstallation {
     pub collections: Vec<String>,
 }
 
-/// Which tenants have guards on which hooks, payload type `adaptive/installation-index`
+/// Which tenants have guards on which hooks, payload type `eachform/installation-index`
 /// (`installation-index`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -182,7 +182,7 @@ pub fn installation_index_for(
     })
 }
 
-/// Host-local kill switch, `adaptive.policy.json` (`kill-switch-policy`).
+/// Host-local kill switch, `eachform.policy.json` (`kill-switch-policy`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KillSwitchPolicy {
@@ -309,7 +309,7 @@ pub struct KillSwitchStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuntimeMode {
-    /// `adaptive.local.json`.
+    /// `eachform.local.json`.
     Local,
     /// Signed snapshots from the control plane.
     Managed,

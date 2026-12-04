@@ -447,24 +447,24 @@ describe('evaluateGuard: authenticates the runtime’s answer', () => {
       'a MAC for another key id',
       (request) => ({
         ...outcome('allowed')(request),
-        headers: { 'x-adaptive-key-id': 'other-key' },
+        headers: { 'x-eachform-key-id': 'other-key' },
       }),
     ],
     [
       'a malformed MAC',
       (request) => ({
         ...outcome('allowed')(request),
-        headers: { 'x-adaptive-response-signature': `v1=${'0'.repeat(64)}` },
+        headers: { 'x-eachform-response-signature': `v1=${'0'.repeat(64)}` },
       }),
     ],
     [
       'a MAC without the v1= prefix',
       (request) => {
         const mac = responseMacHeaders(request, KEYS, 200, bytes(ALLOWED(request)));
-        const signature = mac['x-adaptive-response-signature'] ?? '';
+        const signature = mac['x-eachform-response-signature'] ?? '';
         return {
           body: ALLOWED(request),
-          headers: { ...mac, 'x-adaptive-response-signature': signature.slice(3) },
+          headers: { ...mac, 'x-eachform-response-signature': signature.slice(3) },
         };
       },
     ],

@@ -23,20 +23,20 @@ curl -s http://127.0.0.1:7171/v1/health
 `${EACHFORM_RUNTIME_CONFIG_DIR:-./runtime/example}` read-only at `/etc/eachform`. The example is
 a UI-only bundle that lets the container start with a known state. Point
 `EACHFORM_RUNTIME_CONFIG_DIR` (relative to `infra/`, or absolute) at a directory holding a real
-`adaptive.local.json` and its bundles. The host backend uses the same key id and secret to sign
+`eachform.local.json` and its bundles. The host backend uses the same key id and secret to sign
 its requests.
 
 Without Docker:
 
 ```sh
 cargo build -p eachform-runtime
-EACHFORM_RUNTIME_KEYS=local:<64 hex> target/debug/eachform-runtime serve --config path/to/adaptive.local.json
+EACHFORM_RUNTIME_KEYS=local:<64 hex> target/debug/eachform-runtime serve --config path/to/eachform.local.json
 ```
 
 | Variable                         | Default                                      | Meaning                                                                                |
 | -------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `EACHFORM_RUNTIME_KEYS`          | (required)                                   | `id:hexsecret[,id:hexsecret]`; id `^[a-z0-9-]{1,32}$`, lowercase hex secret ≥ 32 bytes |
-| `EACHFORM_LOCAL_CONFIG`          | (image: `/etc/eachform/adaptive.local.json`) | Config file when `--config` is not given                                               |
+| `EACHFORM_LOCAL_CONFIG`          | (image: `/etc/eachform/eachform.local.json`) | Config file when `--config` is not given                                               |
 | `EACHFORM_RUNTIME_LISTEN`        | `127.0.0.1:7171` (image: `0.0.0.0:7171`)     | Listen address when `--listen` is not given                                            |
 | `EACHFORM_RUNTIME_LOG`           | `info`                                       | `error`, `warn`, `info`, `debug` or `trace`                                            |
 | `EACHFORM_RUNTIME_LOG_FORMAT`    | `text` (image: `json`)                       | Structured logs on stderr                                                              |
@@ -58,7 +58,7 @@ eachform-runtime serve \
   --credential-file /etc/eachform/runtime-credential \
   --trust-root /etc/eachform/trust-root.json \
   --cache-dir /var/lib/eachform \
-  [--policy-file /etc/eachform/adaptive.policy.json] [--poll-interval 30] \
+  [--policy-file /etc/eachform/eachform.policy.json] [--poll-interval 30] \
   [--ca-file /etc/eachform/ca.pem] [--allow-plain-http] [--listen 127.0.0.1:7171]
 ```
 
@@ -141,7 +141,7 @@ still refused, while the highest one itself can be re-activated.
 
 ## Kill switch
 
-`--policy-file` (`EACHFORM_POLICY_FILE`) names the host operator's `adaptive.policy.json`
+`--policy-file` (`EACHFORM_POLICY_FILE`) names the host operator's `eachform.policy.json`
 (protocol `kill-switch-policy`, ADR-0008), read in both modes without the control plane:
 
 ```json
@@ -208,7 +208,7 @@ still refused, while the highest one itself can be re-activated.
   `unavailable` instead, see "States"), or the nonce cache partition of the request's
   tenant or key id is full of live nonces (fail closed, nothing is evicted).
 - **Response MAC:** every response to a request whose signature verified (200, the 400s found
-  after verification, 503) carries `x-adaptive-key-id` and `x-adaptive-response-signature`, an
+  after verification, 503) carries `x-eachform-key-id` and `x-eachform-response-signature`, an
   HMAC-SHA256 under a key derived from the request's secret (`protocol/README.md`, "Signed
   responses"). The SDK rejects a 200 without a valid one. 401s, the 400s sent before the
   signature is checked, 404, 405 and health never carry it, so health is advisory only.
@@ -311,7 +311,7 @@ refuses a replay. A nonce is held for about 30 s on average and 60 s at most.
 
 The runtime refuses to start if any of these fails (`Installations::load`):
 
-- `adaptive.local.json` is a valid protocol `local-installation-config` (all four validation
+- `eachform.local.json` is a valid protocol `local-installation-config` (all four validation
   stages): no unknown members or duplicate keys, protocol 1, generation at most 2^53 − 1, valid
   ids, at most 64 features, 1024 installations and 64 grants each, no tenant/feature or grant
   listed twice, every installed feature configured, and relative paths that cannot name `..`,
