@@ -1,0 +1,1005 @@
+{
+  "protocol": 1,
+  "guards": [
+    {
+      "name": "a standard job completes without evidence",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-1",
+          "kind": "standard",
+          "valueCents": 900000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "a commercial job of exactly $5,000 completes with photos and a checklist, without approval",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-2",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "a commercial job under $5,000 without evidence is denied",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-8",
+          "kind": "commercial",
+          "valueCents": 499999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "a commercial job over $5,000 with two photos is denied",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user-1",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job-3",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "an incomplete checklist is denied",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-4",
+          "kind": "commercial",
+          "valueCents": 750000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "a missing supervisor approval is denied",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-5",
+          "kind": "commercial",
+          "valueCents": 750000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.supervisor_approval_missing"
+      }
+    },
+    {
+      "name": "a rejected supervisor approval is denied",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-6",
+          "kind": "commercial",
+          "valueCents": 750000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": false,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.supervisor_approval_missing"
+      }
+    },
+    {
+      "name": "a commercial job with full evidence completes",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-7",
+          "kind": "commercial",
+          "valueCents": 1250000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-0-no-evidence",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 0,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-499999-evidence-no-approval",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 499999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo_1"
+            },
+            {
+              "id": "photo_2"
+            },
+            {
+              "id": "photo_3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-499999-no-evidence-approved",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 499999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-499999-no-evidence",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 499999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-499999-photos-only-approved",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 499999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo_1"
+            },
+            {
+              "id": "photo_2"
+            },
+            {
+              "id": "photo_3"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500000-evidence-no-approval",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo_1"
+            },
+            {
+              "id": "photo_2"
+            },
+            {
+              "id": "photo_3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500000-float-notation",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500000.0,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500000-full-evidence",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo_1"
+            },
+            {
+              "id": "photo_2"
+            },
+            {
+              "id": "photo_3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500000-no-evidence-approved",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500000-no-evidence",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500000-photos-only-approved",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo_1"
+            },
+            {
+              "id": "photo_2"
+            },
+            {
+              "id": "photo_3"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500001-approval-false",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "ph_1"
+            },
+            {
+              "id": "ph_2"
+            },
+            {
+              "id": "ph_3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": false,
+            "approverId": "user_9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.supervisor_approval_missing"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500001-approval-null",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "ph_1"
+            },
+            {
+              "id": "ph_2"
+            },
+            {
+              "id": "ph_3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.supervisor_approval_missing"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500001-checklist-incomplete",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "ph_1"
+            },
+            {
+              "id": "ph_2"
+            },
+            {
+              "id": "ph_3"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500001-full-evidence",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "ph_1"
+            },
+            {
+              "id": "ph_2"
+            },
+            {
+              "id": "ph_3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500001-no-evidence-approved",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500001-no-evidence",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500001-photos-only",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "ph_1"
+            },
+            {
+              "id": "ph_2"
+            },
+            {
+              "id": "ph_3"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-500001-two-photos",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "ph_1"
+            },
+            {
+              "id": "ph_2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "shared fixture jbc-commercial-max-value-full-evidence",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "commercial",
+          "valueCents": 9007199254740991,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "ph_1"
+            },
+            {
+              "id": "ph_2"
+            },
+            {
+              "id": "ph_3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "shared fixture jbc-standard-500001-no-evidence",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "standard",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "shared fixture jbc-standard-high-value-no-evidence",
+      "hook": "job.beforeComplete",
+      "context": {
+        "tenantId": "tenant-a",
+        "actor": {
+          "id": "user_123",
+          "roles": ["technician"]
+        }
+      },
+      "input": {
+        "job": {
+          "id": "job_1",
+          "kind": "standard",
+          "valueCents": 99999999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    }
+  ]
+}
