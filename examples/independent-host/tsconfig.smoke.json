@@ -1,0 +1,6 @@
+{
+  // Smoke test (not host code): Playwright's declarations need the DOM library.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["es2024", "dom"], "skipLibCheck": true },
+  "include": ["smoke/**/*.ts"]
+}
