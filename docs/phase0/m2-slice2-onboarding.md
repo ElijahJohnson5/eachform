@@ -341,16 +341,18 @@ Findings in this slice:
   ("Run it") without help, timing it from the first command to alice's panel and noting every
   question and error.
 
-## Open questions
+## Decisions
 
-1. **Trust step.** Keep `eachform:trust` as an explicit step, or record the pins automatically on
-   the first `eachform:up` when there are none (like a lockfile) and save one step?
-2. **Kit authenticity.** Should the provider sign `eachform-devkit.json` (SLH-DSA, ADR-0010, with
-   the existing trust-root tooling), so that `trust` checks a signature instead of trusting on
-   first use?
-3. **Platforms.** Should the kit be built for both amd64 and arm64, for macOS developers?
-4. **Distribution.** Should the image be published to a registry by digest and the packages to a
-   private npm registry? `dev up` would then `docker pull image@sha256:…`, and the `file:`
-   tarballs and the `node_modules` check would go away.
-5. **Restarts.** Should the container restart with Docker (`unless-stopped`, as in compose)? Today
-   a developer runs `eachform:up` again after a reboot.
+The open questions from this slice were decided on 2026-12-03 and are recorded in
+[ADR-0014](../adr/0014-development-runtime-kit.md):
+
+1. **Trust step:** stays explicit (`eachform:trust`). An app commits its pins once, and teammates
+   use the committed pins.
+2. **Kit authenticity:** algorithm deferred. Before the kit goes beyond the internal trial, it must
+   be verifiable against a trusted digest or signature before `npm install`; today the checks in
+   `eachform:up` run after installation.
+3. **Platforms:** an arm64 kit is built and tested when the first Apple Silicon tester is lined up.
+4. **Distribution:** registries are deferred until the kit handoff is a bottleneck. Ownership of
+   the `@eachform` npm scope must be verified before anything relies on public npm resolution.
+5. **Restarts:** startup stays explicit; the dev runtime is a development process tied to a
+   checkout.
