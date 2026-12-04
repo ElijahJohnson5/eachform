@@ -145,7 +145,7 @@ describe('exportCatalog', () => {
     expect(catalog.renderer.pageNodes).not.toContain('button');
     expect(catalog.renderer.nodes).toContain('button');
     // Storage support, with the surface's access classes and never their `authorize`.
-    expect(catalog.storage?.viewKinds).toEqual(['create', 'detail', 'edit', 'list']);
+    expect(catalog.storage?.viewKinds).toEqual(['action', 'create', 'detail', 'edit', 'list']);
     expect(catalog.storage?.limits['listLimit']).toBe(50);
     expect(catalog.storage?.surfaces).toEqual({
       'custom.page': {
@@ -224,7 +224,8 @@ describe('exportCatalog', () => {
     expect(catalog.capabilities['resource:jobs.search']?.authorable).toBe(false);
     expect(codes).toContain('resource:jobs.search catalog.meaning_unknown');
     expect(catalog.capabilities['action:jobs.complete']?.authorable).toBe(false);
-    expect(codes).toContain('action:jobs.complete catalog.action_not_authorable');
+    // Opted in, but it does not say what it changes (ADR-0018).
+    expect(codes).toContain('action:jobs.complete catalog.effect_unknown');
     for (const diagnostic of catalog.diagnostics) expect(diagnostic.fix).toBeTruthy();
   });
 

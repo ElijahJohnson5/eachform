@@ -35,6 +35,7 @@ import type {
   SurfaceStorage,
 } from '@eachform/protocol';
 
+import { catalogEffect, checkEffectOption } from './catalog-effect.ts';
 import type { ContractSources, ExportedContract } from './contract.ts';
 import { schemaKey } from './contract.ts';
 import { EachformConfigError } from './errors.ts';
@@ -60,7 +61,7 @@ const NON_PAGE_NODES: ReadonlySet<string> = new Set(['button']);
 
 /** What the plan compiler supports for feature-owned collections (catalog `storage`). */
 export const STORAGE_SUPPORT = {
-  viewKinds: ['create', 'detail', 'edit', 'list'],
+  viewKinds: ['action', 'create', 'detail', 'edit', 'list'],
   fieldTypes: ['boolean', 'enum', 'integer', 'number', 'string'],
   limits: {
     collections: 16,
@@ -187,7 +188,7 @@ export function exportCatalog(
       description: surface.description,
       permissions: surface.permissions,
       schemas: { context: schemaKey('pageSurface', surface.name, 'context') },
-      relationships: allowlists(surface.slot.resources, new Set()),
+      relationships: allowlists(surface.slot.resources, surface.slot.actions),
       catalog: surface.catalog,
       warningsOf: { kind: 'pageSurface', name: surface.name },
       plannable: true,
@@ -238,7 +239,7 @@ export function exportCatalog(
       relationships: [],
       catalog: action.catalog,
       warningsOf: { kind: 'action', name: action.name },
-      plannable: false,
+      plannable: true,
     });
   }
   for (const hook of sources.hooks.values()) {
@@ -320,6 +321,16 @@ export function exportCatalog(
         fix(entry.kind, entry.name, 'drop catalog.authorable until plans support this kind'),
       );
     }
+    const effect = entry.kind === 'action' ? catalogEffect(entry.catalog) : undefined;
+    if (authorable && entry.kind === 'action' && effect === undefined) {
+      authorable = false;
+      diagnose(
+        'catalog.effect_unknown',
+        'warning',
+        `action ${entry.name} does not say what it changes, so a plan cannot use it as a step`,
+        fix(entry.kind, entry.name, 'describe its effect in catalog.effect.description'),
+      );
+    }
     if (authorable && entry.kind !== 'navigation' && entry.permissions.length === 0) {
       authorable = false;
       diagnose(
@@ -369,6 +380,7 @@ export function exportCatalog(
       description: entry.description,
       ...(entry.catalog?.meaning === undefined ? {} : { meaning: entry.catalog.meaning }),
       authorable,
+      ...(effect === undefined ? {} : { effect }),
       permissions: [...entry.permissions],
       schemas: { ...entry.schemas },
       relationships,
@@ -516,7 +528,7 @@ export function checkCatalogOptions(
     throw new EachformConfigError(`${label}: catalog.${what}`);
   };
   if (typeof options !== 'object' || options === null || Array.isArray(options)) {
-    fail('must be { authorable?, meaning?, relationships? }');
+    fail('must be { authorable?, meaning?, relationships?, effect? }');
   }
   if (options.authorable !== undefined && typeof options.authorable !== 'boolean') {
     fail('authorable must be a boolean');
@@ -533,7 +545,9 @@ export function checkCatalogOptions(
   if (!Array.isArray(relationships) || relationships.length > 16) {
     fail('relationships must be an array of at most 16 relationships');
   }
+  const effect = checkEffectOption(options, fail);
   return Object.freeze({
+    ...(effect === undefined ? {} : { effect }),
     ...(options.authorable === undefined ? {} : { authorable: options.authorable }),
     ...(options.meaning === undefined ? {} : { meaning: options.meaning }),
     ...(options.relationships === undefined

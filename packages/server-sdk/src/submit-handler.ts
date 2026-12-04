@@ -105,6 +105,9 @@ const TITLES: Readonly<Record<RouteErrorCode, string>> = {
   invalid_values: 'Invalid values',
   version_conflict: 'Changed by someone else',
   record_limit: 'Limit reached',
+  transition_not_allowed: 'Not allowed in this state',
+  idempotency_conflict: 'Request key reused',
+  sequence_in_progress: 'In progress',
   busy: 'Busy',
   unavailable: 'Unavailable',
   internal: 'Internal error',
@@ -122,6 +125,9 @@ const DETAILS: Readonly<Record<RouteErrorCode, string>> = {
   invalid_values: 'Some values are not valid.',
   version_conflict: 'This record was changed after you opened it. Review the current values.',
   record_limit: 'No more records can be saved here.',
+  transition_not_allowed: 'This record is no longer in a state that allows this. Reload it.',
+  idempotency_conflict: 'This request key was already used for a different request.',
+  sequence_in_progress: 'The same request is still being processed. Try again shortly.',
   busy: 'Too many changes at once. Try again.',
   unavailable: 'This cannot be done right now. Try again later.',
   internal: 'Something went wrong.',
@@ -584,7 +590,8 @@ async function handle(
   let result: Response | SubmitResponse;
   if (isForm(body)) {
     const form = findForm(panel.tree.root, body.formId);
-    if (!form) throw new RouteError('not_found', 'no such form in the panel');
+    // Action sequences exist on pages only (the runtime refuses them in slot trees).
+    if (!form || form.submit.steps) throw new RouteError('not_found', 'no such form in the panel');
     trigger = form;
     trail.trigger = { kind: 'form', id: form.id };
     result = await submitForm(submission(form), body, form);

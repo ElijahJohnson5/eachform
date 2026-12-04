@@ -317,6 +317,9 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
   }
   for (const form of Object.values(panel.forms ?? {})) {
     if (form?.saveRecord) use(form.saveRecord.collection, 'update');
+    for (const step of form?.steps ?? []) {
+      if (step.transition) use(step.transition.collection, 'transition');
+    }
     if (form?.createRecord) {
       if (!scope.page) throw new PanelDrop('creates_not_allowed_in_slot');
       use(form.createRecord.collection, 'create');
