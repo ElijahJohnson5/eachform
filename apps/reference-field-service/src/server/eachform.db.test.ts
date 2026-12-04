@@ -41,6 +41,24 @@ describe('Eachform contract', () => {
     expect(await eachform.checkContract(file)).toMatchObject({ upToDate: true });
   });
 
+  it('matches the committed capability catalog, with nothing left unexplained', async () => {
+    const file = fileURLToPath(
+      new URL('../../eachform/contracts/fieldservice.catalog.json', import.meta.url),
+    );
+    expect(await eachform.checkCatalog(file)).toMatchObject({ upToDate: true });
+    const { catalog } = eachform.exportCatalog();
+    const authorable = Object.entries(catalog.capabilities)
+      .filter(([, capability]) => capability?.authorable)
+      .map(([id]) => id);
+    expect(authorable.toSorted()).toEqual([
+      'navigation:custom.page',
+      'pageSurface:custom.page',
+      'resource:jobs.get',
+      'resource:jobs.list',
+    ]);
+    expect(catalog.diagnostics).toEqual([]);
+  });
+
   it('keeps feature storage in its own schema, created by migrations 0005 and 0006', async () => {
     const dir = new URL('../../migrations/', import.meta.url);
     const created = await readFile(new URL('0005_adaptive_feature_storage.sql', dir), 'utf8');
@@ -57,10 +75,11 @@ describe('Eachform contract', () => {
     expect(rows).toEqual([{ table: 'eachform.feature_storage' }]);
   });
 
-  it('declares one slot, one resource, one action and one guard hook, with no schema warnings', () => {
+  it('declares one slot, one page surface, two resources, one action and one guard hook, with no schema warnings', () => {
     const { bundle, warnings } = eachform.exportContract();
     expect(Object.keys(bundle.slots)).toEqual(['job.details.sidebar']);
-    expect(Object.keys(bundle.resources)).toEqual(['jobs.get']);
+    expect(Object.keys(bundle.pageSurfaces ?? {})).toEqual(['custom.page']);
+    expect(Object.keys(bundle.resources).toSorted()).toEqual(['jobs.get', 'jobs.list']);
     expect(bundle.actions['jobs.recordInspection']).toMatchObject({
       version: '1.0.0',
       permissions: ['inspections.write'],

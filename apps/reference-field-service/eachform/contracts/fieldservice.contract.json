@@ -21,6 +21,14 @@
       "version": "1.0.0"
     }
   },
+  "pageSurfaces": {
+    "custom.page": {
+      "context": "pageSurface.custom.page.context",
+      "description": "A feature page of the signed-in app at /custom/<slug>, with an optional job id from the URL (?jobId=). Pages read only the listed resources and render read-only.",
+      "permissions": ["jobs.read"],
+      "version": "1.0.0"
+    }
+  },
   "permissions": {
     "inspections.write": {
       "description": "Record an installation inspection of a job the user works on (the job's checklist)."
@@ -35,6 +43,13 @@
       "description": "One job the signed-in user can see, with photo, checklist and approval status.",
       "input": "resource.jobs.get.input",
       "output": "resource.jobs.get.output",
+      "permissions": ["jobs.read"],
+      "version": "1.0.0"
+    },
+    "jobs.list": {
+      "description": "Jobs the signed-in user can see, by scheduled date: technicians their assigned jobs, supervisors and admins every job of the organization. Optionally one status; at most 50.",
+      "input": "resource.jobs.list.input",
+      "output": "resource.jobs.list.output",
       "permissions": ["jobs.read"],
       "version": "1.0.0"
     }
@@ -170,6 +185,17 @@
       "title": "JobBeforeCompleteInput",
       "type": "object"
     },
+    "pageSurface.custom.page.context": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "resource.jobs.get.input": {
       "additionalProperties": false,
       "properties": {
@@ -229,6 +255,79 @@
         "checklistComplete",
         "supervisorApproved"
       ],
+      "type": "object"
+    },
+    "resource.jobs.list.input": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "status": {
+          "enum": ["scheduled", "in_progress", "completed"]
+        }
+      },
+      "type": "object"
+    },
+    "resource.jobs.list.output": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "customerName": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "enum": ["commercial", "standard"]
+              },
+              "scheduledFor": {
+                "maxLength": 32,
+                "type": "string"
+              },
+              "status": {
+                "enum": ["scheduled", "in_progress", "completed"]
+              },
+              "technicianName": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "valueCents": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "kind",
+              "valueCents",
+              "status",
+              "customerName",
+              "scheduledFor",
+              "technicianName"
+            ],
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        }
+      },
+      "required": ["items"],
       "type": "object"
     },
     "slot.job.details.sidebar.context": {

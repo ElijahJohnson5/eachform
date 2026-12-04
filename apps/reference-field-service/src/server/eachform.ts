@@ -15,10 +15,11 @@ import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb, getPool } from './db/client.ts';
 import { appOrigin, trustedContextFor } from './eachform-context.ts';
 import { canAccessJobEvidence, canRecordEvidence, recordInspection } from './jobs/evidence.ts';
-import { getJobForActor } from './jobs/queries.ts';
+import { canOpenFeaturePages } from './jobs/permissions.ts';
+import { getJobForActor, listJobsForActor } from './jobs/queries.ts';
 
-// The app's Eachform integration (server only): one slot, one read resource, one action, one
-// guard hook, and feature storage. Tenant and actor always come from the app's own session or
+// The app's Eachform integration (server only): one slot, one page surface with a navigation
+// placement, two read resources, one action, one guard hook, and feature storage. Tenant and actor always come from the app's own session or
 // API token, never from a request body. The runtime sidecar is reached over a private network;
 // browsers only talk to /api/eachform/slots and /api/eachform/submit.
 
@@ -59,6 +60,57 @@ const JobViewSchema = jsonSchema({
 
 /** Output of the `jobs.get` resource. */
 export type JobView = InferValue<typeof JobViewSchema>;
+
+const JOB_STATUS = { enum: ['scheduled', 'in_progress', 'completed'] } as const;
+
+const JobListInput = jsonSchema({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    status: JOB_STATUS,
+    limit: { type: 'integer', minimum: 1, maximum: 50 },
+  },
+});
+
+const JobListSchema = jsonSchema({
+  type: 'object',
+  additionalProperties: false,
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      maxItems: 50,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'id',
+          'title',
+          'kind',
+          'valueCents',
+          'status',
+          'customerName',
+          'scheduledFor',
+          'technicianName',
+        ],
+        properties: {
+          id: ID,
+          title: { type: 'string', maxLength: 200 },
+          kind: { enum: ['commercial', 'standard'] },
+          valueCents: COUNT,
+          status: JOB_STATUS,
+          customerName: { type: 'string', maxLength: 200 },
+          scheduledFor: { type: 'string', maxLength: 32 },
+          // Empty when no technician is assigned.
+          technicianName: { type: 'string', maxLength: 200 },
+        },
+      },
+    },
+  },
+});
+
+/** Most jobs one `jobs.list` call returns. */
+const JOB_LIST_LIMIT = 50;
 
 export { trustedContextFor } from './eachform-context.ts';
 
@@ -108,6 +160,12 @@ eachform.resource('jobs.get', {
   input: JobRef,
   output: JobViewSchema,
   permissions: ['jobs.read'],
+  catalog: {
+    authorable: true,
+    meaning:
+      'valueCents is the quoted job value in US cents. status scheduled and in_progress are open work; completed is closed.',
+    relationships: [{ type: 'names', field: '/jobId', entity: 'job' }],
+  },
   // The app's own access rule (tenant-scoped, technicians only their jobs), read once.
   authorize: async ({ host, input }) => {
     const details = await getJobForActor(getDb(), host, input.jobId);
@@ -123,6 +181,43 @@ eachform.resource('jobs.get', {
     checklistComplete: checklist !== null,
     supervisorApproved: approval !== null,
   }),
+});
+
+eachform.resource('jobs.list', {
+  version: '1.0.0',
+  description:
+    'Jobs the signed-in user can see, by scheduled date: technicians their assigned jobs, supervisors and admins every job of the organization. Optionally one status; at most 50.',
+  input: JobListInput,
+  output: JobListSchema,
+  permissions: ['jobs.read'],
+  catalog: {
+    authorable: true,
+    meaning:
+      'valueCents is the quoted job value in US cents. status scheduled and in_progress are open work; completed is closed. scheduledFor is a calendar date (YYYY-MM-DD); technicianName is empty when nobody is assigned.',
+    relationships: [
+      { type: 'names', field: '/items/id', entity: 'job', target: 'resource:jobs.get' },
+    ],
+  },
+  // The app's own visibility rule is the query itself (tenant-scoped, technicians only their
+  // jobs), so there is nothing to refuse up front.
+  authorize: () => true,
+  resolve: async ({ host, input }) => {
+    const jobs = await listJobsForActor(getDb(), host);
+    const items = jobs
+      .filter((job) => input.status === undefined || job.status === input.status)
+      .slice(0, input.limit ?? JOB_LIST_LIMIT)
+      .map((job) => ({
+        id: job.id,
+        title: job.title,
+        kind: job.kind,
+        valueCents: job.valueCents,
+        status: job.status,
+        customerName: job.customerName,
+        scheduledFor: job.scheduledFor,
+        technicianName: job.technicianName ?? '',
+      }));
+    return { items };
+  },
 });
 
 export const recordInspectionAction = eachform.action('jobs.recordInspection', {
@@ -183,5 +278,30 @@ eachform.slot('job.details.sidebar', {
   records: {
     authorize: ({ host, id, access }) => canAccessJobEvidence(host, id, access),
     collections: { 'installation-compliance': ['inspections'] },
+  },
+});
+
+// Feature pages under /custom/<slug>, listed in the main navigation. Registered once: pages and
+// their navigation entries come from installations, with no app code per feature. The route
+// context is a hint (an optional job id), re-authorized by the resources that read it.
+eachform.pageSurface('custom.page', {
+  version: '1.0.0',
+  description:
+    'A feature page of the signed-in app at /custom/<slug>, with an optional job id from the URL (?jobId=). Pages read only the listed resources and render read-only.',
+  context: jsonSchema({
+    type: 'object',
+    additionalProperties: false,
+    properties: { jobId: ID },
+  }),
+  permissions: ['jobs.read'],
+  resources: ['jobs.list', 'jobs.get'],
+  navigation: { placement: 'main', description: 'The main navigation of the signed-in app.' },
+  // The app's rule for feature pages, for listing and opening alike: organization-wide pages
+  // are for supervisors and admins of the organization the session is in.
+  authorize: ({ host, tenantId }) =>
+    host.tenantExternalId === tenantId && canOpenFeaturePages(host.role),
+  catalog: {
+    authorable: true,
+    relationships: [{ type: 'names', field: '/jobId', entity: 'job', target: 'resource:jobs.get' }],
   },
 });

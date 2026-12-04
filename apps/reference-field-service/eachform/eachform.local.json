@@ -2,10 +2,15 @@
   "protocol": 1,
   "appId": "fieldservice",
   "environment": "development",
-  "generation": 2,
+  "generation": 3,
   "contract": "contracts/fieldservice.contract.json",
   "features": {
-    "installation-compliance": { "bundle": "features/installation-compliance" }
+    "installation-compliance": {
+      "bundle": "features/installation-compliance"
+    },
+    "scheduled-jobs": {
+      "bundle": "features/scheduled-jobs"
+    }
   },
   "installations": [
     {
@@ -13,6 +18,11 @@
       "feature": "installation-compliance",
       "grants": ["jobs.read", "inspections.write"],
       "collections": ["inspections"]
+    },
+    {
+      "tenantId": "tenant-a",
+      "feature": "scheduled-jobs",
+      "grants": ["jobs.read"]
     }
   ]
 }

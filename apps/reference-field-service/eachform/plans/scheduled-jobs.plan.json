@@ -1,0 +1,50 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "scheduled-jobs",
+    "version": "1.0.0",
+    "description": "Scheduled jobs: the organization's upcoming jobs on one page, and a summary page for one job, for supervisors and admins."
+  },
+  "pins": {
+    "catalog": "sha256:301f2857532b04680beef204f44eeb8866cafbc407f78e89945b86c907e711f7",
+    "contract": "sha256:0aaeac47b0e5e73fadbca44f8d7ccc3b2ea0a572ac662ba9be4cc5b579c29042"
+  },
+  "permissions": ["jobs.read"],
+  "pages": {
+    "scheduled-jobs": {
+      "surface": "custom.page",
+      "slug": "scheduled-jobs",
+      "title": "Scheduled jobs",
+      "navigation": { "label": "Scheduled jobs", "order": 10 },
+      "audience": { "roles": ["supervisor", "admin"] },
+      "view": {
+        "kind": "list",
+        "source": { "resource": "jobs.list", "input": { "status": { "const": "scheduled" } } },
+        "items": "items",
+        "fields": [
+          { "label": "Job", "value": { "field": "title" } },
+          { "label": "Customer", "value": { "field": "customerName" } },
+          { "label": "Scheduled for", "value": { "field": "scheduledFor" } },
+          { "label": "Technician", "value": { "field": "technicianName" } },
+          { "label": "Status", "value": { "field": "status" }, "display": "badge" }
+        ]
+      }
+    },
+    "job-summary": {
+      "surface": "custom.page",
+      "slug": "job-summary",
+      "title": "Job summary",
+      "audience": { "roles": ["supervisor", "admin"] },
+      "view": {
+        "kind": "detail",
+        "source": { "resource": "jobs.get", "input": { "jobId": { "context": "jobId" } } },
+        "fields": [
+          { "label": "Job", "value": { "context": "jobId" } },
+          { "label": "Status", "value": { "field": "status" }, "display": "badge" },
+          { "label": "Verified photos", "value": { "field": "verifiedPhotoCount" } },
+          { "label": "Checklist complete", "value": { "field": "checklistComplete" } }
+        ]
+      }
+    }
+  }
+}

@@ -342,20 +342,20 @@ env.EACHFORM_RUNTIME_KEY_ID = "{{env.EACHFORM_RUNTIME_KEYS | default(value='') |
 env.EACHFORM_RUNTIME_SECRET = "{{env.EACHFORM_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | last}}"
 
 [tasks."refapp:contract"]
-description = "Export the reference app's Eachform contract (src/server/eachform.ts) to eachform/contracts/"
+description = "Export the reference app's Eachform contract and Capability Catalog (src/server/eachform.ts) to eachform/contracts/"
 dir = "apps/reference-field-service"
 run = [
   "pnpm run eachform:contract",
-  "pnpm exec oxfmt --write eachform/contracts/fieldservice.contract.json",
+  "pnpm exec oxfmt --write eachform/contracts/fieldservice.contract.json eachform/contracts/fieldservice.catalog.json",
 ]
 
 [tasks."refapp:contract-check"]
-description = "Fail if the committed reference app contract differs from src/server/eachform.ts (drift check)"
+description = "Fail if the committed reference app contract or catalog differs from src/server/eachform.ts (drift check)"
 dir = "apps/reference-field-service"
 run = "pnpm run eachform:contract --check"
 
 [tasks."refapp:runtime-config"]
-description = "Assemble the reference app's runtime config dir (target/refapp-runtime): local config pinned to its contract and feature bundle"
+description = "Assemble the reference app's runtime config dir (target/refapp-runtime): local config pinned to its contract, the feature bundle and the bundles built from eachform/plans"
 depends = ["feature:bundle"]
 # Contents are replaced in place: a running container bind-mounts this directory.
 run = [
@@ -365,6 +365,9 @@ run = [
   "cp apps/reference-field-service/eachform/eachform.local.json target/refapp-runtime/",
   "cp apps/reference-field-service/eachform/contracts/fieldservice.contract.json target/refapp-runtime/contracts/",
   "cp -R target/features/installation-compliance target/refapp-runtime/features/",
+  # Feature plans (ADR-0015): checked against the committed catalog and contract, lowered into
+  # ordinary bundles under features/<plan file name>; the runtime verifies them like any other.
+  'for plan in apps/reference-field-service/eachform/plans/*.plan.json; do node --conditions=@eachform/source packages/cli/src/bin.ts plan build "$plan" --catalog apps/reference-field-service/eachform/contracts/fieldservice.catalog.json --contract apps/reference-field-service/eachform/contracts/fieldservice.contract.json --out "target/refapp-runtime/features/$(basename "$plan" .plan.json)" || exit 1; done',
   # Pin the contract and the freshly built manifest by digest (contractDigest, manifestDigest).
   "node --conditions=@eachform/source packages/cli/src/bin.ts dev pin target/refapp-runtime/eachform.local.json",
 ]

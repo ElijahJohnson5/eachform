@@ -4,15 +4,18 @@ import type { ReactNode } from 'react';
 import { listOrganizations } from '../../src/server/auth/actor.ts';
 import { requireActor } from '../../src/server/auth/current-actor.ts';
 import { getDb } from '../../src/server/db/client.ts';
+import { eachform, trustedContextFor } from '../../src/server/eachform.ts';
 import { getTenant } from '../../src/server/jobs/queries.ts';
 import { roleLabel } from '../../src/ui/format.ts';
 import { logoutAction, switchOrganizationAction } from './actions.ts';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const actor = await requireActor();
-  const [tenant, organizations] = await Promise.all([
+  const [tenant, organizations, featurePages] = await Promise.all([
     getTenant(getDb(), actor.tenantId),
     listOrganizations(getDb(), actor.userId),
+    // Feature pages this user may open (installed for the organization, allowed by our rule).
+    eachform.listNavigation(trustedContextFor(actor)),
   ]);
   return (
     <div className="min-h-screen">
@@ -29,6 +32,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
               >
                 Jobs
               </Link>
+              {featurePages.map((page) => (
+                <Link
+                  key={`${page.surface} ${page.slug}`}
+                  href={`/custom/${page.slug}`}
+                  className="ml-4 text-sm font-medium text-slate-700 hover:text-slate-900"
+                >
+                  {page.label}
+                </Link>
+              ))}
               {actor.role === 'admin' ? (
                 <Link
                   href="/studio"
