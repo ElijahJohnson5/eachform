@@ -3,8 +3,9 @@
 // database, S3, the FieldOps Studio relay (`@eachform/server/studio`) and Chromium. The broker
 // credential and tenant opt-in go through the provider Console, as an owner would do it.
 //
-// Two mapped tenants: Acme (`tenant-a`) and Birch (`tenant-b`). The scenarios share one control
-// plane and run in order; the last one revokes the broker.
+// Two mapped tenants: Acme (`tenant-a`) and Birch (`tenant-b`); the tenant-switch scenario maps a
+// third, Cedar (`tenant-c`), in the Console. The scenarios share one control plane and run in
+// order; the last one revokes the broker.
 //
 // What the management suites already cover at the HTTP-handler level (apps/management/tests):
 // api_studio.rs (hashing, nonce and session replay, scope, delegated admin, expiry with
@@ -12,13 +13,14 @@
 // (idempotent save, cross-tenant/environment/app 404, provider/worker paths refuse tenant drafts,
 // DB constraints). This suite proves the same properties end to end through the host relay and the
 // real wire, and adds what only the host can show: API-token, origin and CSRF refusal at the
-// relay, host role downgrade and logout, real-time session expiry, and that the browser never
+// relay, host role downgrade and logout, switching organizations within one host session (and a
+// second tab left open on the old one), real-time session expiry, and that the browser never
 // talks to the control plane.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser, type Page, type Response as PlaywrightResponse } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { deleteSession } from '../../../apps/reference-field-service/src/server/auth/sessions.ts';
@@ -29,7 +31,7 @@ import {
 } from '../../../apps/reference-field-service/src/server/db/client.ts';
 import { seed } from '../../../apps/reference-field-service/src/server/db/seed.ts';
 import { setup as resetAppDatabase } from '../../../apps/reference-field-service/src/test/global-setup.ts';
-import { call, sessionCookie, USERS } from './harness.ts';
+import { call, sessionCookie, TENANTS, USERS } from './harness.ts';
 import {
   APP,
   ENVIRONMENT,
@@ -64,6 +66,7 @@ let browser: Browser;
 let owner: Page;
 let broker = '';
 let acmeDraft: Draft;
+let birchDraft: Draft;
 
 // --- helpers -----------------------------------------------------------------------------------
 
@@ -207,6 +210,85 @@ async function session(tenant: string): Promise<string> {
   return tokenOf(issued.body);
 }
 
+/** Maps a host tenant in the Console as the owner. */
+async function mapTenant(tenant: string, name: string): Promise<void> {
+  await owner.goto(ENV_PATH);
+  await owner.getByLabel('Host tenant id').fill(tenant);
+  await owner.getByLabel('Name (optional)').fill(name);
+  await owner.getByRole('button', { name: 'Map tenant' }).click();
+  await owner
+    .getByRole('listitem')
+    .filter({ has: owner.locator('code').getByText(tenant, { exact: true }) })
+    .waitFor();
+}
+
+interface Answer {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+/** Status and parsed body of a response the page itself made. */
+async function answer(response: Promise<PlaywrightResponse>): Promise<Answer> {
+  const settled = await response;
+  return { status: settled.status(), body: await settled.json() };
+}
+
+/** Loads `/studio` and returns the workspace's own capabilities request's answer. */
+async function openStudio(page: Page): Promise<Answer> {
+  const capabilities = page.waitForResponse((r) => r.url().endsWith(`${RELAY}/capabilities`));
+  await page.goto('/studio');
+  return answer(capabilities);
+}
+
+/** Clicks "Save sample draft" and returns the workspace's save and read-back answers. */
+async function saveInStudio(page: Page): Promise<{ saved: Answer; read: Answer }> {
+  const saved = page.waitForResponse(
+    (r) => r.url().endsWith(`${RELAY}/drafts`) && r.request().method() === 'POST',
+  );
+  const read = page.waitForResponse((r) =>
+    /\/drafts\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname),
+  );
+  await page.getByRole('button', { name: 'Save sample draft' }).click();
+  const result = { saved: await answer(saved), read: await answer(read) };
+  await page.getByText(/^Saved and verified revision \d+\.$/).waitFor();
+  return result;
+}
+
+/**
+ * A relay request made by the page's own JavaScript: the browser's cookies and fetch metadata,
+ * nothing the test adds except the CSRF header and `headers`.
+ */
+function fromPage(
+  page: Page,
+  method: 'GET' | 'POST',
+  operation: string,
+  headers: Record<string, string> = {},
+): Promise<{ status: number; text: string }> {
+  return page.evaluate(
+    async (init) => {
+      const response = await fetch(init.url, {
+        method: init.method,
+        headers: init.headers,
+        credentials: 'same-origin',
+      });
+      return { status: response.status, text: await response.text() };
+    },
+    { url: `${RELAY}/${operation}`, method, headers: { [CSRF]: '1', ...headers } },
+  );
+}
+
+/** Switches the host session's organization with the header's switcher, as a user would. */
+async function switchOrganization(page: Page, name: string): Promise<void> {
+  await page.getByLabel('Organization').selectOption({ label: name });
+  await page.getByRole('button', { name: 'Switch organization' }).click();
+  // The header names the active organization next to the user; the switcher lands on /jobs.
+  await page
+    .getByRole('banner')
+    .getByText(new RegExp(`^${name} · ${USERS.consultant.name} `))
+    .waitFor();
+  await page.waitForURL('**/jobs');
+}
+
 async function setHostRole(userId: string, role: string): Promise<void> {
   await getPool().query('UPDATE memberships SET role = $1 WHERE user_id = $2', [role, userId]);
 }
@@ -304,7 +386,7 @@ describe('M1 Studio: delegated identity and tenant-owned fixture drafts', () => 
     });
     const birchSaved = await relay('POST', 'drafts', birch);
     expect(birchSaved.status).toBe(201);
-    const birchDraft = draftOf(birchSaved.body);
+    birchDraft = draftOf(birchSaved.body);
     for (const key of ['featureId', 'draftId', 'slug', 'sourceDigest'] as const) {
       expect(birchDraft[key]).not.toBe(acmeDraft[key]);
     }
@@ -462,6 +544,130 @@ describe('M1 Studio: delegated identity and tenant-owned fixture drafts', () => 
       status: 403,
       body: { code: 'studio_author_required' },
     });
+  });
+
+  it('switching organizations in one host session moves Studio with it; drafts, cached IDs and an open tab never cross over', async () => {
+    // Cass Consultant: admin at Acme (signs in there) and Birch, supervisor at Cedar. Cedar is
+    // mapped and opted in too, so its refusal can only be the host role.
+    await mapTenant('tenant-c', TENANTS.cedar.name);
+    await setStudio('tenant-c', true);
+    const consultant = USERS.consultant;
+    const { page, requests } = await signIn(browser, consultant.email, stack.appUrl);
+    const unknownId = randomUUID();
+
+    // Acme: the workspace connects as Acme and saves and reads Acme's (idempotent) fixture draft.
+    expect(await openStudio(page)).toMatchObject({
+      status: 200,
+      body: { tenantId: 'tenant-a', actorId: consultant.id },
+    });
+    expect(await saveInStudio(page)).toEqual({
+      saved: { status: 200, body: acmeDraft },
+      read: { status: 200, body: acmeDraft },
+    });
+    // A second tab of the same browser session, left open on Studio under Acme.
+    const stale = await page.context().newPage();
+    expect(await openStudio(stale)).toMatchObject({ status: 200, body: { tenantId: 'tenant-a' } });
+
+    // Switch the session to Birch in the first tab.
+    await switchOrganization(page, TENANTS.birch.name);
+    const unknown = await fromPage(page, 'GET', `drafts/${unknownId}`);
+    expect(unknown).toMatchObject({ status: 404 });
+    for (const id of [acmeDraft.draftId, acmeDraft.featureId]) {
+      // oxlint-disable-next-line no-await-in-loop -- two IDs
+      expect(await fromPage(page, 'GET', `drafts/${id}`)).toEqual(unknown);
+    }
+    // Spoofed tenant hints in headers change nothing: the session decides.
+    const spoofed = await fromPage(page, 'GET', 'capabilities', {
+      'x-eachform-tenant': 'tenant-a',
+      'x-tenant-id': 'tenant-a',
+    });
+    expect(spoofed.status).toBe(200);
+    expect(JSON.parse(spoofed.text)).toMatchObject({
+      tenantId: 'tenant-b',
+      actorId: consultant.id,
+    });
+
+    // The tab still showing Acme's workspace: its next save must not land in Birch, and the draft
+    // ID it had is gone like an unknown one.
+    const staleSave = stale.waitForResponse(
+      (r) => r.url().endsWith(`${RELAY}/drafts`) && r.request().method() === 'POST',
+    );
+    await stale.getByRole('button', { name: 'Save sample draft' }).click();
+    expect(await answer(staleSave)).toEqual({
+      status: 409,
+      body: { code: 'studio_context_changed' },
+    });
+    await stale
+      .getByText('Your organization changed in another tab. Reload Studio to continue.')
+      .waitFor();
+    expect(await stale.getByText(/^Saved and verified/).count()).toBe(0);
+    expect(await fromPage(stale, 'GET', `drafts/${acmeDraft.draftId}`)).toEqual(unknown);
+    // Reloading follows the session: that tab is now Birch's workspace.
+    const reloaded = stale.waitForResponse((r) => r.url().endsWith(`${RELAY}/capabilities`));
+    await stale.getByRole('button', { name: 'Reload Studio' }).click();
+    expect(await answer(reloaded)).toMatchObject({ status: 200, body: { tenantId: 'tenant-b' } });
+    await stale.close();
+
+    // Birch: Birch's own draft, not Acme's.
+    expect(await openStudio(page)).toMatchObject({
+      status: 200,
+      body: { tenantId: 'tenant-b', actorId: consultant.id },
+    });
+    expect(await saveInStudio(page)).toEqual({
+      saved: { status: 200, body: birchDraft },
+      read: { status: 200, body: birchDraft },
+    });
+
+    // Back to Acme: Acme's draft again, and Birch's is gone.
+    await switchOrganization(page, TENANTS.acme.name);
+    expect(await openStudio(page)).toMatchObject({ status: 200, body: { tenantId: 'tenant-a' } });
+    const acmeRead = await fromPage(page, 'GET', `drafts/${acmeDraft.draftId}`);
+    expect({ status: acmeRead.status, body: JSON.parse(acmeRead.text) }).toEqual({
+      status: 200,
+      body: acmeDraft,
+    });
+    for (const id of [birchDraft.draftId, birchDraft.featureId]) {
+      // oxlint-disable-next-line no-await-in-loop -- two IDs
+      expect(await fromPage(page, 'GET', `drafts/${id}`)).toEqual(unknown);
+    }
+
+    // Cedar, where Cass is a supervisor: no Studio link or page, and the relay refuses before any
+    // lookup, for a known draft ID too.
+    await switchOrganization(page, TENANTS.cedar.name);
+    expect(await page.getByRole('link', { name: 'Eachform Studio' }).count()).toBe(0);
+    expect((await page.goto('/studio'))?.status()).toBe(404);
+    const authorRequired = {
+      status: 403,
+      text: JSON.stringify({ code: 'studio_author_required' }),
+    };
+    expect(await fromPage(page, 'GET', 'capabilities')).toEqual(authorRequired);
+    expect(await fromPage(page, 'GET', `drafts/${acmeDraft.draftId}`)).toEqual(authorRequired);
+    expect(await fromPage(page, 'POST', 'drafts')).toEqual(authorRequired);
+
+    // Birch with Studio turned off by the provider (mapped, not enabled): refused at the exchange.
+    await page.goto('/jobs');
+    await switchOrganization(page, TENANTS.birch.name);
+    const notEnabled = { status: 403, text: JSON.stringify({ code: 'studio_not_enabled' }) };
+    await setStudio('tenant-b', false);
+    try {
+      expect(await openStudio(page)).toEqual({
+        status: 403,
+        body: { code: 'studio_not_enabled' },
+      });
+      await page.getByText('Your organization has not been enabled for Studio.').waitFor();
+      expect(await fromPage(page, 'GET', `drafts/${birchDraft.draftId}`)).toEqual(notEnabled);
+      expect(await fromPage(page, 'POST', 'drafts')).toEqual(notEnabled);
+    } finally {
+      await setStudio('tenant-b', true);
+    }
+
+    // Acme was never affected.
+    await switchOrganization(page, TENANTS.acme.name);
+    expect(await openStudio(page)).toMatchObject({ status: 200, body: { tenantId: 'tenant-a' } });
+
+    const management = new URL(stack.managementUrl).host;
+    expect(requests.filter((url) => new URL(url).host === management)).toEqual([]);
+    await page.context().close();
   });
 
   it('revoking the broker in the Console cuts off the relay and direct exchange', async () => {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TrustedContext } from './context.ts';
-import { createStudioHandlers } from './studio.ts';
+import { createStudioHandlers, STUDIO_INSTANCE_HEADER, studioInstanceFor } from './studio.ts';
 
 const origin = 'https://fieldops.test';
 const digest = `sha256:${'a'.repeat(64)}`;
@@ -25,6 +25,10 @@ function browser(method = 'GET', init: RequestInit = {}): Request {
   });
   for (const [name, value] of new Headers(init.headers)) headers.set(name, value);
   return new Request(`${origin}/api/eachform/studio`, { ...init, method, headers });
+}
+
+function instanceOf(context: TrustedContext): RequestInit {
+  return { headers: { [STUDIO_INSTANCE_HEADER]: studioInstanceFor(context) } };
 }
 
 function relay(resolveAuthor: () => Promise<TrustedContext | null> = async () => author) {
@@ -147,6 +151,43 @@ describe('Studio host relay', () => {
     expect((await studio.handle(browser(), ['capabilities'])).status).toBe(403);
     expect((await studio.handle(browser(), ['capabilities'])).status).toBe(403);
     expect(transport).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses a page rendered for another tenant or actor before any exchange', async () => {
+    const transport = stubExchange();
+    transport.mockResolvedValueOnce(Response.json(draft));
+    const resolveAuthor = vi.fn<() => Promise<TrustedContext | null>>(async () => author);
+    const studio = relay(resolveAuthor);
+    const otherTenant = studioInstanceFor({ ...author, tenantId: 'tenant-b' });
+    const otherActor = studioInstanceFor({ ...author, actor: { id: 'admin-b', roles: ['admin'] } });
+    expect(new Set([studioInstanceFor(author), otherTenant, otherActor]).size).toBe(3);
+    const changed = await Promise.all(
+      [otherTenant, otherActor, ''].map(async (instance) => {
+        const response = await studio.handle(
+          browser('POST', { headers: { [STUDIO_INSTANCE_HEADER]: instance } }),
+          ['drafts'],
+        );
+        return { status: response.status, body: await response.json() };
+      }),
+    );
+    expect(changed).toEqual(
+      Array.from({ length: 3 }, () => ({ status: 409, body: { code: 'studio_context_changed' } })),
+    );
+    expect(transport).not.toHaveBeenCalled();
+
+    // The page's own instance goes through; the header is never sent upstream.
+    const saved = await studio.handle(browser('POST', instanceOf(author)), ['drafts']);
+    expect(saved.status).toBe(200);
+    expect(transport).toHaveBeenCalledTimes(2);
+    for (const [, init] of transport.mock.calls) {
+      expect(new Headers(init?.headers).has(STUDIO_INSTANCE_HEADER)).toBe(false);
+    }
+
+    // An author check failure still answers first, and the instance never stands in for one.
+    resolveAuthor.mockResolvedValueOnce(null);
+    const anonymous = await studio.handle(browser('GET', instanceOf(author)), ['capabilities']);
+    expect(anonymous.status).toBe(403);
+    expect(await anonymous.json()).toEqual({ code: 'studio_author_required' });
   });
 
   it('returns a uniform missing response and never discloses upstream error details', async () => {

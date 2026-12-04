@@ -1,15 +1,19 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { listOrganizations } from '../../src/server/auth/actor.ts';
 import { requireActor } from '../../src/server/auth/current-actor.ts';
 import { getDb } from '../../src/server/db/client.ts';
 import { getTenant } from '../../src/server/jobs/queries.ts';
 import { roleLabel } from '../../src/ui/format.ts';
-import { logoutAction } from './actions.ts';
+import { logoutAction, switchOrganizationAction } from './actions.ts';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const actor = await requireActor();
-  const tenant = await getTenant(getDb(), actor.tenantId);
+  const [tenant, organizations] = await Promise.all([
+    getTenant(getDb(), actor.tenantId),
+    listOrganizations(getDb(), actor.userId),
+  ]);
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">
@@ -36,6 +40,36 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             </nav>
           </div>
           <div className="flex items-center gap-4 text-sm">
+            {organizations.length > 1 ? (
+              // Keyed so the select shows the active organization again after a switch.
+              <form
+                key={actor.tenantId}
+                action={switchOrganizationAction}
+                className="flex items-center gap-2"
+              >
+                <label htmlFor="organization" className="sr-only">
+                  Organization
+                </label>
+                <select
+                  id="organization"
+                  name="tenantId"
+                  defaultValue={actor.tenantId}
+                  className="rounded-md border border-slate-300 px-2 py-1.5"
+                >
+                  {organizations.map((organization) => (
+                    <option key={organization.tenantId} value={organization.tenantId}>
+                      {organization.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Switch organization
+                </button>
+              </form>
+            ) : null}
             <span className="text-slate-600">
               <span className="font-medium text-slate-900">{tenant?.name}</span>
               {' · '}

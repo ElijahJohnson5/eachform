@@ -1,12 +1,14 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Agent } from 'node:https';
 
-import { CSRF_HEADER, CSRF_HEADER_VALUE } from './browser-headers.ts';
+import { CSRF_HEADER, CSRF_HEADER_VALUE, STUDIO_INSTANCE_HEADER } from './browser-headers.ts';
 import type { TrustedContext } from './context.ts';
 import { httpsRequest } from './https-request.ts';
 import { isJsonObject } from './json-data.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
 import { secureTlsOptions, type SecureTlsInput } from './tls.ts';
+
+export { STUDIO_INSTANCE_HEADER } from './browser-headers.ts';
 
 const UPSTREAM_TIMEOUT_MS = 5_000;
 const MAX_RESPONSE_BYTES = 16 * 1024;
@@ -53,6 +55,19 @@ function studioResponse(status: number, body: unknown): Response {
     status,
     headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
   });
+}
+
+/**
+ * The opaque id of a Studio page rendered for this tenant and actor. Render it into the page and
+ * send it back in `STUDIO_INSTANCE_HEADER`: when the host session has since moved to another
+ * tenant or actor (a switch or sign-in in another tab), the relay answers 409
+ * `studio_context_changed` instead of acting for the new one. It grants nothing: tenant and actor
+ * always come from `resolveAuthor`.
+ */
+export function studioInstanceFor(context: TrustedContext): string {
+  return createHash('sha256')
+    .update(JSON.stringify(['eachform-studio-instance-v1', context.tenantId, context.actor.id]))
+    .digest('base64url');
 }
 
 type Operation = { readonly method: 'GET' | 'POST'; readonly path: string };
@@ -215,6 +230,12 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
           !OPAQUE_ID.test(context.actor.id)
         ) {
           return studioResponse(403, { code: 'studio_author_required' });
+        }
+        // Checked before the exchange: a page rendered for another tenant or actor causes no
+        // session, lookup or write.
+        const instance = request.headers.get(STUDIO_INSTANCE_HEADER);
+        if (instance !== null && instance !== studioInstanceFor(context)) {
+          return studioResponse(409, { code: 'studio_context_changed' });
         }
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
         const exchange = await send('POST', 'sessions', brokerToken, signal, {

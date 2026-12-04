@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 
 import type { Database } from '../db/client.ts';
 import { memberships, tenants, users, type Role } from '../db/schema.ts';
@@ -56,4 +56,23 @@ export async function loadActorByEmail(
     .limit(1);
   const row = rows[0];
   return row === undefined ? null : loadActor(db, row.userId, row.tenantId);
+}
+
+export interface Organization {
+  readonly tenantId: string;
+  readonly name: string;
+  readonly role: Role;
+}
+
+/** The organizations `userId` belongs to, in membership order (the organization switcher). */
+export async function listOrganizations(
+  db: Database,
+  userId: string,
+): Promise<readonly Organization[]> {
+  return db
+    .select({ tenantId: tenants.id, name: tenants.name, role: memberships.role })
+    .from(memberships)
+    .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
+    .where(eq(memberships.userId, userId))
+    .orderBy(asc(memberships.createdAt), asc(memberships.id));
 }

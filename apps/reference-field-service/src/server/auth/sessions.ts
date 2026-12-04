@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq, gt, isNull } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, isNull } from 'drizzle-orm';
 
 import type { Database } from '../db/client.ts';
 import { apiTokens, memberships, sessions, users } from '../db/schema.ts';
@@ -64,6 +64,39 @@ export async function resolveSession(db: Database, token: string): Promise<Actor
     .where(and(eq(sessions.id, hashSecret(token)), gt(sessions.expiresAt, new Date())))
     .limit(1);
   return session === undefined ? null : loadActor(db, session.userId, session.tenantId);
+}
+
+/**
+ * Makes `tenantId` the session's active organization, in one statement that also checks the
+ * session is live and that its user is (still) a member there. Returns the actor in the new
+ * organization, or null and changes nothing if any check fails. The token stays the same: every
+ * request re-resolves the actor from the session row, so the switch applies to the very next one.
+ */
+export async function switchSessionTenant(
+  db: Database,
+  token: string,
+  tenantId: string,
+): Promise<Actor | null> {
+  if (token === '') return null;
+  const [session] = await db
+    .update(sessions)
+    .set({ tenantId })
+    .where(
+      and(
+        eq(sessions.id, hashSecret(token)),
+        gt(sessions.expiresAt, new Date()),
+        exists(
+          db
+            .select({ id: memberships.id })
+            .from(memberships)
+            .where(
+              and(eq(memberships.userId, sessions.userId), eq(memberships.tenantId, tenantId)),
+            ),
+        ),
+      ),
+    )
+    .returning({ userId: sessions.userId });
+  return session === undefined ? null : loadActor(db, session.userId, tenantId);
 }
 
 export async function deleteSession(db: Database, token: string): Promise<void> {

@@ -1,6 +1,8 @@
+import { STUDIO_INSTANCE_HEADER, studioInstanceFor } from '@eachform/server/studio';
 import { notFound } from 'next/navigation';
 
 import { requireActor } from '../../../src/server/auth/current-actor.ts';
+import { trustedContextFor } from '../../../src/server/eachform-context.ts';
 import { StudioWorkspace } from './studio-workspace.tsx';
 
 export const metadata = { title: 'Eachform Studio' };
@@ -17,7 +19,15 @@ export default async function StudioPage() {
           Check your workspace connection and save a sample feature draft.
         </p>
       </header>
-      <StudioWorkspace key={`${actor.tenantId}:${actor.userId}`} />
+      {/* Keyed and bound to the organization it is rendered for: after a switch the workspace
+          starts over, and a tab still showing the old one is refused by the relay. */}
+      <StudioWorkspace
+        key={`${actor.tenantId}:${actor.userId}`}
+        instance={{
+          header: STUDIO_INSTANCE_HEADER,
+          value: studioInstanceFor(trustedContextFor(actor)),
+        }}
+      />
     </section>
   );
 }
