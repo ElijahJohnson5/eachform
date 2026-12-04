@@ -325,7 +325,10 @@ export async function readBrowserPost(
  * and `actor`, the only parts that leave the process) and the host's own `host` object (handed to
  * resolvers and actions only).
  */
-function splitResolvedContext(resolved: unknown): { trusted: TrustedContext; host: unknown } {
+export function splitResolvedContext(resolved: unknown): {
+  trusted: TrustedContext;
+  host: unknown;
+} {
   if (!isJsonObject(resolved) || !isJsonObject(resolved['actor'])) {
     throw new RouteError(
       'internal',

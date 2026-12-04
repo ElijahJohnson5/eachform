@@ -60,8 +60,13 @@ export type {
   ActionCallArgs,
   ActionOptions,
   ActionRunArgs,
+  CatalogOptions,
+  CatalogRelationship,
   ComponentOptions,
   HookOptions,
+  PageAuthorizeArgs,
+  PageNavigationOptions,
+  PageSurfaceOptions,
   RegistrationWarning,
   ResolveArgs,
   ResourceCallArgs,
@@ -81,6 +86,15 @@ export type {
 } from './schema.ts';
 export type { SchemaWarning, SchemaWarningCode, ZodSchemaLike } from './zod.ts';
 export type { ContractCheck, ExportedContract, WriteContractOptions } from './contract.ts';
+export { CATALOG_VERSION } from './catalog.ts';
+export type { CatalogCheck, ExportedCatalog } from './catalog.ts';
+export type {
+  ListNavigationOptions,
+  NavigationItem,
+  PageResult,
+  ResolvedPageView,
+  ResolvePageOptions,
+} from './page-route.ts';
 export type { RuntimeConfig } from './runtime-client.ts';
 export { RUNTIME_ENV, runtimeFromEnv } from './env.ts';
 export { INSTALLATION_INDEX_ENV, installationIndexFromEnv } from './installation-index.ts';

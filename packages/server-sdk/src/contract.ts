@@ -14,6 +14,7 @@ import type {
   RegisteredAction,
   RegisteredComponent,
   RegisteredHook,
+  RegisteredPageSurface,
   RegisteredResource,
   RegisteredSlot,
   RegistrationWarning,
@@ -29,6 +30,8 @@ export interface ContractSources {
   readonly hooks: ReadonlyMap<string, RegisteredHook>;
   readonly slots: ReadonlyMap<string, RegisteredSlot>;
   readonly components: ReadonlyMap<string, RegisteredComponent>;
+  /** Page surfaces; the contract's `pageSurfaces` section is omitted when there are none. */
+  readonly pageSurfaces?: ReadonlyMap<string, RegisteredPageSurface>;
 }
 
 /** Result of {@link EachformServer.exportContract}. */
@@ -122,6 +125,19 @@ export function buildBundle(sources: ContractSources): ContractBundle {
     };
   }
 
+  // Optional section, omitted when empty, so contracts without page surfaces keep their digest.
+  const pageSurfaces: NonNullable<ContractBundle['pageSurfaces']> = {};
+  for (const surface of sources.pageSurfaces?.values() ?? []) {
+    const context = schemaKey('pageSurface', surface.name, 'context');
+    schemas[context] = surface.context.json;
+    pageSurfaces[surface.name] = {
+      version: surface.version,
+      description: surface.description,
+      context,
+      permissions: [...surface.permissions],
+    };
+  }
+
   return {
     protocolVersion: PROTOCOL_VERSION,
     appId: sources.appId,
@@ -133,6 +149,7 @@ export function buildBundle(sources: ContractSources): ContractBundle {
     actions,
     hooks,
     components,
+    ...(Object.keys(pageSurfaces).length > 0 ? { pageSurfaces } : {}),
   };
 }
 

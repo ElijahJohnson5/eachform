@@ -75,6 +75,38 @@ export interface ResourceOptions<
    * Runs in the host process.
    */
   readonly resolve: (args: ResolveArgs<InferValue<I>, THost, A>) => unknown;
+  /** Capability Catalog metadata ({@link CatalogOptions}). Not part of the contract. */
+  readonly catalog?: CatalogOptions;
+}
+
+/**
+ * A relationship the catalog cannot infer: the value at `field` (a JSON Pointer into this
+ * primitive's context, input or output instance, e.g. `/jobId` or `/items/id`) identifies an
+ * `entity` (e.g. `job`), optionally readable through the `target` capability
+ * (`resource:jobs.get`).
+ */
+export interface CatalogRelationship {
+  readonly type: 'names';
+  readonly field: string;
+  readonly entity: string;
+  readonly target?: string;
+  readonly description?: string;
+}
+
+/**
+ * Provider metadata for the Capability Catalog (`writeCatalog`), only where it cannot be inferred
+ * from the registration. Never part of the contract and never an access grant.
+ */
+export interface CatalogOptions {
+  /**
+   * Whether feature plans may use this capability. Default `false`: a capability becomes
+   * authorable only by the provider's explicit choice, and only when its permissions and
+   * meaning are known (the catalog reports why it is not).
+   */
+  readonly authorable?: boolean;
+  /** Domain meaning the description and types do not carry (units, what a state means). */
+  readonly meaning?: string;
+  readonly relationships?: readonly CatalogRelationship[];
 }
 
 /** Arguments passed to an action's `authorize` and `run`. */
@@ -142,6 +174,8 @@ export interface ActionOptions<
   readonly run: (args: ActionRunArgs<InferValue<I>, THost, A>) => unknown;
   /** Deadline for `authorize` and for `run`, each. Default 10 000 ms, 1–60 000. */
   readonly timeoutMs?: number;
+  /** Capability Catalog metadata ({@link CatalogOptions}). Not part of the contract. */
+  readonly catalog?: CatalogOptions;
 }
 
 export interface RegisteredAction {
@@ -154,6 +188,7 @@ export interface RegisteredAction {
   readonly authorize: (args: ActionCallArgs<unknown, unknown>) => unknown;
   readonly run: (args: ActionRunArgs<unknown, unknown, unknown>) => unknown;
   readonly timeoutMs: number;
+  readonly catalog?: CatalogOptions | undefined;
 }
 
 /** Options of {@link EachformServer.hook}. v1 hooks are pure guards that fail closed. */
@@ -177,6 +212,8 @@ export interface HookOptions<I extends SchemaSource> {
    * configuration only: not part of the contract. Pattern `^[a-z][a-z0-9_.]{0,63}$`.
    */
   readonly errorCodes?: GuardErrorCodes;
+  /** Capability Catalog metadata ({@link CatalogOptions}). Not part of the contract. */
+  readonly catalog?: CatalogOptions;
 }
 
 /** Arguments passed to a slot's {@link SlotRecordOptions.authorize}. */
@@ -262,6 +299,61 @@ export interface SlotOptions<C extends SchemaSource, THost = undefined> {
    * none: panels that read or save records are dropped. Not part of the contract.
    */
   readonly records?: SlotRecordOptions<THost>;
+  /** Capability Catalog metadata ({@link CatalogOptions}). Not part of the contract. */
+  readonly catalog?: CatalogOptions;
+}
+
+/** Arguments passed to a page surface's {@link PageSurfaceOptions.authorize}. */
+export interface PageAuthorizeArgs<THost = undefined> {
+  /** Tenant from the trusted context (never from the browser). */
+  readonly tenantId: string;
+  /** Actor from the trusted context (never from the browser). */
+  readonly actor: TrustedContext['actor'];
+  readonly context: TrustedContext;
+  /** The host's own object `resolveContext` returned as `host` (stays in the process). */
+  readonly host: THost;
+  readonly surface: string;
+  /** Feature and page id, from the runtime's authenticated resolution. */
+  readonly feature: string;
+  readonly page: string;
+  readonly slug: string;
+  /** `navigate`: list the page's navigation entry; `open`: render the page. */
+  readonly operation: 'navigate' | 'open';
+  readonly traceId: string;
+  /** Aborted when the deadline (the slot route's `resourceTimeoutMs`) elapses. */
+  readonly signal: AbortSignal;
+}
+
+/** Where a page surface's pages appear in the host's navigation (catalog metadata). */
+export interface PageNavigationOptions {
+  /** Placement name, e.g. `main`. */
+  readonly placement: string;
+  readonly description: string;
+}
+
+/** Options of {@link EachformServer.pageSurface}. */
+export interface PageSurfaceOptions<C extends SchemaSource, THost = undefined> {
+  readonly version: string;
+  readonly description: string;
+  /** Schema of the page's route context (e.g. `{ jobId? }`). A hint, never a credential. */
+  readonly context: C;
+  /** Permission scopes an installation needs to place pages on this surface. */
+  readonly permissions?: readonly string[];
+  /** Host allowlist of the resources pages on this surface may read (as for slots). */
+  readonly resources?: readonly string[];
+  /** Host authorization of feature records on pages (as for slots). Default none. */
+  readonly records?: SlotRecordOptions<THost>;
+  /** The navigation placement listing this surface's pages; without it, no entries. */
+  readonly navigation?: PageNavigationOptions;
+  /**
+   * Host authorization of one page for this actor. Required: deny by default. Runs for every
+   * navigation entry (`navigate`) and every page render (`open`), independently, with the
+   * resource deadline; allows only by returning (or resolving to) exactly `true`. A page's
+   * `audience` narrows further and never grants.
+   */
+  readonly authorize: (args: PageAuthorizeArgs<THost>) => boolean | Promise<boolean>;
+  /** Capability Catalog metadata ({@link CatalogOptions}). Not part of the contract. */
+  readonly catalog?: CatalogOptions;
 }
 
 /** A component in the host catalog (spec §5.5). */
@@ -269,11 +361,13 @@ export interface ComponentOptions {
   readonly version: string;
   readonly description: string;
   readonly props: SchemaSource;
+  /** Capability Catalog metadata ({@link CatalogOptions}). Not part of the contract. */
+  readonly catalog?: CatalogOptions;
 }
 
 /** A schema conversion warning attached to the primitive and field it came from. */
 export interface RegistrationWarning {
-  readonly kind: 'resource' | 'action' | 'hook' | 'slot' | 'component';
+  readonly kind: 'resource' | 'action' | 'hook' | 'slot' | 'component' | 'pageSurface';
   readonly name: string;
   readonly field: string;
   readonly code: string;
@@ -291,6 +385,7 @@ export interface RegisteredResource {
   readonly permissions: readonly string[];
   readonly authorize: (args: ResourceCallArgs<unknown, unknown>) => unknown;
   readonly resolve: (args: ResolveArgs<unknown, unknown, unknown>) => unknown;
+  readonly catalog?: CatalogOptions | undefined;
 }
 
 export interface RegisteredHook {
@@ -301,6 +396,7 @@ export interface RegisteredHook {
   readonly deadlineMs: number;
   /** Host error codes (not exported in the contract). */
   readonly errorCodes: Required<GuardErrorCodes>;
+  readonly catalog?: CatalogOptions | undefined;
 }
 
 export interface RegisteredSlot {
@@ -321,6 +417,23 @@ export interface RegisteredSlot {
         readonly collections: ReadonlySet<string> | undefined;
       }
     | undefined;
+  readonly catalog?: CatalogOptions | undefined;
+}
+
+export interface RegisteredPageSurface {
+  readonly name: string;
+  readonly version: string;
+  readonly description: string;
+  readonly context: CompiledSchema;
+  readonly permissions: readonly string[];
+  /**
+   * The surface as a slot record (`resources`, empty `actions`, `records`), so page panels go
+   * through exactly the slot panel checks and resolution.
+   */
+  readonly slot: RegisteredSlot;
+  readonly navigation: PageNavigationOptions | undefined;
+  readonly authorize: (args: PageAuthorizeArgs<unknown>) => unknown;
+  readonly catalog?: CatalogOptions | undefined;
 }
 
 export interface RegisteredComponent {
@@ -328,4 +441,5 @@ export interface RegisteredComponent {
   readonly version: string;
   readonly description: string;
   readonly props: CompiledSchema;
+  readonly catalog?: CatalogOptions | undefined;
 }

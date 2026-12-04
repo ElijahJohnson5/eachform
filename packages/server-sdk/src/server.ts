@@ -3,6 +3,13 @@ import type { RuntimeHealth } from '@eachform/protocol';
 
 import { DEFAULT_ACTION_TIMEOUT_MS, MAX_ACTION_TIMEOUT_MS, invokeAction } from './actions.ts';
 import type { ActionDependencies, AuditSink } from './actions.ts';
+import {
+  checkCatalogFile,
+  checkCatalogOptions,
+  exportCatalog,
+  writeCatalogFile,
+} from './catalog.ts';
+import type { CatalogCheck, ExportedCatalog } from './catalog.ts';
 import { deadlineClock } from './clock.ts';
 import { newTraceId } from './context.ts';
 import type { ResolvedContext, TrustedContext } from './context.ts';
@@ -27,15 +34,25 @@ import type {
 } from './installation-index.ts';
 import { consoleLogger, safeLogger } from './logger.ts';
 import type { EachformLogger } from './logger.ts';
+import { handlePageRequest, listNavigation, resolvePage } from './page-route.ts';
+import type {
+  ListNavigationOptions,
+  NavigationItem,
+  PageDependencies,
+  PageResult,
+  ResolvePageOptions,
+} from './page-route.ts';
 import type {
   ActionCallArgs,
   ActionOptions,
   ActionRunArgs,
   ComponentOptions,
   HookOptions,
+  PageSurfaceOptions,
   RegisteredAction,
   RegisteredComponent,
   RegisteredHook,
+  RegisteredPageSurface,
   RegisteredResource,
   RegisteredSlot,
   RegistrationWarning,
@@ -255,6 +272,7 @@ export class EachformServer<THost = undefined> {
   readonly #hooks = new Map<string, RegisteredHook>();
   readonly #slots = new Map<string, RegisteredSlot>();
   readonly #components = new Map<string, RegisteredComponent>();
+  readonly #pageSurfaces = new Map<string, RegisteredPageSurface>();
   readonly #warnings: RegistrationWarning[] = [];
   #warnedNoRuntime = false;
   #warnedActionsNotCallable = false;
@@ -440,6 +458,7 @@ export class EachformServer<THost = undefined> {
       authorize: options.authorize as (args: ResourceCallArgs<unknown, unknown>) => unknown,
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
       resolve: options.resolve as (args: ResolveArgs<unknown, unknown, unknown>) => unknown,
+      catalog: checkCatalogOptions(label, options.catalog),
     };
     this.#commit(
       label,
@@ -487,6 +506,7 @@ export class EachformServer<THost = undefined> {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
       run: options.run as (args: ActionRunArgs<unknown, unknown, unknown>) => unknown,
       timeoutMs,
+      catalog: checkCatalogOptions(label, options.catalog),
     };
     this.#commit(
       label,
@@ -557,6 +577,7 @@ export class EachformServer<THost = undefined> {
       input: input.compiled,
       deadlineMs: options.deadlineMs,
       errorCodes,
+      catalog: checkCatalogOptions(label, options.catalog),
     };
     this.#commit(
       label,
@@ -609,6 +630,7 @@ export class EachformServer<THost = undefined> {
       resources,
       actions,
       records,
+      catalog: checkCatalogOptions(label, options.catalog),
     };
     this.#commit(
       label,
@@ -617,6 +639,132 @@ export class EachformServer<THost = undefined> {
       context.warnings,
     );
     warmUpSlotValidators();
+  }
+
+  /**
+   * Registers a page surface: a host-owned namespace where installed features place pages (e.g.
+   * `/custom/<slug>`), optionally listed in a navigation placement. Register it once; pages and
+   * navigation entries then come from installations, with no host code per feature. `authorize`
+   * is required (deny by default) and runs independently for each navigation entry and each
+   * page render. Page panels go through the slot panel checks with this surface's `resources`
+   * and `records`.
+   */
+  pageSurface<C extends SchemaSource>(name: string, options: PageSurfaceOptions<C, THost>): void {
+    const label = `page surface ${name}`;
+    this.#assertNew(this.#pageSurfaces, name, label);
+    if (typeof options.authorize !== 'function') {
+      throw new EachformConfigError(`${label}: authorize must be a function (deny by default)`);
+    }
+    const navigation = options.navigation;
+    if (
+      navigation !== undefined &&
+      (typeof navigation !== 'object' ||
+        navigation === null ||
+        typeof navigation.placement !== 'string' ||
+        !/^[a-z][A-Za-z0-9]*$/.test(navigation.placement) ||
+        typeof navigation.description !== 'string')
+    ) {
+      throw new EachformConfigError(
+        `${label}: navigation must be { placement: 'main', description: '...' }`,
+      );
+    }
+    const context = this.#schema(options.context, 'input', 'pageSurface', name, 'context');
+    const permissions = [...(options.permissions ?? [])];
+    const resources = this.#slotAllowlist(
+      label,
+      'resource',
+      options.resources,
+      this.#resources,
+      permissions,
+    );
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as for slots
+    const records = slotRecords(label, options.records as SlotRecordOptions<unknown> | undefined);
+    const slot: RegisteredSlot = {
+      name,
+      version: options.version,
+      description: options.description,
+      context: context.compiled,
+      permissions,
+      resources,
+      actions: new Set(),
+      records,
+    };
+    const record: RegisteredPageSurface = {
+      name,
+      version: options.version,
+      description: options.description,
+      context: context.compiled,
+      permissions,
+      slot,
+      navigation: navigation
+        ? { placement: navigation.placement, description: navigation.description }
+        : undefined,
+      // The SDK passes the `host` that `resolveContext` (typed THost) returned.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+      authorize: options.authorize as RegisteredPageSurface['authorize'],
+      catalog: checkCatalogOptions(label, options.catalog),
+    };
+    this.#commit(
+      label,
+      () => this.#pageSurfaces.set(name, record),
+      () => this.#pageSurfaces.delete(name),
+      context.warnings,
+    );
+    warmUpSlotValidators();
+  }
+
+  /**
+   * One page by slug for the signed-in actor, for a server-rendered route (e.g. Next.js
+   * `app/custom/[slug]/page.tsx`). Pass what `resolveContext` would return for the request.
+   * `not_found` covers no such page, a page this actor may not open and a page whose data could
+   * not be served; render the host's ordinary 404 for it.
+   */
+  resolvePage(context: unknown, options: ResolvePageOptions): Promise<PageResult> {
+    this.#warnIfNoRuntime();
+    if (context === null || context === undefined) {
+      return Promise.resolve({ status: 'not_found' });
+    }
+    return resolvePage(this.#pageDependencies(), context, options);
+  }
+
+  /**
+   * The navigation entries the signed-in actor may see (each authorized with `navigate`), for
+   * the host's layout. Never throws for runtime or host failures: an outage lists nothing.
+   */
+  listNavigation(context: unknown, options?: ListNavigationOptions): Promise<NavigationItem[]> {
+    this.#warnIfNoRuntime();
+    if (context === null || context === undefined) return Promise.resolve([]);
+    return listNavigation(this.#pageDependencies(), context, options);
+  }
+
+  /**
+   * Same-origin page route for client-side page loads: POST `{ surface, slug, pageContext }`.
+   * Same protections as the slot route; answers `page-response` or a uniform 404
+   * `{ "error": "not_found" }`.
+   */
+  handlePageRequest(request: Request): Promise<Response> {
+    this.#warnIfNoRuntime();
+    return handlePageRequest(this.#pageDependencies(), request);
+  }
+
+  /**
+   * Exports the Capability Catalog for the current contract (ADR-0015): what feature authoring
+   * may use, with diagnostics for everything left out. Never contains resolvers or secrets.
+   */
+  exportCatalog(): ExportedCatalog {
+    return exportCatalog(this.#sources(), this.exportContract());
+  }
+
+  /** Exports the catalog and writes it to `filePath` (pretty JSON, canonical member order). */
+  async writeCatalog(filePath: string): Promise<ExportedCatalog> {
+    const catalog = this.exportCatalog();
+    await writeCatalogFile(catalog, filePath);
+    return catalog;
+  }
+
+  /** Checks a committed catalog file against the registrations (a CI drift check). */
+  checkCatalog(filePath: string): Promise<CatalogCheck> {
+    return checkCatalogFile(this.exportCatalog(), filePath);
   }
 
   /** Schema conversion warnings collected so far (Zod refinements, transforms, ...). */
@@ -865,7 +1013,12 @@ export class EachformServer<THost = undefined> {
       hooks: this.#hooks,
       slots: this.#slots,
       components: this.#components,
+      pageSurfaces: this.#pageSurfaces,
     };
+  }
+
+  #pageDependencies(): PageDependencies {
+    return { ...this.#slotDependencies(), pageSurfaces: this.#pageSurfaces };
   }
 
   #guardDependencies(): GuardDependencies {
@@ -1031,6 +1184,7 @@ export class EachformServer<THost = undefined> {
       version: options.version,
       description: options.description,
       props: props.compiled,
+      catalog: checkCatalogOptions(label, options.catalog),
     };
     this.#commit(
       label,

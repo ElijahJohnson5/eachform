@@ -61,6 +61,9 @@ import type {
   HostContext,
   InstallationIndex,
   KeyCertificate,
+  NavigationResolution,
+  PageAudience,
+  PageResolution,
   ResolvedAction,
   ResolvedForm,
   ResolvedPanel,
@@ -255,6 +258,34 @@ export interface GuardCall {
   /** The trusted context the SDK built from the host's session (tenant, actor, app, trace). */
   readonly context: HostContext;
   readonly input: unknown;
+}
+
+/** One verified `resolve-page` call. */
+export interface PageCall {
+  readonly surface: string;
+  readonly surfaceVersion: string;
+  readonly slug: string;
+  readonly context: HostContext;
+  readonly pageContext: Readonly<Record<string, unknown>>;
+}
+
+/** One verified `resolve-navigation` call. */
+export interface NavigationCall {
+  readonly surface: string;
+  readonly surfaceVersion: string;
+  readonly context: HostContext;
+}
+
+/**
+ * A page the fake serves (M2 slice 3): metadata plus a panel, canonical or installed (resolved
+ * for the call's page context like a slot panel; its `panelId` is the page id).
+ */
+export interface FakePage {
+  readonly slug: string;
+  readonly title: string;
+  readonly navigation?: { readonly label: string; readonly order: number };
+  readonly audience?: PageAudience;
+  readonly panel: FakePanel;
 }
 
 /** One verified `resolve-slot` call. */
@@ -490,6 +521,14 @@ export interface FakeRuntime {
   readonly calls: GuardCall[];
   /** Verified slot calls, oldest first. */
   readonly slotCalls: SlotCall[];
+  /** Verified page and navigation calls, oldest first. */
+  readonly pageCalls: (PageCall | NavigationCall)[];
+  /**
+   * The installed pages for each page or navigation call (the call carries the trusted tenant).
+   * Default: none. A page call gets the page whose slug matches (or none); a navigation call
+   * gets an entry per page with `navigation`, ordered like the runtime.
+   */
+  pages: (call: PageCall | NavigationCall) => readonly FakePage[] | Promise<readonly FakePage[]>;
   /** Every request received (including unauthenticated ones and health probes). */
   readonly requests: RecordedRequest[];
   /** Answers each guard call. Default: allowed. */
@@ -648,6 +687,7 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
   const defaults = {
     decide: (): FakeDecision => decisions.allowed(),
     panels: (): readonly FakePanel[] => [],
+    pages: (): readonly FakePage[] => [],
   };
   const runtime = {
     url: '',
@@ -656,6 +696,8 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
     config: { url: '', keyId, secret: '' },
     calls: [] as GuardCall[],
     slotCalls: [] as SlotCall[],
+    pageCalls: [] as (PageCall | NavigationCall)[],
+    pages: defaults.pages as FakeRuntime['pages'],
     requests: [] as RecordedRequest[],
     decide: defaults.decide as FakeRuntime['decide'],
     panels: defaults.panels as FakeRuntime['panels'],
@@ -667,6 +709,8 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
     reset() {
       runtime.calls.length = 0;
       runtime.slotCalls.length = 0;
+      runtime.pageCalls.length = 0;
+      runtime.pages = defaults.pages;
       runtime.requests.length = 0;
       runtime.decide = defaults.decide;
       runtime.panels = defaults.panels;
@@ -736,6 +780,8 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
     const known =
       route === 'POST /v1/evaluate-guard' ||
       route === 'POST /v1/resolve-slot' ||
+      route === 'POST /v1/resolve-page' ||
+      route === 'POST /v1/resolve-navigation' ||
       route === 'GET /v1/installation-index';
     if (!known) {
       send(response, request.path.includes('?') ? 400 : 404, undefined, undefined);
@@ -805,6 +851,84 @@ export async function startFakeRuntime(options: FakeRuntimeOptions = {}): Promis
       );
       validateValue('evaluation-outcome', outcome);
       send(response, 200, outcome, mac);
+      return;
+    }
+
+    if (route === 'POST /v1/resolve-page' || route === 'POST /v1/resolve-navigation') {
+      const isPage = route === 'POST /v1/resolve-page';
+      let call: PageCall | NavigationCall;
+      let pageCall: PageCall | undefined;
+      try {
+        if (isPage) {
+          pageCall = parseDocument('page-request', request.body);
+          call = pageCall;
+        } else {
+          call = parseDocument('navigation-request', request.body);
+        }
+      } catch (error) {
+        if (!(error instanceof ProtocolError)) throw error;
+        send(response, 400, { error: 'invalid_document' }, mac);
+        return;
+      }
+      runtime.pageCalls.push(call);
+      const pages = stateKind ? [] : await runtime.pages(call);
+      const reported = stateKind === 'state_unknown' ? 0 : runtime.generation;
+      if (pageCall) {
+        const { slug, pageContext } = pageCall;
+        const found = pages.find((page) => page.slug === slug);
+        const panel =
+          found === undefined
+            ? null
+            : 'data' in found.panel
+              ? found.panel
+              : resolveInstalledPanel(found.panel, pageContext);
+        const resolution: PageResolution = {
+          generation: reported,
+          traceId: call.context.traceId,
+          ...(found && panel
+            ? {
+                page: {
+                  slug: found.slug,
+                  title: found.title,
+                  ...(found.navigation ? { navigation: found.navigation } : {}),
+                  ...(found.audience ? { audience: found.audience } : {}),
+                  panel,
+                },
+              }
+            : {}),
+        };
+        validateValue('page-resolution', resolution);
+        send(response, 200, resolution, mac);
+        return;
+      }
+      const entries = pages
+        .flatMap((page) =>
+          page.navigation
+            ? [
+                {
+                  feature: page.panel.feature,
+                  page: page.panel.panelId,
+                  slug: page.slug,
+                  title: page.title,
+                  navigation: page.navigation,
+                  ...(page.audience ? { audience: page.audience } : {}),
+                },
+              ]
+            : [],
+        )
+        .toSorted(
+          (a, b) =>
+            a.navigation.order - b.navigation.order ||
+            a.feature.localeCompare(b.feature) ||
+            a.page.localeCompare(b.page),
+        );
+      const resolution: NavigationResolution = {
+        generation: reported,
+        traceId: call.context.traceId,
+        entries,
+      };
+      validateValue('navigation-resolution', resolution);
+      send(response, 200, resolution, mac);
       return;
     }
 

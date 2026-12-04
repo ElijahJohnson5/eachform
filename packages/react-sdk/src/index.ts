@@ -80,6 +80,8 @@ export { FeatureSlot } from './feature-slot.tsx';
 export type { FeatureSlotProps } from './feature-slot.tsx';
 export { EachformProvider } from './provider.tsx';
 export { EachformSlot } from './eachform-slot.tsx';
+export { EachformPage } from './eachform-page.tsx';
+export type { EachformPageData, EachformPageProps } from './eachform-page.tsx';
 export type { EachformSlotProps } from './eachform-slot.tsx';
 export type {
   EachformErrorEvent,
