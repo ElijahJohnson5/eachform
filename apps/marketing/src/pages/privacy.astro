@@ -1,0 +1,107 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { site } from '../lib/site-config.ts';
+
+const lead = site.leadCapture;
+const UPDATED = 'December 3, 2026';
+---
+
+<BaseLayout
+  title="Privacy"
+  description="What eachform.io collects, why, who processes it and how to reach us about your data."
+>
+  <section class="wrap pt-14 md:pt-20">
+    <div class="prose-ef">
+      <h1 class="text-headline font-[660]">Privacy</h1>
+      <p class="text-muted">Last updated {UPDATED}. This notice covers the eachform.io website only.</p>
+      {
+        site.operator !== undefined && (
+          <p>
+            This site is operated by {site.operator}.
+          </p>
+        )
+      }
+
+      <h2>In short</h2>
+      <ul>
+        <li>No cookies, no analytics and no advertising or tracking scripts.</li>
+        {
+          lead === undefined ? (
+            <li>The early-access form isn’t connected, so this site collects nothing you type.</li>
+          ) : (
+            <li>
+              If you apply to be a design partner, we receive what you put in the form, through{' '}
+              {lead.processor}.
+            </li>
+          )
+        }
+        <li>The interactive demo runs entirely in your browser and sends nothing anywhere.</li>
+      </ul>
+
+      <h2>Visiting the site</h2>
+      <p>
+        The site is a set of static pages. We don’t set cookies or use analytics. Fonts, images and
+        scripts are served from this domain, not from third parties.
+      </p>
+      <p>
+        {
+          site.hostingProvider === undefined
+            ? 'Like any website, the service that hosts these pages processes your IP address and basic request details (such as the page and your browser type) to deliver them and to protect against abuse.'
+            : `${site.hostingProvider} hosts these pages. Like any host, it processes your IP address and basic request details (such as the page and your browser type) to deliver them and to protect against abuse.`
+        }
+      </p>
+
+      <h2>Design partner applications</h2>
+      {
+        lead === undefined ? (
+          <p>
+            The application form is not connected to any service yet, so submitting it sends
+            nothing. This section will describe how applications are handled before the form opens.
+          </p>
+        ) : (
+          <>
+            <p>
+              When you send the form we receive your name, work email, company, role, the
+              customization needs you describe, and optionally your product website, engineering
+              team size and pilot interest.
+            </p>
+            <p>
+              We use them only to assess whether Eachform could fit your product and to reply to
+              you. We don’t sell them or use them for advertising, and we don’t add you to a
+              mailing list.
+            </p>
+            <p>
+              The form is delivered through {lead.processor}, which stores submissions on our behalf
+              {lead.processorPrivacyUrl !== undefined && (
+                <>
+                  {' '}
+                  (<a href={lead.processorPrivacyUrl}>{lead.processor}’s privacy policy</a>)
+                </>
+              )}
+              . {lead.retention}
+            </p>
+          </>
+        )
+      }
+
+      <h2>Your choices and contact</h2>
+      {
+        site.contactEmail === undefined ? (
+          <p>A contact address for privacy questions will be published here.</p>
+        ) : (
+          <p>
+            To ask what we hold about you, or to have it corrected or deleted, email{' '}
+            <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>. Depending on where you
+            live, you may have further rights under local law.
+          </p>
+        )
+      }
+
+      <h2>Changes</h2>
+      <p>
+        If what this site collects changes, for example if we add analytics, we’ll update this page
+        and its date before the change takes effect.
+      </p>
+    </div>
+  </section>
+</BaseLayout>
