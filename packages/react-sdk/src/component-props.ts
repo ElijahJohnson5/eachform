@@ -1,0 +1,230 @@
+// Props of the semantic host components and the `HostComponents` map (contract in
+// `components.tsx`).
+
+import type { ComponentType, ReactNode } from 'react';
+
+import type { AlertTone, BadgeTone, InputType, StackGap, TextTone } from './protocol.ts';
+
+export interface StackProps {
+  readonly gap: StackGap;
+  readonly children: ReactNode;
+}
+
+export interface TextProps {
+  readonly tone: TextTone;
+  /** Plain text. */
+  readonly children: string;
+}
+
+export interface BadgeProps {
+  readonly tone: BadgeTone;
+  /** Plain text. */
+  readonly children: string;
+}
+
+export interface AlertProps {
+  readonly tone: AlertTone;
+  /** Plain text, absent when the tree has no title. */
+  readonly title?: string;
+  /** The alert body, plain text. */
+  readonly children: string;
+}
+
+export interface KeyValueItemProps {
+  /** Plain text. */
+  readonly label: string;
+  /** Plain text, already formatted. */
+  readonly value: string;
+}
+
+export interface KeyValueProps {
+  readonly items: readonly KeyValueItemProps[];
+}
+
+/** Props of the per-panel wrapper. */
+export interface PanelProps {
+  /** Feature id of the panel, when well-formed (absent for some invalid panels). */
+  readonly feature?: string;
+  /** Panel id, when well-formed. */
+  readonly panelId?: string;
+  /** The rendered panel, or its fallback. */
+  readonly children: ReactNode;
+}
+
+export interface PanelFallbackProps {
+  /** The panel's diagnostic id (32 hex), when the response carried a well-formed one. */
+  readonly diagnosticId?: string;
+}
+
+// --- Forms, fields, lists and buttons -----------------------------------------------------------
+//
+// Ids: every `id` prop is a page-unique DOM id the SDK generates. Put it on the focusable
+// element (the `<form>`, the native control, the `<button>`): the SDK moves focus by id (to the
+// first invalid field after a failed submit, back to a button after its confirmation closes).
+
+export interface FormProps {
+  readonly id: string;
+  /** Call on submit (Enter in a text field or the submit button); prevent the native submit. */
+  readonly onSubmit: () => void;
+  /** A submission is in flight (e.g. `aria-busy`). */
+  readonly pending: boolean;
+  /** Id of the form's status message ({@link SubmitStatusProps}), for `aria-describedby`. */
+  readonly statusId: string;
+  /** Fields, other nodes, the status message and the submit button, in that order. */
+  readonly children: ReactNode;
+}
+
+/** Props every form field gets. */
+export interface FieldProps {
+  /** DOM id for the native control; the label's `for` points at it. */
+  readonly id: string;
+  /** Field name from the tree (the key in submitted values). */
+  readonly name: string;
+  /** Plain text. */
+  readonly label: string;
+  /** No input while the form submits. */
+  readonly disabled: boolean;
+  /**
+   * Whether the browser requires a value. The protocol has no per-field `required` flag, so
+   * this is `false` today; the server enforces the collection schema's required properties and
+   * answers 422 per field.
+   */
+  readonly required: boolean;
+  /** Plain-text error for this field; absent when it is valid. Set `aria-invalid` with it. */
+  readonly error?: string;
+  /** DOM id for the error text; reference it with `aria-describedby` while `error` is set. */
+  readonly errorId: string;
+}
+
+export interface CheckboxProps extends FieldProps {
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+}
+
+export interface InputProps extends FieldProps {
+  readonly inputType: InputType;
+  /** The raw text of the control (numbers too: the SDK parses on submit). */
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  /** Text inputs: the longest accepted value in characters. */
+  readonly maxLength?: number;
+  /** Number inputs. */
+  readonly min?: number;
+  /** Number inputs. */
+  readonly max?: number;
+}
+
+export interface SelectOptionProps {
+  /** Plain text. */
+  readonly value: string;
+  /** Plain text. */
+  readonly label: string;
+}
+
+export interface SelectProps extends FieldProps {
+  /** The selected option's value, or `''` for none. */
+  readonly value: string;
+  readonly options: readonly SelectOptionProps[];
+  /** Plain text for the empty choice (value `''`). */
+  readonly placeholder: string;
+  readonly onChange: (value: string) => void;
+}
+
+export interface ListProps {
+  /** Number of items rendered (at most 100), so an adapter can show an empty state. */
+  readonly count: number;
+  /** One `ListItem` per item. */
+  readonly children: ReactNode;
+}
+
+export interface ListItemProps {
+  readonly children: ReactNode;
+}
+
+/**
+ * A link to another page of the same feature (page trees, ADR-0016). The host builds the URL in
+ * its own page namespace from `slug` and `context` (e.g. `/custom/<slug>?jobId=…`): both are
+ * untrusted plain values, so encode them as URL components and never use them as a whole URL.
+ * Opening the target is authorized again by the host like any page.
+ */
+export interface LinkProps {
+  /** Target page slug (`^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64 characters). */
+  readonly slug: string;
+  /** Route context of the target: the link's evaluated values that are strings, numbers or booleans. */
+  readonly context: Readonly<Record<string, string | number | boolean>>;
+  /** The link label, plain text. */
+  readonly children: string;
+}
+
+export interface ButtonProps {
+  readonly id: string;
+  /** Plain text. */
+  readonly label: string;
+  /** `submit` for a form's submit button (no `onClick`), `button` for an action trigger. */
+  readonly type: 'button' | 'submit';
+  /** Its action is running: keep the button focusable (`aria-disabled`), ignore presses. */
+  readonly pending: boolean;
+  readonly onClick?: () => void;
+  /** Id of the status message about this button's action, for `aria-describedby`. */
+  readonly describedBy?: string;
+}
+
+export interface ConfirmDialogProps {
+  readonly id: string;
+  /** Plain text: the button's `confirm` question. */
+  readonly message: string;
+  /** Plain text (the button's label). */
+  readonly confirmLabel: string;
+  /** Plain text. */
+  readonly cancelLabel: string;
+  readonly onConfirm: () => void;
+  /** Also for Escape. The SDK returns focus to the button afterwards. */
+  readonly onCancel: () => void;
+}
+
+/** What a form or an action button is doing, and how it ended. */
+export type SubmitState = 'idle' | 'pending' | 'success' | 'error' | 'conflict';
+
+export interface SubmitStatusProps {
+  readonly id: string;
+  readonly state: SubmitState;
+  /** Plain text; empty while idle. Announce `error` and `conflict` assertively. */
+  readonly message: string;
+  /** For `conflict`: reload the latest version of the record. */
+  readonly onReload?: () => void;
+  /** Plain text for the reload control. */
+  readonly reloadLabel: string;
+}
+
+/** Semantic components a feature tree renders through. Override any subset on the provider. */
+export interface HostComponents {
+  readonly Stack: ComponentType<StackProps>;
+  readonly Text: ComponentType<TextProps>;
+  readonly Badge: ComponentType<BadgeProps>;
+  readonly Alert: ComponentType<AlertProps>;
+  readonly KeyValue: ComponentType<KeyValueProps>;
+  /** Shown in place of a panel whose tree is invalid or failed to render. */
+  readonly PanelFallback: ComponentType<PanelFallbackProps>;
+  /**
+   * Wraps each panel (and each fallback) of a slot, e.g. in the host's card. The default adds
+   * no element.
+   */
+  readonly Panel: ComponentType<PanelProps>;
+  readonly Form: ComponentType<FormProps>;
+  readonly Checkbox: ComponentType<CheckboxProps>;
+  readonly Input: ComponentType<InputProps>;
+  readonly Select: ComponentType<SelectProps>;
+  readonly List: ComponentType<ListProps>;
+  readonly ListItem: ComponentType<ListItemProps>;
+  /**
+   * Links between a feature's pages. The default renders the label as plain text (no
+   * navigation): the SDK does not know the host's page URLs.
+   */
+  readonly Link: ComponentType<LinkProps>;
+  /** Form submit buttons and action triggers. */
+  readonly Button: ComponentType<ButtonProps>;
+  /** Asks before an action button with `confirm` runs. */
+  readonly ConfirmDialog: ComponentType<ConfirmDialogProps>;
+  /** Pending, success and failure messages of a form or an action button. */
+  readonly SubmitStatus: ComponentType<SubmitStatusProps>;
+}
