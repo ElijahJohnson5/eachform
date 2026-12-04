@@ -5,6 +5,11 @@ export default defineConfig({
     // Resolve workspace packages to their TypeScript source (see each package.json "exports").
     conditions: ['@eachform/source'],
   },
+  // Tests in the node environment resolve through Vite's SSR environment, which does not read
+  // `resolve.conditions`: without this, a package importing another workspace package (the CLI
+  // importing @eachform/server) loaded that package's built dist, failing before `tsc -b` and
+  // testing stale code after.
+  ssr: { resolve: { conditions: ['@eachform/source'] } },
   test: {
     // Hang ceilings, not performance bounds: a test asserts its own timing (or, better, none;
     // `docs/testing.md`). Vitest's 5 s default failed healthy tests on a saturated machine.
