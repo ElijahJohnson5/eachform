@@ -40,6 +40,18 @@ Usage: eachform <command> [options]
   installations list --app <app> --env <env>
                                   Desired vs observed state of every installation
 
+Studio publishing (ADR-0020):
+  studio offer <build-id> --app <app> --env <env> --digest <sha256:…> --fixtures <file>
+          [--catalog-digest <sha256:…>]
+                                  Offer a built revision of a provider feature to the
+                                  environment's Studio tenants, with pinned preview data
+  publication list --app <app> --env <env>
+                                  Tenant publication requests, newest first
+  publication approve <request-id> --app <app> --env <env> --digest <sha256:…>
+          --binding <sha256:…>    Approve exactly that artifact and binding: signs the artifact
+                                  and installs it for the requesting tenant
+  publication refuse <request-id> --app <app> --env <env> --reason <text>
+
 Local development (run in the app directory, next to eachform.dev.json; needs Docker):
   dev trust [--kit <dir>]         Check a dev kit and record its pins in eachform.dev.json
   dev up [--kit <dir>]            Check the kit against the pins, start the runtime on

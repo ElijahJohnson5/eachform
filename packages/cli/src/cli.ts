@@ -40,6 +40,11 @@ import {
 import type { CommandSpec, Values } from './flags.ts';
 import { DEFAULT_TIMEOUT_MS, ManagementClient, parseApiUrl } from './http.ts';
 import { planBuild, planCheck } from './plan/commands.ts';
+import {
+  PUBLICATION_COMMANDS,
+  isPublicationCommand,
+  publicationDispatch,
+} from './publication-commands.ts';
 import { USAGE, versionBanner } from './usage.ts';
 
 export { CLI_VERSION, USAGE, versionBanner } from './usage.ts';
@@ -121,6 +126,7 @@ const COMMANDS = {
     api: true,
   },
   'installations list': { positionals: [], options: { ...API_OPTIONS, ...APP_ENV }, api: true },
+  ...PUBLICATION_COMMANDS,
   'dev trust': { positionals: [], options: { kit: { type: 'string' } }, api: false },
   'dev up': { positionals: [], options: { kit: { type: 'string' } }, api: false },
   'dev status': { positionals: [], options: {}, api: false },
@@ -326,6 +332,7 @@ async function dispatch(
     },
     json: values['json'] === true,
   };
+  if (isPublicationCommand(name)) return publicationDispatch(context, name, positionals, values);
   const [first = '', second = ''] = positionals;
   const target = () => ({
     app: check.app(requiredFlag(values, 'app')),
