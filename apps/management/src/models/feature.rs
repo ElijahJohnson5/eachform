@@ -9,6 +9,12 @@ pub struct Feature {
     pub id: Uuid,
     pub application_id: Uuid,
     pub slug: String,
+    #[serde(skip)]
+    pub owner_environment_id: Option<Uuid>,
+    #[serde(skip)]
+    pub owner_tenant_id: Option<Uuid>,
+    #[serde(skip)]
+    pub studio_fixture_key: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -17,6 +23,14 @@ pub struct Feature {
 }
 
 impl Feature {
+    pub const STUDIO_SLUG_PREFIX: &str = "studio-tenant-";
+
+    pub fn is_studio_slug(slug: &str) -> bool {
+        slug.strip_prefix(Self::STUDIO_SLUG_PREFIX).is_some_and(|suffix| {
+            suffix.len() == 32 && suffix.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        })
+    }
+
     /// The protocol's feature id pattern: `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, at most 64 characters.
     pub fn is_valid_slug(slug: &str) -> bool {
         slug.len() <= 64
@@ -37,6 +51,8 @@ pub struct FeatureDraft {
     pub file_count: i32,
     pub source_size: i64,
     pub author_id: Option<i64>,
+    #[serde(skip)]
+    pub tenant_actor_id: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

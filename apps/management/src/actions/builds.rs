@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::actions::access::{Member, Trace};
 use crate::actions::{audit, contracts, drafts};
 use crate::config::registry::Registry;
-use crate::models::{Ability, BuildRun, BuildStatus, Environment, FeatureDraft};
+use crate::models::{Ability, BuildRun, BuildStatus, Environment};
 use crate::support::errors::{OrNotFound, RegistryError};
 use crate::support::{blobs, digest};
 
@@ -40,11 +40,7 @@ pub async fn queue(
     let feature = drafts::find_feature(&application, feature_slug)
         .await?
         .or_missing("feature")?;
-    let draft = FeatureDraft::query()
-        .filter(FeatureDraft::feature_id.eq(feature.id) & FeatureDraft::revision.eq(revision))
-        .first()
-        .await?
-        .or_missing("draft")?;
+    let draft = drafts::revision(&feature, revision).await?.or_missing("draft")?;
     let environment = Environment::query()
         .filter(Environment::application_id.eq(application.id) & Environment::name.eq(environment_name))
         .first()

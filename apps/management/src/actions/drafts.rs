@@ -35,6 +35,10 @@ pub async fn push(
     if !Feature::is_valid_slug(feature_slug) {
         return Err(RegistryError::Missing("feature").into());
     }
+    let existing_feature = find_feature(&application, feature_slug).await?;
+    if existing_feature.is_none() && Feature::is_studio_slug(feature_slug) {
+        return Err(RegistryError::Missing("feature").into());
+    }
 
     let bundle: SourceBundle = json::document(bytes, MAX_BUNDLE_BODY_BYTES)?;
     let total = validate(&bundle, feature_slug)?;
@@ -42,7 +46,10 @@ pub async fn push(
     let canonical = digest::canonical(&bundle)?;
     let source_digest = digest::of_bytes(&canonical);
 
-    let feature = find_or_create_feature(&application, feature_slug).await?;
+    let feature = match existing_feature {
+        Some(feature) => feature,
+        None => create_feature(&application, feature_slug).await?,
+    };
     if let Some(existing) = find(&feature, &source_digest).await? {
         return Ok((existing, false));
     }
@@ -105,12 +112,17 @@ pub async fn push(
 
 /// The source bundle of a draft, as stored.
 pub async fn source(draft: &FeatureDraft) -> laravel::Result<serde_json::Value> {
+    if draft.tenant_actor_id.is_some() {
+        return Err(RegistryError::not_found());
+    }
     blobs::get_json(&draft.source_digest).await
 }
 
 pub async fn find_feature(application: &HostApplication, slug: &str) -> laravel::Result<Option<Feature>> {
     Feature::query()
-        .filter(Feature::application_id.eq(application.id) & Feature::slug.eq(slug))
+        .filter(
+            Feature::application_id.eq(application.id) & Feature::slug.eq(slug) & Feature::owner_tenant_id.is_null(),
+        )
         .first()
         .await
 }
@@ -122,10 +134,7 @@ async fn find(feature: &Feature, source_digest: &str) -> laravel::Result<Option<
         .await
 }
 
-async fn find_or_create_feature(application: &HostApplication, slug: &str) -> laravel::Result<Feature> {
-    if let Some(feature) = find_feature(application, slug).await? {
-        return Ok(feature);
-    }
+async fn create_feature(application: &HostApplication, slug: &str) -> laravel::Result<Feature> {
     let created = db::transaction(async |_| {
         create!(Feature {
             application_id: application.id,
@@ -165,7 +174,7 @@ fn validate(bundle: &SourceBundle, feature_slug: &str) -> laravel::Result<usize>
 /// An application's features, by slug.
 pub async fn features(application: &HostApplication) -> laravel::Result<Vec<Feature>> {
     Feature::query()
-        .filter(Feature::application_id.eq(application.id))
+        .filter(Feature::application_id.eq(application.id) & Feature::owner_tenant_id.is_null())
         .order_by(Feature::slug.asc())
         .get()
         .await
@@ -174,7 +183,7 @@ pub async fn features(application: &HostApplication) -> laravel::Result<Vec<Feat
 /// A feature's draft revisions, newest first.
 pub async fn list(feature: &Feature) -> laravel::Result<Vec<FeatureDraft>> {
     FeatureDraft::query()
-        .filter(FeatureDraft::feature_id.eq(feature.id))
+        .filter(FeatureDraft::feature_id.eq(feature.id) & FeatureDraft::tenant_actor_id.is_null())
         .order_by(FeatureDraft::revision.desc())
         .get()
         .await
@@ -183,7 +192,11 @@ pub async fn list(feature: &Feature) -> laravel::Result<Vec<FeatureDraft>> {
 /// One revision of a feature.
 pub async fn revision(feature: &Feature, revision: i64) -> laravel::Result<Option<FeatureDraft>> {
     FeatureDraft::query()
-        .filter(FeatureDraft::feature_id.eq(feature.id) & FeatureDraft::revision.eq(revision))
+        .filter(
+            FeatureDraft::feature_id.eq(feature.id)
+                & FeatureDraft::revision.eq(revision)
+                & FeatureDraft::tenant_actor_id.is_null(),
+        )
         .first()
         .await
 }

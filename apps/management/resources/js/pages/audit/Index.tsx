@@ -64,6 +64,8 @@ export default function Index({ org, filters, scopes, events, actors }: Props) {
     if (event.actor_type === 'credential')
       return `runtime or worker credential ${shortId(event.actor_id)}`;
     if (event.actor_type === 'operator') return `operator ${event.actor_id}`;
+    if (event.actor_type === 'tenant_actor')
+      return `Studio tenant admin ${shortId(event.actor_id)}`;
     const [userId, credential] = event.actor_id.split(':');
     const name = actors[userId ?? ''] ?? event.actor_id;
     return credential === undefined ? name : `${name} (CLI token)`;

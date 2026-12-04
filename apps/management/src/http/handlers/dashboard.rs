@@ -184,7 +184,7 @@ async fn organization_overview(member: &Member, organization: Organization) -> l
             slug: application.slug.clone(),
             name: application.name.clone(),
             feature_count: Feature::query()
-                .filter(Feature::application_id.eq(application.id))
+                .filter(Feature::application_id.eq(application.id) & Feature::owner_tenant_id.is_null())
                 .count()
                 .await?,
             environments: environment_rows,
