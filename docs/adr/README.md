@@ -27,5 +27,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0019](0019-static-marketing-site.md)                             | Static Astro marketing site, isolated from the product stack                                          | tentative                           |
 | [0020](0020-studio-preview-publication-and-rollback.md)           | Studio preview on synthetic data, publication requests bound by digest, compatible rollback           | accepted (reference slice)          |
 | [0021](0021-coordinated-guard-activation.md)                      | Coordinated activation, suspension and rollback of a mandatory guard across runtime instances         | accepted (reference slice)          |
+| [0022](0022-plan-built-guards.md)                                 | Deny-only guard rules in feature plans, compiled through the reviewed build                           | accepted (reference slice)          |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).

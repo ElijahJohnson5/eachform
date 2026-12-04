@@ -26,7 +26,7 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/page-resolution.schema.json`                          | The page and its panel (or none), runtime → host SDK                               |
 | `schemas/page-response.schema.json`                            | Same-origin page route response, host SDK → browser                                |
 | `schemas/capability-catalog.schema.json`                       | What feature plans may use, derived from the contract (ADR-0015)                   |
-| `schemas/feature-plan.schema.json`                             | FeaturePlanV1: a declarative, trusted page plan, lowered to a bundle (ADR-0015)    |
+| `schemas/feature-plan.schema.json`                             | FeaturePlanV1: a declarative, trusted page or guard plan (ADR-0015, ADR-0022)      |
 | `schemas/local-installation-config.schema.json`                | `eachform.local.json`, the runtime's Phase 1 installation file                     |
 | `schemas/runtime-health.schema.json`                           | `GET /v1/health` response                                                          |
 | `schemas/feature-storage.schema.json`                          | A feature's collections (manifest `storage`, ADR-0011)                             |
@@ -530,7 +530,8 @@ contract's schemas and the renderer's node list (`pageNodes`: nodes allowed in p
 capability is `authorable` only when the host opted in, it needs at least one permission and it
 has no schema warnings; actions, hooks, components and slots are never authorable in catalog
 version 1. `diagnostics` explain what is not authorable and why. Catalog version 2 adds `storage`
-(Page records); `pageNodes` is every renderer node except `button`.
+(Page records); `pageNodes` is every renderer node except `button`. A guard hook the host opted
+in is authorable without a permission (a guard can only deny, ADR-0022).
 
 A **feature plan** (`feature-plan`, FeaturePlanV1) is trusted, declarative input: pages, each a
 `list` or `detail` view over one authorable resource with inputs bound to literals or route context
@@ -554,6 +555,16 @@ form field; set fields count toward the required ones); `plan build` writes the 
 anchor). A plan that fails the schema gets one `plan.schema` diagnostic per distinct problem, at
 the offending value, with `oneOf`/`anyOf` failures explained by the closest alternative
 (`explainSchema` in `packages/protocol`).
+
+A plan may instead declare `guards` (ADR-0022): per authorable guard hook, up to 8 deny-only rules
+`{ id, when?, require, deny { reasonCode, message } }` over JSON pointers into the hook input,
+with `all`/`any`, `field` with one of `equals`/`atLeast`/`atMost`/`greaterThan`/`lessThan`,
+`count` (array length) and `present`. The first applying rule whose `require` fails denies; a
+missing or mistyped field never satisfies a comparison. `plan check` explains unavailable hooks,
+unknown fields and mistyped or impossible comparisons (`plan.guard.*`). `plan build` writes a
+source bundle (`feature.json`, a generated `hooks/<hook>.ts` that calls the guest SDK's
+`defineRuleGuard` with the rules as canonical JSON, optional `tests/acceptance.json`) for the build
+worker to compile like any guard. A plan has pages or guards, not both (`plan.guard.mixed`).
 
 ## Submitting
 
