@@ -63,6 +63,7 @@ export function StudioWorkspace({
   const [problem, setProblem] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [published, setPublished] = useState(0);
 
   const fail = useCallback((error: unknown): void => {
     if (error instanceof StudioRequestError && error.code === CONTEXT_CHANGED) {
@@ -157,10 +158,22 @@ export function StudioWorkspace({
       ) : null}
 
       {connection && authoring.length > 0 ? (
-        <StudioAuthoring instance={instance} features={authoring} onContextChanged={fail} />
+        <StudioAuthoring
+          instance={instance}
+          features={authoring}
+          onContextChanged={fail}
+          onPublicationChanged={() => setPublished((count) => count + 1)}
+        />
       ) : null}
 
-      {connection ? <StudioPublishing instance={instance} onContextChanged={fail} /> : null}
+      {connection ? (
+        <StudioPublishing
+          // A draft's request was made in the authoring panel: load the publication state again.
+          key={published}
+          instance={instance}
+          onContextChanged={fail}
+        />
+      ) : null}
     </>
   );
 }

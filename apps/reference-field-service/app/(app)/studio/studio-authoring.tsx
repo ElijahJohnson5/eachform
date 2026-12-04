@@ -2,6 +2,7 @@
 
 import { useCallback, useId, useState } from 'react';
 
+import { DraftPublishing } from './studio-authoring-build.tsx';
 import { AuthoringDraft } from './studio-authoring-draft.tsx';
 import type { AuthoringTurn, AuthoringView } from './studio-authoring-view.ts';
 import { featureTitle, readAuthoringView } from './studio-authoring-view.ts';
@@ -80,11 +81,14 @@ export function StudioAuthoring({
   instance,
   features,
   onContextChanged,
+  onPublicationChanged,
 }: {
   readonly instance: StudioInstance;
   /** The features this server can draft changes to; Studio refuses one that is not installed. */
   readonly features: readonly string[];
   readonly onContextChanged: (error: unknown) => void;
+  /** A draft build was requested for publication (the publishing section reloads). */
+  readonly onPublicationChanged: () => void;
 }) {
   const featureField = useId();
   const [feature, setFeature] = useState(features[0] ?? '');
@@ -108,17 +112,47 @@ export function StudioAuthoring({
     [onContextChanged],
   );
 
-  async function run(action: () => Promise<AuthoringView>) {
-    setBusy(true);
-    setProblem(null);
-    try {
-      setView(await action());
-    } catch (error) {
-      fail(error);
-    } finally {
-      setBusy(false);
-    }
-  }
+  // A view answered later than a newer one (a poll racing a turn) does not replace it.
+  const show = useCallback((next: AuthoringView) => {
+    setView((shown) =>
+      shown?.conversation.id === next.conversation.id &&
+      shown.conversation.version > next.conversation.version
+        ? shown
+        : next,
+    );
+  }, []);
+  const run = useCallback(
+    async (action: () => Promise<AuthoringView>) => {
+      setBusy(true);
+      setProblem(null);
+      try {
+        show(await action());
+      } catch (error) {
+        fail(error);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [fail, show],
+  );
+  /** Follows a build or a request in the background: no busy state, problems only on change. */
+  const follow = useCallback(
+    async (action: () => Promise<AuthoringView>) => {
+      try {
+        const next = await action();
+        // Only the conversation still on screen (not one the admin started over from).
+        setView((shown) =>
+          shown?.conversation.id === next.conversation.id &&
+          shown.conversation.version <= next.conversation.version
+            ? next
+            : shown,
+        );
+      } catch (error) {
+        if (error instanceof StudioRequestError && error.code === CONTEXT_CHANGED) fail(error);
+      }
+    },
+    [fail],
+  );
 
   const start = () =>
     run(() =>
@@ -260,7 +294,17 @@ export function StudioAuthoring({
               Start over
             </button>
           </div>
-          <AuthoringDraft view={view} />
+          <div className="space-y-4">
+            <AuthoringDraft view={view} />
+            <DraftPublishing
+              instance={instance}
+              view={view}
+              busy={busy}
+              run={run}
+              follow={follow}
+              onPublicationChanged={onPublicationChanged}
+            />
+          </div>
         </div>
       )}
       {view === null && problem ? (

@@ -25,6 +25,29 @@ export interface AuthoringPreview {
   readonly fixtures: PreviewFixtureData | null;
 }
 
+/** Where a publication request stands (the control plane's Studio state, ADR-0020). */
+export interface PublicationState {
+  readonly id: string;
+  readonly kind: 'publish' | 'rollback';
+  readonly state: string;
+  readonly version: string;
+  readonly artifactDigest: string;
+  readonly reason: string | null;
+  readonly nextStep: string | null;
+}
+
+/** A build of a saved draft for review (ADR-0024). */
+export interface DraftBuild {
+  readonly id: string;
+  readonly draftVersion: number;
+  readonly state: 'building' | 'ready' | 'failed';
+  readonly artifactDigest: string | null;
+  readonly offer: string | null;
+  readonly code: string | null;
+  readonly reason: string | null;
+  readonly publication: PublicationState | null;
+}
+
 export interface AuthoringView {
   readonly conversation: {
     readonly id: string;
@@ -48,6 +71,8 @@ export interface AuthoringView {
     readonly changes: readonly ReviewChange[];
     readonly warnings: readonly string[];
   } | null;
+  /** Builds of this conversation's drafts, newest first. */
+  readonly candidates?: readonly DraftBuild[];
 }
 
 export function readAuthoringView(value: unknown): AuthoringView | undefined {
