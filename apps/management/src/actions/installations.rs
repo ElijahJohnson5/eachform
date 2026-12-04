@@ -464,7 +464,7 @@ fn operations(
         }
         if ops.len() > RECORD_OPERATIONS.len() || !ops.iter().all(|op| RECORD_OPERATIONS.contains(&op.as_str())) {
             return Err(RegistryError::invalid(
-                "Collection operations are read, list, create and update.",
+                "Collection operations are read, list, create, update and transition.",
             ));
         }
         if !ops.is_empty() {
@@ -475,7 +475,7 @@ fn operations(
 }
 
 /// The protocol's `recordOperation` names.
-const RECORD_OPERATIONS: [&str; 4] = ["read", "list", "create", "update"];
+const RECORD_OPERATIONS: [&str; 5] = ["read", "list", "create", "update", "transition"];
 
 fn optional_reason(reason: Option<&str>) -> laravel::Result<Option<String>> {
     match reason.map(str::trim) {

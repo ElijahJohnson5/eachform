@@ -376,16 +376,21 @@ async fn collection_operations_are_granted_explicitly_and_signed_into_the_snapsh
         .assert_forbidden();
     assert_eq!(latest_snapshot().await?.generation, without.generation);
 
-    // Granted: stored, shown sorted, signed sorted, a new generation.
-    put(body(json!({ "inspections": ["update", "read", "list", "create"] })))
-        .await
-        .assert_ok()
-        .assert_json(json!({ "collectionOperations": { "inspections": ["create", "list", "read", "update"] } }));
+    // Granted: stored, shown sorted, signed sorted, a new generation (`transition` included,
+    // ADR-0018).
+    put(body(
+        json!({ "inspections": ["update", "transition", "read", "list", "create"] }),
+    ))
+    .await
+    .assert_ok()
+    .assert_json(
+        json!({ "collectionOperations": { "inspections": ["create", "list", "read", "transition", "update"] } }),
+    );
     let granted = latest_snapshot().await?;
     assert_eq!(granted.generation, without.generation + 1);
     assert_eq!(
         granted.payload["installations"][0]["collectionOperations"],
-        json!({ "inspections": ["create", "list", "read", "update"] })
+        json!({ "inspections": ["create", "list", "read", "transition", "update"] })
     );
     app.assert_database_has("audit_events", json!({ "action": "installation.updated" }))
         .await;
