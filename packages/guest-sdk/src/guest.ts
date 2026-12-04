@@ -1,5 +1,5 @@
 /**
- * Guest-side entry for `@adaptive/guest`. The guard bundler maps `@adaptive/guest` here, so a
+ * Guest-side entry for `@eachform/guest`. The guard bundler maps `@eachform/guest` here, so a
  * guard bundle contains only this package's own files and never resolves anything from
  * `node_modules`.
  */

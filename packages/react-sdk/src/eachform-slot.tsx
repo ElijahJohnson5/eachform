@@ -5,12 +5,12 @@ import type { ReactNode } from 'react';
 import type { HostComponents } from './components.tsx';
 import { FeatureSlot } from './feature-slot.tsx';
 import type { FeatureSlotProps } from './feature-slot.tsx';
-import { AdaptiveProvider } from './provider.tsx';
-import type { AdaptiveErrorEvent, PanelErrorDisplay } from './provider.tsx';
+import { EachformProvider } from './provider.tsx';
+import type { EachformErrorEvent, PanelErrorDisplay } from './provider.tsx';
 import type { ValueFormatter } from './render.tsx';
 
-export interface AdaptiveSlotProps extends FeatureSlotProps {
-  /** Same-origin path of the host's slot route. Default `/api/adaptive/slots`. */
+export interface EachformSlotProps extends FeatureSlotProps {
+  /** Same-origin path of the host's slot route. Default `/api/eachform/slots`. */
   readonly endpoint?: string;
   /**
    * Host adapters, including the per-panel `Panel` wrapper. From a server component, pass an
@@ -21,7 +21,7 @@ export interface AdaptiveSlotProps extends FeatureSlotProps {
   /** Display formatting (default: `defaultFormatValue`). Client modules only. */
   readonly formatValue?: ValueFormatter;
   /** Called for every slot or panel failure (default: `console.warn`). Client modules only. */
-  readonly onError?: (event: AdaptiveErrorEvent) => void;
+  readonly onError?: (event: EachformErrorEvent) => void;
   /** Default `'fallback'`. */
   readonly panelErrors?: PanelErrorDisplay;
 }
@@ -32,25 +32,25 @@ export interface AdaptiveSlotProps extends FeatureSlotProps {
  *
  * ```tsx
  * // app/jobs/[id]/page.tsx (server component)
- * import { AdaptiveSlot } from '@adaptive/react';
- * import { hostComponents } from '../../ui/adaptive-components.tsx'; // 'use client' module
+ * import { EachformSlot } from '@eachform/react';
+ * import { hostComponents } from '../../ui/eachform-components.tsx'; // 'use client' module
  *
- * <AdaptiveSlot name="job.details.sidebar" context={{ jobId: job.id }} components={hostComponents} />
+ * <EachformSlot name="job.details.sidebar" context={{ jobId: job.id }} components={hostComponents} />
  * ```
  *
  * Every prop it needs is serializable; the browser client is created inside, once per endpoint.
- * Use `AdaptiveProvider` with several `FeatureSlot`s when one page has many slots.
+ * Use `EachformProvider` with several `FeatureSlot`s when one page has many slots.
  */
-export function AdaptiveSlot({
+export function EachformSlot({
   endpoint,
   components,
   formatValue,
   onError,
   panelErrors,
   ...slot
-}: AdaptiveSlotProps): ReactNode {
+}: EachformSlotProps): ReactNode {
   return (
-    <AdaptiveProvider
+    <EachformProvider
       {...(endpoint === undefined ? {} : { endpoint })}
       {...(components === undefined ? {} : { components })}
       {...(formatValue === undefined ? {} : { formatValue })}
@@ -58,6 +58,6 @@ export function AdaptiveSlot({
       {...(panelErrors === undefined ? {} : { panelErrors })}
     >
       <FeatureSlot {...slot} />
-    </AdaptiveProvider>
+    </EachformProvider>
   );
 }

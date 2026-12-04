@@ -1,5 +1,5 @@
 // The canonical Phase 2 flow across the SDKs and the real runtime binary (P2-I): the server SDK
-// resolves a slot through `target/debug/adaptive-runtime` loaded with the Phase 2 test bundle
+// resolves a slot through `target/debug/eachform-runtime` loaded with the Phase 2 test bundle
 // (`crates/runtime/tests/fixtures/phase2-local`: a record-backed inspection form calling
 // `jobs.recordInspection`, a `jobs.requestApproval` button; tenant-a installed, tenant-d
 // installed without the action grants, tenant-b nothing), stores records in a real SQLite
@@ -12,18 +12,18 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
-import { validateValue } from '@adaptive/protocol';
-import type { ActionAuditEvent, SlotResponse } from '@adaptive/protocol';
-import { createBrowserClient } from '@adaptive/react';
-import type { AdaptiveBrowserClient, FormSubmission } from '@adaptive/react';
-import { createAdaptiveServer, jsonSchema } from '@adaptive/server';
-import type { AdaptiveServer, TrustedContext } from '@adaptive/server';
-import { sqliteStore } from '@adaptive/server/storage/sqlite';
-import type { SqliteStore } from '@adaptive/server/storage/sqlite';
+import { validateValue } from '@eachform/protocol';
+import type { ActionAuditEvent, SlotResponse } from '@eachform/protocol';
+import { createBrowserClient } from '@eachform/react';
+import type { EachformBrowserClient, FormSubmission } from '@eachform/react';
+import { createEachformServer, jsonSchema } from '@eachform/server';
+import type { EachformServer, TrustedContext } from '@eachform/server';
+import { sqliteStore } from '@eachform/server/storage/sqlite';
+import type { SqliteStore } from '@eachform/server/storage/sqlite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
-const BINARY = `${REPO}target/debug/adaptive-runtime`;
+const BINARY = `${REPO}target/debug/eachform-runtime`;
 const CONFIG = `${REPO}crates/runtime/tests/fixtures/phase2-local/adaptive.local.json`;
 const ORIGIN = 'http://app.e2e.test';
 const SLOT = 'job.details.sidebar';
@@ -44,7 +44,7 @@ if (!available) console.warn(`phase2.e2e.ts skipped: ${BINARY} is missing (cargo
 
 let runtime: ChildProcess | undefined;
 let storage: SqliteStore;
-let server: AdaptiveServer;
+let server: EachformServer;
 let dir: string;
 const audits: ActionAuditEvent[] = [];
 const recorded: { jobId: string; complete: boolean; actor: string }[] = [];
@@ -78,8 +78,8 @@ async function waitForRuntime(url: string): Promise<void> {
 }
 
 /** The host app: the contract the bundle needs, its resolver and actions, SQLite storage. */
-function hostServer(runtimeUrl: string, keyId: string, secret: string): AdaptiveServer {
-  const adaptive = createAdaptiveServer({
+function hostServer(runtimeUrl: string, keyId: string, secret: string): EachformServer {
+  const eachform = createEachformServer({
     appId: 'app_01JDQ7Z8V4K2M9N3P5R7T9W1XY',
     environment: 'development',
     runtime: { url: runtimeUrl, keyId, secret },
@@ -103,7 +103,7 @@ function hostServer(runtimeUrl: string, keyId: string, secret: string): Adaptive
     required: ['jobId'],
     properties: { jobId: { type: 'string', minLength: 1, maxLength: 128 } },
   });
-  adaptive.resource('jobs.get', {
+  eachform.resource('jobs.get', {
     version: '1.0.0',
     description: 'One job of the current tenant.',
     input: JobRef,
@@ -128,7 +128,7 @@ function hostServer(runtimeUrl: string, keyId: string, secret: string): Adaptive
       status: 'in_progress',
     }),
   });
-  adaptive.action('jobs.recordInspection', {
+  eachform.action('jobs.recordInspection', {
     version: '1.0.0',
     description: 'Records a verified inspection completion in host tables.',
     input: jsonSchema({
@@ -153,7 +153,7 @@ function hostServer(runtimeUrl: string, keyId: string, secret: string): Adaptive
       return { recorded: true };
     },
   });
-  adaptive.action('jobs.requestApproval', {
+  eachform.action('jobs.requestApproval', {
     version: '1.0.0',
     description: 'Asks a supervisor to approve a job.',
     input: jsonSchema({
@@ -178,7 +178,7 @@ function hostServer(runtimeUrl: string, keyId: string, secret: string): Adaptive
       return { requested: true };
     },
   });
-  adaptive.slot(SLOT, {
+  eachform.slot(SLOT, {
     version: '1.0.0',
     description: 'Sidebar of the job details page.',
     context: JobRef,
@@ -192,7 +192,7 @@ function hostServer(runtimeUrl: string, keyId: string, secret: string): Adaptive
       collections: { [FEATURE]: ['inspections'] },
     },
   });
-  return adaptive;
+  return eachform;
 }
 
 /** What a browser sends to the host for `user`: same origin, the session header. */
@@ -209,13 +209,13 @@ function browserFetch(user: string): typeof fetch {
       },
     });
     const path = new URL(request.url).pathname;
-    if (path === '/api/adaptive/slots') return server.handleSlotRequest(request);
-    if (path === '/api/adaptive/submit') return server.handleSubmitRequest(request);
+    if (path === '/api/eachform/slots') return server.handleSlotRequest(request);
+    if (path === '/api/eachform/submit') return server.handleSubmitRequest(request);
     return new Response('not found', { status: 404 });
   };
 }
 
-function client(user: string): AdaptiveBrowserClient {
+function client(user: string): EachformBrowserClient {
   return createBrowserClient({ fetch: browserFetch(user), retryDelayMs: 0 });
 }
 
@@ -251,12 +251,12 @@ describe.skipIf(!available)('Phase 2: SDKs and the real runtime', () => {
   beforeAll(async () => {
     dir = `${REPO}target/e2e-phase2/${randomBytes(4).toString('hex')}`;
     mkdirSync(dir, { recursive: true });
-    storage = sqliteStore({ path: `${dir}/adaptive.db` });
+    storage = sqliteStore({ path: `${dir}/eachform.db` });
     const port = await freePort();
     const keyId = 'p2-e2e';
     const secret = randomBytes(32).toString('hex');
     runtime = spawn(BINARY, ['serve', '--config', CONFIG, '--listen', `127.0.0.1:${port}`], {
-      env: { PATH: process.env['PATH'] ?? '', ADAPTIVE_RUNTIME_KEYS: `${keyId}:${secret}` },
+      env: { PATH: process.env['PATH'] ?? '', EACHFORM_RUNTIME_KEYS: `${keyId}:${secret}` },
       stdio: ['ignore', process.env['E2E_VERBOSE'] === '1' ? 'inherit' : 'ignore', 'pipe'],
     });
     runtime.stderr?.on('data', (chunk: Buffer) => {
@@ -394,7 +394,7 @@ describe.skipIf(!available)('Phase 2: SDKs and the real runtime', () => {
       idempotencyKey: randomBytes(16).toString('hex'),
     });
     const post = () =>
-      browserFetch('tech')('/api/adaptive/submit', {
+      browserFetch('tech')('/api/eachform/submit', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-adaptive-request': '1' },
         body,

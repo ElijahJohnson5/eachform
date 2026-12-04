@@ -1,5 +1,5 @@
 # Build context for infra/runtime/Dockerfile (BuildKit reads <Dockerfile>.dockerignore).
-# Allow-list: only what `cargo build -p adaptive-runtime` needs. Never send target/,
+# Allow-list: only what `cargo build -p eachform-runtime` needs. Never send target/,
 # node_modules/, infra/data/ or .env to the builder.
 *
 !Cargo.toml

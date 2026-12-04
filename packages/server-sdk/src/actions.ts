@@ -14,8 +14,8 @@
  * Without `onAudit` or `storage`, actions fail closed (`action_unavailable`).
  */
 
-import { canonicalBytes, digestJson } from '@adaptive/protocol';
-import type { ActionAuditEvent, ActionTrigger } from '@adaptive/protocol';
+import { canonicalBytes, digestJson } from '@eachform/protocol';
+import type { ActionAuditEvent, ActionTrigger } from '@eachform/protocol';
 
 import { withTimeout } from './async.ts';
 import { Authorized } from './authorized.ts';
@@ -28,7 +28,7 @@ import type { IdempotencyEntry, IdempotencyPort, IdempotencyScope } from './idem
 import { NotJsonError, toJsonData } from './json-data.ts';
 import type { JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
-import type { AdaptiveLogger } from './logger.ts';
+import type { EachformLogger } from './logger.ts';
 import type { RegisteredAction } from './registry.ts';
 
 export { IDEMPOTENCY_TTL_MS };
@@ -93,7 +93,7 @@ export interface ActionDependencies {
   readonly appId: string;
   readonly environment: string;
   readonly actions: ReadonlyMap<string, RegisteredAction>;
-  readonly logger: Required<AdaptiveLogger>;
+  readonly logger: Required<EachformLogger>;
   readonly onAudit: AuditSink | undefined;
   /** `undefined` without a storage adapter: every action call is `action_unavailable`. */
   readonly idempotency: IdempotencyPort | undefined;
@@ -179,7 +179,7 @@ async function audit(
     await deps.onAudit(event);
   } catch (error) {
     // The outcome stands (an effect may already be committed); the gap is logged loudly.
-    deps.logger.error('adaptive.action.audit_failed', {
+    deps.logger.error('eachform.action.audit_failed', {
       traceId: call.traceId,
       action,
       outcome,
@@ -213,8 +213,8 @@ async function fail(
     outcome: failure.outcome,
     detail: failure.log,
   };
-  if (serverSide) deps.logger.error('adaptive.action.failed', fields);
-  else deps.logger.info('adaptive.action.refused', fields);
+  if (serverSide) deps.logger.error('eachform.action.failed', fields);
+  else deps.logger.info('eachform.action.refused', fields);
   await audit(deps, action, actionVersion, call, inputDigest, started, failure.outcome, {
     code: failure.code,
     ...(diagnosticId === undefined ? {} : { diagnosticId }),
@@ -294,7 +294,7 @@ export async function prepareAction(
     throw await refuse({
       code: 'action_unavailable',
       outcome: 'unavailable',
-      log: `createAdaptiveServer({ ${missing} }) is not configured; actions fail closed`,
+      log: `createEachformServer({ ${missing} }) is not configured; actions fail closed`,
     });
   }
   if (!KEY_PATTERN.test(call.idempotencyKey)) {
@@ -456,7 +456,7 @@ export async function executeAction(
         // oxlint-disable-next-line no-await-in-loop -- retries, one after the other
         if (await store.complete(scope, version, candidate)) {
           if (candidate.state === 'unknown') {
-            deps.logger.error('adaptive.action.outcome_unknown', {
+            deps.logger.error('eachform.action.outcome_unknown', {
               traceId: call.traceId,
               action: action.name,
               reason,
@@ -471,7 +471,7 @@ export async function executeAction(
       }
     }
     // The effect may be committed; only the replay record is missing (logged, not hidden).
-    deps.logger.error('adaptive.action.result_not_stored', {
+    deps.logger.error('eachform.action.result_not_stored', {
       traceId: call.traceId,
       action: action.name,
       reason,
@@ -500,7 +500,7 @@ export async function executeAction(
     try {
       await store.release(scope, version);
     } catch (releaseError) {
-      deps.logger.warn('adaptive.action.release_failed', {
+      deps.logger.warn('eachform.action.release_failed', {
         traceId: call.traceId,
         action: action.name,
         detail: describeError(releaseError),
@@ -539,7 +539,7 @@ export async function executeAction(
   // its serialized size), so an oversized one is recorded as `unknown`, never run again.
   const size = canonicalBytes(output).byteLength;
   if (size > MAX_STORED_OUTPUT_BYTES) {
-    deps.logger.error('adaptive.action.output_too_large', {
+    deps.logger.error('eachform.action.output_too_large', {
       traceId: call.traceId,
       action: action.name,
       bytes: size,

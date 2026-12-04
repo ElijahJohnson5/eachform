@@ -1,12 +1,12 @@
 # Runtime sidecar
 
-`adaptive-runtime` (`crates/runtime`) is the customer-adjacent sidecar (ADR-0003). It serves the
+`eachform-runtime` (`crates/runtime`) is the customer-adjacent sidecar (ADR-0003). It serves the
 private API specified in `protocol/README.md` ("Runtime private API"). It reads its installations
 either from a local `local-installation-config` file (**local mode**, Phase 1) or from signed
 installation snapshots it pulls from the control plane (**managed mode**, Phase 3; see "Managed
 mode" below and `docs/phase3/runtime-sync.md`). Request and response bodies are the
 protocol's documents (`crates/protocol`), and requests are signed with
-`adaptive_protocol::signing`. Only the host backend may call it. It has no public
+`eachform_protocol::signing`. Only the host backend may call it. It has no public
 endpoint, and the browser never talks to it.
 
 ## Run it
@@ -14,33 +14,33 @@ endpoint, and the browser never talks to it.
 With compose (from the repository root):
 
 ```sh
-export ADAPTIVE_RUNTIME_KEYS="local:$(openssl rand -hex 32)"   # or put it in .env
+export EACHFORM_RUNTIME_KEYS="local:$(openssl rand -hex 32)"   # or put it in .env
 docker compose -f infra/compose.yml -f infra/compose.runtime.yml up -d --wait runtime
 curl -s http://127.0.0.1:7171/v1/health
 ```
 
 `infra/compose.runtime.yml` builds `infra/runtime/Dockerfile` and mounts
-`${ADAPTIVE_RUNTIME_CONFIG_DIR:-./runtime/example}` read-only at `/etc/adaptive`. The example is
+`${EACHFORM_RUNTIME_CONFIG_DIR:-./runtime/example}` read-only at `/etc/eachform`. The example is
 a UI-only bundle that lets the container start with a known state. Point
-`ADAPTIVE_RUNTIME_CONFIG_DIR` (relative to `infra/`, or absolute) at a directory holding a real
+`EACHFORM_RUNTIME_CONFIG_DIR` (relative to `infra/`, or absolute) at a directory holding a real
 `adaptive.local.json` and its bundles. The host backend uses the same key id and secret to sign
 its requests.
 
 Without Docker:
 
 ```sh
-cargo build -p adaptive-runtime
-ADAPTIVE_RUNTIME_KEYS=local:<64 hex> target/debug/adaptive-runtime serve --config path/to/adaptive.local.json
+cargo build -p eachform-runtime
+EACHFORM_RUNTIME_KEYS=local:<64 hex> target/debug/eachform-runtime serve --config path/to/adaptive.local.json
 ```
 
 | Variable                         | Default                                      | Meaning                                                                                |
 | -------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `ADAPTIVE_RUNTIME_KEYS`          | (required)                                   | `id:hexsecret[,id:hexsecret]`; id `^[a-z0-9-]{1,32}$`, lowercase hex secret ≥ 32 bytes |
-| `ADAPTIVE_LOCAL_CONFIG`          | (image: `/etc/adaptive/adaptive.local.json`) | Config file when `--config` is not given                                               |
-| `ADAPTIVE_RUNTIME_LISTEN`        | `127.0.0.1:7171` (image: `0.0.0.0:7171`)     | Listen address when `--listen` is not given                                            |
-| `ADAPTIVE_RUNTIME_LOG`           | `info`                                       | `error`, `warn`, `info`, `debug` or `trace`                                            |
-| `ADAPTIVE_RUNTIME_LOG_FORMAT`    | `text` (image: `json`)                       | Structured logs on stderr                                                              |
-| `ADAPTIVE_RUNTIME_ALLOWED_HOSTS` | (none)                                       | Extra host names (comma-separated, no ports) that `GET /v1/health` accepts in `Host`   |
+| `EACHFORM_RUNTIME_KEYS`          | (required)                                   | `id:hexsecret[,id:hexsecret]`; id `^[a-z0-9-]{1,32}$`, lowercase hex secret ≥ 32 bytes |
+| `EACHFORM_LOCAL_CONFIG`          | (image: `/etc/eachform/adaptive.local.json`) | Config file when `--config` is not given                                               |
+| `EACHFORM_RUNTIME_LISTEN`        | `127.0.0.1:7171` (image: `0.0.0.0:7171`)     | Listen address when `--listen` is not given                                            |
+| `EACHFORM_RUNTIME_LOG`           | `info`                                       | `error`, `warn`, `info`, `debug` or `trace`                                            |
+| `EACHFORM_RUNTIME_LOG_FORMAT`    | `text` (image: `json`)                       | Structured logs on stderr                                                              |
+| `EACHFORM_RUNTIME_ALLOWED_HOSTS` | (none)                                       | Extra host names (comma-separated, no ports) that `GET /v1/health` accepts in `Host`   |
 
 Signals: `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests (10 s grace). `SIGHUP`
 reloads the configuration. If the reload fails, or does not finish within 60 s (a watchdog, for
@@ -52,29 +52,29 @@ installed" (spec §10).
 ## Managed mode
 
 ```sh
-adaptive-runtime serve \
-  --control-plane https://adaptive.example.com \
+eachform-runtime serve \
+  --control-plane https://eachform.example.com \
   --environment-id 0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b \
-  --credential-file /etc/adaptive/runtime-credential \
-  --trust-root /etc/adaptive/trust-root.json \
-  --cache-dir /var/lib/adaptive \
-  [--policy-file /etc/adaptive/adaptive.policy.json] [--poll-interval 30] \
-  [--ca-file /etc/adaptive/ca.pem] [--allow-plain-http] [--listen 127.0.0.1:7171]
+  --credential-file /etc/eachform/runtime-credential \
+  --trust-root /etc/eachform/trust-root.json \
+  --cache-dir /var/lib/eachform \
+  [--policy-file /etc/eachform/adaptive.policy.json] [--poll-interval 30] \
+  [--ca-file /etc/eachform/ca.pem] [--allow-plain-http] [--listen 127.0.0.1:7171]
 ```
 
 `--control-plane` selects managed mode and excludes `--config`. Every flag has a variable:
 
 | Flag                 | Variable                           | Meaning                                                                        |
 | -------------------- | ---------------------------------- | ------------------------------------------------------------------------------ |
-| `--control-plane`    | `ADAPTIVE_CONTROL_PLANE_URL`       | Control-plane base URL, `https://host[:port][/prefix]`                         |
-| `--environment-id`   | `ADAPTIVE_ENVIRONMENT_ID`          | The environment served (UUIDv7); snapshots for any other are refused           |
-| `--credential-file`  | `ADAPTIVE_RUNTIME_CREDENTIAL_FILE` | File holding the runtime credential (one printable token, at most 4 KiB)       |
-| `--trust-root`       | `ADAPTIVE_TRUST_ROOT`              | The `trust-root` file (SLH-DSA root public keys) from the operator             |
-| `--cache-dir`        | `ADAPTIVE_RUNTIME_CACHE_DIR`       | Verified snapshots, artifacts and blobs (below)                                |
-| `--policy-file`      | `ADAPTIVE_POLICY_FILE`             | The local kill switch, in both modes (below)                                   |
-| `--poll-interval`    | `ADAPTIVE_POLL_INTERVAL`           | Seconds between polls, 1–3600 (default 30, jittered ±10 %)                     |
-| `--ca-file`          | `ADAPTIVE_CONTROL_PLANE_CA_FILE`   | PEM CA bundle for `https` instead of the system roots                          |
-| `--allow-plain-http` | `ADAPTIVE_ALLOW_PLAIN_HTTP=1`      | Allow `http://` to a non-loopback host (development only; loopback always may) |
+| `--control-plane`    | `EACHFORM_CONTROL_PLANE_URL`       | Control-plane base URL, `https://host[:port][/prefix]`                         |
+| `--environment-id`   | `EACHFORM_ENVIRONMENT_ID`          | The environment served (UUIDv7); snapshots for any other are refused           |
+| `--credential-file`  | `EACHFORM_RUNTIME_CREDENTIAL_FILE` | File holding the runtime credential (one printable token, at most 4 KiB)       |
+| `--trust-root`       | `EACHFORM_TRUST_ROOT`              | The `trust-root` file (SLH-DSA root public keys) from the operator             |
+| `--cache-dir`        | `EACHFORM_RUNTIME_CACHE_DIR`       | Verified snapshots, artifacts and blobs (below)                                |
+| `--policy-file`      | `EACHFORM_POLICY_FILE`             | The local kill switch, in both modes (below)                                   |
+| `--poll-interval`    | `EACHFORM_POLL_INTERVAL`           | Seconds between polls, 1–3600 (default 30, jittered ±10 %)                     |
+| `--ca-file`          | `EACHFORM_CONTROL_PLANE_CA_FILE`   | PEM CA bundle for `https` instead of the system roots                          |
+| `--allow-plain-http` | `EACHFORM_ALLOW_PLAIN_HTTP=1`      | Allow `http://` to a non-loopback host (development only; loopback always may) |
 
 - **Transport.** `https` uses rustls with aws-lc-rs, TLS 1.3 only and X25519MLKEM768 only
   (ADR-0010), so a control plane without ML-KEM hybrid key exchange cannot be reached. Every
@@ -141,7 +141,7 @@ still refused, while the highest one itself can be re-activated.
 
 ## Kill switch
 
-`--policy-file` (`ADAPTIVE_POLICY_FILE`) names the host operator's `adaptive.policy.json`
+`--policy-file` (`EACHFORM_POLICY_FILE`) names the host operator's `adaptive.policy.json`
 (protocol `kill-switch-policy`, ADR-0008), read in both modes without the control plane:
 
 ```json
@@ -168,12 +168,12 @@ still refused, while the highest one itself can be re-activated.
 
 ## Image
 
-- Multi-stage: `rust:1.100.1-slim-trixie` builds `cargo build --release --locked -p adaptive-runtime`,
+- Multi-stage: `rust:1.100.1-slim-trixie` builds `cargo build --release --locked -p eachform-runtime`,
   and the result runs on `gcr.io/distroless/cc-debian13:nonroot` (glibc and libgcc only, no
   shell). Both are pinned by digest.
 - It runs as UID 65532. The compose service also sets `read_only`, `cap_drop: [ALL]` and
   `no-new-privileges`, and limits pids and memory.
-- `/usr/local/bin/adaptive-runtime` is the server, the health check (`adaptive-runtime
+- `/usr/local/bin/eachform-runtime` is the server, the health check (`eachform-runtime
   healthcheck`) and the sandbox's compile-budget probe (`__compile-probe`). The runtime starts
   that probe as a resource-limited child of its own executable, so the binary must keep its path
   and name.
@@ -214,7 +214,7 @@ still refused, while the highest one itself can be re-activated.
   signature is checked, 404, 405 and health never carry it, so health is advisory only.
 - **421 `{"error": "host_not_allowed"}`:** health requested with a `Host` (or absolute-form
   target) that is not an IP literal, `localhost` or `*.localhost`, a single-label name such as
-  the compose service name `runtime`, or a name in `ADAPTIVE_RUNTIME_ALLOWED_HOSTS` (for example
+  the compose service name `runtime`, or a name in `EACHFORM_RUNTIME_ALLOWED_HOSTS` (for example
   a Kubernetes service FQDN), or without a `Host`. This stops a web page that rebinds its own
   DNS name to the runtime's address from reading health (WP-P1R finding 12). Public DNS cannot
   serve single-label names, so they need no configuration. `Host` is never used for routing,
@@ -343,7 +343,7 @@ The runtime refuses to start if any of these fails (`Installations::load`):
 
 Feature storage lives in the host's server SDK (ADR-0011); the runtime only checks the
 declarations and tells the SDK what a panel may read, write and trigger. Every document is the
-protocol's canonical one (`adaptive_protocol`: `feature-storage`, `ui-tree`, `slot-resolution`).
+protocol's canonical one (`eachform_protocol`: `feature-storage`, `ui-tree`, `slot-resolution`).
 On top of the rules above, the runtime refuses to start or reload when:
 
 - the manifest's `storage` file does not match its digest or is not a valid protocol
@@ -418,6 +418,6 @@ Runtime-side fixes for the WP-P1R boundary review (H4b) that touch the protocol.
 floor, nonce retention, `421 host_not_allowed` and `Connection: close` rules are now in
 `protocol/README.md` (P2-P), and the config's digest pins are enforced (above). Still open:
 
-- **Clock skew.** ±30 s is fixed by `adaptive_protocol::signing::MAX_CLOCK_SKEW_MS`. A smaller
+- **Clock skew.** ±30 s is fixed by `eachform_protocol::signing::MAX_CLOCK_SKEW_MS`. A smaller
   bound, for example ±5 s with NTP, would give six times the replay-cache capacity. The runtime
   can already tighten it locally (`max_clock_skew`).

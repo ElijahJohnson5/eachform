@@ -4,7 +4,7 @@
  *
  * Import confinement (security review finding 2). A guard may import only:
  *
- * - `@adaptive/guest`, mapped to this package's guest-side files (an allow-list); and
+ * - `@eachform/guest`, mapped to this package's guest-side files (an allow-list); and
  * - relative `.ts` / `.js` files inside the feature's source root, after resolving symlinks.
  *
  * Everything else is a build error: absolute paths, `..` escapes, symlinks that leave the root,
@@ -24,7 +24,7 @@ import { build, type BuildFailure, type Message, type OnResolveResult, type Plug
 /** Name of the single export the host calls. */
 export const GUARD_EXPORT = 'evaluate';
 /** The only package specifier a guard may import. */
-export const GUEST_SDK_SPECIFIER = '@adaptive/guest';
+export const GUEST_SDK_SPECIFIER = '@eachform/guest';
 /** Extensions a guard source file may have. */
 export const ALLOWED_SOURCE_EXTENSIONS: readonly string[] = ['.ts', '.js'];
 /** Largest single source file the bundler reads. */
@@ -39,14 +39,16 @@ export interface BundleRequest {
   readonly raw: boolean;
 }
 
+// Protocol identity, not a missed rename: esbuild writes these namespaces into the guard bundle
+// (`// adaptive-feature:hooks/a.ts`), so renaming them would change every artifact digest.
 const NS_ENTRY = 'adaptive-entry';
 const NS_FEATURE = 'adaptive-feature';
 const NS_SDK = 'adaptive-guest';
 
-const ENTRY_ID = 'adaptive:entry';
-const PRELUDE_ID = 'adaptive:prelude';
-const SOURCE_ID = 'adaptive:source';
-const GUEST_ENTRY_ID = 'adaptive:guest-entry';
+const ENTRY_ID = 'eachform:entry';
+const PRELUDE_ID = 'eachform:prelude';
+const SOURCE_ID = 'eachform:source';
+const GUEST_ENTRY_ID = 'eachform:guest-entry';
 
 /** This package's `src/` directory and the guest-side files a bundle may contain. */
 const SDK_DIR = fileURLToPath(new URL('../', import.meta.url));
@@ -209,7 +211,7 @@ function kindReason(kind: string, specifier: string): string {
 /** The esbuild plugin that owns all resolution and loading for one guard bundle. */
 export function confineGuardImports(request: BundleRequest, rootReal: string): Plugin {
   return {
-    name: 'adaptive-guard-imports',
+    name: 'eachform-guard-imports',
     setup(pluginBuild) {
       pluginBuild.onResolve({ filter: /.*/ }, async (args) => {
         if (args.kind === 'entry-point') {

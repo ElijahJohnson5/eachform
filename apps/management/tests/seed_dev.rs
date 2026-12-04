@@ -1,18 +1,18 @@
-//! `adaptive:seed-dev` sets up a working local registry and is safe to run again.
+//! `eachform:seed-dev` sets up a working local registry and is safe to run again.
 
 use app::models::{Credential, Environment, ExternalTenant, HostApplication, Membership, Organization};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn seeding_twice_reuses_data_and_replaces_tokens(app: Application) -> laravel::Result<()> {
-    let first = app.command("adaptive:seed-dev --lease-seconds 120").await;
+    let first = app.command("eachform:seed-dev --lease-seconds 120").await;
     first
         .assert_successful()
-        .assert_output_contains("ADAPTIVE_ENGINEER_TOKEN=adp_u_")
-        .assert_output_contains("ADAPTIVE_PUBLISHER_TOKEN=adp_u_")
-        .assert_output_contains("ADAPTIVE_RUNTIME_TOKEN=adp_r_")
-        .assert_output_contains("ADAPTIVE_BUILD_WORKER_TOKEN=adp_b_");
-    app.command("adaptive:seed-dev --lease-seconds 120")
+        .assert_output_contains("EACHFORM_ENGINEER_TOKEN=adp_u_")
+        .assert_output_contains("EACHFORM_PUBLISHER_TOKEN=adp_u_")
+        .assert_output_contains("EACHFORM_RUNTIME_TOKEN=adp_r_")
+        .assert_output_contains("EACHFORM_BUILD_WORKER_TOKEN=adp_b_");
+    app.command("eachform:seed-dev --lease-seconds 120")
         .await
         .assert_successful();
 
@@ -44,7 +44,7 @@ async fn seeding_twice_reuses_data_and_replaces_tokens(app: Application) -> lara
 
 #[laravel::test]
 async fn seeded_tokens_work_against_the_api(app: Application) -> laravel::Result<()> {
-    let output = app.command("adaptive:seed-dev").await;
+    let output = app.command("eachform:seed-dev").await;
     output.assert_successful();
     let token = |name: &str| {
         output
@@ -56,12 +56,12 @@ async fn seeded_tokens_work_against_the_api(app: Application) -> laravel::Result
     };
 
     app.post("/api/v1/build-worker/lease")
-        .token(token("ADAPTIVE_BUILD_WORKER_TOKEN"))
+        .token(token("EACHFORM_BUILD_WORKER_TOKEN"))
         .json(json!({ "workerId": "seeded" }))
         .await
         .assert_no_content();
     app.get("/api/v1/runtime/snapshots/latest")
-        .token(token("ADAPTIVE_RUNTIME_TOKEN"))
+        .token(token("EACHFORM_RUNTIME_TOKEN"))
         .await
         .assert_not_found();
 

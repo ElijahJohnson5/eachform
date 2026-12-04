@@ -3,7 +3,7 @@
 //! [`BuildSandbox::run`] creates the container with `docker create` and these flags (each one is
 //! justified in `docs/phase3/build-worker.md`), then runs it with `docker start --attach`:
 //!
-//! - a unique `--name` (`adaptive-build-<random>`) and a `dev.adaptive.build-worker` label whose
+//! - a unique `--name` (`eachform-build-<random>`) and a `dev.eachform.build-worker` label whose
 //!   value identifies the worker ([`BuildSandbox::sweep`] removes its leftovers at start-up);
 //!   `--pull never` (only the pinned local image, by id);
 //! - `--network none`, `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges`,
@@ -38,17 +38,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use adaptive_protocol::MAX_BLOB_BYTES;
+use eachform_protocol::MAX_BLOB_BYTES;
 use serde::Deserialize;
 
 use crate::diag::{Diagnostic, sanitize_message};
 
 /// Label key on every build container (its value is [`SandboxConfig::label`]).
-pub const CONTAINER_LABEL: &str = "dev.adaptive.build-worker";
+pub const CONTAINER_LABEL: &str = "dev.eachform.build-worker";
 /// Prefix of every build container name.
-pub const CONTAINER_PREFIX: &str = "adaptive-build-";
+pub const CONTAINER_PREFIX: &str = "eachform-build-";
 /// The default image reference (`mise run build-worker:image`).
-pub const DEFAULT_IMAGE: &str = "adaptive-build-worker:dev";
+pub const DEFAULT_IMAGE: &str = "eachform-build-worker:dev";
 /// The build user when the worker itself runs as root (distroless `nonroot`).
 const FALLBACK_UID: u32 = 65532;
 /// The build user's home directory inside the container (extism-js keeps a Wasmtime cache there).
@@ -59,11 +59,11 @@ const MAX_STREAM_BYTES: usize = 64 * 1024;
 const DOCKER_CONTROL_TIMEOUT: Duration = Duration::from_secs(30);
 /// The image's step wrapper (`infra/build-worker/bounded.sh`): runs the step under
 /// `timeout --signal=KILL` as the container's PID 1.
-const BOUNDED: &str = "/opt/adaptive/bin/bounded";
+const BOUNDED: &str = "/opt/eachform/bin/bounded";
 /// The default step program (the image's Node.js).
-const NODE: &str = "/opt/adaptive/node/bin/node";
+const NODE: &str = "/opt/eachform/node/bin/node";
 /// Environment variable `bounded` turns into `LD_PRELOAD` for the step alone.
-const STEP_PRELOAD: &str = "ADAPTIVE_STEP_PRELOAD";
+const STEP_PRELOAD: &str = "EACHFORM_STEP_PRELOAD";
 /// How much longer than the worker's own wall-clock limit a step may run inside its container
 /// before the container kills it itself (the worker normally kills it first).
 pub const IN_CONTAINER_GRACE: Duration = Duration::from_secs(15);
@@ -165,7 +165,7 @@ pub enum SandboxError {
     Cancelled,
 }
 
-/// Versions recorded in the image (`/opt/adaptive/toolchain.json`) plus its id.
+/// Versions recorded in the image (`/opt/eachform/toolchain.json`) plus its id.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Toolchain {
@@ -258,7 +258,7 @@ pub struct RunSpec<'a> {
 /// `ENOSYS` (38) instead of being allowed, so callers fall back to `/dev/urandom`.
 pub const COMPILE_SECCOMP: &str = include_str!("../../../infra/build-worker/seccomp-compile.json");
 /// libfaketime in the image.
-const FAKETIME_LIBRARY: &str = "/opt/adaptive/faketime/libfaketime.so.1";
+const FAKETIME_LIBRARY: &str = "/opt/eachform/faketime/libfaketime.so.1";
 /// The frozen build-time clock (an absolute `FAKETIME` value stops the clock there).
 const FAKETIME: &str = "2000-01-01 00:00:00";
 
@@ -317,7 +317,7 @@ impl BuildSandbox {
         let printed = sandbox.run(&RunSpec {
             args: &[
                 "-p",
-                "require('node:fs').readFileSync('/opt/adaptive/toolchain.json', 'utf8')",
+                "require('node:fs').readFileSync('/opt/eachform/toolchain.json', 'utf8')",
             ],
             ..RunSpec::default()
         })?;

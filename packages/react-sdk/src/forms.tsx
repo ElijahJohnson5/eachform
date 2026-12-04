@@ -15,7 +15,7 @@ import { createContext, use, useEffect, useId, useMemo, useRef, useState } from 
 import type { Context, ReactNode } from 'react';
 
 import type {
-  AdaptiveBrowserClient,
+  EachformBrowserClient,
   ButtonPressSubmission,
   FormSubmission,
   SubmitOutcome,
@@ -23,7 +23,7 @@ import type {
 } from './client.ts';
 import { SubmitRequestError } from './client.ts';
 import type { HostComponents, SubmitState } from './components.tsx';
-import type { AdaptiveErrorEvent } from './events.ts';
+import type { EachformErrorEvent } from './events.ts';
 import { evaluate } from './expressions.ts';
 import type { Scope } from './expressions.ts';
 import { LIMITS } from './protocol.ts';
@@ -42,7 +42,7 @@ import { isRecordSource, locatorKey } from './validate.ts';
 
 /** What interactive nodes need from the panel they are rendered in. */
 export interface PanelRuntime {
-  readonly client: AdaptiveBrowserClient;
+  readonly client: EachformBrowserClient;
   readonly slot: string;
   readonly slotContext: JsonObject;
   /** The panel as currently shown. */
@@ -51,7 +51,7 @@ export interface PanelRuntime {
   readonly replacePanel: (panel: ValidPanel) => void;
   /** Fetches the whole slot again. */
   readonly reload: () => void;
-  readonly onError: (event: AdaptiveErrorEvent) => void;
+  readonly onError: (event: EachformErrorEvent) => void;
 }
 
 /** Provided per panel by `FeatureSlot`; without it forms and buttons cannot submit. */
@@ -414,7 +414,7 @@ export interface FormViewProps {
  */
 export function FormView({ form, scope, components, children }: FormViewProps): ReactNode {
   const runtime = use(PanelRuntimeContext);
-  const domId = useDomId('adaptive-form', form.id);
+  const domId = useDomId('eachform-form', form.id);
   const statusId = `${domId}-status`;
   const fields = collectFields(form.children);
 
@@ -590,7 +590,7 @@ export interface ActionButtonProps {
  */
 export function ActionButton({ button, components }: ActionButtonProps): ReactNode {
   const runtime = use(PanelRuntimeContext);
-  const id = useDomId('adaptive-action', 'button');
+  const id = useDomId('eachform-action', 'button');
   const statusId = `${id}-status`;
   const [confirming, setConfirming] = useState(false);
   const [status, setStatus] = useState<Status>(IDLE);

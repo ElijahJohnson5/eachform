@@ -7,8 +7,8 @@ import type { HostComponents } from './components.tsx';
 import { PanelRuntimeContext } from './forms.tsx';
 import type { PanelRuntime } from './forms.tsx';
 import type { JsonObject, ValidPanel } from './protocol.ts';
-import type { AdaptiveConfig, AdaptiveErrorEvent, PanelErrorDisplay } from './provider.tsx';
-import { useAdaptiveConfig } from './provider.tsx';
+import type { EachformConfig, EachformErrorEvent, PanelErrorDisplay } from './provider.tsx';
+import { useEachformConfig } from './provider.tsx';
 import { renderTree } from './render.tsx';
 import type { RenderOptions } from './render.tsx';
 import { diagnosticIdOf, isJsonObject, isPlainObject, validatePanel } from './validate.ts';
@@ -85,7 +85,7 @@ type SlotState =
 /**
  * Renders the feature panels installed for this slot, through the host's component mapping.
  * Renders nothing when no panel is installed, while loading (unless `loading` is set), when the
- * request fails, or outside an `AdaptiveProvider`. A bad panel never breaks the host page: it is
+ * request fails, or outside an `EachformProvider`. A bad panel never breaks the host page: it is
  * replaced by the host's `PanelFallback` (or hidden) and reported to `onError`.
  */
 export function FeatureSlot({
@@ -94,7 +94,7 @@ export function FeatureSlot({
   loading = null,
   panelErrors,
 }: FeatureSlotProps): ReactNode {
-  const config = useAdaptiveConfig();
+  const config = useEachformConfig();
   const [state, setState] = useState<SlotState | null>(null);
   // Bumped to fetch the slot again (a form whose record changed elsewhere asks for it). The
   // current panels stay up until the new response lands.
@@ -108,12 +108,12 @@ export function FeatureSlot({
   }
   const requestKey = key === null ? null : `${name}\n${key}`;
 
-  const report = useEffectEvent((event: AdaptiveErrorEvent) => config?.onError(event));
+  const report = useEffectEvent((event: EachformErrorEvent) => config?.onError(event));
   const client = config?.client;
 
   useEffect(() => {
     if (!client) {
-      console.error('[adaptive] <FeatureSlot> must be rendered inside <AdaptiveProvider>');
+      console.error('[eachform] <FeatureSlot> must be rendered inside <EachformProvider>');
       return undefined;
     }
     if (key === null || requestKey === null) {
@@ -199,7 +199,7 @@ interface PanelProps {
   readonly panel: unknown;
   readonly slot: string;
   readonly slotContext: JsonObject;
-  readonly config: AdaptiveConfig;
+  readonly config: EachformConfig;
   readonly display: PanelErrorDisplay;
   readonly reload: () => void;
 }
@@ -214,7 +214,7 @@ interface Replacement {
 function Panel({ panel, slot, slotContext, config, display, reload }: PanelProps): ReactNode {
   const result = useMemo(() => validatePanel(panel), [panel]);
   const [replacement, setReplacement] = useState<Replacement | null>(null);
-  const report = useEffectEvent((event: AdaptiveErrorEvent) => config.onError(event));
+  const report = useEffectEvent((event: EachformErrorEvent) => config.onError(event));
 
   useEffect(() => {
     if (result.ok) return;
@@ -289,7 +289,7 @@ function PanelTree({
   readonly panel: ValidPanel;
   readonly slot: string;
   readonly slotContext: JsonObject;
-  readonly config: AdaptiveConfig;
+  readonly config: EachformConfig;
   readonly replacePanel: (panel: ValidPanel) => void;
   readonly reload: () => void;
 }): ReactNode {
@@ -330,7 +330,7 @@ function Fallback({
 /** Identifiers of a (possibly invalid) panel that are well-formed enough to log. */
 function identify(
   panel: unknown,
-): Pick<AdaptiveErrorEvent, 'diagnosticId' | 'feature' | 'panelId'> {
+): Pick<EachformErrorEvent, 'diagnosticId' | 'feature' | 'panelId'> {
   const diagnosticId = diagnosticIdOf(panel);
   if (!isPlainObject(panel)) return diagnosticId === undefined ? {} : { diagnosticId };
   const pick = (field: string): string | undefined => {

@@ -12,7 +12,7 @@ export default function Login() {
       <Head title="Sign in" />
       <div className="grid gap-1.5">
         <h1 className="text-[1.65rem] leading-tight font-bold tracking-[-0.02em]">Sign in</h1>
-        <p className="text-graphite">To the Adaptive management console.</p>
+        <p className="text-graphite">To the Eachform management console.</p>
       </div>
       <Form action="/login" method="post" className="grid gap-5">
         {({ errors, processing }) => (

@@ -7,7 +7,7 @@
 //! - unpaced single-thread and 16-thread throughput;
 //! - fuel on vs off; guest linear memory and kernel buffer per instance; process peak RSS.
 //!
-//! Environment: `BENCH_SECONDS` (default 20) per paced run; `ADAPTIVE_GUEST_WASM_DIR`.
+//! Environment: `BENCH_SECONDS` (default 20) per paced run; `EACHFORM_GUEST_WASM_DIR`.
 #![allow(clippy::print_stdout, reason = "benchmark report goes to stdout")]
 
 use std::error::Error;
@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use adaptive_runtime::sandbox::{
+use eachform_runtime::sandbox::{
     CancelToken, EngineConfig, GuardModule, GuardOutcome, Limits, SandboxEngine, evaluate_guard,
     evaluate_guard_with, evaluate_hook,
 };
@@ -25,7 +25,7 @@ use serde_json::json;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn guest(name: &str) -> Result<Vec<u8>> {
-    let dir = std::env::var_os("ADAPTIVE_GUEST_WASM_DIR").map_or_else(
+    let dir = std::env::var_os("EACHFORM_GUEST_WASM_DIR").map_or_else(
         || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/guests"),
         PathBuf::from,
     );

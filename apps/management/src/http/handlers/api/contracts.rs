@@ -1,4 +1,4 @@
-use adaptive_protocol::ContractRegistration;
+use eachform_protocol::ContractRegistration;
 use laravel::prelude::*;
 
 use crate::actions::contracts;

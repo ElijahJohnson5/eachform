@@ -3,7 +3,7 @@
  * with the system fields next to the body, never inside it.
  */
 
-import type { FeatureRecord as ProtocolRecord } from '@adaptive/protocol';
+import type { FeatureRecord as ProtocolRecord } from '@eachform/protocol';
 
 import { isJsonObject } from '../json-data.ts';
 import type { JsonObject } from '../json-data.ts';

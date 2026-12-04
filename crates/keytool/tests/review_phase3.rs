@@ -1,4 +1,4 @@
-//! P3-X security review (`docs/phase3/security-review.md`): `adaptive-keytool` key file handling.
+//! P3-X security review (`docs/phase3/security-review.md`): `eachform-keytool` key file handling.
 //!
 //! Each test asserts the property the review expected and names its finding (`P3X-n`); they
 //! failed before H7 fixed the findings and are regression tests now.
@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 fn keytool(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_adaptive-keytool"))
+    Command::new(env!("CARGO_BIN_EXE_eachform-keytool"))
         .current_dir(dir)
         .args(args)
         .output()
@@ -18,7 +18,7 @@ fn keytool(dir: &Path, args: &[&str]) -> Output {
 
 /// P3X-9: a private key file that is almost right (here: standard base64 padding added
 /// to `privateKey`, a common re-encoding slip) fails the schema stage, and the JSON Schema
-/// error quotes the offending value. `adaptive-keytool` prints that error, so the private key
+/// error quotes the offending value. `eachform-keytool` prints that error, so the private key
 /// lands on stderr (terminal scrollback, CI logs). The same `KeyFileError::Invalid` text reaches
 /// any caller that displays it; management's signer avoids it with its own `describe`.
 #[test]

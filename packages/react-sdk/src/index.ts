@@ -1,19 +1,19 @@
 /**
- * `@adaptive/react`: host **frontend** SDK. Renders feature panels for a slot through the host's
+ * `@eachform/react`: host **frontend** SDK. Renders feature panels for a slot through the host's
  * own components (ADR-0007), talking only to the host's same-origin slot route.
  *
  * Browser-safe: no server-only imports, no runtime URLs or credentials. The components and hooks
  * live in `'use client'` modules, so a Next.js App Router server component can render
- * `<AdaptiveSlot>` (or `<AdaptiveProvider endpoint>` and `<FeatureSlot>`) directly with serializable
+ * `<EachformSlot>` (or `<EachformProvider endpoint>` and `<FeatureSlot>`) directly with serializable
  * props; host components come from a `'use client'` module.
  */
 
-import type { ProtocolVersion } from '@adaptive/protocol';
+import type { ProtocolVersion } from '@eachform/protocol';
 
 import { UI_PROTOCOL_VERSION } from './protocol.ts';
 
 export {
-  ADAPTIVE_REQUEST_HEADER,
+  EACHFORM_REQUEST_HEADER,
   DEFAULT_SLOT_ENDPOINT,
   DEFAULT_SUBMIT_ENDPOINT,
   SlotRequestError,
@@ -21,7 +21,7 @@ export {
   createBrowserClient,
 } from './client.ts';
 export type {
-  AdaptiveBrowserClient,
+  EachformBrowserClient,
   BrowserClientOptions,
   ButtonPressSubmission,
   FetchSlotOptions,
@@ -78,13 +78,13 @@ export type {
 export type { Scalar, Scope } from './expressions.ts';
 export { FeatureSlot } from './feature-slot.tsx';
 export type { FeatureSlotProps } from './feature-slot.tsx';
-export { AdaptiveProvider } from './provider.tsx';
-export { AdaptiveSlot } from './adaptive-slot.tsx';
-export type { AdaptiveSlotProps } from './adaptive-slot.tsx';
+export { EachformProvider } from './provider.tsx';
+export { EachformSlot } from './eachform-slot.tsx';
+export type { EachformSlotProps } from './eachform-slot.tsx';
 export type {
-  AdaptiveErrorEvent,
-  AdaptiveErrorKind,
-  AdaptiveProviderProps,
+  EachformErrorEvent,
+  EachformErrorKind,
+  EachformProviderProps,
   PanelErrorDisplay,
 } from './provider.tsx';
 export { defaultFormatValue } from './render.tsx';
@@ -137,7 +137,7 @@ export type {
 } from './protocol.ts';
 
 /**
- * Protocol major version this package targets. Typed against `@adaptive/protocol` (type-only
+ * Protocol major version this package targets. Typed against `@eachform/protocol` (type-only
  * import, so its Ajv validators never enter the browser bundle).
  */
 export const SUPPORTED_PROTOCOL_VERSION: ProtocolVersion = UI_PROTOCOL_VERSION;

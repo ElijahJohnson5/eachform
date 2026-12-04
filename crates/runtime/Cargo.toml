@@ -1,5 +1,5 @@
 [package]
-name = "adaptive-runtime"
+name = "eachform-runtime"
 description = "Customer-adjacent sidecar: sandboxed guard evaluation, feature storage, snapshot sync."
 version.workspace = true
 edition.workspace = true
@@ -12,7 +12,7 @@ publish.workspace = true
 extism-comparison = ["dep:extism"]
 
 [dependencies]
-adaptive-protocol.workspace = true
+eachform-protocol.workspace = true
 extism = { workspace = true, optional = true }
 # Managed mode: instance ids, trace ids and backoff jitter.
 getrandom.workspace = true

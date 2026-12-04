@@ -2,7 +2,7 @@ import 'server-only';
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 
-import { GuardBlockedError } from '@adaptive/server';
+import { GuardBlockedError } from '@eachform/server';
 
 import { loadActorByEmail } from '../auth/actor.ts';
 import { getDb } from '../db/client.ts';

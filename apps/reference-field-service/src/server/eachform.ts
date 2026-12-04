@@ -1,15 +1,15 @@
 import 'server-only';
 import {
   authorized,
-  createAdaptiveServer,
+  createEachformServer,
   installationIndexFromEnv,
   jsonSchema,
   protocolSchema,
   runtimeFromEnv,
   type InferValue,
   type ResolvedContext,
-} from '@adaptive/server';
-import { postgresStore } from '@adaptive/server/storage/postgres';
+} from '@eachform/server';
+import { postgresStore } from '@eachform/server/storage/postgres';
 
 import { recordActionAudit } from './audit/action-audit.ts';
 import type { Actor } from './auth/actor.ts';
@@ -18,10 +18,10 @@ import { getDb, getPool } from './db/client.ts';
 import { canAccessJobEvidence, canRecordEvidence, recordInspection } from './jobs/evidence.ts';
 import { getJobForActor } from './jobs/queries.ts';
 
-// The app's Adaptive integration (server only): one slot, one read resource, one action, one
+// The app's Eachform integration (server only): one slot, one read resource, one action, one
 // guard hook, and feature storage. Tenant and actor always come from the app's own session or
 // API token, never from a request body. The runtime sidecar is reached over a private network;
-// browsers only talk to /api/adaptive/slots and /api/adaptive/submit.
+// browsers only talk to /api/eachform/slots and /api/eachform/submit.
 
 const ID = { type: 'string', minLength: 1, maxLength: 128 } as const;
 const COUNT = { type: 'integer', minimum: 0, maximum: 9_007_199_254_740_991 } as const;
@@ -75,13 +75,13 @@ function appOrigin(): string {
   return process.env['APP_ORIGIN'] ?? 'http://localhost:3000';
 }
 
-export const adaptive = createAdaptiveServer({
+export const eachform = createEachformServer({
   appId: 'fieldservice',
   environment: 'development',
-  // ADAPTIVE_RUNTIME_URL/KEY_ID/SECRET. Without them every guarded completion fails closed.
+  // EACHFORM_RUNTIME_URL/KEY_ID/SECRET. Without them every guarded completion fails closed.
   runtime: runtimeFromEnv(),
-  // Managed mode only (opt-in): ADAPTIVE_TRUST_ROOT (the control plane's trust-root file) and
-  // ADAPTIVE_ENVIRONMENT_ID. With both set, the SDK caches the signed installation index, so
+  // Managed mode only (opt-in): EACHFORM_TRUST_ROOT (the control plane's trust-root file) and
+  // EACHFORM_ENVIRONMENT_ID. With both set, the SDK caches the signed installation index, so
   // during a runtime outage a tenant the index proves has no completion guard can still
   // complete jobs; everyone else still fails closed. Neither set (local mode, a build, the
   // contract export): undefined, and every outage fails closed as before.
@@ -109,13 +109,14 @@ export const adaptive = createAdaptiveServer({
       query: (text, values) => getPool().query(text, values),
       connect: () => getPool().connect(),
     },
+    // Stored identity, not a missed rename: the storage schema keeps its original name.
     schema: 'adaptive',
   }),
   // One event per action call into the app's audit log.
   onAudit: recordActionAudit,
 });
 
-adaptive.resource('jobs.get', {
+eachform.resource('jobs.get', {
   version: '1.0.0',
   description: 'One job the signed-in user can see, with photo, checklist and approval status.',
   input: JobRef,
@@ -138,7 +139,7 @@ adaptive.resource('jobs.get', {
   }),
 });
 
-export const recordInspectionAction = adaptive.action('jobs.recordInspection', {
+export const recordInspectionAction = eachform.action('jobs.recordInspection', {
   version: '1.0.0',
   description:
     "Records an installation inspection of a job the signed-in user works on. When panels, wiring and labels are all confirmed, the job's inspection checklist becomes complete in the app's own records; it is never withdrawn.",
@@ -168,7 +169,7 @@ export const recordInspectionAction = adaptive.action('jobs.recordInspection', {
   }),
 });
 
-export const beforeComplete = adaptive.hook('job.beforeComplete', {
+export const beforeComplete = eachform.hook('job.beforeComplete', {
   version: '1.0.0',
   description:
     'Runs inside the job completion transaction, with the job row locked, after the app checked access and status. Evidence comes from host records.',
@@ -181,7 +182,7 @@ export const beforeComplete = adaptive.hook('job.beforeComplete', {
   errorCodes: { denied: 'completion_blocked', unavailable: 'completion_unavailable' },
 });
 
-adaptive.slot('job.details.sidebar', {
+eachform.slot('job.details.sidebar', {
   version: '1.0.0',
   description: 'Sidebar of the job details page. The context is a hint; the job is re-resolved.',
   context: JobRef,

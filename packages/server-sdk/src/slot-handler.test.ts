@@ -4,10 +4,10 @@ import { z } from 'zod';
 
 import { DEFAULT_RUNTIME_TIMEOUT_MS } from './browser-route.ts';
 import type { TrustedContext } from './context.ts';
-import { AdaptiveConfigError } from './errors.ts';
+import { EachformConfigError } from './errors.ts';
 import type { ResourceCallArgs } from './registry.ts';
-import { createAdaptiveServer } from './server.ts';
-import type { AdaptiveServer, AdaptiveServerOptions } from './server.ts';
+import { createEachformServer } from './server.ts';
+import type { EachformServer, EachformServerOptions } from './server.ts';
 import { CSRF_HEADER } from './slot-handler.ts';
 import type { SlotRouteOptions } from './slot-handler.ts';
 import { deadlines, deferred } from './test-clock.ts';
@@ -23,7 +23,7 @@ import {
 import type { CapturingLogger, FakeResponse, FakeRuntime, RecordedRequest } from './testing.ts';
 
 const ORIGIN = 'http://app.test';
-const ROUTE = `${ORIGIN}/api/adaptive/slots`;
+const ROUTE = `${ORIGIN}/api/eachform/slots`;
 const CATALOG = {
   'jobs.read': { description: 'Read jobs' },
   'customers.export': { description: 'Export every customer record' },
@@ -77,15 +77,15 @@ function resolution(panels: unknown[], extra: Record<string, unknown> = {}) {
 
 let runtime: FakeRuntime;
 let capture: CapturingLogger;
-let adaptive: AdaptiveServer;
+let eachform: EachformServer;
 type AuthorizeFn = (args: ResourceCallArgs<{ jobId: string }>) => boolean | Promise<boolean>;
 type ResolveFn = (args: ResourceCallArgs<{ jobId: string }>) => unknown;
 let authorize: Mock<AuthorizeFn>;
 let resolve: Mock<ResolveFn>;
 let session: TrustedContext | null;
 
-function build(options: Partial<AdaptiveServerOptions> = {}): AdaptiveServer {
-  const server = createAdaptiveServer({
+function build(options: Partial<EachformServerOptions> = {}): EachformServer {
+  const server = createEachformServer({
     appId: 'app_fieldservice',
     environment: 'development',
     runtime: { url: runtime.url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },
@@ -124,7 +124,7 @@ beforeEach(async () => {
     status: 'in_progress',
   }));
   runtime = await startFakeRuntime(resolution([panel('installation-compliance')]));
-  adaptive = build();
+  eachform = build();
 });
 
 afterEach(async () => {
@@ -161,7 +161,7 @@ interface RouteBody {
 async function call(
   request: Request,
 ): Promise<{ status: number; body: RouteBody; text: string; headers: Headers }> {
-  const response = await adaptive.handleSlotRequest(request);
+  const response = await eachform.handleSlotRequest(request);
   const text = await response.text();
   const body: RouteBody = JSON.parse(text);
   return { status: response.status, body, text, headers: response.headers };
@@ -243,7 +243,7 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
     expect(result.status).toBe(200);
     expect(result.body).toEqual({ panels: [] });
     expect(resolve).not.toHaveBeenCalled();
-    const dropped = capture.events.find((event) => event.event === 'adaptive.slot.panel_dropped');
+    const dropped = capture.events.find((event) => event.event === 'eachform.slot.panel_dropped');
     expect(dropped?.fields).toMatchObject({
       reason: 'unauthorized',
       resource: 'jobs.get',
@@ -328,7 +328,7 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
       expect(result.body).toEqual({ panels: [] });
       expect(result.text).not.toContain('SENSITIVE_DB_ERROR');
       expect(capture.text()).not.toContain('SENSITIVE_DB_ERROR');
-      const dropped = capture.events.find((event) => event.event === 'adaptive.slot.panel_dropped');
+      const dropped = capture.events.find((event) => event.event === 'eachform.slot.panel_dropped');
       expect(dropped?.fields['reason']).toBe(reason);
     });
   }
@@ -376,8 +376,8 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
 
   it('never runs a registered resource the slot does not allow', async () => {
     const exportCustomers = vi.fn<() => unknown>(() => ({ csv: 'x' }));
-    adaptive = build({ permissions: CATALOG });
-    adaptive.resource('customers.export', {
+    eachform = build({ permissions: CATALOG });
+    eachform.resource('customers.export', {
       version: '1.0.0',
       description: 'Customer export.',
       input: z.strictObject({}),
@@ -396,7 +396,7 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
     const result = await call(post(VALID_BODY));
     expect(result.body.panels?.map((p) => p.feature)).toEqual(['good-feature']);
     expect(exportCustomers).not.toHaveBeenCalled();
-    const dropped = capture.events.find((event) => event.event === 'adaptive.slot.panel_dropped');
+    const dropped = capture.events.find((event) => event.event === 'eachform.slot.panel_dropped');
     expect(dropped?.fields).toMatchObject({
       reason: 'resource_not_allowed_in_slot',
       resource: 'customers.export',
@@ -405,7 +405,7 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
   });
 
   it('serves only data-free panels in a slot that allows no resources', async () => {
-    adaptive = createAdaptiveServer({
+    eachform = createEachformServer({
       appId: 'app_fieldservice',
       environment: 'development',
       runtime: { url: runtime.url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },
@@ -414,7 +414,7 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
       logger: capture.logger,
       slotRoute: { allowedOrigins: [ORIGIN] },
     });
-    adaptive.resource('jobs.get', {
+    eachform.resource('jobs.get', {
       version: '1.0.0',
       description: 'One job by id.',
       input: z.strictObject({ jobId: z.string() }),
@@ -423,7 +423,7 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
       authorize: (args) => authorize(args),
       resolve: (args) => resolve(args),
     });
-    adaptive.slot('job.details.sidebar', {
+    eachform.slot('job.details.sidebar', {
       version: '1.0.0',
       description: 'Sidebar of the job details page.',
       context: z.strictObject({ jobId: z.string().max(64) }),
@@ -436,7 +436,7 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
   });
 
   it('drops a panel whose resource exceeds its deadline', async () => {
-    adaptive = build({ slotRoute: { allowedOrigins: [ORIGIN], resourceTimeoutMs: 30 } });
+    eachform = build({ slotRoute: { allowedOrigins: [ORIGIN], resourceTimeoutMs: 30 } });
     let aborted = false;
     // The resource answers only after its 30 ms deadline has passed on the manual clock.
     const reached = deferred();
@@ -455,15 +455,15 @@ describe('handleSlotRequest: panels are dropped, never the page', () => {
     answer.resolve({ id: 'job_123', valueCents: 1, status: 'x' });
     expect(aborted).toBe(true);
     expect(
-      capture.events.find((event) => event.event === 'adaptive.slot.panel_dropped')?.fields[
+      capture.events.find((event) => event.event === 'eachform.slot.panel_dropped')?.fields[
         'reason'
       ],
     ).toBe('resource_timeout');
   });
 });
 
-function allowlistRegistry(): AdaptiveServer {
-  const server = createAdaptiveServer({
+function allowlistRegistry(): EachformServer {
+  const server = createEachformServer({
     appId: 'app_fieldservice',
     environment: 'development',
     permissions: CATALOG,
@@ -531,7 +531,7 @@ describe('handleSlotRequest: bounded resource fan-out', () => {
   });
 
   it('honours maxConcurrentResourceCalls', async () => {
-    adaptive = build({ slotRoute: { allowedOrigins: [ORIGIN], maxConcurrentResourceCalls: 2 } });
+    eachform = build({ slotRoute: { allowedOrigins: [ORIGIN], maxConcurrentResourceCalls: 2 } });
     const { peak } = track();
     runtime.handler = resolution([wide('f-a', 3), wide('f-b', 3)]);
     expect((await call(post(VALID_BODY))).body.panels).toHaveLength(2);
@@ -544,12 +544,12 @@ describe('handleSlotRequest: bounded resource fan-out', () => {
     const result = await call(post(VALID_BODY));
     expect(result.body.panels?.map((p) => p.feature)).toEqual(['f-0', 'f-1', 'f-2', 'f-3']);
     expect(resolve).toHaveBeenCalledTimes(32);
-    const dropped = capture.events.find((event) => event.event === 'adaptive.slot.panel_dropped');
+    const dropped = capture.events.find((event) => event.event === 'eachform.slot.panel_dropped');
     expect(dropped?.fields).toMatchObject({ feature: 'f-4', reason: 'resource_budget_exceeded' });
   });
 
   it('honours maxResourceCallsPerRequest and still serves a later panel that fits', async () => {
-    adaptive = build({ slotRoute: { allowedOrigins: [ORIGIN], maxResourceCallsPerRequest: 3 } });
+    eachform = build({ slotRoute: { allowedOrigins: [ORIGIN], maxResourceCallsPerRequest: 3 } });
     track(1);
     runtime.handler = resolution([wide('f-a', 2), wide('f-b', 2), wide('f-c', 1)]);
     const result = await call(post(VALID_BODY));
@@ -558,7 +558,7 @@ describe('handleSlotRequest: bounded resource fan-out', () => {
   });
 
   it('skips the queued calls of a panel that is already dropped', async () => {
-    adaptive = build({ slotRoute: { allowedOrigins: [ORIGIN], maxConcurrentResourceCalls: 1 } });
+    eachform = build({ slotRoute: { allowedOrigins: [ORIGIN], maxConcurrentResourceCalls: 1 } });
     authorize.mockReturnValue(false);
     runtime.handler = resolution([wide('f-a', 4)]);
     expect((await call(post(VALID_BODY))).body).toEqual({ panels: [] });
@@ -573,8 +573,8 @@ describe('handleSlotRequest: bounded resource fan-out', () => {
     ['129 calls per request', { maxResourceCallsPerRequest: 129 }],
   ])('refuses %s at construction', (_name, slotRoute) => {
     expect(() =>
-      createAdaptiveServer({ appId: 'app_1', environment: 'development', slotRoute }),
-    ).toThrow(AdaptiveConfigError);
+      createEachformServer({ appId: 'app_1', environment: 'development', slotRoute }),
+    ).toThrow(EachformConfigError);
   });
 });
 
@@ -620,7 +620,7 @@ describe('handleSlotRequest: CSRF and same-origin', () => {
   for (const [name, request, status] of rejected) {
     it(`rejects ${name} with ${status} before any host or runtime call`, async () => {
       const resolveContext = vi.fn<() => TrustedContext | null>(() => session);
-      adaptive = build({ resolveContext });
+      eachform = build({ resolveContext });
       const result = await call(request);
       expect(result.status).toBe(status);
       expect(Object.keys(result.body)).toEqual(['error']);
@@ -645,14 +645,14 @@ describe('handleSlotRequest: CSRF and same-origin', () => {
   });
 
   it('uses allowedOrigins when the platform rewrites the request URL', async () => {
-    adaptive = build({ slotRoute: { allowedOrigins: ['https://app.example.com'] } });
+    eachform = build({ slotRoute: { allowedOrigins: ['https://app.example.com'] } });
     expect((await call(post(VALID_BODY, { origin: 'https://app.example.com' }))).status).toBe(200);
     expect((await call(post(VALID_BODY))).status).toBe(403);
   });
 
   it('refuses every request with an Origin when no origin is configured (never trusts Host)', async () => {
     const resolveContext = vi.fn<() => TrustedContext | null>(() => session);
-    adaptive = build({ resolveContext, slotRoute: {} });
+    eachform = build({ resolveContext, slotRoute: {} });
     const result = await call(post(VALID_BODY));
     expect(result.status).toBe(403);
     expect(resolveContext).not.toHaveBeenCalled();
@@ -663,7 +663,7 @@ describe('handleSlotRequest: CSRF and same-origin', () => {
     });
     // Construction already warned.
     expect(capture.events.map((event) => event.event)).toContain(
-      'adaptive.slot.origins_not_configured',
+      'eachform.slot.origins_not_configured',
     );
     // Non-browser clients (no Origin) still work.
     const request = new Request(ROUTE, {
@@ -675,7 +675,7 @@ describe('handleSlotRequest: CSRF and same-origin', () => {
   });
 
   it('derives the expected origin from the request URL only with trustHostHeader', async () => {
-    adaptive = build({ slotRoute: { trustHostHeader: true } });
+    eachform = build({ slotRoute: { trustHostHeader: true } });
     expect((await call(post(VALID_BODY))).status).toBe(200);
     expect((await call(post(VALID_BODY, { origin: 'https://evil.test' }))).status).toBe(403);
   });
@@ -690,8 +690,8 @@ describe('handleSlotRequest: CSRF and same-origin', () => {
     ['both settings', { allowedOrigins: [ORIGIN], trustHostHeader: true }],
   ])('refuses %s at construction', (_name, slotRoute) => {
     expect(() =>
-      createAdaptiveServer({ appId: 'app_1', environment: 'development', slotRoute }),
-    ).toThrow(AdaptiveConfigError);
+      createEachformServer({ appId: 'app_1', environment: 'development', slotRoute }),
+    ).toThrow(EachformConfigError);
   });
 });
 
@@ -748,7 +748,7 @@ describe('handleSlotRequest: body limits and parsing', () => {
   });
 
   it('enforces a streamed body limit when Content-Length is absent', async () => {
-    adaptive = build({ slotRoute: { allowedOrigins: [ORIGIN], maxBodyBytes: 64 } });
+    eachform = build({ slotRoute: { allowedOrigins: [ORIGIN], maxBodyBytes: 64 } });
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         for (let i = 0; i < 10; i += 1)
@@ -786,7 +786,7 @@ describe('handleSlotRequest: trusted context and runtime failures', () => {
   });
 
   it('returns 500 with only a diagnosticId when resolveContext throws', async () => {
-    adaptive = build({
+    eachform = build({
       resolveContext: () => {
         throw new Error('session store exploded at 10.0.0.5');
       },
@@ -795,7 +795,7 @@ describe('handleSlotRequest: trusted context and runtime failures', () => {
     expect(result.status).toBe(500);
     expect(Object.keys(result.body).toSorted()).toEqual(['diagnosticId', 'error']);
     expect(result.text).not.toContain('10.0.0.5');
-    const logged = capture.events.find((event) => event.event === 'adaptive.slot.request_failed');
+    const logged = capture.events.find((event) => event.event === 'eachform.slot.request_failed');
     expect(logged?.fields['diagnosticId']).toBe(result.body.diagnosticId);
   });
 
@@ -806,14 +806,14 @@ describe('handleSlotRequest: trusted context and runtime failures', () => {
   });
 
   it('returns 500 when no resolveContext is configured', async () => {
-    adaptive = createAdaptiveServer({
+    eachform = createEachformServer({
       appId: 'app_1',
       environment: 'development',
       runtime: { url: runtime.url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },
       logger: capture.logger,
       slotRoute: { allowedOrigins: [ORIGIN] },
     });
-    adaptive.slot('job.details.sidebar', {
+    eachform.slot('job.details.sidebar', {
       version: '1.0.0',
       description: 'x',
       context: { type: 'object' },
@@ -912,7 +912,7 @@ describe('handleSlotRequest: trusted context and runtime failures', () => {
     expect((await call(post(VALID_BODY))).status).toBe(503);
     expect(capture.events.at(-1)).toMatchObject({
       level: 'error',
-      event: 'adaptive.slot.request_failed',
+      event: 'eachform.slot.request_failed',
       fields: { code: 'unavailable' },
     });
     expect(String(capture.events.at(-1)?.fields['detail'])).toContain('unauthenticated_response');

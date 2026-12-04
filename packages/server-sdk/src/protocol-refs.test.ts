@@ -4,13 +4,13 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { ProtocolError, canonicalize, validateSchema } from '@adaptive/protocol';
-import type { DocumentName } from '@adaptive/protocol';
+import { ProtocolError, canonicalize, validateSchema } from '@eachform/protocol';
+import type { DocumentName } from '@eachform/protocol';
 import { describe, expect, it } from 'vitest';
 
 import { protocolSchema } from './protocol-refs.ts';
 import { SchemaError, compileSchema } from './schema.ts';
-import { createAdaptiveServer } from './server.ts';
+import { createEachformServer } from './server.ts';
 import { captureLogger } from './testing.ts';
 
 const FIXTURES = fileURLToPath(new URL('../../../protocol/fixtures/', import.meta.url));
@@ -135,12 +135,12 @@ describe('protocol schemas as host schemas', () => {
   });
 
   it('registers as a hook input, and the contract embeds the bundled copy', () => {
-    const adaptive = createAdaptiveServer({
+    const eachform = createEachformServer({
       appId: 'app_1',
       environment: 'development',
       logger: captureLogger().logger,
     });
-    adaptive.hook('job.beforeComplete', {
+    eachform.hook('job.beforeComplete', {
       version: '1.0.0',
       description: 'Reference snapshot.',
       input: protocolSchema('job.beforeComplete@1.0.0.input'),
@@ -148,7 +148,7 @@ describe('protocol schemas as host schemas', () => {
       failurePolicy: 'deny',
       deadlineMs: 100,
     });
-    const { bundle } = adaptive.exportContract();
+    const { bundle } = eachform.exportContract();
     const embedded = JSON.stringify(bundle.schemas);
     expect(embedded).not.toContain('common.schema.json');
     expect(embedded).not.toContain('adaptive.invalid');

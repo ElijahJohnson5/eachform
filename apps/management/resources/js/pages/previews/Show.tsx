@@ -1,4 +1,4 @@
-import type { AdaptiveErrorEvent, JsonObject, JsonValue, UiTree } from '@adaptive/react';
+import type { EachformErrorEvent, JsonObject, JsonValue, UiTree } from '@eachform/react';
 import { router, usePage } from '@inertiajs/react';
 import { ChevronRightIcon, FlaskConicalIcon } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
@@ -186,7 +186,7 @@ export default function Show({
     [specs, store],
   );
   const onError = useCallback(
-    (event: AdaptiveErrorEvent) =>
+    (event: EachformErrorEvent) =>
       setRenderErrors((current) => [`${event.kind}: ${event.message}`, ...current].slice(0, 10)),
     [],
   );

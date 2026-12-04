@@ -2,7 +2,7 @@
 //!
 //! - Tests marked `#[ignore = "WP-B-R finding N: ..."]` assert the property the sandbox **should**
 //!   have. They currently **fail**; that failure is the proof of concept. Reproduce with
-//!   `cargo nextest run -p adaptive-runtime --test review_sandbox --run-ignored only`.
+//!   `cargo nextest run -p eachform-runtime --test review_sandbox --run-ignored only`.
 //!   Once a finding is fixed, remove its `#[ignore]` so the test guards the fix.
 //! - Un-ignored tests are attacks the sandbox withstood. They stay in `mise run check`.
 //!
@@ -26,12 +26,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use adaptive_runtime::sandbox::{
+use common::*;
+use eachform_runtime::sandbox::{
     CancelToken, EngineConfig, GuardModule, GuardOutcome, Limits, ResultError, RunStats,
     SandboxEngine, UnavailableKind, VerifyError, canonical_envelope, evaluate_guard,
     evaluate_guard_with, evaluate_hook, parse_result,
 };
-use common::*;
 use serde_json::json;
 use timing::NOT_HUNG;
 
@@ -872,7 +872,7 @@ fn review_held_envelope_edge_cases() {
 }
 
 /// Duplicate member names in guest output must be rejected. The spike's own parser rejected them;
-/// WP-B2 made them last-wins by switching to `adaptive-protocol`, whose parse stage rejects them
+/// WP-B2 made them last-wins by switching to `eachform-protocol`, whose parse stage rejects them
 /// in both languages since H3.
 #[test]
 fn review_f15_duplicate_keys_in_guest_output_are_rejected() {

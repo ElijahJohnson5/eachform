@@ -1,4 +1,4 @@
-import { validateValue } from '@adaptive/protocol';
+import { validateValue } from '@eachform/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -82,7 +82,7 @@ async function submit(
   headers: Record<string, string> = {},
   init: RequestInit = {},
 ): Promise<Answer> {
-  const request = browserPost('/api/adaptive/submit', body, headers);
+  const request = browserPost('/api/eachform/submit', body, headers);
   const response = await f.server.handleSubmitRequest(
     init.method === undefined
       ? request

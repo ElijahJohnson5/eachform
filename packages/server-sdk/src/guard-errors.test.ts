@@ -3,23 +3,23 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  AdaptiveConfigError,
+  EachformConfigError,
   GuardBlockedError,
   GuardDeniedError,
   GuardUnavailableError,
 } from './errors.ts';
 import { decisions, startFakeRuntime } from './fake-runtime.ts';
 import type { FakeRuntime } from './fake-runtime.ts';
-import { createAdaptiveServer } from './server.ts';
-import type { AdaptiveServer } from './server.ts';
+import { createEachformServer } from './server.ts';
+import type { EachformServer } from './server.ts';
 import { COMPLETION_INPUT_SCHEMA, TENANT_A, captureLogger, completionInput } from './testing.ts';
 
 let runtime: FakeRuntime;
-let adaptive: AdaptiveServer;
+let eachform: EachformServer;
 
 beforeEach(async () => {
   runtime = await startFakeRuntime();
-  adaptive = createAdaptiveServer({
+  eachform = createEachformServer({
     appId: 'app_1',
     environment: 'development',
     runtime: runtime.config,
@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 function hook(errorCodes?: { denied?: string; unavailable?: string }) {
-  return adaptive.hook('job.beforeComplete', {
+  return eachform.hook('job.beforeComplete', {
     version: '1.0.0',
     description: 'Error mapping test hook.',
     input: COMPLETION_INPUT_SCHEMA,
@@ -116,9 +116,9 @@ describe('GuardUnavailableError', () => {
 
 describe('errorCodes', () => {
   it("uses the host's codes, and they are not part of the contract", async () => {
-    const plain = adaptive.exportContract().digest;
+    const plain = eachform.exportContract().digest;
     const guard = hook({ denied: 'completion_blocked', unavailable: 'completion_unavailable' });
-    const other = createAdaptiveServer({
+    const other = createEachformServer({
       appId: 'app_1',
       environment: 'development',
       logger: captureLogger().logger,
@@ -131,8 +131,8 @@ describe('errorCodes', () => {
       failurePolicy: 'deny',
       deadlineMs: 100,
     });
-    expect(adaptive.exportContract().digest).toBe(other.exportContract().digest);
-    expect(adaptive.exportContract().digest).not.toBe(plain);
+    expect(eachform.exportContract().digest).toBe(other.exportContract().digest);
+    expect(eachform.exportContract().digest).not.toBe(plain);
 
     runtime.decide = () => decisions.denied('no');
     expect((await blocked(guard)).toProblemDetails().code).toBe('completion_blocked');
@@ -141,6 +141,6 @@ describe('errorCodes', () => {
   });
 
   it.each(['', 'Completion', 'with space', 'x'.repeat(65)])('rejects the code %j', (code) => {
-    expect(() => hook({ denied: code })).toThrow(AdaptiveConfigError);
+    expect(() => hook({ denied: code })).toThrow(EachformConfigError);
   });
 });

@@ -4,7 +4,7 @@
  * fake runtime as canonical `slot-resolution` panels. Test-only; not exported from the package.
  */
 
-import { validateValue } from '@adaptive/protocol';
+import { validateValue } from '@eachform/protocol';
 import type {
   ActionAuditEvent,
   ButtonNode,
@@ -14,7 +14,7 @@ import type {
   ResolvedPanel,
   SubmitAuditEvent,
   UiTree,
-} from '@adaptive/protocol';
+} from '@eachform/protocol';
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { z } from 'zod';
@@ -30,8 +30,8 @@ import type {
   ResourceCallArgs,
   SlotRecordOptions,
 } from './registry.ts';
-import { createAdaptiveServer, featureStorage } from './server.ts';
-import type { AdaptiveServer, AdaptiveServerOptions } from './server.ts';
+import { createEachformServer, featureStorage } from './server.ts';
+import type { EachformServer, EachformServerOptions } from './server.ts';
 import type { StorageAdapter } from './storage/adapter.ts';
 import { memoryStore } from './storage/memory.ts';
 import type { MemoryStore } from './storage/memory.ts';
@@ -242,7 +242,7 @@ export interface Phase2Fixture {
   readonly audits: ActionAuditEvent[];
   /** Every submit audit event, each validated as a protocol `submit-audit-event`. */
   readonly submitAudits: SubmitAuditEvent[];
-  readonly server: AdaptiveServer;
+  readonly server: EachformServer;
   /** Mutable per test: what `resolveContext` returns. */
   session: TrustedContext | null;
   readonly authorizeJob: Mock<(args: JobArgs) => unknown>;
@@ -269,7 +269,7 @@ export interface Phase2Fixture {
 }
 
 export interface FixtureOptions {
-  readonly server?: Partial<AdaptiveServerOptions>;
+  readonly server?: Partial<EachformServerOptions>;
   /** Slot action allowlist. Default both actions. */
   readonly slotActions?: readonly string[];
   /** `null`: the slot has no `records` option (record panels are dropped). */
@@ -312,7 +312,7 @@ export async function phase2Fixture(options: FixtureOptions = {}): Promise<Phase
 
   const state: { session: TrustedContext | null } = { session: TENANT_A };
 
-  const server = createAdaptiveServer({
+  const server = createEachformServer({
     appId: APP_ID,
     environment: ENVIRONMENT,
     runtime: runtime.config,

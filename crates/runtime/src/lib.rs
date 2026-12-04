@@ -5,7 +5,7 @@
 //! - [`api`]: the private HTTP API the host SDK calls (Phase 1; running it: `infra/runtime/README.md`;
 //!   wire shapes: `docs/plans/phase1-shared-contracts.md`).
 
-use adaptive_protocol::PROTOCOL_VERSION;
+use eachform_protocol::PROTOCOL_VERSION;
 
 pub mod api;
 pub mod clock;

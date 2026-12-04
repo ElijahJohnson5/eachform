@@ -1,5 +1,5 @@
-import { DOCUMENTS, ProtocolError, parseDocument, validateValue } from '@adaptive/protocol';
-import type { RuntimeHealth } from '@adaptive/protocol';
+import { DOCUMENTS, ProtocolError, parseDocument, validateValue } from '@eachform/protocol';
+import type { RuntimeHealth } from '@eachform/protocol';
 
 import { DEFAULT_ACTION_TIMEOUT_MS, MAX_ACTION_TIMEOUT_MS, invokeAction } from './actions.ts';
 import type { ActionDependencies, AuditSink } from './actions.ts';
@@ -13,7 +13,7 @@ import type {
   ExportedContract,
   WriteContractOptions,
 } from './contract.ts';
-import { AdaptiveConfigError, GuardDeniedError, GuardUnavailableError } from './errors.ts';
+import { EachformConfigError, GuardDeniedError, GuardUnavailableError } from './errors.ts';
 import type { AllowedDecision, GuardDecision } from './errors.ts';
 import { evaluateGuard, warmUpGuardValidators } from './guard.ts';
 import type { GuardCallOptions, GuardDependencies } from './guard.ts';
@@ -26,7 +26,7 @@ import type {
   InstallationIndexStatus,
 } from './installation-index.ts';
 import { consoleLogger, safeLogger } from './logger.ts';
-import type { AdaptiveLogger } from './logger.ts';
+import type { EachformLogger } from './logger.ts';
 import type {
   ActionCallArgs,
   ActionOptions,
@@ -62,8 +62,8 @@ import type { SubmitAuditSink } from './submit-audit.ts';
 import { handleSubmitRequest } from './submit-handler.ts';
 import type { SchemaDirection } from './zod.ts';
 
-/** Options of {@link createAdaptiveServer}. */
-export interface AdaptiveServerOptions<THost = undefined> {
+/** Options of {@link createEachformServer}. */
+export interface EachformServerOptions<THost = undefined> {
   /** Application id (`opaqueId`). */
   readonly appId: string;
   /** Environment name, e.g. `development` or `production`. */
@@ -90,7 +90,7 @@ export interface AdaptiveServerOptions<THost = undefined> {
   /** Host UI component catalog (spec §5.5). */
   readonly components?: Readonly<Record<string, ComponentOptions>>;
   /** Structured logger. Default: JSON lines on stderr for warnings and errors. */
-  readonly logger?: AdaptiveLogger;
+  readonly logger?: EachformLogger;
   /** Turn schema conversion warnings into registration errors. Default `false`. */
   readonly strictSchemas?: boolean;
   /** Same-origin slot route settings. */
@@ -105,7 +105,7 @@ export interface AdaptiveServerOptions<THost = undefined> {
    * Receives one audit event per action call (succeeded, replayed, denied, failed, ...): actor,
    * action, scope, input digest, outcome, trace id; never raw input. Write it to your own audit
    * log. Required for actions: without it every action call fails closed. A throw is logged
-   * (`adaptive.action.audit_failed`) and does not undo the call.
+   * (`eachform.action.audit_failed`) and does not undo the call.
    */
   readonly onAudit?: AuditSink | undefined;
   /**
@@ -115,7 +115,7 @@ export interface AdaptiveServerOptions<THost = undefined> {
    * render for them, a write `records.authorize` refused, invalid values, a version conflict, ...):
    * tenant, actor, slot, feature, panel, form or button, record (collection, id, version), key,
    * trace id; never values. Action calls go to `onAudit`. A throw is logged
-   * (`adaptive.submit.audit_failed`) and does not change the answer. Optional: without it, record
+   * (`eachform.submit.audit_failed`) and does not change the answer. Optional: without it, record
    * writes and refusals are only logged (with tenant and actor ids).
    */
   readonly onSubmitAudit?: SubmitAuditSink | undefined;
@@ -130,13 +130,13 @@ export interface AdaptiveServerOptions<THost = undefined> {
    * environment's id. The SDK then fetches the runtime's signed installation index, keeps the
    * newest valid one in memory, and during a runtime outage lets a guarded operation proceed for
    * a tenant the index proves has no guard on the hook. Without it every outage fails closed.
-   * `installationIndexFromEnv()` reads `ADAPTIVE_TRUST_ROOT` and `ADAPTIVE_ENVIRONMENT_ID`.
+   * `installationIndexFromEnv()` reads `EACHFORM_TRUST_ROOT` and `EACHFORM_ENVIRONMENT_ID`.
    * Ignored without `runtime`.
    */
   readonly installationIndex?: InstallationIndexOptions | undefined;
 }
 
-/** Result of {@link AdaptiveServer.sweepActionResults}. */
+/** Result of {@link EachformServer.sweepActionResults}. */
 export interface SweepActionResultsReport {
   /** Expired entries deleted. */
   readonly deleted: number;
@@ -178,16 +178,16 @@ export interface ActionHandle<I, O, THost = undefined> {
 export interface GuardHook<I> {
   readonly name: string;
   readonly version: string;
-  /** {@link AdaptiveServer.evaluateGuard} for this hook. */
+  /** {@link EachformServer.evaluateGuard} for this hook. */
   evaluate(input: I, options: GuardCallOptions): Promise<GuardDecision>;
-  /** {@link AdaptiveServer.assertAllowed} for this hook. */
+  /** {@link EachformServer.assertAllowed} for this hook. */
   assertAllowed(input: I, options: GuardCallOptions): Promise<AllowedDecision>;
 }
 
 /** The runtime's installation state as health reports it (Phase 3). */
 export type RuntimeState = 'active' | 'expired' | 'unknown';
 
-/** Result of {@link AdaptiveServer.runtimeHealth}. Never contains credentials. */
+/** Result of {@link EachformServer.runtimeHealth}. Never contains credentials. */
 export type RuntimeHealthReport =
   | {
       readonly reachable: true;
@@ -224,25 +224,25 @@ export type RuntimeHealthReport =
     };
 
 /** Reads a server's storage service; assigned in the class's static block (declared first: TDZ). */
-let storageOf: (server: AdaptiveServer<never>) => StorageService | undefined;
+let storageOf: (server: EachformServer<never>) => StorageService | undefined;
 const DEFAULT_HEALTH_TIMEOUT_MS = 1000;
 /** Host error codes for guard errors (`hook(name, { errorCodes })`). */
 const ERROR_CODE = /^[a-z][a-z0-9_.]{0,63}$/;
 
 /**
- * The host's server-side Adaptive integration: contract registration and export, guard
- * evaluation and the same-origin slot route. Create it with {@link createAdaptiveServer}, once
+ * The host's server-side Eachform integration: contract registration and export, guard
+ * evaluation and the same-origin slot route. Create it with {@link createEachformServer}, once
  * per process, in a server-only module.
  */
-export class AdaptiveServer<THost = undefined> {
+export class EachformServer<THost = undefined> {
   readonly appId: string;
   readonly environment: string;
 
   // Private fields: invisible to JSON.stringify, util.inspect and enumeration, so the secret
   // cannot leak through logging the server object.
   readonly #runtime: ResolvedRuntime | undefined;
-  readonly #resolveContext: AdaptiveServerOptions<THost>['resolveContext'];
-  readonly #logger: Required<AdaptiveLogger>;
+  readonly #resolveContext: EachformServerOptions<THost>['resolveContext'];
+  readonly #logger: Required<EachformLogger>;
   readonly #strictSchemas: boolean;
   readonly #slotRoute: SlotRouteOptions;
   readonly #storage: StorageAdapter | undefined;
@@ -271,7 +271,7 @@ export class AdaptiveServer<THost = undefined> {
     storageOf = (server) => server.#storageService;
   }
 
-  constructor(options: AdaptiveServerOptions<THost>) {
+  constructor(options: EachformServerOptions<THost>) {
     this.appId = options.appId;
     this.environment = options.environment;
     this.#logger = safeLogger(options.logger ?? consoleLogger);
@@ -279,7 +279,7 @@ export class AdaptiveServer<THost = undefined> {
     try {
       validateSlotRouteOptions(options.slotRoute ?? {});
     } catch (error) {
-      throw new AdaptiveConfigError(error instanceof Error ? error.message : 'invalid slotRoute');
+      throw new EachformConfigError(error instanceof Error ? error.message : 'invalid slotRoute');
     }
     const allowedOrigins = options.slotRoute?.allowedOrigins;
     this.#slotRoute = {
@@ -288,11 +288,11 @@ export class AdaptiveServer<THost = undefined> {
     };
     this.#resolveContext = options.resolveContext;
     if (options.onAudit !== undefined && typeof options.onAudit !== 'function') {
-      throw new AdaptiveConfigError('onAudit must be a function');
+      throw new EachformConfigError('onAudit must be a function');
     }
     this.#onAudit = options.onAudit;
     if (options.onSubmitAudit !== undefined && typeof options.onSubmitAudit !== 'function') {
-      throw new AdaptiveConfigError('onSubmitAudit must be a function');
+      throw new EachformConfigError('onSubmitAudit must be a function');
     }
     this.#onSubmitAudit = options.onSubmitAudit;
     const storage = options.storage;
@@ -304,7 +304,7 @@ export class AdaptiveServer<THost = undefined> {
         typeof storage.commit !== 'function' ||
         typeof storage.scan !== 'function')
     ) {
-      throw new AdaptiveConfigError('storage must be a storage adapter ({ get, commit, scan })');
+      throw new EachformConfigError('storage must be a storage adapter ({ get, commit, scan })');
     }
     this.#storage = storage;
     const quota = options.maxActionResultsPerTenant;
@@ -312,7 +312,7 @@ export class AdaptiveServer<THost = undefined> {
       quota !== undefined &&
       (typeof quota !== 'number' || !Number.isSafeInteger(quota) || quota < 1 || quota > 10_000_000)
     ) {
-      throw new AdaptiveConfigError(
+      throw new EachformConfigError(
         'maxActionResultsPerTenant must be an integer from 1 to 10000000',
       );
     }
@@ -324,14 +324,14 @@ export class AdaptiveServer<THost = undefined> {
         )
       : undefined;
     if (options.resolveContext !== undefined && typeof options.resolveContext !== 'function') {
-      throw new AdaptiveConfigError('resolveContext must be a function');
+      throw new EachformConfigError('resolveContext must be a function');
     }
     if (
       options.resolveContext !== undefined &&
       allowedOrigins === undefined &&
       options.slotRoute?.trustHostHeader !== true
     ) {
-      this.#logger.warn('adaptive.slot.origins_not_configured', {
+      this.#logger.warn('eachform.slot.origins_not_configured', {
         detail:
           'slotRoute.allowedOrigins is not set: the slot route refuses every browser request that carries an Origin',
       });
@@ -339,7 +339,7 @@ export class AdaptiveServer<THost = undefined> {
     try {
       this.#runtime = options.runtime ? resolveRuntimeConfig(options.runtime) : undefined;
     } catch (error) {
-      throw new AdaptiveConfigError(
+      throw new EachformConfigError(
         error instanceof Error ? error.message : 'invalid runtime config',
       );
     }
@@ -363,7 +363,7 @@ export class AdaptiveServer<THost = undefined> {
     }
     // Validate app id, environment and the permission catalog now, not at first export.
     this.#commit(
-      'createAdaptiveServer',
+      'createEachformServer',
       () => undefined,
       () => undefined,
     );
@@ -401,8 +401,8 @@ export class AdaptiveServer<THost = undefined> {
     const warmUp = (async () => {
       const result = await probe;
       const fields = { latencyMs: result.latencyMs, detail: result.detail };
-      if (result.connected) this.#logger.debug('adaptive.runtime.connected', fields);
-      else this.#logger.warn('adaptive.runtime.unreachable_at_startup', fields);
+      if (result.connected) this.#logger.debug('eachform.runtime.connected', fields);
+      else this.#logger.warn('eachform.runtime.unreachable_at_startup', fields);
     })()
       .catch(() => undefined)
       .finally(() => {
@@ -422,7 +422,7 @@ export class AdaptiveServer<THost = undefined> {
     const label = `resource ${name}`;
     this.#assertNew(this.#resources, name, label);
     if (typeof options.authorize !== 'function' || typeof options.resolve !== 'function') {
-      throw new AdaptiveConfigError(`${label}: authorize and resolve must be functions`);
+      throw new EachformConfigError(`${label}: authorize and resolve must be functions`);
     }
     const input = this.#schema(options.input, 'input', 'resource', name, 'input');
     const output = this.#schema(options.output, 'output', 'resource', name, 'output');
@@ -462,11 +462,11 @@ export class AdaptiveServer<THost = undefined> {
     const label = `action ${name}`;
     this.#assertNew(this.#actions, name, label);
     if (typeof options.authorize !== 'function' || typeof options.run !== 'function') {
-      throw new AdaptiveConfigError(`${label}: authorize and run must be functions`);
+      throw new EachformConfigError(`${label}: authorize and run must be functions`);
     }
     const timeoutMs = options.timeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS;
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_ACTION_TIMEOUT_MS) {
-      throw new AdaptiveConfigError(
+      throw new EachformConfigError(
         `${label}: timeoutMs must be an integer from 1 to ${MAX_ACTION_TIMEOUT_MS}`,
       );
     }
@@ -496,9 +496,9 @@ export class AdaptiveServer<THost = undefined> {
     );
     if ((!this.#onAudit || !this.#storage) && !this.#warnedActionsNotCallable) {
       this.#warnedActionsNotCallable = true;
-      this.#logger.warn('adaptive.action.not_callable', {
+      this.#logger.warn('eachform.action.not_callable', {
         action: name,
-        detail: `createAdaptiveServer({ ${this.#onAudit ? 'storage' : 'onAudit'} }) is not configured: every call of this action fails closed`,
+        detail: `createEachformServer({ ${this.#onAudit ? 'storage' : 'onAudit'} }) is not configured: every call of this action fails closed`,
       });
     }
     return {
@@ -529,17 +529,17 @@ export class AdaptiveServer<THost = undefined> {
     const input = this.#schema(options.input, 'output', 'hook', name, 'input');
     // Checked here (the bundle schema checks them too) so misuse fails with a precise message.
     if ((options.mode as string) !== 'guard') {
-      throw new AdaptiveConfigError(`${label}: mode must be 'guard'`);
+      throw new EachformConfigError(`${label}: mode must be 'guard'`);
     }
     if ((options.failurePolicy as string) !== 'deny') {
-      throw new AdaptiveConfigError(`${label}: failurePolicy must be 'deny'`);
+      throw new EachformConfigError(`${label}: failurePolicy must be 'deny'`);
     }
     if (
       !Number.isInteger(options.deadlineMs) ||
       options.deadlineMs < 1 ||
       options.deadlineMs > 100
     ) {
-      throw new AdaptiveConfigError(`${label}: deadlineMs must be an integer from 1 to 100`);
+      throw new EachformConfigError(`${label}: deadlineMs must be an integer from 1 to 100`);
     }
     const errorCodes = {
       denied: options.errorCodes?.denied ?? 'guard_denied',
@@ -547,7 +547,7 @@ export class AdaptiveServer<THost = undefined> {
     };
     for (const code of Object.values(errorCodes)) {
       if (typeof code !== 'string' || !ERROR_CODE.test(code)) {
-        throw new AdaptiveConfigError(`${label}: errorCodes must match ${ERROR_CODE.source}`);
+        throw new EachformConfigError(`${label}: errorCodes must match ${ERROR_CODE.source}`);
       }
     }
     const record: RegisteredHook = {
@@ -635,17 +635,17 @@ export class AdaptiveServer<THost = undefined> {
    * once a minute per process) and expired entries are taken over when their key returns, so
    * this is for a periodic job that also cleans up tenants that went quiet.
    *
-   * @throws {AdaptiveConfigError} without `storage`; the adapter's error when storage fails
+   * @throws {EachformConfigError} without `storage`; the adapter's error when storage fails
    */
   async sweepActionResults(options: {
     readonly tenantId: string;
     readonly maxPages?: number;
   }): Promise<SweepActionResultsReport> {
     const port = this.#idempotency;
-    if (!port) throw new AdaptiveConfigError('sweepActionResults needs storage');
+    if (!port) throw new EachformConfigError('sweepActionResults needs storage');
     const maxPages = options.maxPages ?? 16;
     if (!Number.isSafeInteger(maxPages) || maxPages < 1 || maxPages > 10_000) {
-      throw new AdaptiveConfigError('maxPages must be an integer from 1 to 10000');
+      throw new EachformConfigError('maxPages must be an integer from 1 to 10000');
     }
     let deleted = 0;
     let scanned = 0;
@@ -676,7 +676,7 @@ export class AdaptiveServer<THost = undefined> {
   /**
    * Checks that a committed contract file (from {@link writeContract}) still matches what is
    * registered, comparing canonical JSON so formatting doesn't matter. For a CI drift check:
-   * `if (!(await adaptive.checkContract(file)).upToDate) process.exitCode = 1`.
+   * `if (!(await eachform.checkContract(file)).upToDate) process.exitCode = 1`.
    */
   checkContract(filePath: string): Promise<ContractCheck> {
     return checkContractFile(this.exportContract(), filePath);
@@ -703,9 +703,9 @@ export class AdaptiveServer<THost = undefined> {
   #warnIfNoRuntime(): void {
     if (this.#runtime || this.#warnedNoRuntime) return;
     this.#warnedNoRuntime = true;
-    this.#logger.warn('adaptive.runtime.not_configured', {
+    this.#logger.warn('eachform.runtime.not_configured', {
       detail:
-        'no runtime is configured (e.g. ADAPTIVE_RUNTIME_URL, ADAPTIVE_RUNTIME_KEY_ID and ADAPTIVE_RUNTIME_SECRET for runtimeFromEnv()); every guard fails closed and slots render nothing',
+        'no runtime is configured (e.g. EACHFORM_RUNTIME_URL, EACHFORM_RUNTIME_KEY_ID and EACHFORM_RUNTIME_SECRET for runtimeFromEnv()); every guard fails closed and slots render nothing',
     });
   }
 
@@ -729,7 +729,7 @@ export class AdaptiveServer<THost = undefined> {
 
   /**
    * Same-origin route for the browser SDK. Mount it on a POST route, e.g. in Next.js:
-   * `export const POST = (request: Request) => adaptive.handleSlotRequest(request);`
+   * `export const POST = (request: Request) => eachform.handleSlotRequest(request);`
    * Never throws: failures are JSON error responses without internal details.
    */
   handleSlotRequest(request: Request): Promise<Response> {
@@ -739,8 +739,8 @@ export class AdaptiveServer<THost = undefined> {
 
   /**
    * Same-origin submit route for feature forms and buttons. Mount it on a POST route next to the
-   * slot route, e.g. in Next.js (`app/api/adaptive/submit/route.ts`):
-   * `export const POST = (request: Request) => adaptive.handleSubmitRequest(request);`
+   * slot route, e.g. in Next.js (`app/api/eachform/submit/route.ts`):
+   * `export const POST = (request: Request) => eachform.handleSubmitRequest(request);`
    * Same protections as the slot route; re-resolves the slot through the runtime, validates the
    * values, writes the record (compare-and-set) and runs the host action. Never throws: failures
    * are `application/problem+json`.
@@ -809,7 +809,7 @@ export class AdaptiveServer<THost = undefined> {
     // Unauthenticated, so it may only raise the generation floor (which narrows the bypass).
     if (generation !== null) index?.observe(generation);
     if (state !== 'active') {
-      this.#logger.warn('adaptive.runtime.state', {
+      this.#logger.warn('eachform.runtime.state', {
         state,
         mode: health.mode,
         generation,
@@ -929,25 +929,25 @@ export class AdaptiveServer<THost = undefined> {
     if (names === undefined) return new Set();
     const plural = `${kind}s`;
     if (!Array.isArray(names)) {
-      throw new AdaptiveConfigError(`${label}: ${plural} must be an array of ${kind} names`);
+      throw new EachformConfigError(`${label}: ${plural} must be an array of ${kind} names`);
     }
     const allowed = new Set<string>();
     for (const name of names) {
       if (typeof name !== 'string') {
-        throw new AdaptiveConfigError(`${label}: ${plural} must be an array of ${kind} names`);
+        throw new EachformConfigError(`${label}: ${plural} must be an array of ${kind} names`);
       }
       if (allowed.has(name)) {
-        throw new AdaptiveConfigError(`${label}: ${kind} ${name} is listed twice`);
+        throw new EachformConfigError(`${label}: ${kind} ${name} is listed twice`);
       }
       const primitive = registered.get(name);
       if (!primitive) {
-        throw new AdaptiveConfigError(
+        throw new EachformConfigError(
           `${label}: ${kind} ${name} is not registered (register ${plural} before the slots that use them)`,
         );
       }
       const missing = primitive.permissions.filter((p) => !slotPermissions.includes(p));
       if (missing.length > 0) {
-        throw new AdaptiveConfigError(
+        throw new EachformConfigError(
           `${label}: ${kind} ${name} needs permissions the slot does not require (${missing.join(', ')}); add them to the slot's permissions`,
         );
       }
@@ -957,7 +957,7 @@ export class AdaptiveServer<THost = undefined> {
   }
 
   #assertNew(map: ReadonlyMap<string, unknown>, name: string, label: string): void {
-    if (map.has(name)) throw new AdaptiveConfigError(`${label} is already registered`);
+    if (map.has(name)) throw new EachformConfigError(`${label} is already registered`);
   }
 
   #schema(
@@ -971,7 +971,7 @@ export class AdaptiveServer<THost = undefined> {
     try {
       compiled = compileSchema(source, direction, `${kind} ${name} ${field}`);
     } catch (error) {
-      if (error instanceof SchemaError) throw new AdaptiveConfigError(error.message);
+      if (error instanceof SchemaError) throw new EachformConfigError(error.message);
       throw error;
     }
     const warnings = compiled.warnings.map((warning): RegistrationWarning => ({
@@ -982,7 +982,7 @@ export class AdaptiveServer<THost = undefined> {
     }));
     if (this.#strictSchemas && warnings.length > 0) {
       const list = warnings.map((warning) => `${warning.path || '/'} ${warning.code}`).join(', ');
-      throw new AdaptiveConfigError(
+      throw new EachformConfigError(
         `${kind} ${name} ${field}: unsupported schema constructs (${list})`,
       );
     }
@@ -1006,12 +1006,12 @@ export class AdaptiveServer<THost = undefined> {
     } catch (error) {
       rollback();
       if (error instanceof ProtocolError)
-        throw new AdaptiveConfigError(`${label}: ${error.message}`);
+        throw new EachformConfigError(`${label}: ${error.message}`);
       throw error;
     }
     for (const warning of warnings) {
       this.#warnings.push(warning);
-      this.#logger.warn('adaptive.schema.warning', {
+      this.#logger.warn('eachform.schema.warning', {
         kind: warning.kind,
         name: warning.name,
         field: warning.field,
@@ -1053,48 +1053,48 @@ function slotRecords(
   if (records === undefined) return undefined;
   const shape: unknown = records;
   if (typeof shape !== 'object' || shape === null || Array.isArray(shape)) {
-    throw new AdaptiveConfigError(`${label}: records must be { authorize, collections? }`);
+    throw new EachformConfigError(`${label}: records must be { authorize, collections? }`);
   }
   const { authorize, collections: allowlist } = records;
   if (typeof authorize !== 'function') {
-    throw new AdaptiveConfigError(
+    throw new EachformConfigError(
       `${label}: records.authorize must be a function (host authorization of each record access)`,
     );
   }
   for (const key of Object.keys(records)) {
     if (key !== 'authorize' && key !== 'collections') {
-      throw new AdaptiveConfigError(`${label}: records has no option ${key}`);
+      throw new EachformConfigError(`${label}: records has no option ${key}`);
     }
   }
   if (allowlist === undefined) return { authorize, collections: undefined };
   const map: unknown = allowlist;
   if (typeof map !== 'object' || map === null || Array.isArray(map)) {
-    throw new AdaptiveConfigError(
+    throw new EachformConfigError(
       `${label}: records.collections must map feature ids to collection names`,
     );
   }
   const pairs = new Set<string>();
   for (const [feature, names] of Object.entries(allowlist)) {
     if (!PATTERNS.feature.test(feature) || feature.length > 64) {
-      throw new AdaptiveConfigError(
+      throw new EachformConfigError(
         `${label}: records.collections: ${feature} is not a feature id`,
       );
     }
     const list: unknown = names;
     if (!Array.isArray(list)) {
-      throw new AdaptiveConfigError(
+      throw new EachformConfigError(
         `${label}: records.collections.${feature} must be an array of collection names`,
       );
     }
     for (const name of list) {
       if (typeof name !== 'string' || !PATTERNS.collection.test(name)) {
-        throw new AdaptiveConfigError(
+        throw new EachformConfigError(
           `${label}: records.collections.${feature} must be an array of collection names`,
         );
       }
       const pair = `${feature}\n${name}`;
       if (pairs.has(pair)) {
-        throw new AdaptiveConfigError(
+        throw new EachformConfigError(
           `${label}: records.collections.${feature} lists ${name} twice`,
         );
       }
@@ -1108,7 +1108,7 @@ function createStorage(
   adapter: StorageAdapter | undefined,
   appId: string,
   environment: string,
-  logger: Required<AdaptiveLogger>,
+  logger: Required<EachformLogger>,
 ): StorageService | undefined {
   if (adapter === undefined) return undefined;
   const methods = adapter as Partial<Record<keyof StorageAdapter, unknown>> | null;
@@ -1117,7 +1117,7 @@ function createStorage(
     typeof methods.commit !== 'function' ||
     typeof methods.scan !== 'function'
   ) {
-    throw new AdaptiveConfigError('storage must be a storage adapter (get, commit, scan)');
+    throw new EachformConfigError('storage must be a storage adapter (get, commit, scan)');
   }
   return new StorageService({ adapter, scope: { appId, environment }, logger });
 }
@@ -1125,19 +1125,19 @@ function createStorage(
 /**
  * SDK-internal: the storage service of `server`, or `undefined` without `storage`. The submit
  * and slot routes call `featureStorage(server)?.featureStore(context, feature)`. Not exported
- * from `@adaptive/server`.
+ * from `@eachform/server`.
  */
-export function featureStorage<THost>(server: AdaptiveServer<THost>): StorageService | undefined {
+export function featureStorage<THost>(server: EachformServer<THost>): StorageService | undefined {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the accessor ignores THost
-  return storageOf(server as unknown as AdaptiveServer<never>);
+  return storageOf(server as unknown as EachformServer<never>);
 }
 
 /**
- * Creates the server-side integration. Validates options and throws {@link AdaptiveConfigError}
+ * Creates the server-side integration. Validates options and throws {@link EachformConfigError}
  * at startup for invalid ids, runtime settings or permission catalogs.
  */
-export function createAdaptiveServer<THost = undefined>(
-  options: AdaptiveServerOptions<THost>,
-): AdaptiveServer<THost> {
-  return new AdaptiveServer(options);
+export function createEachformServer<THost = undefined>(
+  options: EachformServerOptions<THost>,
+): EachformServer<THost> {
+  return new EachformServer(options);
 }

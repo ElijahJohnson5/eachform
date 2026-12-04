@@ -1,4 +1,4 @@
-use adaptive_protocol::ApproveRequest;
+use eachform_protocol::ApproveRequest;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::Value;

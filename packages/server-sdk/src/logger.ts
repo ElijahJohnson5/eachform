@@ -9,7 +9,7 @@
 export type LogFields = Readonly<Record<string, string | number | boolean | null | undefined>>;
 
 /** A host logger. Each method receives an event name and fields. */
-export interface AdaptiveLogger {
+export interface EachformLogger {
   debug?(event: string, fields: LogFields): void;
   info?(event: string, fields: LogFields): void;
   warn(event: string, fields: LogFields): void;
@@ -17,7 +17,7 @@ export interface AdaptiveLogger {
 }
 
 /** Default logger: one JSON line per warning or error on stderr; debug and info are dropped. */
-export const consoleLogger: AdaptiveLogger = {
+export const consoleLogger: EachformLogger = {
   warn(event, fields) {
     console.warn(JSON.stringify({ level: 'warn', event, ...fields }));
   },
@@ -27,9 +27,9 @@ export const consoleLogger: AdaptiveLogger = {
 };
 
 /** Wraps a host logger so a throwing logger never changes an SDK decision. */
-export function safeLogger(logger: AdaptiveLogger): Required<AdaptiveLogger> {
+export function safeLogger(logger: EachformLogger): Required<EachformLogger> {
   const call =
-    (method: keyof AdaptiveLogger) =>
+    (method: keyof EachformLogger) =>
     (event: string, fields: LogFields): void => {
       try {
         logger[method]?.(event, fields);

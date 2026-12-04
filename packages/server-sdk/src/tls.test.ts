@@ -39,7 +39,7 @@ describe('postgresTlsConfig', () => {
   let dir: string;
   let caFile: string;
   beforeAll(() => {
-    dir = mkdtempSync(join(tmpdir(), 'adaptive-tls-'));
+    dir = mkdtempSync(join(tmpdir(), 'eachform-tls-'));
     caFile = join(dir, 'ca.crt');
     writeFileSync(caFile, 'CA PEM');
   });

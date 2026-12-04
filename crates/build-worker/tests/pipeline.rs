@@ -13,8 +13,8 @@ mod support;
 
 use std::time::Duration;
 
-use adaptive_build_worker::report::{Outcome, StageName, StageOutcome, TestOutcome};
-use adaptive_protocol::{FeatureManifest, decode, digest_bytes};
+use eachform_build_worker::report::{Outcome, StageName, StageOutcome, TestOutcome};
+use eachform_protocol::{FeatureManifest, decode, digest_bytes};
 use support::{build, builder, codes, containers, docker_tests, example, label, sandbox_config};
 
 #[test]

@@ -19,7 +19,7 @@
 
 use std::collections::BTreeMap;
 
-use adaptive_protocol::{Document, check_limits, parse_strict, validate_value};
+use eachform_protocol::{Document, check_limits, parse_strict, validate_value};
 use serde_json::{Map, Value, json};
 
 use crate::diag::Diagnostic;

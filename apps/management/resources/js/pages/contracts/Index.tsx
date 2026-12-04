@@ -137,7 +137,7 @@ export default function Index({ org, app, environment, contracts }: Props) {
         {org.can.registerContracts && (
           <Section
             title="Register a contract"
-            description="Paste the bundle (adaptive contracts export) or choose its file. Registering does not activate it."
+            description="Paste the contract bundle exported by your host backend or choose its file. Activate the bundle after registering it."
           >
             <Form
               action={routes.contracts(org.slug, app.slug, env)}

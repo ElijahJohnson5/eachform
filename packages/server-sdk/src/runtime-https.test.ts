@@ -11,7 +11,7 @@ import {
   deriveResponseKey,
   responseSigningString,
   signResponse,
-} from '@adaptive/protocol/signing';
+} from '@eachform/protocol/signing';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { callRuntime, resolveRuntimeConfig } from './runtime-client.ts';

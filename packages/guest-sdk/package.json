@@ -1,5 +1,5 @@
 {
-  "name": "@adaptive/guest",
+  "name": "@eachform/guest",
   "version": "0.0.0",
   "private": true,
   "description": "Constrained TypeScript authoring API for sandboxed feature logic.",
@@ -9,18 +9,18 @@
   "type": "module",
   "exports": {
     ".": {
-      "@adaptive/source": "./src/index.ts",
+      "@eachform/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./build": {
-      "@adaptive/source": "./src/build/build-guard.ts",
+      "@eachform/source": "./src/build/build-guard.ts",
       "types": "./dist/build/build-guard.d.ts",
       "default": "./dist/build/build-guard.js"
     }
   },
   "dependencies": {
-    "@adaptive/protocol": "workspace:*",
+    "@eachform/protocol": "workspace:*",
     "esbuild": "catalog:"
   }
 }

@@ -1,5 +1,5 @@
 // The Redis adapter against the compose Redis (infra/compose.redis.yml). Needs
-// `mise run storage:redis:up`; runs in `mise run storage:test` (ADAPTIVE_STORAGE_TEST=1) and is
+// `mise run storage:redis:up`; runs in `mise run storage:test` (EACHFORM_STORAGE_TEST=1) and is
 // skipped in the plain unit test run. Every test gets its own key prefix, deleted afterwards.
 
 import { randomBytes } from 'node:crypto';
@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { describeStorageAdapter } from './conformance.ts';
 import { redisStore } from './redis.ts';
 
-const enabled = process.env['ADAPTIVE_STORAGE_TEST'] === '1';
+const enabled = process.env['EACHFORM_STORAGE_TEST'] === '1';
 
 function redisUrl(): string {
   const url = process.env['STORAGE_TEST_REDIS_URL'];

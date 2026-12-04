@@ -1,4 +1,4 @@
-import { validateTree } from '@adaptive/react';
+import { validateTree } from '@eachform/react';
 import { act, cleanup, render, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';

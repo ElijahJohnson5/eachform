@@ -18,7 +18,7 @@ import {
   deriveResponseKey,
   responseSigningString,
   verifyResponse,
-} from '@adaptive/protocol/signing';
+} from '@eachform/protocol/signing';
 
 import { deadlineClock } from './clock.ts';
 import { httpsRequest } from './https-request.ts';
@@ -37,7 +37,7 @@ export interface RuntimeConfig {
   readonly url: string;
   /** Key identifier, `^[a-z0-9-]{1,32}$`. */
   readonly keyId: string;
-  /** Shared secret: hex string (as in `ADAPTIVE_RUNTIME_KEYS`) or raw bytes, at least 32 bytes. */
+  /** Shared secret: hex string (as in `EACHFORM_RUNTIME_KEYS`) or raw bytes, at least 32 bytes. */
   readonly secret: string | Uint8Array;
   /**
    * Allow plain `http:` to a host that is not loopback, e.g. `http://runtime:7171` on a private

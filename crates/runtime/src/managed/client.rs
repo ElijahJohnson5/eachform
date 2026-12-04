@@ -21,7 +21,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adaptive_protocol::Document;
+use eachform_protocol::Document;
 use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::body::{Body, Bytes, Incoming};
 use hyper::{Method, Request, Response, header};
@@ -264,7 +264,7 @@ impl Client {
             )
             .header(
                 header::USER_AGENT,
-                concat!("adaptive-runtime/", env!("CARGO_PKG_VERSION")),
+                concat!("eachform-runtime/", env!("CARGO_PKG_VERSION")),
             )
             .header("x-trace-id", super::random_hex(16));
         if let Some(etag) = if_none_match {
@@ -482,10 +482,10 @@ mod tests {
 
     #[test]
     fn urls_parse_and_plain_http_is_loopback_only() {
-        let endpoint = parse_url("https://registry.example.com/adaptive/").unwrap();
+        let endpoint = parse_url("https://registry.example.com/eachform/").unwrap();
         assert!(endpoint.tls);
         assert_eq!(endpoint.port, 443);
-        assert_eq!(endpoint.prefix, "/adaptive");
+        assert_eq!(endpoint.prefix, "/eachform");
         let endpoint = parse_url("http://127.0.0.1:8521").unwrap();
         assert_eq!((endpoint.port, endpoint.prefix.as_str()), (8521, ""));
         let endpoint = parse_url("http://[::1]:9000").unwrap();

@@ -1,10 +1,10 @@
 #![allow(clippy::expect_used)]
 
-use adaptive_protocol::encoding::base64url_encode;
-use adaptive_protocol::signature::{
+use eachform_protocol::encoding::base64url_encode;
+use eachform_protocol::signature::{
     EnvelopeSigner, FileSigner, KEY_SEED_BYTES, KeyCertificate, Purpose, SignatureAlg, Signer as _, TrustRoot, certify,
 };
-use adaptive_protocol::utc::{UnixSeconds, format_utc_seconds, now_unix_seconds};
+use eachform_protocol::utc::{UnixSeconds, format_utc_seconds, now_unix_seconds};
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 

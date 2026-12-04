@@ -6,7 +6,7 @@ import {
   SCHEMA_BASE_URI,
   SCHEMAS,
   parseDocument,
-} from '@adaptive/protocol';
+} from '@eachform/protocol';
 import { describe, expect, it } from 'vitest';
 
 import { runGuard } from './guest-entry.ts';
@@ -44,7 +44,7 @@ function commonDefinition(name: string, keyword: string): unknown {
 }
 
 describe('workspace wiring', () => {
-  it('resolves @adaptive/protocol from source', () => {
+  it('resolves @eachform/protocol from source', () => {
     expect(SUPPORTED_PROTOCOL_VERSION).toBe(PROTOCOL_VERSION);
   });
 });

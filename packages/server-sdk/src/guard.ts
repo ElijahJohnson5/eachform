@@ -19,8 +19,8 @@ import {
   checkLimits,
   parseDocument,
   validateValue,
-} from '@adaptive/protocol';
-import type { GuardEnvelope } from '@adaptive/protocol';
+} from '@eachform/protocol';
+import type { GuardEnvelope } from '@eachform/protocol';
 
 import { deadlineClock } from './clock.ts';
 import { buildHostContext, isTraceId, newTraceId } from './context.ts';
@@ -36,7 +36,7 @@ import type { InstallationIndexCache } from './installation-index.ts';
 import { NotJsonError, isJsonObject, toJsonData } from './json-data.ts';
 import type { JsonObject } from './json-data.ts';
 import { describeError } from './logger.ts';
-import type { AdaptiveLogger } from './logger.ts';
+import type { EachformLogger } from './logger.ts';
 import type { RegisteredHook } from './registry.ts';
 import { awaitWarmUp, callRuntime } from './runtime-client.ts';
 import type {
@@ -45,7 +45,7 @@ import type {
   RuntimeCallFailureKind,
 } from './runtime-client.ts';
 
-/** Per-call options of {@link AdaptiveServer.evaluateGuard}. */
+/** Per-call options of {@link EachformServer.evaluateGuard}. */
 export interface GuardCallOptions {
   /** Tenant and actor from the host's verified session. Authoritative for the actor. */
   readonly context: TrustedContext;
@@ -65,7 +65,7 @@ export interface GuardDependencies {
   readonly environment: string;
   readonly runtime: ResolvedRuntime | undefined;
   readonly hooks: ReadonlyMap<string, RegisteredHook>;
-  readonly logger: Required<AdaptiveLogger>;
+  readonly logger: Required<EachformLogger>;
   /**
    * The connection warm-up started at construction while it is still running, else `undefined`.
    * Settles within `WARM_UP_TIMEOUT_MS` and never rejects.
@@ -253,7 +253,7 @@ async function evaluate(
       outage: { kind: outage, detail: result.detail },
     };
     // The audit trail of every bypass: who proceeded without a runtime decision, and why.
-    deps.logger.warn('adaptive.guard.outage_bypass', {
+    deps.logger.warn('eachform.guard.outage_bypass', {
       hook: hook.name,
       tenant,
       generation: check.generation,
@@ -348,7 +348,7 @@ export async function evaluateGuard(
   if (decision.outcome === 'unavailable') {
     // An unauthenticated answer means something other than the runtime is on its address.
     const level = decision.unavailable.kind === 'unauthenticated_response' ? 'error' : 'warn';
-    deps.logger[level]('adaptive.guard.unavailable', {
+    deps.logger[level]('eachform.guard.unavailable', {
       ...fields,
       kind: decision.unavailable.kind,
       detail:
@@ -356,9 +356,9 @@ export async function evaluateGuard(
       reasons: decision.reasons.length,
     });
   } else if (decision.outcome === 'denied') {
-    deps.logger.info('adaptive.guard.denied', { ...fields, reasons: decision.reasons.length });
+    deps.logger.info('eachform.guard.denied', { ...fields, reasons: decision.reasons.length });
   } else {
-    deps.logger.debug('adaptive.guard.allowed', fields);
+    deps.logger.debug('eachform.guard.allowed', fields);
   }
   return decision;
 }

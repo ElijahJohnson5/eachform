@@ -1,4 +1,4 @@
-# @adaptive/react
+# @eachform/react
 
 Host **frontend** SDK. `FeatureSlot` renders the feature panels installed for a slot through
 your own components (ADR-0007). The browser only talks to your app's same-origin slot route; it
@@ -6,15 +6,15 @@ never sees runtime URLs or credentials.
 
 ```tsx
 // app/jobs/[id]/page.tsx: a Next.js server component, no wrapper of your own needed
-import { AdaptiveSlot } from '@adaptive/react';
+import { EachformSlot } from '@eachform/react';
 
-import { hostComponents } from '@/ui/adaptive-components'; // a 'use client' module
+import { hostComponents } from '@/ui/eachform-components'; // a 'use client' module
 
-<AdaptiveSlot name="job.details.sidebar" context={{ jobId: job.id }} components={hostComponents} />;
+<EachformSlot name="job.details.sidebar" context={{ jobId: job.id }} components={hostComponents} />;
 ```
 
-`AdaptiveSlot` is `AdaptiveProvider` plus one `FeatureSlot`, as a client component whose props a
-server component can pass: `name`, `context`, `endpoint` (default `/api/adaptive/slots`),
+`EachformSlot` is `EachformProvider` plus one `FeatureSlot`, as a client component whose props a
+server component can pass: `name`, `context`, `endpoint` (default `/api/eachform/slots`),
 `panelErrors`, `loading`, and `components` exported from a `'use client'` module (functions
 cannot cross the server/client boundary any other way; `formatValue` and `onError` likewise only
 from client modules). It creates its browser client itself, once per endpoint.
@@ -23,13 +23,13 @@ For several slots on one page, use the provider once; it also takes `endpoint` i
 client:
 
 ```tsx
-<AdaptiveProvider components={hostComponents}>
+<EachformProvider components={hostComponents}>
   <ExistingJobDetails job={job} />
   <FeatureSlot name="job.details.sidebar" context={{ jobId: job.id }} />
-</AdaptiveProvider>
+</EachformProvider>
 ```
 
-`AdaptiveProvider`, `AdaptiveSlot` and `FeatureSlot` are client components (`'use client'`). A
+`EachformProvider`, `EachformSlot` and `FeatureSlot` are client components (`'use client'`). A
 custom client (`createBrowserClient({ fetch })` for instrumentation) can still be passed as
 `client` from a client module; create it once, at module scope.
 
@@ -47,7 +47,7 @@ custom client (`createBrowserClient({ fetch })` for instrumentation) can still b
 
 The SDK consumes `slot-response` (with the `ui-tree`s and `feature-record`s inside it),
 `submit-response` and `submit-problem`, and produces `submit-request` (`protocol/README.md`, "UI
-trees" and "Submitting"). Their types are type-only imports from `@adaptive/protocol`: its runtime
+trees" and "Submitting"). Their types are type-only imports from `@eachform/protocol`: its runtime
 entry point carries Ajv (which compiles validators with `new Function`) and hashing code, so
 nothing from it is bundled. The limits and patterns the browser needs are copies in
 `src/protocol.ts`, pinned to `protocol/schemas`, `documents.json` and the semantic `MAX_*`
@@ -134,7 +134,7 @@ sending, the browser checks them against the field constraints (number syntax an
 server validates again against the form and the collection schema. Empty number inputs and
 unselected selects are left out of `values`.
 
-**Submitting** posts a `submit-request` to `/api/adaptive/submit` (`submitEndpoint` on
+**Submitting** posts a `submit-request` to `/api/eachform/submit` (`submitEndpoint` on
 `createBrowserClient`; same-origin path, `credentials: 'same-origin'`, the CSRF header). A form
 sends `slot`, `slotContext`, `feature`, `panelId`, `formId`, `values` and, when it has
 `saveRecord`, `expectedVersion`: the `version` of the record bound by the record source equal to
@@ -184,7 +184,7 @@ Expressions and conditions follow the renderer rules in `protocol/README.md`:
   key-value row with no value keeps its label and shows an empty value. Alert text is rendered as
   it is.
 
-Pass `formatValue` to `AdaptiveProvider` to override display, e.g. for locale-aware numbers or a
+Pass `formatValue` to `EachformProvider` to override display, e.g. for locale-aware numbers or a
 placeholder in key-value rows. It receives the value (objects and arrays as `null`) and where it
 is shown (`'text'`, `'badge'` or `'keyValue'`), and must return a plain string.
 
@@ -195,7 +195,7 @@ Override any of `Stack`, `Text`, `Badge`, `Alert`, `KeyValue`, `PanelFallback` a
 panelId?, children }`, e.g. in the host's card; the default adds no element. Props are semantic
 (`tone`, `gap`, `items`, `title`, text `children`). Adapters
 must render string props as text and should isolate direction (`dir="auto"` or `<bdi>`). The
-defaults are unstyled semantic HTML with `adaptive-*` class names: alerts use `role="status"`
+defaults are unstyled semantic HTML with `eachform-*` class names: alerts use `role="status"`
 (`role="alert"` for `danger`), key-value rows a `<dl>`.
 
 Phase 2 adds `Form`, `Checkbox`, `Input`, `Select`, `List`, `ListItem`, `Button`,

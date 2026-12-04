@@ -5,17 +5,17 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
-import type { FeatureStorage, UiNode, UiTree } from '@adaptive/protocol';
-import { ActionError } from '@adaptive/server';
+import type { FeatureStorage, UiNode, UiTree } from '@eachform/protocol';
+import { ActionError } from '@eachform/server';
 import { describe, expect, it } from 'vitest';
 
-import { POST as submitRoute } from '../../../app/api/adaptive/submit/route.ts';
-import { fakeRuntime } from '../../test/adaptive-env.ts';
+import { POST as submitRoute } from '../../../app/api/eachform/submit/route.ts';
 import { actorFor, useSeededDatabase } from '../../test/db.ts';
-import { recordInspectionAction, trustedContextFor } from '../adaptive.ts';
+import { fakeRuntime } from '../../test/eachform-env.ts';
 import { listActionAudit } from '../audit/action-audit.ts';
 import { getDb, getPool } from '../db/client.ts';
 import { JOBS, USERS } from '../db/seed-data.ts';
+import { recordInspectionAction, trustedContextFor } from '../eachform.ts';
 import { completeJob } from '../jobs/complete-job.ts';
 import { readJobEvidence } from '../jobs/evidence.ts';
 
@@ -40,7 +40,7 @@ const PANEL = {
 };
 
 const HIGH = JOBS.acmeCommercialHigh;
-// The app's configured origin (APP_ORIGIN, as src/server/adaptive.ts reads it).
+// The app's configured origin (APP_ORIGIN, as src/server/eachform.ts reads it).
 const ORIGIN = process.env['APP_ORIGIN'] ?? 'http://localhost:3000';
 const ALL = { panelsSecured: true, wiringChecked: true, labelsApplied: true };
 
@@ -64,7 +64,7 @@ async function submit(
   expectedVersion: number | null,
 ): Promise<{ status: number; body: unknown }> {
   const response = await submitRoute(
-    new Request(`${ORIGIN}/api/adaptive/submit`, {
+    new Request(`${ORIGIN}/api/eachform/submit`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${token}`,

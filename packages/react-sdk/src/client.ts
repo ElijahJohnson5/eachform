@@ -37,13 +37,14 @@ import {
   validateSubmitResponse,
 } from './validate.ts';
 
+// Protocol identity, not a missed rename: hosts and proxies already allow this header name.
 /** Header the server SDK requires on slot requests. A cross-site form cannot set it (CSRF guard). */
-export const ADAPTIVE_REQUEST_HEADER = 'x-adaptive-request';
+export const EACHFORM_REQUEST_HEADER = 'x-adaptive-request';
 
-export const DEFAULT_SLOT_ENDPOINT = '/api/adaptive/slots';
+export const DEFAULT_SLOT_ENDPOINT = '/api/eachform/slots';
 
 /** Default same-origin path of the submit route (forms and action buttons). */
-export const DEFAULT_SUBMIT_ENDPOINT = '/api/adaptive/submit';
+export const DEFAULT_SUBMIT_ENDPOINT = '/api/eachform/submit';
 
 export interface SlotRequest {
   readonly slot: string;
@@ -141,7 +142,7 @@ export interface SubmitOptions {
   readonly signal?: AbortSignal;
 }
 
-export interface AdaptiveBrowserClient {
+export interface EachformBrowserClient {
   /** Resolves the panels for a slot. Rejects with {@link SlotRequestError} on any failure. */
   fetchSlot(request: SlotRequest, options?: FetchSlotOptions): Promise<SlotResponseEnvelope>;
   /**
@@ -158,7 +159,7 @@ export interface AdaptiveBrowserClient {
 export interface BrowserClientOptions {
   /** Same-origin path of the slot route. Absolute URLs are rejected. */
   readonly endpoint?: string;
-  /** Same-origin path of the submit route (default `/api/adaptive/submit`). */
+  /** Same-origin path of the submit route (default `/api/eachform/submit`). */
   readonly submitEndpoint?: string;
   /** Custom `fetch` (tests, instrumentation). Defaults to the global one at call time. */
   readonly fetch?: typeof globalThis.fetch;
@@ -219,7 +220,7 @@ function assertSameOriginPath(endpoint: string, example: string): void {
     // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point
     /[\u0000-\u001F\u007F]/.test(endpoint)
   ) {
-    throw new TypeError(`adaptive: endpoints must be same-origin paths such as "${example}"`);
+    throw new TypeError(`eachform: endpoints must be same-origin paths such as "${example}"`);
   }
 }
 
@@ -425,7 +426,7 @@ function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
   });
 }
 
-export function createBrowserClient(options: BrowserClientOptions = {}): AdaptiveBrowserClient {
+export function createBrowserClient(options: BrowserClientOptions = {}): EachformBrowserClient {
   const endpoint = options.endpoint ?? DEFAULT_SLOT_ENDPOINT;
   assertSameOriginPath(endpoint, DEFAULT_SLOT_ENDPOINT);
   const submitEndpoint = options.submitEndpoint ?? DEFAULT_SUBMIT_ENDPOINT;
@@ -441,7 +442,7 @@ export function createBrowserClient(options: BrowserClientOptions = {}): Adaptiv
       headers: {
         accept: 'application/json',
         'content-type': 'application/json',
-        [ADAPTIVE_REQUEST_HEADER]: '1',
+        [EACHFORM_REQUEST_HEADER]: '1',
       },
       body,
     };

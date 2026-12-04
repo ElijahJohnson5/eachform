@@ -4,8 +4,8 @@
 //   migrated here; each test reseeds it.
 // - The real runtime sidecar with the app's local installation config (target/refapp-runtime:
 //   tenant-a has installation-compliance, tenant-b nothing), as a process
-//   (E2E_RUNTIME=process, the default: target/debug/adaptive-runtime) or as the compose service
-//   (E2E_RUNTIME=compose: the adaptive-runtime:dev image, as in CI).
+//   (E2E_RUNTIME=process, the default: target/debug/eachform-runtime) or as the compose service
+//   (E2E_RUNTIME=compose: the eachform-runtime:dev image, as in CI).
 // - Three `next start` servers of the built app: `app` signs with the runtime's key,
 //   `badKeyApp` with a wrong secret, `downApp` points at a port nobody listens on.
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -69,19 +69,19 @@ async function startRuntime(port: number, keys: string): Promise<RuntimeControl>
   if (process.env['E2E_RUNTIME'] === 'compose') {
     const env = {
       ...process.env,
-      ADAPTIVE_RUNTIME_KEYS: keys,
+      EACHFORM_RUNTIME_KEYS: keys,
       RUNTIME_PORT: String(port),
-      ADAPTIVE_RUNTIME_CONFIG_DIR: '../target/refapp-runtime',
+      EACHFORM_RUNTIME_CONFIG_DIR: '../target/refapp-runtime',
     };
     await run('docker', [...composeArgs, 'up', '-d', '--wait', '--force-recreate', 'runtime'], env);
-    return { kind: 'compose', env: { RUNTIME_PORT: String(port), ADAPTIVE_RUNTIME_KEYS: keys } };
+    return { kind: 'compose', env: { RUNTIME_PORT: String(port), EACHFORM_RUNTIME_KEYS: keys } };
   }
-  const binary = `${REPO}target/debug/adaptive-runtime`;
+  const binary = `${REPO}target/debug/eachform-runtime`;
   const child = start(
     'runtime',
     binary,
     ['serve', '--config', CONFIG, '--listen', `127.0.0.1:${port}`],
-    { PATH: process.env['PATH'] ?? '', ADAPTIVE_RUNTIME_KEYS: keys },
+    { PATH: process.env['PATH'] ?? '', EACHFORM_RUNTIME_KEYS: keys },
   );
   if (child.pid === undefined) throw new Error(`could not start ${binary}`);
   return { kind: 'process', pid: child.pid };
@@ -114,9 +114,9 @@ export async function setup(project: TestProject): Promise<void> {
     PORT: String(port),
     // The slot route accepts only the app's exact public origin (allowedOrigins).
     APP_ORIGIN: `http://localhost:${port}`,
-    ADAPTIVE_RUNTIME_URL: url,
-    ADAPTIVE_RUNTIME_KEY_ID: keyId,
-    ADAPTIVE_RUNTIME_SECRET: appSecret,
+    EACHFORM_RUNTIME_URL: url,
+    EACHFORM_RUNTIME_KEY_ID: keyId,
+    EACHFORM_RUNTIME_SECRET: appSecret,
   });
   const apps = {
     app: appEnv(appPort ?? 0, runtimeUrl, secret),

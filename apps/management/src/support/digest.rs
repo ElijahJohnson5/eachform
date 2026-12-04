@@ -7,12 +7,12 @@ use crate::support::errors::RegistryError;
 
 /// `sha256:` digest of raw bytes, as the protocol writes it.
 pub fn of_bytes(bytes: &[u8]) -> String {
-    adaptive_protocol::digest_bytes(bytes).as_str().to_owned()
+    eachform_protocol::digest_bytes(bytes).as_str().to_owned()
 }
 
 /// RFC 8785 canonical bytes of a JSON value.
 pub fn canonical<T: Serialize>(value: &T) -> laravel::Result<Vec<u8>> {
-    adaptive_protocol::canonical_json(value).map_err(|error| RegistryError::invalid(error.to_string()))
+    eachform_protocol::canonical_json(value).map_err(|error| RegistryError::invalid(error.to_string()))
 }
 
 /// `sha256:` digest of a value's canonical JSON (an object digest).
@@ -22,7 +22,7 @@ pub fn of_json<T: Serialize>(value: &T) -> laravel::Result<String> {
 
 /// Whether `text` is a well-formed `sha256:<64 lower-case hex>` digest.
 pub fn is_digest(text: &str) -> bool {
-    text.strip_prefix(adaptive_protocol::DIGEST_PREFIX)
+    text.strip_prefix(eachform_protocol::DIGEST_PREFIX)
         .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
 }
 

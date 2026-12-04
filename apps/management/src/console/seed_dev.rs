@@ -15,7 +15,7 @@ const PASSWORD: &str = "password";
 /// Seed a local development organization, users, app, environment and tenants, and print
 /// fresh CLI, runtime and build-worker tokens. Safe to run again: data is reused, and the
 /// tokens it minted before are revoked and replaced.
-#[command("adaptive:seed-dev")]
+#[command("eachform:seed-dev")]
 pub async fn seed_dev(
     /// Lease of the development environment, in seconds (test environments allow >= 60).
     #[arg(long, default_value_t = 86_400)]
@@ -86,11 +86,11 @@ pub async fn seed_dev(
         "Users: {{owner,engineer,publisher,viewer}}@acme.test, password `{PASSWORD}`."
     ));
     console.warn("These tokens are shown once:");
-    print(console, "ADAPTIVE_ENGINEER_TOKEN", &engineer_token);
-    print(console, "ADAPTIVE_PUBLISHER_TOKEN", &publisher_token);
-    print(console, "ADAPTIVE_RUNTIME_TOKEN", &runtime_token);
-    print(console, "ADAPTIVE_BUILD_WORKER_TOKEN", &worker_token);
-    console.line(format!("ADAPTIVE_ENVIRONMENT_ID={}", environment.id));
+    print(console, "EACHFORM_ENGINEER_TOKEN", &engineer_token);
+    print(console, "EACHFORM_PUBLISHER_TOKEN", &publisher_token);
+    print(console, "EACHFORM_RUNTIME_TOKEN", &runtime_token);
+    print(console, "EACHFORM_BUILD_WORKER_TOKEN", &worker_token);
+    console.line(format!("EACHFORM_ENVIRONMENT_ID={}", environment.id));
 
     Ok(0)
 }

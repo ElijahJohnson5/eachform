@@ -22,22 +22,22 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use adaptive_protocol::{Document, validate_value};
-use adaptive_runtime::sandbox::{
+use common::*;
+use eachform_protocol::{Document, validate_value};
+use eachform_runtime::sandbox::{
     CancelToken, EngineConfig, GuardOutcome, Limits, RunStats, SandboxEngine, UnavailableKind,
     VerifyError, evaluate_guard, evaluate_guard_with, evaluate_hook,
 };
-use common::*;
 use serde_json::json;
 use timing::NOT_HUNG;
 
 const REFERENCE: &str = "installation-compliance";
 
-fn reference() -> adaptive_runtime::sandbox::GuardModule {
+fn reference() -> eachform_runtime::sandbox::GuardModule {
     load(REFERENCE, "before-complete")
 }
 
-fn hostile() -> adaptive_runtime::sandbox::GuardModule {
+fn hostile() -> eachform_runtime::sandbox::GuardModule {
     load("hostile", "hostile")
 }
 
@@ -1136,7 +1136,7 @@ fn hook_guard_count_and_total_budget_enforced() {
 
 /// Evaluates `allow` and a spinning guard under a 100 ms hook budget; returns how long it took.
 fn hook_total_budget_cuts_a_spinning_guard(
-    allow: adaptive_runtime::sandbox::GuardModule,
+    allow: eachform_runtime::sandbox::GuardModule,
 ) -> Duration {
     let input = envelope("tenant-a", json!({}));
     let spin = load_wat("z-spin", &wat_guard("", "(loop $l (br $l))"));

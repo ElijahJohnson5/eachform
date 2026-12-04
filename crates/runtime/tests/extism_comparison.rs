@@ -19,8 +19,8 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use adaptive_runtime::sandbox::extism_comparison::{self as ext, CompiledPlugin, Plugin};
 use common::{envelope, guest_bytes, job, mode};
+use eachform_runtime::sandbox::extism_comparison::{self as ext, CompiledPlugin, Plugin};
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_millis(50);

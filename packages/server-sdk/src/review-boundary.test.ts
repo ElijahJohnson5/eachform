@@ -19,8 +19,8 @@ import { z } from 'zod';
 import type { TrustedContext } from './context.ts';
 import type { ResourceCallArgs } from './registry.ts';
 import { WARM_UP_TIMEOUT_MS } from './runtime-client.ts';
-import { createAdaptiveServer } from './server.ts';
-import type { AdaptiveServer } from './server.ts';
+import { createEachformServer } from './server.ts';
+import type { EachformServer } from './server.ts';
 import { CSRF_HEADER } from './slot-handler.ts';
 import { deadlines, deferred } from './test-clock.ts';
 import {
@@ -36,7 +36,7 @@ import {
 import type { FakeResponse, FakeRuntime, FakeRuntimeOptions, RecordedRequest } from './testing.ts';
 
 const ORIGIN = 'http://app.test';
-const ROUTE = `${ORIGIN}/api/adaptive/slots`;
+const ROUTE = `${ORIGIN}/api/eachform/slots`;
 
 interface Sent {
   context: { traceId: string };
@@ -54,8 +54,8 @@ function forgedAllowed(request: RecordedRequest): FakeResponse {
   };
 }
 
-function guardServer(url: string): AdaptiveServer {
-  const server = createAdaptiveServer({
+function guardServer(url: string): EachformServer {
+  const server = createEachformServer({
     appId: 'app_fieldservice',
     environment: 'development',
     runtime: { url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },
@@ -153,9 +153,9 @@ describe('WP-P1R: runtime responses are not authenticated (finding 1)', () => {
   it('WP-P1R finding 1: a responder without the key cannot make evaluateGuard report allowed', async () => {
     // Bound the runtime's address first (or answers via DNS/hosts/proxy). Knows no secret.
     const impostor = await fake(forgedAllowed, { keys: {} });
-    const adaptive = guardServer(impostor.url);
+    const eachform = guardServer(impostor.url);
     // Denied by the real reference guard: commercial, over $5,000, 1 of 3 photos.
-    const decision = await adaptive.evaluateGuard('job.beforeComplete', completionInput(), {
+    const decision = await eachform.evaluateGuard('job.beforeComplete', completionInput(), {
       context: TENANT_A,
     });
     expect(impostor.requests).toHaveLength(1);
@@ -195,8 +195,8 @@ describe('WP-P1R: runtime responses are not authenticated (finding 1)', () => {
       },
       { keys: {} },
     );
-    const adaptive = guardServer(relay.url);
-    const decision = await adaptive.evaluateGuard('job.beforeComplete', completionInput(), {
+    const eachform = guardServer(relay.url);
+    const decision = await eachform.evaluateGuard('job.beforeComplete', completionInput(), {
       context: TENANT_A,
     });
     // The runtime saw a valid request and logged a denial; the host is told "allowed".
@@ -226,8 +226,8 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
     url: string,
     options: { allowedOrigins?: string[] } = {},
     exposeExport = false,
-  ): AdaptiveServer {
-    const server = createAdaptiveServer({
+  ): EachformServer {
+    const server = createEachformServer({
       appId: 'app_fieldservice',
       environment: 'development',
       runtime: { url, keyId: TEST_KEY_ID, secret: TEST_SECRET_HEX },
@@ -291,8 +291,8 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
   });
 
   it('WP-P1R finding 2: a panel the SDK cannot tie to an installation and grant never runs host resources', async () => {
-    const adaptive = build(runtime.url, { allowedOrigins: [ORIGIN] });
-    const response = await adaptive.handleSlotRequest(
+    const eachform = build(runtime.url, { allowedOrigins: [ORIGIN] });
+    const response = await eachform.handleSlotRequest(
       post({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_123' } }),
     );
     expect(response.status).toBe(200);
@@ -303,8 +303,8 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
   it('even a forged resolution cannot change the tenant or actor handed to host resources', async () => {
     // The host allows the export in this slot, so the forged panel reaches it (feature grants
     // stay the runtime's to enforce); it still runs with the trusted session only.
-    const adaptive = build(runtime.url, { allowedOrigins: [ORIGIN] }, true);
-    await adaptive.handleSlotRequest(
+    const eachform = build(runtime.url, { allowedOrigins: [ORIGIN] }, true);
+    await eachform.handleSlotRequest(
       post({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_123' } }),
     );
     // Bounds finding 2: resources still see the trusted session, never anything from the runtime.
@@ -320,15 +320,15 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
     // evil.test first resolves to the attacker, then to the app's IP. The browser considers the
     // request same-origin with evil.test and sends Host: evil.test, so frameworks build
     // request.url from it. The SDK's default expected origin is request.url's origin.
-    const adaptive = build(runtime.url);
+    const eachform = build(runtime.url);
     runtime.handler = (request) => ({
       body: { generation: 1, traceId: traceIdOf(request), panels: [] },
     });
-    const response = await adaptive.handleSlotRequest(
+    const response = await eachform.handleSlotRequest(
       post(
         { slot: 'job.details.sidebar', slotContext: { jobId: 'job_123' } },
         { origin: 'http://evil.test' },
-        'http://evil.test/api/adaptive/slots',
+        'http://evil.test/api/eachform/slots',
       ),
     );
     expect(response.status).toBe(403);
@@ -336,11 +336,11 @@ describe('WP-P1R: the slot route trusts the runtime for installations and grants
 
   it('WP-P1R finding 10: an unauthenticated caller cannot tell registered slots from unknown ones', async () => {
     session = null;
-    const adaptive = build(runtime.url, { allowedOrigins: [ORIGIN] });
-    const registered = await adaptive.handleSlotRequest(
+    const eachform = build(runtime.url, { allowedOrigins: [ORIGIN] });
+    const registered = await eachform.handleSlotRequest(
       post({ slot: 'job.details.sidebar', slotContext: {} }),
     );
-    const unknown = await adaptive.handleSlotRequest(
+    const unknown = await eachform.handleSlotRequest(
       post({ slot: 'billing.invoice.sidebar', slotContext: {} }),
     );
     expect(registered.status).toBe(401);
@@ -375,8 +375,8 @@ describe('WP-P1R: properties that held', () => {
       writes[written]?.resolve();
       written += 1;
     });
-    const adaptive = guardServer(url);
-    const pending = adaptive.evaluateGuard('job.beforeComplete', completionInput(), {
+    const eachform = guardServer(url);
+    const pending = eachform.evaluateGuard('job.beforeComplete', completionInput(), {
       context: TENANT_A,
       traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
     });

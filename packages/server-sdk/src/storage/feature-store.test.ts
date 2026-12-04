@@ -1,7 +1,7 @@
 /* oxlint-disable no-await-in-loop -- storage tests build state step by step; the order of
    writes is what they check. */
 
-import type { CollectionDefinition, FeatureStorage } from '@adaptive/protocol';
+import type { CollectionDefinition, FeatureStorage } from '@eachform/protocol';
 import { describe, expect, it } from 'vitest';
 
 import { safeLogger } from '../logger.ts';
@@ -319,7 +319,7 @@ describe('feature store records', () => {
       },
     ]);
     await expect(store.get('job_1')).rejects.toSatisfy(code('corrupt_record'));
-    expect(logs.some((log) => log.event === 'adaptive.storage.corrupt_record')).toBe(true);
+    expect(logs.some((log) => log.event === 'eachform.storage.corrupt_record')).toBe(true);
   });
 });
 
@@ -489,7 +489,7 @@ describe('collection schema versions', () => {
       photos: true,
       wiring: true,
     });
-    expect(logs.filter((log) => log.event === 'adaptive.storage.schema_registered')).toHaveLength(
+    expect(logs.filter((log) => log.event === 'eachform.storage.schema_registered')).toHaveLength(
       1,
     );
   });
@@ -551,7 +551,7 @@ describe('collection schema versions', () => {
           (failure) => failure.status === 'rejected' && code('incompatible_schema')(failure.reason),
         ),
       }).toEqual({ label, rejected: [true, true] });
-      expect(logs.some((log) => log.event === 'adaptive.storage.incompatible_schema')).toBe(true);
+      expect(logs.some((log) => log.event === 'eachform.storage.incompatible_schema')).toBe(true);
     }
     // Version 2 may add an index on its new property (no stored record has a value for it), and
     // a rollback to a known version is accepted; any change to a known version is not.
@@ -677,7 +677,7 @@ describe('collection schema versions', () => {
     const v2 = service.featureStore(CONTEXT_A, feature({ inspections: INSPECTIONS_V2 }));
     await v2.collection('inspections').create('r1', { jobId: 'job_1', wiring: true });
     expect(await adapter.get(key)).not.toBeNull();
-    expect(logs.filter((log) => log.event === 'adaptive.storage.schema_registered')).toHaveLength(
+    expect(logs.filter((log) => log.event === 'eachform.storage.schema_registered')).toHaveLength(
       1,
     );
     // Validation alone (the submit route before it writes) records nothing either.

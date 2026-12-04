@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 
-import { SigningError, signingString } from '@adaptive/protocol/signing';
+import { SigningError, signingString } from '@eachform/protocol/signing';
 import { describe, expect, it } from 'vitest';
 
 import { SIGNED_REQUEST_HEADERS, decodeSecret, generateNonce, signedHeaders } from './signing.ts';

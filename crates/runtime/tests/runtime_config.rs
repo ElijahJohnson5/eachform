@@ -1,5 +1,5 @@
 //! Local installation loading (`adaptive.local.json`): every inconsistency refuses the whole
-//! configuration, and the `adaptive-runtime serve` binary refuses to start on it.
+//! configuration, and the `eachform-runtime serve` binary refuses to start on it.
 #![allow(
     clippy::expect_used,
     clippy::panic,
@@ -13,8 +13,8 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use adaptive_runtime::installations::Installations;
-use adaptive_runtime::sandbox::SandboxEngine;
+use eachform_runtime::installations::Installations;
+use eachform_runtime::sandbox::SandboxEngine;
 use serde_json::{Value, json};
 use support::{BUNDLE, Fixture, keys_spec};
 
@@ -257,7 +257,7 @@ fn inconsistent_configurations_are_refused() {
 fn json_files_may_be_pinned_by_their_canonical_digest() {
     let fixture = Fixture::new();
     let tree = fixture.json(&format!("{BUNDLE}/ui/inspection-panel.json"));
-    let canonical = adaptive_protocol::digest_json(&tree).unwrap();
+    let canonical = eachform_protocol::digest_json(&tree).unwrap();
     fixture.edit_json(MANIFEST, |m| {
         m["ui"]["job.details.sidebar"]["digest"] = json!(canonical.as_str());
     });
@@ -272,7 +272,7 @@ fn the_container_example_config_loads() {
 }
 
 fn runtime_binary() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_adaptive-runtime"))
+    Command::new(env!("CARGO_BIN_EXE_eachform-runtime"))
 }
 
 #[test]
@@ -284,7 +284,7 @@ fn the_binary_refuses_to_start_on_an_invalid_config_without_leaking_keys() {
     let output = runtime_binary()
         .args(["serve", "--listen", "127.0.0.1:0", "--config"])
         .arg(fixture.config_path())
-        .env("ADAPTIVE_RUNTIME_KEYS", keys_spec())
+        .env("EACHFORM_RUNTIME_KEYS", keys_spec())
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -301,7 +301,7 @@ fn the_binary_refuses_to_start_on_an_invalid_config_without_leaking_keys() {
     let output = runtime_binary()
         .args(["serve", "--listen", "127.0.0.1:0", "--config"])
         .arg(Fixture::new().config_path())
-        .env("ADAPTIVE_RUNTIME_KEYS", &weak)
+        .env("EACHFORM_RUNTIME_KEYS", &weak)
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -321,9 +321,9 @@ fn the_binary_serves_passes_its_healthcheck_and_stops_on_sigterm() {
     let listen = format!("127.0.0.1:{port}");
     let mut child = runtime_binary()
         .args(["serve", "--listen", &listen])
-        .env("ADAPTIVE_LOCAL_CONFIG", fixture.config_path())
-        .env("ADAPTIVE_RUNTIME_KEYS", keys_spec())
-        .env("ADAPTIVE_RUNTIME_LOG_FORMAT", "json")
+        .env("EACHFORM_LOCAL_CONFIG", fixture.config_path())
+        .env("EACHFORM_RUNTIME_KEYS", keys_spec())
+        .env("EACHFORM_RUNTIME_LOG_FORMAT", "json")
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()

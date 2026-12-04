@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use adaptive_protocol::{Document, SCHEMA_BASE_URI, embedded_schema_files};
+use eachform_protocol::{Document, SCHEMA_BASE_URI, embedded_schema_files};
 use serde_json::Value;
 
 fn protocol_dir() -> PathBuf {

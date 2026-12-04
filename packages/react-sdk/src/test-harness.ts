@@ -11,9 +11,9 @@ import { vi } from 'vitest';
 
 import { createBrowserClient } from './client.ts';
 import type { HostComponents } from './components.tsx';
-import type { AdaptiveErrorEvent } from './events.ts';
+import type { EachformErrorEvent } from './events.ts';
 import { FeatureSlot } from './feature-slot.tsx';
-import { AdaptiveProvider } from './provider.tsx';
+import { EachformProvider } from './provider.tsx';
 import { isPlainObject } from './validate.ts';
 
 export type Answer = Response | Error | Promise<Response>;
@@ -28,7 +28,7 @@ export interface Harness {
   answer(...answers: Answer[]): void;
   /** Replaces what the slot route answers from now on. */
   setPanels(panels: readonly unknown[]): void;
-  readonly events: AdaptiveErrorEvent[];
+  readonly events: EachformErrorEvent[];
 }
 
 export function json(body: unknown, status = 200, type = 'application/json'): Response {
@@ -86,7 +86,7 @@ export function harness(initialPanels: readonly unknown[]): Harness {
   let slots = 0;
   const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
     const body: unknown = JSON.parse(typeof init?.body === 'string' ? init.body : 'null');
-    if (url === '/api/adaptive/slots') {
+    if (url === '/api/eachform/slots') {
       slots += 1;
       return json({ panels });
     }
@@ -115,10 +115,10 @@ export function renderSlot(h: Harness, components?: Partial<HostComponents>): Re
   const client = createBrowserClient({ fetch: h.fetchMock, retryDelayMs: 0 });
   return render(
     createElement(
-      AdaptiveProvider,
+      EachformProvider,
       {
         client,
-        onError: (event: AdaptiveErrorEvent) => {
+        onError: (event: EachformErrorEvent) => {
           h.events.push(event);
         },
         ...(components === undefined ? {} : { components }),

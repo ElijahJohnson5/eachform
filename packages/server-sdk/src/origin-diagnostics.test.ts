@@ -2,7 +2,7 @@
 // bare 403; the operator gets one actionable log line per distinct origin.
 import { describe, expect, it } from 'vitest';
 
-import { createAdaptiveServer } from './server.ts';
+import { createEachformServer } from './server.ts';
 import type { SlotRouteOptions } from './slot-handler.ts';
 import { TENANT_A, captureLogger } from './testing.ts';
 import type { CapturingLogger } from './testing.ts';
@@ -12,7 +12,7 @@ function setup(slotRoute: SlotRouteOptions): {
   post: (origin: string) => Promise<Response>;
 } {
   const capture = captureLogger();
-  const adaptive = createAdaptiveServer({
+  const eachform = createEachformServer({
     appId: 'app_1',
     environment: 'development',
     logger: capture.logger,
@@ -20,8 +20,8 @@ function setup(slotRoute: SlotRouteOptions): {
     slotRoute,
   });
   const post = (origin: string) =>
-    adaptive.handleSlotRequest(
-      new Request('http://localhost:3000/api/adaptive/slots', {
+    eachform.handleSlotRequest(
+      new Request('http://localhost:3000/api/eachform/slots', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-adaptive-request': '1', origin },
         body: JSON.stringify({ slot: 'job.details.sidebar', slotContext: {} }),
@@ -31,7 +31,7 @@ function setup(slotRoute: SlotRouteOptions): {
 }
 
 const rejections = (capture: CapturingLogger) =>
-  capture.events.filter((event) => event.event === 'adaptive.slot.origin_rejected');
+  capture.events.filter((event) => event.event === 'eachform.slot.origin_rejected');
 
 describe('origin diagnostics', () => {
   it('logs received and expected origin and how to fix it; the browser gets a bare 403', async () => {
@@ -42,7 +42,7 @@ describe('origin diagnostics', () => {
     expect(rejections(capture)).toEqual([
       {
         level: 'warn',
-        event: 'adaptive.slot.origin_rejected',
+        event: 'eachform.slot.origin_rejected',
         fields: {
           receivedOrigin: 'http://127.0.0.1:3000',
           expectedOrigins: 'http://localhost:3000',

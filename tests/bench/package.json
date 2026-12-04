@@ -1,15 +1,15 @@
 {
-  "name": "@adaptive/bench",
+  "name": "@eachform/bench",
   "version": "0.0.0",
   "private": true,
-  "description": "End-to-end guard latency benchmark: @adaptive/server → signed HTTP → adaptive-runtime → sandbox → response MAC.",
+  "description": "End-to-end guard latency benchmark: @eachform/server → signed HTTP → eachform-runtime → sandbox → response MAC.",
   "type": "module",
   "scripts": {
-    "guard-e2e": "node --conditions=@adaptive/source src/guard-e2e.ts"
+    "guard-e2e": "node --conditions=@eachform/source src/guard-e2e.ts"
   },
   "devDependencies": {
-    "@adaptive/protocol": "workspace:*",
-    "@adaptive/server": "workspace:*",
+    "@eachform/protocol": "workspace:*",
+    "@eachform/server": "workspace:*",
     "@types/node": "catalog:",
     "vitest": "catalog:"
   }

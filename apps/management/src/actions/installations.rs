@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use adaptive_protocol::{ContractBundle, FeatureManifest};
+use eachform_protocol::{ContractBundle, FeatureManifest};
 use laravel::db;
 use laravel::model::{create, update};
 use serde::Deserialize;
@@ -318,7 +318,7 @@ pub async fn require_compatible(environment: &Environment, artifact: &Artifact) 
         required.iter().all(|(name, range)| {
             declared
                 .get(name)
-                .is_some_and(|version| adaptive_protocol::semver::satisfies(range, version))
+                .is_some_and(|version| eachform_protocol::semver::satisfies(range, version))
         })
     };
     let compatible = versions(

@@ -15,8 +15,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use adaptive_runtime::clock::ManualClock;
-use adaptive_runtime::managed::{SyncOutcome, Syncer};
+use eachform_runtime::clock::ManualClock;
+use eachform_runtime::managed::{SyncOutcome, Syncer};
 use managed_support::{LEASE, Managed, World, allowed_input};
 use serde_json::json;
 use support::denied_input;
@@ -289,7 +289,7 @@ trait NowSeconds {
 
 impl NowSeconds for ManualClock {
     fn now_seconds(&self) -> i64 {
-        adaptive_runtime::clock::Clock::now(self)
+        eachform_runtime::clock::Clock::now(self)
     }
 }
 
@@ -299,9 +299,9 @@ async fn an_unsafe_cache_dir_is_refused() {
     let world = World::new().await;
     std::fs::create_dir_all(world.cache_dir()).unwrap();
     std::fs::set_permissions(world.cache_dir(), std::fs::Permissions::from_mode(0o777)).unwrap();
-    let runtime = adaptive_runtime::api::Runtime::start_managed(
+    let runtime = eachform_runtime::api::Runtime::start_managed(
         support::keys(),
-        adaptive_runtime::sandbox::SandboxEngine::new(Default::default()).unwrap(),
+        eachform_runtime::sandbox::SandboxEngine::new(Default::default()).unwrap(),
         support::test_options(),
         Arc::new(ManualClock::new(world.now)),
     );

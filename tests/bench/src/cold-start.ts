@@ -2,7 +2,7 @@
  * Child process of `guard-e2e.ts`: the first guarded operation of a fresh Node process. Creates
  * the server SDK (which starts its DX1 connection warm-up) and evaluates one guard in the same
  * tick, like a freshly deployed host whose first request is a guarded completion. Prints one
- * JSON line. Run with `node --conditions=@adaptive/source`.
+ * JSON line. Run with `node --conditions=@eachform/source`.
  */
 
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -36,7 +36,7 @@ process.stdout.write(
     processMs: decided,
     // Module loading (Node, the SDK, protocol validators) before the host code runs.
     importMs: importedAt,
-    // First evaluate (without a settle time: from createAdaptiveServer, warm-up wait included).
+    // First evaluate (without a settle time: from createEachformServer, warm-up wait included).
     firstCallMs: decided - started,
     secondCallMs,
   })}\n`,

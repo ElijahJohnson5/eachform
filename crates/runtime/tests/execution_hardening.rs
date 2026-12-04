@@ -15,12 +15,12 @@ mod timing;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use adaptive_runtime::sandbox::{
+use common::*;
+use eachform_runtime::sandbox::{
     CancelToken, EngineConfig, GuardOutcome, Limits, LimitsError, MAX_DETAIL_BYTES, SandboxEngine,
     UnavailableKind, evaluate_guard, evaluate_guard_with, evaluate_hook, hook_order,
     imports::{HOST_BYTE_FUEL, HOST_CALL_FUEL},
 };
-use common::*;
 use serde_json::json;
 use timing::NOT_HUNG;
 

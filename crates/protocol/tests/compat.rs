@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use adaptive_protocol::{
+use eachform_protocol::{
     Document, FeatureStorage, Issue, UiTree, check_storage_compatibility, check_tree_storage,
     normalize_integers, validate_value,
 };
@@ -22,7 +22,7 @@ fn cases(file: &str) -> Vec<Value> {
     fixture["cases"].as_array().unwrap().clone()
 }
 
-/// Validates `value` as `doc` and decodes it, as [`adaptive_protocol::decode`] would.
+/// Validates `value` as `doc` and decodes it, as [`eachform_protocol::decode`] would.
 fn typed<T: DeserializeOwned>(doc: Document, name: &str, value: &Value) -> T {
     validate_value(doc, value).unwrap_or_else(|err| panic!("{name}: {err}"));
     let mut value = value.clone();

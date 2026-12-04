@@ -20,15 +20,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adaptive_build_worker::control::{
+use eachform_build_worker::control::{
     Client, Job, Lease, LoopConfig, Processed, Runner, Shutdown, drive_shutdown, run_loop,
 };
-use adaptive_build_worker::diag::Diagnostic;
-use adaptive_build_worker::pipeline::{Artifact, BuildResult, rejected};
-use adaptive_build_worker::report::{
+use eachform_build_worker::diag::Diagnostic;
+use eachform_build_worker::pipeline::{Artifact, BuildResult, rejected};
+use eachform_build_worker::report::{
     self, ArtifactDescriptor, BuildProvenance, BuildReport, DigestRef, ManifestRef, Outcome,
 };
-use adaptive_protocol::{canonical_json, digest_bytes};
+use eachform_protocol::{canonical_json, digest_bytes};
 use http_body_util::{BodyExt as _, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::{Request, Response, StatusCode};

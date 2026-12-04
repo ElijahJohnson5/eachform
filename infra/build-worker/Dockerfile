@@ -1,14 +1,14 @@
-# adaptive build-worker image: the pinned guest toolchain that compiles untrusted feature source.
+# eachform build-worker image: the pinned guest toolchain that compiles untrusted feature source.
 # Build from the repository root (`mise run build-worker:image`):
 #
-#   docker build --platform linux/amd64 -f infra/build-worker/Dockerfile -t adaptive-build-worker:dev .
+#   docker build --platform linux/amd64 -f infra/build-worker/Dockerfile -t eachform-build-worker:dev .
 #
 # The build context is filtered by infra/build-worker/Dockerfile.dockerignore (allow-list).
 #
 # Every input is pinned: base images by digest, and each downloaded file by the sha256 that
 # `ADD --checksum` verifies before the file is written. Extracted compiler binaries are then
 # checked again against the hashes in packages/guest-sdk/src/build/toolchain.ts. The resulting
-# image needs no network and no package manager at run time: `adaptive-build-worker` starts one
+# image needs no network and no package manager at run time: `eachform-build-worker` starts one
 # fresh container per build with `--network none`, a read-only root filesystem and no
 # capabilities (see docs/phase3/build-worker.md for the flags and why).
 #
@@ -51,13 +51,13 @@ ADD --checksum=sha256:4ecb98d7f6149e4c297a5946c4fa231a1b794d203053962e295dd3a18a
 
 # The guest SDK: guest-side modules (bundled into every guard) and the build scripts that run
 # esbuild, extism-js and wasm-opt (packages/guest-sdk/src/build). Tests are not copied.
-COPY packages/guest-sdk/src/ /stage/opt/adaptive/guest-sdk/src/
+COPY packages/guest-sdk/src/ /stage/opt/eachform/guest-sdk/src/
 # The step wrapper every build container runs as its entrypoint (bounded.sh: an in-container
 # wall-clock limit that holds even when the worker is gone).
-COPY infra/build-worker/bounded.sh /stage/opt/adaptive/bin/bounded
+COPY infra/build-worker/bounded.sh /stage/opt/eachform/bin/bounded
 
 RUN set -eu; \
-  A=/stage/opt/adaptive; \
+  A=/stage/opt/eachform; \
   mkdir -p "$A/node/bin" "$A/bin" "$A/extism-js" "$A/binaryen/bin" \
     "$A/node_modules/esbuild" "$A/node_modules/@esbuild/linux-x64" \
     /stage/usr/bin /stage/usr/lib/x86_64-linux-gnu /tmp/x; \
@@ -106,18 +106,18 @@ RUN set -eu; \
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
 COPY --from=fetch /stage/ /
 # The SDK's build resolves the compilers from these directories (never PATH) and hash-checks them.
-ENV ADAPTIVE_GUEST_EXTISM_JS_DIR=/opt/adaptive/extism-js \
-  ADAPTIVE_GUEST_BINARYEN_DIR=/opt/adaptive/binaryen \
-  PATH=/opt/adaptive/node/bin:/usr/bin \
+ENV EACHFORM_GUEST_EXTISM_JS_DIR=/opt/eachform/extism-js \
+  EACHFORM_GUEST_BINARYEN_DIR=/opt/eachform/binaryen \
+  PATH=/opt/eachform/node/bin:/usr/bin \
   HOME=/tmp \
   TMPDIR=/tmp
-LABEL org.opencontainers.image.title="adaptive-build-worker" \
-  dev.adaptive.toolchain="/opt/adaptive/toolchain.json"
+LABEL org.opencontainers.image.title="eachform-build-worker" \
+  dev.eachform.toolchain="/opt/eachform/toolchain.json"
 USER 65532:65532
 WORKDIR /tmp
 # The worker runs two steps per build, each in a fresh container: `node` bundles the guards with
 # the SDK (`bundleGuard`), then `sh` runs extism-js and wasm-opt on the bundles (with the clock
-# frozen and randomness fixed). `-p` prints /opt/adaptive/toolchain.json. The worker always
-# overrides the entrypoint with /opt/adaptive/bin/bounded SECONDS PROGRAM, which bounds the step
+# frozen and randomness fixed). `-p` prints /opt/eachform/toolchain.json. The worker always
+# overrides the entrypoint with /opt/eachform/bin/bounded SECONDS PROGRAM, which bounds the step
 # from inside the container.
-ENTRYPOINT ["/opt/adaptive/node/bin/node"]
+ENTRYPOINT ["/opt/eachform/node/bin/node"]

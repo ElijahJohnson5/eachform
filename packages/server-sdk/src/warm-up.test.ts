@@ -10,8 +10,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { startFakeRuntime as startSigningFake } from './fake-runtime.ts';
 import { WARM_UP_TIMEOUT_MS } from './runtime-client.ts';
-import { createAdaptiveServer } from './server.ts';
-import type { AdaptiveServer, GuardHook } from './server.ts';
+import { createEachformServer } from './server.ts';
+import type { EachformServer, GuardHook } from './server.ts';
 import { STRICT_TIMING, deadlines, deferred } from './test-clock.ts';
 import {
   COMPLETION_INPUT_SCHEMA,
@@ -45,8 +45,8 @@ function serverFor(
   url: string,
   capture: CapturingLogger,
   warmUp?: boolean,
-): { adaptive: AdaptiveServer; guard: GuardHook<unknown> } {
-  const adaptive = createAdaptiveServer({
+): { eachform: EachformServer; guard: GuardHook<unknown> } {
+  const eachform = createEachformServer({
     appId: 'app_1',
     environment: 'development',
     runtime: {
@@ -57,7 +57,7 @@ function serverFor(
     },
     logger: capture.logger,
   });
-  const guard = adaptive.hook('job.beforeComplete', {
+  const guard = eachform.hook('job.beforeComplete', {
     version: '1.0.0',
     description: 'Warm-up test hook.',
     input: COMPLETION_INPUT_SCHEMA,
@@ -65,7 +65,7 @@ function serverFor(
     failurePolicy: 'deny',
     deadlineMs: 100,
   });
-  return { adaptive, guard };
+  return { eachform, guard };
 }
 
 /**
@@ -105,10 +105,10 @@ async function firstCalls(
       // oxlint-disable-next-line no-await-in-loop -- one fresh process at a time
       const { stdout } = await run(
         process.execPath,
-        ['--conditions=@adaptive/source', COLD_START, fake.url, TEST_KEY_ID, TEST_SECRET_HEX],
+        ['--conditions=@eachform/source', COLD_START, fake.url, TEST_KEY_ID, TEST_SECRET_HEX],
         {
           timeout: 30_000,
-          env: { ...process.env, ADAPTIVE_TEST_MANUAL_DEADLINES: clock === 'manual' ? '1' : '' },
+          env: { ...process.env, EACHFORM_TEST_MANUAL_DEADLINES: clock === 'manual' ? '1' : '' },
         },
       );
       const result: unknown = JSON.parse(stdout.trim());
@@ -135,7 +135,7 @@ describe('connection warm-up', () => {
     const { guard } = serverFor(runtime.url, capture);
     await guard.evaluate(completionInput(), { context: TENANT_A });
     expect(runtime.healthProbes).toBe(1);
-    expect(capture.events.map((event) => event.event)).toContain('adaptive.runtime.connected');
+    expect(capture.events.map((event) => event.event)).toContain('eachform.runtime.connected');
 
     const quiet = await startFakeRuntime(allowed);
     serverFor(quiet.url, captureLogger(), false);
@@ -157,7 +157,7 @@ describe('connection warm-up', () => {
       unavailable: { kind: 'runtime_unreachable' },
     });
     expect(
-      capture.events.find((e) => e.event === 'adaptive.runtime.unreachable_at_startup'),
+      capture.events.find((e) => e.event === 'eachform.runtime.unreachable_at_startup'),
     ).toMatchObject({ level: 'warn' });
   });
 
@@ -175,7 +175,7 @@ describe('connection warm-up', () => {
     answer.resolve();
     const decision = await pending;
     expect(decision.allowed).toBe(true);
-    const logged = capture.events.find((event) => event.event === 'adaptive.guard.allowed');
+    const logged = capture.events.find((event) => event.event === 'eachform.guard.allowed');
     expect(logged?.fields['durationMs']).toBeLessThan(100);
   });
 

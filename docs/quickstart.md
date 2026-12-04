@@ -1,11 +1,8 @@
 # Quickstart
 
-> **Status (Phase 2):** this is the API the reference app (`apps/reference-field-service`) uses
-> today, inside this monorepo. The packages are not published yet (`workspace:*` only), the
-> `adaptive` CLI (`init`, `dev`, `contracts export/check`) does not exist yet, and installations
-> come from a local file instead of the control plane. Names may still change. What the
-> integrations cost: [phase1/integration-report.md](phase1/integration-report.md) (slot, resource,
-> guard) and [phase2/integration-report.md](phase2/integration-report.md) (storage, action, form).
+> **Workspace preview:** Eachform SDK packages are private workspace packages. The current CLI
+> supports provider contract registration and activation, feature builds and installs.
+> The commands in the quickstart use the monorepo's pinned toolchain.
 
 An integration has three parts: register a small contract on your server, put the guard inside
 the operation it protects, and render a slot. You can adopt UI only, hooks only, or both. For
@@ -20,8 +17,8 @@ install Rust in your app. Only your backend talks to it, with HMAC-signed reques
 never do.
 
 ```sh
-echo "ADAPTIVE_RUNTIME_KEYS=dev-1:$(openssl rand -hex 32)" >> .env   # runtime accepts it, backend signs with it
-mise run runtime:image                                             # adaptive-runtime:dev
+echo "EACHFORM_RUNTIME_KEYS=dev-1:$(openssl rand -hex 32)" >> .env   # runtime accepts it, backend signs with it
+mise run runtime:image                                             # eachform-runtime:dev
 ```
 
 In Phase 1 the runtime reads a local `adaptive.local.json`: your exported contract, the feature
@@ -32,21 +29,21 @@ assembles it with the bundle and starts the container.
 ## 2. Register a contract (server only)
 
 ```ts
-// src/server/adaptive.ts
+// src/server/eachform.ts
 import 'server-only';
 import {
   authorized,
-  createAdaptiveServer,
+  createEachformServer,
   jsonSchema,
   protocolSchema,
   runtimeFromEnv,
   type InferValue,
-} from '@adaptive/server';
+} from '@eachform/server';
 
-export const adaptive = createAdaptiveServer({
+export const eachform = createEachformServer({
   appId: 'fieldservice',
   environment: 'development',
-  // ADAPTIVE_RUNTIME_URL (e.g. http://127.0.0.1:7171, never sent to browsers), _KEY_ID, _SECRET.
+  // EACHFORM_RUNTIME_URL (e.g. http://127.0.0.1:7171, never sent to browsers), _KEY_ID, _SECRET.
   // None set: undefined, and every guard fails closed (`not_configured`); fine for a build or a
   // contract export. The SDK warms its connection itself; no warm-up code needed.
   runtime: runtimeFromEnv(),
@@ -75,7 +72,7 @@ const JobRef = jsonSchema({
   properties: { jobId: { type: 'string', maxLength: 128 } },
 });
 
-adaptive.resource('jobs.get', {
+eachform.resource('jobs.get', {
   version: '1.0.0',
   description: 'One job the signed-in user can see.',
   input: JobRef,
@@ -90,7 +87,7 @@ adaptive.resource('jobs.get', {
   resolve: ({ authorized: job }) => toJobView(job),
 });
 
-export const beforeComplete = adaptive.hook('job.beforeComplete', {
+export const beforeComplete = eachform.hook('job.beforeComplete', {
   version: '1.0.0',
   description: 'Runs inside completeJob, with the job row locked.',
   // A protocol schema as it is: the SDK bundles its `$ref`s into the contract.
@@ -102,7 +99,7 @@ export const beforeComplete = adaptive.hook('job.beforeComplete', {
   errorCodes: { denied: 'completion_blocked', unavailable: 'completion_unavailable' },
 });
 
-adaptive.slot('job.details.sidebar', {
+eachform.slot('job.details.sidebar', {
   version: '1.0.0',
   description: 'Sidebar of the job page. The context is a hint; the job is re-resolved.',
   context: JobRef,
@@ -112,7 +109,7 @@ adaptive.slot('job.details.sidebar', {
 ```
 
 Export the contract for the runtime and commit it:
-`const { digest } = await adaptive.writeContract('adaptive/contracts/app.contract.json')` (the
+`const { digest } = await eachform.writeContract('adaptive/contracts/app.contract.json')` (the
 reference app's `mise run refapp:contract`; `refapp:contract-check` fails on drift).
 
 ## 3. Guard the authoritative operation
@@ -162,12 +159,12 @@ if (error instanceof GuardBlockedError)
 While the runtime is unreachable, every tenant's guarded operation fails closed, including
 tenants without features: the app can't know they have none.
 
-**Testing.** `@adaptive/server/testing` starts a fake runtime that checks signatures and MACs
+**Testing.** `@eachform/server/testing` starts a fake runtime that checks signatures and MACs
 its answers like the real one; pick each decision per call and read the envelopes it received:
 
 ```ts
-import { decisions, startFakeRuntime } from '@adaptive/server/testing';
-const runtime = await startFakeRuntime(); // set ADAPTIVE_RUNTIME_URL/_KEY_ID/_SECRET from runtime.config
+import { decisions, startFakeRuntime } from '@eachform/server/testing';
+const runtime = await startFakeRuntime(); // set EACHFORM_RUNTIME_URL/_KEY_ID/_SECRET from runtime.config
 runtime.decide = () => decisions.denied('3 verified photos required');
 expect(runtime.calls[0]?.input).toEqual(expectedSnapshot);
 ```
@@ -177,10 +174,10 @@ expect(runtime.calls[0]?.input).toEqual(expectedSnapshot);
 Mount the SDK's same-origin route:
 
 ```ts
-// app/api/adaptive/slots/route.ts (Next.js)
-import { adaptive } from '../../../../src/server/adaptive.ts';
+// app/api/eachform/slots/route.ts (Next.js)
+import { eachform } from '../../../../src/server/eachform.ts';
 export async function POST(request: Request): Promise<Response> {
-  return adaptive.handleSlotRequest(request);
+  return eachform.handleSlotRequest(request);
 }
 ```
 
@@ -188,11 +185,11 @@ Render the slot where it belongs, straight from a server component:
 
 ```tsx
 // app/jobs/[id]/page.tsx
-import { AdaptiveSlot } from '@adaptive/react';
+import { EachformSlot } from '@eachform/react';
 
-import { hostComponents } from '../../../src/ui/adaptive-components.tsx'; // a 'use client' module
+import { hostComponents } from '../../../src/ui/eachform-components.tsx'; // a 'use client' module
 
-<AdaptiveSlot name="job.details.sidebar" context={{ jobId: job.id }} components={hostComponents} />;
+<EachformSlot name="job.details.sidebar" context={{ jobId: job.id }} components={hostComponents} />;
 ```
 
 `hostComponents` maps `Stack`, `Text`, `Badge`, `Alert`, `KeyValue` and the per-panel `Panel`
@@ -203,7 +200,7 @@ page keeps working.
 The route checks the `x-adaptive-request: 1` header, `Sec-Fetch-Site` and that `Origin` is one of
 `slotRoute.allowedOrigins`. Open the app at exactly that origin (`localhost` and `127.0.0.1` are
 different origins); otherwise the route answers 403, the slot stays empty, and the server logs
-`adaptive.slot.origin_rejected` with the received and expected origin.
+`eachform.slot.origin_rejected` with the received and expected origin.
 
 ## 5. Feature storage, actions and forms
 
@@ -216,7 +213,7 @@ schemas and versions them. Postgres, Redis, SQLite and in-memory adapters ship w
 (`packages/server-sdk/README.md`, "Feature storage").
 
 ```sql
--- a migration: exactly postgresStorageSql({ schema: 'adaptive' }) from @adaptive/server/storage/postgres
+-- a migration: exactly postgresStorageSql({ schema: 'adaptive' }) from @eachform/server/storage/postgres
 CREATE SCHEMA IF NOT EXISTS "adaptive";
 CREATE TABLE IF NOT EXISTS "adaptive"."feature_storage" (
   key text COLLATE "C" NOT NULL PRIMARY KEY CHECK (key <> '' AND octet_length(key) <= 1024),
@@ -226,9 +223,9 @@ CREATE TABLE IF NOT EXISTS "adaptive"."feature_storage" (
 ```
 
 ```ts
-import { postgresStore } from '@adaptive/server/storage/postgres';
+import { postgresStore } from '@eachform/server/storage/postgres';
 
-export const adaptive = createAdaptiveServer({
+export const eachform = createEachformServer({
   // ...as above
   // Your pool (here created on first use, since builds import this module without a database).
   storage: postgresStore({
@@ -252,7 +249,7 @@ with your own rule and run it with your own service; the SDK validates input and
 each call idempotent per key and audits it. A slot lists the actions its panels may trigger.
 
 ```ts
-export const recordInspection = adaptive.action('jobs.recordInspection', {
+export const recordInspection = eachform.action('jobs.recordInspection', {
   version: '1.0.0',
   description: 'Records an installation inspection; all items confirmed completes the checklist.',
   input: jsonSchema({
@@ -279,7 +276,7 @@ export const recordInspection = adaptive.action('jobs.recordInspection', {
   }),
 });
 
-adaptive.slot('job.details.sidebar', {
+eachform.slot('job.details.sidebar', {
   // ...as above, plus the action's permission and the allowlist
   permissions: ['jobs.read', 'inspections.write'],
   resources: ['jobs.get'],
@@ -287,12 +284,12 @@ adaptive.slot('job.details.sidebar', {
 });
 ```
 
-Mount the submit route next to the slot route; `<AdaptiveSlot>` posts forms there by itself:
+Mount the submit route next to the slot route; `<EachformSlot>` posts forms there by itself:
 
 ```ts
-// app/api/adaptive/submit/route.ts
+// app/api/eachform/submit/route.ts
 export async function POST(request: Request): Promise<Response> {
-  return adaptive.handleSubmitRequest(request);
+  return eachform.handleSubmitRequest(request);
 }
 ```
 
@@ -309,8 +306,8 @@ grant the action's permission.
 
 ## 6. Contracts in CI (planned)
 
-`adaptive contracts export` / `check` are not implemented yet. Today: export with
-`adaptive.writeContract()`, commit the file, and fail CI on drift as the reference app does. A
+`eachform contracts export` / `check` are not implemented yet. Today: export with
+`eachform.writeContract()`, commit the file, and fail CI on drift as the reference app does. A
 digest change only tells you that something changed, not whether it is compatible
 ([threat model](threat-model.md), [ADR-0008](adr/0008-versioning-revocation-offline-policy.md)).
 

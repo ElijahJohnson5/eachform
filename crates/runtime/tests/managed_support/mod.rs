@@ -1,5 +1,5 @@
 //! Shared helpers for the managed-mode tests: SLH-DSA keys and signed documents built with
-//! `adaptive_protocol::signature`, artifacts made from the fixture bundle, a fake control plane
+//! `eachform_protocol::signature`, artifacts made from the fixture bundle, a fake control plane
 //! (raw HTTP/1.1 over loopback, so tests can cut a body short or drop a connection), and a
 //! managed runtime on a manual clock with its private API on an ephemeral port.
 //!
@@ -20,20 +20,20 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use adaptive_protocol::signature::{
+use eachform_protocol::signature::{
     EnvelopeSigner, FileSigner, KeyCertificate, Purpose, SignatureAlg, SignedEnvelope, Signer,
     SigningKeyFile, TrustRoot, certify,
 };
-use adaptive_protocol::utc::{UnixSeconds, format_utc_seconds, now_unix_seconds};
-use adaptive_protocol::{
+use eachform_protocol::utc::{UnixSeconds, format_utc_seconds, now_unix_seconds};
+use eachform_protocol::{
     ArtifactDescriptor, BlobRef, BuildProvenance, DigestRef, EnvironmentRef, FeatureManifest,
     InstallationSnapshot, ManifestRef, SnapshotInstallation, canonical_json, decode, digest_bytes,
     digest_json, installation_index_for,
 };
-use adaptive_runtime::api::{self, ApiOptions, Runtime};
-use adaptive_runtime::clock::ManualClock;
-use adaptive_runtime::managed::{ManagedConfig, Syncer};
-use adaptive_runtime::sandbox::{EngineConfig, SandboxEngine};
+use eachform_runtime::api::{self, ApiOptions, Runtime};
+use eachform_runtime::clock::ManualClock;
+use eachform_runtime::managed::{ManagedConfig, Syncer};
+use eachform_runtime::sandbox::{EngineConfig, SandboxEngine};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -137,7 +137,7 @@ pub fn certified(
             protocol: 1,
             key_id: online.key_id().to_owned(),
             alg: SignatureAlg::SlhDsaSha2_128s,
-            public_key: adaptive_protocol::encoding::base64url_encode(online.public_key()),
+            public_key: eachform_protocol::encoding::base64url_encode(online.public_key()),
             purposes: purposes.to_vec(),
             not_before: format_utc_seconds(not_before).unwrap(),
             not_after: format_utc_seconds(not_after).unwrap(),
@@ -711,7 +711,7 @@ impl Managed {
             .signed("POST", "/v1/evaluate-guard", &envelope(tenant, input))
             .await;
         assert_eq!(reply.status, 200, "{}", reply.text());
-        drop(reply.document::<adaptive_protocol::EvaluationOutcome>());
+        drop(reply.document::<eachform_protocol::EvaluationOutcome>());
         reply.json()
     }
 
@@ -721,7 +721,7 @@ impl Managed {
             .signed("POST", "/v1/resolve-slot", &slot_request(tenant))
             .await;
         assert_eq!(reply.status, 200, "{}", reply.text());
-        drop(reply.document::<adaptive_protocol::SlotResolution>());
+        drop(reply.document::<eachform_protocol::SlotResolution>());
         reply.json()
     }
 
@@ -729,7 +729,7 @@ impl Managed {
     pub async fn health(&self) -> Value {
         let reply = send(self.addr, "GET", "/v1/health", &[], b"").await;
         assert_eq!(reply.status, 200);
-        drop(reply.document::<adaptive_protocol::RuntimeHealthReport>());
+        drop(reply.document::<eachform_protocol::RuntimeHealthReport>());
         reply.json()
     }
 }

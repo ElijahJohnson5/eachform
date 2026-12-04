@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { AdaptiveConfigError } from './errors.ts';
+import { EachformConfigError } from './errors.ts';
 import { resolveRuntimeConfig } from './runtime-client.ts';
-import { createAdaptiveServer } from './server.ts';
+import { createEachformServer } from './server.ts';
 import { TEST_SECRET_HEX } from './testing.ts';
 
 const config = (url: string, allowInsecureRemote?: boolean) => ({
@@ -40,14 +40,14 @@ describe('resolveRuntimeConfig: plain http only to loopback by default', () => {
     expect(resolveRuntimeConfig(config(url, true)).origin).toBe(new URL(url).origin);
   });
 
-  it('surfaces as an AdaptiveConfigError at construction', () => {
+  it('surfaces as an EachformConfigError at construction', () => {
     expect(() =>
-      createAdaptiveServer({
+      createEachformServer({
         appId: 'app_1',
         environment: 'development',
         runtime: config('http://runtime:7171'),
       }),
-    ).toThrow(AdaptiveConfigError);
+    ).toThrow(EachformConfigError);
   });
 
   it('refuses a non-boolean opt-in', () => {

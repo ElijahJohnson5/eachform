@@ -6,7 +6,7 @@ import { defineProject } from 'vitest/config';
 // directory as one of its projects, so `mise run check` runs them.
 export default defineProject({
   resolve: {
-    conditions: ['@adaptive/source'],
+    conditions: ['@eachform/source'],
     alias: { '@': fileURLToPath(new URL('./resources/js', import.meta.url)) },
   },
   test: {

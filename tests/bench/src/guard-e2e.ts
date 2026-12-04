@@ -1,8 +1,8 @@
 /**
  * End-to-end guard latency benchmark (`mise run bench:guard-e2e`).
  *
- * The real path of a guarded operation: `@adaptive/server` `evaluate` (input validation,
- * envelope, HMAC request signature) → HTTP/1.1 over loopback → the release `adaptive-runtime`
+ * The real path of a guarded operation: `@eachform/server` `evaluate` (input validation,
+ * envelope, HMAC request signature) → HTTP/1.1 over loopback → the release `eachform-runtime`
  * binary (signature, nonce, envelope and hook-input validation, sandbox) → response MAC → the
  * SDK's MAC and outcome verification. The guard is the reference `installation-compliance`
  * bundle (`mise run feature:bundle`), installed once for one tenant and as three features for
@@ -62,7 +62,7 @@ const COLD_RUNS = envNumber('BENCH_COLD_RUNS', 10);
 const RESTARTS = envNumber('BENCH_RUNTIME_RESTARTS', 3);
 const PORT = envNumber('BENCH_RUNTIME_PORT', 7200);
 const RUNTIME_BIN =
-  process.env['BENCH_RUNTIME_BIN'] ?? join(REPO, 'target/release/adaptive-runtime');
+  process.env['BENCH_RUNTIME_BIN'] ?? join(REPO, 'target/release/eachform-runtime');
 const RATE = 50;
 const WARM_UP_CALLS = 200;
 /** Wait before the first guard in the "settled" cold runs: past the SDK's 1 s warm-up bound. */
@@ -112,7 +112,7 @@ async function prepareConfig(): Promise<void> {
   await writeFile(join(CONFIG_DIR, 'adaptive.local.json'), `${JSON.stringify(config, null, 2)}\n`);
 }
 
-/** A structured runtime log line (`ADAPTIVE_RUNTIME_LOG_FORMAT=json`, flattened). */
+/** A structured runtime log line (`EACHFORM_RUNTIME_LOG_FORMAT=json`, flattened). */
 interface LogLine {
   readonly message?: string;
   readonly path?: string;
@@ -138,9 +138,9 @@ async function startRuntime(): Promise<RuntimeProcess> {
     {
       env: {
         ...process.env,
-        ADAPTIVE_RUNTIME_KEYS: `${KEY_ID}:${SECRET}`,
-        ADAPTIVE_RUNTIME_LOG_FORMAT: 'json',
-        ADAPTIVE_RUNTIME_LOG: 'info',
+        EACHFORM_RUNTIME_KEYS: `${KEY_ID}:${SECRET}`,
+        EACHFORM_RUNTIME_LOG_FORMAT: 'json',
+        EACHFORM_RUNTIME_LOG: 'info',
       },
       stdio: ['ignore', 'ignore', 'pipe'],
     },
@@ -217,7 +217,7 @@ async function coldNodeProcess(tenant: string, settleMs = 0): Promise<ColdSample
   const { stdout } = await execFileAsync(
     process.execPath,
     [
-      '--conditions=@adaptive/source',
+      '--conditions=@eachform/source',
       COLD_START,
       URL_BASE,
       KEY_ID,
@@ -531,12 +531,12 @@ async function main(): Promise<void> {
     );
   coldRow('Runtime process start → healthy (config load, guard compile)', runtimeStarts, '');
   coldRow(
-    'Fresh runtime + fresh Node: createAdaptiveServer → first decision',
+    'Fresh runtime + fresh Node: createEachformServer → first decision',
     bothCold.map((c) => c.firstCallMs),
     outcomeList(bothCold),
   );
   coldRow(
-    'Fresh Node, warm runtime: createAdaptiveServer → first decision',
+    'Fresh Node, warm runtime: createEachformServer → first decision',
     nodeCold.map((c) => c.firstCallMs),
     outcomeList(nodeCold),
   );

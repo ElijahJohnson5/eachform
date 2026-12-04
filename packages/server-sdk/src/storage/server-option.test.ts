@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { AdaptiveConfigError } from '../errors.ts';
-import { createAdaptiveServer, featureStorage } from '../server.ts';
+import { EachformConfigError } from '../errors.ts';
+import { createEachformServer, featureStorage } from '../server.ts';
 import { captureLogger } from '../testing.ts';
 import type { FeatureStorageTarget } from './feature-store.ts';
 import { memoryStore } from './memory.ts';
@@ -28,12 +28,12 @@ const FEATURE: FeatureStorageTarget = {
 
 const CONTEXT = { tenantId: 'tenant-a', actor: { id: 'user-1', roles: [] } };
 
-describe('createAdaptiveServer({ storage })', () => {
+describe('createEachformServer({ storage })', () => {
   it('scopes feature storage to the server app and environment', async () => {
     const adapter = memoryStore();
     const options = { appId: 'app_fieldservice', logger: captureLogger().logger, storage: adapter };
-    const production = createAdaptiveServer({ ...options, environment: 'production' });
-    const staging = createAdaptiveServer({ ...options, environment: 'staging' });
+    const production = createEachformServer({ ...options, environment: 'production' });
+    const staging = createEachformServer({ ...options, environment: 'staging' });
     const store = featureStorage(production)
       ?.featureStore(CONTEXT, FEATURE)
       .collection('inspections');
@@ -46,7 +46,7 @@ describe('createAdaptiveServer({ storage })', () => {
   });
 
   it('has no storage without an adapter', () => {
-    const server = createAdaptiveServer({
+    const server = createEachformServer({
       appId: 'app',
       environment: 'test',
       logger: captureLogger().logger,
@@ -57,19 +57,19 @@ describe('createAdaptiveServer({ storage })', () => {
   it('rejects something that is not an adapter', () => {
     for (const storage of [{}, { get: () => null }, 'postgres', null]) {
       expect(() =>
-        createAdaptiveServer({
+        createEachformServer({
           appId: 'app',
           environment: 'test',
           logger: captureLogger().logger,
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- deliberately invalid input
           storage: storage as never,
         }),
-      ).toThrow(AdaptiveConfigError);
+      ).toThrow(EachformConfigError);
     }
   });
 
   it('never exposes the adapter on the server object', () => {
-    const server = createAdaptiveServer({
+    const server = createEachformServer({
       appId: 'app',
       environment: 'test',
       logger: captureLogger().logger,

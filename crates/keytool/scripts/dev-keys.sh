@@ -6,11 +6,11 @@
 # generated offline and online keys belong in a KMS or HSM.
 set -euo pipefail
 
-dir="${ADAPTIVE_DEV_KEYS_DIR:-target/dev-keys}"
+dir="${EACHFORM_DEV_KEYS_DIR:-target/dev-keys}"
 mkdir -p "$dir"
 chmod 700 "$dir"
-cargo build -q -p adaptive-keytool --locked
-keytool="${CARGO_TARGET_DIR:-target}/debug/adaptive-keytool"
+cargo build -q -p eachform-keytool --locked
+keytool="${CARGO_TARGET_DIR:-target}/debug/eachform-keytool"
 
 if [[ ! -f "$dir/root.key.json" ]]; then
   rm -f "$dir/root.pub.json" "$dir/trust-root.json" "$dir/online.cert.json"

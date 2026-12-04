@@ -6,7 +6,7 @@
 //! Tokens are 44 random alphanumerics; only their SHA-256 is stored. An invitation is single use
 //! and expires after [`INVITATION_DAYS`]. Inviting answers the same whether or not an account
 //! has the email. The link is emailed (the configured mailer; `log` in development) and is shown
-//! to the inviting owner only when `ADAPTIVE_SHOW_INVITE_LINKS` is set, for development without
+//! to the inviting owner only when `EACHFORM_SHOW_INVITE_LINKS` is set, for development without
 //! a mailer.
 
 use laravel::db;
@@ -125,7 +125,7 @@ pub async fn invite(member: &Member, trace: &Trace, email: &str, role: Role) -> 
     mail::to(invited.invitation.email.as_str())
         .send(
             Message::new()
-                .subject(format!("You are invited to {} on Adaptive", organization.name))
+                .subject(format!("You are invited to {} on Eachform", organization.name))
                 .text(format!(
                     "You are invited to join {} as {}.\n\nOpen this link within {INVITATION_DAYS} days to accept:\n{}\n\nIf you did not expect this, ignore this email.",
                     organization.name,

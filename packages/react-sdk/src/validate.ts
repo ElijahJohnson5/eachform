@@ -7,7 +7,7 @@
  * small hand-written validator on purpose: Ajv would multiply the browser bundle and compiles
  * validators with `new Function`, which a strict CSP forbids.
  *
- * It accepts exactly what `@adaptive/protocol` accepts for a parsed document: the `schema` stage
+ * It accepts exactly what `@eachform/protocol` accepts for a parsed document: the `schema` stage
  * of `protocol/schemas/{ui-tree,slot-response,feature-record,submit-response,submit-problem}`
  * (closed objects, enums, patterns, string, array and map bounds) and the `semantic` stage (node
  * count and depth, condition depth, declared data keys, canonical tree size, unique panels,

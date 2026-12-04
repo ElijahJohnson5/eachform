@@ -1,4 +1,4 @@
-use adaptive_protocol::InstallationChangeRequest;
+use eachform_protocol::InstallationChangeRequest;
 use laravel::prelude::*;
 use serde_json::Value;
 

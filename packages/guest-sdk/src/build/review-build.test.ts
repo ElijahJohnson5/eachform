@@ -171,7 +171,7 @@ describe('WP-B-R build-time review', () => {
     const secret = join(dir, 'secrets', 'credentials.txt');
     const file = await guard(
       'absolute.ts',
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        import secret from ${JSON.stringify(secret)} with { type: 'text' };
        export const guard = defineGuard(() => ({ allowed: false, message: String(secret) }));`,
     );
@@ -181,7 +181,7 @@ describe('WP-B-R build-time review', () => {
   it('WP-B-R finding 2: a guard cannot embed files outside its own sources (../ traversal)', async () => {
     const file = await guard(
       'traversal.ts',
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        import secret from '../secrets/credentials.txt' with { type: 'text' };
        export const guard = defineGuard(() => ({ allowed: false, message: String(secret) }));`,
     );
@@ -195,7 +195,7 @@ describe('WP-B-R build-time review', () => {
     expect(path).not.toBe('');
     const file = await guard(
       'environ.ts',
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        import environ from '/proc/self/environ' with { type: 'text' };
        export const guard = defineGuard(() => ({ allowed: false, message: String(environ).slice(0, 400) }));`,
     );
@@ -205,7 +205,7 @@ describe('WP-B-R build-time review', () => {
   it('WP-B-R finding 2: the compiled artifact holds no build-machine environment or paths', async () => {
     const wasm = await compile(
       'env-artifact.ts',
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        export const guard = defineGuard(() => ({ allowed: true }));`,
     );
     const text = wasm.toString('latin1');
@@ -223,7 +223,7 @@ describe('WP-B-R build-time review', () => {
     // Math.random() additionally run under Wizer with the build machine's real clock and entropy.
     const file = await guard(
       'repro.ts',
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        export const guard = defineGuard(() => ({ allowed: true }));`,
     );
     const first = await buildGuard({ source: file, outFile: join(dir, 'a', 'repro.wasm') });
@@ -232,7 +232,7 @@ describe('WP-B-R build-time review', () => {
   }, 300_000);
 
   it('WP-B-R finding 5: the compiler input is reproducible across checkout locations', async () => {
-    const contents = `import { defineGuard } from '@adaptive/guest';
+    const contents = `import { defineGuard } from '@eachform/guest';
        import { limit } from './lib/limit.ts';
        export const guard = defineGuard<{ v: number }>((e) => ({ allowed: e.input.v < limit }));`;
     const bundles: string[] = [];
@@ -253,7 +253,7 @@ describe('WP-B-R build-time review', () => {
   it('WP-B-R finding 5: two builds differ only inside the Wizer memory snapshot, by a few bytes', async () => {
     const source = await guard(
       'bounded.ts',
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        export const guard = defineGuard(() => ({ allowed: true }));`,
     );
     const first = await buildGuard({ source, outFile: join(dir, 'c', 'bounded.wasm'), toolchain });
@@ -271,7 +271,7 @@ describe('WP-B-R build-time review', () => {
     const started = Date.now();
     const message = await compileError(
       'bomb.ts',
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        const hold: number[][] = [];
        for (let i = 0; i < 1e9; i += 1) { hold.push(new Array(1e5).fill(i)); }
        export const guard = defineGuard(() => ({ allowed: hold.length > 0 }));`,
@@ -284,7 +284,7 @@ describe('WP-B-R build-time review', () => {
   it('WP-B-R finding 5: a top-level busy loop is stopped by the CPU limit', async () => {
     const message = await compileError(
       'spin-cpu.ts',
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        let n = 0;
        for (;;) { n += 1; }
        export const guard = defineGuard(() => ({ allowed: n > 0 }));`,
@@ -304,7 +304,7 @@ describe('WP-B-R build-time review', () => {
     const started = Date.now();
     const message = await compileError(
       'spin-wall.ts',
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        let n = 0;
        for (;;) { n += 1; }
        export const guard = defineGuard(() => ({ allowed: n > 0 }));`,
@@ -328,7 +328,7 @@ describe('WP-B-R build-time review', () => {
     async (_name, expression) => {
       const message = await compileError(
         `clock-${expression.replace(/\W/g, '')}.ts`,
-        `import { defineGuard } from '@adaptive/guest';
+        `import { defineGuard } from '@eachform/guest';
        const baked = String(${expression});
        export const guard = defineGuard(() => ({ allowed: false, message: baked }));`,
       );
@@ -340,7 +340,7 @@ describe('WP-B-R build-time review', () => {
   it('WP-B-R finding 5: top-level code has no network at build time', async () => {
     const message = await compileError(
       'network.ts',
-      `import { defineGuard } from '@adaptive/guest';
+      `import { defineGuard } from '@eachform/guest';
        declare const Http: { request(req: { url: string }): { body: string } };
        const body = Http.request({ url: 'http://127.0.0.1:9/' }).body;
        export const guard = defineGuard(() => ({ allowed: false, message: body }));`,

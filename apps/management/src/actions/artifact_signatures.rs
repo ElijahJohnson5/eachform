@@ -12,9 +12,9 @@
 //! served. Runtimes fetch an artifact envelope again when their cached one no longer verifies or
 //! its certificate ends within 14 days, and keep whichever verifies and ends later.
 
-use adaptive_protocol::ArtifactDescriptor;
-use adaptive_protocol::signature::{KeyCertificate, SignedEnvelope};
-use adaptive_protocol::utc::{UnixSeconds, parse_utc_seconds};
+use eachform_protocol::ArtifactDescriptor;
+use eachform_protocol::signature::{KeyCertificate, SignedEnvelope};
+use eachform_protocol::utc::{UnixSeconds, parse_utc_seconds};
 use laravel::db;
 use laravel::str::Uuid;
 use serde_json::json;

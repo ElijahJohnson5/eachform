@@ -3,7 +3,7 @@
  *
  * 1. **Bundle.** esbuild bundles the guard plus the guest glue into one ES2020 CommonJS file (the
  *    Extism JS PDK runs QuickJS-ng and only accepts CJS up to ES2020). Imports are confined to the
- *    feature source root and `@adaptive/guest` (`bundle.ts`).
+ *    feature source root and `@eachform/guest` (`bundle.ts`).
  * 2. **Compile.** `extism-js` compiles the bundle to a Wizer-initialized WASM module; it runs
  *    Binaryen's `wasm-merge` and `wasm-opt` itself.
  *
@@ -109,7 +109,7 @@ function sha256(data: string | Uint8Array): string {
 
 /** Private (0700) scratch directory; the build's only working directory. */
 async function workDir(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'adaptive-guard-'));
+  return mkdtemp(join(tmpdir(), 'eachform-guard-'));
 }
 
 function lastLines(text: string, count = 20): string {

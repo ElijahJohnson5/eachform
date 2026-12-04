@@ -7,7 +7,7 @@
 //! and compares with the committed files; to rewrite them after a deliberate change, run
 //!
 //! ```sh
-//! ADAPTIVE_WRITE_SIGNATURE_FIXTURES=1 cargo test -p adaptive-protocol --test signatures
+//! EACHFORM_WRITE_SIGNATURE_FIXTURES=1 cargo test -p eachform-protocol --test signatures
 //! ```
 //!
 //! then `node packages/protocol/scripts/fixture-digests.ts` and `mise run fmt`. Cases marked
@@ -19,15 +19,15 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use adaptive_protocol::encoding::{base64url_decode, base64url_encode};
-use adaptive_protocol::signature::{
+use eachform_protocol::encoding::{base64url_decode, base64url_encode};
+use eachform_protocol::signature::{
     EnvelopeSigner, FileSigner, KeyCertificate, KeyFileError, PayloadType, Purpose, SignError,
     SignatureAlg, SignatureBlock, SignatureError, SignedEnvelope, Signer, SigningKeyFile,
     TrustRoot, certify, sign_payload, sign_value, signing_message, verify_envelope,
     verify_sync_response,
 };
-use adaptive_protocol::utc::parse_utc_seconds;
-use adaptive_protocol::{
+use eachform_protocol::utc::parse_utc_seconds;
+use eachform_protocol::{
     ArtifactDescriptor, InstallationIndex, InstallationSnapshot, canonical_json, decode,
     digest_json,
 };
@@ -35,7 +35,7 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 const NOW: &str = "2026-12-03T10:00:00Z";
-const WRITE_ENV: &str = "ADAPTIVE_WRITE_SIGNATURE_FIXTURES";
+const WRITE_ENV: &str = "EACHFORM_WRITE_SIGNATURE_FIXTURES";
 
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../protocol/fixtures")
@@ -50,7 +50,8 @@ fn fixture(path: &str) -> Value {
     read_json(&fixtures_dir().join(path))
 }
 
-/// Fixed test seed for a key id: `SHA-256(label 0) || SHA-256(label 1)[..16]`.
+/// Fixed test seed for a key id: `SHA-256(label 0) || SHA-256(label 1)[..16]`. The `adaptive`
+/// label is fixture identity, not a missed rename: it derives the committed signature fixtures.
 fn seed(key_id: &str) -> [u8; 48] {
     let a = Sha256::digest(format!("adaptive test key {key_id} 0").as_bytes());
     let b = Sha256::digest(format!("adaptive test key {key_id} 1").as_bytes());
@@ -1065,7 +1066,7 @@ fn acvp_subset_passes() {
 }
 
 fn verify_raw(public_key: &[u8], message: &[u8], context: &[u8], signature: &[u8]) -> bool {
-    adaptive_protocol::signature::verify_fips205(public_key, message, context, signature)
+    eachform_protocol::signature::verify_fips205(public_key, message, context, signature)
 }
 
 #[test]

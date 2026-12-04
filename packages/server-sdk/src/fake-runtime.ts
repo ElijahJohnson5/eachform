@@ -1,5 +1,5 @@
 /**
- * `@adaptive/server/testing`: a fake Adaptive runtime for host tests. Test-only; the main entry
+ * `@eachform/server/testing`: a fake Eachform runtime for host tests. Test-only; the main entry
  * point never imports it.
  *
  * It speaks the runtime's private API on an ephemeral loopback port and authenticates exactly
@@ -18,10 +18,10 @@
  * `forms` and `actions` members derived from the tree ({@link resolveInstalledPanel}).
  *
  * ```ts
- * import { decisions, startFakeRuntime } from '@adaptive/server/testing';
+ * import { decisions, startFakeRuntime } from '@eachform/server/testing';
  *
  * const runtime = await startFakeRuntime();
- * const adaptive = createAdaptiveServer({ ..., runtime: runtime.config });
+ * const eachform = createEachformServer({ ..., runtime: runtime.config });
  * runtime.decide = () => decisions.denied('3 verified photos required');
  * // ... exercise the host; then
  * expect(runtime.calls[0]?.input).toEqual(snapshot);
@@ -52,7 +52,7 @@ import {
   parseDocument,
   parseUtcSeconds,
   validateValue,
-} from '@adaptive/protocol';
+} from '@eachform/protocol';
 import type {
   CollectionDefinition,
   DenialReason,
@@ -72,14 +72,14 @@ import type {
   UiNode,
   UiTree,
   UnavailableKind,
-} from '@adaptive/protocol';
+} from '@eachform/protocol';
 import {
   SIGNATURE_ALG,
   certify,
   generateSigningKey,
   signEnvelope,
-} from '@adaptive/protocol/signature';
-import type { Signer } from '@adaptive/protocol/signature';
+} from '@eachform/protocol/signature';
+import type { Signer } from '@eachform/protocol/signature';
 import {
   SIGNED_REQUEST_HEADERS,
   SIGNED_RESPONSE_HEADERS,
@@ -91,7 +91,7 @@ import {
   signResponse,
   signingString,
   verify,
-} from '@adaptive/protocol/signing';
+} from '@eachform/protocol/signing';
 
 /**
  * A feature panel as installed: what the runtime loads from a bundle, before it resolves the
@@ -482,9 +482,9 @@ export interface FakeRuntime {
   /** Origin to put in `runtime.url`, e.g. `http://127.0.0.1:54321`. */
   readonly url: string;
   readonly keyId: string;
-  /** The shared secret as lowercase hex (the `ADAPTIVE_RUNTIME_KEYS` format). */
+  /** The shared secret as lowercase hex (the `EACHFORM_RUNTIME_KEYS` format). */
   readonly secret: string;
-  /** `{ url, keyId, secret }`, ready for `createAdaptiveServer({ runtime })`. */
+  /** `{ url, keyId, secret }`, ready for `createEachformServer({ runtime })`. */
   readonly config: { readonly url: string; readonly keyId: string; readonly secret: string };
   /** Verified guard calls, oldest first. */
   readonly calls: GuardCall[];

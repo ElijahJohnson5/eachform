@@ -1,5 +1,5 @@
 import 'server-only';
-import type { ActionAuditEvent } from '@adaptive/server';
+import type { ActionAuditEvent } from '@eachform/server';
 import { and, asc, eq } from 'drizzle-orm';
 
 import { getDb, type Database } from '../db/client.ts';

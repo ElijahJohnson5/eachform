@@ -8,8 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use adaptive_protocol::utc::format_utc_seconds;
-use adaptive_protocol::{
+use eachform_protocol::utc::format_utc_seconds;
+use eachform_protocol::{
     DigestRef, EnvironmentRef, FeatureManifest, InstallationSnapshot, SnapshotInstallation, installation_index_for,
 };
 use laravel::db;

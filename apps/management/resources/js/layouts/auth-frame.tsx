@@ -21,7 +21,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
             <rect x="2" y="2" width="20" height="20" rx="4" fill="#e6e8f1" />
             <rect x="12" y="12" width="7" height="7" rx="1.5" fill="#7c5cff" />
           </svg>
-          <span className="text-lg font-bold tracking-[-0.01em]">Adaptive</span>
+          <span className="text-lg font-bold tracking-[-0.01em]">Eachform</span>
         </div>
         <div className="grid max-w-md gap-8">
           <p className="text-[1.7rem] leading-snug font-bold tracking-[-0.02em] text-balance">
@@ -52,7 +52,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         <div className="grid w-full max-w-sm gap-7">
           <div className="flex items-center gap-2.5 lg:hidden">
             <BrandMark />
-            <span className="text-lg font-bold">Adaptive</span>
+            <span className="text-lg font-bold">Eachform</span>
           </div>
           {children}
         </div>

@@ -23,7 +23,7 @@ evidence in [docs/phase1/pq-tls.md](../docs/phase1/pq-tls.md)).
 - **Clients trust `infra/data/tls/postgres/ca.crt`.** mise exports it as `PGSSLROOTCERT` (sqlx and
   psql read that as their CA) and the mise database URLs add
   `?sslmode=verify-full&sslrootcert=$PGSSLROOTCERT`. Node code should use
-  `postgresTlsConfig(url)` from `@adaptive/server/tls`.
+  `postgresTlsConfig(url)` from `@eachform/server/tls`.
 - **Server settings** (`compose.yml`): `ssl_min_protocol_version` and `ssl_max_protocol_version`
   `TLSv1.3`, `ssl_groups` from `POSTGRES_SSL_GROUPS`, `pg_hba.conf` with `hostssl` only. Inside the
   container the Unix socket stays open without TLS for the healthcheck and `init-databases.sh`.

@@ -18,11 +18,11 @@ function positive(name: string, fallback: number, max: number): number {
 
 const port = (name: string, fallback: number): number => positive(name, fallback, 65_535);
 
-const firstKey = (process.env['ADAPTIVE_RUNTIME_KEYS'] ?? '').split(',')[0] ?? '';
+const firstKey = (process.env['EACHFORM_RUNTIME_KEYS'] ?? '').split(',')[0] ?? '';
 const [keyId = '', secret = ''] = firstKey.split(':');
 if (keyId === '' || secret === '') {
   throw new Error(
-    'ADAPTIVE_RUNTIME_KEYS is not set in .env: echo "dev-1:$(openssl rand -hex 32)" (see .env.example)',
+    'EACHFORM_RUNTIME_KEYS is not set in .env: echo "dev-1:$(openssl rand -hex 32)" (see .env.example)',
   );
 }
 const appOrigin = new URL(process.env['APP_ORIGIN'] ?? 'http://localhost:3000');
@@ -66,13 +66,13 @@ try {
       `  management     ${stack.managementUrl}  (${users}; password \`${MANAGEMENT_PASSWORD}\`)`,
       `  runtime        ${stack.runtimeUrl}/v1/health  (managed mode, environment ${seeded.environmentId})`,
       `  reference app  ${stack.appUrl}  (demo users: see apps/reference-field-service/README.md)`,
-      `  build worker   one Docker container per build (image adaptive-build-worker:dev)`,
+      `  build worker   one Docker container per build (image eachform-build-worker:dev)`,
       `  state          ${stack.config.dir} (logs/, runtime-cache/, adaptive.policy.json)`,
       `  CLI tokens     ${seeded.tokenFiles.engineer}, ${seeded.tokenFiles.publisher} (0600)`,
       '',
       'Try it (docs/phase3/managed-stack.md):',
-      `  export ADAPTIVE_API_URL=${stack.managementUrl} ADAPTIVE_TOKEN="$(cat ${seeded.tokenFiles.engineer})"`,
-      '  node --conditions=@adaptive/source packages/cli/src/bin.ts contracts push \\',
+      `  export EACHFORM_API_URL=${stack.managementUrl} EACHFORM_TOKEN="$(cat ${seeded.tokenFiles.engineer})"`,
+      '  node --conditions=@eachform/source packages/cli/src/bin.ts contracts push \\',
       '    apps/reference-field-service/adaptive/contracts/fieldservice.contract.json --app fieldservice --env development',
       '',
     ].join('\n'),

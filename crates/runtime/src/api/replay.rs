@@ -33,7 +33,7 @@ use std::sync::Arc;
 
 use std::time::Duration;
 
-use adaptive_protocol::signing::MAX_CLOCK_SKEW_MS;
+use eachform_protocol::signing::MAX_CLOCK_SKEW_MS;
 use serde::Deserialize;
 
 /// The longest a nonce is remembered: a timestamp a full skew ahead of the runtime's clock is

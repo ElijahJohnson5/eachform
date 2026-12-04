@@ -1,9 +1,9 @@
 /**
  * The protocol documents this package consumes and produces (`ui-tree`, `slot-response`,
  * `feature-record`, `submit-request`, `submit-response`, `submit-problem`), typed by
- * `@adaptive/protocol` and the limits the browser validator enforces.
+ * `@eachform/protocol` and the limits the browser validator enforces.
  *
- * Types are **type-only** re-exports: `@adaptive/protocol`'s runtime entry point pulls in Ajv
+ * Types are **type-only** re-exports: `@eachform/protocol`'s runtime entry point pulls in Ajv
  * (which compiles validators with `new Function`, forbidden under a strict CSP) and its hashing
  * code, none of which belongs in a browser bundle. The constants below are therefore copies of
  * the canonical values; `protocol.test.ts` pins every one of them to `protocol/schemas`,
@@ -20,7 +20,7 @@ import type {
   TextInputNode,
   TextNode,
   UiTree,
-} from '@adaptive/protocol';
+} from '@eachform/protocol';
 
 import type { JsonObject } from './json.ts';
 
@@ -69,8 +69,8 @@ export type {
   UiNode,
   UiTree,
   WhenNode,
-} from '@adaptive/protocol';
-export type { SubmitProblem as SubmitProblemDocument } from '@adaptive/protocol';
+} from '@eachform/protocol';
+export type { SubmitProblem as SubmitProblemDocument } from '@eachform/protocol';
 export type { JsonArray, JsonObject, JsonValue } from './json.ts';
 
 /** A text or number `input` node. */
@@ -112,7 +112,7 @@ export interface SlotResponseEnvelope {
 
 /**
  * Limits from `protocol/schemas` (`ui-tree`, `slot-response`, `common`), the semantic stage
- * (`@adaptive/protocol` `MAX_*` constants) and `protocol/documents.json` (`slot-response`).
+ * (`@eachform/protocol` `MAX_*` constants) and `protocol/documents.json` (`slot-response`).
  */
 export const LIMITS: Readonly<{
   /** Nodes in one tree (semantic). */

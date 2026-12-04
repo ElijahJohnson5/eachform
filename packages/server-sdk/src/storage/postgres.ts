@@ -1,19 +1,19 @@
 /**
- * `@adaptive/server/storage/postgres`: feature storage in one table of the host's own Postgres,
+ * `@eachform/server/storage/postgres`: feature storage in one table of the host's own Postgres,
  * through the host's own `pg` pool (node-postgres, an optional peer dependency; nothing here
  * imports it).
  *
  * ```ts
  * import { Pool } from 'pg';
- * import { postgresTlsConfig } from '@adaptive/server/tls';
- * import { postgresStore } from '@adaptive/server/storage/postgres';
+ * import { postgresTlsConfig } from '@eachform/server/tls';
+ * import { postgresStore } from '@eachform/server/storage/postgres';
  *
- * const pool = new Pool({ ...postgresTlsConfig(process.env.ADAPTIVE_STORAGE_DATABASE_URL!), max: 5 });
+ * const pool = new Pool({ ...postgresTlsConfig(process.env.EACHFORM_STORAGE_DATABASE_URL!), max: 5 });
  * const storage = postgresStore({ pool, schema: 'adaptive' });
  * await storage.ensureSchema(); // or apply postgresStorageSql({ schema: 'adaptive' }) in a migration
  * ```
  *
- * TLS is the pool's business: build it with `postgresTlsConfig` from `@adaptive/server/tls` for
+ * TLS is the pool's business: build it with `postgresTlsConfig` from `@eachform/server/tls` for
  * TLS 1.3 with ML-KEM key exchange (ADR-0010). All SQL is parameterised; the schema and table
  * names are validated identifiers, quoted.
  */
@@ -76,6 +76,7 @@ export interface PostgresStore extends StorageAdapter {
 const IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/;
 
 function qualifiedName(location: PostgresStorageLocation): { schema: string; table: string } {
+  // Stored identity, not a missed rename: existing hosts keep their `adaptive` storage schema.
   const schema = location.schema ?? 'adaptive';
   const table = location.table ?? 'feature_storage';
   if (!IDENTIFIER.test(schema)) throw new TypeError(`schema must match ${IDENTIFIER.source}`);

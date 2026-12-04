@@ -1,5 +1,5 @@
 import 'server-only';
-import { postgresTlsConfig } from '@adaptive/server/tls';
+import { postgresTlsConfig } from '@eachform/server/tls';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 

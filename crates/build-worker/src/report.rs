@@ -1,6 +1,6 @@
 //! The build's outputs on the wire: the protocol's `build-report` and unsigned
 //! `artifact-descriptor` (`protocol/README.md`, Builds and artifacts), re-exported from
-//! `adaptive_protocol`, and the helpers the worker builds them with.
+//! `eachform_protocol`, and the helpers the worker builds them with.
 //!
 //! - A blob reference is the sha256 and size of the **exact bytes** uploaded ([`blob_ref`]). The
 //!   worker writes JSON files and the report in canonical form, so those bytes are also the
@@ -11,9 +11,9 @@
 
 use std::collections::BTreeMap;
 
-use adaptive_protocol::{canonical_json, decode, digest_bytes};
+use eachform_protocol::{canonical_json, decode, digest_bytes};
 
-pub use adaptive_protocol::{
+pub use eachform_protocol::{
     ArtifactDescriptor, BlobRef, BuildOutcome as Outcome, BuildProvenance, BuildReport,
     BuildStage as Stage, DigestRef, ManifestRef, StageName, StageOutcome, TestOutcome, TestResult,
 };

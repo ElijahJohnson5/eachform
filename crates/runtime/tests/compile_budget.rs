@@ -1,7 +1,7 @@
 //! H1a: compiling untrusted modules is bounded (review findings F1 and F8).
 //!
 //! - Structural pre-check rejects each over-limit shape before anything compiles.
-//! - The budget probe (a resource-limited `adaptive-runtime __compile-probe` child) stops slow
+//! - The budget probe (a resource-limited `eachform-runtime __compile-probe` child) stops slow
 //!   or memory-hungry compiles with a typed error, quickly.
 //! - Concurrent loads of one module compile once; compilation concurrency is bounded.
 //! - The module cache is bounded and evicts; evicted modules in use stay valid.
@@ -24,20 +24,20 @@ use std::sync::Barrier;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use adaptive_runtime::sandbox::precheck::module_shape;
-use adaptive_runtime::sandbox::{
+use common::*;
+use eachform_runtime::sandbox::precheck::module_shape;
+use eachform_runtime::sandbox::{
     BudgetExceeded, CacheLimits, CompileBudget, EngineConfig, GuardOutcome, Limits, SandboxEngine,
     ShapeError, ShapeLimit, ShapeLimits, VerifyError, evaluate_guard,
 };
-use common::*;
 use serde_json::json;
 use timing::NOT_HUNG;
 
 const GUESTS: [&str; 4] = ["allow-all", "before-complete", "deny-all", "hostile"];
 
-/// The `adaptive-runtime` binary Cargo built for this test run.
+/// The `eachform-runtime` binary Cargo built for this test run.
 fn probe_program() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_adaptive-runtime"))
+    PathBuf::from(env!("CARGO_BIN_EXE_eachform-runtime"))
 }
 
 fn engine_with(compile: CompileBudget, shape: ShapeLimits, cache: CacheLimits) -> SandboxEngine {
@@ -171,7 +171,7 @@ fn precheck_rejects_each_limit_before_compiling() {
     ];
     // A probe that cannot run: anything that got past the pre-check would fail with `Probe`.
     let unreachable_probe = CompileBudget {
-        probe_program: Some(PathBuf::from("/nonexistent/adaptive-runtime")),
+        probe_program: Some(PathBuf::from("/nonexistent/eachform-runtime")),
         ..CompileBudget::default()
     };
     for (limit, wat, tighten) in cases {
@@ -210,7 +210,7 @@ fn default_shape_limits_admit_real_guests_and_reject_the_f1_bombs() {
     for name in GUESTS {
         let shape = module_shape(&guest_bytes(name)).unwrap();
         eprintln!("{name}: {shape:?}");
-        adaptive_runtime::sandbox::precheck::check_shape(&guest_bytes(name), &limits).unwrap();
+        eachform_runtime::sandbox::precheck::check_shape(&guest_bytes(name), &limits).unwrap();
     }
     // The review's regalloc bomb and 300k trivial functions are shapes no guest has. The typed
     // limit shows which check rejected each (nothing is compiled); the time is only bounded by
@@ -219,14 +219,14 @@ fn default_shape_limits_admit_real_guests_and_reject_the_f1_bombs() {
     let many = wat::parse_str(format!("(module {})", "(func)".repeat(300_000))).unwrap();
     let started = Instant::now();
     assert!(matches!(
-        adaptive_runtime::sandbox::precheck::check_shape(&bomb, &limits),
+        eachform_runtime::sandbox::precheck::check_shape(&bomb, &limits),
         Err(VerifyError::Shape(ShapeError {
             limit: ShapeLimit::LocalsPerFunction,
             ..
         }))
     ));
     assert!(matches!(
-        adaptive_runtime::sandbox::precheck::check_shape(&many, &limits),
+        eachform_runtime::sandbox::precheck::check_shape(&many, &limits),
         Err(VerifyError::Shape(ShapeError {
             limit: ShapeLimit::Functions,
             ..
@@ -330,7 +330,7 @@ fn missing_or_wrong_probe_binary_fails_closed() {
     let wasm = allow_guard(0);
     let missing = SandboxEngine::new(EngineConfig {
         compile: CompileBudget {
-            probe_program: Some(PathBuf::from("/nonexistent/adaptive-runtime")),
+            probe_program: Some(PathBuf::from("/nonexistent/eachform-runtime")),
             ..CompileBudget::default()
         },
         ..EngineConfig::default()
@@ -363,7 +363,7 @@ fn invalid_modules_are_rejected_without_a_probe() {
     // Validation runs before the probe, so even an unreachable probe reports `Compile`.
     let engine = SandboxEngine::new(EngineConfig {
         compile: CompileBudget {
-            probe_program: Some(PathBuf::from("/nonexistent/adaptive-runtime")),
+            probe_program: Some(PathBuf::from("/nonexistent/eachform-runtime")),
             ..CompileBudget::default()
         },
         ..EngineConfig::default()

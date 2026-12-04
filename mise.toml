@@ -66,15 +66,15 @@ description = "Typecheck and build TS project references"
 run = "pnpm exec tsc -b"
 
 [tasks."sdk:build"]
-description = "Build the @adaptive/* packages the reference app imports (their dist/)"
+description = "Build the @eachform/* packages the reference app imports (their dist/)"
 run = "pnpm exec tsc -b packages/server-sdk packages/react-sdk/tsconfig.lib.json"
 
 [tasks."ts:test"]
 description = "Run TS tests (vitest)"
 run = "pnpm exec vitest run"
 # The guard build tests compile with the pinned guest toolchain (same as guests:build).
-env.ADAPTIVE_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
-env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
+env.EACHFORM_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
+env.EACHFORM_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
 
 [tasks."ts:management"]
 description = "Typecheck and build the management frontend (Inertia React, Vite)"
@@ -83,8 +83,8 @@ run = ["pnpm run types:check", "pnpm run build"]
 
 [tasks."ts:refapp"]
 description = "Build the reference field-service app (Next.js; its build also type-checks with tsc)"
-# Next.js (Turbopack) can't resolve the `@adaptive/source` condition, so the app imports the
-# @adaptive/* packages' built `dist/` like a published package; `tsc -b` emits it.
+# Next.js (Turbopack) can't resolve the `@eachform/source` condition, so the app imports the
+# @eachform/* packages' built `dist/` like a published package; `tsc -b` emits it.
 depends = ["ts:typecheck"]
 dir = "apps/reference-field-service"
 run = "pnpm run build"
@@ -122,15 +122,15 @@ run = "cargo nextest run --workspace --exclude management --locked --no-tests=wa
 description = "Strict timing suite (quiet machine): latency claims kept out of the gate, run serially"
 # The gate proves mechanisms and bounds wall time only by "not hung" (docs/testing.md). This runs
 # the original latency bounds: the #[ignore]d `strict_timing_*` Rust tests one at a time, then the
-# TS suite serially with ADAPTIVE_STRICT_TIMING=1 (`[strict timing]` tests and `wallBound`s).
+# TS suite serially with EACHFORM_STRICT_TIMING=1 (`[strict timing]` tests and `wallBound`s).
 depends = ["guests:build"]
 run = [
   "cargo nextest run --workspace --exclude management --locked --profile timing --run-ignored only -E 'test(/strict_timing_/)'",
   "pnpm exec vitest run --project node --no-file-parallelism",
 ]
-env.ADAPTIVE_STRICT_TIMING = "1"
-env.ADAPTIVE_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
-env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
+env.EACHFORM_STRICT_TIMING = "1"
+env.EACHFORM_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
+env.EACHFORM_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
 
 # --- Guard sandbox (WP-B) ---------------------------------------------------
 [tasks."guests:build"]
@@ -153,8 +153,8 @@ run = [
 ]
 # The build resolves the guest toolchain from these install dirs (never PATH) and checks each
 # binary against the sha256 pinned in packages/guest-sdk/src/build/toolchain.ts.
-env.ADAPTIVE_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
-env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
+env.EACHFORM_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
+env.EACHFORM_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
 
 [tasks."feature:bundle"]
 description = "Build the installation-compliance feature bundle (manifest, UI tree, guard WASM) in target/features/"
@@ -170,16 +170,16 @@ sources = [
 outputs = ["target/features/installation-compliance/manifest.json"]
 run = "pnpm -C examples/features/installation-compliance run bundle"
 # Same pinned guest toolchain as guests:build (hash-checked, never looked up on PATH).
-env.ADAPTIVE_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
-env.ADAPTIVE_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
+env.EACHFORM_GUEST_EXTISM_JS_DIR = "{{ exec(command=mise_bin ~ ' where github:extism/js-pdk') }}"
+env.EACHFORM_GUEST_BINARYEN_DIR = "{{ exec(command=mise_bin ~ ' where github:WebAssembly/binaryen') }}"
 
 [tasks."demo:phase0"]
 description = "Phase 0 demo: compiled TS compliance guard in the Rust sandbox (fixtures, tenants, deny-wins, hostile guests)"
 depends = ["guests:build"]
 # Build the runtime binary first: it is the compile budget probe (`__compile-probe`).
 run = [
-  "cargo build -q -p adaptive-runtime --bin adaptive-runtime --locked",
-  "cargo run -q -p adaptive-runtime --example phase0_demo --locked",
+  "cargo build -q -p eachform-runtime --bin eachform-runtime --locked",
+  "cargo run -q -p eachform-runtime --example phase0_demo --locked",
 ]
 
 [tasks."bench:sandbox"]
@@ -187,56 +187,56 @@ description = "Guard evaluation benchmark: cold start, warm p50/p95/p99 at 50 rp
 depends = ["guests:build"]
 # The bench profile looks for the probe next to its own executable; build it in release first.
 run = [
-  "cargo build -q --release -p adaptive-runtime --bin adaptive-runtime --locked",
-  "cargo bench -p adaptive-runtime --bench guard_eval --locked",
+  "cargo build -q --release -p eachform-runtime --bin eachform-runtime --locked",
+  "cargo bench -p eachform-runtime --bench guard_eval --locked",
 ]
 
 [tasks."bench:guard-e2e"]
-description = "End-to-end guard latency: @adaptive/server → signed HTTP → release runtime → sandbox → response MAC (cold, warm p50/p95/p99 at 50 rps and unpaced, 1 and 3 guards)"
+description = "End-to-end guard latency: @eachform/server → signed HTTP → release runtime → sandbox → response MAC (cold, warm p50/p95/p99 at 50 rps and unpaced, 1 and 3 guards)"
 depends = ["feature:bundle"]
 # Starts its own runtime on 127.0.0.1:$BENCH_RUNTIME_PORT (default 7200) with a throwaway key;
 # writes target/bench-guard-e2e/results.json. Results: docs/phase2/latency.md.
 run = [
-  "cargo build -q --release -p adaptive-runtime --bin adaptive-runtime --locked",
-  "node --conditions=@adaptive/source tests/bench/src/guard-e2e.ts",
+  "cargo build -q --release -p eachform-runtime --bin eachform-runtime --locked",
+  "node --conditions=@eachform/source tests/bench/src/guard-e2e.ts",
 ]
 
 # --- Runtime sidecar (P1-C) -------------------------------------------------
 [tasks."runtime:serve"]
-description = "Run the runtime sidecar on 127.0.0.1:7171 (needs ADAPTIVE_RUNTIME_KEYS; config: ADAPTIVE_LOCAL_CONFIG, default the infra/runtime example)"
-run = "cargo run -q -p adaptive-runtime --bin adaptive-runtime --locked -- serve --config \"${ADAPTIVE_LOCAL_CONFIG:-infra/runtime/example/adaptive.local.json}\""
+description = "Run the runtime sidecar on 127.0.0.1:7171 (needs EACHFORM_RUNTIME_KEYS; config: EACHFORM_LOCAL_CONFIG, default the infra/runtime example)"
+run = "cargo run -q -p eachform-runtime --bin eachform-runtime --locked -- serve --config \"${EACHFORM_LOCAL_CONFIG:-infra/runtime/example/adaptive.local.json}\""
 
 [tasks."runtime:image"]
-description = "Build the runtime sidecar container image (adaptive-runtime:dev)"
-run = "docker build -f infra/runtime/Dockerfile -t adaptive-runtime:dev ."
+description = "Build the runtime sidecar container image (eachform-runtime:dev)"
+run = "docker build -f infra/runtime/Dockerfile -t eachform-runtime:dev ."
 
 # --- Build worker (P3-B) ------------------------------------------------------
 [tasks."build-worker:image"]
-description = "Build the build-worker image (adaptive-build-worker:dev): the pinned, offline guest toolchain each build runs in"
+description = "Build the build-worker image (eachform-build-worker:dev): the pinned, offline guest toolchain each build runs in"
 # Downloads are checksum-pinned in the Dockerfile. SOURCE_DATE_EPOCH, no provenance attestation
 # and rewritten layer timestamps make the image itself reproducible: two --no-cache builds give a
 # bit-identical tarball and the same image id. Prints the id the worker records as
 # `toolchain.image`.
 run = [
   "mkdir -p target/build-worker",
-  "docker buildx build --provenance=false --platform linux/amd64 -f infra/build-worker/Dockerfile --output type=docker,name=adaptive-build-worker:dev,dest=target/build-worker/image.tar,rewrite-timestamp=true .",
+  "docker buildx build --provenance=false --platform linux/amd64 -f infra/build-worker/Dockerfile --output type=docker,name=eachform-build-worker:dev,dest=target/build-worker/image.tar,rewrite-timestamp=true .",
   "docker load --quiet -i target/build-worker/image.tar",
-  "docker images --no-trunc --quiet adaptive-build-worker:dev",
+  "docker images --no-trunc --quiet eachform-build-worker:dev",
 ]
 env.SOURCE_DATE_EPOCH = "0"
 
 [tasks."build-worker:test"]
 description = "Build-worker tests including the Docker-backed ones (real build containers, hostile builds, reproducibility)"
-# Without ADAPTIVE_BUILD_WORKER_DOCKER_TESTS the Docker-backed tests skip themselves (as in
+# Without EACHFORM_BUILD_WORKER_DOCKER_TESTS the Docker-backed tests skip themselves (as in
 # `rust:test`, which runs everything else in the crate).
 depends = ["build-worker:image"]
-run = "cargo nextest run -p adaptive-build-worker --locked"
-env.ADAPTIVE_BUILD_WORKER_DOCKER_TESTS = "1"
+run = "cargo nextest run -p eachform-build-worker --locked"
+env.EACHFORM_BUILD_WORKER_DOCKER_TESTS = "1"
 
 [tasks."sandbox:extism-comparison"]
 description = "Re-run the sandbox matrix against the Extism host SDK (spike evidence)"
 depends = ["guests:build"]
-run = "cargo nextest run -p adaptive-runtime --features extism-comparison --test extism_comparison --locked"
+run = "cargo nextest run -p eachform-runtime --features extism-comparison --test extism_comparison --locked"
 
 [tasks."rust:deny"]
 description = "Dependency advisories, licenses, bans and sources"
@@ -244,7 +244,7 @@ run = "cargo deny --locked check"
 
 [tasks."rust:test-protocol-features"]
 description = "Protocol tests with serde_json's arbitrary_precision/preserve_order (enabled by Laravel Rust in full-workspace builds)"
-run = "cargo nextest run -p adaptive-protocol --locked --features serde_json/arbitrary_precision,serde_json/preserve_order"
+run = "cargo nextest run -p eachform-protocol --locked --features serde_json/arbitrary_precision,serde_json/preserve_order"
 
 [tasks.rust]
 description = "All Rust checks"
@@ -259,9 +259,9 @@ run = "cargo nextest run -p management --locked"
 
 [tasks."management:test".env]
 # refresh_database creates one database copy per parallel test (CREATE DATABASE), so tests use
-# the dedicated adaptive_control_test role (CREATEDB, not superuser; see
-# infra/postgres/init-databases.sh) and their own adaptive_control_test_N databases.
-DATABASE_URL = "postgres://adaptive_control_test:{{env.ADAPTIVE_CONTROL_TEST_DB_PASSWORD | default(value='adaptive_control_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/adaptive_control_test?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
+# the dedicated eachform_control_test role (CREATEDB, not superuser; see
+# infra/postgres/init-databases.sh) and their own eachform_control_test_N databases.
+DATABASE_URL = "postgres://eachform_control_test:{{env.EACHFORM_CONTROL_TEST_DB_PASSWORD | default(value='eachform_control_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/eachform_control_test?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 # Laravel's `s3` disk reads AWS_*; point it at the local SeaweedFS bucket.
 AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}"
 AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}"
@@ -270,14 +270,14 @@ AWS_BUCKET = "{{env.S3_BUCKET}}"
 AWS_ENDPOINT = "{{env.S3_ENDPOINT}}"
 AWS_USE_PATH_STYLE_ENDPOINT = "true"
 
-# Local control plane (P3-M): the `adaptive_control` database as its scoped role, the compose
+# Local control plane (P3-M): the `eachform_control` database as its scoped role, the compose
 # S3 bucket, and the database queue and cache (the scheduler's overlap locks need a shared store).
-# Signing needs ADAPTIVE_SIGNING_KEY_FILE, ADAPTIVE_SIGNING_CERT_FILE and ADAPTIVE_TRUST_ROOT_FILE;
+# Signing needs EACHFORM_SIGNING_KEY_FILE, EACHFORM_SIGNING_CERT_FILE and EACHFORM_TRUST_ROOT_FILE;
 # without them approvals and snapshot publication fail closed (docs/phase3/management.md).
 # management:serve and management:work default them to the dev keys in target/dev-keys
 # (`keys:dev`, which they depend on); set the variables to use other keys.
 [tasks."management:migrate"]
-description = "Apply apps/management migrations to the local adaptive_control database (needs infra:up)"
+description = "Apply apps/management migrations to the local eachform_control database (needs infra:up)"
 dir = "apps/management"
 run = "cargo run -q -p management --locked -- migrate --force"
 env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database" }
@@ -286,7 +286,7 @@ env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootc
 description = "Seed the dev org, users, fieldservice/development, tenants; print fresh CLI, runtime and build-worker tokens"
 depends = ["management:migrate"]
 dir = "apps/management"
-run = "cargo run -q -p management --locked -- adaptive:seed-dev"
+run = "cargo run -q -p management --locked -- eachform:seed-dev"
 env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database" }
 
 [tasks."management:serve"]
@@ -294,14 +294,14 @@ description = "Serve the management app on 127.0.0.1:${MANAGEMENT_PORT:-8000}"
 depends = ["keys:dev"]
 dir = "apps/management"
 run = "cargo run -q -p management --locked -- serve --port \"${MANAGEMENT_PORT:-8000}\""
-env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database", ADAPTIVE_SIGNING_KEY_FILE = "{{ env.ADAPTIVE_SIGNING_KEY_FILE | default(value=config_root ~ '/target/dev-keys/online.key.json') }}", ADAPTIVE_SIGNING_CERT_FILE = "{{ env.ADAPTIVE_SIGNING_CERT_FILE | default(value=config_root ~ '/target/dev-keys/online.cert.json') }}", ADAPTIVE_TRUST_ROOT_FILE = "{{ env.ADAPTIVE_TRUST_ROOT_FILE | default(value=config_root ~ '/target/dev-keys/trust-root.json') }}" }
+env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database", EACHFORM_SIGNING_KEY_FILE = "{{ env.EACHFORM_SIGNING_KEY_FILE | default(value=config_root ~ '/target/dev-keys/online.key.json') }}", EACHFORM_SIGNING_CERT_FILE = "{{ env.EACHFORM_SIGNING_CERT_FILE | default(value=config_root ~ '/target/dev-keys/online.cert.json') }}", EACHFORM_TRUST_ROOT_FILE = "{{ env.EACHFORM_TRUST_ROOT_FILE | default(value=config_root ~ '/target/dev-keys/trust-root.json') }}" }
 
 [tasks."management:work"]
 description = "Run the management queue worker and scheduler (snapshot publisher, reissue, lease expiry)"
 depends = ["keys:dev"]
 dir = "apps/management"
 run = "cargo build -q -p management --locked && (../../target/debug/management schedule:work & ../../target/debug/management queue:work; wait)"
-env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database", ADAPTIVE_SIGNING_KEY_FILE = "{{ env.ADAPTIVE_SIGNING_KEY_FILE | default(value=config_root ~ '/target/dev-keys/online.key.json') }}", ADAPTIVE_SIGNING_CERT_FILE = "{{ env.ADAPTIVE_SIGNING_CERT_FILE | default(value=config_root ~ '/target/dev-keys/online.cert.json') }}", ADAPTIVE_TRUST_ROOT_FILE = "{{ env.ADAPTIVE_TRUST_ROOT_FILE | default(value=config_root ~ '/target/dev-keys/trust-root.json') }}" }
+env = { APP_ENV = "local", DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}", AWS_ACCESS_KEY_ID = "{{env.S3_ACCESS_KEY_ID}}", AWS_SECRET_ACCESS_KEY = "{{env.S3_SECRET_ACCESS_KEY}}", AWS_DEFAULT_REGION = "{{env.S3_REGION}}", AWS_BUCKET = "{{env.S3_BUCKET}}", AWS_ENDPOINT = "{{env.S3_ENDPOINT}}", AWS_USE_PATH_STYLE_ENDPOINT = "true", QUEUE_CONNECTION = "database", CACHE_STORE = "database", EACHFORM_SIGNING_KEY_FILE = "{{ env.EACHFORM_SIGNING_KEY_FILE | default(value=config_root ~ '/target/dev-keys/online.key.json') }}", EACHFORM_SIGNING_CERT_FILE = "{{ env.EACHFORM_SIGNING_CERT_FILE | default(value=config_root ~ '/target/dev-keys/online.cert.json') }}", EACHFORM_TRUST_ROOT_FILE = "{{ env.EACHFORM_TRUST_ROOT_FILE | default(value=config_root ~ '/target/dev-keys/trust-root.json') }}" }
 
 # --- Reference field-service app (apps/reference-field-service) --------------
 # All need `mise run infra:up`. The app reads DATABASE_URL: the `fieldservice` database for
@@ -326,33 +326,33 @@ dir = "apps/reference-field-service"
 run = "pnpm run dev"
 env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 env.NEXT_TELEMETRY_DISABLED = "1"
-# The app signs runtime requests with the first key of ADAPTIVE_RUNTIME_KEYS (the runtime's key list).
-env.ADAPTIVE_RUNTIME_URL = "http://127.0.0.1:{{env.RUNTIME_PORT | default(value='7171')}}"
-env.ADAPTIVE_RUNTIME_KEY_ID = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | first}}"
-env.ADAPTIVE_RUNTIME_SECRET = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | last}}"
+# The app signs runtime requests with the first key of EACHFORM_RUNTIME_KEYS (the runtime's key list).
+env.EACHFORM_RUNTIME_URL = "http://127.0.0.1:{{env.RUNTIME_PORT | default(value='7171')}}"
+env.EACHFORM_RUNTIME_KEY_ID = "{{env.EACHFORM_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | first}}"
+env.EACHFORM_RUNTIME_SECRET = "{{env.EACHFORM_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | last}}"
 
 [tasks."refapp:complete-jobs"]
 description = "Batch-complete jobs: mise run refapp:complete-jobs --tenant tenant-a --user <email> <job-id>..."
 dir = "apps/reference-field-service"
 run = "pnpm run complete-jobs"
 env.DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASSWORD | default(value='fieldservice')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
-# The app signs runtime requests with the first key of ADAPTIVE_RUNTIME_KEYS (the runtime's key list).
-env.ADAPTIVE_RUNTIME_URL = "http://127.0.0.1:{{env.RUNTIME_PORT | default(value='7171')}}"
-env.ADAPTIVE_RUNTIME_KEY_ID = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | first}}"
-env.ADAPTIVE_RUNTIME_SECRET = "{{env.ADAPTIVE_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | last}}"
+# The app signs runtime requests with the first key of EACHFORM_RUNTIME_KEYS (the runtime's key list).
+env.EACHFORM_RUNTIME_URL = "http://127.0.0.1:{{env.RUNTIME_PORT | default(value='7171')}}"
+env.EACHFORM_RUNTIME_KEY_ID = "{{env.EACHFORM_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | first}}"
+env.EACHFORM_RUNTIME_SECRET = "{{env.EACHFORM_RUNTIME_KEYS | default(value='') | split(pat=',') | first | split(pat=':') | last}}"
 
 [tasks."refapp:contract"]
-description = "Export the reference app's Adaptive contract (src/server/adaptive.ts) to adaptive/contracts/"
+description = "Export the reference app's Eachform contract (src/server/eachform.ts) to adaptive/contracts/"
 dir = "apps/reference-field-service"
 run = [
-  "pnpm run adaptive:contract",
+  "pnpm run eachform:contract",
   "pnpm exec oxfmt --write adaptive/contracts/fieldservice.contract.json",
 ]
 
 [tasks."refapp:contract-check"]
-description = "Fail if the committed reference app contract differs from src/server/adaptive.ts (drift check)"
+description = "Fail if the committed reference app contract differs from src/server/eachform.ts (drift check)"
 dir = "apps/reference-field-service"
-run = "pnpm run adaptive:contract --check"
+run = "pnpm run eachform:contract --check"
 
 [tasks."refapp:runtime-config"]
 description = "Assemble the reference app's runtime config dir (target/refapp-runtime): local config pinned to its contract and feature bundle"
@@ -366,20 +366,20 @@ run = [
   "cp apps/reference-field-service/adaptive/contracts/fieldservice.contract.json target/refapp-runtime/contracts/",
   "cp -R target/features/installation-compliance target/refapp-runtime/features/",
   # Pin the contract and the freshly built manifest by digest (contractDigest, manifestDigest).
-  "node --conditions=@adaptive/source apps/reference-field-service/src/scripts/pin-runtime-config.ts target/refapp-runtime/adaptive.local.json",
+  "node --conditions=@eachform/source apps/reference-field-service/src/scripts/pin-runtime-config.ts target/refapp-runtime/adaptive.local.json",
 ]
 
 [tasks."refapp:runtime:up"]
 description = "Start (or restart) the runtime sidecar for the reference app in compose, on 127.0.0.1:$RUNTIME_PORT"
 depends = ["refapp:runtime-config"]
 run = "docker compose -f infra/compose.yml -f infra/compose.runtime.yml up -d --wait --force-recreate runtime"
-# Relative to infra/ (the first compose file's directory). Mounted read-only at /etc/adaptive.
-env.ADAPTIVE_RUNTIME_CONFIG_DIR = "../target/refapp-runtime"
+# Relative to infra/ (the first compose file's directory). Mounted read-only at /etc/eachform.
+env.EACHFORM_RUNTIME_CONFIG_DIR = "../target/refapp-runtime"
 
 [tasks."refapp:runtime:down"]
 description = "Stop the runtime sidecar (guarded completions then fail closed for every tenant)"
 run = "docker compose -f infra/compose.yml -f infra/compose.runtime.yml stop runtime"
-env.ADAPTIVE_RUNTIME_CONFIG_DIR = "../target/refapp-runtime"
+env.EACHFORM_RUNTIME_CONFIG_DIR = "../target/refapp-runtime"
 
 [tasks."refapp:test"]
 description = "Reference app tests, including the Postgres ones (resets the fieldservice_test database)"
@@ -395,10 +395,10 @@ run = "pnpm -C tests/e2e exec playwright install chromium"
 [tasks.e2e]
 description = "Phase 1 exit-gate tests: built reference app + real runtime + Postgres + Chromium (needs infra:up, e2e:browsers)"
 depends = ["ts:refapp", "refapp:runtime-config"]
-# E2E_RUNTIME=compose runs the adaptive-runtime:dev image instead of target/debug/adaptive-runtime.
+# E2E_RUNTIME=compose runs the eachform-runtime:dev image instead of target/debug/eachform-runtime.
 run = [
   # The Phase 2 e2e suite always runs the runtime binary, so build it in compose mode too.
-  "cargo build -q -p adaptive-runtime --bin adaptive-runtime --locked",
+  "cargo build -q -p eachform-runtime --bin eachform-runtime --locked",
   "pnpm -C tests/e2e exec vitest run",
 ]
 # The reference app's test database (reset by the run; don't run it alongside refapp:test).
@@ -408,12 +408,12 @@ env.NEXT_TELEMETRY_DISABLED = "1"
 # --- Managed-mode stack and the Phase 3 exit gate (docs/phase3/managed-stack.md) ---------
 [tasks."stack:binaries"]
 description = "Build the managed stack's binaries: management, the runtime sidecar and the build worker"
-run = "cargo build -q -p management -p adaptive-runtime -p adaptive-build-worker --bins --locked"
+run = "cargo build -q -p management -p eachform-runtime -p eachform-build-worker --bins --locked"
 
 [tasks."stack:managed"]
 description = "Run the managed-mode stack in the foreground: management (web, queue, scheduler), build worker, runtime syncing signed snapshots, reference app (needs infra:up)"
 depends = ["ts:refapp", "ts:management", "keys:dev", "refapp:migrate", "stack:binaries"]
-run = "node --conditions=@adaptive/source tests/e2e/src/managed/main.ts"
+run = "node --conditions=@eachform/source tests/e2e/src/managed/main.ts"
 # Ports: MANAGEMENT_PORT, RUNTIME_PORT and APP_ORIGIN from .env. The dev control database (the
 # same one management:serve uses) and the reference app's development database.
 env.STACK_CONTROL_DATABASE_URL = "{{env.CONTROL_DATABASE_URL}}&sslrootcert={{env.PGSSLROOTCERT}}"
@@ -425,9 +425,9 @@ description = "Phase 3 exit gate: install, ack, atomic activation, rollback, out
 depends = ["ts:refapp", "ts:management", "keys:dev", "stack:binaries"]
 run = "pnpm -C tests/e2e exec vitest run --config vitest.managed.config.ts"
 # The reference app's test database (reset by the run; don't run it alongside e2e or refapp:test)
-# and a role that may create the run's own control database (adaptive_control_e2e, recreated).
+# and a role that may create the run's own control database (eachform_control_e2e, recreated).
 env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice_test?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
-env.E2E_CONTROL_ADMIN_URL = "postgres://adaptive_control_test:{{env.ADAPTIVE_CONTROL_TEST_DB_PASSWORD | default(value='adaptive_control_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/postgres?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
+env.E2E_CONTROL_ADMIN_URL = "postgres://eachform_control_test:{{env.EACHFORM_CONTROL_TEST_DB_PASSWORD | default(value='eachform_control_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/postgres?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 env.NEXT_TELEMETRY_DISABLED = "1"
 
 # --- Protocol ---------------------------------------------------------------
@@ -477,7 +477,7 @@ run = ["docker compose -f infra/compose.yml down -v", "rm -rf infra/data"]
 [tasks."tls:check"]
 description = "Assert TLS 1.3 + X25519MLKEM768 on local Postgres and refusal of TLS 1.2, plaintext and classical-only clients"
 run = "pnpm exec vitest run --project node packages/server-sdk/src/tls.postgres.test.ts"
-env.ADAPTIVE_TLS_CHECK = "1"
+env.EACHFORM_TLS_CHECK = "1"
 # The local superuser: reading the server's `ssl_groups` needs pg_read_all_settings. The test
 # only reads that setting and its own pg_stat_ssl row.
 env.TLS_CHECK_DATABASE_URL = "postgres://{{env.POSTGRES_SUPERUSER | default(value='postgres')}}:{{env.POSTGRES_SUPERUSER_PASSWORD | default(value='postgres')}}@127.0.0.1:{{env.POSTGRES_PORT}}/postgres?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
@@ -495,8 +495,8 @@ run = "docker compose -f infra/compose.yml -f infra/compose.redis.yml stop redis
 [tasks."storage:test"]
 description = "Storage adapter conformance and isolation suites on Postgres, Redis, SQLite and memory (needs infra:up, storage:redis:up)"
 run = "pnpm exec vitest run --project node packages/server-sdk/src/storage"
-env.ADAPTIVE_STORAGE_TEST = "1"
-# The restricted adaptive_runtime role (owns its database, not a superuser): each test creates
+env.EACHFORM_STORAGE_TEST = "1"
+# The restricted eachform_runtime role (owns its database, not a superuser): each test creates
 # and drops its own p2s_* schema there.
-env.STORAGE_TEST_DATABASE_URL = "postgres://adaptive_runtime:{{env.ADAPTIVE_RUNTIME_DB_PASSWORD | default(value='adaptive_runtime')}}@127.0.0.1:{{env.POSTGRES_PORT}}/adaptive_runtime?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
+env.STORAGE_TEST_DATABASE_URL = "postgres://eachform_runtime:{{env.EACHFORM_RUNTIME_DB_PASSWORD | default(value='eachform_runtime')}}@127.0.0.1:{{env.POSTGRES_PORT}}/eachform_runtime?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 env.STORAGE_TEST_REDIS_URL = "redis://127.0.0.1:{{env.REDIS_PORT | default(value='63790')}}"

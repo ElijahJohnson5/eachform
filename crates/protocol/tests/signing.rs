@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use adaptive_protocol::signing::{
+use eachform_protocol::signing::{
     self, ResponseKey, ResponseSigningInput, body_sha256_hex, is_timestamp_fresh,
     parse_runtime_keys, parse_timestamp, sign, sign_response, signing_string, verify,
     verify_response,

@@ -24,6 +24,7 @@ import { createHash } from 'node:crypto';
 
 import { utf8Length } from './adapter.ts';
 
+// Stored identity, not a missed rename: existing feature records live under this prefix.
 /** Root of every key the SDK writes; the `v1` is the key layout version. */
 export const KEY_ROOT = 'adaptive/v1';
 

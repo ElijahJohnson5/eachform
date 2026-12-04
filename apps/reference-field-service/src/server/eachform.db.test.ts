@@ -1,14 +1,14 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { postgresStorageSql } from '@adaptive/server/storage/postgres';
+import { postgresStorageSql } from '@eachform/server/storage/postgres';
 import { describe, expect, it } from 'vitest';
 
-import { fakeRuntime } from '../test/adaptive-env.ts';
 import { actorFor, useSeededDatabase } from '../test/db.ts';
-import { adaptive, trustedContextFor } from './adaptive.ts';
+import { fakeRuntime } from '../test/eachform-env.ts';
 import { getPool } from './db/client.ts';
 import { USERS } from './db/seed-data.ts';
+import { eachform, trustedContextFor } from './eachform.ts';
 
 useSeededDatabase();
 
@@ -33,12 +33,12 @@ async function fixtures(kind: 'valid' | 'invalid'): Promise<[string, unknown][]>
   );
 }
 
-describe('Adaptive contract', () => {
+describe('Eachform contract', () => {
   it('matches the committed contract file (run `mise run refapp:contract` after changes)', async () => {
     const file = fileURLToPath(
       new URL('../../adaptive/contracts/fieldservice.contract.json', import.meta.url),
     );
-    expect(await adaptive.checkContract(file)).toMatchObject({ upToDate: true });
+    expect(await eachform.checkContract(file)).toMatchObject({ upToDate: true });
   });
 
   it('keeps feature storage in its own schema, created by migration 0005', async () => {
@@ -55,7 +55,7 @@ describe('Adaptive contract', () => {
   });
 
   it('declares one slot, one resource, one action and one guard hook, with no schema warnings', () => {
-    const { bundle, warnings } = adaptive.exportContract();
+    const { bundle, warnings } = eachform.exportContract();
     expect(Object.keys(bundle.slots)).toEqual(['job.details.sidebar']);
     expect(Object.keys(bundle.resources)).toEqual(['jobs.get']);
     expect(bundle.actions['jobs.recordInspection']).toMatchObject({
@@ -77,7 +77,7 @@ describe('Adaptive contract', () => {
       const results: Record<string, string> = {};
       for (const [name, input] of inputs) {
         // oxlint-disable-next-line no-await-in-loop -- one fixture at a time
-        const decision = await adaptive.evaluateGuard('job.beforeComplete', input, { context });
+        const decision = await eachform.evaluateGuard('job.beforeComplete', input, { context });
         results[name] =
           decision.outcome === 'unavailable' ? decision.unavailable.kind : decision.outcome;
       }

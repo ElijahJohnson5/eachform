@@ -1,5 +1,5 @@
 /**
- * `@adaptive/cli`: the `adaptive` command-line client for the control plane (`bin.ts`), and its
+ * `@eachform/cli`: the `eachform` command-line client for the control plane (`bin.ts`), and its
  * building blocks for scripts and tests.
  */
 

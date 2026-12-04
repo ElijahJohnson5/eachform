@@ -1,5 +1,5 @@
 // The Postgres adapter against the compose Postgres (TLS 1.3 only, ADR-0010). Needs
-// `mise run infra:up`; runs in `mise run storage:test` (ADAPTIVE_STORAGE_TEST=1) and is skipped in
+// `mise run infra:up`; runs in `mise run storage:test` (EACHFORM_STORAGE_TEST=1) and is skipped in
 // the plain unit test run. Every test gets its own scratch schema, dropped afterwards.
 
 import { randomBytes } from 'node:crypto';
@@ -11,7 +11,7 @@ import { postgresTlsConfig } from '../tls.ts';
 import { describeStorageAdapter } from './conformance.ts';
 import { postgresStorageSql, postgresStore } from './postgres.ts';
 
-const enabled = process.env['ADAPTIVE_STORAGE_TEST'] === '1';
+const enabled = process.env['EACHFORM_STORAGE_TEST'] === '1';
 
 function databaseUrl(): string {
   const url = process.env['STORAGE_TEST_DATABASE_URL'];

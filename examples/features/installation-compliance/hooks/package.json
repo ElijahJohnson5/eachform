@@ -1,10 +1,10 @@
 {
-  "name": "@adaptive-example/installation-compliance-hooks",
+  "name": "@eachform-example/installation-compliance-hooks",
   "version": "0.0.0",
   "private": true,
   "description": "Guard sources for the installation-compliance reference feature, plus hostile sandbox test guests.",
   "type": "module",
   "dependencies": {
-    "@adaptive/guest": "workspace:*"
+    "@eachform/guest": "workspace:*"
   }
 }

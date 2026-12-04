@@ -115,4 +115,4 @@ jobs:
         run: docker compose -f infra/compose.yml -f infra/compose.runtime.yml logs --no-color
         env:
           # Only to satisfy the compose file's required variable; nothing is started.
-          ADAPTIVE_RUNTIME_KEYS: logs:0000000000000000000000000000000000000000000000000000000000000000
+          EACHFORM_RUNTIME_KEYS: logs:0000000000000000000000000000000000000000000000000000000000000000

@@ -1,5 +1,5 @@
 {
-  "name": "@adaptive/e2e",
+  "name": "@eachform/e2e",
   "version": "0.0.0",
   "private": true,
   "description": "Exit-gate tests: reference app + real runtime + Postgres + a real browser (Phase 1), the Phase 2 SDK flow against the real runtime, and the Phase 3 managed-mode stack (management, build worker, runtime syncing signed snapshots).",
@@ -9,9 +9,9 @@
     "test:managed": "vitest run --config vitest.managed.config.ts"
   },
   "devDependencies": {
-    "@adaptive/protocol": "workspace:*",
-    "@adaptive/react": "workspace:*",
-    "@adaptive/server": "workspace:*",
+    "@eachform/protocol": "workspace:*",
+    "@eachform/react": "workspace:*",
+    "@eachform/server": "workspace:*",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "pg": "catalog:",

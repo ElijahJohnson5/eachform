@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use adaptive_protocol::SourceBundle;
-use adaptive_protocol::encoding::base64_decode;
+use eachform_protocol::SourceBundle;
+use eachform_protocol::encoding::base64_decode;
 use laravel::db;
 use laravel::model::create;
 use serde_json::json;
@@ -15,7 +15,7 @@ use crate::support::errors::{OrNotFound, RegistryError};
 use crate::support::{blobs, digest, json, paths};
 
 pub const MAX_FILES: usize = 64;
-pub const MAX_PATH_DEPTH: usize = adaptive_protocol::MAX_PATH_SEGMENTS;
+pub const MAX_PATH_DEPTH: usize = eachform_protocol::MAX_PATH_SEGMENTS;
 pub const SOURCE_EXTENSIONS: &[&str] = &[".json", ".ts", ".md"];
 /// The route's body cap. The `source-bundle` document's own limit (1.5 MiB: base64 of the
 /// protocol's 1 MiB of files plus framing) applies inside it.

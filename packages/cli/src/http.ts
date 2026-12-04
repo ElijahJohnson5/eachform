@@ -2,7 +2,7 @@
  * The management API client (`/api/v1`). Every request carries the bearer token and a fresh
  * `x-trace-id` (printed with every error, recorded in the control plane's audit log). `https:`
  * is TLS 1.3 only with post-quantum key exchange (X25519MLKEM768), the settings of
- * `@adaptive/server/tls` (ADR-0010). Plain `http:` is accepted only for a loopback host, unless
+ * `@eachform/server/tls` (ADR-0010). Plain `http:` is accepted only for a loopback host, unless
  * the user passes `--allow-plain-http`, because the token would travel in clear text. Redirects
  * are never followed (a redirect must not carry the token elsewhere), and response bodies are
  * read up to a bound.
@@ -15,7 +15,7 @@ import { Agent, request as httpsRequest } from 'node:https';
 import type { AgentOptions } from 'node:https';
 import { isIP } from 'node:net';
 
-import { secureTlsOptions } from '@adaptive/server/tls';
+import { secureTlsOptions } from '@eachform/server/tls';
 
 import { ApiError, CliError, TransportError, printable } from './errors.ts';
 
@@ -159,7 +159,7 @@ export class ManagementClient {
     const headers: Record<string, string> = {
       accept: 'application/json',
       authorization: `Bearer ${this.#token}`,
-      'user-agent': 'adaptive-cli/0.0.0',
+      'user-agent': 'eachform-cli/0.0.0',
       'x-trace-id': traceId,
     };
     if (options.body) {

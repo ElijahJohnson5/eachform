@@ -1,4 +1,4 @@
-import { postgresTlsConfig } from '@adaptive/server/tls';
+import { postgresTlsConfig } from '@eachform/server/tls';
 import { Pool } from 'pg';
 
 import { migrate } from '../server/db/migrate.ts';

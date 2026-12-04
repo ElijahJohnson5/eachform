@@ -9,7 +9,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use adaptive_protocol::utc::{UnixSeconds, now_unix_seconds};
+use eachform_protocol::utc::{UnixSeconds, now_unix_seconds};
 
 /// A source of Unix time in seconds.
 pub trait Clock: Send + Sync + fmt::Debug {

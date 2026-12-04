@@ -30,7 +30,7 @@ pub struct IndexProps {
 
 /// `GET /orgs/{org}/apps/{app}/environments/{environment}/credentials`: runtime credentials by
 /// prefix, scopes and use. Build-worker credentials are platform-wide (no organization), so an
-/// organization owner must not mint them: operators do, on the console (`adaptive:seed-dev`).
+/// organization owner must not mint them: operators do, on the console (`eachform:seed-dev`).
 pub async fn index(
     user: Authenticated<User>,
     Params((org, app, name)): Params<(String, String, String)>,

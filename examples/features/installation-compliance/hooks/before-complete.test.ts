@@ -1,4 +1,4 @@
-import { type GuardEnvelope, serializeGuardResult } from '@adaptive/guest';
+import { type GuardEnvelope, serializeGuardResult } from '@eachform/guest';
 import { describe, expect, it } from 'vitest';
 
 import { type BeforeCompleteInput, checkBeforeComplete, guard } from './before-complete.ts';

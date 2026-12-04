@@ -4,12 +4,12 @@
  * without it, and the optional `records.collections` allowlist bounds what a runtime answer may
  * point a slot at.
  */
-import type { FormNode, UiTree } from '@adaptive/protocol';
+import type { FormNode, UiTree } from '@eachform/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { AdaptiveConfigError } from './errors.ts';
-import { createAdaptiveServer } from './server.ts';
+import { EachformConfigError } from './errors.ts';
+import { createEachformServer } from './server.ts';
 import { deadlines, deferred, untilPending } from './test-clock.ts';
 import {
   FEATURE,
@@ -39,7 +39,7 @@ afterEach(async () => {
 
 async function slotPanels(fx: Phase2Fixture, jobId = 'job_1'): Promise<{ data: unknown }[]> {
   const response = await fx.server.handleSlotRequest(
-    browserPost('/api/adaptive/slots', { slot: SLOT, slotContext: { jobId } }),
+    browserPost('/api/eachform/slots', { slot: SLOT, slotContext: { jobId } }),
   );
   expect(response.status).toBe(200);
   const body: { panels: { data: unknown }[] } = JSON.parse(await response.text());
@@ -51,7 +51,7 @@ async function save(
   overrides: Record<string, unknown> = {},
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const response = await fx.server.handleSubmitRequest(
-    browserPost('/api/adaptive/submit', {
+    browserPost('/api/eachform/submit', {
       slot: SLOT,
       slotContext: { jobId: 'job_1' },
       feature: FEATURE,
@@ -73,7 +73,7 @@ function recordKeys(fx: Phase2Fixture): string[] {
 
 function dropReasons(fx: Phase2Fixture): unknown[] {
   return fx.capture.events
-    .filter((event) => event.event === 'adaptive.slot.panel_dropped')
+    .filter((event) => event.event === 'eachform.slot.panel_dropped')
     .map((event) => event.fields['reason']);
 }
 
@@ -251,7 +251,7 @@ describe('records.collections (host allowlist)', () => {
 });
 
 function server() {
-  return createAdaptiveServer({ appId: 'app_x', environment: 'test' });
+  return createEachformServer({ appId: 'app_x', environment: 'test' });
 }
 
 const base = {
@@ -275,21 +275,21 @@ describe('slot registration', () => {
   ])('refuses records %s', (_, records) => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- deliberately invalid
     expect(() => server().slot('job.sidebar', { ...base, records } as never)).toThrow(
-      AdaptiveConfigError,
+      EachformConfigError,
     );
   });
 
   it('accepts authorize with or without an allowlist, and keeps records out of the contract', () => {
-    const adaptive = server();
-    adaptive.slot('job.sidebar', { ...base, records: { authorize: (): boolean => true } });
-    adaptive.slot('job.header', {
+    const eachform = server();
+    eachform.slot('job.sidebar', { ...base, records: { authorize: (): boolean => true } });
+    eachform.slot('job.header', {
       ...base,
       records: {
         authorize: async (): Promise<boolean> => true,
         collections: { 'my-feature': ['notes'] },
       },
     });
-    const { bundle } = adaptive.exportContract();
+    const { bundle } = eachform.exportContract();
     expect(Object.keys(bundle.slots).toSorted()).toEqual(['job.header', 'job.sidebar']);
     expect(JSON.stringify(bundle)).not.toContain('my-feature');
     expect(JSON.stringify(bundle)).not.toContain('records');

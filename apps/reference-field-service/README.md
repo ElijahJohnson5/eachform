@@ -2,7 +2,7 @@
 
 A deliberately ordinary multi-tenant field-service SaaS (spec §12): organizations, technicians,
 supervisors, jobs and job photos, with a web UI, a REST API and a batch script. It was built without
-extension points and tagged `ref-app-baseline`; the Phase 1 integration of Adaptive (one slot,
+extension points and tagged `ref-app-baseline`; the Phase 1 integration of Eachform (one slot,
 one read resource, one guard hook) and the Phase 2 additions (feature storage, one host action,
 a feature form) sit on top of that tag so their effort can be measured
 (`docs/phase1/integration-report.md`, `docs/phase2/integration-report.md`).
@@ -16,21 +16,21 @@ versions are pinned in the `catalog:` in `pnpm-workspace.yaml`.
 ```sh
 mise run infra:up            # Postgres (creates the fieldservice and fieldservice_test DBs)
 mise run refapp:seed         # apply migrations, then replace all data with the demo data below
-mise run runtime:image       # once: build the runtime sidecar image (adaptive-runtime:dev)
+mise run runtime:image       # once: build the runtime sidecar image (eachform-runtime:dev)
 mise run refapp:runtime:up   # bundle the feature, assemble and pin the runtime config, start the sidecar
 mise run refapp:dev          # next dev on http://localhost:3000
 ```
 
-`.env` needs `ADAPTIVE_RUNTIME_KEYS` (`echo "dev-1:$(openssl rand -hex 32)"`): the runtime accepts
+`.env` needs `EACHFORM_RUNTIME_KEYS` (`echo "dev-1:$(openssl rand -hex 32)"`): the runtime accepts
 that key and the app signs with its first entry. Open the app at exactly **`APP_ORIGIN`**
 (`http://localhost:3000` by default; not `127.0.0.1`, which is a different origin): the slot
 route only accepts browser requests whose `Origin` is `APP_ORIGIN` and answers 403 otherwise, so
 the feature panel doesn't render. The server log then says so
-(`adaptive.slot.origin_rejected` with the received and expected origin). To use another host or
+(`eachform.slot.origin_rejected` with the received and expected origin). To use another host or
 port, set `APP_ORIGIN` (and `PORT`) in `.env`.
 
 Without the runtime the app still runs, but every job completion fails closed with 503
-`completion_unavailable` (see "Adaptive integration").
+`completion_unavailable` (see "Eachform integration").
 
 The tasks set `DATABASE_URL` from the repo-root `.env` (`FIELDSERVICE_DB_PASSWORD`,
 `POSTGRES_PORT`). To run the package scripts by hand, export
@@ -108,7 +108,7 @@ supervisor) and `_3` (not verified). All ids are in `src/server/db/seed-data.ts`
   digest; never the input).
 - The organization and user always come from the session or API token, never from the request.
 
-## Adaptive integration
+## Eachform integration
 
 Tenant `tenant-a` (Acme) has the `installation-compliance` feature installed
 (`adaptive/adaptive.local.json`); `tenant-b` (Birch) has nothing. The feature adds an inspection
@@ -119,14 +119,14 @@ the host has recorded it (`jobs.recordInspection` or "Mark checklist complete").
 
 | File                                            | What                                                                                                                                                                                                                     |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/server/adaptive.ts`                        | `createAdaptiveServer` (app `fieldservice`, env `development`), `resolveContext`, resource `jobs.get`, action `jobs.recordInspection`, hook `job.beforeComplete`, slot `job.details.sidebar`, feature storage, `onAudit` |
-| `src/server/adaptive/completion-guard.ts`       | Builds the snapshot from host records and calls the guard inside `completeJob`                                                                                                                                           |
-| `app/api/adaptive/slots/route.ts`               | Same-origin slot route (`adaptive.handleSlotRequest`)                                                                                                                                                                    |
-| `app/(app)/jobs/[id]/page.tsx`                  | `<AdaptiveSlot name="job.details.sidebar" …>` in the job page's sidebar (a server component; no wrapper of the app's own)                                                                                                |
-| `src/ui/adaptive-components.tsx`                | Panels and form controls render with the app's Tailwind styles, each panel in a card (`Panel`)                                                                                                                           |
+| `src/server/eachform.ts`                        | `createEachformServer` (app `fieldservice`, env `development`), `resolveContext`, resource `jobs.get`, action `jobs.recordInspection`, hook `job.beforeComplete`, slot `job.details.sidebar`, feature storage, `onAudit` |
+| `src/server/eachform/completion-guard.ts`       | Builds the snapshot from host records and calls the guard inside `completeJob`                                                                                                                                           |
+| `app/api/eachform/slots/route.ts`               | Same-origin slot route (`eachform.handleSlotRequest`)                                                                                                                                                                    |
+| `app/(app)/jobs/[id]/page.tsx`                  | `<EachformSlot name="job.details.sidebar" …>` in the job page's sidebar (a server component; no wrapper of the app's own)                                                                                                |
+| `src/ui/eachform-components.tsx`                | Panels and form controls render with the app's Tailwind styles, each panel in a card (`Panel`)                                                                                                                           |
 | `adaptive/contracts/fieldservice.contract.json` | The exported contract (committed; `refapp:contract-check` in `check` fails on drift)                                                                                                                                     |
 | `adaptive/adaptive.local.json`                  | The runtime's local installation config (tenant A: `jobs.read`, `inspections.write`); `refapp:runtime-config` pins it to the contract and bundle                                                                         |
-| `app/api/adaptive/submit/route.ts`              | Same-origin submit route for feature forms (`adaptive.handleSubmitRequest`)                                                                                                                                              |
+| `app/api/eachform/submit/route.ts`              | Same-origin submit route for feature forms (`eachform.handleSubmitRequest`)                                                                                                                                              |
 | `migrations/0005_adaptive_feature_storage.sql`  | Feature storage table `adaptive.feature_storage` (the SDK's Postgres adapter DDL)                                                                                                                                        |
 | `src/server/audit/action-audit.ts`              | The app's action audit log (`onAudit`), table `action_audit_events` (migration 0004)                                                                                                                                     |
 | `src/scripts/pin-runtime-config.ts`             | Sets `contractDigest`/`manifestDigest` in the assembled runtime config                                                                                                                                                   |
@@ -161,25 +161,25 @@ in `docs/plans/phase1-plan.md`).
 **Managed mode (Phase 3).** With the runtime syncing signed snapshots from the control plane
 (`mise run stack:managed`, [docs/phase3/managed-stack.md](../../docs/phase3/managed-stack.md)),
 the app opts in to the signed installation index with two settings and no code beyond
-`installationIndex: installationIndexFromEnv()`: `ADAPTIVE_TRUST_ROOT` (the control plane's
+`installationIndex: installationIndexFromEnv()`: `EACHFORM_TRUST_ROOT` (the control plane's
 `trust-root.json`; `mise run keys:dev` writes `target/dev-keys/trust-root.json`) and
-`ADAPTIVE_ENVIRONMENT_ID` (printed by `mise run management:seed`, shown in the management UI's
+`EACHFORM_ENVIRONMENT_ID` (printed by `mise run management:seed`, shown in the management UI's
 integration guide). Then, during a runtime outage, a tenant the newest verified index proves has
 no `job.beforeComplete` guard (tenant B) can still complete jobs; tenant A still fails closed.
 Neither set (local mode, `next build`, the contract export): the bypass is off. The feature
 itself then comes from the control plane, not from `adaptive/adaptive.local.json`.
 
-**Slots.** The browser posts `{ slot, slotContext: { jobId } }` to `/api/adaptive/slots` with the
+**Slots.** The browser posts `{ slot, slotContext: { jobId } }` to `/api/eachform/slots` with the
 `x-adaptive-request: 1` header. The SDK asks the runtime which panels apply to the session's
 tenant, then resolves `jobs.get` with the app's `getJobForActor`, so a job the user can't see
 yields no panel (logged with a diagnostic id). The browser never talks to the runtime.
 
-**Feature storage.** `createAdaptiveServer({ storage: postgresStore({ pool, schema: 'adaptive' }) })`
+**Feature storage.** `createEachformServer({ storage: postgresStore({ pool, schema: 'adaptive' }) })`
 keeps feature records (the checklist answers, one record per job, keyed by job id under the
 session's tenant) and the stored results of action calls in `adaptive.feature_storage`, created
 by migration 0005 with exactly the SDK's DDL. What development uses: the app's own Postgres, role
 (`fieldservice`) and pool, handed over lazily (`{ query, connect }` that calls `getPool()`) because
-`next build` and the contract export import `adaptive.ts` without a database. The schema keeps
+`next build` and the contract export import `eachform.ts` without a database. The schema keeps
 feature data apart from the app's tables, and `PUBLIC` has no rights on it. In production, follow
 the SDK's isolation advice instead: a login role that may only use the `adaptive` schema
 (`USAGE` on it, `SELECT, INSERT, UPDATE, DELETE` on the table; see the migration) and a second
@@ -192,13 +192,13 @@ labelsApplied }` → `{ checklistComplete }`, permission `inspections.write`) is
 sidebar slot (`actions: ['jobs.recordInspection']`), so a feature form can trigger it and nothing
 else can. `authorize` is the app's checklist writer rule (`canRecordEvidence`), `run` calls
 `recordInspection` (the host decides what a complete inspection is), the SDK makes each call
-idempotent per key and reports it to `onAudit`. The form's submit goes to `/api/adaptive/submit`:
+idempotent per key and reports it to `onAudit`. The form's submit goes to `/api/eachform/submit`:
 the SDK re-resolves the panel through the runtime, checks the values against the form and the
 collection, checks that the panel still renders for this user (`jobs.get`'s access rule),
 authorizes the action, saves the record (compare-and-set on its version: a stale form is a 409),
 then runs the action and returns the refreshed panel.
 
-**Form components.** `src/ui/adaptive-components.tsx` also maps `Form`, `Checkbox`, `Input`,
+**Form components.** `src/ui/eachform-components.tsx` also maps `Form`, `Checkbox`, `Input`,
 `Button` and `SubmitStatus` to the app's styles, keeping the SDK's accessibility contract (labels,
 `aria-invalid`/`aria-describedby`, alert/status roles, focus by id).
 
@@ -212,10 +212,10 @@ app/                         Next.js routes
   (app)/jobs/[id]/page.tsx   job details: main column + <aside> sidebar, photos, Complete button
   (app)/jobs/[id]/actions.ts completeJobAction (server action)
   api/jobs/...               REST route handlers (thin wrappers over src/server/api)
-  api/adaptive/slots/        same-origin slot route for feature panels
-  api/adaptive/submit/       same-origin submit route for feature forms
+  api/eachform/slots/        same-origin slot route for feature panels
+  api/eachform/submit/       same-origin submit route for feature forms
 src/server/                  server-only code (`import 'server-only'`)
-  adaptive.ts, adaptive/     Adaptive contract (resource, action, hook, slot, storage) and the guard call
+  eachform.ts, eachform/     Eachform contract (resource, action, hook, slot, storage) and the guard call
   audit/                     action audit log (onAudit)
   auth/                      sessions, API tokens, password hashing, request authentication
   db/                        Drizzle schema, pool, migration runner, seed
@@ -226,7 +226,7 @@ src/server/                  server-only code (`import 'server-only'`)
 src/ui/                      formatting, status badge, feature slot and its host components
 src/scripts/                 CLI entry points (migrate, seed, complete-jobs, create-api-token,
                              export-contract, pin-runtime-config)
-adaptive/                    exported contract + the runtime's local installation config
+eachform/                    exported contract + the runtime's local installation config
 migrations/                  SQL migrations, applied in order and recorded in schema_migrations
 ```
 
@@ -277,14 +277,14 @@ rely on Next.js's built-in Origin/Host check.
 - `mise run refapp:test` runs everything with this directory's `vitest.config.ts`, including
   `*.db.test.ts` (completion permissions, cross-tenant access, state transitions, row-lock
   races, REST auth/RBAC/CSRF, sessions and tokens, the batch command and script, the inspection
-  service, the audit log, and `adaptive/inspection.db.test.ts`: the checklist form submitted
+  service, the audit log, and `eachform/inspection.db.test.ts`: the checklist form submitted
   through the submit route with the feature's real tree and storage, against Postgres feature
   storage). It drops and re-migrates the `fieldservice_test` schemas (`public`, `adaptive`) once
   per run and reseeds before each test, and
   refuses to touch a database whose name doesn't end in `_test`. Guard calls go to the SDK's
-  fake runtime (`@adaptive/server/testing`, set up in `src/test/adaptive-env.ts`; it checks
+  fake runtime (`@eachform/server/testing`, set up in `src/test/eachform-env.ts`; it checks
   signatures and MACs its answers like the real one) that each test can make allow, deny, fail,
-  answer 401/503 or impersonate; `adaptive.db.test.ts` also checks the contract file and that
+  answer 401/503 or impersonate; `eachform.db.test.ts` also checks the contract file and that
   the hook schema accepts and rejects every protocol fixture like the reference schema.
 - `mise run e2e` (`tests/e2e`) runs the exit-gate tests against the real runtime, the built app
   and Chromium.
@@ -298,13 +298,13 @@ rely on Next.js's built-in Origin/Host check.
 - **Node type stripping:** the scripts run `.ts` files directly with Node
   (`node --conditions=react-server …`; the condition makes `server-only` importable outside
   Next.js). `erasableSyntaxOnly` keeps the code compatible with that.
-- **@adaptive packages:** Next.js 16 builds with Turbopack, which can't use the workspace's
-  `@adaptive/source` export condition, so the app imports the packages' built `dist/` (`mise run
+- **@eachform packages:** Next.js 16 builds with Turbopack, which can't use the workspace's
+  `@eachform/source` export condition, so the app imports the packages' built `dist/` (`mise run
   sdk:build`; `ts:refapp` depends on `ts:typecheck`). Scripts and tests load the TS sources with
-  `--conditions=@adaptive/source`. Checked again in DX1 (Next.js 16.4.6): Turbopack has no
+  `--conditions=@eachform/source`. Checked again in DX1 (Next.js 16.4.6): Turbopack has no
   custom resolve conditions (`turbopack.resolveAlias` only knows `browser`), and
   `transpilePackages` doesn't change which export is picked. Aliasing every entry point
-  (`@adaptive/server`, `/tls`, `@adaptive/react`, `@adaptive/protocol`, `/signing`) to its `src/`
+  (`@eachform/server`, `/tls`, `@eachform/react`, `@eachform/protocol`, `/signing`) to its `src/`
   file does bundle, but it copies each package's exports map into `next.config.ts` (a missed
   subpath silently falls back to a stale `dist/`), `next build`'s type check still needs the
   referenced projects' declarations from `tsc -b` (TS6305 otherwise), and the app would no

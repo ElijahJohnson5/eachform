@@ -1,9 +1,9 @@
 /**
- * Canonical wire types and validation for the adaptive protocol.
+ * Canonical wire types and validation for the eachform protocol.
  *
  * The JSON Schemas in `/protocol/schemas` (draft 2020-12) are the source of truth; types and the
  * schema registry in `./generated` are produced from them by `mise run protocol:generate`. Every
- * inbound document goes through the same four stages as in the Rust crate `adaptive-protocol`:
+ * inbound document goes through the same four stages as in the Rust crate `eachform-protocol`:
  * limits → parse → schema → semantic (see {@link Stage}).
  */
 

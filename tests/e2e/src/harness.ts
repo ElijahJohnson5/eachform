@@ -112,7 +112,7 @@ export function slotRequest(
     'x-adaptive-request': '1',
     ...overrides.headers,
   }).filter(([, value]) => value !== '');
-  return call('POST', '/api/adaptive/slots', { base, body, headers: Object.fromEntries(headers) });
+  return call('POST', '/api/eachform/slots', { base, body, headers: Object.fromEntries(headers) });
 }
 
 /** A browser-shaped submit request (`submit-request`), with the same defaults as slotRequest. */
@@ -129,7 +129,7 @@ export function submitRequest(
     'x-adaptive-request': '1',
     ...overrides.headers,
   }).filter(([, value]) => value !== '');
-  return call('POST', '/api/adaptive/submit', { base, body, headers: Object.fromEntries(headers) });
+  return call('POST', '/api/eachform/submit', { base, body, headers: Object.fromEntries(headers) });
 }
 
 /** A stored feature record, from its storage key (`adaptive/v1/<app>/<env>/<tenant>/...`). */
@@ -191,16 +191,16 @@ export function completeViaBatch(
     process.execPath,
     [
       '--conditions=react-server',
-      '--conditions=@adaptive/source',
+      '--conditions=@eachform/source',
       'src/scripts/complete-jobs.ts',
       ...args,
     ],
     {
       PATH: process.env['PATH'] ?? '',
       DATABASE_URL: env.databaseUrl,
-      ADAPTIVE_RUNTIME_URL: runtime.url ?? env.runtimeUrl,
-      ADAPTIVE_RUNTIME_KEY_ID: env.runtimeKey.id,
-      ADAPTIVE_RUNTIME_SECRET: runtime.secret ?? env.runtimeKey.secret,
+      EACHFORM_RUNTIME_URL: runtime.url ?? env.runtimeUrl,
+      EACHFORM_RUNTIME_KEY_ID: env.runtimeKey.id,
+      EACHFORM_RUNTIME_SECRET: runtime.secret ?? env.runtimeKey.secret,
     },
     new URL('../../../apps/reference-field-service/', import.meta.url).pathname,
   );
@@ -262,7 +262,7 @@ export async function setRuntimePaused(paused: boolean): Promise<void> {
     {
       ...process.env,
       ...control.env,
-      ADAPTIVE_RUNTIME_CONFIG_DIR: '../target/refapp-runtime',
+      EACHFORM_RUNTIME_CONFIG_DIR: '../target/refapp-runtime',
     },
   );
   if (result.code !== 0) throw new Error(result.stderr);

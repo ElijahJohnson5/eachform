@@ -10,8 +10,8 @@ Cross-plane, host, security and outage tests (spec §15): the exit gates of
 - the real runtime sidecar with the app's local installation config (`target/refapp-runtime`,
   pinned to the contract and the freshly built bundle: tenant-a has installation-compliance
   with the inspection checklist form, tenant-b nothing), as a process
-  (`target/debug/adaptive-runtime`, default) or as the compose service (`E2E_RUNTIME=compose`,
-  image `adaptive-runtime:dev`, as in CI),
+  (`target/debug/eachform-runtime`, default) or as the compose service (`E2E_RUNTIME=compose`,
+  image `eachform-runtime:dev`, as in CI),
 - the built reference app under `next start`, three times: with the runtime's key, with a wrong
   key, and pointed at a port nobody listens on,
 - Chromium through Playwright for the job page.
@@ -45,14 +45,14 @@ and tenant B get no panel and cannot write; tenant B still completes; with the r
 panel is absent, a submit is refused and completion fails closed.
 
 `phase2.e2e.ts` covers the canonical Phase 2 flow without the reference app:
-`@adaptive/server` with a SQLite storage adapter resolves the slot through the real runtime binary
+`@eachform/server` with a SQLite storage adapter resolves the slot through the real runtime binary
 loaded with `crates/runtime/tests/fixtures/phase2-local` (its own process, its own key), and the
-`@adaptive/react` browser client sends every request and parses every answer. It checks a record
+`@eachform/react` browser client sends every request and parses every answer. It checks a record
 source binding `null` and then the whole record, a form submit (create from `null`, update by
 version), a stale version (409 with the current record), invalid values (422 field errors), a
 button whose action input comes from SDK-resolved data, an idempotent replay of one attempt, and
 tenant isolation (no panel, no submit and no stored key for another tenant). It needs
-`target/debug/adaptive-runtime` and is skipped, with a warning, when it is missing
+`target/debug/eachform-runtime` and is skipped, with a warning, when it is missing
 (`E2E_RUNTIME=compose` does not build it).
 
 Files are `*.e2e.ts` so the root Vitest config (`mise run check`) doesn't pick them up.

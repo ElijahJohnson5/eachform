@@ -75,7 +75,7 @@ describe('submitForm: request', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe('/api/adaptive/submit');
+    expect(url).toBe('/api/eachform/submit');
     expect(init?.method).toBe('POST');
     expect(init?.credentials).toBe('same-origin');
     expect(init?.cache).toBe('no-store');
@@ -396,7 +396,7 @@ describe('pressButton', () => {
       'slot',
       'slotContext',
     ]);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/adaptive/submit');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/eachform/submit');
   });
 
   it('refuses a malformed button id', async () => {

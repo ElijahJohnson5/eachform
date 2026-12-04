@@ -24,7 +24,7 @@ interface Bundle {
 }
 
 /**
- * Leaves every bare import (`react`, `@adaptive/protocol`, `node:fs`, ...) external and records
+ * Leaves every bare import (`react`, `@eachform/protocol`, `node:fs`, ...) external and records
  * it, so the test sees exactly which packages the client pulls in, independently of how (or
  * whether) they resolve on this machine.
  */
@@ -76,7 +76,7 @@ describe('client bundle', () => {
   });
 
   it('imports nothing at runtime but React', () => {
-    // `@adaptive/protocol` is type-only: its runtime entry carries Ajv and hashing code.
+    // `@eachform/protocol` is type-only: its runtime entry carries Ajv and hashing code.
     expect(readable.packages).toEqual(['react', 'react/jsx-runtime']);
   });
 

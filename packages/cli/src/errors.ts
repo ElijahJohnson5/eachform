@@ -24,7 +24,7 @@ export class UsageError extends CliError {
 
 /** What the user can do about each management API status. */
 const HINTS: Readonly<Record<number, string>> = {
-  401: 'The token was rejected (missing, expired or revoked). Log in again with a fresh token: adaptive login --api-url <url> --token-stdin',
+  401: 'The token was rejected (missing, expired or revoked). Log in again with a fresh token: eachform login --api-url <url> --token-stdin',
   403: 'The token may not do this: it lacks the scope, it is not a CLI token, or your role does not allow it (engineers push contracts, drafts and builds; publishers activate contracts, approve releases and change installations).',
   404: 'Not found, or not in your organization. Check the app, environment, feature, tenant, revision or id.',
   409: 'The request conflicts with the current state.',

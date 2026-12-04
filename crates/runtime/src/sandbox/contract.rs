@@ -1,7 +1,7 @@
-//! The guard contract at the sandbox boundary, on top of `adaptive-protocol`.
+//! The guard contract at the sandbox boundary, on top of `eachform-protocol`.
 //!
-//! Wire shapes and validation come from `adaptive_protocol` (one implementation, driven by the
-//! JSON Schemas in `protocol/schemas` and shared with `@adaptive/protocol`). This module only adds
+//! Wire shapes and validation come from `eachform_protocol` (one implementation, driven by the
+//! JSON Schemas in `protocol/schemas` and shared with `@eachform/protocol`). This module only adds
 //! what is specific to the sandbox:
 //!
 //! - the runtime's configurable size limits, checked on the raw bytes before the protocol pipeline;
@@ -9,7 +9,7 @@
 //! - [`GuardOutcome`], the host-side decision, which carries diagnostics that never go on the
 //!   wire and converts to the protocol's [`EvaluationOutcome`].
 
-use adaptive_protocol::{
+use eachform_protocol::{
     DenialReason, EvaluationOutcome, GuardEnvelope, GuardResult, HostContext, ProtocolError, Stage,
     Unavailability, UnavailableKind, canonical_json, decode,
 };
@@ -266,7 +266,7 @@ impl GuardOutcome {
 
 #[cfg(test)]
 mod tests {
-    use adaptive_protocol::{Document, validate_value};
+    use eachform_protocol::{Document, validate_value};
     use serde_json::json;
 
     use super::*;

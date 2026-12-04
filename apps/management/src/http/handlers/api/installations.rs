@@ -1,4 +1,4 @@
-use adaptive_protocol::InstallationRequest;
+use eachform_protocol::InstallationRequest;
 use laravel::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};

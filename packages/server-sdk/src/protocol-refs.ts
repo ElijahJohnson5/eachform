@@ -9,8 +9,8 @@
  * protocol schema. Any other non-local reference is still refused.
  */
 
-import { DOCUMENTS, SCHEMAS } from '@adaptive/protocol';
-import type { DocumentName, DocumentTypes } from '@adaptive/protocol';
+import { DOCUMENTS, SCHEMAS } from '@eachform/protocol';
+import type { DocumentName, DocumentTypes } from '@eachform/protocol';
 
 import { isJsonObject, toJsonData } from './json-data.ts';
 import type { JsonObject, JsonValue } from './json-data.ts';

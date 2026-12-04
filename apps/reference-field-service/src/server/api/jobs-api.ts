@@ -1,5 +1,5 @@
 import 'server-only';
-import { GuardBlockedError } from '@adaptive/server';
+import { GuardBlockedError } from '@eachform/server';
 
 import { authenticateRequest } from '../auth/request-auth.ts';
 import { getDb } from '../db/client.ts';

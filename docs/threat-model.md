@@ -14,9 +14,9 @@
 
 **Terms.** The **vendor** is the SaaS company that integrates us (our customer). A **tenant** is
 one of the vendor's customers. An **end user** is a person in a tenant who uses the vendor's app.
-The **host** is the vendor's application, including the backend that embeds `@adaptive/server`.
+The **host** is the vendor's application, including the backend that embeds `@eachform/server`.
 
-**In scope:** the browser surface added by `@adaptive/react`, the host SDK, the runtime sidecar
+**In scope:** the browser surface added by `@eachform/react`, the host SDK, the runtime sidecar
 and its guest sandbox, runtime feature storage, snapshot and artifact sync, the control plane
 (management app, queue worker, control database), the build worker, the object store and the AI
 provider integration.
@@ -58,11 +58,11 @@ provider integration.
 ```mermaid
 flowchart LR
   subgraph Browser["End-user browser (untrusted input)"]
-    UI["Host page + @adaptive/react renderer"]
+    UI["Host page + @eachform/react renderer"]
   end
 
   subgraph Vendor["Vendor deployment (host-trusted)"]
-    HB["Host backend + @adaptive/server"]
+    HB["Host backend + @eachform/server"]
     HDB[("Host DB (authoritative records)")]
     subgraph Private["Private network"]
       RT["Runtime sidecar (Rust)"]
@@ -132,7 +132,7 @@ flowchart LR
 | AC11 | Compromised control plane or insider at our company                          | added          | Sign and push malicious snapshots; read vendor source                            |
 | AC12 | Prompt injection through authoring inputs                                    | added (§15 AI) | Make the model emit malicious code or call tools outside its scope               |
 | AC13 | Holder of a leaked vendor CI token                                           | added          | Upload contracts, start runs, probe installations                                |
-| AC14 | Supply-chain attacker on our published SDKs                                  | added          | Ship malicious `@adaptive/*` code into host backends and browsers                |
+| AC14 | Supply-chain attacker on our published SDKs                                  | added          | Ship malicious `@eachform/*` code into host backends and browsers                |
 | AC15 | AI provider (data handling)                                                  | added          | Retains or leaks vendor contracts and source sent in prompts                     |
 
 ## 5. STRIDE per plane
@@ -153,7 +153,7 @@ Threat IDs are used in the traceability table. "Controls" refers to [§6](#6-req
 | T-B8  | E      | Direct API, mobile or batch call skips the guard (only the button was disabled)          | AC9      | C7       |
 | T-B9  | E      | Cross-site request triggers a feature action                                             | AC9      | C8       |
 | T-B10 | E      | Feature UI triggers a non-allowlisted action or an arbitrary URL through a generic proxy | AC2, AC3 | C2, C9   |
-| T-B11 | E      | Compromised `@adaptive/*` package runs in the host backend or browser                    | AC14     | C26      |
+| T-B11 | E      | Compromised `@eachform/*` package runs in the host backend or browser                    | AC14     | C26      |
 
 ### 5.2 Data plane: runtime, sandbox and feature storage (TB2–TB5)
 

@@ -1,7 +1,7 @@
 /**
  * Host component mapping (ADR-0007 §3). Feature trees never name DOM elements: each catalog node
  * renders through one of these semantic components, which the host can replace with its own
- * design-system components. The defaults are plain semantic HTML with `adaptive-*` class names
+ * design-system components. The defaults are plain semantic HTML with `eachform-*` class names
  * and no styles, so the host's CSS decides how they look.
  *
  * Contract for host adapters: every string prop is untrusted plain text. Render it as a React
@@ -219,12 +219,12 @@ export interface HostComponents {
 }
 
 export function DefaultStack({ gap, children }: StackProps): ReactNode {
-  return <div className={`adaptive-stack adaptive-stack--${gap}`}>{children}</div>;
+  return <div className={`eachform-stack eachform-stack--${gap}`}>{children}</div>;
 }
 
 export function DefaultText({ tone, children }: TextProps): ReactNode {
   return (
-    <p className={`adaptive-text adaptive-text--${tone}`} dir="auto">
+    <p className={`eachform-text eachform-text--${tone}`} dir="auto">
       {tone === 'strong' ? <strong>{children}</strong> : children}
     </p>
   );
@@ -232,7 +232,7 @@ export function DefaultText({ tone, children }: TextProps): ReactNode {
 
 export function DefaultBadge({ tone, children }: BadgeProps): ReactNode {
   return (
-    <span className={`adaptive-badge adaptive-badge--${tone}`} dir="auto">
+    <span className={`eachform-badge eachform-badge--${tone}`} dir="auto">
       {children}
     </span>
   );
@@ -245,15 +245,15 @@ export function DefaultBadge({ tone, children }: BadgeProps): ReactNode {
 export function DefaultAlert({ tone, title, children }: AlertProps): ReactNode {
   return (
     <div
-      className={`adaptive-alert adaptive-alert--${tone}`}
+      className={`eachform-alert eachform-alert--${tone}`}
       role={tone === 'danger' ? 'alert' : 'status'}
     >
       {title === undefined ? null : (
-        <p className="adaptive-alert__title" dir="auto">
+        <p className="eachform-alert__title" dir="auto">
           <strong>{title}</strong>
         </p>
       )}
-      <p className="adaptive-alert__body" dir="auto">
+      <p className="eachform-alert__body" dir="auto">
         {children}
       </p>
     </div>
@@ -262,11 +262,11 @@ export function DefaultAlert({ tone, title, children }: AlertProps): ReactNode {
 
 export function DefaultKeyValue({ items }: KeyValueProps): ReactNode {
   return (
-    <dl className="adaptive-key-value">
+    <dl className="eachform-key-value">
       {items.map((item, index) => (
         // Items have no identity beyond their position in an immutable tree.
         // oxlint-disable-next-line react/no-array-index-key
-        <div className="adaptive-key-value__item" key={index}>
+        <div className="eachform-key-value__item" key={index}>
           <dt dir="auto">{item.label}</dt>
           <dd dir="auto">{item.value}</dd>
         </div>
@@ -277,7 +277,7 @@ export function DefaultKeyValue({ items }: KeyValueProps): ReactNode {
 
 export function DefaultPanelFallback({ diagnosticId }: PanelFallbackProps): ReactNode {
   return (
-    <p className="adaptive-panel-fallback">
+    <p className="eachform-panel-fallback">
       This section could not be displayed.
       {diagnosticId === undefined ? null : (
         <>
@@ -303,7 +303,7 @@ export function DefaultForm({ id, onSubmit, pending, statusId, children }: FormP
   return (
     <form
       id={id}
-      className="adaptive-form"
+      className="eachform-form"
       noValidate
       aria-busy={pending || undefined}
       aria-describedby={statusId}
@@ -327,7 +327,7 @@ function errorAttributes({ error, errorId }: FieldProps): {
 
 function FieldError({ error, errorId }: FieldProps): ReactNode {
   return error === undefined ? null : (
-    <p id={errorId} className="adaptive-field__error" dir="auto">
+    <p id={errorId} className="eachform-field__error" dir="auto">
       {error}
     </p>
   );
@@ -336,7 +336,7 @@ function FieldError({ error, errorId }: FieldProps): ReactNode {
 export function DefaultCheckbox(props: CheckboxProps): ReactNode {
   const { id, name, label, disabled, required, checked, onChange } = props;
   return (
-    <div className="adaptive-field adaptive-field--checkbox">
+    <div className="eachform-field eachform-field--checkbox">
       <input
         id={id}
         name={name}
@@ -358,7 +358,7 @@ export function DefaultCheckbox(props: CheckboxProps): ReactNode {
 export function DefaultInput(props: InputProps): ReactNode {
   const { id, name, label, disabled, required, inputType, value, onChange } = props;
   return (
-    <div className={`adaptive-field adaptive-field--${inputType}`}>
+    <div className={`eachform-field eachform-field--${inputType}`}>
       <label htmlFor={id} dir="auto">
         {label}
       </label>
@@ -386,7 +386,7 @@ export function DefaultInput(props: InputProps): ReactNode {
 export function DefaultSelect(props: SelectProps): ReactNode {
   const { id, name, label, disabled, required, value, options, placeholder, onChange } = props;
   return (
-    <div className="adaptive-field adaptive-field--select">
+    <div className="eachform-field eachform-field--select">
       <label htmlFor={id} dir="auto">
         {label}
       </label>
@@ -414,11 +414,11 @@ export function DefaultSelect(props: SelectProps): ReactNode {
 }
 
 export function DefaultList({ children }: ListProps): ReactNode {
-  return <ul className="adaptive-list">{children}</ul>;
+  return <ul className="eachform-list">{children}</ul>;
 }
 
 export function DefaultListItem({ children }: ListItemProps): ReactNode {
-  return <li className="adaptive-list__item">{children}</li>;
+  return <li className="eachform-list__item">{children}</li>;
 }
 
 /**
@@ -437,7 +437,7 @@ export function DefaultButton({
     <button
       id={id}
       type={type}
-      className={`adaptive-button adaptive-button--${type}`}
+      className={`eachform-button eachform-button--${type}`}
       aria-disabled={pending || undefined}
       aria-describedby={describedBy}
       dir="auto"
@@ -473,7 +473,7 @@ export function DefaultConfirmDialog({
   return (
     <div
       id={id}
-      className="adaptive-confirm"
+      className="eachform-confirm"
       role="alertdialog"
       aria-modal="false"
       aria-labelledby={`${id}-message`}
@@ -483,7 +483,7 @@ export function DefaultConfirmDialog({
       </p>
       <button
         type="button"
-        className="adaptive-button"
+        className="eachform-button"
         dir="auto"
         onClick={onConfirm}
         onKeyDown={onKeyDown}
@@ -493,7 +493,7 @@ export function DefaultConfirmDialog({
       <button
         ref={cancel}
         type="button"
-        className="adaptive-button"
+        className="eachform-button"
         dir="auto"
         onClick={onCancel}
         onKeyDown={onKeyDown}
@@ -520,12 +520,12 @@ export function DefaultSubmitStatus({
     <div
       key={urgent ? 'alert' : 'status'}
       id={id}
-      className={`adaptive-submit-status adaptive-submit-status--${state}`}
+      className={`eachform-submit-status eachform-submit-status--${state}`}
       role={urgent ? 'alert' : 'status'}
     >
       {message === '' ? null : <p dir="auto">{message}</p>}
       {state === 'conflict' && onReload !== undefined ? (
-        <button type="button" className="adaptive-button" dir="auto" onClick={onReload}>
+        <button type="button" className="eachform-button" dir="auto" onClick={onReload}>
           {reloadLabel}
         </button>
       ) : null}

@@ -8,7 +8,7 @@ use std::fmt;
 use std::ops::RangeInclusive;
 use std::time::{Duration, Instant};
 
-use adaptive_protocol::Document;
+use eachform_protocol::Document;
 
 /// Budgets applied to every guard evaluation. Defaults follow spec §5.3.
 ///

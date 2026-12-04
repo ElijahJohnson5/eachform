@@ -1,6 +1,6 @@
 //! Approval: a publisher signs exactly the artifact digest a build produced (spec §9, §15).
 
-use adaptive_protocol::ArtifactDescriptor;
+use eachform_protocol::ArtifactDescriptor;
 use laravel::db;
 use laravel::model::update;
 use laravel::str::Uuid;

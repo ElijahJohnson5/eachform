@@ -17,8 +17,8 @@
  * credentials, raw errors and validation messages stay in server logs.
  */
 
-import { ProtocolError, validateValue } from '@adaptive/protocol';
-import type { SlotResponse } from '@adaptive/protocol';
+import { ProtocolError, validateValue } from '@eachform/protocol';
+import type { SlotResponse } from '@eachform/protocol';
 
 import {
   DEFAULT_RESOURCE_TIMEOUT_MS,
@@ -76,7 +76,7 @@ async function handle(
     resourceTimeoutMs: deps.options.resourceTimeoutMs ?? DEFAULT_RESOURCE_TIMEOUT_MS,
   };
   const response: SlotResponse = { panels: await resolvePanels(scope, resolution.panels) };
-  deps.logger.debug('adaptive.slot.resolved', {
+  deps.logger.debug('eachform.slot.resolved', {
     traceId,
     slot: slot.name,
     generation: resolution.generation,
@@ -126,7 +126,7 @@ export async function handleSlotRequest(
         : new RouteError('internal', describeError(error), 'error');
     const exposeDiagnostic = routeError.code === 'unavailable' || routeError.code === 'internal';
     const diagnosticId = exposeDiagnostic ? newDiagnosticId() : undefined;
-    deps.logger[routeError.level]('adaptive.slot.request_failed', {
+    deps.logger[routeError.level]('eachform.slot.request_failed', {
       traceId,
       diagnosticId,
       code: routeError.code,

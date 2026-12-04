@@ -3,8 +3,8 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    // Workspace packages (@adaptive/react) resolve to their TypeScript source, as Vite does.
-    "customConditions": ["@adaptive/source"],
+    // Workspace packages (@eachform/react) resolve to their TypeScript source, as Vite does.
+    "customConditions": ["@eachform/source"],
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "jsx": "react-jsx",

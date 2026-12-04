@@ -1,15 +1,15 @@
-//! `adaptive-keytool`: SLH-DSA keys, key certificates and trust roots for Phase 3 signing
+//! `eachform-keytool`: SLH-DSA keys, key certificates and trust roots for Phase 3 signing
 //! (ADR-0010; `protocol/README.md`, Signatures).
 //!
 //! ```text
-//! adaptive-keytool gen-root   --key-id ID --out ROOT.key.json --public ROOT.pub.json
-//! adaptive-keytool gen-key    --key-id ID --out KEY.key.json --public KEY.pub.json
-//! adaptive-keytool certify    --root ROOT.key.json --key KEY.pub.json --purposes artifact,snapshot,index
+//! eachform-keytool gen-root   --key-id ID --out ROOT.key.json --public ROOT.pub.json
+//! eachform-keytool gen-key    --key-id ID --out KEY.key.json --public KEY.pub.json
+//! eachform-keytool certify    --root ROOT.key.json --key KEY.pub.json --purposes artifact,snapshot,index
 //!                             [--not-before T] [--not-after T | --days N] --out KEY.cert.json
-//! adaptive-keytool trust-root --root ROOT.pub.json [--root ...] --out TRUST.json
-//! adaptive-keytool sign       --key KEY.key.json [--certificate KEY.cert.json] --type TYPE
+//! eachform-keytool trust-root --root ROOT.pub.json [--root ...] --out TRUST.json
+//! eachform-keytool sign       --key KEY.key.json [--certificate KEY.cert.json] --type TYPE
 //!                             --payload PAYLOAD.json --out ENVELOPE.json
-//! adaptive-keytool verify     --trust TRUST.json --type TYPE [--now T] ENVELOPE.json
+//! eachform-keytool verify     --trust TRUST.json --type TYPE [--now T] ENVELOPE.json
 //! ```
 //!
 //! `TYPE` is `artifact`, `snapshot`, `index` or `key-certificate` (`verify` also takes
@@ -21,14 +21,14 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process::ExitCode;
 
-use adaptive_protocol::signature::{
+use eachform_protocol::signature::{
     EnvelopeSigner, FileSigner, KeyCertificate, MAX_CERTIFICATE_LIFETIME_DAYS,
     MAX_CERTIFICATE_LIFETIME_SECONDS, PayloadType, PublicKeyFile, Purpose, RootKey, SignatureAlg,
     SignedEnvelope, Signer, TrustRoot, Verified, certify, sign_value, verify_envelope,
     verify_sync_response,
 };
-use adaptive_protocol::utc::{format_utc_seconds, now_unix_seconds, parse_utc_seconds};
-use adaptive_protocol::{
+use eachform_protocol::utc::{format_utc_seconds, now_unix_seconds, parse_utc_seconds};
+use eachform_protocol::{
     ArtifactDescriptor, Document, InstallationIndex, InstallationSnapshot, WireDocument, decode,
     parse_document,
 };
@@ -38,7 +38,7 @@ use serde::Serialize;
 const DEFAULT_CERTIFICATE_DAYS: i64 = 90;
 
 const USAGE: &str =
-    "usage: adaptive-keytool <gen-root|gen-key|certify|trust-root|sign|verify> [options]
+    "usage: eachform-keytool <gen-root|gen-key|certify|trust-root|sign|verify> [options]
   gen-root   --key-id ID --out ROOT.key.json --public ROOT.pub.json
   gen-key    --key-id ID --out KEY.key.json --public KEY.pub.json
   certify    --root ROOT.key.json --key KEY.pub.json --purposes artifact,snapshot,index
@@ -181,7 +181,7 @@ fn generate(args: &Args, role: &str) -> Outcome {
         public_key: "A".repeat(43),
     };
     // Validate the key id before generating anything.
-    adaptive_protocol::validate_value(
+    eachform_protocol::validate_value(
         Document::PublicKey,
         &serde_json::to_value(&probe).map_err(|err| Failure::error(err.to_string()))?,
     )
@@ -313,7 +313,7 @@ fn trust_root(args: &Args) -> Outcome {
         roots.push(key.root_key());
     }
     let trust = TrustRoot { protocol: 1, roots };
-    adaptive_protocol::validate_value(
+    eachform_protocol::validate_value(
         Document::TrustRoot,
         &serde_json::to_value(&trust).map_err(|err| Failure::error(err.to_string()))?,
     )
@@ -440,7 +440,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(failure) => {
-            let _ = writeln!(std::io::stderr(), "adaptive-keytool: {}", failure.message);
+            let _ = writeln!(std::io::stderr(), "eachform-keytool: {}", failure.message);
             ExitCode::from(failure.code)
         }
     }

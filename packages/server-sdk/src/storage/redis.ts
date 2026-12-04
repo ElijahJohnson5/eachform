@@ -1,10 +1,10 @@
 /**
- * `@adaptive/server/storage/redis`: feature storage in Redis through the host's own client
+ * `@eachform/server/storage/redis`: feature storage in Redis through the host's own client
  * (node-redis, `redis` ≥ 6.3, an optional peer dependency; nothing here imports it).
  *
  * ```ts
  * import { createClient } from 'redis';
- * import { redisStore } from '@adaptive/server/storage/redis';
+ * import { redisStore } from '@eachform/server/storage/redis';
  *
  * const client = await createClient({ url: process.env.REDIS_URL }).connect();
  * const storage = redisStore({ client, prefix: '{adaptive}' });
@@ -206,6 +206,7 @@ export function redisStore(options: RedisStoreOptions): StorageAdapter {
   }
   const sharded = options.shardByTenant ?? false;
   if (typeof sharded !== 'boolean') throw new TypeError('shardByTenant must be a boolean');
+  // Stored identity, not a missed rename: existing Redis keys use the `adaptive` prefix.
   const prefix = options.prefix ?? (sharded ? 'adaptive' : '{adaptive}');
   if (typeof prefix !== 'string' || prefix.length === 0 || prefix.length > 128) {
     throw new TypeError('prefix must be a string of 1 to 128 characters');

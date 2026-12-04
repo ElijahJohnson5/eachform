@@ -239,7 +239,7 @@ function Navigation({
       <div className="flex h-13 shrink-0 items-center gap-2.5 border-b border-rule px-5">
         <BrandMark />
         <Link href={routes.dashboard()} className="text-[1.02rem] font-bold tracking-[-0.01em]">
-          Adaptive
+          Eachform
         </Link>
       </div>
 
@@ -441,7 +441,7 @@ function ThemeSwitch() {
   );
 }
 
-/** A host block with a feature fitted into its corner: what Adaptive does. */
+/** A host block with a feature fitted into its corner: what Eachform does. */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden className={cn('size-6 shrink-0', className)}>

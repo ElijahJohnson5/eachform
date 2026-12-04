@@ -8,7 +8,7 @@
 //! Host paths, environment variables and credentials never reach a diagnostic: the worker never
 //! formats them into one, and the container has none to print.
 
-use adaptive_runtime::sandbox::sanitize_detail;
+use eachform_runtime::sandbox::sanitize_detail;
 use serde::{Deserialize, Serialize};
 
 /// Longest diagnostic message, in bytes: within the protocol's `message` limit of 500 code
@@ -103,13 +103,13 @@ impl Diagnostic {
     }
 }
 
-impl From<Diagnostic> for adaptive_protocol::Diagnostic {
+impl From<Diagnostic> for eachform_protocol::Diagnostic {
     fn from(diagnostic: Diagnostic) -> Self {
         Self {
             severity: match diagnostic.severity {
-                Severity::Error => adaptive_protocol::Severity::Error,
-                Severity::Warning => adaptive_protocol::Severity::Warning,
-                Severity::Info => adaptive_protocol::Severity::Info,
+                Severity::Error => eachform_protocol::Severity::Error,
+                Severity::Warning => eachform_protocol::Severity::Warning,
+                Severity::Info => eachform_protocol::Severity::Info,
             },
             file: diagnostic.file,
             line: diagnostic.line,
@@ -153,7 +153,7 @@ const CONTAINER_SOURCE: &str = "/src/";
 /// Makes untrusted or tool-produced text safe for a report: absolute paths outside `/src` are
 /// replaced by `<path>` and `/src/` is stripped, then control and invisible characters are
 /// escaped and the result is cut to [`MAX_MESSAGE_BYTES`] (see
-/// [`sanitize_detail`](adaptive_runtime::sandbox::sanitize_detail)). Newlines become `"; "`.
+/// [`sanitize_detail`](eachform_runtime::sandbox::sanitize_detail)). Newlines become `"; "`.
 #[must_use]
 pub fn sanitize_message(text: &str) -> String {
     let mut redacted = String::with_capacity(text.len().min(MAX_MESSAGE_BYTES * 2));
@@ -216,8 +216,8 @@ mod tests {
 
     #[test]
     fn host_paths_are_redacted_and_source_paths_kept() {
-        let text = "guard compiler for /src/hooks/a.ts failed in /tmp/adaptive-guard-x1/guard.js\n\
-                    see /home/alice/.cache/x and /opt/adaptive/extism-js/extism-js";
+        let text = "guard compiler for /src/hooks/a.ts failed in /tmp/eachform-guard-x1/guard.js\n\
+                    see /home/alice/.cache/x and /opt/eachform/extism-js/extism-js";
         let clean = sanitize_message(text);
         assert_eq!(
             clean,

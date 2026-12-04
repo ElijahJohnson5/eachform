@@ -24,7 +24,7 @@ fn text_prop(page: &AssertablePage, path: &str) -> laravel::Result<String> {
 
 fn showing_invite_links() -> Application {
     app::testing::configure()
-        .with_env("ADAPTIVE_SHOW_INVITE_LINKS", "true")
+        .with_env("EACHFORM_SHOW_INVITE_LINKS", "true")
         .create()
 }
 

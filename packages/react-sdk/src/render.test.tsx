@@ -43,7 +43,7 @@ describe('default adapters', () => {
   it('renders the reference tree as semantic HTML', () => {
     const container = renderValid(exampleTree());
     const stack = container.firstElementChild;
-    expect(stack?.className).toBe('adaptive-stack adaptive-stack--md');
+    expect(stack?.className).toBe('eachform-stack eachform-stack--md');
     expect(screen.getByText('Installation compliance').tagName).toBe('STRONG');
     expect(screen.getByRole('status').textContent).toContain('Over $5,000');
     const list = container.querySelector('dl');
@@ -64,11 +64,11 @@ describe('default adapters', () => {
         ],
       }),
     );
-    expect(container.querySelector('.adaptive-stack--sm')).not.toBeNull();
-    expect(screen.getByText('muted').className).toBe('adaptive-text adaptive-text--muted');
-    expect(screen.getByText('plain').className).toBe('adaptive-text adaptive-text--default');
-    expect(screen.getByText('ok').className).toBe('adaptive-badge adaptive-badge--success');
-    expect(screen.getByText('n').className).toBe('adaptive-badge adaptive-badge--neutral');
+    expect(container.querySelector('.eachform-stack--sm')).not.toBeNull();
+    expect(screen.getByText('muted').className).toBe('eachform-text eachform-text--muted');
+    expect(screen.getByText('plain').className).toBe('eachform-text eachform-text--default');
+    expect(screen.getByText('ok').className).toBe('eachform-badge eachform-badge--success');
+    expect(screen.getByText('n').className).toBe('eachform-badge eachform-badge--neutral');
     expect(screen.getByText('plain').getAttribute('dir')).toBe('auto');
   });
 
@@ -139,7 +139,7 @@ describe('default display', () => {
       defaults,
       values,
     );
-    const texts = [...container.querySelectorAll('.adaptive-text')].map((node) => node.textContent);
+    const texts = [...container.querySelectorAll('.eachform-text')].map((node) => node.textContent);
     expect(texts).toEqual(['0.5', '1e+21', '5e-7', '0', 'true', 'false', '', '']);
   });
 
@@ -228,7 +228,7 @@ describe('bindings and conditions', () => {
       }),
     );
     expect(screen.getByText('job_123')).toBeDefined();
-    expect(container.querySelector('.adaptive-badge')?.textContent).toBe('');
+    expect(container.querySelector('.eachform-badge')?.textContent).toBe('');
     expect(screen.getByText('false')).toBeDefined();
   });
 
@@ -293,7 +293,7 @@ describe('host adapters', () => {
     expect(screen.getByText('in_progress').tagName).toBe('MARK');
     expect(screen.getByRole('note').textContent).toBe('T|B');
     expect(container.querySelector('td')?.textContent).toBe('job_123');
-    expect(container.querySelector('.adaptive-stack')).toBeNull();
+    expect(container.querySelector('.eachform-stack')).toBeNull();
   });
 });
 

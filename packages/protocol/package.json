@@ -1,5 +1,5 @@
 {
-  "name": "@adaptive/protocol",
+  "name": "@eachform/protocol",
   "version": "0.0.0",
   "private": true,
   "description": "Wire types and validators generated from /protocol (canonical JSON Schema).",
@@ -9,17 +9,17 @@
   "type": "module",
   "exports": {
     ".": {
-      "@adaptive/source": "./src/index.ts",
+      "@eachform/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./signing": {
-      "@adaptive/source": "./src/signing.ts",
+      "@eachform/source": "./src/signing.ts",
       "types": "./dist/signing.d.ts",
       "node": "./dist/signing.js"
     },
     "./signature": {
-      "@adaptive/source": "./src/signature.ts",
+      "@eachform/source": "./src/signature.ts",
       "types": "./dist/signature.d.ts",
       "node": "./dist/signature.js"
     }

@@ -18,8 +18,8 @@ mod support;
 
 use std::time::{Duration, SystemTime};
 
-use adaptive_protocol::RuntimeHealthReport;
-use adaptive_runtime::api::ApiOptions;
+use eachform_protocol::RuntimeHealthReport;
+use eachform_runtime::api::ApiOptions;
 use serde_json::{Value, json};
 use support::{
     APP_ID, BUNDLE, Fixture, GENERATION, Server, Signing, TRACE_ID, denied_input, envelope,
@@ -85,7 +85,7 @@ async fn health_is_public_and_routes_are_strict() {
 #[tokio::test(flavor = "multi_thread")]
 async fn health_refuses_unexpected_host_names() {
     let options = ApiOptions {
-        allowed_hosts: vec!["runtime.adaptive.svc.cluster.local".into()],
+        allowed_hosts: vec!["runtime.eachform.svc.cluster.local".into()],
         ..support::test_options()
     };
     let server = Server::start_with(Fixture::new(), options).await;
@@ -96,7 +96,7 @@ async fn health_refuses_unexpected_host_names() {
         "127.0.0.1:7171",
         "localhost",
         "runtime:7171",
-        "runtime.adaptive.svc.cluster.local:7171",
+        "runtime.eachform.svc.cluster.local:7171",
     ] {
         let reply = send_raw(server.addr, &health(host)).await;
         assert_eq!(reply.status, 200, "{host}: {}", reply.text());

@@ -18,17 +18,17 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 
 ## Commands
 
-This app lives in the `adaptive` monorepo: it is a member of the root Cargo workspace and of the root
-pnpm workspace (`@adaptive/management-ui`). Run commands through `mise` from the repo root so the
+This app lives in the `eachform` monorepo: it is a member of the root Cargo workspace and of the root
+pnpm workspace (`@eachform/management-ui`). Run commands through `mise` from the repo root so the
 pinned toolchain and the root `.env` (database and S3 settings) are loaded.
 
 - Run tests (needs `mise run infra:up`): `mise run management:test` (filter: `mise run management:test -- posts`)
 - Run app commands: `mise x -- laravel <command>` from `apps/management` (e.g. `laravel route:list`, `laravel migrate`)
 - Lint Rust: `cargo clippy -p management --all-targets` (workspace lints apply)
 - Format Rust: `cargo fmt --all`
-- Typecheck frontend: `pnpm --filter @adaptive/management-ui run types:check`
+- Typecheck frontend: `pnpm --filter @eachform/management-ui run types:check`
 - Lint/format frontend: the repo's `oxlint` / `oxfmt` (`mise run ts:lint`, `mise run fmt`); there is no Vite Plus here
-- Build frontend assets: `pnpm --filter @adaptive/management-ui run build`
+- Build frontend assets: `pnpm --filter @eachform/management-ui run build`
 
 The bundled skills under `.agents/skills/` are the framework's own and still say `npm run ...` and
 "Vite Plus"; read those as the pnpm/mise commands above. See `docs/phase0/laravel-rust.md` for why.

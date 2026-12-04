@@ -13,9 +13,9 @@ mod support;
 
 use std::sync::OnceLock;
 
-use adaptive_protocol::{SlotResolution, TreeTrigger, decode};
-use adaptive_runtime::installations::Installations;
-use adaptive_runtime::sandbox::SandboxEngine;
+use eachform_protocol::{SlotResolution, TreeTrigger, decode};
+use eachform_runtime::installations::Installations;
+use eachform_runtime::sandbox::SandboxEngine;
 use serde_json::{Value, json};
 use support::{BUNDLE, Fixture, Server};
 
@@ -356,10 +356,10 @@ fn the_binary_refuses_to_start_on_an_inconsistent_phase2_bundle() {
         form(t)["submit"]["saveRecord"]["collection"] = json!("drafts");
     });
     fixture.refresh_digests();
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_adaptive-runtime"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_eachform-runtime"))
         .args(["serve", "--listen", "127.0.0.1:0", "--config"])
         .arg(fixture.config_path())
-        .env("ADAPTIVE_RUNTIME_KEYS", support::keys_spec())
+        .env("EACHFORM_RUNTIME_KEYS", support::keys_spec())
         .output()
         .unwrap();
     assert!(!output.status.success());

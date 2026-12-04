@@ -1,5 +1,5 @@
-import { AdaptiveProvider, FeatureSlot } from '@adaptive/react';
-import type { AdaptiveBrowserClient, AdaptiveErrorEvent, JsonObject } from '@adaptive/react';
+import { EachformProvider, FeatureSlot } from '@eachform/react';
+import type { EachformBrowserClient, EachformErrorEvent, JsonObject } from '@eachform/react';
 import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
@@ -10,34 +10,34 @@ import type { Root } from 'react-dom/client';
  */
 const PREVIEW_STYLES = `
 :host { all: initial; display: block; font: 14px/1.5 system-ui, sans-serif; color: #1c1917; }
-.adaptive-stack { display: flex; flex-direction: column; gap: 8px; }
-.adaptive-stack--none { gap: 0; } .adaptive-stack--md { gap: 12px; } .adaptive-stack--lg { gap: 16px; }
-.adaptive-text { margin: 0; } .adaptive-text--strong { font-weight: 600; } .adaptive-text--muted { color: #78716c; }
-.adaptive-badge { display: inline-block; width: fit-content; border-radius: 999px; padding: 1px 8px; font-size: 12px; background: #f5f5f4; }
-.adaptive-badge--success { background: #dcfce7; color: #166534; } .adaptive-badge--warning { background: #fef3c7; color: #92400e; }
-.adaptive-badge--danger { background: #fee2e2; color: #991b1b; } .adaptive-badge--info { background: #dbeafe; color: #1e40af; }
-.adaptive-alert { border: 1px solid #e7e5e4; border-radius: 8px; padding: 8px 12px; }
-.adaptive-alert--warning { border-color: #fcd34d; background: #fffbeb; } .adaptive-alert--danger { border-color: #fca5a5; background: #fef2f2; }
-.adaptive-alert--success { border-color: #86efac; background: #f0fdf4; } .adaptive-alert--info { border-color: #93c5fd; background: #eff6ff; }
-.adaptive-alert__title { margin: 0; font-weight: 600; } .adaptive-alert__body { margin: 0; }
-.adaptive-key-value { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
-.adaptive-key-value__item { display: contents; } .adaptive-key-value dt { color: #78716c; } .adaptive-key-value dd { margin: 0; }
-.adaptive-form { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #e7e5e4; padding-top: 8px; }
-.adaptive-field { display: flex; flex-direction: column; gap: 2px; } .adaptive-field--checkbox { flex-direction: row; align-items: center; gap: 6px; }
-.adaptive-field input[type=text], .adaptive-field input[type=number], .adaptive-field select { border: 1px solid #d6d3d1; border-radius: 6px; padding: 4px 8px; font: inherit; }
-.adaptive-field__error { color: #b91c1c; margin: 0; font-size: 12px; }
-.adaptive-button { width: fit-content; border: 1px solid #d6d3d1; border-radius: 6px; padding: 4px 12px; background: #fafaf9; font: inherit; cursor: pointer; }
-.adaptive-button--submit { background: #1c1917; color: #fafaf9; border-color: #1c1917; }
-.adaptive-list { margin: 0; padding-left: 16px; } .adaptive-panel-fallback { color: #b91c1c; }
-.adaptive-submit-status { font-size: 12px; color: #57534e; margin: 0; }
+.eachform-stack { display: flex; flex-direction: column; gap: 8px; }
+.eachform-stack--none { gap: 0; } .eachform-stack--md { gap: 12px; } .eachform-stack--lg { gap: 16px; }
+.eachform-text { margin: 0; } .eachform-text--strong { font-weight: 600; } .eachform-text--muted { color: #78716c; }
+.eachform-badge { display: inline-block; width: fit-content; border-radius: 999px; padding: 1px 8px; font-size: 12px; background: #f5f5f4; }
+.eachform-badge--success { background: #dcfce7; color: #166534; } .eachform-badge--warning { background: #fef3c7; color: #92400e; }
+.eachform-badge--danger { background: #fee2e2; color: #991b1b; } .eachform-badge--info { background: #dbeafe; color: #1e40af; }
+.eachform-alert { border: 1px solid #e7e5e4; border-radius: 8px; padding: 8px 12px; }
+.eachform-alert--warning { border-color: #fcd34d; background: #fffbeb; } .eachform-alert--danger { border-color: #fca5a5; background: #fef2f2; }
+.eachform-alert--success { border-color: #86efac; background: #f0fdf4; } .eachform-alert--info { border-color: #93c5fd; background: #eff6ff; }
+.eachform-alert__title { margin: 0; font-weight: 600; } .eachform-alert__body { margin: 0; }
+.eachform-key-value { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
+.eachform-key-value__item { display: contents; } .eachform-key-value dt { color: #78716c; } .eachform-key-value dd { margin: 0; }
+.eachform-form { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #e7e5e4; padding-top: 8px; }
+.eachform-field { display: flex; flex-direction: column; gap: 2px; } .eachform-field--checkbox { flex-direction: row; align-items: center; gap: 6px; }
+.eachform-field input[type=text], .eachform-field input[type=number], .eachform-field select { border: 1px solid #d6d3d1; border-radius: 6px; padding: 4px 8px; font: inherit; }
+.eachform-field__error { color: #b91c1c; margin: 0; font-size: 12px; }
+.eachform-button { width: fit-content; border: 1px solid #d6d3d1; border-radius: 6px; padding: 4px 12px; background: #fafaf9; font: inherit; cursor: pointer; }
+.eachform-button--submit { background: #1c1917; color: #fafaf9; border-color: #1c1917; }
+.eachform-list { margin: 0; padding-left: 16px; } .eachform-panel-fallback { color: #b91c1c; }
+.eachform-submit-status { font-size: 12px; color: #57534e; margin: 0; }
 `;
 
 export interface PreviewSurfaceProps {
   /** The simulated client; a new one makes the slot fetch (and render) again. */
-  readonly client: AdaptiveBrowserClient;
+  readonly client: EachformBrowserClient;
   readonly slot: string;
   readonly slotContext: JsonObject;
-  readonly onError: (event: AdaptiveErrorEvent) => void;
+  readonly onError: (event: EachformErrorEvent) => void;
 }
 
 /**
@@ -74,13 +74,13 @@ export function PreviewSurface({ client, slot, slotContext, onError }: PreviewSu
 
   useEffect(() => {
     rootRef.current?.render(
-      <AdaptiveProvider client={client} onError={onError}>
+      <EachformProvider client={client} onError={onError}>
         <FeatureSlot
           name={slot}
           context={slotContext}
-          loading={<p className="adaptive-text adaptive-text--muted">Loading preview…</p>}
+          loading={<p className="eachform-text eachform-text--muted">Loading preview…</p>}
         />
-      </AdaptiveProvider>,
+      </EachformProvider>,
     );
   }, [client, slot, slotContext, onError]);
 

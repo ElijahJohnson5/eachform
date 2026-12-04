@@ -12,9 +12,9 @@ mod support;
 
 use std::sync::OnceLock;
 
-use adaptive_protocol::digest_json;
-use adaptive_runtime::installations::Installations;
-use adaptive_runtime::sandbox::SandboxEngine;
+use eachform_protocol::digest_json;
+use eachform_runtime::installations::Installations;
+use eachform_runtime::sandbox::SandboxEngine;
 use serde_json::{Value, json};
 use support::{BUNDLE, Fixture, Server};
 

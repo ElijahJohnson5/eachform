@@ -5,22 +5,22 @@
 
 use std::path::Path;
 
-use adaptive_protocol::signature::{
+use eachform_protocol::signature::{
     EnvelopeSigner, KeyFileError, SignatureError, SignedEnvelope, SignedPayload, TrustRoot,
 };
-use adaptive_protocol::utc::{UnixSeconds, format_utc_seconds, parse_utc_seconds};
+use eachform_protocol::utc::{UnixSeconds, format_utc_seconds, parse_utc_seconds};
 use laravel::container::Inject;
 
 use crate::config::registry::Registry;
 use crate::support::errors::RegistryError;
 
-pub use adaptive_protocol::signature::PayloadType;
+pub use eachform_protocol::signature::PayloadType;
 
 /// A certificate this close to its `notAfter` is logged as a warning at startup and on every
 /// signature.
 pub const EXPIRY_WARNING_SECONDS: i64 = 14 * 86_400;
 
-const NOT_CONFIGURED: &str = "Signing keys are not configured (ADAPTIVE_SIGNING_KEY_FILE, ADAPTIVE_SIGNING_CERT_FILE, ADAPTIVE_TRUST_ROOT_FILE).";
+const NOT_CONFIGURED: &str = "Signing keys are not configured (EACHFORM_SIGNING_KEY_FILE, EACHFORM_SIGNING_CERT_FILE, EACHFORM_TRUST_ROOT_FILE).";
 const CERTIFICATE_NOT_VALID: &str = "The signing certificate is not valid now; renew it.";
 
 /// The control plane's online key, its certificate and the trust root the certificate must

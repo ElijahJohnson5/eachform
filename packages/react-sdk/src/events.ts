@@ -1,4 +1,4 @@
-export type AdaptiveErrorKind =
+export type EachformErrorKind =
   /** The slot request failed (network, HTTP status, bad JSON, invalid envelope). */
   | 'request_failed'
   /** The slot context passed to `FeatureSlot` is not plain JSON. */
@@ -14,8 +14,8 @@ export type AdaptiveErrorKind =
  * A diagnostic event for host logging. Contains identifiers, codes and validation paths only,
  * never panel data, slot context or form values.
  */
-export interface AdaptiveErrorEvent {
-  readonly kind: AdaptiveErrorKind;
+export interface EachformErrorEvent {
+  readonly kind: EachformErrorKind;
   readonly slot: string;
   readonly message: string;
   readonly diagnosticId?: string;

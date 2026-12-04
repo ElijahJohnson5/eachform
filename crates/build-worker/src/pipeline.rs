@@ -15,11 +15,11 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use adaptive_protocol::{
+use eachform_protocol::{
     ContractBundle, Document, canonical_json, check_limits, decode, digest_bytes, parse_strict,
 };
-use adaptive_runtime::installations::{LoadedFeature, contract_schemas, verify_feature_bundle};
-use adaptive_runtime::sandbox::{CompileBudget, EngineConfig, SandboxEngine};
+use eachform_runtime::installations::{LoadedFeature, contract_schemas, verify_feature_bundle};
+use eachform_runtime::sandbox::{CompileBudget, EngineConfig, SandboxEngine};
 use jsonschema::Validator;
 
 use crate::acceptance::{self, Fixtures};
@@ -44,7 +44,7 @@ pub struct BuilderConfig {
     /// The build container.
     pub sandbox: SandboxConfig,
     /// The binary that serves the runtime's compile-budget probe (`__compile-probe`); the
-    /// `adaptive-build-worker` binary itself in production.
+    /// `eachform-build-worker` binary itself in production.
     pub probe_program: Option<PathBuf>,
     /// Build twice in fresh containers and compare module digests.
     pub check_reproducibility: bool,
@@ -450,12 +450,12 @@ impl Builder {
 }
 
 /// Bundles each guard (`process.argv`: the output directory, then the sources) with the SDK's
-/// `bundleGuard`, which confines imports to `@adaptive/guest` and relative `.ts` files under the
+/// `bundleGuard`, which confines imports to `@eachform/guest` and relative `.ts` files under the
 /// source root and runs esbuild in its own limited subprocess.
 const BUNDLE_SCRIPT: &str = r"
 import { writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
-import { bundleGuard } from '/opt/adaptive/guest-sdk/src/build/build-guard.ts';
+import { bundleGuard } from '/opt/eachform/guest-sdk/src/build/build-guard.ts';
 const [out, ...sources] = process.argv.slice(1);
 for (const source of sources) {
   try {
@@ -480,7 +480,7 @@ done
 "#;
 
 /// `PATH` of the compile step: extism-js runs `wasm-merge` by name.
-const COMPILE_PATH: &str = "/opt/adaptive/extism-js:/opt/adaptive/binaryen/bin:/usr/bin";
+const COMPILE_PATH: &str = "/opt/eachform/extism-js:/opt/eachform/binaryen/bin:/usr/bin";
 /// The Extism JS interface file: one export, no host functions (`INTERFACE_DTS` in the SDK).
 const INTERFACE_DTS: &str = "declare module \"main\" {\n  export function evaluate(): I32;\n}\n";
 /// Its name next to the bundles.
@@ -621,9 +621,9 @@ fn validate(input: &BuildInput<'_>, run: &mut Run) -> Option<Validated> {
 }
 
 /// The pre-parse limits of each JSON file kind (UI trees and storage have their own).
-fn path_limits(path: &str) -> adaptive_protocol::Limits {
+fn path_limits(path: &str) -> eachform_protocol::Limits {
     if path == ACCEPTANCE_FILE {
-        adaptive_protocol::Limits {
+        eachform_protocol::Limits {
             max_bytes: acceptance::MAX_FIXTURE_BYTES,
             max_depth: acceptance::MAX_FIXTURE_DEPTH,
         }
@@ -789,7 +789,7 @@ fn finish(
 fn report_of(mut run: Run, succeeded: bool) -> (BuildReport, Vec<u8>) {
     diag::cap(&mut run.diagnostics);
     let report = BuildReport {
-        protocol: adaptive_protocol::PROTOCOL_VERSION,
+        protocol: eachform_protocol::PROTOCOL_VERSION,
         outcome: if succeeded {
             Outcome::Succeeded
         } else {
@@ -805,7 +805,7 @@ fn report_of(mut run: Run, succeeded: bool) -> (BuildReport, Vec<u8>) {
         Ok(()) => (report, report_json),
         Err(error) => {
             let report = BuildReport {
-                protocol: adaptive_protocol::PROTOCOL_VERSION,
+                protocol: eachform_protocol::PROTOCOL_VERSION,
                 outcome: Outcome::Failed,
                 stages: run.stages,
                 diagnostics: vec![
@@ -836,7 +836,7 @@ fn descriptor(
         .ok_or("the artifact has no manifest.json")?;
     let toolchain = builder.sandbox.toolchain();
     let descriptor = ArtifactDescriptor {
-        protocol: adaptive_protocol::PROTOCOL_VERSION,
+        protocol: eachform_protocol::PROTOCOL_VERSION,
         app: input
             .app
             .map_or_else(|| validated.contract.app_id.clone(), str::to_owned),

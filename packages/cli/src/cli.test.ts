@@ -1,4 +1,4 @@
-// The `adaptive` CLI against an in-test fake of the management API (`/api/v1`): every request is
+// The `eachform` CLI against an in-test fake of the management API (`/api/v1`): every request is
 // recorded with its headers and body, every route answers what the test sets.
 import {
   chmodSync,
@@ -17,7 +17,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { canonicalize, digestJson } from '@adaptive/protocol';
+import { canonicalize, digestJson } from '@eachform/protocol';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { run } from './cli.ts';
@@ -142,7 +142,7 @@ async function cli(
 
 /** Runs with the token and URL in the environment (as CI would). */
 function authed(argv: readonly string[], options: { now?: number } = {}): Promise<Result> {
-  return cli(argv, { env: { ADAPTIVE_API_URL: apiUrl, ADAPTIVE_TOKEN: TOKEN }, ...options });
+  return cli(argv, { env: { EACHFORM_API_URL: apiUrl, EACHFORM_TOKEN: TOKEN }, ...options });
 }
 
 const configFile = (): string => join(home, 'config', 'adaptive', 'config.json');
@@ -274,7 +274,7 @@ describe('login and logout', () => {
       body: fixture('valid/build-status/running-absent.json'),
     });
     const viaEnv = await cli(['build', 'status', BUILD_ID], {
-      env: { ADAPTIVE_API_URL: apiUrl, ADAPTIVE_TOKEN: TOKEN },
+      env: { EACHFORM_API_URL: apiUrl, EACHFORM_TOKEN: TOKEN },
     });
     expect(viaEnv.code).toBe(0);
     expect(requests.at(-1)?.headers.authorization).toBe(`Bearer ${TOKEN}`);
@@ -291,7 +291,7 @@ describe('transport', () => {
     expect(parseApiUrl('http://localhost:8000/').href).toBe('http://localhost:8000/');
     expect(() => parseApiUrl('https://user:pw@control.example')).toThrow(/credentials/);
     const result = await cli(['build', 'status', BUILD_ID], {
-      env: { ADAPTIVE_API_URL: 'http://control.example', ADAPTIVE_TOKEN: TOKEN },
+      env: { EACHFORM_API_URL: 'http://control.example', EACHFORM_TOKEN: TOKEN },
     });
     expect(result.code).toBe(1);
     expect(result.stderr).toMatch(/--allow-plain-http/);
@@ -500,7 +500,7 @@ describe('builds', () => {
     expect(result.stderr).toMatch(/queued[\s\S]*running[\s\S]*succeeded/);
     expect(result.stdout).toMatch(/stages: validate succeeded/);
     expect(result.stdout).toContain(`artifact: ${String(succeeded['artifactDigest'])}`);
-    expect(result.stdout).toContain(`adaptive release approve ${BUILD_ID} --digest`);
+    expect(result.stdout).toContain(`eachform release approve ${BUILD_ID} --digest`);
     expect(sleeps).toEqual([2000, 2000]);
   });
 

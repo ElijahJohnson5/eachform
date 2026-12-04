@@ -1,34 +1,38 @@
-# @adaptive/cli
+# @eachform/cli
 
-`adaptive`: the command-line client for the control plane's management API (`/api/v1`,
+`eachform` is the command-line client for the control plane's management API (`/api/v1`,
 [docs/phase3/management.md](../../docs/phase3/management.md)). It registers contracts, pushes
 feature source as draft revisions, starts and follows builds, approves releases by digest and
-changes installations. Node ≥ 26, no npm dependencies beyond the workspace's `@adaptive/protocol`
-and `@adaptive/server` (TLS settings).
+changes installations. Node ≥ 26, no npm dependencies beyond the workspace's `@eachform/protocol`
+and `@eachform/server` (TLS settings).
+
+The package also installs `eachform` as an alias for existing scripts.
 
 ```sh
 # in this repo (from source):
-node --conditions=@adaptive/source packages/cli/src/bin.ts --help
+node --conditions=@eachform/source packages/cli/src/bin.ts --help
 ```
 
 ## Log in
 
 ```sh
 # a CLI token from the management UI or `mise run management:seed`; stdin keeps it out of `ps`
-printf '%s' "$TOKEN" | adaptive login --api-url https://control.example.com --token-stdin
-adaptive logout
+printf '%s' "$TOKEN" | eachform login --api-url https://control.example.com --token-stdin
+eachform logout
 ```
 
 `login` checks the token with one cheap authenticated call (`GET /api/v1/builds/<id that cannot
 exist>`: `404` means the token is valid, `401` rejected, `403` not a CLI token) and only then
-writes `~/.config/adaptive/config.json` (`$XDG_CONFIG_HOME/adaptive/config.json`, or
-`$ADAPTIVE_CONFIG`). The file is written atomically with mode `0600` in a `0700` directory, and
-every command refuses it when it is a symlink, belongs to another user or is accessible to group
-or others. Tokens are never printed.
+writes the config file. Set `EACHFORM_CONFIG` to choose a path. The CLI uses
+`$XDG_CONFIG_HOME/adaptive/config.json` or `~/.config/adaptive/config.json` by default so it can
+reuse existing credentials. The file is written atomically with mode `0600` in a `0700` directory,
+and every command refuses it when it is a symlink, belongs to another user or is accessible to
+group or others. Tokens are never printed.
 
-Settings, highest first: flags (`--api-url`, `--ca-file`), the environment (`ADAPTIVE_API_URL`,
-`ADAPTIVE_TOKEN`, `ADAPTIVE_CA_FILE`), the config file. CI sets the two environment variables
-and never logs in.
+Flags (`--api-url`, `--ca-file`) take precedence over environment variables and the config file.
+The CLI accepts `EACHFORM_API_URL`, `EACHFORM_TOKEN`, and `EACHFORM_CA_FILE`. Each `EACHFORM_*`
+setting takes precedence over its `EACHFORM_*` counterpart. CI can set `EACHFORM_API_URL` and
+`EACHFORM_TOKEN` to authenticate without running `login`.
 
 ## Commands
 
@@ -64,7 +68,7 @@ case clashes, `feature.json`), so a push the server would refuse fails locally.
 ## Transport
 
 - `https:` is TLS 1.3 only with X25519MLKEM768 key exchange (`secureTlsOptions` from
-  `@adaptive/server/tls`, ADR-0010); pass a private CA with `--ca-file`.
+  `@eachform/server/tls`, ADR-0010); pass a private CA with `--ca-file`.
 - Plain `http:` only for a loopback host, unless `--allow-plain-http` (the token would travel in
   clear text).
 - Redirects are never followed, responses are read up to 8 MiB, and every request carries a fresh

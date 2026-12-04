@@ -18,10 +18,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use adaptive_protocol::signing;
-use adaptive_protocol::{EvaluationOutcome, SlotResolution, WireDocument, decode, digest_bytes};
-use adaptive_runtime::api::{self, ApiOptions, Keys, Runtime};
-use adaptive_runtime::sandbox::{CompileBudget, EngineConfig, Limits, SandboxEngine};
+use eachform_protocol::signing;
+use eachform_protocol::{EvaluationOutcome, SlotResolution, WireDocument, decode, digest_bytes};
+use eachform_runtime::api::{self, ApiOptions, Keys, Runtime};
+use eachform_runtime::sandbox::{CompileBudget, EngineConfig, Limits, SandboxEngine};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -39,7 +39,7 @@ pub const TRACE_ID: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
 /// Bundle directory of the fixture feature, relative to the config directory.
 pub const BUNDLE: &str = "features/installation-compliance";
 
-/// `ADAPTIVE_RUNTIME_KEYS` value for [`KEY_ID`]/[`SECRET`].
+/// `EACHFORM_RUNTIME_KEYS` value for [`KEY_ID`]/[`SECRET`].
 #[must_use]
 pub fn keys_spec() -> String {
     format!("{KEY_ID}:{}", "42".repeat(32))
@@ -67,7 +67,7 @@ pub fn protocol_fixture(path: &str) -> Vec<u8> {
 /// The compiled reference guard.
 #[must_use]
 pub fn reference_guard() -> Vec<u8> {
-    let dir = std::env::var_os("ADAPTIVE_GUEST_WASM_DIR")
+    let dir = std::env::var_os("EACHFORM_GUEST_WASM_DIR")
         .map_or_else(|| repo_root().join("target/guests"), PathBuf::from);
     let path = dir.join("before-complete.wasm");
     std::fs::read(&path).unwrap_or_else(|e| {
@@ -508,7 +508,7 @@ impl Reply {
     }
 
     /// The body as the canonical protocol document `T`, checked exactly as a receiver would
-    /// ([`adaptive_protocol::decode`]: limits, strict parse, schema, semantic checks, typed decode).
+    /// ([`eachform_protocol::decode`]: limits, strict parse, schema, semantic checks, typed decode).
     #[must_use]
     pub fn document<T: WireDocument>(&self) -> T {
         decode(&self.body)

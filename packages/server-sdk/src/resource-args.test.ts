@@ -1,14 +1,14 @@
 // F2: resolvers get the host's own actor/session object from `resolveContext` (never sent to the
 // runtime). F12: `authorize` can hand what it loaded to `resolve` through an unforgeable grant.
-import type { ResolvedPanel } from '@adaptive/protocol';
+import type { ResolvedPanel } from '@eachform/protocol';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 
 import { authorized } from './authorized.ts';
 import { startFakeRuntime } from './fake-runtime.ts';
 import type { FakeRuntime } from './fake-runtime.ts';
 import { jsonSchema } from './schema.ts';
-import { createAdaptiveServer } from './server.ts';
-import type { AdaptiveServer } from './server.ts';
+import { createEachformServer } from './server.ts';
+import type { EachformServer } from './server.ts';
 import { TENANT_A, captureLogger } from './testing.ts';
 import type { CapturingLogger } from './testing.ts';
 
@@ -50,13 +50,13 @@ const PANEL: ResolvedPanel = {
 
 let runtime: FakeRuntime;
 let capture: CapturingLogger;
-let adaptive: AdaptiveServer<HostUser>;
+let eachform: EachformServer<HostUser>;
 
 beforeEach(async () => {
   runtime = await startFakeRuntime();
   runtime.panels = () => [PANEL];
   capture = captureLogger();
-  adaptive = createAdaptiveServer({
+  eachform = createEachformServer({
     appId: 'app_1',
     environment: 'development',
     runtime: runtime.config,
@@ -73,7 +73,7 @@ afterEach(async () => {
 });
 
 function registerSlot(): void {
-  adaptive.slot('job.details.sidebar', {
+  eachform.slot('job.details.sidebar', {
     version: '1.0.0',
     description: 'Sidebar.',
     context: JobRef,
@@ -83,8 +83,8 @@ function registerSlot(): void {
 }
 
 async function panels(): Promise<unknown> {
-  const response = await adaptive.handleSlotRequest(
-    new Request(`${ORIGIN}/api/adaptive/slots`, {
+  const response = await eachform.handleSlotRequest(
+    new Request(`${ORIGIN}/api/eachform/slots`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-adaptive-request': '1', origin: ORIGIN },
       body: JSON.stringify({ slot: 'job.details.sidebar', slotContext: { jobId: 'job_1' } }),
@@ -98,7 +98,7 @@ async function panels(): Promise<unknown> {
 describe('host object in resolvers (F2)', () => {
   it('passes the object resolveContext returned as `host`, typed, and never sends it', async () => {
     const seen: unknown[] = [];
-    adaptive.resource('jobs.get', {
+    eachform.resource('jobs.get', {
       version: '1.0.0',
       description: 'One job.',
       input: JobRef,
@@ -132,13 +132,13 @@ describe('host object in resolvers (F2)', () => {
   });
 
   it('infers the host type from resolveContext', () => {
-    const inferred = createAdaptiveServer({
+    const inferred = createEachformServer({
       appId: 'app_1',
       environment: 'development',
       resolveContext: () => ({ ...TENANT_A, host: { plan: 'gold' as const } }),
       logger: capture.logger,
     });
-    expectTypeOf(inferred).toEqualTypeOf<AdaptiveServer<{ plan: 'gold' }>>();
+    expectTypeOf(inferred).toEqualTypeOf<EachformServer<{ plan: 'gold' }>>();
   });
 });
 
@@ -149,7 +149,7 @@ describe('one load shared by authorize and resolve (F12)', () => {
       loads += 1;
       return { id: jobId, title: 'Roof install', orgId: 'org_a' };
     };
-    adaptive.resource('jobs.get', {
+    eachform.resource('jobs.get', {
       version: '1.0.0',
       description: 'One job.',
       input: JobRef,
@@ -177,7 +177,7 @@ describe('one load shared by authorize and resolve (F12)', () => {
     ['null', null],
   ])('drops the panel without calling resolve when authorize returns %s', async (_label, value) => {
     let resolved = false;
-    adaptive.resource('jobs.get', {
+    eachform.resource('jobs.get', {
       version: '1.0.0',
       description: 'One job.',
       input: JobRef,
@@ -194,14 +194,14 @@ describe('one load shared by authorize and resolve (F12)', () => {
     expect(await panels()).toEqual([]);
     expect(resolved).toBe(false);
     expect(
-      capture.events.find((e) => e.event === 'adaptive.slot.panel_dropped')?.fields,
+      capture.events.find((e) => e.event === 'eachform.slot.panel_dropped')?.fields,
     ).toMatchObject({
       reason: 'unauthorized',
     });
   });
 
   it('drops the panel as not found when resolve returns null', async () => {
-    adaptive.resource('jobs.get', {
+    eachform.resource('jobs.get', {
       version: '1.0.0',
       description: 'One job.',
       input: JobRef,
@@ -213,7 +213,7 @@ describe('one load shared by authorize and resolve (F12)', () => {
     registerSlot();
     expect(await panels()).toEqual([]);
     expect(
-      capture.events.find((e) => e.event === 'adaptive.slot.panel_dropped')?.fields,
+      capture.events.find((e) => e.event === 'eachform.slot.panel_dropped')?.fields,
     ).toMatchObject({
       reason: 'not_found',
     });

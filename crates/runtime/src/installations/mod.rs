@@ -50,7 +50,7 @@
 //! [`verify_feature_bundle`] runs rules 4, 5, 8 and 9 on one bundle directory, and
 //! [`contract_schemas`] compiles a contract's schemas as the runtime does.
 
-use adaptive_protocol::semver;
+use eachform_protocol::semver;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -58,7 +58,7 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use adaptive_protocol::{
+use eachform_protocol::{
     CollectionDefinition, ContractBundle, DataRequest, DataRequestTemplate, Document, Expression,
     FeatureManifest, FeatureStorage, FieldSchema, FileRef, HookDefinition, InputType, Literal,
     LocalInstallationConfig, OperationDefinition, PROTOCOL_VERSION, RecordLocator, ResolvedAction,

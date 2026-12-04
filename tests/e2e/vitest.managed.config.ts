@@ -7,7 +7,7 @@ import { defineConfig } from 'vitest/config';
 // own stack (src/managed/stack.ts) because its scenarios stop and restart pieces of it.
 export default defineConfig({
   resolve: {
-    conditions: ['@adaptive/source'],
+    conditions: ['@eachform/source'],
     alias: {
       // The tests import the app's seed and login helpers, which are marked server-only.
       'server-only': fileURLToPath(

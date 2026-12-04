@@ -10,7 +10,7 @@
 
 mod support;
 
-use adaptive_protocol::signing;
+use eachform_protocol::signing;
 use serde_json::json;
 use support::{
     BUNDLE, Fixture, KEY_ID, Reply, Server, Signing, denied_input, envelope, response_mac_valid,

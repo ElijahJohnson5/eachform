@@ -11,7 +11,7 @@ use support::*;
 
 fn showing_links() -> Application {
     app::testing::configure()
-        .with_env("ADAPTIVE_SHOW_INVITE_LINKS", "true")
+        .with_env("EACHFORM_SHOW_INVITE_LINKS", "true")
         .create()
 }
 
@@ -233,7 +233,7 @@ async fn invitations_expire_and_can_be_revoked(app: Application) -> laravel::Res
     Ok(())
 }
 
-/// `ADAPTIVE_SHOW_INVITE_LINKS` shows the inviting owner the link (development without a
+/// `EACHFORM_SHOW_INVITE_LINKS` shows the inviting owner the link (development without a
 /// mailer), never a password.
 #[laravel::test(app = showing_links)]
 async fn the_development_flag_shows_the_link(app: Application) -> laravel::Result<()> {

@@ -332,6 +332,7 @@ impl Document {
     }
 }
 
+// Protocol identity, not a missed rename: schema `$id`s are part of every validated document.
 /// Base URI of every protocol v1 schema `$id`.
 pub const SCHEMA_BASE_URI: &str = "https://adaptive.invalid/protocol/v1/";
 

@@ -17,9 +17,9 @@ export default defineConfig({
     tailwindcss(),
   ],
   resolve: {
-    // The preview renders with the shared `@adaptive/react` renderer from its TypeScript
-    // source (the workspace's `@adaptive/source` export), so no prebuilt dist/ is needed.
-    conditions: ['@adaptive/source', 'module', 'browser', 'development|production'],
+    // The preview renders with the shared `@eachform/react` renderer from its TypeScript
+    // source (the workspace's `@eachform/source` export), so no prebuilt dist/ is needed.
+    conditions: ['@eachform/source', 'module', 'browser', 'development|production'],
   },
   server: {
     host: 'localhost',

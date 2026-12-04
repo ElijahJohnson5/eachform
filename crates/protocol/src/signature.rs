@@ -1,6 +1,6 @@
 //! Signed envelopes, key certificates and trust roots: SLH-DSA-SHA2-128s (FIPS 205), per
 //! ADR-0010. Specified in `protocol/README.md` ("Signatures") and mirrored in
-//! `@adaptive/protocol/signature`; both assert `protocol/fixtures/signatures/`.
+//! `@eachform/protocol/signature`; both assert `protocol/fixtures/signatures/`.
 //!
 //! An offline **root** key signs short-lived **key certificates** for online keys; an online key
 //! signs artifacts, installation snapshots and installation indexes. Verifiers trust only root
@@ -33,6 +33,8 @@ use crate::types::WireDocument;
 use crate::utc::{UnixSeconds, parse_utc_seconds};
 use crate::{decode, parse_document, validate_value};
 
+// Protocol identity, not a missed rename: the `adaptive` names below are wire/signed identity
+// and change only with a protocol version bump.
 /// First line of every signed message (scheme version 1).
 pub const SIGNING_PREFIX: &str = "adaptive-signature-v1";
 /// SLH-DSA-SHA2-128s public key size.
@@ -271,7 +273,7 @@ impl TrustRoot {
     }
 }
 
-/// One public key file (`public-key`): what `adaptive-keytool` exports for a key.
+/// One public key file (`public-key`): what `eachform-keytool` exports for a key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PublicKeyFile {
@@ -1037,7 +1039,7 @@ impl EnvelopeSigner {
     }
 
     /// Reads a private key file (see [`FileSigner::read`]) and a certificate envelope file (as
-    /// `adaptive-keytool certify` writes it).
+    /// `eachform-keytool certify` writes it).
     ///
     /// # Errors
     ///

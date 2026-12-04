@@ -40,7 +40,7 @@ export interface ResolveArgs<I, THost = undefined, A = undefined> extends Resour
   readonly authorized: A;
 }
 
-/** Options of {@link AdaptiveServer.resource}. */
+/** Options of {@link EachformServer.resource}. */
 export interface ResourceOptions<
   I extends SchemaSource,
   O extends SchemaSource,
@@ -57,7 +57,7 @@ export interface ResourceOptions<
   readonly output: O;
   /**
    * Permission scopes a feature installation must be granted to use this resource. Each must be
-   * declared in `createAdaptiveServer({ permissions })`. The runtime enforces grants.
+   * declared in `createEachformServer({ permissions })`. The runtime enforces grants.
    */
   readonly permissions?: readonly string[];
   /**
@@ -113,7 +113,7 @@ export interface ActionRunArgs<I, THost = undefined, A = undefined> extends Acti
   readonly idempotencyKey: string;
 }
 
-/** Options of {@link AdaptiveServer.action}. */
+/** Options of {@link EachformServer.action}. */
 export interface ActionOptions<
   I extends SchemaSource,
   O extends SchemaSource,
@@ -156,7 +156,7 @@ export interface RegisteredAction {
   readonly timeoutMs: number;
 }
 
-/** Options of {@link AdaptiveServer.hook}. v1 hooks are pure guards that fail closed. */
+/** Options of {@link EachformServer.hook}. v1 hooks are pure guards that fail closed. */
 export interface HookOptions<I extends SchemaSource> {
   readonly version: string;
   readonly description: string;
@@ -232,7 +232,7 @@ export interface SlotRecordOptions<THost = undefined> {
   readonly collections?: Readonly<Record<string, readonly string[]>>;
 }
 
-/** Options of {@link AdaptiveServer.slot}. */
+/** Options of {@link EachformServer.slot}. */
 export interface SlotOptions<C extends SchemaSource, THost = undefined> {
   readonly version: string;
   readonly description: string;

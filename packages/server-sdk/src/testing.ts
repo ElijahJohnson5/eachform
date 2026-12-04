@@ -2,7 +2,7 @@
  * Low-level test helpers for this package's own tests: a fake runtime on a local `node:http`
  * server whose every answer a test scripts (status, raw body, delay, dropped connection, a
  * missing or wrong MAC). It verifies signatures and MACs its answers with the same code as the
- * public fake runtime (`fake-runtime.ts`, exported as `@adaptive/server/testing`), which hosts
+ * public fake runtime (`fake-runtime.ts`, exported as `@eachform/server/testing`), which hosts
  * use instead. Not exported from the package.
  *
  * The SDK warms its connection at construction with an unsigned `GET /v1/health`; this fake
@@ -18,7 +18,7 @@ import {
   responseMacHeaders as macHeaders,
   verifySignature as verifiedKey,
 } from './fake-runtime.ts';
-import type { AdaptiveLogger, LogFields } from './logger.ts';
+import type { EachformLogger, LogFields } from './logger.ts';
 
 export interface RecordedRequest {
   readonly method: string;
@@ -268,7 +268,7 @@ export interface CapturedEvent {
 
 export interface CapturingLogger {
   readonly events: CapturedEvent[];
-  readonly logger: Required<AdaptiveLogger>;
+  readonly logger: Required<EachformLogger>;
   /** Everything logged, as one JSON string, for leak assertions. */
   text(): string;
 }

@@ -1,18 +1,18 @@
 //! The runtime's signing keys.
 //!
 //! The scheme itself (headers, string to sign, HMAC, timestamp and key-list rules) is
-//! [`adaptive_protocol::signing`], specified in `protocol/README.md` ("Runtime private API") and
+//! [`eachform_protocol::signing`], specified in `protocol/README.md` ("Runtime private API") and
 //! asserted against `protocol/fixtures/signing/vectors.json` by the protocol crate. This module
 //! only holds the configured keys; the HTTP mapping is in `handlers` and the nonce cache in
 //! [`replay`](super::replay).
 //!
-//! Secrets come from `ADAPTIVE_RUNTIME_KEYS` (`id:hexsecret[,id:hexsecret]`, lowercase hex, at
+//! Secrets come from `EACHFORM_RUNTIME_KEYS` (`id:hexsecret[,id:hexsecret]`, lowercase hex, at
 //! least 32 bytes) and are never logged or displayed.
 
 use std::collections::BTreeMap;
 use std::fmt;
 
-use adaptive_protocol::signing::{self, MIN_SECRET_BYTES, RUNTIME_KEYS_ENV, ResponseKey};
+use eachform_protocol::signing::{self, MIN_SECRET_BYTES, RUNTIME_KEYS_ENV, ResponseKey};
 
 /// The configured signing keys by key id. `Debug` lists the ids only.
 #[derive(Clone, Default)]
@@ -33,7 +33,7 @@ impl fmt::Debug for Keys {
     }
 }
 
-/// Why `ADAPTIVE_RUNTIME_KEYS` was refused. Never contains secret material.
+/// Why `EACHFORM_RUNTIME_KEYS` was refused. Never contains secret material.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum KeysError {
     /// Not set or empty.
@@ -47,7 +47,7 @@ pub enum KeysError {
 }
 
 impl Keys {
-    /// Parses `ADAPTIVE_RUNTIME_KEYS` with [`signing::parse_runtime_keys`].
+    /// Parses `EACHFORM_RUNTIME_KEYS` with [`signing::parse_runtime_keys`].
     ///
     /// # Errors
     ///
@@ -94,7 +94,7 @@ impl Keys {
 
 #[cfg(test)]
 mod tests {
-    use adaptive_protocol::signing::{body_sha256_hex, sign, signing_string};
+    use eachform_protocol::signing::{body_sha256_hex, sign, signing_string};
 
     use super::*;
 

@@ -2,8 +2,8 @@ import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { POST as verifyRoute } from '../../../app/api/jobs/[id]/photos/[photoId]/verify/route.ts';
-import { fakeRuntime } from '../../test/adaptive-env.ts';
 import { actorFor, readJob, useSeededDatabase } from '../../test/db.ts';
+import { fakeRuntime } from '../../test/eachform-env.ts';
 import { getDb } from '../db/client.ts';
 import { jobPhotos, jobs } from '../db/schema.ts';
 import { JOBS, USERS } from '../db/seed-data.ts';

@@ -1,5 +1,5 @@
 {
-  "name": "@adaptive/server",
+  "name": "@eachform/server",
   "version": "0.0.0",
   "private": true,
   "description": "Node server integration: trusted context, contracts, guard evaluation.",
@@ -9,43 +9,43 @@
   "type": "module",
   "exports": {
     ".": {
-      "@adaptive/source": "./src/index.ts",
+      "@eachform/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./tls": {
-      "@adaptive/source": "./src/tls.ts",
+      "@eachform/source": "./src/tls.ts",
       "types": "./dist/tls.d.ts",
       "default": "./dist/tls.js"
     },
     "./testing": {
-      "@adaptive/source": "./src/fake-runtime.ts",
+      "@eachform/source": "./src/fake-runtime.ts",
       "types": "./dist/fake-runtime.d.ts",
       "default": "./dist/fake-runtime.js"
     },
     "./storage/memory": {
-      "@adaptive/source": "./src/storage/memory.ts",
+      "@eachform/source": "./src/storage/memory.ts",
       "types": "./dist/storage/memory.d.ts",
       "default": "./dist/storage/memory.js"
     },
     "./storage/sqlite": {
-      "@adaptive/source": "./src/storage/sqlite.ts",
+      "@eachform/source": "./src/storage/sqlite.ts",
       "types": "./dist/storage/sqlite.d.ts",
       "default": "./dist/storage/sqlite.js"
     },
     "./storage/postgres": {
-      "@adaptive/source": "./src/storage/postgres.ts",
+      "@eachform/source": "./src/storage/postgres.ts",
       "types": "./dist/storage/postgres.d.ts",
       "default": "./dist/storage/postgres.js"
     },
     "./storage/redis": {
-      "@adaptive/source": "./src/storage/redis.ts",
+      "@eachform/source": "./src/storage/redis.ts",
       "types": "./dist/storage/redis.d.ts",
       "default": "./dist/storage/redis.js"
     }
   },
   "dependencies": {
-    "@adaptive/protocol": "workspace:*",
+    "@eachform/protocol": "workspace:*",
     "ajv": "catalog:"
   },
   "devDependencies": {

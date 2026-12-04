@@ -1,5 +1,5 @@
 /**
- * `@adaptive/server/storage/memory`: an in-process storage adapter for tests and demos. Data lives
+ * `@eachform/server/storage/memory`: an in-process storage adapter for tests and demos. Data lives
  * in one JavaScript `Map` and is gone when the process exits; never use it in production.
  */
 

@@ -2,7 +2,7 @@
  * Test-only control of the SDK's deadline clock (`clock.ts`; policy: `docs/testing.md`, "How we
  * test timing"). Used by this package's tests and the vitest setup file; hosts get
  * `useManualDeadlines()` (this module's {@link installManualDeadlines}), `useRealDeadlines()` and
- * {@link ManualClock} from `@adaptive/server/testing`.
+ * {@link ManualClock} from `@eachform/server/testing`.
  *
  * `vitest.setup.ts` installs a fresh {@link ManualClock} before every test, so an SDK deadline
  * (a guard's 100 ms, a resource timeout, the warm-up bound) expires only when the test calls
@@ -85,7 +85,7 @@ export function useRealDeadlines(): void {
 }
 
 /** Whether the strict timing suite is running (`mise run test:timing`). */
-export const STRICT_TIMING: boolean = process.env['ADAPTIVE_STRICT_TIMING'] === '1';
+export const STRICT_TIMING: boolean = process.env['EACHFORM_STRICT_TIMING'] === '1';
 
 /** How long a test may take before it counts as hung (also vitest's `testTimeout`). */
 export const NOT_HUNG_MS = 30_000;
