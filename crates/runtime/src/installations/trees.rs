@@ -1,0 +1,259 @@
+//! UI tree rules: slot and page trees (rules 10 and 12), page slugs (rule 11) and text inputs
+//! (rule 9).
+
+use std::collections::BTreeMap;
+
+use eachform_protocol::{
+    FeatureManifest, FeaturePage, FeatureStorage, FieldSchema, InputType, UiNode, UiTree,
+};
+
+use super::{ConfigError, Installation, fail};
+
+/// Every node of `root`, depth first in document order.
+fn nodes(root: &UiNode) -> Vec<&UiNode> {
+    fn walk<'a>(node: &'a UiNode, out: &mut Vec<&'a UiNode>) {
+        out.push(node);
+        match node {
+            UiNode::Stack { children, .. } | UiNode::Form { children, .. } => {
+                children.iter().for_each(|child| walk(child, out));
+            }
+            UiNode::When {
+                then, otherwise, ..
+            } => {
+                walk(then, out);
+                if let Some(otherwise) = otherwise {
+                    walk(otherwise, out);
+                }
+            }
+            UiNode::List { item, .. } => walk(item, out),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, &mut out);
+    out
+}
+
+/// A slot tree has none of the page-only constructs (rule 12): no `query` source, no `link`
+/// node, no `createRecord` form and no form with `steps` (records reached through access classes
+/// exist on pages only).
+pub(super) fn check_slot_tree(tree: &UiTree) -> Result<(), String> {
+    if let Some(key) = tree.queries.keys().next() {
+        return Err(format!(
+            "data `{key}`: a slot tree cannot query records (pages only)"
+        ));
+    }
+    for node in nodes(&tree.root) {
+        match node {
+            UiNode::Link { .. } => {
+                return Err("a slot tree cannot have links (pages only)".to_owned());
+            }
+            UiNode::Form { id, submit, .. } if submit.create_record.is_some() => {
+                return Err(format!(
+                    "form `{id}`: a slot tree cannot create records (pages only)"
+                ));
+            }
+            UiNode::Form { id, submit, .. } if submit.steps.is_some() => {
+                return Err(format!(
+                    "form `{id}`: a slot tree cannot run action sequences (pages only)"
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// A page tree (rule 12): no buttons; every form writes a record (`saveRecord` or
+/// `createRecord`) and triggers no host action, or runs an action sequence (`steps`, rule 14,
+/// ADR-0018); every collection the tree reads, lists or
+/// writes has a page access class (`access`), so the host's rule applies to each record; every
+/// link opens a page of the same feature on the same surface.
+pub(super) fn check_page_tree(
+    manifest: &FeatureManifest,
+    page: &FeaturePage,
+    tree: &UiTree,
+    storage: Option<&FeatureStorage>,
+) -> Result<(), String> {
+    let has_access = |name: &str| {
+        storage
+            .and_then(|storage| storage.collections.get(name))
+            .is_none_or(|collection| collection.access.is_some())
+    };
+    for (key, locator) in &tree.records {
+        if !has_access(&locator.collection) {
+            return Err(format!(
+                "data `{key}`: collection `{}` has no access class; a page reads records only through one",
+                locator.collection
+            ));
+        }
+    }
+    for node in nodes(&tree.root) {
+        match node {
+            UiNode::Button { id, .. } => {
+                return Err(format!("button `{id}`: a page tree cannot have buttons"));
+            }
+            UiNode::Form { id, submit, .. } => {
+                if submit.then_action.is_some() {
+                    return Err(format!(
+                        "form `{id}`: a page form cannot trigger a host action"
+                    ));
+                }
+                if let Some(steps) = &submit.steps {
+                    // The protocol checked that a transition moves one of the tree's record
+                    // sources, whose collection has an access class (checked above).
+                    if steps.is_empty() {
+                        return Err(format!("form `{id}`: an empty action sequence"));
+                    }
+                    continue;
+                }
+                let target = submit
+                    .save_record
+                    .as_ref()
+                    .map(|locator| &locator.collection)
+                    .or_else(|| {
+                        submit
+                            .create_record
+                            .as_ref()
+                            .map(|create| &create.collection)
+                    });
+                let Some(target) = target else {
+                    return Err(format!(
+                        "form `{id}`: a page form must save or create a record"
+                    ));
+                };
+                if !has_access(target) {
+                    return Err(format!(
+                        "form `{id}`: collection `{target}` has no access class; a page writes records only through one"
+                    ));
+                }
+            }
+            UiNode::Link { page: slug, .. } => {
+                let known = manifest
+                    .pages
+                    .values()
+                    .any(|other| other.surface == page.surface && other.slug == *slug);
+                if !known {
+                    return Err(format!(
+                        "link to `{slug}`: not a page of this feature on `{}`",
+                        page.surface
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Per tenant, no two installed pages share a slug on one page surface (rule 11), so a slug
+/// names at most one page and resolving it never depends on install order.
+pub(super) fn check_page_slugs(at: &str, installs: &[Installation]) -> Result<(), ConfigError> {
+    let mut seen: BTreeMap<(&str, &str), &str> = BTreeMap::new();
+    for install in installs {
+        for page in install.manifest().pages.values() {
+            let key = (page.surface.as_str(), page.slug.as_str());
+            if let Some(other) = seen.insert(key, install.feature_id())
+                && other != install.feature_id()
+            {
+                return fail(format!(
+                    "{at}: page slug `{}` on `{}` is used by both `{other}` and `{}`",
+                    page.slug,
+                    page.surface,
+                    install.feature_id()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+/// Most code points a text input accepts without its own `maxLength` (`protocol/README.md`).
+const DEFAULT_TEXT_MAX_LENGTH: u32 = 500;
+/// Text inputs of forms that save a record, beyond `check_tree_storage`: a text input never
+/// edits an enumerated (`enum`/`const`) property (a select does), and never accepts more code
+/// points than the property's `maxLength` (500 when the input sets none).
+pub(super) fn check_text_inputs(node: &UiNode, storage: &FeatureStorage) -> Result<(), String> {
+    fn inputs<'a>(nodes: &'a [UiNode], out: &mut Vec<(&'a str, u32)>) {
+        for node in nodes {
+            match node {
+                UiNode::Input {
+                    name,
+                    input_type: InputType::Text,
+                    max_length,
+                    ..
+                } => out.push((name, max_length.unwrap_or(DEFAULT_TEXT_MAX_LENGTH))),
+                UiNode::Stack { children, .. } => inputs(children, out),
+                UiNode::When {
+                    then, otherwise, ..
+                } => {
+                    inputs(std::slice::from_ref(&**then), out);
+                    if let Some(otherwise) = otherwise {
+                        inputs(std::slice::from_ref(&**otherwise), out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    match node {
+        UiNode::Form {
+            id,
+            submit,
+            children,
+            ..
+        } => {
+            let target = submit
+                .save_record
+                .as_ref()
+                .map(|locator| &locator.collection)
+                .or_else(|| {
+                    submit
+                        .create_record
+                        .as_ref()
+                        .map(|create| &create.collection)
+                });
+            let Some(collection) = target.and_then(|name| storage.collections.get(name)) else {
+                return Ok(());
+            };
+            let mut found = Vec::new();
+            inputs(children, &mut found);
+            for (name, accepted) in found {
+                let Some(FieldSchema::String {
+                    allowed,
+                    constant,
+                    max_length,
+                    ..
+                }) = collection.record.properties.get(name)
+                else {
+                    continue;
+                };
+                if allowed.is_some() || constant.is_some() {
+                    return Err(format!(
+                        "form `{id}`: text input `{name}` edits an enumerated property; use a select"
+                    ));
+                }
+                if let Some(limit) = max_length
+                    && accepted > *limit
+                {
+                    return Err(format!(
+                        "form `{id}`: text input `{name}` allows {accepted} characters, the property at most {limit}"
+                    ));
+                }
+            }
+            Ok(())
+        }
+        UiNode::Stack { children, .. } => children
+            .iter()
+            .try_for_each(|child| check_text_inputs(child, storage)),
+        UiNode::When {
+            then, otherwise, ..
+        } => {
+            check_text_inputs(then, storage)?;
+            otherwise
+                .as_deref()
+                .map_or(Ok(()), |otherwise| check_text_inputs(otherwise, storage))
+        }
+        UiNode::List { item, .. } => check_text_inputs(item, storage),
+        _ => Ok(()),
+    }
+}
