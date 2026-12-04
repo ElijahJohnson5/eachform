@@ -43,7 +43,7 @@
     },
     "pageSurface:custom.page": {
       "authorable": true,
-      "description": "A feature page of the signed-in app at /custom/<slug>, with an optional job id from the URL (?jobId=). Pages read only the listed resources and render read-only.",
+      "description": "A feature page of the signed-in app at /custom/<slug>, with an optional job id (?jobId=) and record id (?recordId=) from the URL. Pages read only the listed resources, and read and write feature records only through the job-anchored access class.",
       "kind": "pageSurface",
       "name": "custom.page",
       "permissions": ["jobs.read"],
@@ -131,8 +131,8 @@
       "version": "1.0.0"
     }
   },
-  "catalogVersion": 1,
-  "contract": "sha256:0aaeac47b0e5e73fadbca44f8d7ccc3b2ea0a572ac662ba9be4cc5b579c29042",
+  "catalogVersion": 2,
+  "contract": "sha256:61ffa21672fc20dc30030483c07361981aaa5db8a692167d1b1c955f860fbaba",
   "diagnostics": [],
   "environment": "development",
   "renderer": {
@@ -148,9 +148,23 @@
       "input",
       "select",
       "list",
-      "button"
+      "button",
+      "link"
     ],
-    "pageNodes": ["stack", "text", "badge", "alert", "keyValue", "when", "list"],
+    "pageNodes": [
+      "stack",
+      "text",
+      "badge",
+      "alert",
+      "keyValue",
+      "when",
+      "form",
+      "checkbox",
+      "input",
+      "select",
+      "list",
+      "link"
+    ],
     "uiTree": 1
   },
   "schemas": {
@@ -290,6 +304,12 @@
         "jobId": {
           "maxLength": 128,
           "minLength": 1,
+          "type": "string"
+        },
+        "recordId": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string"
         }
       },
@@ -441,5 +461,36 @@
       "required": ["jobId"],
       "type": "object"
     }
+  },
+  "storage": {
+    "fieldTypes": ["boolean", "enum", "integer", "number", "string"],
+    "limits": {
+      "collections": 16,
+      "fieldsPerCollection": 64,
+      "formsPerPage": 4,
+      "indexes": 4,
+      "listLimit": 50,
+      "maxRecordBytes": 65536,
+      "maxRecordsPerTenant": 1000000,
+      "textLength": 500,
+      "viewsPerPage": 4,
+      "whereFields": 2
+    },
+    "surfaces": {
+      "custom.page": {
+        "accessClasses": {
+          "job-anchored": {
+            "anchor": {
+              "context": "jobId",
+              "entity": "job"
+            },
+            "description": "Records about one job of the organization: visible to whoever can see the job, editable while the job is not completed.",
+            "operations": ["create", "list", "read", "update"]
+          }
+        },
+        "recordContext": "recordId"
+      }
+    },
+    "viewKinds": ["create", "detail", "edit", "list"]
   }
 }

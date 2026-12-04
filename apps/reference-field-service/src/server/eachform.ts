@@ -21,10 +21,18 @@ import { getJobForActor, listJobsForActor } from './jobs/queries.ts';
 // The app's Eachform integration (server only): one slot, one page surface with a navigation
 // placement, two read resources, one action, one guard hook, and feature storage. Tenant and actor always come from the app's own session or
 // API token, never from a request body. The runtime sidecar is reached over a private network;
-// browsers only talk to /api/eachform/slots and /api/eachform/submit.
+// browsers only talk to /api/eachform/slots, /api/eachform/submit, /api/eachform/pages and
+// /api/eachform/page-submit.
 
 const ID = { type: 'string', minLength: 1, maxLength: 128 } as const;
 const COUNT = { type: 'integer', minimum: 0, maximum: 9_007_199_254_740_991 } as const;
+/** A feature record id (protocol `recordId`). */
+const RECORD_ID = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 64,
+  pattern: '^[A-Za-z0-9_-]+$',
+} as const;
 
 const JobRef = jsonSchema({
   type: 'object',
@@ -283,19 +291,40 @@ eachform.slot('job.details.sidebar', {
 
 // Feature pages under /custom/<slug>, listed in the main navigation. Registered once: pages and
 // their navigation entries come from installations, with no app code per feature. The route
-// context is a hint (an optional job id), re-authorized by the resources that read it.
+// context is a hint (an optional job id and record id), re-authorized by the resources that read
+// it and, for feature records, by the access class below.
 eachform.pageSurface('custom.page', {
   version: '1.0.0',
   description:
-    'A feature page of the signed-in app at /custom/<slug>, with an optional job id from the URL (?jobId=). Pages read only the listed resources and render read-only.',
+    'A feature page of the signed-in app at /custom/<slug>, with an optional job id (?jobId=) and record id (?recordId=) from the URL. Pages read only the listed resources, and read and write feature records only through the job-anchored access class.',
   context: jsonSchema({
     type: 'object',
     additionalProperties: false,
-    properties: { jobId: ID },
+    properties: { jobId: ID, recordId: RECORD_ID },
   }),
   permissions: ['jobs.read'],
   resources: ['jobs.list', 'jobs.get'],
   navigation: { placement: 'main', description: 'The main navigation of the signed-in app.' },
+  recordContext: 'recordId',
+  // Feature records anchored to a job follow the app's own rule for data kept about a job
+  // (canAccessJobEvidence): read and list when the job is visible to the user, create and update
+  // when it is also still open. Registered once for every feature (ADR-0016). An unanchored list
+  // (e.g. across jobs) is allowed only as a list: each record in it is then checked for `read`
+  // with its own job.
+  accessClasses: {
+    'job-anchored': {
+      description:
+        'Records about one job of the organization: visible to whoever can see the job, editable while the job is not completed.',
+      anchor: { entity: 'job', context: 'jobId' },
+      operations: ['read', 'list', 'create', 'update'],
+      authorize: ({ host, tenantId, operation, anchor }) => {
+        if (host.tenantExternalId !== tenantId) return false;
+        if (anchor === null) return operation === 'list';
+        const access = operation === 'read' || operation === 'list' ? 'read' : 'write';
+        return canAccessJobEvidence(host, anchor, access);
+      },
+    },
+  },
   // The app's rule for feature pages, for listing and opening alike: organization-wide pages
   // are for supervisors and admins of the organization the session is in.
   authorize: ({ host, tenantId }) =>

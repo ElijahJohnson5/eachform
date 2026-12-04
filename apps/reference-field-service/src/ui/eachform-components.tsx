@@ -13,11 +13,13 @@ import type {
   HostComponents,
   InputProps,
   KeyValueProps,
+  LinkProps,
   PanelProps,
   StackProps,
   SubmitStatusProps,
   TextProps,
 } from '@eachform/react';
+import NextLink from 'next/link';
 
 const GAP = { sm: 'space-y-2', md: 'space-y-3', lg: 'space-y-4' } as const;
 const TEXT = { default: 'text-slate-900', muted: 'text-slate-600', strong: 'font-semibold' };
@@ -159,6 +161,22 @@ export const fieldOpsComponents: Partial<HostComponents> = {
       <FieldError {...props} />
     </div>
   ),
+  // Links between a feature's pages: our own /custom/<slug> URLs, the context as query
+  // parameters. The target page is authorized again when it opens.
+  Link: ({ slug, context, children }: LinkProps) => {
+    const query = new URLSearchParams(
+      Object.entries(context).map(([key, value]) => [key, String(value)]),
+    ).toString();
+    return (
+      <NextLink
+        href={`/custom/${slug}${query === '' ? '' : `?${query}`}`}
+        className="text-sm font-medium text-blue-700 underline-offset-2 hover:underline"
+        dir="auto"
+      >
+        {children}
+      </NextLink>
+    );
+  },
   Button: ({ id, label, type, pending, onClick, describedBy }: ButtonProps) => (
     <button
       id={id}

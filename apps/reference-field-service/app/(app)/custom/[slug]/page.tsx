@@ -9,7 +9,8 @@ import { fieldOpsComponents } from '../../../../src/ui/eachform-components.tsx';
 // Every feature page lives here (`custom.page` surface): the app has no code per feature. The
 // SDK asks the runtime which page this organization has under the slug, checks it against our
 // own rule for feature pages and the page's audience, and resolves its data with our resource
-// resolvers. Anything this user may not open is our ordinary 404.
+// resolvers. Record forms on a page submit to /api/eachform/page-submit, which re-resolves the
+// page the same way. Anything this user may not open is our ordinary 404.
 
 interface CustomPageProps {
   readonly params: Promise<{ slug: string }>;
@@ -21,9 +22,9 @@ export const metadata: Metadata = { title: 'Feature page' };
 export default async function CustomPage({ params, searchParams }: CustomPageProps) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const actor = await requireActor();
-  // The route context is a hint from the URL; resources re-authorize the job it names.
-  const jobId = typeof query['jobId'] === 'string' ? query['jobId'] : undefined;
-  const pageContext = jobId === undefined ? {} : { jobId };
+  // The route context is a hint from the URL (the surface's context fields only); resources and
+  // the access class re-authorize the job and record it names.
+  const pageContext = eachform.pageContextFrom('custom.page', query);
   const result = await eachform.resolvePage(trustedContextFor(actor), {
     surface: 'custom.page',
     slug,
@@ -44,6 +45,7 @@ export default async function CustomPage({ params, searchParams }: CustomPagePro
         <EachformPage
           page={result.page}
           pageContext={pageContext}
+          surface="custom.page"
           components={fieldOpsComponents}
         />
       </div>

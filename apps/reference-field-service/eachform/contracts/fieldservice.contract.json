@@ -24,7 +24,7 @@
   "pageSurfaces": {
     "custom.page": {
       "context": "pageSurface.custom.page.context",
-      "description": "A feature page of the signed-in app at /custom/<slug>, with an optional job id from the URL (?jobId=). Pages read only the listed resources and render read-only.",
+      "description": "A feature page of the signed-in app at /custom/<slug>, with an optional job id (?jobId=) and record id (?recordId=) from the URL. Pages read only the listed resources, and read and write feature records only through the job-anchored access class.",
       "permissions": ["jobs.read"],
       "version": "1.0.0"
     }
@@ -191,6 +191,12 @@
         "jobId": {
           "maxLength": 128,
           "minLength": 1,
+          "type": "string"
+        },
+        "recordId": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string"
         }
       },
