@@ -6,7 +6,7 @@ import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { e2e, JOBS, jobStatus, USERS, useFreshData } from './harness.ts';
-import { openJob, signIn as signInAs } from './pages.ts';
+import { openJob, signIn as signInAs, waitForCompleted } from './pages.ts';
 
 useFreshData();
 
@@ -74,7 +74,8 @@ describe('tenant A in the browser', () => {
 
     await supervisor.page.getByRole('button', { name: 'Complete job' }).click();
     // The button turns into "Completing…" at once; wait for the committed result.
-    await expect.poll(async () => jobStatus(JOBS.acmeCommercialHigh.id)).toBe('completed');
+    await waitForCompleted(supervisor.page);
+    expect(await jobStatus(JOBS.acmeCommercialHigh.id)).toBe('completed');
     await supervisor.page.context().close();
   });
 });
@@ -86,7 +87,8 @@ describe('tenant B in the browser', () => {
     expect(await page.getByText('Installation compliance').count()).toBe(0);
     await page.getByRole('button', { name: 'Complete job' }).click();
     // The button turns into "Completing…" at once; wait for the committed result.
-    await expect.poll(async () => jobStatus(JOBS.birchCommercialHigh.id)).toBe('completed');
+    await waitForCompleted(page);
+    expect(await jobStatus(JOBS.birchCommercialHigh.id)).toBe('completed');
     await page.context().close();
   });
 });

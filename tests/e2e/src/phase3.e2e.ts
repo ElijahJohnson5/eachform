@@ -462,7 +462,9 @@ describe('Phase 3 exit gate: managed mode', () => {
       await publisher.goto(`/orgs/${ORG}/apps/${APP}/builds/${build.id}`);
       await publisher.getByRole('button', { name: 'Approve', exact: true }).click();
       const dialog = publisher.getByRole('dialog');
-      await expect.poll(() => dialog.getByTestId('approval-digest').innerText()).toBe(artifactV1);
+      const digest = dialog.getByTestId('approval-digest');
+      await digest.filter({ hasText: artifactV1 }).waitFor();
+      expect(await digest.innerText()).toBe(artifactV1);
       await dialog.getByRole('button', { name: 'Approve this digest' }).click();
       await publisher.getByText(/^approved /).waitFor();
 

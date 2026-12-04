@@ -33,7 +33,7 @@ import {
   TRUST_ROOT,
   withDatabase,
 } from './managed/stack.ts';
-import { signIn } from './pages.ts';
+import { signIn, waitForSaved } from './pages.ts';
 
 const FEATURE = 'equipment-management';
 const STATE = `${REPO}target/e2e-managed-equipment`;
@@ -450,6 +450,7 @@ describe('M3 slice 1: Equipment Management through the managed path', () => {
     const saved = page.waitForResponse((r) => r.url().endsWith('/api/eachform/page-submit'));
     await page.getByRole('button', { name: 'Save equipment' }).click();
     expect((await saved).status()).toBe(200);
+    await waitForSaved(page, 'Save equipment');
     await page.getByRole('link', { name: "Back to the job's equipment" }).click();
     await page.waitForURL(`**/custom/job-equipment?jobId=${JOB.id}`);
     await page.getByText('Calibrated', { exact: true }).waitFor();

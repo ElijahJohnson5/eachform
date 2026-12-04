@@ -1,5 +1,5 @@
 // Browser helpers for the Chromium tests (Playwright; `mise run e2e:browsers` installs it).
-import type { Browser, Page } from 'playwright';
+import type { Browser, Locator, Page } from 'playwright';
 import { expect } from 'vitest';
 
 import { e2e } from './harness.ts';
@@ -36,4 +36,30 @@ export async function openJob(page: Page, jobId: string, status = 200): Promise<
 /** The job page's sidebar, where feature panels render. */
 export function sidebar(page: Page) {
   return page.getByRole('complementary', { name: 'Job information' });
+}
+
+/** The feature form whose submit button is labelled `button` (its status line is inside it). */
+export function formWith(page: Page, button: string): Locator {
+  return page.locator('form').filter({ has: page.getByRole('button', { name: button }) });
+}
+
+/**
+ * Waits until the form submitted with `button` says "Saved.". The SDK draws the refreshed panel
+ * the answer carried in the same render as that message, so the page then shows what was saved.
+ * The submit route's 200 alone says nothing about the page yet: the browser still has to read,
+ * check and draw the answer, which can take more than a second on a busy machine.
+ */
+export async function waitForSaved(page: Page, button: string): Promise<void> {
+  await formWith(page, button).getByRole('status').filter({ hasText: 'Saved.' }).waitFor();
+}
+
+/**
+ * Waits until the job page shows the job completed: the "Complete job" server action committed
+ * and the page was drawn again (its details now list when it was completed).
+ */
+export async function waitForCompleted(page: Page): Promise<void> {
+  await page
+    .getByRole('term')
+    .filter({ hasText: /^Completed$/ })
+    .waitFor();
 }
