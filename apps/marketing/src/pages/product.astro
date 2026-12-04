@@ -1,0 +1,186 @@
+---
+import Status from '../components/common/Status.astro';
+import ClosingCta from '../components/sections/ClosingCta.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { roadmap } from '../lib/claims.ts';
+
+const steps = [
+  {
+    title: 'Describe it',
+    text: 'A customer admin opens Studio inside your product and says what they need, in their own words: who uses it, what it tracks, what should happen.',
+  },
+  {
+    title: 'Settle the details',
+    text: 'Studio asks about anything ambiguous, explains what your product can and can’t do, and offers a workable alternative when a request goes beyond what you’ve exposed.',
+  },
+  {
+    title: 'Review the proposal',
+    text: 'The customer sees the feature in plain terms: its pages, the data it keeps, the operations it calls, its rules, and who can see or change what.',
+  },
+  {
+    title: 'Try it',
+    text: 'A working preview with sample data, drawn with your components. They try the usual case, the empty one and the one that should be refused.',
+  },
+  {
+    title: 'Publish within your policies',
+    text: 'Your policies decide what goes live directly and what waits for your team’s approval. The customer sees exactly what will change and for whom.',
+  },
+  {
+    title: 'Refine or recover',
+    text: 'Needs change. Customers revise a published feature without touching the live version, compare revisions, and roll back while their data stays put.',
+  },
+];
+
+const examples = [
+  {
+    kind: 'A new module',
+    example: 'An equipment tracker with its own list and detail pages, linked to jobs.',
+  },
+  {
+    kind: 'Business records',
+    example: 'Inspection checklists stored against each job, for that customer only.',
+  },
+  {
+    kind: 'Changed behavior, where you allow it',
+    example: 'A rule that stops commercial jobs completing without verified photos.',
+  },
+];
+---
+
+<BaseLayout
+  title="Product"
+  description="How customers create, try, publish and maintain features inside your SaaS product with Eachform Studio, and how your team keeps control with Eachform Console."
+>
+  <section class="wrap pt-14 md:pt-20">
+    <h1 class="max-w-[14ch] text-display font-[660]">One product. Shaped by each customer.</h1>
+    <div class="mt-7 grid gap-6 md:grid-cols-[minmax(0,38rem)_1fr] md:items-end">
+      <p class="text-lede text-muted">
+        Eachform gives the people who know a customer’s business a way to build what it needs,
+        inside the product they already use. Your team decides what’s possible and keeps the final
+        say.
+      </p>
+      <p class="text-[0.95rem] text-muted md:justify-self-end md:text-right">
+        <Status kind="developing" /><br class="hidden md:block" />
+        <span class="mt-2 inline-block">This page describes the experience we’re building.</span>
+      </p>
+    </div>
+  </section>
+
+  <section class="wrap mt-24" aria-labelledby="journey-title">
+    <h2 id="journey-title" class="text-headline font-[640]">From a sentence to a feature</h2>
+    <ol class="mt-10 border-t border-line">
+      {
+        steps.map((step, index) => (
+          <li class="grid gap-3 border-b border-line py-7 md:grid-cols-[4rem_minmax(0,18rem)_minmax(0,1fr)] md:gap-8">
+            <span class="text-title font-[600] text-forest tabular-nums">{index + 1}</span>
+            <h3 class="text-title font-[620]">{step.title}</h3>
+            <p class="max-w-xl text-lede text-muted">{step.text}</p>
+          </li>
+        ))
+      }
+    </ol>
+    <p class="mt-6">
+      <a href="/#demo" class="link">Try the FieldOps concept demo</a>
+    </p>
+  </section>
+
+  <section class="wrap mt-28" aria-labelledby="roles-title">
+    <div class="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <h2 id="roles-title" class="max-w-[14ch] text-headline font-[640]">
+        Two sides of the same product
+      </h2>
+      <p class="measure text-lede text-muted lg:pt-2">
+        Customers need a place to build that feels like your product. Your team needs a place to
+        decide what’s possible and to see what’s running. Eachform keeps those apart.
+      </p>
+    </div>
+    <div class="mt-12 grid gap-5 md:grid-cols-2">
+      <article class="rounded-[var(--radius-frame)] border border-sage bg-sage-soft p-7 md:p-9">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-title font-[640]">Eachform Studio</h3>
+          <Status kind="developing" />
+        </div>
+        <p class="mt-1 font-[560] text-forest">For your customers’ admins</p>
+        <ul class="mt-5 space-y-2.5 text-muted">
+          <li>Opens inside your app, on your sign-in, for the customers you allow.</li>
+          <li>Describe, settle the details, preview and publish.</li>
+          <li>Revise, compare and roll back published features.</li>
+          <li>Plain-language views of data, access and behavior.</li>
+        </ul>
+        <p class="mt-6 border-t border-sage pt-4 text-[0.925rem] text-forest-deep">
+          Built so far: opening a Studio session inside a host app on the host’s own sign-in, and
+          drafts each customer owns and only that customer can reach.
+        </p>
+      </article>
+      <article class="rounded-[var(--radius-frame)] bg-forest p-7 text-paper md:p-9">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-title font-[640]">Eachform Console</h3>
+          <span class="rounded-[0.3rem] bg-forest-deep px-2 py-0.5 text-[0.8125rem] font-[560] text-sage"
+            >Built</span
+          >
+        </div>
+        <p class="mt-1 font-[560] text-sage">For your product and engineering team</p>
+        <ul class="mt-5 space-y-2.5 text-on-forest-muted">
+          <li>See the contract your app exposes: its data, actions, placements and hooks.</li>
+          <li>Review builds, approve releases, install per customer.</li>
+          <li>Disable or roll back any installation.</li>
+          <li>See what each runtime has picked up.</li>
+        </ul>
+        <p class="mt-6 border-t border-forest-deep pt-4 text-[0.925rem] text-on-forest-muted">
+          Still to come: publishing policies for customer-built features and compatibility
+          reports for your releases.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section class="wrap mt-28" aria-labelledby="examples-title">
+    <h2 id="examples-title" class="max-w-[18ch] text-headline font-[640]">
+      More than reports and dashboards
+    </h2>
+    <dl class="mt-10 grid gap-5 md:grid-cols-3">
+      {
+        examples.map((item) => (
+          <div class="border-t-2 border-forest pt-5">
+            <dt class="font-[620]">{item.kind}</dt>
+            <dd class="mt-2 text-muted">{item.example}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <p class="mt-8 max-w-2xl text-muted">
+      Every feature is built from the capabilities you’ve exposed. If something needs a capability
+      you haven’t added, Studio says so instead of pretending.
+    </p>
+  </section>
+
+  <section class="wrap mt-28" aria-labelledby="later-title">
+    <div class="rounded-[var(--radius-frame)] border border-dashed border-line p-7 md:p-10">
+      <Status kind="roadmap" />
+      <h2 id="later-title" class="mt-4 max-w-[20ch] text-headline font-[640]">
+        Later: reshaping what’s already there
+      </h2>
+      <p class="mt-4 max-w-2xl text-lede text-muted">
+        The first release adds to your product. Further out, customers could change parts of it
+        that you deliberately open up, while your records, permissions and operations stay in
+        charge. Turning a customization off would bring back your original.
+      </p>
+      <ul class="mt-7 grid gap-x-10 gap-y-2.5 md:grid-cols-2">
+        {
+          roadmap.map((item) => (
+            <li class="flex gap-2.5">
+              <span class="mt-[0.6em] h-1.5 w-1.5 shrink-0 rounded-full border border-muted" aria-hidden="true" />
+              {item}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+    <p class="mt-8 flex flex-wrap gap-x-8 gap-y-3">
+      <a href="/developers/" class="link">How it fits into your app</a>
+      <a href="/early-access/" class="link">Apply to be a design partner</a>
+    </p>
+  </section>
+
+  <ClosingCta />
+</BaseLayout>

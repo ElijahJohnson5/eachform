@@ -1,0 +1,71 @@
+---
+import { STATUS, type StatusKind } from '../../lib/status.ts';
+
+/** How real a claim is. Every capability on the site carries one of these. */
+interface Props {
+  kind: StatusKind;
+  class?: string;
+}
+const { kind, class: className } = Astro.props;
+const { label, description } = STATUS[kind];
+---
+
+<span class:list={['status', `status-${kind}`, className]} title={description}>{label}</span>
+
+<style>
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 0.3rem;
+    font-size: 0.8125rem;
+    font-weight: 560;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  .status::before {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    flex: none;
+  }
+  .status-built {
+    background: var(--color-mist);
+    color: var(--color-forest);
+  }
+  .status-built::before {
+    background: var(--color-forest);
+  }
+  .status-developing {
+    background: var(--color-paper);
+    color: var(--color-forest);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+  .status-developing::before {
+    border: 1.5px solid var(--color-forest);
+    background: linear-gradient(90deg, var(--color-forest) 50%, transparent 50%);
+  }
+  .status-roadmap {
+    background: transparent;
+    color: var(--color-muted);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+  .status-roadmap::before {
+    border: 1.5px solid var(--color-muted);
+  }
+  .status-concept {
+    color: var(--color-forest-deep);
+    box-shadow: inset 0 0 0 1px var(--color-sage);
+    background-color: var(--color-paper);
+    background-image: repeating-linear-gradient(
+      135deg,
+      color-mix(in oklab, var(--color-sage) 45%, transparent) 0 1px,
+      transparent 1px 6px
+    );
+  }
+  .status-concept::before {
+    display: none;
+  }
+</style>
