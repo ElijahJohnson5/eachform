@@ -57,7 +57,7 @@ pub mod replay;
 mod server;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -222,6 +222,9 @@ impl Drop for RunningReload {
 pub struct Active {
     installations: Arc<Installations>,
     lease: Option<Lease>,
+    /// Set the first time the lease is seen ended. Expiry is one-way: a wall clock that later
+    /// steps back before `notAfter` must not make this generation eligible again.
+    expired: AtomicBool,
 }
 
 impl Active {
@@ -231,6 +234,7 @@ impl Active {
         Self {
             installations: Arc::new(installations),
             lease: None,
+            expired: AtomicBool::new(false),
         }
     }
 
@@ -240,6 +244,7 @@ impl Active {
         Self {
             installations: Arc::new(installations),
             lease: Some(lease),
+            expired: AtomicBool::new(false),
         }
     }
 
@@ -253,6 +258,22 @@ impl Active {
     #[must_use]
     pub fn lease(&self) -> Option<&Lease> {
         self.lease.as_ref()
+    }
+
+    /// Whether the lease has ended at `now`, or was already seen ended at an earlier check.
+    /// Never true without a lease (local mode).
+    fn lease_ended(&self, now: UnixSeconds) -> bool {
+        let Some(lease) = &self.lease else {
+            return false;
+        };
+        if self.expired.load(Ordering::Acquire) {
+            return true;
+        }
+        if now >= lease.not_after {
+            self.expired.store(true, Ordering::Release);
+            return true;
+        }
+        false
     }
 }
 
@@ -523,7 +544,7 @@ impl Runtime {
     }
 
     /// The state a request is served with: the active generation, unless its lease has ended
-    /// by the runtime's clock.
+    /// by the runtime's clock. Once ended, it stays ended for this generation.
     pub(crate) fn serving(&self) -> Serving {
         let state = self
             .inner
@@ -533,12 +554,13 @@ impl Runtime {
             .clone();
         match state {
             State::Unknown => Serving::Unknown,
-            State::Known(active) => match &active.lease {
-                Some(lease) if self.inner.clock.now() >= lease.not_after => {
+            State::Known(active) => {
+                if active.lease_ended(self.inner.clock.now()) {
                     Serving::Expired(active)
+                } else {
+                    Serving::Active(active)
                 }
-                _ => Serving::Active(active),
-            },
+            }
         }
     }
 

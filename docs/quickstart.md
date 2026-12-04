@@ -3,6 +3,16 @@
 > **Workspace preview:** Eachform SDK packages are private workspace packages. The current CLI
 > supports provider contract registration and activation, feature builds and installs.
 > The commands in the quickstart use the monorepo's pinned toolchain.
+>
+> **Installing outside the monorepo:** the packages are not on a registry yet. Pack them with
+> `pnpm -C packages/<dir> pack` (the tarballs have built JS and types and resolved dependency
+> versions) and install the tarballs with any package manager. List `@eachform/protocol` as a
+> `file:` dependency next to `@eachform/server` and `@eachform/react`, and pin it with npm
+> `overrides` (`"@eachform/protocol": "$@eachform/protocol"`), so that the package manager never
+> looks it up on the public registry. `examples/independent-host` is a minimal Level 1 host set
+> up this way. `mise run onboarding:smoke` packs the SDKs, installs them into a copy of that
+> host outside the repository and renders its panel through the runtime sidecar. Results:
+> `docs/phase0/m2-sdk-onboarding-trial.md`.
 
 An integration has three parts: register a small contract on your server, put the guard inside
 the operation it protects, and render a slot. You can adopt UI only, hooks only, or both. For

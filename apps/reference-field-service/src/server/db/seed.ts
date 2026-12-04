@@ -5,7 +5,15 @@ import { hashPassword } from '../auth/password.ts';
 import { hashSecret } from '../auth/secrets.ts';
 import type { Database } from './client.ts';
 import { apiTokens, jobPhotos, jobs, memberships, tenants, users } from './schema.ts';
-import { DEMO_PASSWORD, JOBS, PHOTOS, REVOKED_API_TOKEN, TENANTS, USERS } from './seed-data.ts';
+import {
+  DEMO_PASSWORD,
+  EXTRA_MEMBERSHIPS,
+  JOBS,
+  PHOTOS,
+  REVOKED_API_TOKEN,
+  TENANTS,
+  USERS,
+} from './seed-data.ts';
 
 // scrypt is deliberately slow; tests reseed often, so hash the demo password once per process.
 let demoPasswordHash: Promise<string> | undefined;
@@ -28,8 +36,8 @@ export async function seed(db: Database): Promise<void> {
     await tx
       .insert(users)
       .values(seedUsers.map(({ id, email, name }) => ({ id, email, name, passwordHash })));
-    await tx.insert(memberships).values(
-      seedUsers.map((u, i) => ({
+    await tx.insert(memberships).values([
+      ...seedUsers.map((u, i) => ({
         id: `mem_${u.id.slice('usr_'.length)}`,
         tenantId: u.tenantId,
         userId: u.id,
@@ -37,7 +45,14 @@ export async function seed(db: Database): Promise<void> {
         // Deterministic order for "first membership" at login.
         createdAt: new Date(SEEDED_AT.getTime() + i * 1000),
       })),
-    );
+      ...EXTRA_MEMBERSHIPS.map((m, i) => ({
+        id: `mem_${m.userId.slice('usr_'.length)}_${m.tenantId.slice('org_'.length)}`,
+        tenantId: m.tenantId,
+        userId: m.userId,
+        role: m.role,
+        createdAt: new Date(SEEDED_AT.getTime() + (seedUsers.length + i) * 1000),
+      })),
+    ]);
     await tx.insert(apiTokens).values([
       ...seedUsers.map((u) => ({
         id: `tok_${u.id.slice('usr_'.length)}`,

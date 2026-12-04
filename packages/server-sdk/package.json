@@ -4,7 +4,14 @@
   "private": true,
   "description": "Node server integration: trusted context, contracts, guard evaluation.",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.test.*",
+    "!dist/**/.tsbuildinfo",
+    "!dist/test-cold-start.*",
+    "!dist/test-phase2.*",
+    "!dist/test-pki.*",
+    "!dist/test-setup.*",
+    "!dist/testing.*"
   ],
   "type": "module",
   "exports": {
@@ -47,6 +54,42 @@
       "@eachform/source": "./src/storage/redis.ts",
       "types": "./dist/storage/redis.d.ts",
       "default": "./dist/storage/redis.js"
+    }
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./studio": {
+        "types": "./dist/studio.d.ts",
+        "default": "./dist/studio.js"
+      },
+      "./tls": {
+        "types": "./dist/tls.d.ts",
+        "default": "./dist/tls.js"
+      },
+      "./testing": {
+        "types": "./dist/fake-runtime.d.ts",
+        "default": "./dist/fake-runtime.js"
+      },
+      "./storage/memory": {
+        "types": "./dist/storage/memory.d.ts",
+        "default": "./dist/storage/memory.js"
+      },
+      "./storage/sqlite": {
+        "types": "./dist/storage/sqlite.d.ts",
+        "default": "./dist/storage/sqlite.js"
+      },
+      "./storage/postgres": {
+        "types": "./dist/storage/postgres.d.ts",
+        "default": "./dist/storage/postgres.js"
+      },
+      "./storage/redis": {
+        "types": "./dist/storage/redis.d.ts",
+        "default": "./dist/storage/redis.js"
+      }
     }
   },
   "dependencies": {

@@ -282,6 +282,63 @@ async fn an_outage_within_the_lease_keeps_serving_and_expiry_fails_closed_until_
     runtime.stop().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn an_expired_generation_stays_expired_when_the_clock_steps_back() {
+    let world = World::new().await;
+    world.publish(1, &world.guarded);
+    let runtime = world.runtime().await;
+    assert_eq!(runtime.syncer.sync_once().await, SyncOutcome::Activated(1));
+
+    // The lease ends: generation 1 is expired.
+    runtime.clock.advance(LEASE);
+    let outcome = runtime.guard("tenant-a", &allowed_input()).await;
+    assert_eq!(
+        outcome["unavailable"]["kind"], "snapshot_expired",
+        "{outcome}"
+    );
+
+    // The wall clock then steps back before notAfter (an NTP or VM clock correction). The
+    // expired generation must not become eligible again: guards stay unavailable, slots empty.
+    runtime.clock.advance(-2);
+    for tenant in ["tenant-a", "tenant-b"] {
+        let outcome = runtime.guard(tenant, &allowed_input()).await;
+        assert_eq!(outcome["outcome"], "unavailable", "{outcome}");
+        assert_eq!(outcome["unavailable"]["kind"], "snapshot_expired");
+        assert_eq!(outcome["generation"], 1);
+    }
+    let slot = runtime.slot("tenant-a").await;
+    assert_eq!(slot["panels"], json!([]));
+    assert_eq!(runtime.health().await["state"], "expired");
+    let ack = runtime.syncer.ack_body();
+    assert_eq!(serde_json::to_value(ack.state).unwrap(), "expired");
+
+    // Re-syncing the same, already expired generation changes nothing.
+    assert!(matches!(
+        runtime.syncer.sync_once().await,
+        SyncOutcome::NotModified | SyncOutcome::NoOp
+    ));
+    let outcome = runtime.guard("tenant-a", &allowed_input()).await;
+    assert_eq!(
+        outcome["unavailable"]["kind"], "snapshot_expired",
+        "{outcome}"
+    );
+
+    // A fresh, verified generation activates and is served normally.
+    let mut spec = world.spec(2, &world.guarded);
+    spec.issued_at = runtime.clock.now_seconds();
+    world.plane.set_latest(spec.sign(&world.keys));
+    assert_eq!(runtime.syncer.sync_once().await, SyncOutcome::Activated(2));
+    let outcome = runtime.guard("tenant-a", &denied_input()).await;
+    assert_eq!(
+        (outcome["outcome"].as_str(), outcome["generation"].as_u64()),
+        (Some("denied"), Some(2))
+    );
+    let outcome = runtime.guard("tenant-a", &allowed_input()).await;
+    assert_eq!(outcome["outcome"], "allowed", "{outcome}");
+    assert_eq!(runtime.health().await["state"], "active");
+    runtime.stop().await;
+}
+
 /// Read the manual clock (the trait method, named for readability).
 trait NowSeconds {
     fn now_seconds(&self) -> i64;

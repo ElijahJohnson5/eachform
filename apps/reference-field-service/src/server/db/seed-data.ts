@@ -7,6 +7,8 @@ export const DEMO_PASSWORD = 'field-service-demo';
 export const TENANTS = {
   acme: { id: 'org_acme', externalId: 'tenant-a', name: 'Acme Solar Installations' },
   birch: { id: 'org_birch', externalId: 'tenant-b', name: 'Birch Mechanical Services' },
+  // No jobs: an organization where the consultant below is a member but not an administrator.
+  cedar: { id: 'org_cedar', externalId: 'tenant-c', name: 'Cedar Roofing Cooperative' },
 } as const;
 
 interface SeedUser {
@@ -76,7 +78,28 @@ export const USERS = {
     role: 'technician',
     apiToken: 'fst_dev_birch_tech1',
   },
+  // Belongs to several organizations (see EXTRA_MEMBERSHIPS); signs in to Acme, the first.
+  consultant: {
+    id: 'usr_consultant',
+    email: 'consultant@fieldops.test',
+    name: 'Cass Consultant',
+    tenantId: TENANTS.acme.id,
+    role: 'admin',
+    apiToken: 'fst_dev_consultant',
+  },
 } as const satisfies Record<string, SeedUser>;
+
+interface SeedMembership {
+  readonly userId: string;
+  readonly tenantId: string;
+  readonly role: Role;
+}
+
+/** Memberships beyond each user's first (sign-in) organization, in creation order. */
+export const EXTRA_MEMBERSHIPS = [
+  { userId: USERS.consultant.id, tenantId: TENANTS.birch.id, role: 'admin' },
+  { userId: USERS.consultant.id, tenantId: TENANTS.cedar.id, role: 'supervisor' },
+] as const satisfies readonly SeedMembership[];
 
 /** A seeded token that has been revoked (authentication must fail). */
 export const REVOKED_API_TOKEN = 'fst_dev_acme_revoked';

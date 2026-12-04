@@ -4,7 +4,10 @@
   "private": true,
   "description": "Wire types and validators generated from /protocol (canonical JSON Schema).",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.test.*",
+    "!dist/**/.tsbuildinfo",
+    "!dist/testing.*"
   ],
   "type": "module",
   "exports": {
@@ -22,6 +25,22 @@
       "@eachform/source": "./src/signature.ts",
       "types": "./dist/signature.d.ts",
       "node": "./dist/signature.js"
+    }
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./signing": {
+        "types": "./dist/signing.d.ts",
+        "node": "./dist/signing.js"
+      },
+      "./signature": {
+        "types": "./dist/signature.d.ts",
+        "node": "./dist/signature.js"
+      }
     }
   },
   "scripts": {

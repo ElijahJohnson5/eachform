@@ -1,0 +1,13 @@
+{
+  "protocol": 1,
+  "appId": "acme-jobs",
+  "environment": "development",
+  "generation": 1,
+  "contract": "contract.json",
+  "features": {
+    "inspection-panel-demo": { "bundle": "features/inspection-panel-demo" }
+  },
+  "installations": [
+    { "tenantId": "tenant-a", "feature": "inspection-panel-demo", "grants": ["jobs.read"] }
+  ]
+}

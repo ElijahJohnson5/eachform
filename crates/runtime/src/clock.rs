@@ -4,6 +4,10 @@
 //! validity asks a [`Clock`], so tests can move time explicitly ([`ManualClock`]) instead of
 //! sleeping. Request authentication (`api::auth`) keeps using the system clock: its window is
 //! the protocol's ±30 s and the SDK signs with real time.
+//!
+//! The wall clock can step backwards (NTP corrections, VM clock drift). Lease expiry is therefore
+//! one-way per generation: once a generation is seen at or past its `notAfter`, it stays expired
+//! even if a later reading is earlier (`api::Active`). Only a newly verified generation serves.
 
 use std::fmt;
 use std::sync::Arc;

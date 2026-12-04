@@ -63,6 +63,13 @@ set, and are stored as sha256 hashes).
 | Birch Mechanical Services (`org_birch`, `tenant-b`) | `admin@birch.test`      | admin      | `fst_dev_birch_admin`      |
 |                                                     | `supervisor@birch.test` | supervisor | `fst_dev_birch_supervisor` |
 |                                                     | `tech1@birch.test`      | technician | `fst_dev_birch_tech1`      |
+| Cedar Roofing Cooperative (`org_cedar`, `tenant-c`) | (consultant only)       |            |                            |
+
+`consultant@fieldops.test` belongs to three organizations: admin at Acme (where it signs in; API
+token `fst_dev_consultant`), admin at Birch and supervisor at Cedar (no jobs). Users with more
+than one membership get an organization switcher in the header. It moves the current session to
+another organization the user belongs to (membership checked in the same database statement), and
+every later request, Eachform Studio included, resolves the actor from the session again.
 
 `fst_dev_acme_revoked` is a revoked token. Jobs (values in integer cents):
 

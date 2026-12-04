@@ -4,7 +4,10 @@
   "private": true,
   "description": "React adapter: FeatureSlot, provider and host component renderer.",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.test.*",
+    "!dist/**/.tsbuildinfo",
+    "!dist/test"
   ],
   "type": "module",
   "sideEffects": false,
@@ -13,6 +16,14 @@
       "@eachform/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
     }
   },
   "dependencies": {
