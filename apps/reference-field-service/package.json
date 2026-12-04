@@ -17,6 +17,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@eachform/cli": "workspace:*",
     "@eachform/protocol": "workspace:*",
     "@eachform/react": "workspace:*",
     "@eachform/server": "workspace:*",

@@ -1,0 +1,245 @@
+{
+  "script": 1,
+  "steps": [
+    {
+      "when": {
+        "includes": ["out of service", "shop leads"]
+      },
+      "reply": {
+        "kind": "clarify",
+        "about": "role",
+        "message": "Who are your shop leads in FieldOps? A page can be opened only by people with one of FieldOps' roles, and FieldOps opens feature pages for supervisors and admins. Which role should see the out-of-service list?",
+        "options": [
+          {
+            "value": "supervisor",
+            "label": "Supervisors: plan and oversee jobs and their crews"
+          },
+          {
+            "value": "admin",
+            "label": "Admins: administer the organization's FieldOps account"
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "includes": ["text", "customer"]
+      },
+      "reply": {
+        "kind": "unsupported",
+        "message": "Studio cannot add texting: FieldOps does not offer features a way to send text messages (SMS) or any other message to customers, so no page can do it. Your draft is unchanged, and the out-of-service page is still as previewed. A supported alternative is an internal (staff-only) note on the job.",
+        "notes": [
+          "Send a text message to the customer of a job from the out-of-service equipment page"
+        ],
+        "options": [
+          {
+            "value": "internal-note",
+            "label": "Add an internal note to the job instead (staff only)"
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "includes": ["navigation label"]
+      },
+      "reply": {
+        "kind": "plan",
+        "message": "Updated the draft: the navigation link now reads \"Shop: out of service\" and the list shows the serial number first. Who can open the page is unchanged (supervisors).",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/pages/equipment-out-of-service/navigation/label",
+            "value": "Shop: out of service"
+          },
+          {
+            "op": "replace",
+            "path": "/pages/equipment-out-of-service/view/fields",
+            "value": [
+              {
+                "label": "Serial",
+                "value": {
+                  "field": "serial"
+                }
+              },
+              {
+                "label": "Name",
+                "value": {
+                  "field": "name"
+                }
+              },
+              {
+                "label": "Job",
+                "value": {
+                  "field": "jobId"
+                }
+              },
+              {
+                "label": "Notes",
+                "value": {
+                  "field": "notes"
+                }
+              }
+            ]
+          }
+        ],
+        "notes": []
+      }
+    },
+    {
+      "when": {
+        "includes": ["supervisor"]
+      },
+      "reply": {
+        "kind": "plan",
+        "message": "Draft: a new page, \"Out-of-service equipment\", lists every piece of equipment marked out of service, with its serial number, job and notes, and a link to edit it. Only supervisors can open it (FieldOps still checks every request). Nothing else changes.",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/feature/version",
+            "value": "1.1.0"
+          },
+          {
+            "op": "add",
+            "path": "/pages/equipment-out-of-service",
+            "value": {
+              "surface": "custom.page",
+              "slug": "equipment-out-of-service",
+              "title": "Out-of-service equipment",
+              "navigation": {
+                "label": "Out-of-service equipment",
+                "order": 22
+              },
+              "audience": {
+                "roles": ["supervisor"]
+              },
+              "view": {
+                "kind": "list",
+                "collection": "equipment",
+                "where": {
+                  "status": {
+                    "const": "out_of_service"
+                  }
+                },
+                "fields": [
+                  {
+                    "label": "Name",
+                    "value": {
+                      "field": "name"
+                    }
+                  },
+                  {
+                    "label": "Serial",
+                    "value": {
+                      "field": "serial"
+                    }
+                  },
+                  {
+                    "label": "Job",
+                    "value": {
+                      "field": "jobId"
+                    }
+                  },
+                  {
+                    "label": "Notes",
+                    "value": {
+                      "field": "notes"
+                    }
+                  }
+                ],
+                "links": [
+                  {
+                    "label": "Edit",
+                    "page": "equipment-edit",
+                    "context": {
+                      "recordId": {
+                        "record": "id"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "notes": ["The page is in the navigation after \"Equipment needing attention\"."]
+      }
+    },
+    {
+      "when": {
+        "includes": ["high severity"]
+      },
+      "reply": {
+        "kind": "plan",
+        "message": "Draft: the issue queue gets a first section, \"High severity\", listing open issues marked high severity, so they are worked first. Who can open the queue is unchanged (supervisors and admins).",
+        "patch": [
+          {
+            "op": "replace",
+            "path": "/feature/version",
+            "value": "1.2.0"
+          },
+          {
+            "op": "add",
+            "path": "/collections/issues/indexes/-",
+            "value": "severity"
+          },
+          {
+            "op": "add",
+            "path": "/pages/issue-queue/views/0",
+            "value": {
+              "id": "high",
+              "kind": "list",
+              "title": "High severity",
+              "collection": "issues",
+              "where": {
+                "severity": {
+                  "const": "high"
+                }
+              },
+              "limit": 50,
+              "fields": [
+                {
+                  "label": "Summary",
+                  "value": {
+                    "field": "summary"
+                  }
+                },
+                {
+                  "label": "Status",
+                  "value": {
+                    "field": "status"
+                  },
+                  "display": "badge"
+                },
+                {
+                  "label": "Category",
+                  "value": {
+                    "field": "category"
+                  }
+                },
+                {
+                  "label": "Job",
+                  "value": {
+                    "field": "jobId"
+                  }
+                }
+              ],
+              "links": [
+                {
+                  "label": "Change status",
+                  "page": "issue-status",
+                  "context": {
+                    "recordId": {
+                      "record": "id"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "notes": ["High-severity issues stay in their status section too."]
+      }
+    }
+  ]
+}

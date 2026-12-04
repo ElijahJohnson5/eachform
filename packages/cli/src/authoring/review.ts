@@ -1,0 +1,189 @@
+/**
+ * What a draft changes, as structured facts (ADR-0023): the same shapes as the control plane's
+ * review of a built revision (ADR-0020: pages, collections, permissions and changes with stable
+ * kinds), computed from the draft and base plans, plus what the draft touches in the host
+ * (resources it reads, actions it runs). The host turns these into product language with the same
+ * text helpers as the publication review. Who may use something is the plan's declared audience;
+ * the host still decides every request (`hostDecides`).
+ */
+
+import { canonicalize } from '@eachform/protocol';
+import type { FeaturePlan, PlanView } from '@eachform/protocol';
+
+import { isCollectionView, isResourceView, pageViews, viewOperations } from '../plan/binding.ts';
+
+export interface DraftReviewPage {
+  readonly id: string;
+  readonly title: string;
+  readonly navigation: string | null;
+  readonly audience: readonly string[] | null;
+}
+
+export interface DraftReviewCollection {
+  readonly name: string;
+  readonly description: string | null;
+  readonly accessClass: string | null;
+  readonly anchor: string | null;
+  readonly fields: readonly string[];
+  readonly operations: readonly string[];
+}
+
+export interface DraftReview {
+  readonly version: string;
+  readonly description: string | null;
+  readonly pages: readonly DraftReviewPage[];
+  readonly collections: readonly DraftReviewCollection[];
+  readonly permissions: readonly { readonly name: string; readonly description: string | null }[];
+  readonly hostDecides: true;
+  /** Host resources the pages read and host actions their forms run. */
+  readonly uses: { readonly resources: readonly string[]; readonly actions: readonly string[] };
+}
+
+export interface DraftChange {
+  readonly kind: string;
+  readonly subject: string;
+  readonly before: unknown;
+  readonly after: unknown;
+}
+
+type Plan = Pick<FeaturePlan, 'feature' | 'pages' | 'collections' | 'permissions'>;
+
+const sorted = (values: Iterable<string>): string[] => [...new Set(values)].toSorted();
+
+function stepActions(view: PlanView): string[] {
+  if (!isCollectionView(view)) return [];
+  return (view.steps ?? []).flatMap((step) =>
+    'action' in step && typeof step.action === 'string' ? [step.action] : [],
+  );
+}
+
+function hasTransition(view: PlanView): boolean {
+  return (
+    isCollectionView(view) && (view.steps ?? []).some((step) => Object.hasOwn(step, 'transition'))
+  );
+}
+
+/** Labels a page shows (section titles, field and form labels, link labels), for content changes. */
+function labels(page: NonNullable<FeaturePlan['pages'][string]>): string[] {
+  const out: string[] = [];
+  for (const { view } of pageViews(page, '')) {
+    if (view.title) out.push(view.title);
+    for (const field of view.fields ?? []) if (field.label) out.push(field.label);
+    for (const link of view.links ?? []) out.push(link.label);
+  }
+  return sorted(out);
+}
+
+/** The review facts of a plan. */
+export function reviewOf(plan: Plan, permissionText: (name: string) => string | null): DraftReview {
+  const operations = new Map<string, Set<string>>();
+  const resources: string[] = [];
+  const actions: string[] = [];
+  const pages: DraftReviewPage[] = [];
+  for (const [id, page] of Object.entries(plan.pages).toSorted(([a], [b]) => (a < b ? -1 : 1))) {
+    if (page === undefined) continue;
+    pages.push({
+      id,
+      title: page.title,
+      navigation: page.navigation?.label ?? null,
+      audience: page.audience?.roles ?? null,
+    });
+    for (const { view } of pageViews(page, '')) {
+      if (isResourceView(view)) resources.push(view.source.resource);
+      if (isCollectionView(view)) {
+        const set = operations.get(view.collection) ?? new Set<string>();
+        for (const operation of viewOperations(view.kind)) set.add(operation);
+        if (hasTransition(view)) set.add('transition');
+        operations.set(view.collection, set);
+      }
+      actions.push(...stepActions(view));
+    }
+  }
+  const collections = Object.entries(plan.collections ?? {})
+    .toSorted(([a], [b]) => (a < b ? -1 : 1))
+    .flatMap(([name, collection]) =>
+      collection === undefined
+        ? []
+        : [
+            {
+              name,
+              description: collection.description ?? null,
+              accessClass: collection.access,
+              anchor: collection.anchor.entity,
+              fields: Object.keys(collection.record.properties ?? {}).toSorted(),
+              operations: sorted(operations.get(name) ?? []),
+            },
+          ],
+    );
+  return {
+    version: plan.feature.version,
+    description: plan.feature.description ?? null,
+    pages,
+    collections,
+    permissions: sorted(plan.permissions).map((name) => ({
+      name,
+      description: permissionText(name),
+    })),
+    hostDecides: true,
+    uses: { resources: sorted(resources), actions: sorted(actions) },
+  };
+}
+
+// Key order is not meaning: a draft read back from storage (Postgres jsonb) has its keys reordered.
+const same = (a: unknown, b: unknown): boolean => canonicalize(a) === canonicalize(b);
+
+/** What `draft` changes against `base`, in a stable order. */
+export function changesOf(base: Plan, draft: Plan): DraftChange[] {
+  const changes: DraftChange[] = [];
+  const add = (kind: string, subject: string, before: unknown, after: unknown): void => {
+    changes.push({ kind, subject, before, after });
+  };
+  if (base.feature.version !== draft.feature.version) {
+    add('version', '', base.feature.version, draft.feature.version);
+  }
+  const pageIds = sorted([...Object.keys(base.pages), ...Object.keys(draft.pages)]);
+  for (const id of pageIds) {
+    const before = base.pages[id];
+    const after = draft.pages[id];
+    if (!before && after) add('page_added', id, null, after.title);
+    else if (before && !after) add('page_removed', id, before.title, null);
+    if (!before || !after) continue;
+    if (before.title !== after.title) add('page_title', id, before.title, after.title);
+    const navBefore = before.navigation?.label ?? null;
+    const navAfter = after.navigation?.label ?? null;
+    if (navBefore !== navAfter) add('navigation', id, navBefore, navAfter);
+    if (!same(before.audience?.roles ?? null, after.audience?.roles ?? null)) {
+      add('audience', id, before.audience?.roles ?? null, after.audience?.roles ?? null);
+    }
+    const labelsBefore = labels(before);
+    const labelsAfter = labels(after);
+    const added = labelsAfter.filter((label) => !labelsBefore.includes(label));
+    const removed = labelsBefore.filter((label) => !labelsAfter.includes(label));
+    if (added.length > 0 || removed.length > 0) add('page_content', id, removed, added);
+    else if (!same(before, after)) add('page_layout', id, null, null);
+  }
+  const collectionNames = sorted([
+    ...Object.keys(base.collections ?? {}),
+    ...Object.keys(draft.collections ?? {}),
+  ]);
+  for (const name of collectionNames) {
+    const before = base.collections?.[name];
+    const after = draft.collections?.[name];
+    if (!before && after) add('collection_added', name, null, name);
+    else if (before && !after) add('collection_removed', name, name, null);
+    else if (before && after && !same(before.record, after.record)) {
+      const fieldsBefore = Object.keys(before.record.properties ?? {});
+      const addedFields = Object.keys(after.record.properties ?? {}).filter(
+        (field) => !fieldsBefore.includes(field),
+      );
+      add('collection_fields', name, null, { added: addedFields, version: draft.feature.version });
+    }
+  }
+  for (const name of sorted(draft.permissions)) {
+    if (!base.permissions.includes(name)) add('permission_added', name, null, name);
+  }
+  for (const name of sorted(base.permissions)) {
+    if (!draft.permissions.includes(name)) add('permission_removed', name, name, null);
+  }
+  return changes;
+}

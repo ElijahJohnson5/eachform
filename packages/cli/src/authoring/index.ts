@@ -1,0 +1,37 @@
+/**
+ * `@eachform/cli/authoring`: Studio conversational draft authoring (ADR-0023). Server-side only.
+ *
+ * - {@link createAuthoringEngine}: the host relay's engine (`StudioAuthoring` of
+ *   `@eachform/server/studio`).
+ * - {@link adapterFromEnv}: the scripted adapter or, only when explicitly configured, Claude or
+ *   an OpenAI model.
+ * - {@link buildBrief}, {@link selfContainedPlanSchema}: what a model sees.
+ */
+
+export { AdapterUnavailableError } from './adapter.ts';
+export type {
+  AdapterUsage,
+  AuthoringAdapter,
+  AuthoringRequest,
+  ConversationLine,
+  RepairAttempt,
+} from './adapter.ts';
+export { adapterFromEnv } from './adapter-env.ts';
+export type { AdapterEnvironment } from './adapter-env.ts';
+export { createAnthropicAdapter, DEFAULT_AUTHORING_MODEL } from './anthropic-adapter.ts';
+export { createOpenAiAdapter, DEFAULT_OPENAI_MODEL } from './openai-adapter.ts';
+export type { OpenAiAdapterOptions } from './openai-adapter.ts';
+export { buildBrief, HOST_DECIDES_NOTE } from './brief.ts';
+export type { Brief, BriefBase } from './brief.ts';
+export { createAuthoringEngine } from './engine.ts';
+export type { AuthoringEngineOptions } from './engine.ts';
+export { parsePreviewFixtures } from './fixtures.ts';
+export type { PreviewFixtures } from './fixtures.ts';
+export { nextPhase, refusal } from './loop.ts';
+export { SYSTEM_PROMPT } from './prompt.ts';
+export { ENVELOPE_SCHEMA, parseAuthoringResult } from './result.ts';
+export type { AuthoringEnvelope, AuthoringResult } from './result.ts';
+export { selfContainedPlanSchema } from './schema-bundle.ts';
+export { createScriptedAdapter, parseScript } from './scripted-adapter.ts';
+export type { AuthoringScript, ScriptStep } from './scripted-adapter.ts';
+export { runTurn, MAX_REPAIRS } from './turn.ts';

@@ -17,6 +17,9 @@ catalog:
   oxlint-tsgolint: 7.0.2009
   typescript: 7.0.2
   vitest: 5.1.2
+  # packages/cli Studio authoring: the Claude and OpenAI adapters (ADR-0023), used only when configured
+  '@anthropic-ai/sdk': 1.16.0
+  openai: 7.69.0
   # packages/react-sdk tests (DOM environment for vitest, React Testing Library)
   '@testing-library/dom': 10.4.2
   '@testing-library/react': 16.3.3

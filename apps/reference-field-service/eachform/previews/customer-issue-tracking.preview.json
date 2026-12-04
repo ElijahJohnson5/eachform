@@ -1,0 +1,115 @@
+{
+  "fixtures": 1,
+  "feature": "customer-issue-tracking",
+  "description": "Synthetic FieldOps data for previewing Customer Issue Tracking: two sample jobs and issues their sample customers raised. No customer data.",
+  "pageContext": {
+    "jobId": "sample-job-1",
+    "recordId": "sample-issue-1"
+  },
+  "resources": {
+    "jobs.list": {
+      "items": [
+        {
+          "id": "sample-job-1",
+          "title": "Sample rooftop inverter swap",
+          "kind": "commercial",
+          "valueCents": 420000,
+          "status": "scheduled",
+          "customerName": "Sample Customer A",
+          "scheduledFor": "2026-12-07",
+          "technicianName": "Sample Technician"
+        },
+        {
+          "id": "sample-job-2",
+          "title": "Sample panel inspection",
+          "kind": "standard",
+          "valueCents": 18000,
+          "status": "in_progress",
+          "customerName": "Sample Customer B",
+          "scheduledFor": "2026-12-08",
+          "technicianName": "Sample Technician"
+        }
+      ]
+    }
+  },
+  "records": {
+    "issues": [
+      {
+        "id": "sample-issue-1",
+        "version": 1,
+        "createdAt": "2026-11-30T09:00:00.000Z",
+        "updatedAt": "2026-11-30T09:00:00.000Z",
+        "updatedBy": "sample-supervisor",
+        "body": {
+          "jobId": "sample-job-1",
+          "summary": "Sample scratch on a panel frame",
+          "category": "damage",
+          "severity": "high",
+          "status": "open",
+          "details": "Reported by the sample customer after the visit."
+        }
+      },
+      {
+        "id": "sample-issue-2",
+        "version": 1,
+        "createdAt": "2026-11-30T09:00:00.000Z",
+        "updatedAt": "2026-11-30T09:00:00.000Z",
+        "updatedBy": "sample-supervisor",
+        "body": {
+          "jobId": "sample-job-1",
+          "summary": "Sample invoice question",
+          "category": "billing",
+          "severity": "low",
+          "status": "in_progress"
+        }
+      },
+      {
+        "id": "sample-issue-3",
+        "version": 1,
+        "createdAt": "2026-11-30T09:00:00.000Z",
+        "updatedAt": "2026-11-30T09:00:00.000Z",
+        "updatedBy": "sample-supervisor",
+        "body": {
+          "jobId": "sample-job-2",
+          "summary": "Sample visit rescheduled twice",
+          "category": "schedule",
+          "severity": "medium",
+          "status": "open"
+        }
+      },
+      {
+        "id": "sample-issue-4",
+        "version": 1,
+        "createdAt": "2026-11-30T09:00:00.000Z",
+        "updatedAt": "2026-11-30T09:00:00.000Z",
+        "updatedBy": "sample-supervisor",
+        "body": {
+          "jobId": "sample-job-2",
+          "summary": "Sample loose cable cover",
+          "category": "quality",
+          "severity": "high",
+          "status": "resolved",
+          "details": "Fixed on a return visit."
+        }
+      }
+    ]
+  },
+  "samples": [
+    {
+      "id": "supervisor",
+      "label": "A supervisor at your organization",
+      "roles": ["supervisor"]
+    },
+    {
+      "id": "technician",
+      "label": "A technician at your organization",
+      "roles": ["technician"]
+    },
+    {
+      "id": "other-organization",
+      "label": "A supervisor at another organization",
+      "roles": ["supervisor"],
+      "otherOrganization": true
+    }
+  ]
+}
