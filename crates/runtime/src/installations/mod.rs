@@ -63,6 +63,14 @@
 //!     operation on a collection with `access` that the installation's `collectionOperations`
 //!     do not list is withheld (not found), like an ungranted collection.
 //!
+//! M3 slice 2 additions (action sequences, ADR-0018):
+//!
+//! 14. A page form may run an action sequence (`steps`) instead of writing a record; slot trees
+//!     cannot. Each action step is checked like a `thenAction` (requested, declared, grantable,
+//!     input fields of its schema), and a transition step is the `transition` operation on the
+//!     collection of the record source it moves, so per request the page is withheld unless the
+//!     installation's `collectionOperations` grant it (rule 13) and its grants cover every action.
+//!
 //! The build worker (`crates/build-worker`) checks the artifacts it builds with the same rules:
 //! [`verify_feature_bundle`] runs rules 4, 5, 8 and 9 on one bundle directory, and
 //! [`contract_schemas`] compiles a contract's schemas as the runtime does.
@@ -88,6 +96,8 @@ use jsonschema::{Draft, Validator};
 use serde_json::{Map, Value};
 
 use crate::sandbox::{GuardModule, MAX_MODULE_BYTES, SandboxEngine};
+
+mod steps;
 
 /// Largest `tests` file whose digest is checked.
 const MAX_AUX_FILE_BYTES: u64 = 1024 * 1024;
@@ -241,12 +251,14 @@ impl LoadedPanel {
                     None => None,
                 };
                 let then_action = submit.then_action.as_ref().map(|call| call.name.clone());
+                let steps = steps::resolve(&self.tree, submit, &mut record)?;
                 forms.insert(
                     id.to_owned(),
                     ResolvedForm {
                         save_record,
                         create_record,
                         then_action,
+                        steps,
                     },
                 );
             }
@@ -870,8 +882,8 @@ fn nodes(root: &UiNode) -> Vec<&UiNode> {
 }
 
 /// A slot tree has none of the page-only constructs (rule 12): no `query` source, no `link`
-/// node and no `createRecord` form (records reached through access classes exist on pages
-/// only).
+/// node, no `createRecord` form and no form with `steps` (records reached through access classes
+/// exist on pages only).
 fn check_slot_tree(tree: &UiTree) -> Result<(), String> {
     if let Some(key) = tree.queries.keys().next() {
         return Err(format!(
@@ -888,6 +900,11 @@ fn check_slot_tree(tree: &UiTree) -> Result<(), String> {
                     "form `{id}`: a slot tree cannot create records (pages only)"
                 ));
             }
+            UiNode::Form { id, submit, .. } if submit.steps.is_some() => {
+                return Err(format!(
+                    "form `{id}`: a slot tree cannot run action sequences (pages only)"
+                ));
+            }
             _ => {}
         }
     }
@@ -895,7 +912,8 @@ fn check_slot_tree(tree: &UiTree) -> Result<(), String> {
 }
 
 /// A page tree (rule 12): no buttons; every form writes a record (`saveRecord` or
-/// `createRecord`) and triggers no host action; every collection the tree reads, lists or
+/// `createRecord`) and triggers no host action, or runs an action sequence (`steps`, rule 14,
+/// ADR-0018); every collection the tree reads, lists or
 /// writes has a page access class (`access`), so the host's rule applies to each record; every
 /// link opens a page of the same feature on the same surface.
 fn check_page_tree(
@@ -927,6 +945,14 @@ fn check_page_tree(
                     return Err(format!(
                         "form `{id}`: a page form cannot trigger a host action"
                     ));
+                }
+                if let Some(steps) = &submit.steps {
+                    // The protocol checked that a transition moves one of the tree's record
+                    // sources, whose collection has an access class (checked above).
+                    if steps.is_empty() {
+                        return Err(format!("form `{id}`: an empty action sequence"));
+                    }
+                    continue;
                 }
                 let target = submit
                     .save_record
@@ -1072,6 +1098,9 @@ fn check_references(
             if let Some(create) = &submit.create_record {
                 operation(&create.collection, RecordOperation::Create);
             }
+            for collection in steps::transitions(tree, submit) {
+                operation(collection, RecordOperation::Transition);
+            }
         }
     }
     let mut collections = BTreeMap::new();
@@ -1084,6 +1113,7 @@ fn check_references(
     for trigger in &triggers {
         let (name, version) = match trigger {
             TreeTrigger::Form { id, submit } => {
+                steps::check_actions(manifest, contract, id, submit, &mut actions)?;
                 let Some(call) = &submit.then_action else {
                     continue;
                 };
