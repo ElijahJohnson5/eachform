@@ -1,5 +1,6 @@
 /**
- * `eachform`: command-line client for the control plane's management API.
+ * `eachform`: command-line client for the control plane's management API, and the local dev
+ * runtime (`eachform dev`, see `dev.ts`).
  *
  * Settings come from flags, then `EACHFORM_API_URL` / `EACHFORM_TOKEN` / `EACHFORM_CA_FILE`, then
  * the config file that `eachform login` writes (see `config.ts`). Tokens are never printed.
@@ -27,6 +28,8 @@ import {
 import type { CommandContext, CommandIo, WaitOptions } from './commands.ts';
 import { checkToken, configPath, readConfig, removeConfig, writeConfig } from './config.ts';
 import type { ConfigEnvironment } from './config.ts';
+import { devDown, devPin, devStatus, devTrust, devUp, nodeDevIo } from './dev.ts';
+import type { DevIo } from './dev.ts';
 import { ApiError, CliError, UsageError, printable } from './errors.ts';
 import { DEFAULT_TIMEOUT_MS, ManagementClient, parseApiUrl } from './http.ts';
 
@@ -41,6 +44,8 @@ export function versionBanner(version: string = CLI_VERSION): string {
 export interface CliIo extends CommandIo, ConfigEnvironment {
   /** Reads all of standard input (for `--token-stdin`). */
   readonly readStdin: () => Promise<string>;
+  /** For `eachform dev`: working directory, Docker, ports (default: this process; tests fake it). */
+  readonly dev?: DevIo;
 }
 
 export const USAGE: string = `${versionBanner()}
@@ -69,6 +74,14 @@ Usage: eachform <command> [options]
   rollback <tenant> <feature> --app <app> --env <env> --reason <text>
   installations list --app <app> --env <env>
                                   Desired vs observed state of every installation
+
+Local development (run in the app directory, next to eachform.dev.json; needs Docker):
+  dev trust [--kit <dir>]         Check a dev kit and record its pins in eachform.dev.json
+  dev up [--kit <dir>]            Check the kit against the pins, start the runtime on
+                                  127.0.0.1 and write the host settings to .eachform/dev.env
+  dev status                      Show the dev runtime's container and health
+  dev down [--purge]              Stop and remove the dev runtime (--purge: delete .eachform/)
+  dev pin <eachform.local.json>   Pin a runtime config to its contract and feature manifests
 
 Options for every command that calls the API:
   --api-url <url>        Management URL (default: $EACHFORM_API_URL, then the config file)
@@ -171,6 +184,11 @@ const COMMANDS = {
     api: true,
   },
   'installations list': { positionals: [], options: { ...API_OPTIONS, ...APP_ENV }, api: true },
+  'dev trust': { positionals: [], options: { kit: { type: 'string' } }, api: false },
+  'dev up': { positionals: [], options: { kit: { type: 'string' } }, api: false },
+  'dev status': { positionals: [], options: {}, api: false },
+  'dev down': { positionals: [], options: { purge: { type: 'boolean' } }, api: false },
+  'dev pin': { positionals: ['config'], options: {}, api: false },
 } as const satisfies Record<string, CommandSpec>;
 
 type CommandName = keyof typeof COMMANDS;
@@ -359,6 +377,7 @@ async function dispatch(
 ) {
   if (name === 'login') return login(io, values);
   if (name === 'logout') return logout(io);
+  if (name.startsWith('dev ')) return dev(io, name, positionals, values);
   const waiting = values['wait'] === true;
   const timeoutMs = waiting
     ? DEFAULT_TIMEOUT_MS
@@ -451,6 +470,30 @@ async function dispatch(
         check.app(requiredFlag(values, 'app')),
         check.environment(requiredFlag(values, 'env')),
       );
+    default:
+      throw new UsageError('unknown command');
+  }
+}
+
+async function dev(
+  io: CliIo,
+  name: CommandName,
+  positionals: readonly string[],
+  values: Values,
+): Promise<void> {
+  const devIo = io.dev ?? nodeDevIo(io);
+  const kit = stringFlag(values, 'kit');
+  switch (name) {
+    case 'dev trust':
+      return devTrust(devIo, { kit });
+    case 'dev up':
+      return devUp(devIo, { kit });
+    case 'dev status':
+      return devStatus(devIo);
+    case 'dev down':
+      return devDown(devIo, { purge: values['purge'] === true });
+    case 'dev pin':
+      return devPin(devIo, positionals[0] ?? '');
     default:
       throw new UsageError('unknown command');
   }

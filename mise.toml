@@ -366,7 +366,7 @@ run = [
   "cp apps/reference-field-service/eachform/contracts/fieldservice.contract.json target/refapp-runtime/contracts/",
   "cp -R target/features/installation-compliance target/refapp-runtime/features/",
   # Pin the contract and the freshly built manifest by digest (contractDigest, manifestDigest).
-  "node --conditions=@eachform/source apps/reference-field-service/src/scripts/pin-runtime-config.ts target/refapp-runtime/eachform.local.json",
+  "node --conditions=@eachform/source packages/cli/src/bin.ts dev pin target/refapp-runtime/eachform.local.json",
 ]
 
 [tasks."refapp:runtime:up"]
