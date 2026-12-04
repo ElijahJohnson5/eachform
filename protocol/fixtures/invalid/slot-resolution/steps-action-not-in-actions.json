@@ -1,0 +1,141 @@
+{
+  "generation": 9,
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "panels": [
+    {
+      "feature": "customer-issues",
+      "panelId": "issue-status",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issue": {
+            "record": {
+              "collection": "issues",
+              "id": {
+                "bind": "slot.recordId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "keyValue",
+              "items": [
+                {
+                  "label": "Status",
+                  "value": {
+                    "bind": "data.issue.body.status"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "form",
+              "id": "resolve",
+              "submitLabel": "Resolve",
+              "submit": {
+                "steps": [
+                  {
+                    "id": "resolve",
+                    "transition": {
+                      "record": "issue",
+                      "field": "status",
+                      "from": ["open", "in_progress"],
+                      "to": "resolved"
+                    }
+                  },
+                  {
+                    "id": "note",
+                    "action": {
+                      "name": "jobs.addInternalNote",
+                      "input": {
+                        "jobId": {
+                          "bind": "data.issue.body.jobId"
+                        },
+                        "text": {
+                          "bind": "form.note"
+                        },
+                        "source": "feature"
+                      }
+                    }
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "note",
+                  "label": "Internal note",
+                  "maxLength": 500
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "data": {
+        "issue": {
+          "record": {
+            "collection": "issues",
+            "id": "iss_1"
+          }
+        }
+      },
+      "collections": {
+        "issues": {
+          "version": 1,
+          "description": "Customer issues on a job.",
+          "record": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "status": {
+                "type": "string",
+                "enum": ["open", "in_progress", "resolved"]
+              }
+            },
+            "required": ["jobId", "title", "status"]
+          },
+          "indexes": ["jobId", "status"],
+          "maxRecordBytes": 2048,
+          "maxRecordsPerTenant": 1000,
+          "access": {
+            "class": "job-anchored",
+            "anchor": "jobId"
+          }
+        }
+      },
+      "forms": {
+        "resolve": {
+          "steps": [
+            {
+              "id": "resolve",
+              "transition": {
+                "collection": "issues",
+                "id": "iss_1"
+              }
+            },
+            {
+              "id": "note",
+              "action": "jobs.addInternalNote"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -49,6 +49,23 @@
         "$ref": "common.schema.json#/$defs/collectionName"
       }
     },
+    "collectionOperations": {
+      "description": "Record operations granted per collection (ADR-0017); absent or a missing key: none.",
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/collectionName"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 5,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "common.schema.json#/$defs/recordOperation"
+        }
+      }
+    },
     "state": {
       "type": "string",
       "enum": ["enabled", "disabled"]

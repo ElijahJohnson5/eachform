@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/slot-resolution.schema.json",
   "title": "SlotResolution",
-  "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal, for a query a query of the tree's collection with the tree's `where` fields, literal values and `limit`, 20 when the tree has none), `collections` names exactly the tree's record, query and `createRecord` collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `createRecord` the tree's collection with exactly its `set` fields and literal values, `thenAction` the action's name), and `actions` exactly the actions the tree's forms and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
+  "description": "Panels installed for one slot and tenant (runtime -> host server SDK), also used by the host SDK to re-resolve a panel before a form submit or button press. The runtime never calls host resources or reads feature storage: each panel lists the resource calls and record reads it needs, with `slot.*` bindings already substituted, and the host SDK resolves them with its own resolvers, authorization and storage. Every resource must be in the feature manifest's requires.resources and granted to the installation; every record source and saveRecord must name a collection of the feature's storage; every action a form or button triggers must be in requires.actions, in the contract and granted (runtime enforces, SDK re-checks). A record id that does not substitute to a record id withholds the panel. No installed panel means `panels: []`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys (for a resource source a call to the tree's resource, for a record source a record of the tree's collection, with the tree's id when it is a literal, for a query a query of the tree's collection with the tree's `where` fields, literal values and `limit`, 20 when the tree has none), `collections` names exactly the tree's record, query and `createRecord` collections and passes `check_tree_storage` against the tree, `forms` has exactly the tree's forms (`saveRecord` equal to the data entry of the record source it saves, `createRecord` the tree's collection with exactly its `set` fields and literal values, `thenAction` the action's name, `steps` the tree's steps in order with each transition's record equal to the data entry of its record source and each action's name), and `actions` exactly the actions the tree's forms (also their action steps) and buttons trigger. `collections`, `forms` and `actions` are omitted when empty, so a panel without Phase 2 constructs has exactly the Phase 1 shape. Pre-parse limits: 512 KiB, depth 64.",
   "type": "object",
   "additionalProperties": false,
   "required": ["generation", "traceId", "panels"],
@@ -204,7 +204,7 @@
     },
     "resolvedForm": {
       "title": "ResolvedForm",
-      "description": "What submitting one form writes (`saveRecord`, with its id substituted, or `createRecord`, with its `set` values substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`).",
+      "description": "What submitting one form writes (`saveRecord`, with its id substituted, or `createRecord`, with its `set` values substituted) and triggers (`thenAction`, the name of an entry of the panel's `actions`), or its action sequence (`steps`).",
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
@@ -216,6 +216,34 @@
           "$ref": "#/$defs/resolvedCreate"
         },
         "thenAction": {
+          "$ref": "common.schema.json#/$defs/primitiveName"
+        },
+        "steps": {
+          "description": "The form's action sequence, step by step in the tree's order: a transition with the record it moves (the data entry of its record source) or an action by name (an entry of the panel's `actions`).",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/resolvedStep"
+          }
+        }
+      }
+    },
+    "resolvedStep": {
+      "title": "ResolvedStep",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "minProperties": 2,
+      "maxProperties": 2,
+      "properties": {
+        "id": {
+          "$ref": "ui-tree.schema.json#/$defs/stepId"
+        },
+        "transition": {
+          "$ref": "#/$defs/resolvedRecord"
+        },
+        "action": {
           "$ref": "common.schema.json#/$defs/primitiveName"
         }
       }

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/submit-problem.schema.json",
   "title": "SubmitProblem",
-  "description": "Every non-`200` body of the submit route (`application/problem+json`, RFC 9457), host server SDK -> browser. `code` is stable; `title` and `detail` are plain text for the user. Extension members: `panel` (the refreshed panel, when the SDK could build one, so the UI shows what was saved), `current` (with `version_conflict`: the record as stored now, null if it was deleted), `errors` (with `invalid_values`: per-field messages) and `reasons` (with `action_blocked`: the guard denials that blocked the action). Never contains runtime URLs, credentials, stack traces or raw input. After schema validation (stage `semantic`): `current` is present exactly with `version_conflict` (status 409), `errors` only with `invalid_values` (status 422), `reasons` only with `action_blocked`, and `panel` passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
+  "description": "Every non-`200` body of the submit route (`application/problem+json`, RFC 9457), host server SDK -> browser. `code` is stable; `title` and `detail` are plain text for the user. Extension members: `panel` (the refreshed panel, when the SDK could build one, so the UI shows what was saved), `current` (with `version_conflict`: the record as stored now, null if it was deleted), `errors` (with `invalid_values`: per-field messages) `reasons` (with `action_blocked`: the guard denials that blocked the action), and `outcome` and `steps` (with `sequence_incomplete`: an action sequence that did not complete, ADR-0018). Never contains runtime URLs, credentials, stack traces or raw input. After schema validation (stage `semantic`): `current` is present exactly with `version_conflict` (status 409), `errors` only with `invalid_values` (status 422), `reasons` only with `action_blocked`, `outcome` and `steps` exactly with `sequence_incomplete` (step ids unique; `unresolved` exactly when a step is `unknown`, otherwise `partial` with at least one step `succeeded` and one `failed`), and `panel` passes the `slot-response` panel checks. Pre-parse limits: 1 MiB, depth 64.",
   "type": "object",
   "additionalProperties": false,
   "required": ["type", "title", "status", "detail", "code", "traceId"],
@@ -67,6 +67,20 @@
       "maxItems": 16,
       "items": {
         "$ref": "#/$defs/blockReason"
+      }
+    },
+    "outcome": {
+      "description": "With `sequence_incomplete`: `partial` (some steps succeeded, a later one failed and none is unknown: submitting the same attempt again resumes) or `unresolved` (a step's outcome is unknown: submitting the same attempt again re-checks it through its attempt tag or idempotency key and never repeats it; until then the sequence stays incomplete).",
+      "type": "string",
+      "enum": ["partial", "unresolved"]
+    },
+    "steps": {
+      "description": "With `sequence_incomplete`: each step's outcome, in order.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "$ref": "submit-response.schema.json#/$defs/stepOutcome"
       }
     }
   },

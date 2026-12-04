@@ -25,6 +25,7 @@ mod json;
 mod limits;
 mod semantic;
 pub mod semver;
+mod sequence;
 pub mod signature;
 pub mod signing;
 mod types;
@@ -46,7 +47,8 @@ pub use canonical::{
     CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,
 };
 pub use checks::{
-    MAX_PATH_SEGMENTS, MAX_SOURCE_BUNDLE_BYTES, MAX_SOURCE_FILE_BYTES, SOURCE_MANIFEST_PATH,
+    BUILT_MANIFEST_PATH, MAX_PATH_SEGMENTS, MAX_SOURCE_BUNDLE_BYTES, MAX_SOURCE_FILE_BYTES,
+    SOURCE_MANIFEST_PATH,
 };
 pub use compat::{
     Issue, IssueCode, check_collection_compatibility, check_storage_compatibility,
@@ -65,6 +67,10 @@ pub use semantic::{
     MAX_BUTTONS, MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS, MAX_LIST_ITEMS,
     MAX_RECORD_BODY_BYTES, MAX_RECORD_SOURCES, MAX_UI_TREE_BYTES, MAX_UI_TREE_DEPTH,
     MAX_UI_TREE_NODES, check_semantics,
+};
+pub use sequence::{
+    ActionEffect, ActionStep, PlanInputField, PlanStep, PlanTransition, RecordTransition,
+    ResolvedStep, StepOutcome, SubmitStep, TransitionStep,
 };
 pub use types::*;
 pub use validate::validate_schema;

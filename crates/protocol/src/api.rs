@@ -2,11 +2,13 @@
 //! machine API for contracts, drafts, builds, approval and installations. These have no
 //! `protocol` member; the path is versioned.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::artifacts::{ArtifactDescriptor, BlobRef, BuildOutcome, BuildReport, SourceBundle};
 use crate::documents::Document;
-use crate::types::{ContractBundle, WireDocument};
+use crate::types::{ContractBundle, RecordOperation, WireDocument};
 
 /// A member that is present is `Some`, even when its value is `null`.
 fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
@@ -197,6 +199,10 @@ pub struct InstallationRequest {
     pub grants: Vec<String>,
     /// Granted collections.
     pub collections: Vec<String>,
+    /// Record operations granted per collection for page access classes (ADR-0017); absent
+    /// means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection_operations: Option<BTreeMap<String, Vec<RecordOperation>>>,
 }
 wire!(InstallationRequest, InstallationRequest);
 
@@ -237,6 +243,9 @@ pub struct InstallationState {
     pub grants: Vec<String>,
     /// Granted collections.
     pub collections: Vec<String>,
+    /// Record operations granted per collection (ADR-0017); absent means none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection_operations: Option<BTreeMap<String, Vec<RecordOperation>>>,
     /// Desired state.
     pub state: DesiredState,
     /// The artifact a rollback would return to.

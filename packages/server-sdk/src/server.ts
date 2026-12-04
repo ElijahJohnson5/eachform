@@ -70,6 +70,7 @@ import { callRuntime, resolveRuntimeConfig, warmUpConnection } from './runtime-c
 import type { ResolvedRuntime, RuntimeCallFailureKind, RuntimeConfig } from './runtime-client.ts';
 import { SchemaError, compileSchema } from './schema.ts';
 import type { CompiledSchema, InferValue, SchemaSource } from './schema.ts';
+import { storageJournalPort } from './sequence-journal.ts';
 import {
   handleSlotRequest,
   validateSlotRouteOptions,
@@ -681,6 +682,8 @@ export class EachformServer<THost = undefined> {
       this.#resources,
       permissions,
     );
+    // Granted per installation, so not bound to the surface's own permissions (ADR-0018).
+    const actions = this.#slotAllowlist(label, 'action', options.actions, this.#actions, null);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as for slots
     const records = slotRecords(label, options.records as SlotRecordOptions<unknown> | undefined);
     const slot: RegisteredSlot = {
@@ -690,7 +693,7 @@ export class EachformServer<THost = undefined> {
       context: context.compiled,
       permissions,
       resources,
-      actions: new Set(),
+      actions,
       records,
     };
     const contextFields = contextProperties(context.compiled.json);
@@ -1111,6 +1114,9 @@ export class EachformServer<THost = undefined> {
       actions: this.#actions,
       storage: this.#storageService,
       actionDependencies: this.#actionDependencies(),
+      journal: this.#storage
+        ? storageJournalPort(this.#storage, { appId: this.appId, environment: this.environment })
+        : undefined,
       onSubmitAudit: this.#onSubmitAudit,
       logger: this.#logger,
       options: this.#slotRoute,
@@ -1126,14 +1132,15 @@ export class EachformServer<THost = undefined> {
 
   /**
    * Validates a slot's resource or action allowlist: an array of distinct names of primitives
-   * registered already, each needing only permissions the slot itself requires.
+   * registered already, each needing only permissions the slot itself requires (unless
+   * `slotPermissions` is `null`: a page surface's actions).
    */
   #slotAllowlist(
     label: string,
     kind: 'resource' | 'action',
     names: readonly string[] | undefined,
     registered: ReadonlyMap<string, { readonly permissions: readonly string[] }>,
-    slotPermissions: readonly string[],
+    slotPermissions: readonly string[] | null,
   ): ReadonlySet<string> {
     if (names === undefined) return new Set();
     const plural = `${kind}s`;
@@ -1154,7 +1161,10 @@ export class EachformServer<THost = undefined> {
           `${label}: ${kind} ${name} is not registered (register ${plural} before the slots that use them)`,
         );
       }
-      const missing = primitive.permissions.filter((p) => !slotPermissions.includes(p));
+      const missing =
+        slotPermissions === null
+          ? []
+          : primitive.permissions.filter((p) => !slotPermissions.includes(p));
       if (missing.length > 0) {
         throw new EachformConfigError(
           `${label}: ${kind} ${name} needs permissions the slot does not require (${missing.join(', ')}); add them to the slot's permissions`,
@@ -1256,7 +1266,13 @@ export class EachformServer<THost = undefined> {
  * `collections` allowlist (feature id to distinct collection names). Checked at run time too:
  * plain JavaScript callers get the same errors.
  */
-const RECORD_OPERATIONS: ReadonlySet<string> = new Set(['read', 'list', 'create', 'update']);
+const RECORD_OPERATIONS: ReadonlySet<string> = new Set([
+  'read',
+  'list',
+  'create',
+  'update',
+  'transition',
+]);
 const ACCESS_CLASS_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const ENTITY_NAME = /^[a-z][A-Za-z0-9]*$/;
 const ROLE_NAME = /^[a-z][a-z0-9_.:-]{0,63}$/;
@@ -1331,7 +1347,7 @@ function registerAccessClasses(
       new Set(operationList).size !== operationList.length
     ) {
       throw new EachformConfigError(
-        `${at}: operations must list read, list, create and/or update, each once`,
+        `${at}: operations must list read, list, create, update and/or transition, each once`,
       );
     }
     const operations = new Set<RecordOperation>(options.operations);

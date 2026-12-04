@@ -141,6 +141,29 @@ describe('buildSourceBundle', () => {
     expect(() => buildSourceBundle(dir)).toThrow(/has no feature.json/);
   });
 
+  it('packs a declarative bundle (manifest.json and pages) byte for byte', () => {
+    rmSync(join(dir, 'feature.json'));
+    rmSync(join(dir, 'hooks'), { recursive: true });
+    const manifest = '{\n  "id": "plan-feature",\n  "protocol": 1\n}\n';
+    put('manifest.json', manifest);
+    put('pages/list.json', '{"protocol":1}\n');
+    const built = buildSourceBundle(dir);
+    expect(built.bundle.feature).toBe('plan-feature');
+    expect(Object.keys(built.bundle.files).toSorted()).toEqual([
+      'README.md',
+      'manifest.json',
+      'pages/list.json',
+      'storage.json',
+      'tests/acceptance.json',
+      'ui/panel.json',
+    ]);
+    const decoded = base64Decode(built.bundle.files['manifest.json'] ?? '');
+    expect(new TextDecoder().decode(decoded)).toBe(manifest);
+    // A template and a built manifest together are ambiguous.
+    put('feature.json', FEATURE_JSON);
+    expect(() => buildSourceBundle(dir)).toThrow(/has both feature.json/);
+  });
+
   it('runs the protocol checks: paths that differ only in case', () => {
     put('ui/Panel.json');
     expect(() => buildSourceBundle(dir)).toThrow(/not a valid source bundle \(semantic\)/);

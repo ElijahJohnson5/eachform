@@ -87,61 +87,61 @@ stage name.
 | `schema`   | JSON Schema | Types, `additionalProperties: false`, patterns, string/array/map bounds     |
 | `semantic` | code        | Cross-references and counts JSON Schema cannot express (table below)        |
 
-| Document                         | Max bytes | Max depth | Semantic checks                                                                                                                                                         |
-| -------------------------------- | --------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contract-bundle`                | 1 MiB     | 64        | Schema keys exist; permissions are declared; `pageSurfaces`, when present, follow the same rules                                                                        |
-| `feature-manifest`               | 64 KiB    | 16        | `ui`, `logic` or `pages` non-empty; their keys are in `requires`; page slugs unique                                                                                     |
-| `guard-envelope`                 | 64 KiB    | 32        |                                                                                                                                                                         |
-| `guard-result`                   | 16 KiB    | 4         |                                                                                                                                                                         |
-| `evaluation-outcome`             | 64 KiB    | 8         |                                                                                                                                                                         |
-| `job.beforeComplete@1.0.0.input` | 64 KiB    | 31        |                                                                                                                                                                         |
-| `ui-tree`                        | 16 KiB    | 32        | ≤ 200 nodes, node depth ≤ 12, condition depth ≤ 4, `data.<key>` bindings name declared keys; forms, fields, lists and buttons (UI trees)                                |
-| `slot-request`                   | 64 KiB    | 32        |                                                                                                                                                                         |
-| `slot-resolution`                | 512 KiB   | 64        | (feature, panelId) unique; each tree passes the `ui-tree` checks and is ≤ 16 KiB canonical; `data`, `collections`, `forms`, `actions` match the tree (Slot resolutions) |
-| `slot-response`                  | 1 MiB     | 64        | As `slot-resolution`, but `data` has every data key: an object per resource key, `null` or a valid `feature-record` per record key                                      |
-| `local-installation-config`      | 256 KiB   | 8         | Installation features are keys of `features`; (tenantId, feature) unique                                                                                                |
-| `runtime-health`                 | 4 KiB     | 4         | `notAfter`, when present, is a real instant                                                                                                                             |
-| `feature-storage`                | 64 KiB    | 32        | `required` names declared properties (every level); indexes name top-level string, integer or boolean properties                                                        |
-| `feature-record`                 | 72 KiB    | 32        | `updatedAt` ≥ `createdAt`; body ≤ 64 KiB canonical                                                                                                                      |
-| `submit-request`                 | 16 KiB    | 16        |                                                                                                                                                                         |
-| `submit-response`                | 1 MiB     | 64        | The panel passes the `slot-response` panel checks                                                                                                                       |
-| `submit-problem`                 | 1 MiB     | 64        | `current` exactly with `version_conflict` (409); `errors` only with `invalid_values` (422); `reasons` only with `action_blocked`; panel checks                          |
-| `action-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                         |
-| `submit-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                         |
-| `source-bundle`                  | 1.5 MiB   | 4         | Canonical base64 of UTF-8 text, ≤ 256 KiB per file and 1 MiB in total; `feature.json` present; paths (Builds and artifacts)                                             |
-| `artifact-descriptor`            | 256 KiB   | 4         | `files[manifest.path]` equals `manifest`; paths (Builds and artifacts)                                                                                                  |
-| `build-report`                   | 1 MiB     | 16        | `succeeded`: no failed stage, no failed test, no error diagnostic                                                                                                       |
-| `installation-snapshot`          | 2 MiB     | 6         | Lease; installations sorted by (tenant, feature), once each; grants, collections sorted unique; `artifacts` = referenced set, sorted (Installations)                    |
-| `installation-index`             | 1 MiB     | 6         | Lease; each tenant's `hooks` sorted unique                                                                                                                              |
-| `kill-switch-policy`             | 64 KiB    | 4         |                                                                                                                                                                         |
-| `runtime-ack`                    | 8 KiB     | 4         | `activeGeneration` with `activeSnapshot`, exactly when `active`/`expired`; `previousGeneration` < `activeGeneration`; `observedAt` exists                               |
-| `signed-envelope`                | 2112 KiB  | 12        | `certificate` exactly when the payload is not a key certificate                                                                                                         |
-| `key-certificate`                | 4 KiB     | 4         | `notBefore` < `notAfter` (real instants); `keyId` ≠ `issuer`                                                                                                            |
-| `trust-root`                     | 8 KiB     | 4         | Key ids unique                                                                                                                                                          |
-| `public-key`                     | 1 KiB     | 2         |                                                                                                                                                                         |
-| `signing-key`                    | 1 KiB     | 2         | `privateKey` ends with `publicKey`                                                                                                                                      |
-| `runtime-sync-response`          | 3200 KiB  | 13        | Both envelopes' checks; the index names the snapshot's object digest, generation, app and environment                                                                   |
-| `build-lease-request`            | 1 KiB     | 2         |                                                                                                                                                                         |
-| `build-lease`                    | 2688 KiB  | 66        | `leaseExpiresAt` exists; `source.feature` = `feature`; embedded source and contract checks                                                                              |
-| `build-heartbeat-request`        | 1 KiB     | 2         |                                                                                                                                                                         |
-| `build-heartbeat-response`       | 1 KiB     | 2         | `leaseExpiresAt` exists                                                                                                                                                 |
-| `build-complete-request`         | 320 KiB   | 6         | `descriptor` exactly when `succeeded`; descriptor checks; `descriptor.build.report` = `report`                                                                          |
-| `contract-registration`          | 1 KiB     | 2         |                                                                                                                                                                         |
-| `draft-created`                  | 1 KiB     | 2         |                                                                                                                                                                         |
-| `build-request`                  | 1 KiB     | 2         |                                                                                                                                                                         |
-| `build-created`                  | 1 KiB     | 2         |                                                                                                                                                                         |
-| `build-status`                   | 1040 KiB  | 17        | `artifactDigest` only when `succeeded`; report checks                                                                                                                   |
-| `approve-request`                | 1 KiB     | 2         |                                                                                                                                                                         |
-| `installation-request`           | 8 KiB     | 3         |                                                                                                                                                                         |
-| `installation-change-request`    | 4 KiB     | 2         |                                                                                                                                                                         |
-| `installation-state`             | 8 KiB     | 4         | `observed.at` exists                                                                                                                                                    |
-| `navigation-request`             | 16 KiB    | 8         |                                                                                                                                                                         |
-| `navigation-resolution`          | 64 KiB    | 8         | (feature, page) and slugs unique; `order` ≥ 0                                                                                                                           |
-| `page-request`                   | 64 KiB    | 32        |                                                                                                                                                                         |
-| `page-resolution`                | 512 KiB   | 64        | `page.panel` passes the `slot-resolution` panel checks                                                                                                                  |
-| `page-response`                  | 1 MiB     | 64        | `page.panel` passes the `slot-response` panel checks                                                                                                                    |
-| `capability-catalog`             | 1 MiB     | 64        | Keys are `<kind>:<name>`; schema references and relationship targets exist                                                                                              |
-| `feature-plan`                   | 64 KiB    | 16        | None here: `eachform plan check` checks a plan against a catalog (Capability Catalog and feature plans)                                                                 |
+| Document                         | Max bytes | Max depth | Semantic checks                                                                                                                                                                                          |
+| -------------------------------- | --------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contract-bundle`                | 1 MiB     | 64        | Schema keys exist; permissions are declared; `pageSurfaces`, when present, follow the same rules                                                                                                         |
+| `feature-manifest`               | 64 KiB    | 16        | `ui`, `logic` or `pages` non-empty; their keys are in `requires`; page slugs unique                                                                                                                      |
+| `guard-envelope`                 | 64 KiB    | 32        |                                                                                                                                                                                                          |
+| `guard-result`                   | 16 KiB    | 4         |                                                                                                                                                                                                          |
+| `evaluation-outcome`             | 64 KiB    | 8         |                                                                                                                                                                                                          |
+| `job.beforeComplete@1.0.0.input` | 64 KiB    | 31        |                                                                                                                                                                                                          |
+| `ui-tree`                        | 16 KiB    | 32        | ≤ 200 nodes, node depth ≤ 12, condition depth ≤ 4, `data.<key>` bindings name declared keys; forms, fields, lists and buttons (UI trees)                                                                 |
+| `slot-request`                   | 64 KiB    | 32        |                                                                                                                                                                                                          |
+| `slot-resolution`                | 512 KiB   | 64        | (feature, panelId) unique; each tree passes the `ui-tree` checks and is ≤ 16 KiB canonical; `data`, `collections`, `forms`, `actions` match the tree (Slot resolutions)                                  |
+| `slot-response`                  | 1 MiB     | 64        | As `slot-resolution`, but `data` has every data key: an object per resource key, `null` or a valid `feature-record` per record key                                                                       |
+| `local-installation-config`      | 256 KiB   | 8         | Installation features are keys of `features`; (tenantId, feature) unique                                                                                                                                 |
+| `runtime-health`                 | 4 KiB     | 4         | `notAfter`, when present, is a real instant                                                                                                                                                              |
+| `feature-storage`                | 64 KiB    | 32        | `required` names declared properties (every level); indexes name top-level string, integer or boolean properties                                                                                         |
+| `feature-record`                 | 72 KiB    | 32        | `updatedAt` ≥ `createdAt`; body ≤ 64 KiB canonical                                                                                                                                                       |
+| `submit-request`                 | 16 KiB    | 16        |                                                                                                                                                                                                          |
+| `submit-response`                | 1 MiB     | 64        | The panel passes the `slot-response` panel checks                                                                                                                                                        |
+| `submit-problem`                 | 1 MiB     | 64        | `current` exactly with `version_conflict` (409); `errors` only with `invalid_values` (422); `reasons` only with `action_blocked`; panel checks                                                           |
+| `action-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                                                          |
+| `submit-audit-event`             | 8 KiB     | 4         |                                                                                                                                                                                                          |
+| `source-bundle`                  | 1.5 MiB   | 4         | Canonical base64 of UTF-8 text, ≤ 256 KiB per file and 1 MiB in total; `feature.json` or `manifest.json` present, not both; paths (Builds and artifacts)                                                 |
+| `artifact-descriptor`            | 256 KiB   | 4         | `files[manifest.path]` equals `manifest`; paths (Builds and artifacts)                                                                                                                                   |
+| `build-report`                   | 1 MiB     | 16        | `succeeded`: no failed stage, no failed test, no error diagnostic                                                                                                                                        |
+| `installation-snapshot`          | 2 MiB     | 6         | Lease; installations sorted by (tenant, feature), once each; grants, collections, operations sorted unique; operations only on granted collections; `artifacts` = referenced set, sorted (Installations) |
+| `installation-index`             | 1 MiB     | 6         | Lease; each tenant's `hooks` sorted unique                                                                                                                                                               |
+| `kill-switch-policy`             | 64 KiB    | 4         |                                                                                                                                                                                                          |
+| `runtime-ack`                    | 8 KiB     | 4         | `activeGeneration` with `activeSnapshot`, exactly when `active`/`expired`; `previousGeneration` < `activeGeneration`; `observedAt` exists                                                                |
+| `signed-envelope`                | 2112 KiB  | 12        | `certificate` exactly when the payload is not a key certificate                                                                                                                                          |
+| `key-certificate`                | 4 KiB     | 4         | `notBefore` < `notAfter` (real instants); `keyId` ≠ `issuer`                                                                                                                                             |
+| `trust-root`                     | 8 KiB     | 4         | Key ids unique                                                                                                                                                                                           |
+| `public-key`                     | 1 KiB     | 2         |                                                                                                                                                                                                          |
+| `signing-key`                    | 1 KiB     | 2         | `privateKey` ends with `publicKey`                                                                                                                                                                       |
+| `runtime-sync-response`          | 3200 KiB  | 13        | Both envelopes' checks; the index names the snapshot's object digest, generation, app and environment                                                                                                    |
+| `build-lease-request`            | 1 KiB     | 2         |                                                                                                                                                                                                          |
+| `build-lease`                    | 2688 KiB  | 66        | `leaseExpiresAt` exists; `source.feature` = `feature`; embedded source and contract checks                                                                                                               |
+| `build-heartbeat-request`        | 1 KiB     | 2         |                                                                                                                                                                                                          |
+| `build-heartbeat-response`       | 1 KiB     | 2         | `leaseExpiresAt` exists                                                                                                                                                                                  |
+| `build-complete-request`         | 320 KiB   | 6         | `descriptor` exactly when `succeeded`; descriptor checks; `descriptor.build.report` = `report`                                                                                                           |
+| `contract-registration`          | 1 KiB     | 2         |                                                                                                                                                                                                          |
+| `draft-created`                  | 1 KiB     | 2         |                                                                                                                                                                                                          |
+| `build-request`                  | 1 KiB     | 2         |                                                                                                                                                                                                          |
+| `build-created`                  | 1 KiB     | 2         |                                                                                                                                                                                                          |
+| `build-status`                   | 1040 KiB  | 17        | `artifactDigest` only when `succeeded`; report checks                                                                                                                                                    |
+| `approve-request`                | 1 KiB     | 2         |                                                                                                                                                                                                          |
+| `installation-request`           | 8 KiB     | 3         |                                                                                                                                                                                                          |
+| `installation-change-request`    | 4 KiB     | 2         |                                                                                                                                                                                                          |
+| `installation-state`             | 8 KiB     | 4         | `observed.at` exists                                                                                                                                                                                     |
+| `navigation-request`             | 16 KiB    | 8         |                                                                                                                                                                                                          |
+| `navigation-resolution`          | 64 KiB    | 8         | (feature, page) and slugs unique; `order` ≥ 0                                                                                                                                                            |
+| `page-request`                   | 64 KiB    | 32        |                                                                                                                                                                                                          |
+| `page-resolution`                | 512 KiB   | 64        | `page.panel` passes the `slot-resolution` panel checks                                                                                                                                                   |
+| `page-response`                  | 1 MiB     | 64        | `page.panel` passes the `slot-response` panel checks                                                                                                                                                     |
+| `capability-catalog`             | 1 MiB     | 64        | Keys are `<kind>:<name>`; schema references and relationship targets exist                                                                                                                               |
+| `feature-plan`                   | 64 KiB    | 16        | None here: `eachform plan check` checks a plan against a catalog (Capability Catalog and feature plans)                                                                                                  |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 
@@ -516,7 +516,8 @@ collections, only through a host **access class** and only with the operations g
 - The Capability Catalog's version 2 `storage` section advertises view kinds, field types, limits
   and, per page surface, `recordContext` and the access classes (never their `authorize`).
 - Not built yet: cursors (lists scan at most 200 records per query and report `truncated`),
-  deletes, managed-mode `collectionOperations`.
+  deletes. Managed mode carries `collectionOperations` in the signed snapshot (ADR-0017,
+  Installations).
 
 ## Capability Catalog and feature plans
 
@@ -606,9 +607,12 @@ it into an **artifact** that a publisher approves by digest.
 **Source bundle** (`source-bundle`). `files` maps a relative path to the file's bytes in padded
 standard base64 (RFC 4648 section 4). The CLI and the web upload send the same JSON, so the
 server never unpacks an archive. The layout follows `examples/features/installation-compliance`:
-`feature.json` (the manifest template, required), `storage.json`, `ui/*.json`, `hooks/*.ts` and
-an optional `tests/acceptance.json`. The build worker (P3-B) owns the rules for what each file
-may contain; the protocol checks only the container:
+`feature.json` (the manifest template), `storage.json`, `ui/*.json`, `hooks/*.ts` and an
+optional `tests/acceptance.json`. A **declarative bundle** (ADR-0017), such as `eachform plan
+build` writes, has `manifest.json` (the built manifest, passed through unchanged) instead of
+`feature.json`, plus the files it pins (`storage.json`, `pages/*.json`, `ui/*.json`), and no
+logic. The build worker (P3-B) owns the rules for what each file may contain; the protocol
+checks only the container:
 
 | Rule                                                                                                                                                                                           | Stage      |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
@@ -616,7 +620,7 @@ may contain; the protocol checks only the container:
 | Path: 1–4 segments of `[A-Za-z0-9_-]` runs joined by single dots, `/`-separated, ending in `.json`, `.ts` or `.md` (no `.`, `..`, hidden files, absolute paths, backslashes or empty segments) | `schema`   |
 | Value: canonical padded base64 (no whitespace, zero trailing bits) of UTF-8 text                                                                                                               | `semantic` |
 | At most 256 KiB per file and 1 MiB in total, decoded                                                                                                                                           | `semantic` |
-| `feature.json` is present                                                                                                                                                                      | `semantic` |
+| `feature.json` or `manifest.json` is present, not both                                                                                                                                         | `semantic` |
 | No two paths equal after ASCII lower-casing (case-insensitive file systems)                                                                                                                    | `semantic` |
 | No path is also a directory of another (`a.json` and `a.json/b.ts`)                                                                                                                            | `semantic` |
 
@@ -668,13 +672,17 @@ environment), bound to the app slug and the environment (`{id, name}`), with `is
 signing certificate's `notAfter`: management clamps the lease to it) and the digest of the active
 contract snapshot. Each installation is the managed equivalent of an `eachform.local.json`
 installation with an artifact digest instead of a bundle path. A tenant or feature that is not
-listed has nothing installed, and that state is known.
+listed has nothing installed, and that state is known. `collectionOperations` (optional,
+ADR-0017) grants record operations (`read`, `list`, `create`, `update`) per granted collection,
+as in `eachform.local.json`; absent grants none, so a snapshot signed before the member existed
+keeps its meaning and its bytes.
 
 | Rule (stage `semantic`)                                                          |
 | -------------------------------------------------------------------------------- |
 | `issuedAt` and `notAfter` exist, and `notAfter` is later                         |
 | Installations sorted by (tenant, feature), each pair once                        |
 | `grants` and `collections` of each installation sorted and unique                |
+| `collectionOperations` keys among the installation's `collections`; lists sorted |
 | `artifacts` sorted, unique, and exactly the set of digests the installations use |
 
 Sorting is by code point; every sorted value is ASCII. The runtime's acceptance rules (ADR-0008

@@ -30,6 +30,7 @@ import type { EachformLogger } from './logger.ts';
 import type { RegisteredAction, RegisteredResource, RegisteredSlot } from './registry.ts';
 import { awaitWarmUp, callRuntime } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
+import type { JournalPort } from './sequence-journal.ts';
 import type { StorageService } from './storage/feature-store.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
 import type { SubmitAuditSink } from './submit-audit.ts';
@@ -92,6 +93,8 @@ export interface SlotHandlerDependencies {
   readonly storage?: StorageService | undefined;
   /** The action path, for the submit route. */
   readonly actionDependencies?: ActionDependencies;
+  /** Journal of page form action sequences (ADR-0018); `undefined` without storage. */
+  readonly journal?: JournalPort | undefined;
   /** The host's sink for `submit-audit-event`s (record writes, refused submits). */
   readonly onSubmitAudit?: SubmitAuditSink | undefined;
   readonly logger: Required<EachformLogger>;
@@ -124,6 +127,9 @@ export type RouteErrorCode =
   | 'invalid_values'
   | 'version_conflict'
   | 'record_limit'
+  | 'transition_not_allowed'
+  | 'idempotency_conflict'
+  | 'sequence_in_progress'
   | 'busy'
   | 'unavailable'
   | 'internal';
@@ -140,6 +146,9 @@ export const ROUTE_STATUS: Readonly<Record<RouteErrorCode, number>> = {
   invalid_values: 422,
   version_conflict: 409,
   record_limit: 409,
+  transition_not_allowed: 409,
+  idempotency_conflict: 409,
+  sequence_in_progress: 409,
   busy: 503,
   unavailable: 503,
   internal: 500,

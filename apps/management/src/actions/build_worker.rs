@@ -382,7 +382,12 @@ async fn verify_descriptor(
     if manifest.id != feature.slug || manifest.version != descriptor.version {
         return invalid("the manifest's id and version must match the descriptor");
     }
-    let mut refs: Vec<&eachform_protocol::FileRef> = manifest.ui.values().chain(manifest.logic.values()).collect();
+    let mut refs: Vec<&eachform_protocol::FileRef> = manifest
+        .ui
+        .values()
+        .chain(manifest.logic.values())
+        .chain(manifest.pages.values().map(|page| &page.ui))
+        .collect();
     refs.extend(manifest.storage.iter());
     refs.extend(manifest.tests.iter());
     for file in refs {

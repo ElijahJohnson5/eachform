@@ -51,12 +51,20 @@ describe('Eachform contract', () => {
       .filter(([, capability]) => capability?.authorable)
       .map(([id]) => id);
     expect(authorable.toSorted()).toEqual([
+      'action:jobs.addInternalNote',
       'navigation:custom.page',
       'pageSurface:custom.page',
       'resource:jobs.get',
       'resource:jobs.list',
     ]);
-    expect(catalog.diagnostics).toEqual([]);
+    expect(catalog.capabilities['action:jobs.addInternalNote']?.effect).toMatchObject({
+      idempotency: 'key',
+      transactional: false,
+    });
+    // Actions are authorable since ADR-0018; recording an inspection stays the app's own choice.
+    expect(catalog.diagnostics.map((d) => `${d.capability} ${d.code} ${d.severity}`)).toEqual([
+      'action:jobs.recordInspection catalog.not_opted_in info',
+    ]);
   });
 
   it('keeps feature storage in its own schema, created by migrations 0005 and 0006', async () => {
@@ -75,7 +83,7 @@ describe('Eachform contract', () => {
     expect(rows).toEqual([{ table: 'eachform.feature_storage' }]);
   });
 
-  it('declares one slot, one page surface, two resources, one action and one guard hook, with no schema warnings', () => {
+  it('declares one slot, one page surface, two resources, two actions and one guard hook, with no schema warnings', () => {
     const { bundle, warnings } = eachform.exportContract();
     expect(Object.keys(bundle.slots)).toEqual(['job.details.sidebar']);
     expect(Object.keys(bundle.pageSurfaces ?? {})).toEqual(['custom.page']);
@@ -83,6 +91,10 @@ describe('Eachform contract', () => {
     expect(bundle.actions['jobs.recordInspection']).toMatchObject({
       version: '1.0.0',
       permissions: ['inspections.write'],
+    });
+    expect(bundle.actions['jobs.addInternalNote']).toMatchObject({
+      version: '1.0.0',
+      permissions: ['jobs.notes.write'],
     });
     expect(bundle.hooks['job.beforeComplete']).toMatchObject({
       version: '1.0.0',

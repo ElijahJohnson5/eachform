@@ -15,11 +15,12 @@ import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb, getPool } from './db/client.ts';
 import { appOrigin, trustedContextFor } from './eachform-context.ts';
 import { canAccessJobEvidence, canRecordEvidence, recordInspection } from './jobs/evidence.ts';
-import { canOpenFeaturePages } from './jobs/permissions.ts';
+import { addInternalNote, canAddInternalNote } from './jobs/notes.ts';
+import { canApproveJobs, canOpenFeaturePages } from './jobs/permissions.ts';
 import { getJobForActor, listJobsForActor } from './jobs/queries.ts';
 
 // The app's Eachform integration (server only): one slot, one page surface with a navigation
-// placement, two read resources, one action, one guard hook, and feature storage. Tenant and actor always come from the app's own session or
+// placement, two read resources, two actions, one guard hook, and feature storage. Tenant and actor always come from the app's own session or
 // API token, never from a request body. The runtime sidecar is reached over a private network;
 // browsers only talk to /api/eachform/slots, /api/eachform/submit, /api/eachform/pages and
 // /api/eachform/page-submit.
@@ -144,6 +145,9 @@ export const eachform = createEachformServer({
       description:
         "Record an installation inspection of a job the user works on (the job's checklist).",
     },
+    'jobs.notes.write': {
+      description: 'Add an internal (staff-only) note to a job the user can see.',
+    },
   },
   // The browser slot route only accepts this exact origin (no Host-header guessing, so DNS
   // rebinding can't pass). Set APP_ORIGIN to the app's public origin in every environment.
@@ -258,6 +262,40 @@ export const recordInspectionAction = eachform.action('jobs.recordInspection', {
   }),
 });
 
+export const addInternalNoteAction = eachform.action('jobs.addInternalNote', {
+  version: '1.0.0',
+  description:
+    'Adds an internal (staff-only) note to a job the signed-in user can see, whatever its status.',
+  input: jsonSchema({
+    type: 'object',
+    additionalProperties: false,
+    required: ['jobId', 'text'],
+    properties: { jobId: ID, text: { type: 'string', minLength: 1, maxLength: 500 } },
+  }),
+  output: jsonSchema({
+    type: 'object',
+    additionalProperties: false,
+    required: ['noteId'],
+    properties: { noteId: { type: 'string', maxLength: 64 } },
+  }),
+  permissions: ['jobs.notes.write'],
+  catalog: {
+    authorable: true,
+    meaning: 'text is shown to staff of the organization only, never to the customer.',
+    relationships: [{ type: 'names', field: '/jobId', entity: 'job', target: 'resource:jobs.get' }],
+    effect: {
+      description:
+        "Writes one note on the job in the app's own records (job_notes); notes are never changed or removed.",
+    },
+  },
+  // The app's rule: whoever can see the job may note on it; addInternalNote checks again in its
+  // transaction and writes at most one note per request key (a unique column).
+  authorize: async ({ host, input }) => canAddInternalNote(host, input.jobId),
+  run: async ({ host, input, idempotencyKey }) => ({
+    noteId: (await addInternalNote(host, input.jobId, input.text, idempotencyKey)).id,
+  }),
+});
+
 export const beforeComplete = eachform.hook('job.beforeComplete', {
   version: '1.0.0',
   description:
@@ -304,22 +342,32 @@ eachform.pageSurface('custom.page', {
   }),
   permissions: ['jobs.read'],
   resources: ['jobs.list', 'jobs.get'],
+  // Actions a page's action sequence may run (ADR-0018); each installation is granted their
+  // permissions separately.
+  actions: ['jobs.addInternalNote'],
   navigation: { placement: 'main', description: 'The main navigation of the signed-in app.' },
   recordContext: 'recordId',
   // Feature records anchored to a job follow the app's own rule for data kept about a job
   // (canAccessJobEvidence): read and list when the job is visible to the user, create and update
-  // when it is also still open. Registered once for every feature (ADR-0016). An unanchored list
+  // when it is also still open; transition (one state field) for supervisors and admins on any
+  // job they can see. Registered once for every feature (ADR-0016, ADR-0018). An unanchored list
   // (e.g. across jobs) is allowed only as a list: each record in it is then checked for `read`
   // with its own job.
   accessClasses: {
     'job-anchored': {
       description:
-        'Records about one job of the organization: visible to whoever can see the job, editable while the job is not completed.',
+        'Records about one job of the organization: visible to whoever can see the job, editable while the job is not completed; supervisors and admins may move a state field (transition) also after completion.',
       anchor: { entity: 'job', context: 'jobId' },
-      operations: ['read', 'list', 'create', 'update'],
+      operations: ['read', 'list', 'create', 'update', 'transition'],
+      // A transition moves one state field of a record (e.g. resolving an issue), also once the
+      // job is completed: that is a supervisor's call (ADR-0018).
+      roles: { transition: ['supervisor', 'admin'] },
       authorize: ({ host, tenantId, operation, anchor }) => {
         if (host.tenantExternalId !== tenantId) return false;
         if (anchor === null) return operation === 'list';
+        if (operation === 'transition') {
+          return canApproveJobs(host.role) && canAccessJobEvidence(host, anchor, 'read');
+        }
         const access = operation === 'read' || operation === 'list' ? 'read' : 'write';
         return canAccessJobEvidence(host, anchor, access);
       },

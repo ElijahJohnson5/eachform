@@ -95,9 +95,9 @@
     },
     "recordOperation": {
       "title": "RecordOperation",
-      "description": "An operation on feature records under an access class: `read` one record, `list` records by a bounded query, `create` a record (server-generated id), `update` a record (compare-and-set).",
+      "description": "An operation on feature records under an access class: `read` one record, `list` records by a bounded query, `create` a record (server-generated id), `update` a record (compare-and-set), `transition` one declared field of a record from an allowed state to a target state, changing nothing else (compare-and-set, ADR-0018).",
       "type": "string",
-      "enum": ["read", "list", "create", "update"]
+      "enum": ["read", "list", "create", "update", "transition"]
     },
     "traceId": {
       "title": "TraceId",

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/installation-request.schema.json",
   "title": "InstallationRequest",
-  "description": "Body of `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` (publisher role): the approved artifact and the permissions and collections granted to it. The control plane checks the artifact is approved and built for this app, its `requires` against the active contract, the grants and collections against what it requests, and the tenant mapping. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 8 KiB, depth 3.",
+  "description": "Body of `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` (publisher role): the approved artifact and the permissions and collections granted to it. The control plane checks the artifact is approved and built for this app, its `requires` against the active contract, the grants and collections against what it requests (and `collectionOperations` keys against `collections`), and the tenant mapping. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 8 KiB, depth 3.",
   "type": "object",
   "additionalProperties": false,
   "required": ["artifactDigest", "grants", "collections"],
@@ -24,6 +24,23 @@
       "uniqueItems": true,
       "items": {
         "$ref": "common.schema.json#/$defs/collectionName"
+      }
+    },
+    "collectionOperations": {
+      "description": "Record operations granted per collection for page access classes (ADR-0016, ADR-0017). Absent: none. Every key must also be in `collections` (checked by the control plane), and the snapshot carries exactly this grant.",
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/collectionName"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 5,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "common.schema.json#/$defs/recordOperation"
+        }
       }
     }
   }

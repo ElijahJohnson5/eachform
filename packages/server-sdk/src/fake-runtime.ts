@@ -97,6 +97,8 @@ import {
   verify,
 } from '@eachform/protocol/signing';
 
+import { fakeSteps } from './fake-runtime-steps.ts';
+
 /**
  * A feature panel as installed: what the runtime loads from a bundle, before it resolves the
  * panel for one slot call.
@@ -270,7 +272,14 @@ export function resolveInstalledPanel(
         if (set === undefined) return null;
         created = { collection: createRecord.collection, set };
       }
+      const steps = node.submit.steps
+        ? fakeSteps(panel.tree, node.submit, reads, use, (name) => {
+            actions[name] = version(name);
+          })
+        : undefined;
+      if (steps === null) return null;
       forms[node.id] = {
+        ...(steps ? { steps } : {}),
         ...(saved ? { saveRecord: saved } : {}),
         ...(created ? { createRecord: created } : {}),
         ...(thenAction ? { thenAction: thenAction.name } : {}),

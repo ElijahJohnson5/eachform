@@ -70,7 +70,11 @@ Usage: eachform <command> [options]
                                   Approve (sign) exactly that artifact digest
   install <tenant> <feature> --app <app> --env <env> --artifact <sha256:…>
           [--grant <permission>]... [--collection <name>]...
-                                  Install an approved artifact for a tenant
+          [--operations <collection>=<op>[,<op>]...]...
+                                  Install an approved artifact for a tenant; --operations grants
+                                  page record operations (read, list, create, update,
+                                  transition) on a
+                                  granted collection (none without it)
   disable <tenant> <feature> --app <app> --env <env> --reason <text>
   rollback <tenant> <feature> --app <app> --env <env> --reason <text>
   installations list --app <app> --env <env>
@@ -177,6 +181,7 @@ const COMMANDS = {
       artifact: { type: 'string' },
       grant: { type: 'string', multiple: true },
       collection: { type: 'string', multiple: true },
+      operations: { type: 'string', multiple: true },
     },
     api: true,
   },
@@ -492,6 +497,7 @@ async function dispatch(
         check.digest(requiredFlag(values, 'artifact'), '--artifact'),
         listFlag(values, 'grant').map((grant) => check.name(grant, '--grant (a permission name)')),
         listFlag(values, 'collection').map((collection) => check.name(collection, '--collection')),
+        collectionOperations(listFlag(values, 'operations')),
       );
     case 'disable':
     case 'rollback': {
@@ -510,6 +516,28 @@ async function dispatch(
     default:
       throw new UsageError('unknown command');
   }
+}
+
+const RECORD_OPERATIONS = new Set(['read', 'list', 'create', 'update', 'transition']);
+
+/** `--operations <collection>=<op>[,<op>]` flags as the API's `collectionOperations`. */
+function collectionOperations(flags: readonly string[]): Record<string, string[]> {
+  const granted: Record<string, string[]> = {};
+  for (const flag of flags) {
+    const at = flag.indexOf('=');
+    const collection = check.name(at < 0 ? flag : flag.slice(0, at), '--operations collection');
+    const operations = at < 0 ? [] : flag.slice(at + 1).split(',');
+    if (operations.length === 0 || !operations.every((op) => RECORD_OPERATIONS.has(op))) {
+      throw new UsageError(
+        '--operations must be <collection>=<op>[,<op>] with ops from read, list, create, update, transition',
+      );
+    }
+    if (Object.hasOwn(granted, collection)) {
+      throw new UsageError(`--operations names ${collection} twice`);
+    }
+    granted[collection] = [...new Set(operations)].toSorted();
+  }
+  return granted;
 }
 
 async function dev(

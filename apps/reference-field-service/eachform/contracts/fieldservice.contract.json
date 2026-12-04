@@ -1,5 +1,12 @@
 {
   "actions": {
+    "jobs.addInternalNote": {
+      "description": "Adds an internal (staff-only) note to a job the signed-in user can see, whatever its status.",
+      "input": "action.jobs.addInternalNote.input",
+      "output": "action.jobs.addInternalNote.output",
+      "permissions": ["jobs.notes.write"],
+      "version": "1.0.0"
+    },
     "jobs.recordInspection": {
       "description": "Records an installation inspection of a job the signed-in user works on. When panels, wiring and labels are all confirmed, the job's inspection checklist becomes complete in the app's own records; it is never withdrawn.",
       "input": "action.jobs.recordInspection.input",
@@ -33,6 +40,9 @@
     "inspections.write": {
       "description": "Record an installation inspection of a job the user works on (the job's checklist)."
     },
+    "jobs.notes.write": {
+      "description": "Add an internal (staff-only) note to a job the user can see."
+    },
     "jobs.read": {
       "description": "Read a job of the current organization and its evidence status."
     }
@@ -55,6 +65,34 @@
     }
   },
   "schemas": {
+    "action.jobs.addInternalNote.input": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId", "text"],
+      "type": "object"
+    },
+    "action.jobs.addInternalNote.output": {
+      "additionalProperties": false,
+      "properties": {
+        "noteId": {
+          "maxLength": 64,
+          "type": "string"
+        }
+      },
+      "required": ["noteId"],
+      "type": "object"
+    },
     "action.jobs.recordInspection.input": {
       "additionalProperties": false,
       "properties": {

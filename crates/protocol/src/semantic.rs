@@ -12,6 +12,7 @@ use crate::compat::check_tree_storage;
 use crate::documents::Document;
 use crate::error::{ProtocolError, Stage};
 use crate::normalize_integers;
+use crate::sequence;
 use crate::types::{
     CollectionDefinition, DEFAULT_QUERY_LIMIT, Expression, FeatureStorage, FormSubmit, TreeTrigger,
     UiTree,
@@ -54,7 +55,7 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::LocalInstallationConfig => check_local_installation_config(value),
         Document::FeatureStorage => check_feature_storage(value),
         Document::FeatureRecord => check_feature_record(value),
-        Document::SubmitResponse => check_single_panel(value, PanelKind::Response),
+        Document::SubmitResponse => check_submit_response(value),
         Document::SubmitProblem => check_submit_problem(value),
         Document::SourceBundle => checks::check_source_bundle(value),
         Document::ArtifactDescriptor => checks::check_artifact_descriptor(value),
@@ -320,13 +321,10 @@ impl TreeWalk<'_> {
             .and_then(|action| action.get("input"))
             .and_then(Value::as_object);
         for value in input.into_iter().flat_map(Map::values) {
-            if let Some(field) = bind_path(Some(value)).and_then(|path| path.strip_prefix("form."))
-                && !fields.contains(field)
-            {
-                return Err(format!(
-                    "form `{id}` binds `form.{field}`, which is not one of its fields"
-                ));
-            }
+            check_form_binding(id, &fields, value)?;
+        }
+        if submit.get("steps").is_some() {
+            sequence::check_form_steps(self.data, id, &fields, submit)?;
         }
         Ok(())
     }
@@ -371,6 +369,22 @@ impl TreeWalk<'_> {
         }
         Ok(())
     }
+}
+
+/// A `form.<field>` binding names a field of form `id`.
+pub(crate) fn check_form_binding(
+    id: &str,
+    fields: &BTreeSet<String>,
+    value: &Value,
+) -> Result<(), String> {
+    if let Some(field) = bind_path(Some(value)).and_then(|path| path.strip_prefix("form."))
+        && !fields.contains(field)
+    {
+        return Err(format!(
+            "form `{id}` binds `form.{field}`, which is not one of its fields"
+        ));
+    }
+    Ok(())
 }
 
 /// Checks a schema-valid `ui-tree`: node count and depth, condition depth, data keys, record
@@ -698,10 +712,17 @@ fn check_resolution(
                 "{at}.forms.{id}.thenAction differs from the tree's form"
             ));
         }
+        sequence::check_resolved_steps(
+            submit,
+            resolved,
+            records,
+            data,
+            &format!("{at}.forms.{id}"),
+        )?;
     }
 
     let actions = optional_object(panel, "actions");
-    let triggered: BTreeSet<&str> = triggers.iter().filter_map(TreeTrigger::action).collect();
+    let triggered: BTreeSet<&str> = triggers.iter().flat_map(TreeTrigger::actions).collect();
     if !sorted_keys(&actions).map(String::as_str).eq(triggered) {
         return Err(format!(
             "{at}.actions differ from the actions the tree triggers"
@@ -928,6 +949,18 @@ fn check_capability_catalog(catalog: &Value) -> Result<(), String> {
                 "capabilities.{id} is not keyed by its kind and name"
             ));
         }
+        let action = str_of(capability, "kind") == "action";
+        let effect = capability.get("effect").is_some();
+        if effect && !action {
+            return Err(format!(
+                "capabilities.{id}.effect: only action capabilities have an effect"
+            ));
+        }
+        if action && !effect && capability.get("authorable") == Some(&Value::Bool(true)) {
+            return Err(format!(
+                "capabilities.{id} is an authorable action without an effect"
+            ));
+        }
         if let Some(roles) = capability.get("schemas").and_then(Value::as_object) {
             for (role, key) in roles {
                 let key = key.as_str().unwrap_or("");
@@ -1065,5 +1098,12 @@ fn check_submit_problem(problem: &Value) -> Result<(), String> {
     if problem.get("reasons").is_some() && code != "action_blocked" {
         return Err("`reasons` only with action_blocked".to_owned());
     }
+    sequence::check_problem_steps(problem, code)?;
     check_single_panel(problem, PanelKind::Response)
+}
+
+/// Checks a schema-valid `submit-response`: a sequence's steps all succeeded, and the panel.
+fn check_submit_response(response: &Value) -> Result<(), String> {
+    sequence::check_response_steps(response)?;
+    check_single_panel(response, PanelKind::Response)
 }

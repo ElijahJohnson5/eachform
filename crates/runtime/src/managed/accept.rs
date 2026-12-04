@@ -585,9 +585,10 @@ fn build_in(
             feature: Arc::clone(feature),
             grants: installation.grants.clone(),
             collections: installation.collections.clone(),
-            // Snapshots carry no `collectionOperations` yet (ADR-0016): pages that use a
-            // collection with an access class are withheld in managed mode.
-            operations: BTreeMap::new(),
+            // ADR-0017: exactly what the signed snapshot grants. Absent (a snapshot signed
+            // before the member existed) is no operations, so a page that uses a collection with
+            // an access class is withheld, as in local mode.
+            operations: installation.granted_operations(),
         });
     }
     check_index(candidate, &features).map_err(|message| refuse("index_mismatch", message))?;

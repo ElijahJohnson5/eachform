@@ -208,6 +208,51 @@ function fieldFits(field: FieldNode, property: FieldSchema, at: string, issues: 
 }
 
 /**
+ * A form's transition steps against the collection of the record source they move, at
+ * `form.<id>.<step>`: the collection is declared (`unknown_collection`) with an `access` class
+ * (`access_required`); the field is a property (`unknown_field`) of type `string`
+ * (`field_type_mismatch`) that is not the anchor (`anchor_field`) and whose `enum`/`const` allow
+ * every `from` and the `to` value (`option_not_allowed`).
+ */
+function checkTransitions(
+  tree: UiTree,
+  form: FormNode,
+  declared: (name: string) => CollectionDefinition | undefined,
+  issues: Issue[],
+): void {
+  for (const step of form.submit.steps ?? []) {
+    if (!('transition' in step)) continue;
+    const at = `form.${form.id}.${step.id}`;
+    const { record, field, from, to } = step.transition;
+    const source = Object.hasOwn(tree.data, record) ? tree.data[record] : undefined;
+    if (source === undefined || !('record' in source)) continue;
+    const collection = declared(source.record.collection);
+    if (collection === undefined) {
+      issues.push({ code: 'unknown_collection', at });
+      continue;
+    }
+    if (collection.access === undefined) issues.push({ code: 'access_required', at });
+    const properties = collection.record.properties;
+    const property = Object.hasOwn(properties, field) ? properties[field] : undefined;
+    if (property === undefined) {
+      issues.push({ code: 'unknown_field', at });
+    } else if (property.type !== 'string') {
+      issues.push({ code: 'field_type_mismatch', at });
+    } else if (field === collection.access?.anchor) {
+      issues.push({ code: 'anchor_field', at });
+    } else if (
+      ![...from, to].every(
+        (value) =>
+          (property.enum === undefined || property.enum.includes(value)) &&
+          (property.const === undefined || property.const === value),
+      )
+    ) {
+      issues.push({ code: 'option_not_allowed', at });
+    }
+  }
+}
+
+/**
  * Checks a UI tree against the storage of its feature (both documents valid):
  *
  * - every record source names a declared collection (`unknown_collection` at `data.<key>`, in
@@ -228,7 +273,8 @@ function fieldFits(field: FieldNode, property: FieldSchema, at: string, issues: 
  *   at `form.<id>.<field>`.
  *
  * Forms without `saveRecord` or `createRecord` are not compared: their values only feed
- * `thenAction`.
+ * `thenAction` or action steps. A form's transition steps are checked first
+ * ({@link checkTransitions}).
  */
 export function checkTreeStorage(tree: UiTree, storage: FeatureStorage): Issue[] {
   const issues: Issue[] = [];
@@ -260,6 +306,7 @@ export function checkTreeStorage(tree: UiTree, storage: FeatureStorage): Issue[]
   const forms: FormNode[] = [];
   collectForms(tree.root, forms);
   for (const form of forms) {
+    checkTransitions(tree, form, declared, issues);
     const { saveRecord, createRecord } = form.submit;
     const target = saveRecord ?? createRecord;
     if (target === undefined) continue;

@@ -318,3 +318,119 @@ async fn an_artifact_cannot_change_once_built_or_approved(app: Application) -> l
 
     Ok(())
 }
+
+/// ADR-0017: record-operation grants are set per installation and collection by the publisher,
+/// stored, and signed into the snapshot exactly; without them the snapshot carries no member
+/// (byte-identical to a snapshot signed before the member existed), which grants nothing.
+#[laravel::test]
+async fn collection_operations_are_granted_explicitly_and_signed_into_the_snapshot(
+    app: Application,
+) -> laravel::Result<()> {
+    let _disk = storage::fake("s3")?;
+    let fx = fixture().await;
+    let (contract, _, first) = approved_artifact(&app, &fx, "1.1.0").await;
+    let put = |body: serde_json::Value| {
+        app.put(fx.installation_url("tenant-a", ""))
+            .token(&fx.publisher_token)
+            .json(body)
+    };
+    let body = |operations: serde_json::Value| {
+        json!({
+            "artifactDigest": first,
+            "grants": ["jobs.read"],
+            "collections": ["inspections"],
+            "collectionOperations": operations,
+        })
+    };
+
+    // Without operations: none, and the signed installation has no `collectionOperations`.
+    install(&app, &fx, "tenant-a", &first)
+        .await
+        .assert_ok()
+        .assert_json(json!({ "collectionOperations": {} }));
+    let without = latest_snapshot().await?;
+    assert!(
+        without.payload["installations"][0]
+            .get("collectionOperations")
+            .is_none()
+    );
+
+    // Refused: an operation on a collection that is not granted, an unknown operation, a
+    // repeated one (the request schema), and an engineer (no install right).
+    put(json!({
+        "artifactDigest": first, "grants": [], "collections": [],
+        "collectionOperations": { "inspections": ["read"] }
+    }))
+    .await
+    .assert_unprocessable();
+    put(body(json!({ "inspections": ["delete"] })))
+        .await
+        .assert_unprocessable();
+    put(body(json!({ "inspections": ["read", "read"] })))
+        .await
+        .assert_unprocessable();
+    app.put(fx.installation_url("tenant-a", ""))
+        .token(&fx.engineer_token)
+        .json(body(json!({ "inspections": ["read"] })))
+        .await
+        .assert_forbidden();
+    assert_eq!(latest_snapshot().await?.generation, without.generation);
+
+    // Granted: stored, shown sorted, signed sorted, a new generation (`transition` included,
+    // ADR-0018).
+    put(body(
+        json!({ "inspections": ["update", "transition", "read", "list", "create"] }),
+    ))
+    .await
+    .assert_ok()
+    .assert_json(
+        json!({ "collectionOperations": { "inspections": ["create", "list", "read", "transition", "update"] } }),
+    );
+    let granted = latest_snapshot().await?;
+    assert_eq!(granted.generation, without.generation + 1);
+    assert_eq!(
+        granted.payload["installations"][0]["collectionOperations"],
+        json!({ "inspections": ["create", "list", "read", "transition", "update"] })
+    );
+    app.assert_database_has("audit_events", json!({ "action": "installation.updated" }))
+        .await;
+
+    // Narrowed to read and list: the next generation carries exactly that.
+    put(body(json!({ "inspections": ["list", "read"] }))).await.assert_ok();
+    let narrowed = latest_snapshot().await?;
+    assert_eq!(narrowed.generation, granted.generation + 1);
+    assert_eq!(
+        narrowed.payload["installations"][0]["collectionOperations"],
+        json!({ "inspections": ["list", "read"] })
+    );
+
+    // A later install that drops the collection drops its operations; a rollback keeps only
+    // operations on collections the previous artifact declares.
+    let (run, second) = build_artifact(&app, &fx, &contract, "1.2.0").await;
+    approve(&app, &fx, run, &second).await;
+    put(json!({
+        "artifactDigest": second, "grants": ["jobs.read"], "collections": ["inspections"],
+        "collectionOperations": { "inspections": ["read"] }
+    }))
+    .await
+    .assert_ok();
+    app.post(fx.installation_url("tenant-a", "/rollback"))
+        .token(&fx.publisher_token)
+        .json(json!({ "reason": "back to 1.1.0" }))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "artifact": first, "collectionOperations": { "inspections": ["read"] } }));
+    put(json!({ "artifactDigest": first, "grants": [], "collections": [] }))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "collections": [], "collectionOperations": {} }));
+    let dropped = latest_snapshot().await?;
+    assert!(
+        dropped.payload["installations"][0]
+            .get("collectionOperations")
+            .is_none()
+    );
+
+    assert!(verify_all_generations().await >= 6, "every generation verifies");
+    Ok(())
+}

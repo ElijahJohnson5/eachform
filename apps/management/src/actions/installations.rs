@@ -15,7 +15,7 @@ use crate::models::{
     Ability, Artifact, DesiredState, Environment, ExternalTenant, Feature, HostApplication, Installation,
 };
 use crate::support::errors::{OrNotFound, RegistryError};
-use crate::support::names::Names;
+use crate::support::names::{CollectionOperations, Names};
 use crate::support::{digest, json};
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -30,6 +30,11 @@ pub struct DesiredInstallation {
     pub grants: Vec<String>,
     #[serde(default)]
     pub collections: Vec<String>,
+    /// Record operations per collection (ADR-0017): `Some` sets exactly these (empty: none);
+    /// `None` keeps the installation's current ones for the collections still granted (the
+    /// management UI's install form, which does not show them yet).
+    #[serde(default)]
+    pub collection_operations: Option<BTreeMap<String, Vec<String>>>,
 }
 
 /// `POST …/disable` and `…/rollback`.
@@ -84,6 +89,11 @@ pub async fn put_with_reason(
     }
     let grants = names(&desired.grants, "grants")?;
     let collections = names(&desired.collections, "collections")?;
+    let requested_operations = desired
+        .collection_operations
+        .as_ref()
+        .map(|requested| operations(requested, &collections))
+        .transpose()?;
     let reason = optional_reason(reason)?;
     if !grants.is_subset_of(&artifact.requested_permissions()) {
         return Err(RegistryError::invalid(
@@ -100,6 +110,12 @@ pub async fn put_with_reason(
         let environment = contracts::lock_environment(&target.environment).await?;
         require_compatible(&environment, &artifact).await?;
         let existing = find(&target).await?;
+        let collection_operations = requested_operations.clone().unwrap_or_else(|| {
+            existing
+                .as_ref()
+                .map(|current| current.collection_operations.within(&collections))
+                .unwrap_or_default()
+        });
 
         let installation = match existing {
             None => {
@@ -111,6 +127,7 @@ pub async fn put_with_reason(
                     previous_artifact_id: None::<laravel::str::Uuid>,
                     grants: grants.clone(),
                     collections: collections.clone(),
+                    collection_operations: collection_operations.clone(),
                     desired_state: DesiredState::Enabled,
                 })
                 .await?
@@ -119,6 +136,7 @@ pub async fn put_with_reason(
                 let unchanged = installation.artifact_id == artifact.id
                     && installation.grants == grants
                     && installation.collections == collections
+                    && installation.collection_operations == collection_operations
                     && installation.desired_state == DesiredState::Enabled;
                 if unchanged {
                     return Ok(installation);
@@ -134,6 +152,7 @@ pub async fn put_with_reason(
                     previous_artifact_id,
                     grants: grants.clone(),
                     collections: collections.clone(),
+                    collection_operations: collection_operations.clone(),
                     desired_state: DesiredState::Enabled,
                 })
                 .await?;
@@ -239,6 +258,7 @@ pub async fn rollback(
                 .filter(|c| previous.collections.contains(c))
                 .cloned(),
         );
+        let collection_operations = installation.collection_operations.within(&collections);
         let grants = Names::new(
             installation
                 .grants
@@ -254,6 +274,7 @@ pub async fn rollback(
             previous_artifact_id: Some(installation.artifact_id),
             grants,
             collections,
+            collection_operations,
         })
         .await?;
         record(
@@ -301,6 +322,7 @@ pub async fn summary(installation: &Installation) -> laravel::Result<Value> {
         "version": artifact.version,
         "grants": installation.grants,
         "collections": installation.collections,
+        "collectionOperations": installation.collection_operations,
         "state": installation.desired_state,
     }))
 }
@@ -336,6 +358,9 @@ pub async fn require_compatible(environment: &Environment, artifact: &Artifact) 
     ) && versions(
         bundle.components.iter().map(|(k, v)| (k, &v.version)).collect(),
         &requires.components,
+    ) && versions(
+        bundle.page_surfaces.iter().map(|(k, v)| (k, &v.version)).collect(),
+        &requires.page_surfaces,
     );
     if compatible {
         Ok(())
@@ -422,6 +447,35 @@ fn names(names: &[String], field: &str) -> laravel::Result<Names> {
         Err(RegistryError::invalid(format!("Invalid {field}.")))
     }
 }
+
+/// The record operations granted per collection: only granted collections, only the protocol's
+/// operations, sorted and de-duplicated; a collection with an empty list is left out (no
+/// operations either way).
+fn operations(
+    operations: &BTreeMap<String, Vec<String>>,
+    collections: &Names,
+) -> laravel::Result<CollectionOperations> {
+    let mut granted = BTreeMap::new();
+    for (collection, ops) in operations {
+        if !collections.contains(collection) {
+            return Err(RegistryError::invalid(
+                "Collection operations must name granted collections.",
+            ));
+        }
+        if ops.len() > RECORD_OPERATIONS.len() || !ops.iter().all(|op| RECORD_OPERATIONS.contains(&op.as_str())) {
+            return Err(RegistryError::invalid(
+                "Collection operations are read, list, create, update and transition.",
+            ));
+        }
+        if !ops.is_empty() {
+            granted.insert(collection.clone(), Names::new(ops.iter().cloned()));
+        }
+    }
+    Ok(CollectionOperations(granted))
+}
+
+/// The protocol's `recordOperation` names.
+const RECORD_OPERATIONS: [&str; 5] = ["read", "list", "create", "update", "transition"];
 
 fn optional_reason(reason: Option<&str>) -> laravel::Result<Option<String>> {
     match reason.map(str::trim) {

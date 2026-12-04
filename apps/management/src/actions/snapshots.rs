@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 
 use eachform_protocol::utc::format_utc_seconds;
 use eachform_protocol::{
-    DigestRef, EnvironmentRef, FeatureManifest, InstallationSnapshot, SnapshotInstallation, installation_index_for,
+    DigestRef, EnvironmentRef, FeatureManifest, InstallationSnapshot, RecordOperation, SnapshotInstallation,
+    installation_index_for,
 };
 use laravel::db;
 use laravel::model::{create, update};
@@ -152,7 +153,30 @@ struct InstalledFeature {
     #[db(json)]
     collections: Vec<String>,
     #[db(json)]
+    collection_operations: BTreeMap<String, Vec<String>>,
+    #[db(json)]
     manifest: Value,
+}
+
+/// The signed form of an installation's record-operation grants (ADR-0017): absent when there
+/// are none, so a snapshot without them is byte-identical to one signed before the member
+/// existed (and the content digest of an unchanged environment stays the same). Operation lists
+/// are sorted by name, as the protocol requires.
+fn snapshot_operations(
+    stored: &BTreeMap<String, Vec<String>>,
+) -> laravel::Result<Option<BTreeMap<String, Vec<RecordOperation>>>> {
+    let mut granted = BTreeMap::new();
+    for (collection, operations) in stored.iter().filter(|(_, operations)| !operations.is_empty()) {
+        let mut names = operations.clone();
+        names.sort();
+        names.dedup();
+        let operations = names
+            .iter()
+            .map(|name| json::from_value::<RecordOperation>(json!(name)))
+            .collect::<laravel::Result<Vec<_>>>()?;
+        granted.insert(collection.clone(), operations);
+    }
+    Ok((!granted.is_empty()).then_some(granted))
 }
 
 async fn lock(environment_id: Uuid) -> laravel::Result<Environment> {
@@ -181,14 +205,17 @@ async fn publish_locked(
     artifacts.dedup();
     let installations: Vec<SnapshotInstallation> = installed
         .iter()
-        .map(|i| SnapshotInstallation {
-            tenant: i.tenant.clone(),
-            feature: i.feature.clone(),
-            artifact: i.artifact.clone(),
-            grants: i.grants.clone(),
-            collections: i.collections.clone(),
+        .map(|i| {
+            Ok(SnapshotInstallation {
+                tenant: i.tenant.clone(),
+                feature: i.feature.clone(),
+                artifact: i.artifact.clone(),
+                grants: i.grants.clone(),
+                collections: i.collections.clone(),
+                collection_operations: snapshot_operations(&i.collection_operations)?,
+            })
         })
-        .collect();
+        .collect::<laravel::Result<_>>()?;
     let environment_ref = EnvironmentRef {
         id: environment.id.to_string(),
         name: environment.name.clone(),
@@ -321,7 +348,7 @@ async fn installed_features(environment: &Environment) -> laravel::Result<Vec<In
     let id = environment.id;
     let mut installed = db::query!(
         "SELECT t.external_id AS tenant, f.slug AS feature, a.digest AS artifact, a.id AS artifact_id,
-                i.grants, i.collections, a.manifest
+                i.grants, i.collections, i.collection_operations, a.manifest
          FROM installations i
          JOIN external_tenants t ON t.id = i.tenant_id
          JOIN features f ON f.id = i.feature_id

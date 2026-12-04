@@ -345,6 +345,7 @@ impl<'a> SnapshotSpec<'a> {
                 artifact: install.artifact.digest(),
                 grants: install.grants.iter().map(|g| (*g).to_owned()).collect(),
                 collections: Vec::new(),
+                collection_operations: None,
             })
             .collect();
         installations.sort_by(|a, b| (&a.tenant, &a.feature).cmp(&(&b.tenant, &b.feature)));
@@ -371,15 +372,21 @@ impl<'a> SnapshotSpec<'a> {
     /// The signed `runtime-sync-response` bytes.
     #[must_use]
     pub fn sign(&self, keys: &Keys) -> Vec<u8> {
-        let snapshot = self.payload();
+        self.sign_snapshot(&self.payload(), keys)
+    }
+
+    /// The signed `runtime-sync-response` bytes of `snapshot` (this spec's payload, edited), with
+    /// the index derived from it and this spec's artifacts.
+    #[must_use]
+    pub fn sign_snapshot(&self, snapshot: &InstallationSnapshot, keys: &Keys) -> Vec<u8> {
         let manifests: BTreeMap<String, FeatureManifest> = self
             .installs
             .iter()
             .map(|install| (install.artifact.digest(), install.artifact.manifest.clone()))
             .collect();
-        let index = installation_index_for(&snapshot, &manifests).unwrap();
+        let index = installation_index_for(snapshot, &manifests).unwrap();
         sync_response(
-            &keys.online.sign(&snapshot).unwrap(),
+            &keys.online.sign(snapshot).unwrap(),
             &keys.online.sign(&index).unwrap(),
         )
     }

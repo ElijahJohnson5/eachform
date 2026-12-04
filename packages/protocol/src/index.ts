@@ -32,6 +32,7 @@ export {
   digestJson,
 } from './canonical.ts';
 export {
+  BUILT_MANIFEST_PATH,
   MAX_CERTIFICATE_LIFETIME_DAYS,
   MAX_CERTIFICATE_LIFETIME_SECONDS,
   MAX_PATH_SEGMENTS,

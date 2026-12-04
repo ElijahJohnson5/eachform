@@ -106,7 +106,7 @@ pub struct Issue {
 }
 
 impl Issue {
-    fn new(code: IssueCode, at: impl Into<String>) -> Self {
+    pub(crate) fn new(code: IssueCode, at: impl Into<String>) -> Self {
         Self {
             code,
             at: at.into(),
@@ -323,7 +323,8 @@ fn field_fits(field: &UiNode, property: &FieldSchema, at: &str, issues: &mut Vec
 ///   at `form.<id>.<field>`.
 ///
 /// Forms without `saveRecord` or `createRecord` are not compared: their values only feed
-/// `thenAction`.
+/// `thenAction` or action steps. A form's transition steps are checked first
+/// ([`crate::sequence::check_transitions`]).
 #[must_use]
 pub fn check_tree_storage(tree: &UiTree, storage: &FeatureStorage) -> Vec<Issue> {
     let mut issues = Vec::new();
@@ -374,6 +375,7 @@ pub fn check_tree_storage(tree: &UiTree, storage: &FeatureStorage) -> Vec<Issue>
         else {
             continue;
         };
+        crate::sequence::check_transitions(tree, storage, id, submit, &mut issues);
         let target = submit
             .save_record
             .as_ref()

@@ -1,0 +1,72 @@
+{
+  "protocol": 1,
+  "data": {
+    "issue": {
+      "record": {
+        "collection": "issues",
+        "id": {
+          "bind": "slot.recordId"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "stack",
+    "gap": "lg",
+    "children": [
+      {
+        "type": "keyValue",
+        "items": [
+          {
+            "label": "Status",
+            "value": {
+              "bind": "data.issue.body.status"
+            }
+          }
+        ]
+      },
+      {
+        "type": "form",
+        "id": "resolve",
+        "submitLabel": "Resolve",
+        "submit": {
+          "steps": [
+            {
+              "id": "resolve",
+              "transition": {
+                "record": "other",
+                "field": "status",
+                "from": ["open", "in_progress"],
+                "to": "resolved"
+              }
+            },
+            {
+              "id": "note",
+              "action": {
+                "name": "jobs.addInternalNote",
+                "input": {
+                  "jobId": {
+                    "bind": "data.issue.body.jobId"
+                  },
+                  "text": {
+                    "bind": "form.note"
+                  },
+                  "source": "feature"
+                }
+              }
+            }
+          ]
+        },
+        "children": [
+          {
+            "type": "input",
+            "inputType": "text",
+            "name": "note",
+            "label": "Internal note",
+            "maxLength": 500
+          }
+        ]
+      }
+    ]
+  }
+}

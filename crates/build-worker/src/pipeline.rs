@@ -2,7 +2,7 @@
 //!
 //! | Stage      | What                                                                                     |
 //! | ---------- | ---------------------------------------------------------------------------------------- |
-//! | `validate` | Source bundle rules ([`crate::source`]); the manifest template ([`crate::template`]); the contract decodes; every JSON file parses strictly; the fixtures decode; then the provisional artifact (manifest, UI trees, storage) passes the runtime's own bundle verification against the contract, without guards. Nothing has run yet. |
+//! | `validate` | Source bundle rules ([`crate::source`]); the manifest template ([`crate::template`]) or, for a declarative bundle, its built manifest ([`crate::declared`], passed through unchanged); the contract decodes; every JSON file parses strictly; the fixtures decode; then the provisional artifact (manifest, UI trees, storage) passes the runtime's own bundle verification against the contract, without guards. Nothing has run yet. |
 //! | `compile`  | The guards compile in a fresh build container ([`crate::sandbox`]); the output is collected strictly; the final artifact (with modules) passes the runtime's verification again, now loading every module through `SandboxEngine::load` (shape and compile budget). With the reproducibility check, a second container builds the same source and the module digests are compared. |
 //! | `test`     | The acceptance fixtures run against the verified artifact in the runtime sandbox ([`crate::acceptance`]). |
 //!
@@ -23,6 +23,7 @@ use eachform_runtime::sandbox::{CompileBudget, EngineConfig, SandboxEngine};
 use jsonschema::Validator;
 
 use crate::acceptance::{self, Fixtures};
+use crate::declared::{self, Declared};
 use crate::diag::{self, Diagnostic, Severity};
 use crate::report::{
     self, ArtifactDescriptor, BuildProvenance, BuildReport, DigestRef, ManifestRef, Outcome, Stage,
@@ -32,8 +33,8 @@ use crate::sandbox::{
     BuildSandbox, Exit, Mounts, OutputDir, OutputLimits, RunOutput, RunSpec, SandboxConfig,
     SandboxError, collect_output,
 };
-use crate::source::{ACCEPTANCE_FILE, SourceBundle, write_tree};
-use crate::template::{FileDigests, Template};
+use crate::source::{ACCEPTANCE_FILE, PAGES_DIR, SourceBundle, UI_DIR, write_tree};
+use crate::template::{FileDigests, GuardSource, Template};
 
 /// The artifact's manifest file.
 pub const MANIFEST_FILE: &str = "manifest.json";
@@ -103,9 +104,57 @@ pub struct Builder {
 /// One container build: the modules by artifact path, or why the source failed to build.
 type Compiled = Result<BTreeMap<String, Vec<u8>>, Vec<Diagnostic>>;
 
+/// How the artifact's manifest comes about.
+enum Recipe {
+    /// Built from a `feature.json` template, guards compiled.
+    Template(Template),
+    /// A declarative bundle's `manifest.json`, passed through unchanged (ADR-0017).
+    Declared(Declared),
+}
+
+impl Recipe {
+    fn parse(source: &SourceBundle) -> Result<Self, Vec<Diagnostic>> {
+        if source.file(MANIFEST_FILE).is_some() {
+            Declared::parse(source).map(Self::Declared)
+        } else {
+            Template::parse(source).map(Self::Template)
+        }
+    }
+
+    fn guards(&self) -> &BTreeMap<String, GuardSource> {
+        match self {
+            Self::Template(template) => template.guards(),
+            Self::Declared(_) => &declared::NO_GUARDS,
+        }
+    }
+
+    fn json_files(&self) -> Vec<String> {
+        match self {
+            Self::Template(template) => template.json_files(),
+            Self::Declared(declared) => declared.json_files(),
+        }
+    }
+
+    /// The manifest for files with `digests`: a template's is built from them; a declarative
+    /// bundle's is the one it pins, and verification then checks the files against it.
+    fn manifest(&self, digests: &FileDigests) -> serde_json::Value {
+        match self {
+            Self::Template(template) => template.manifest(digests),
+            Self::Declared(declared) => declared.manifest().clone(),
+        }
+    }
+
+    fn version(&self) -> &str {
+        match self {
+            Self::Template(template) => template.version(),
+            Self::Declared(declared) => declared.version(),
+        }
+    }
+}
+
 /// Everything the `validate` stage established.
 struct Validated {
-    template: Template,
+    template: Recipe,
     contract: ContractBundle,
     contract_digest: String,
     schemas: BTreeMap<String, Validator>,
@@ -527,7 +576,7 @@ fn validate(input: &BuildInput<'_>, run: &mut Run) -> Option<Validated> {
         run.diagnostics.extend(errors);
         return None;
     }
-    let template = match Template::parse(source) {
+    let template = match Recipe::parse(source) {
         Ok(template) => template,
         Err(errors) => {
             run.diagnostics.extend(errors);
@@ -604,6 +653,16 @@ fn validate(input: &BuildInput<'_>, run: &mut Run) -> Option<Validated> {
         run.diagnostics.push(diagnostic);
         return None;
     }
+    if let Recipe::Declared(declared) = &template {
+        run.diagnostics.push(Diagnostic::new(
+            Severity::Info,
+            "manifest.declarative",
+            format!(
+                "declarative bundle: manifest.json is passed through unchanged (manifest {}); nothing is compiled",
+                declared.digest()
+            ),
+        ));
+    }
     if !template.guards().is_empty() && fixtures.as_ref().is_none_or(|f| f.guards.is_empty()) {
         run.diagnostics.push(Diagnostic::warning(
             "tests.missing",
@@ -627,7 +686,8 @@ fn path_limits(path: &str) -> eachform_protocol::Limits {
             max_bytes: acceptance::MAX_FIXTURE_BYTES,
             max_depth: acceptance::MAX_FIXTURE_DEPTH,
         }
-    } else if path.starts_with("ui/") {
+    } else if path.starts_with(&format!("{UI_DIR}/")) || path.starts_with(&format!("{PAGES_DIR}/"))
+    {
         Document::UiTree.limits()
     } else {
         Document::FeatureStorage.limits()

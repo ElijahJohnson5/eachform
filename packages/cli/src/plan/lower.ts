@@ -20,7 +20,7 @@
  *   its controls starting at the stored values; `create` a form with `createRecord` whose `set`
  *   holds the view's fixed values (`set`, literals) and the anchor from the route context. Controls come from the field's schema
  *   (`controls.ts`): select for an enum, text input, number input with the schema's bounds,
- *   checkbox.
+ *   checkbox. `action` views (ADR-0018): `action-lower.ts`.
  * - Fields: `text` fields form one `keyValue`; each `badge` field is a muted label and a badge.
  *   Context fields bind to `slot.<path>`, literals stay literals.
  * - Links become `link` nodes to the target page's slug, after the fields (per row in lists).
@@ -50,6 +50,7 @@ import type {
   UiTree,
 } from '@eachform/protocol';
 
+import { actionForm, stepActions } from './action-lower.ts';
 import { bindingKind, isResourceView, pageViews } from './binding.ts';
 import { controlFor } from './controls.ts';
 
@@ -256,16 +257,16 @@ function resourceView(
   return { source, node: withLinks(fieldsNode(view.fields, scope), view.links, scope, plan) };
 }
 
-const isDisplay = (field: DisplayField | EditField): field is DisplayField =>
-  Object.hasOwn(field, 'value');
-const isEdit = (field: DisplayField | EditField): field is EditField =>
-  Object.hasOwn(field, 'field');
+type ViewField = CollectionView['fields'][number];
+const isDisplay = (field: ViewField): field is DisplayField => Object.hasOwn(field, 'value');
+const isEdit = (field: ViewField): field is EditField => Object.hasOwn(field, 'field');
 
 /** One collection view: its data source (none for create) and node. */
 function collectionView(
   view: CollectionView,
   key: string,
   plan: FeaturePlan | undefined,
+  catalog: CapabilityCatalog | undefined,
 ): { source: unknown; node: unknown } {
   const collection = plan?.collections?.[view.collection];
   if (!collection) throw new Error(`unknown collection ${view.collection} (check the plan first)`);
@@ -296,6 +297,10 @@ function collectionView(
           item: withLinks(fieldsNode(view.fields.filter(isDisplay), item), view.links, item, plan),
         },
       };
+    }
+    case 'action': {
+      if (!catalog) throw new Error('an action view needs the catalog (its action input types)');
+      return { source: recordSource(), node: actionForm(view, key, catalog) };
     }
     case 'detail':
       return {
@@ -335,14 +340,17 @@ function collectionView(
   }
 }
 
-/** The UI tree of one planned page. `plan` is needed for collection views and links. */
-export function pageTree(page: PlanPage, plan?: FeaturePlan): UiTree {
+/**
+ * The UI tree of one planned page. `plan` is needed for collection views and links, `catalog`
+ * for action views.
+ */
+export function pageTree(page: PlanPage, plan?: FeaturePlan, catalog?: CapabilityCatalog): UiTree {
   const data: Record<string, unknown> = {};
   const nodes: unknown[] = [];
   for (const { view, key } of pageViews(page, '')) {
     const lowered = isResourceView(view)
       ? resourceView(view, key, plan)
-      : collectionView(view, key, plan);
+      : collectionView(view, key, plan, catalog);
     if (lowered.source !== undefined) data[key] = lowered.source;
     nodes.push(
       view.title === undefined
@@ -373,6 +381,7 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
     return `^${capability.version}`;
   };
   const resources: Record<string, string> = {};
+  const actions: Record<string, string> = {};
   const pageSurfaces: Record<string, string> = {};
   const pages: NonNullable<FeatureManifest['pages']> = {};
   const files: LoweredFile[] = [];
@@ -381,10 +390,12 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
     for (const { view } of pageViews(page, '')) {
       if (isResourceView(view)) {
         resources[view.source.resource] = range(`resource:${view.source.resource}`);
+      } else {
+        for (const name of stepActions(view)) actions[name] = range(`action:${name}`);
       }
     }
     pageSurfaces[page.surface] = range(`pageSurface:${page.surface}`);
-    const tree = pageTree(page, plan);
+    const tree = pageTree(page, plan, catalog);
     const path = `pages/${id}.json`;
     files.push({ path, text: stableJson(tree) });
     pages[id] = {
@@ -407,7 +418,7 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
     id: plan.feature.id,
     version: plan.feature.version,
     description: plan.feature.description ?? `Pages: ${titles.join(', ')}.`,
-    requires: { slots: {}, resources, actions: {}, hooks: {}, components: {}, pageSurfaces },
+    requires: { slots: {}, resources, actions, hooks: {}, components: {}, pageSurfaces },
     permissions: [...plan.permissions].toSorted(),
     ui: {},
     logic: {},

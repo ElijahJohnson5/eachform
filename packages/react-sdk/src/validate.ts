@@ -69,6 +69,8 @@ import type {
   UiTree,
   ValidPanel,
 } from './protocol.ts';
+import { formSteps, problemSteps, stepOutcomes } from './validate-steps.ts';
+import type { StepChecks, StepOutcome } from './validate-steps.ts';
 
 /** Why a document was rejected. Stable identifiers, safe to log. */
 export type ValidationCode =
@@ -278,6 +280,8 @@ interface TreeScope {
   readonly declared: ReadonlySet<string>;
   /** The tree's record sources' locators, as canonical text, for `saveRecord`. */
   readonly records: ReadonlySet<string>;
+  /** The data keys of the tree's record sources, for transition steps. */
+  readonly recordKeys: ReadonlySet<string>;
   /** Form and button ids seen (one namespace). */
   readonly triggers: Set<string>;
   nodes: number;
@@ -543,7 +547,20 @@ function formSubmit(
   fields: ReadonlySet<string>,
 ): FormSubmit {
   const raw = object(value, path, 'submit');
-  keys(raw, path, [], ['saveRecord', 'createRecord', 'thenAction']);
+  keys(raw, path, [], ['saveRecord', 'createRecord', 'thenAction', 'steps']);
+  if (raw['steps'] !== undefined) {
+    if (Object.keys(raw).length > 1) {
+      throw new Invalid('bad_scope', path, 'steps exclude saveRecord, createRecord and thenAction');
+    }
+    const checks = {
+      ...STEP_CHECKS,
+      binding: (v: PlainObject, at: string) => binding(v, at, scope),
+    };
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the validated shape
+    return {
+      steps: formSteps(checks, raw['steps'], `${path}/steps`, scope.recordKeys, fields),
+    } as FormSubmit;
+  }
   if (
     raw['saveRecord'] === undefined &&
     raw['createRecord'] === undefined &&
@@ -593,6 +610,24 @@ function formSubmit(
     ...(thenAction === undefined ? {} : { thenAction }),
   };
 }
+
+/** The primitive checks `validate-steps.ts` uses (`binding` is per tree). */
+const STEP_CHECKS: StepChecks = {
+  fail: (code, path, message) => {
+    throw new Invalid(code, path, message);
+  },
+  object,
+  array,
+  keys,
+  patterned,
+  optionValue,
+  literal,
+  binding: (_value, path) => {
+    throw new Invalid('bad_scope', path, 'no data bindings here');
+  },
+  isPlainObject,
+  actionInput,
+};
 
 /** A literal-or-`slot.*` map of record fields: a query's `where`, a `createRecord`'s `set`. */
 function fieldValues(
@@ -1079,12 +1114,17 @@ function tree(value: unknown, path: string): UiTree {
   }
   const data = dataSources(raw['data'], `${path}/data`);
   const records = new Set<string>();
-  for (const source of Object.values(data)) {
-    if (isRecordSource(source)) records.add(locatorKey(source.record));
+  const recordKeys = new Set<string>();
+  for (const [key, source] of Object.entries(data)) {
+    if (source !== undefined && isRecordSource(source)) {
+      records.add(locatorKey(source.record));
+      recordKeys.add(key);
+    }
   }
   const scope: TreeScope = {
     declared: new Set(Object.keys(data)),
     records,
+    recordKeys,
     triggers: new Set(),
     nodes: 0,
     forms: 0,
@@ -1263,14 +1303,22 @@ function optionalPanel(value: unknown, path: string): ValidPanel | null {
 /** A valid `submit-response`: the refreshed panel, or `null` when it no longer renders. */
 export interface ValidSubmitResponse {
   readonly panel: ValidPanel | null;
+  /** A form's action sequence: every step, all succeeded (ADR-0018). */
+  readonly steps?: readonly StepOutcome[];
 }
 
 /** Validates the `200` answer of the submit route (`submit-response`). */
 export function validateSubmitResponse(value: unknown): ValidationResult<ValidSubmitResponse> {
   return run(() => {
     const raw = object(value, '', 'submit response');
-    keys(raw, '', ['panel'], []);
-    return { panel: optionalPanel(raw['panel'], '/panel') };
+    keys(raw, '', ['panel'], ['steps']);
+    const refreshed = optionalPanel(raw['panel'], '/panel');
+    if (raw['steps'] === undefined) return { panel: refreshed };
+    const steps = stepOutcomes(STEP_CHECKS, raw['steps'], '/steps');
+    if (steps.some((step) => step.state !== 'succeeded')) {
+      throw new Invalid('bad_scope', '/steps', 'a submit-response lists only succeeded steps');
+    }
+    return { panel: refreshed, steps };
   });
 }
 
@@ -1291,6 +1339,9 @@ export interface ValidSubmitProblem {
   readonly errors?: readonly FieldError[];
   /** With `action_blocked` only. */
   readonly reasons?: readonly BlockReason[];
+  /** With `sequence_incomplete` only (ADR-0018): what is known about the sequence. */
+  readonly outcome?: 'partial' | 'unresolved';
+  readonly steps?: readonly StepOutcome[];
 }
 
 function currentRecord(value: unknown, path: string): CurrentRecord | null {
@@ -1331,7 +1382,7 @@ export function validateSubmitProblem(value: unknown): ValidationResult<ValidSub
       raw,
       '',
       ['type', 'title', 'status', 'detail', 'code', 'traceId'],
-      ['diagnosticId', 'panel', 'current', 'errors', 'reasons'],
+      ['diagnosticId', 'panel', 'current', 'errors', 'reasons', 'outcome', 'steps'],
     );
     const type = patterned(raw['type'], '/type', PROBLEM_TYPE_PATTERN, LIMITS.maxProblemTypeLength);
     const title = messageString(raw['title'], '/title');
@@ -1354,6 +1405,8 @@ export function validateSubmitProblem(value: unknown): ValidationResult<ValidSub
       );
     }
     if (Object.hasOwn(raw, 'panel')) problem.panel = optionalPanel(raw['panel'], '/panel');
+    const sequence = problemSteps(STEP_CHECKS, raw, code);
+    if (sequence) Object.assign(problem, sequence);
     const conflict = code === 'version_conflict';
     if (conflict !== Object.hasOwn(raw, 'current')) {
       throw new Invalid(

@@ -22,6 +22,13 @@ import { checkTreeStorage } from './compat.ts';
 import { ProtocolError } from './errors.ts';
 import type { DocumentName } from './generated/schemas.ts';
 import type { FeatureStorage, UiTree } from './generated/types.ts';
+import {
+  checkFormSteps,
+  checkProblemSteps,
+  checkResolvedSteps,
+  checkResponseSteps,
+  stepActions,
+} from './sequence.ts';
 import { validateSchema } from './validate.ts';
 
 // Cross-reference checks JSON Schema cannot express. Run only on schema-valid values; mirrors
@@ -291,11 +298,17 @@ class TreeWalk {
     }
     const action = submit['thenAction'];
     const input = isObject(action) && isObject(action['input']) ? action['input'] : {};
-    for (const value of Object.values(input)) {
-      const path = bindPath(value);
-      if (path?.startsWith('form.') === true && !scope.fields.has(path.slice('form.'.length))) {
-        throw new Error(`form \`${id}\` binds \`${path}\`, which is not one of its fields`);
-      }
+    for (const value of Object.values(input)) this.checkFormBinding(scope, value);
+    if (Object.hasOwn(submit, 'steps')) {
+      checkFormSteps(this.data, scope, submit, (value) => this.checkFormBinding(scope, value));
+    }
+  }
+
+  /** A `form.<field>` binding names a field of the form being checked. */
+  checkFormBinding(scope: FormScope, value: unknown): void {
+    const path = bindPath(value);
+    if (path?.startsWith('form.') === true && !scope.fields.has(path.slice('form.'.length))) {
+      throw new Error(`form \`${scope.id}\` binds \`${path}\`, which is not one of its fields`);
     }
   }
 
@@ -465,6 +478,7 @@ function collectTriggers(
     forms.set(String(node['id']), submit);
     const then = submit['thenAction'];
     if (isObject(then)) actions.add(String(then['name']));
+    for (const name of stepActions(submit)) actions.add(name);
     return;
   }
   if (node['type'] === 'button') {
@@ -597,6 +611,7 @@ function checkResolution(
     if (resolved['thenAction'] !== action) {
       throw new Error(`${at}.forms.${id}.thenAction differs from the tree's form`);
     }
+    checkResolvedSteps(submit, resolved, records, data, `${at}.forms.${id}`);
   }
 
   const actions = optionalObject(panel, 'actions');
@@ -661,6 +676,14 @@ function checkCapabilityCatalog(catalog: unknown): void {
     const definition = isObject(capability) ? capability : {};
     if (id !== `${String(definition['kind'])}:${String(definition['name'])}`) {
       throw new Error(`capabilities.${id} is not keyed by its kind and name`);
+    }
+    const action = definition['kind'] === 'action';
+    const effect = has(definition, 'effect');
+    if (effect && !action) {
+      throw new Error(`capabilities.${id}.effect: only action capabilities have an effect`);
+    }
+    if (action && !effect && definition['authorable'] === true) {
+      throw new Error(`capabilities.${id} is an authorable action without an effect`);
     }
     const roles = isObject(definition['schemas']) ? definition['schemas'] : {};
     for (const role of CAPABILITY_SCHEMA_ROLES) {
@@ -802,7 +825,14 @@ function checkSubmitProblem(problem: unknown): void {
   if (Object.hasOwn(details, 'reasons') && code !== 'action_blocked') {
     throw new Error('`reasons` only with action_blocked');
   }
+  checkProblemSteps(details, code);
   checkSinglePanel(problem, 'response');
+}
+
+/** A `submit-response`: its panel, and a sequence's steps all succeeded. */
+function checkSubmitResponse(response: unknown): void {
+  checkResponseSteps(response);
+  checkSinglePanel(response, 'response');
 }
 
 /**
@@ -820,7 +850,7 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'local-installation-config') checkLocalInstallationConfig(value);
     else if (name === 'feature-storage') checkFeatureStorage(value);
     else if (name === 'feature-record') checkFeatureRecord(value);
-    else if (name === 'submit-response') checkSinglePanel(value, 'response');
+    else if (name === 'submit-response') checkSubmitResponse(value);
     else if (name === 'submit-problem') checkSubmitProblem(value);
     else if (name === 'source-bundle') checkSourceBundle(value);
     else if (name === 'artifact-descriptor') checkArtifactDescriptor(value);

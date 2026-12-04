@@ -1,6 +1,32 @@
 {
   "appId": "fieldservice",
   "capabilities": {
+    "action:jobs.addInternalNote": {
+      "authorable": true,
+      "description": "Adds an internal (staff-only) note to a job the signed-in user can see, whatever its status.",
+      "effect": {
+        "description": "Writes one note on the job in the app's own records (job_notes); notes are never changed or removed.",
+        "idempotency": "key",
+        "transactional": false
+      },
+      "kind": "action",
+      "meaning": "text is shown to staff of the organization only, never to the customer.",
+      "name": "jobs.addInternalNote",
+      "permissions": ["jobs.notes.write"],
+      "relationships": [
+        {
+          "entity": "job",
+          "field": "/jobId",
+          "target": "resource:jobs.get",
+          "type": "names"
+        }
+      ],
+      "schemas": {
+        "input": "action.jobs.addInternalNote.input",
+        "output": "action.jobs.addInternalNote.output"
+      },
+      "version": "1.0.0"
+    },
     "action:jobs.recordInspection": {
       "authorable": false,
       "description": "Records an installation inspection of a job the signed-in user works on. When panels, wiring and labels are all confirmed, the job's inspection checklist becomes complete in the app's own records; it is never withdrawn.",
@@ -55,6 +81,10 @@
         {
           "target": "resource:jobs.get",
           "type": "reads"
+        },
+        {
+          "target": "action:jobs.addInternalNote",
+          "type": "triggers"
         },
         {
           "entity": "job",
@@ -132,8 +162,16 @@
     }
   },
   "catalogVersion": 2,
-  "contract": "sha256:61ffa21672fc20dc30030483c07361981aaa5db8a692167d1b1c955f860fbaba",
-  "diagnostics": [],
+  "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869",
+  "diagnostics": [
+    {
+      "capability": "action:jobs.recordInspection",
+      "code": "catalog.not_opted_in",
+      "fix": "In the action jobs.recordInspection registration, add catalog: { authorable: true } once its permissions and meaning are reviewed.",
+      "message": "action jobs.recordInspection is not offered to feature authoring",
+      "severity": "info"
+    }
+  ],
   "environment": "development",
   "renderer": {
     "nodes": [
@@ -168,6 +206,34 @@
     "uiTree": 1
   },
   "schemas": {
+    "action.jobs.addInternalNote.input": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["jobId", "text"],
+      "type": "object"
+    },
+    "action.jobs.addInternalNote.output": {
+      "additionalProperties": false,
+      "properties": {
+        "noteId": {
+          "maxLength": 64,
+          "type": "string"
+        }
+      },
+      "required": ["noteId"],
+      "type": "object"
+    },
     "action.jobs.recordInspection.input": {
       "additionalProperties": false,
       "properties": {
@@ -484,13 +550,16 @@
               "context": "jobId",
               "entity": "job"
             },
-            "description": "Records about one job of the organization: visible to whoever can see the job, editable while the job is not completed.",
-            "operations": ["create", "list", "read", "update"]
+            "description": "Records about one job of the organization: visible to whoever can see the job, editable while the job is not completed; supervisors and admins may move a state field (transition) also after completion.",
+            "operations": ["create", "list", "read", "transition", "update"],
+            "roles": {
+              "transition": ["supervisor", "admin"]
+            }
           }
         },
         "recordContext": "recordId"
       }
     },
-    "viewKinds": ["create", "detail", "edit", "list"]
+    "viewKinds": ["action", "create", "detail", "edit", "list"]
   }
 }

@@ -75,6 +75,7 @@ import type {
   SurfaceStorage,
 } from '@eachform/protocol';
 
+import { checkActionView } from './action-view.ts';
 import {
   bindingKind,
   isCollectionView,
@@ -616,6 +617,7 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
       detail: ['record', 'links'],
       edit: ['record', 'links', 'submitLabel'],
       create: ['anchor', 'set', 'links', 'submitLabel'],
+      action: ['record', 'submitLabel', 'steps'],
     };
     for (const member of [
       'where',
@@ -625,6 +627,7 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
       'set',
       'links',
       'submitLabel',
+      'steps',
     ] as const) {
       if (view[member] !== undefined && !allowed[view.kind].includes(member)) {
         report(
@@ -653,7 +656,7 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
     };
 
     // The record a detail or edit view shows: by id from the surface's record context.
-    if (view.kind === 'detail' || view.kind === 'edit') {
+    if (view.kind === 'detail' || view.kind === 'edit' || view.kind === 'action') {
       const recordContext = page.support?.recordContext;
       const alternative =
         recordContext === undefined
@@ -769,6 +772,22 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
       }
     }
 
+    if (view.kind === 'action') {
+      checkActionView({
+        view,
+        pointer: vat,
+        collection,
+        access,
+        surface: page.surface,
+        catalog,
+        report,
+        need,
+        contextField,
+        contextSchema,
+      });
+      return;
+    }
+
     // Fields: displayed values (list, detail) or form controls (edit, create).
     const editing = view.kind === 'edit' || view.kind === 'create';
     const edited = new Set<string>();
@@ -824,7 +843,7 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
     for (const [index, field] of view.fields.entries()) {
       const at = `${vat}/fields/${index}`;
       const isEdit = Object.hasOwn(field, 'field');
-      if (isEdit !== editing) {
+      if ('input' in field || isEdit !== editing) {
         report(
           'plan.field.kind',
           at,
@@ -837,6 +856,7 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
         );
         continue;
       }
+      if ('input' in field) continue;
       if (!('field' in field)) {
         displayed(field.value, `${at}/value`);
         continue;
@@ -1035,14 +1055,14 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
       }
     }
     const forms = views.filter(
-      ({ view }) => isCollectionView(view) && (view.kind === 'edit' || view.kind === 'create'),
+      ({ view }) => isCollectionView(view) && ['edit', 'create', 'action'].includes(view.kind),
     ).length;
     const maxForms = storage?.limits['formsPerPage'] ?? 4;
     if (forms > maxForms) {
       report(
         'plan.view.forms',
         `${at}/views`,
-        `the page has ${forms} edit or create views; a page holds at most ${maxForms} forms`,
+        `the page has ${forms} edit, create or action views; a page holds at most ${maxForms} forms`,
         'Split the forms over several pages and link them.',
       );
     }

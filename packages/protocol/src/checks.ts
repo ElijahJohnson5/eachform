@@ -22,8 +22,13 @@ export const MAX_SOURCE_FILE_BYTES: number = 256 * 1024;
 export const MAX_SOURCE_BUNDLE_BYTES: number = 1024 * 1024;
 /** Most path segments of a source or artifact file. */
 export const MAX_PATH_SEGMENTS = 4;
-/** The source file every bundle has: the manifest template. */
+/** The source file of a compiled bundle: the manifest template. */
 export const SOURCE_MANIFEST_PATH = 'feature.json';
+/**
+ * The built manifest of a declarative source bundle (ADR-0017): a `feature-manifest` with
+ * digest-pinned files and no logic, passed through by the build worker instead of a template.
+ */
+export const BUILT_MANIFEST_PATH = 'manifest.json';
 
 type JsonObject = Readonly<Record<string, unknown>>;
 
@@ -82,8 +87,17 @@ export function checkPaths(paths: Iterable<string>): void {
 export function checkSourceBundle(bundle: unknown): void {
   const files = objectOf(bundle, 'files');
   checkPaths(Object.keys(files));
-  if (!Object.hasOwn(files, SOURCE_MANIFEST_PATH)) {
-    throw new Error(`the bundle has no \`${SOURCE_MANIFEST_PATH}\``);
+  const template = Object.hasOwn(files, SOURCE_MANIFEST_PATH);
+  const built = Object.hasOwn(files, BUILT_MANIFEST_PATH);
+  if (!template && !built) {
+    throw new Error(
+      `the bundle has no \`${SOURCE_MANIFEST_PATH}\` (or, for a declarative bundle, \`${BUILT_MANIFEST_PATH}\`)`,
+    );
+  }
+  if (template && built) {
+    throw new Error(
+      `the bundle has both \`${SOURCE_MANIFEST_PATH}\` and \`${BUILT_MANIFEST_PATH}\``,
+    );
   }
   let total = 0;
   for (const [path, text] of Object.entries(files)) {
@@ -181,7 +195,20 @@ export function checkInstallationSnapshot(snapshot: unknown): void {
   const referenced = new Set<string>();
   for (const [index, installation] of installations.entries()) {
     checkSortedUnique(arrayOf(installation, 'grants'), `installations[${index}].grants`);
-    checkSortedUnique(arrayOf(installation, 'collections'), `installations[${index}].collections`);
+    const collections = arrayOf(installation, 'collections');
+    checkSortedUnique(collections, `installations[${index}].collections`);
+    const operations = member(installation, 'collectionOperations');
+    for (const [collection, granted] of Object.entries(isObject(operations) ? operations : {})) {
+      if (!collections.includes(collection)) {
+        throw new Error(
+          `installations[${index}].collectionOperations.${collection} is not a granted collection`,
+        );
+      }
+      checkSortedUnique(
+        Array.isArray(granted) ? (granted as unknown[]) : [],
+        `installations[${index}].collectionOperations.${collection}`,
+      );
+    }
     referenced.add(strOf(installation, 'artifact'));
   }
   const artifacts = arrayOf(snapshot, 'artifacts');

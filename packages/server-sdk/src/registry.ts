@@ -107,6 +107,12 @@ export interface CatalogOptions {
   /** Domain meaning the description and types do not carry (units, what a state means). */
   readonly meaning?: string;
   readonly relationships?: readonly CatalogRelationship[];
+  /**
+   * Actions only: what the action changes in the host, for plan authors and installers
+   * (ADR-0018). Required for an authorable action; the catalog adds that it runs at most once
+   * per idempotency key and is not transactional with anything else.
+   */
+  readonly effect?: { readonly description: string };
 }
 
 /** Arguments passed to an action's `authorize` and `run`. */
@@ -325,7 +331,7 @@ export interface PageAuthorizeArgs<THost = undefined> {
 }
 
 /** An operation on feature records under an access class (ADR-0016). */
-export type RecordOperation = 'read' | 'list' | 'create' | 'update';
+export type RecordOperation = 'read' | 'list' | 'create' | 'update' | 'transition';
 
 /** Arguments passed to an access class's {@link AccessClassOptions.authorize}. */
 export interface AccessAuthorizeArgs<THost = undefined> {
@@ -343,13 +349,14 @@ export interface AccessAuthorizeArgs<THost = undefined> {
   readonly collection: string;
   readonly operation: RecordOperation;
   /**
-   * The id of the host entity the record is anchored to: for `read` and `update` the stored
+   * The id of the host entity the record is anchored to: for `read`, `update` and `transition`
+   * the stored
    * record's anchor field, for `create` the value the page sets from its route context, for
    * `list` the query's equality on the anchor field, or `null` when the list is not anchored
    * (each listed record is then authorized for `read` with its own anchor).
    */
   readonly anchor: string | null;
-  /** The record id, for `read` and `update`. */
+  /** The record id, for `read`, `update` and `transition`. */
   readonly recordId?: string;
   readonly traceId: string;
   /** Aborted when the deadline (the slot route's `resourceTimeoutMs`) elapses. */
@@ -401,6 +408,13 @@ export interface PageSurfaceOptions<C extends SchemaSource, THost = undefined> {
   readonly permissions?: readonly string[];
   /** Host allowlist of the resources pages on this surface may read (as for slots). */
   readonly resources?: readonly string[];
+  /**
+   * Host allowlist of the actions action-sequence steps on this surface's pages may call
+   * (ADR-0018). Unlike a slot's, an action may need permissions the surface does not: each
+   * installation is granted an action's permissions separately, and the runtime withholds a
+   * page whose actions its installation was not granted. Default none.
+   */
+  readonly actions?: readonly string[];
   /** Host authorization of feature records on pages (as for slots). Default none. */
   readonly records?: SlotRecordOptions<THost>;
   /**

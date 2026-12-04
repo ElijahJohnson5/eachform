@@ -60,6 +60,9 @@ stay with the host (CLAUDE.md rules; ADR-0012).
    snapshot with pages works through `verify_feature_bundle`. The build worker does not emit
    pages yet (it compiles source bundles), and the control plane has no plan input. Until slice 4
    decides where plans are lowered in managed mode, pages are local-mode only in practice.
+   _Update (ADR-0017, 2026-12-04):_ plans are lowered locally by `eachform plan build`; the
+   resulting declarative bundle is pushed as is, and the build worker validates it and passes
+   its manifest through, so managed pages work for features without logic.
 
 ## Alternatives considered
 

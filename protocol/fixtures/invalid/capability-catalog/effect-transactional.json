@@ -1,0 +1,259 @@
+{
+  "catalogVersion": 2,
+  "appId": "fieldservice",
+  "environment": "development",
+  "contract": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "capabilities": {
+    "pageSurface:custom.page": {
+      "kind": "pageSurface",
+      "name": "custom.page",
+      "version": "1.0.0",
+      "description": "A feature page in the app's /custom/<slug> namespace.",
+      "authorable": true,
+      "permissions": ["pages.show"],
+      "schemas": {
+        "context": "pageSurface.custom.page.context"
+      },
+      "relationships": [
+        {
+          "type": "reads",
+          "target": "resource:jobs.list"
+        },
+        {
+          "type": "names",
+          "field": "/jobId",
+          "entity": "job",
+          "target": "resource:jobs.get"
+        },
+        {
+          "type": "triggers",
+          "target": "action:jobs.addInternalNote"
+        }
+      ]
+    },
+    "navigation:custom.page": {
+      "kind": "navigation",
+      "name": "custom.page",
+      "version": "1.0.0",
+      "description": "Main navigation of the app.",
+      "authorable": true,
+      "permissions": [],
+      "schemas": {},
+      "relationships": [
+        {
+          "type": "opens",
+          "target": "pageSurface:custom.page"
+        }
+      ]
+    },
+    "resource:jobs.list": {
+      "kind": "resource",
+      "name": "jobs.list",
+      "version": "1.0.0",
+      "description": "Jobs the signed-in user can see.",
+      "meaning": "Scheduled jobs are open work; completed jobs are closed.",
+      "authorable": true,
+      "permissions": ["jobs.read"],
+      "schemas": {
+        "input": "resource.jobs.list.input",
+        "output": "resource.jobs.list.output"
+      },
+      "relationships": [
+        {
+          "type": "names",
+          "field": "/items/id",
+          "entity": "job"
+        }
+      ]
+    },
+    "resource:jobs.get": {
+      "kind": "resource",
+      "name": "jobs.get",
+      "version": "1.0.0",
+      "description": "One job.",
+      "authorable": false,
+      "permissions": [],
+      "schemas": {
+        "input": "resource.jobs.get.input",
+        "output": "resource.jobs.get.output"
+      },
+      "relationships": []
+    },
+    "action:jobs.addInternalNote": {
+      "kind": "action",
+      "name": "jobs.addInternalNote",
+      "version": "1.0.0",
+      "description": "Adds an internal note to a job.",
+      "authorable": true,
+      "effect": {
+        "description": "Writes one internal note on the job, visible to staff only.",
+        "idempotency": "key",
+        "transactional": true
+      },
+      "permissions": ["jobs.notes.write"],
+      "schemas": {
+        "input": "action.jobs.addInternalNote.input",
+        "output": "action.jobs.addInternalNote.output"
+      },
+      "relationships": []
+    }
+  },
+  "schemas": {
+    "pageSurface.custom.page.context": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "type": "string"
+        }
+      }
+    },
+    "resource.jobs.list.input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": ["scheduled", "completed"]
+        }
+      }
+    },
+    "resource.jobs.list.output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "resource.jobs.get.input": {
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string"
+        }
+      }
+    },
+    "resource.jobs.get.output": {
+      "type": "object"
+    },
+    "action.jobs.addInternalNote.input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "source": {
+          "type": "string",
+          "enum": ["host", "feature"]
+        }
+      },
+      "required": ["jobId", "text", "source"]
+    },
+    "action.jobs.addInternalNote.output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "noteId": {
+          "type": "string"
+        }
+      },
+      "required": ["noteId"]
+    }
+  },
+  "renderer": {
+    "uiTree": 1,
+    "nodes": [
+      "stack",
+      "text",
+      "badge",
+      "alert",
+      "keyValue",
+      "when",
+      "form",
+      "checkbox",
+      "input",
+      "select",
+      "list",
+      "button"
+    ],
+    "pageNodes": [
+      "stack",
+      "text",
+      "badge",
+      "alert",
+      "keyValue",
+      "when",
+      "list",
+      "link",
+      "form",
+      "checkbox",
+      "input",
+      "select"
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "catalog.permissions_unknown",
+      "severity": "warning",
+      "capability": "resource:jobs.get",
+      "message": "resource jobs.get declares no permissions, so an installer cannot see what granting it means.",
+      "fix": "Register jobs.get with permissions, e.g. permissions: ['jobs.read']."
+    }
+  ],
+  "storage": {
+    "viewKinds": ["action", "create", "detail", "edit", "list"],
+    "fieldTypes": ["boolean", "enum", "integer", "number", "string"],
+    "limits": {
+      "collections": 16,
+      "fieldsPerCollection": 64,
+      "formsPerPage": 4,
+      "indexes": 4,
+      "listLimit": 50,
+      "maxRecordBytes": 65536,
+      "maxRecordsPerTenant": 1000000,
+      "textLength": 500,
+      "viewsPerPage": 4,
+      "whereFields": 2
+    },
+    "surfaces": {
+      "custom.page": {
+        "recordContext": "recordId",
+        "accessClasses": {
+          "job-anchored": {
+            "description": "Records about one job: readable when the actor can see the job, writable while it is open.",
+            "anchor": {
+              "entity": "job",
+              "context": "jobId"
+            },
+            "operations": ["create", "list", "read", "transition", "update"],
+            "roles": {
+              "create": ["technician", "supervisor", "admin"],
+              "update": ["technician", "supervisor", "admin"],
+              "transition": ["supervisor", "admin"]
+            }
+          }
+        }
+      }
+    }
+  }
+}

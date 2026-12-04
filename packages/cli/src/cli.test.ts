@@ -564,6 +564,11 @@ describe('release approve', () => {
     expect(JSON.parse(requests[1]?.body ?? '{}')).toEqual({ artifactDigest: digest });
     expect(result.stdout).toContain(`approved artifact ${digest}`);
     expect(result.stdout).toContain(`signed envelope: ${digestJson(envelope)}`);
+    const manifest = Reflect.get(
+      Object(Reflect.get(Object(envelope['payload']), 'manifest')),
+      'digest',
+    );
+    expect(result.stdout).toContain(`manifest ${String(manifest)}`);
     expect(result.stdout).toMatch(/verified under root: /);
   });
 
@@ -628,6 +633,44 @@ describe('installations', () => {
     });
     expect(result.stdout).toContain(`${tenant} ${feature}: ${String(observed['state'])}`);
     expect(result.stdout).toMatch(/observed: generation \d+/);
+  });
+
+  it('grants record operations per collection with --operations', async () => {
+    const withOperations = fixtureObject('valid/installation-state/collection-operations.json');
+    on(`PUT ${base}`, { status: 200, body: withOperations });
+    const artifact = String(observed['artifact']);
+    const install = (...extra: string[]) =>
+      authed([
+        'install',
+        tenant,
+        feature,
+        '--app',
+        APP,
+        '--env',
+        ENV,
+        '--artifact',
+        artifact,
+        '--collection',
+        'inspections',
+        ...extra,
+      ]);
+    const result = await install('--operations', 'inspections=update,read,list,read');
+    expect(result.code).toBe(0);
+    expect(JSON.parse(requests[0]?.body ?? '{}')).toEqual({
+      artifactDigest: artifact,
+      grants: [],
+      collections: ['inspections'],
+      collectionOperations: { inspections: ['list', 'read', 'update'] },
+    });
+    expect(result.stdout).toContain('record operations: inspections (list, read)');
+    for (const bad of ['inspections', 'inspections=delete', 'inspections=', 'Bad=read']) {
+      // oxlint-disable-next-line no-await-in-loop -- one refusal after another
+      expect({ bad, code: (await install('--operations', bad)).code }).toEqual({ bad, code: 2 });
+    }
+    expect(
+      (await install('--operations', 'inspections=read', '--operations', 'inspections=list')).code,
+    ).toBe(2);
+    expect(requests).toHaveLength(1);
   });
 
   it.each(['disable', 'rollback'] as const)('%s needs a reason and sends it', async (action) => {

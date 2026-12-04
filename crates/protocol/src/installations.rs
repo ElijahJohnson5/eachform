@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::artifacts::DigestRef;
 use crate::canonical::digest_json;
 use crate::documents::Document;
-use crate::types::{FeatureManifest, HealthStatus, WireDocument};
+use crate::types::{FeatureManifest, HealthStatus, RecordOperation, WireDocument};
 
 /// The environment a managed document is bound to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -64,6 +64,20 @@ pub struct SnapshotInstallation {
     pub grants: Vec<String>,
     /// Granted collections (sorted, unique).
     pub collections: Vec<String>,
+    /// Record operations granted per collection for page access classes (ADR-0016, ADR-0017):
+    /// keys are granted collections, lists sorted and unique. Absent (every snapshot signed
+    /// before the member existed) means none, and it stays absent when re-serialized, so such a
+    /// snapshot keeps its digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection_operations: Option<BTreeMap<String, Vec<RecordOperation>>>,
+}
+
+impl SnapshotInstallation {
+    /// Granted record operations per collection (empty when absent).
+    #[must_use]
+    pub fn granted_operations(&self) -> BTreeMap<String, Vec<RecordOperation>> {
+        self.collection_operations.clone().unwrap_or_default()
+    }
 }
 
 /// Which tenants have guards on which hooks, payload type `eachform/installation-index`

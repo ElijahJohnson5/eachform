@@ -3828,6 +3828,723 @@
           "at": "form.add"
         }
       ]
+    },
+    {
+      "name": "a transition of a state field fits its collection",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issue": {
+            "record": {
+              "collection": "issues",
+              "id": {
+                "bind": "slot.recordId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "keyValue",
+              "items": [
+                {
+                  "label": "Status",
+                  "value": {
+                    "bind": "data.issue.body.status"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "form",
+              "id": "resolve",
+              "submitLabel": "Resolve",
+              "submit": {
+                "steps": [
+                  {
+                    "id": "resolve",
+                    "transition": {
+                      "record": "issue",
+                      "field": "status",
+                      "from": ["open", "in_progress"],
+                      "to": "resolved"
+                    }
+                  },
+                  {
+                    "id": "note",
+                    "action": {
+                      "name": "jobs.addInternalNote",
+                      "input": {
+                        "jobId": {
+                          "bind": "data.issue.body.jobId"
+                        },
+                        "text": {
+                          "bind": "form.note"
+                        },
+                        "source": "feature"
+                      }
+                    }
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "note",
+                  "label": "Internal note",
+                  "maxLength": 500
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "issues": {
+            "version": 1,
+            "description": "Customer issues on a job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "in_progress", "resolved"]
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": ["jobId", "title", "status"]
+            },
+            "indexes": ["jobId", "status"],
+            "maxRecordBytes": 2048,
+            "maxRecordsPerTenant": 1000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "a transition of an unknown field",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issue": {
+            "record": {
+              "collection": "issues",
+              "id": {
+                "bind": "slot.recordId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "keyValue",
+              "items": [
+                {
+                  "label": "Status",
+                  "value": {
+                    "bind": "data.issue.body.status"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "form",
+              "id": "resolve",
+              "submitLabel": "Resolve",
+              "submit": {
+                "steps": [
+                  {
+                    "id": "a",
+                    "transition": {
+                      "record": "issue",
+                      "field": "missing",
+                      "from": ["open"],
+                      "to": "resolved"
+                    }
+                  },
+                  {
+                    "id": "note",
+                    "action": {
+                      "name": "jobs.addInternalNote",
+                      "input": {
+                        "jobId": {
+                          "bind": "data.issue.body.jobId"
+                        },
+                        "text": {
+                          "bind": "form.note"
+                        },
+                        "source": "feature"
+                      }
+                    }
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "note",
+                  "label": "Internal note",
+                  "maxLength": 500
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "issues": {
+            "version": 1,
+            "description": "Customer issues on a job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "in_progress", "resolved"]
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": ["jobId", "title", "status"]
+            },
+            "indexes": ["jobId", "status"],
+            "maxRecordBytes": 2048,
+            "maxRecordsPerTenant": 1000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "unknown_field",
+          "at": "form.resolve.a"
+        }
+      ]
+    },
+    {
+      "name": "a transition cannot move the anchor",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issue": {
+            "record": {
+              "collection": "issues",
+              "id": {
+                "bind": "slot.recordId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "keyValue",
+              "items": [
+                {
+                  "label": "Status",
+                  "value": {
+                    "bind": "data.issue.body.status"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "form",
+              "id": "resolve",
+              "submitLabel": "Resolve",
+              "submit": {
+                "steps": [
+                  {
+                    "id": "resolve",
+                    "transition": {
+                      "record": "issue",
+                      "field": "jobId",
+                      "from": ["open", "in_progress"],
+                      "to": "resolved"
+                    }
+                  },
+                  {
+                    "id": "note",
+                    "action": {
+                      "name": "jobs.addInternalNote",
+                      "input": {
+                        "jobId": {
+                          "bind": "data.issue.body.jobId"
+                        },
+                        "text": {
+                          "bind": "form.note"
+                        },
+                        "source": "feature"
+                      }
+                    }
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "note",
+                  "label": "Internal note",
+                  "maxLength": 500
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "issues": {
+            "version": 1,
+            "description": "Customer issues on a job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "in_progress", "resolved"]
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": ["jobId", "title", "status"]
+            },
+            "indexes": ["jobId", "status"],
+            "maxRecordBytes": 2048,
+            "maxRecordsPerTenant": 1000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "anchor_field",
+          "at": "form.resolve.resolve"
+        }
+      ]
+    },
+    {
+      "name": "a transition of a number field",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issue": {
+            "record": {
+              "collection": "issues",
+              "id": {
+                "bind": "slot.recordId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "keyValue",
+              "items": [
+                {
+                  "label": "Status",
+                  "value": {
+                    "bind": "data.issue.body.status"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "form",
+              "id": "resolve",
+              "submitLabel": "Resolve",
+              "submit": {
+                "steps": [
+                  {
+                    "id": "resolve",
+                    "transition": {
+                      "record": "issue",
+                      "field": "count",
+                      "from": ["open", "in_progress"],
+                      "to": "resolved"
+                    }
+                  },
+                  {
+                    "id": "note",
+                    "action": {
+                      "name": "jobs.addInternalNote",
+                      "input": {
+                        "jobId": {
+                          "bind": "data.issue.body.jobId"
+                        },
+                        "text": {
+                          "bind": "form.note"
+                        },
+                        "source": "feature"
+                      }
+                    }
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "note",
+                  "label": "Internal note",
+                  "maxLength": 500
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "issues": {
+            "version": 1,
+            "description": "Customer issues on a job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "in_progress", "resolved"]
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": ["jobId", "title", "status"]
+            },
+            "indexes": ["jobId", "status"],
+            "maxRecordBytes": 2048,
+            "maxRecordsPerTenant": 1000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.resolve.resolve"
+        }
+      ]
+    },
+    {
+      "name": "a transition to a state outside the enum",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issue": {
+            "record": {
+              "collection": "issues",
+              "id": {
+                "bind": "slot.recordId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "keyValue",
+              "items": [
+                {
+                  "label": "Status",
+                  "value": {
+                    "bind": "data.issue.body.status"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "form",
+              "id": "resolve",
+              "submitLabel": "Resolve",
+              "submit": {
+                "steps": [
+                  {
+                    "id": "resolve",
+                    "transition": {
+                      "record": "issue",
+                      "field": "status",
+                      "from": ["open", "in_progress"],
+                      "to": "closed"
+                    }
+                  },
+                  {
+                    "id": "note",
+                    "action": {
+                      "name": "jobs.addInternalNote",
+                      "input": {
+                        "jobId": {
+                          "bind": "data.issue.body.jobId"
+                        },
+                        "text": {
+                          "bind": "form.note"
+                        },
+                        "source": "feature"
+                      }
+                    }
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "note",
+                  "label": "Internal note",
+                  "maxLength": 500
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "issues": {
+            "version": 1,
+            "description": "Customer issues on a job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "in_progress", "resolved"]
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": ["jobId", "title", "status"]
+            },
+            "indexes": ["jobId", "status"],
+            "maxRecordBytes": 2048,
+            "maxRecordsPerTenant": 1000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "option_not_allowed",
+          "at": "form.resolve.resolve"
+        }
+      ]
+    },
+    {
+      "name": "a transition needs an access class",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "issue": {
+            "record": {
+              "collection": "issues",
+              "id": {
+                "bind": "slot.recordId"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "keyValue",
+              "items": [
+                {
+                  "label": "Status",
+                  "value": {
+                    "bind": "data.issue.body.status"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "form",
+              "id": "resolve",
+              "submitLabel": "Resolve",
+              "submit": {
+                "steps": [
+                  {
+                    "id": "resolve",
+                    "transition": {
+                      "record": "issue",
+                      "field": "status",
+                      "from": ["open", "in_progress"],
+                      "to": "resolved"
+                    }
+                  },
+                  {
+                    "id": "note",
+                    "action": {
+                      "name": "jobs.addInternalNote",
+                      "input": {
+                        "jobId": {
+                          "bind": "data.issue.body.jobId"
+                        },
+                        "text": {
+                          "bind": "form.note"
+                        },
+                        "source": "feature"
+                      }
+                    }
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "note",
+                  "label": "Internal note",
+                  "maxLength": 500
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "issues": {
+            "version": 1,
+            "description": "Customer issues on a job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "in_progress", "resolved"]
+                },
+                "count": {
+                  "type": "integer"
+                }
+              },
+              "required": ["jobId", "title", "status"]
+            },
+            "indexes": ["jobId", "status"],
+            "maxRecordBytes": 2048,
+            "maxRecordsPerTenant": 1000
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "access_required",
+          "at": "form.resolve.resolve"
+        }
+      ]
     }
   ]
 }

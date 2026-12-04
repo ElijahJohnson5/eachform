@@ -25,6 +25,9 @@
  *   stored body (the anchor cannot be a form field, so it never changes) and written with
  *   compare-and-set against `expectedVersion` (409 with the current record on conflict).
  *
+ * - `steps` (ADR-0018): an action sequence, run by `sequence.ts` with its own journal and
+ *   answers (a transition of one field, then host actions).
+ *
  * A refusal by the access class is 403 (the user sees the form, so it exists for them); a host
  * rule that throws or misses its deadline is 503. Nothing is written either way. Every write and
  * every refusal after the user was identified is audited (`submit-audit-event`, `slot` = the
@@ -63,6 +66,7 @@ import {
 } from './panels.ts';
 import type { CheckedPanel, PageAccess, PanelScope } from './panels.ts';
 import type { RecordOperation } from './registry.ts';
+import { runSequence } from './sequence.ts';
 import { StorageConflictError } from './storage/errors.ts';
 import type { CollectionStore } from './storage/feature-store.ts';
 import type { FeatureRecord } from './storage/record.ts';
@@ -337,9 +341,14 @@ async function handle(
   const form = findForm(panel.tree.root, body.formId);
   if (!form) throw new RouteError('not_found', 'no such form on the page');
   trail.trigger = { kind: 'form', id: form.id };
-  // Page forms write records and never trigger host actions (the runtime refuses others).
+  // Page forms write records and never trigger host actions (the runtime refuses others),
+  // except through an action sequence (`steps`, ADR-0018).
   if (form.submit.thenAction !== undefined) {
     throw new RouteError('not_found', 'page forms cannot trigger actions');
+  }
+  if (form.submit.steps !== undefined) {
+    const sequence = { deps, trail, scope, panel, checked, body, form };
+    return runSequence({ ...sequence, refresh: () => refresh(sequence) });
   }
 
   const refreshed = await submit({ deps, trail, scope, panel, checked, body, form });

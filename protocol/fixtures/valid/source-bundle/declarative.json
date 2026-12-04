@@ -1,0 +1,10 @@
+{
+  "protocol": 1,
+  "feature": "declarative",
+  "files": {
+    "manifest.json": "e30=",
+    "pages/list.json": "e30=",
+    "storage.json": "e30=",
+    "README.md": "IyBub3Rlcwo="
+  }
+}

@@ -35,6 +35,7 @@ import type {
   SlotResponseEnvelope,
   ValidPanel,
 } from './protocol.ts';
+import type { StepOutcome } from './validate-steps.ts';
 import {
   isJsonObject,
   isPlainObject,
@@ -78,6 +79,11 @@ export interface PageFormSubmission extends PageRequest {
   readonly values: JsonObject;
   /** With `saveRecord`: the record version the form showed. Left out for `createRecord`. */
   readonly expectedVersion?: number | null;
+  /**
+   * The key of an earlier attempt to submit again (an incomplete action sequence, ADR-0018), with
+   * that attempt's values and `expectedVersion`; a fresh key when left out.
+   */
+  readonly idempotencyKey?: string;
 }
 
 export interface SlotRequest {
@@ -146,6 +152,9 @@ export interface SubmitProblem {
    * longer renders. Check that it is the same feature and panel before showing it.
    */
   readonly panel?: ValidPanel | null;
+  /** `sequence_incomplete` (ADR-0018): what is known about the form's action sequence. */
+  readonly outcome?: 'partial' | 'unresolved';
+  readonly steps?: readonly StepOutcome[];
 }
 
 export type SubmitOutcome =
@@ -366,6 +375,8 @@ export function parseProblem(status: number, body: unknown): SubmitProblem {
     fieldErrors: problem.errors ?? [],
     reasons: problem.reasons ?? [],
     ...(problem.panel === undefined ? {} : { panel: problem.panel }),
+    ...(problem.outcome === undefined ? {} : { outcome: problem.outcome }),
+    ...(problem.steps === undefined ? {} : { steps: problem.steps }),
   };
 }
 
@@ -672,7 +683,11 @@ export function createBrowserClient(options: BrowserClientOptions = {}): Eachfor
     },
 
     async submitPageForm(submission, submitOptions = {}) {
-      const key = newIdempotencyKey();
+      const resumed = submission.idempotencyKey;
+      if (resumed !== undefined && !isIdempotencyKey(resumed)) {
+        throw new SubmitRequestError('invalid_request', 'idempotencyKey is malformed');
+      }
+      const key = resumed ?? newIdempotencyKey();
       return submit(pageFormBody(submission, key), submitOptions.signal, pageSubmitEndpoint);
     },
 

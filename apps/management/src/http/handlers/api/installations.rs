@@ -48,7 +48,8 @@ pub async fn index(Params(path): Params<EnvironmentPath>, request: Request) -> l
     })))
 }
 
-/// `PUT …/installations/{tenant}/{feature}`: sets the desired artifact, grants and collections.
+/// `PUT …/installations/{tenant}/{feature}`: sets the desired artifact, grants, collections and
+/// collection operations (ADR-0017; absent: none).
 pub async fn update(Params(path): Params<InstallationPath>, request: Request) -> laravel::Result<Json<Value>> {
     let (member, trace) = api::member(&request).await?;
     let desired: InstallationRequest = json::document(api::body(&request), MAX_BODY_BYTES)?;
@@ -56,6 +57,20 @@ pub async fn update(Params(path): Params<InstallationPath>, request: Request) ->
         artifact_digest: desired.artifact_digest,
         grants: desired.grants,
         collections: desired.collections,
+        // The API is explicit: an absent member grants no operations.
+        collection_operations: Some(
+            desired
+                .collection_operations
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(collection, operations)| {
+                    (
+                        collection,
+                        operations.into_iter().map(|op| op.name().to_owned()).collect(),
+                    )
+                })
+                .collect(),
+        ),
     };
     let installation = installations::put(&member, &trace, path.parts(), desired).await?;
 

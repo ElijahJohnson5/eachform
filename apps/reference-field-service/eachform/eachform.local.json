@@ -2,7 +2,7 @@
   "protocol": 1,
   "appId": "fieldservice",
   "environment": "development",
-  "generation": 5,
+  "generation": 6,
   "contract": "contracts/fieldservice.contract.json",
   "features": {
     "customer-issue-tracking": {
@@ -42,10 +42,10 @@
     {
       "tenantId": "tenant-a",
       "feature": "customer-issue-tracking",
-      "grants": ["jobs.read"],
+      "grants": ["jobs.read", "jobs.notes.write"],
       "collections": ["issues"],
       "collectionOperations": {
-        "issues": ["read", "list", "create", "update"]
+        "issues": ["read", "list", "create", "update", "transition"]
       }
     }
   ]

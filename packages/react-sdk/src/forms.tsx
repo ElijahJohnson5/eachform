@@ -37,6 +37,8 @@ import type {
   UiNode,
   ValidPanel,
 } from './protocol.ts';
+import { pendingAfter, transitionVersion } from './sequence-resume.ts';
+import type { PendingAttempt } from './sequence-resume.ts';
 import { isRecordSource, locatorKey } from './validate.ts';
 
 // --- Panel runtime -----------------------------------------------------------------------------
@@ -317,6 +319,7 @@ export function checkValues(
  * `createRecord` (the request then has no `expectedVersion`).
  */
 export function expectedVersionFor(form: FormNode, panel: ValidPanel): number | null | undefined {
+  if (form.submit.steps !== undefined) return transitionVersion(form, panel);
   const target = form.submit.saveRecord;
   if (target === undefined) return undefined;
   const wanted = locatorKey(target);
@@ -341,6 +344,7 @@ type Submitter = (
   formId: string,
   values: JsonObject,
   expectedVersion: number | null | undefined,
+  idempotencyKey?: string,
 ) => Promise<SubmitOutcome>;
 
 /**
@@ -352,7 +356,7 @@ function submitterFor(runtime: PanelRuntime): Submitter | undefined {
   if (page !== undefined) {
     const submitPageForm = client.submitPageForm?.bind(client);
     if (submitPageForm === undefined) return undefined;
-    return (formId, values, expectedVersion) => {
+    return (formId, values, expectedVersion, idempotencyKey) => {
       const submission: PageFormSubmission = {
         surface: page.surface,
         slug: page.slug,
@@ -362,6 +366,7 @@ function submitterFor(runtime: PanelRuntime): Submitter | undefined {
         formId,
         values,
         ...versionMember(expectedVersion),
+        ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
       };
       return submitPageForm(submission);
     };
@@ -494,6 +499,7 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
   }
 
   const inFlight = useRef(false);
+  const resumeRef = useRef<PendingAttempt | undefined>(undefined);
   const requestFocus = useFocusRequest();
   const pending = status.state === 'pending';
 
@@ -562,12 +568,19 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
       return;
     }
     const active = runtime;
-    const expectedVersion = expectedVersionFor(form, active.panel);
+    // An incomplete action sequence is submitted again exactly as before (sequence-resume.ts).
+    const resume = resumeRef.current;
+    const sent = resume?.values ?? checked.values;
+    const expectedVersion = resume
+      ? resume.expectedVersion
+      : expectedVersionFor(form, active.panel);
     inFlight.current = true;
     const returnFocus = focusedIdWithin(domId);
     setStatus({ state: 'pending', message: TEXT.saving });
     try {
-      finish(await send(form.id, checked.values, expectedVersion), active, returnFocus);
+      const outcome = await send(form.id, sent, expectedVersion, resume?.idempotencyKey);
+      resumeRef.current = pendingAfter(outcome, sent, expectedVersion);
+      finish(outcome, active, returnFocus);
     } catch (error) {
       reportFailure(active, error);
       setStatus({ state: 'error', message: failureText(error) });

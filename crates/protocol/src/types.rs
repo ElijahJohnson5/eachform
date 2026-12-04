@@ -560,12 +560,23 @@ impl TreeTrigger<'_> {
         }
     }
 
-    /// The action it triggers, if any.
+    /// The actions it triggers: a form's `thenAction` or action steps, a button's action.
     #[must_use]
-    pub fn action(&self) -> Option<&str> {
+    pub fn actions(&self) -> Vec<&str> {
         match self {
-            Self::Form { submit, .. } => submit.then_action.as_ref().map(|a| a.name.as_str()),
-            Self::Button { action, .. } => Some(action),
+            Self::Form { submit, .. } => submit
+                .then_action
+                .iter()
+                .map(|a| a.name.as_str())
+                .chain(
+                    submit
+                        .steps
+                        .iter()
+                        .flatten()
+                        .filter_map(crate::sequence::SubmitStep::action_name),
+                )
+                .collect(),
+            Self::Button { action, .. } => vec![action],
         }
     }
 }
@@ -954,6 +965,9 @@ pub struct FormSubmit {
     /// Host action to call afterwards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub then_action: Option<ThenAction>,
+    /// An ordered action sequence instead of the above (page trees only, ADR-0018).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<crate::sequence::SubmitStep>>,
 }
 
 /// A record a form creates: the form's values plus `set`.
@@ -1284,6 +1298,9 @@ pub struct ResolvedForm {
     /// The action called after the write (a key of the panel's `actions`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub then_action: Option<String>,
+    /// The form's action sequence, step by step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<crate::sequence::ResolvedStep>>,
 }
 
 /// An action a panel may trigger.
@@ -1572,6 +1589,9 @@ pub struct Capability {
     pub meaning: Option<String>,
     /// Whether a feature plan may use it.
     pub authorable: bool,
+    /// Actions only: what it changes in the host (ADR-0018).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<crate::sequence::ActionEffect>,
     /// Permissions an installation needs to use it.
     pub permissions: Vec<String>,
     /// Schema keys by role (`context`, `input`, `output`, `props`).
@@ -1741,7 +1761,7 @@ pub struct PlanView {
     /// Stable view id (required in `views`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// `list`, `detail`, `edit` or `create`.
+    /// `list`, `detail`, `edit`, `create` or `action`.
     pub kind: String,
     /// Heading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1775,9 +1795,12 @@ pub struct PlanView {
     /// Links to other pages of the plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub links: Option<Vec<PlanLink>>,
-    /// Submit control label (`edit`, `create`).
+    /// Submit control label (`edit`, `create`, `action`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submit_label: Option<String>,
+    /// The sequence of an `action` view (ADR-0018).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<crate::sequence::PlanStep>>,
 }
 
 /// A displayed field or a form control.
@@ -1788,6 +1811,8 @@ pub enum PlanViewField {
     Display(PlanDisplayField),
     /// A form control for a record field.
     Edit(PlanEditField),
+    /// A form input of an `action` view's steps.
+    Input(crate::sequence::PlanInputField),
 }
 
 /// A form control for a record field.
@@ -2000,6 +2025,9 @@ mod nullable {
 pub struct SubmitResponse {
     /// The refreshed panel, or `None` (`null`) when it no longer renders.
     pub panel: Option<SlotPanel>,
+    /// A form's action sequence: every step, all succeeded (ADR-0018).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<crate::sequence::StepOutcome>>,
 }
 
 impl WireDocument for SubmitResponse {
@@ -2038,6 +2066,12 @@ pub struct SubmitProblem {
     /// With `action_blocked`: the guard denials.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasons: Option<Vec<BlockReason>>,
+    /// With `sequence_incomplete`: `partial` or `unresolved` (ADR-0018).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    /// With `sequence_incomplete`: each step's outcome.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<crate::sequence::StepOutcome>>,
 }
 
 impl WireDocument for SubmitProblem {
@@ -2317,6 +2351,8 @@ pub enum RecordOperation {
     Create,
     /// Update a record (compare-and-set).
     Update,
+    /// Move one declared field from an allowed state to a target state (compare-and-set).
+    Transition,
 }
 
 impl RecordOperation {
@@ -2328,6 +2364,7 @@ impl RecordOperation {
             Self::List => "list",
             Self::Create => "create",
             Self::Update => "update",
+            Self::Transition => "transition",
         }
     }
 }

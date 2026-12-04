@@ -4,23 +4,26 @@ Copy [`0000-template.md`](0000-template.md) for a new record. Status is `tentati
 spike or work package verifies the decision. After that it is `accepted`, or `superseded by
 ADR-XXXX`. Each record has a **Verification** section that names what will confirm or refute it.
 
-| ADR                                                        | Decision                                                                                              | Status                              |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| [0001](0001-shared-core-over-customer-forks.md)            | One shared core; customer-specific behavior ships as per-tenant feature installations, not forks      | tentative                           |
-| [0002](0002-management-on-laravel-rust.md)                 | Management on Laravel Rust (beta): scaffold, verified capabilities, gaps                              | tentative                           |
-| [0003](0003-local-data-plane-runtime-sidecar.md)           | Customer-adjacent Rust runtime sidecar on a private network; no synchronous control-plane calls       | tentative                           |
-| [0004](0004-guard-abi.md)                                  | Guard ABI between TS guest (WASM) and Rust host                                                       | tentative                           |
-| [0005](0005-protocol-versioning.md)                        | Protocol schemas, canonical JSON, digests and versioning                                              | tentative                           |
-| [0006](0006-pure-synchronous-guard-hooks.md)               | Pure synchronous guards (deny wins, fail closed) instead of workflow or mutation hooks in v0          | tentative                           |
-| [0007](0007-declarative-ui-protocol.md)                    | Declarative UI tree rendered through host component mappings; no feature DOM/JS                       | tentative                           |
-| [0008](0008-versioning-revocation-offline-policy.md)       | Digest-addressed artifacts, monotonic generations, rollback as new generation, 24h lease, kill switch | tentative                           |
-| [0009](0009-monorepo-tooling.md)                           | mise + pnpm + Cargo tooling, SeaweedFS instead of MinIO, new `packages/protocol`                      | tentative (per row)                 |
-| [0010](0010-cryptography-policy.md)                        | Cryptography policy: post-quantum where possible, no RSA/ECC in our protocols                         | accepted                            |
-| [0011](0011-feature-storage-behind-sdk-adapters.md)        | Feature storage in the server SDK behind pluggable adapters                                           | accepted                            |
-| [0012](0012-record-authorization-and-collection-grants.md) | Host authorization of every record access, explicit collection grants, per-tenant schema registry     | accepted                            |
-| [0013](0013-eachform-protocol-identifiers.md)              | Protocol identifiers renamed to Eachform in place, before any release                                 | accepted                            |
-| [0014](0014-development-runtime-kit.md)                    | Local development runtime from a pinned dev kit; explicit trust and startup                           | accepted (internal trial)           |
-| [0015](0015-capability-catalog-plans-and-pages.md)         | Capability Catalog, declarative feature plans lowered to bundles, generic pages and navigation        | accepted (local); managed tentative |
-| [0019](0019-static-marketing-site.md)                      | Static Astro marketing site, isolated from the product stack                                          | tentative                           |
+| ADR                                                               | Decision                                                                                              | Status                              |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| [0001](0001-shared-core-over-customer-forks.md)                   | One shared core; customer-specific behavior ships as per-tenant feature installations, not forks      | tentative                           |
+| [0002](0002-management-on-laravel-rust.md)                        | Management on Laravel Rust (beta): scaffold, verified capabilities, gaps                              | tentative                           |
+| [0003](0003-local-data-plane-runtime-sidecar.md)                  | Customer-adjacent Rust runtime sidecar on a private network; no synchronous control-plane calls       | tentative                           |
+| [0004](0004-guard-abi.md)                                         | Guard ABI between TS guest (WASM) and Rust host                                                       | tentative                           |
+| [0005](0005-protocol-versioning.md)                               | Protocol schemas, canonical JSON, digests and versioning                                              | tentative                           |
+| [0006](0006-pure-synchronous-guard-hooks.md)                      | Pure synchronous guards (deny wins, fail closed) instead of workflow or mutation hooks in v0          | tentative                           |
+| [0007](0007-declarative-ui-protocol.md)                           | Declarative UI tree rendered through host component mappings; no feature DOM/JS                       | tentative                           |
+| [0008](0008-versioning-revocation-offline-policy.md)              | Digest-addressed artifacts, monotonic generations, rollback as new generation, 24h lease, kill switch | tentative                           |
+| [0009](0009-monorepo-tooling.md)                                  | mise + pnpm + Cargo tooling, SeaweedFS instead of MinIO, new `packages/protocol`                      | tentative (per row)                 |
+| [0010](0010-cryptography-policy.md)                               | Cryptography policy: post-quantum where possible, no RSA/ECC in our protocols                         | accepted                            |
+| [0011](0011-feature-storage-behind-sdk-adapters.md)               | Feature storage in the server SDK behind pluggable adapters                                           | accepted                            |
+| [0012](0012-record-authorization-and-collection-grants.md)        | Host authorization of every record access, explicit collection grants, per-tenant schema registry     | accepted                            |
+| [0013](0013-eachform-protocol-identifiers.md)                     | Protocol identifiers renamed to Eachform in place, before any release                                 | accepted                            |
+| [0014](0014-development-runtime-kit.md)                           | Local development runtime from a pinned dev kit; explicit trust and startup                           | accepted (internal trial)           |
+| [0015](0015-capability-catalog-plans-and-pages.md)                | Capability Catalog, declarative feature plans lowered to bundles, generic pages and navigation        | accepted (local); managed tentative |
+| [0016](0016-page-record-collections-and-access-classes.md)        | Feature-owned record collections on pages, through host access classes                                | accepted (local); managed: 0017     |
+| [0017](0017-declarative-bundles-and-snapshot-operation-grants.md) | Declarative bundles through the build worker; record-operation grants in signed snapshots             | accepted (no logic); UI tentative   |
+| [0018](0018-action-sequences-and-transitions.md)                  | Typed action sequences on page forms (journaled, resumable); a narrow `transition` record operation   | accepted (reference slice)          |
+| [0019](0019-static-marketing-site.md)                             | Static Astro marketing site, isolated from the product stack                                          | tentative                           |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).
