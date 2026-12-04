@@ -274,10 +274,16 @@ flake, not fixed here.
 - **One emitter, not demonstrated.** The front end and the publication path are shared; the
   lowering is two modules (`lower.ts`, `guard-lower.ts`) and a plan cannot carry pages and a guard
   together (`plan.guard.mixed`). A single bundle that is both declared and compiled is not built.
+  Owner decision (2026-12-04, ADR-0022): build it for the full Installation Compliance demo
+  before the M5 validation suite is frozen; one approved revision binds pages and guard, and
+  Studio shows the guard active only after the coordinated rollout completes.
 - **One authorable hook.** Only FieldOps' `job.beforeComplete` is offered to plans; no other host
   hook has been opted in or tested.
 - **Acceptance cases are hand-written.** The provider writes `*.acceptance.json`; nothing derives
-  boundary cases from the rules, and `plan build` does not require them.
+  boundary cases from the rules, and `plan build` does not require them. Owner decision
+  (2026-12-04, ADR-0022): keep it that way for drafts; release approval instead requires
+  independent, provider-owned behavioural tests passing against the exact artifact, and Studio
+  explains which evidence is missing (not built yet).
 - **No Studio or Console authoring of guards.** Plans are files; Studio's fixture flow (slice 3)
   and Console do not show guard rules, their diff or the rule digest.
 - **Predicate set and limits are tentative** (8 rules, depth 4, integers only, no string
