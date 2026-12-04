@@ -1,0 +1,2 @@
+# Second build the browser tests make with a fake form endpoint (tests/e2e/global-setup.ts).
+dist-e2e-form/

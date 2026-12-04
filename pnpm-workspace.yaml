@@ -59,6 +59,22 @@ catalog:
   redis: 6.3.1
   # tests/e2e (real-browser check of the reference app; browsers installed by `mise run e2e:browsers`)
   playwright: 1.65.1
+  # apps/marketing (static Astro site; React islands for the concept demo, Tailwind v4 via Vite)
+  '@astrojs/check': 0.9.12
+  '@astrojs/react': 7.1.9
+  '@astrojs/sitemap': 3.7.7
+  '@fontsource-variable/geist': 5.3.0
+  '@fontsource-variable/geist-mono': 5.3.0
+  astro: 7.4.14
+  # apps/marketing accessibility checks in its browser tests
+  axe-core: 4.14.1
+
+# Named catalogs: a second version of a package the default catalog already pins.
+catalogs:
+  marketing:
+    # @astrojs/check 0.9.12 (`astro check`) peers on typescript ^5 || ^6; the rest of the
+    # workspace is on TypeScript 7. Only apps/marketing uses this one.
+    typescript: 6.0.3
 
 # Supply-chain posture (spec §9, §11): no dependency install scripts unless
 # explicitly allowed here, no git/tarball subdependencies, cooldown on fresh releases.

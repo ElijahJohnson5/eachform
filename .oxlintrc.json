@@ -69,6 +69,17 @@
       }
     },
     {
+      "files": ["apps/marketing/**"],
+      "plugins": ["react", "jsx-a11y"],
+      "env": {
+        "browser": true
+      },
+      "rules": {
+        "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+        "react/react-in-jsx-scope": "off"
+      }
+    },
+    {
       "files": ["apps/reference-field-service/**"],
       "plugins": ["react", "jsx-a11y"],
       "rules": {
@@ -94,6 +105,7 @@
     "infra/data/**",
     "apps/management/public/build/**",
     "apps/reference-field-service/.next/**",
-    "apps/reference-field-service/next-env.d.ts"
+    "apps/reference-field-service/next-env.d.ts",
+    "apps/marketing/.astro/**"
   ]
 }

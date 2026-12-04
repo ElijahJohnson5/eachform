@@ -12,6 +12,9 @@ coverage/
 mise.local.toml
 .mise.local.toml
 
+# Astro's generated types (apps/marketing)
+.astro/
+
 # local infra data
 infra/data/
 
