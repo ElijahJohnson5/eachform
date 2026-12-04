@@ -2,7 +2,7 @@
 
 The static marketing site for Eachform: an [Astro](https://astro.build) 7 app that builds to
 plain files in `dist/`. It needs no database, runtime, management app or Rust toolchain, and it
-reads fine with JavaScript off. Design and stack decisions: [ADR-0014](../../docs/adr/0014-static-marketing-site.md).
+reads fine with JavaScript off. Design and stack decisions: [ADR-0019](../../docs/adr/0019-static-marketing-site.md).
 
 **Status:** built and tested locally. **Not deployed.** Launch needs the owner decisions in
 [Launch blockers](#launch-blockers).

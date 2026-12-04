@@ -1,4 +1,4 @@
-# ADR-0014: Static Astro marketing site, isolated from the product stack
+# ADR-0019: Static Astro marketing site, isolated from the product stack
 
 - **Status:** tentative (built and tested locally; not deployed)
 - **Date:** 2026-12-03

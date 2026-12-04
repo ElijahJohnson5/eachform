@@ -19,6 +19,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0011](0011-feature-storage-behind-sdk-adapters.md)        | Feature storage in the server SDK behind pluggable adapters                                           | accepted            |
 | [0012](0012-record-authorization-and-collection-grants.md) | Host authorization of every record access, explicit collection grants, per-tenant schema registry     | accepted            |
 | [0013](0013-eachform-protocol-identifiers.md)              | Protocol identifiers renamed to Eachform in place, before any release                                 | accepted            |
-| [0014](0014-static-marketing-site.md)                      | Static Astro marketing site, isolated from the product stack                                          | tentative           |
+| [0019](0019-static-marketing-site.md)                      | Static Astro marketing site, isolated from the product stack                                          | tentative           |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).
