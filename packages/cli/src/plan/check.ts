@@ -58,12 +58,18 @@
  *   bounds); a `set` on another view kind is `plan.view.members`
  * - `plan.link.unknown_page` (no such page in the plan), `plan.link.context` (not a route-context
  *   field of the target page's surface)
+ *
+ * Guards (ADR-0022), `check-guards.ts`: `plan.empty`, `plan.guard.mixed`,
+ * `plan.guard.unavailable`, `plan.guard.not_a_guard`, `plan.guard.rule_id`,
+ * `plan.guard.field_unknown`, `plan.guard.condition_type`, `plan.guard.condition_value`,
+ * `plan.guard.condition_depth`, `plan.guard.message_placeholder`.
  */
 
 import { ProtocolError, digestJson, explainSchema, validateValue } from '@eachform/protocol';
 import type { FeaturePlan, SchemaProblem } from '@eachform/protocol';
 
 import { checkCollections, checkUnusedCollections } from './check-collections.ts';
+import { checkGuards } from './check-guards.ts';
 import { checkPages } from './check-pages.ts';
 import { checkPermissions } from './check-permissions.ts';
 import { checkCatalogContract, checkPins } from './check-pins.ts';
@@ -108,7 +114,8 @@ export interface PlanInputs {
  *
  * The checks run in a fixed order, each appending to one list: the catalog's contract, the
  * plan's schema (stopping there when it is invalid), its pins, its collections, its pages and
- * their views, unused collections, and last its permissions (against what the pages need).
+ * their views, unused collections, its guards, and last its permissions (against what the pages
+ * need).
  *
  * @throws {ProtocolError} when the catalog or contract is not a valid protocol document
  */
@@ -143,6 +150,7 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
   checkCollections(ctx);
   checkPages(ctx);
   checkUnusedCollections(ctx);
+  checkGuards(ctx);
   checkPermissions(ctx);
   return done(plan);
 }
@@ -176,7 +184,7 @@ function reportSchema(value: unknown, error: ProtocolError, report: Report): voi
 
 /** The plan schema in one sentence: what a schema-valid plan is made of. */
 const SCHEMA_HINT =
-  'Follow protocol/schemas/feature-plan.schema.json: planVersion 1, feature, pins, permissions, optional collections (record schemas in the feature-storage subset; every field has a `type`) and pages, each with one `view` or up to four `views` with ids, over a host resource (`source`) or one of the plan’s collections (`collection`).';
+  'Follow protocol/schemas/feature-plan.schema.json: planVersion 1, feature, pins, permissions, optional collections (record schemas in the feature-storage subset; every field has a `type`) and pages, each with one `view` or up to four `views` with ids, over a host resource (`source`) or one of the plan’s collections (`collection`), and optional guards: per hook up to eight rules of `id`, optional `when`, `require` and `deny` ({ reasonCode, message }).';
 
 /** What to write instead of a schema problem: specific where the problem says enough. */
 function schemaAlternative(problem: SchemaProblem): string {

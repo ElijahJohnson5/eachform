@@ -63,8 +63,10 @@ Local development (run in the app directory, next to eachform.dev.json; needs Do
 Feature plans (local, no API):
   plan check <plan.json> --catalog <file> --contract <file> [--json]
                                   Check a feature plan against a capability catalog and contract
-  plan build <plan.json> --catalog <file> --contract <file> --out <dir> [--json]
+  plan build <plan.json> --catalog <file> --contract <file> --out <dir> [--acceptance <file>] [--json]
                                   Check the plan, then write its feature bundle into <dir>
+                                  (a plan with guards: a source bundle for feature push, with
+                                  the acceptance cases as tests/acceptance.json)
 
 Options for every command that calls the API:
   --api-url <url>        Management URL (default: $EACHFORM_API_URL, then the config file)

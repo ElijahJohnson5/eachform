@@ -39,7 +39,7 @@ import {
 } from './flags.ts';
 import type { CommandSpec, Values } from './flags.ts';
 import { DEFAULT_TIMEOUT_MS, ManagementClient, parseApiUrl } from './http.ts';
-import { planBuild, planCheck } from './plan/commands.ts';
+import { planCommand } from './plan/commands.ts';
 import {
   PUBLICATION_COMMANDS,
   isPublicationCommand,
@@ -147,6 +147,7 @@ const COMMANDS = {
       catalog: { type: 'string' },
       contract: { type: 'string' },
       out: { type: 'string' },
+      acceptance: { type: 'string' },
       json: { type: 'boolean' },
     },
     api: false,
@@ -307,17 +308,8 @@ async function dispatch(
   if (name === 'login') return login(io, values);
   if (name === 'logout') return logout(io);
   if (name.startsWith('dev ')) return dev(io, name, positionals, values);
-  if (name === 'plan check' || name === 'plan build') {
-    const files = {
-      plan: positionals[0] ?? '',
-      catalog: requiredFlag(values, 'catalog'),
-      contract: requiredFlag(values, 'contract'),
-      json: values['json'] === true,
-    };
-    return name === 'plan check'
-      ? planCheck(io, files)
-      : planBuild(io, { ...files, out: requiredFlag(values, 'out') });
-  }
+  if (name === 'plan check' || name === 'plan build')
+    return planCommand(io, name, positionals, values);
   const waiting = values['wait'] === true;
   const timeoutMs = waiting
     ? DEFAULT_TIMEOUT_MS
