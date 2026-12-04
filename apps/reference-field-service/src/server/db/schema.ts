@@ -7,6 +7,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -184,6 +185,95 @@ export const actionAuditEvents = pgTable('action_audit_events', {
   occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Host-local enforcement state of a mandatory guard per organization and hook (migration 0008). */
+export const guardEnforcement = pgTable(
+  'guard_enforcement',
+  {
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    hook: text('hook').notNull(),
+    state: text('state', { enum: ['open', 'staging', 'blocked', 'suspended'] }).notNull(),
+    generation: bigint('generation', { mode: 'number' }).notNull().default(0),
+    guardSet: text('guard_set'),
+    guards: jsonb('guards').$type<readonly GuardRef[]>().notNull().default([]),
+    candidateGeneration: bigint('candidate_generation', { mode: 'number' }),
+    candidateGuardSet: text('candidate_guard_set'),
+    candidateGuards: jsonb('candidate_guards').$type<readonly GuardRef[]>(),
+    fleet: text('fleet').array().notNull(),
+    message: text('message'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.hook] })],
+);
+
+/** A guard of a guard set: the feature and the exact artifact digest. */
+export interface GuardRef {
+  readonly feature: string;
+  readonly artifact: string;
+}
+
+/** The latest readiness attestation of each fleet member (migration 0008). */
+export const guardReadiness = pgTable(
+  'guard_readiness',
+  {
+    tenantId: text('tenant_id').notNull(),
+    hook: text('hook').notNull(),
+    member: text('member').notNull(),
+    instance: text('instance').notNull(),
+    boot: text('boot').notNull(),
+    generation: bigint('generation', { mode: 'number' }).notNull(),
+    guardSet: text('guard_set').notNull(),
+    leaseNotAfter: bigint('lease_not_after', { mode: 'number' }).notNull(),
+    challenge: text('challenge').notNull(),
+    attestation: text('attestation').notNull(),
+    attestedAt: timestamp('attested_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.hook, t.member] })],
+);
+
+/** One row per completion committed through a guard fleet (migration 0008). */
+export const guardCompletionReceipts = pgTable('guard_completion_receipts', {
+  receiptSha256: text('receipt_sha256').primaryKey(),
+  tenantId: text('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  jobId: text('job_id')
+    .notNull()
+    .references(() => jobs.id),
+  hook: text('hook').notNull(),
+  member: text('member').notNull(),
+  instance: text('instance').notNull(),
+  boot: text('boot').notNull(),
+  generation: bigint('generation', { mode: 'number' }).notNull(),
+  guardSet: text('guard_set').notNull(),
+  traceId: text('trace_id').notNull(),
+  receipt: text('receipt').notNull(),
+  completedBy: text('completed_by')
+    .notNull()
+    .references(() => users.id),
+  createdAt: createdAt(),
+});
+
+/** Append-only audit of rollout steps (migration 0008). */
+export const guardEnforcementEvents = pgTable('guard_enforcement_events', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: text('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  hook: text('hook').notNull(),
+  event: text('event').notNull(),
+  state: text('state').notNull(),
+  generation: bigint('generation', { mode: 'number' }),
+  guardSet: text('guard_set'),
+  detail: text('detail'),
+  operator: text('operator').notNull(),
+  occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type GuardEnforcement = typeof guardEnforcement.$inferSelect;
+export type GuardReadiness = typeof guardReadiness.$inferSelect;
 
 export type Job = typeof jobs.$inferSelect;
 export type JobChecklist = typeof jobChecklists.$inferSelect;

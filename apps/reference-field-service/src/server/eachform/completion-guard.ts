@@ -2,8 +2,8 @@ import 'server-only';
 import type { Actor } from '../auth/actor.ts';
 import type { Transaction } from '../db/client.ts';
 import type { Job } from '../db/schema.ts';
-import { beforeComplete, trustedContextFor } from '../eachform.ts';
 import { readJobEvidence } from '../jobs/evidence.ts';
+import { enforceCompletion } from './guard-enforcement.ts';
 
 /**
  * Runs the `job.beforeComplete` guards installed for the actor's organization. Call it inside
@@ -17,7 +17,9 @@ import { readJobEvidence } from '../jobs/evidence.ts';
  *
  * @throws GuardDeniedError (`completion_blocked`, 422) if a guard denied
  * @throws GuardUnavailableError (`completion_unavailable`, 503) if no valid decision exists
- *   (fail closed: runtime down, bad signature, timeout, invalid input, guard trap, ...)
+ *   (fail closed: runtime down, bad signature, timeout, invalid input, guard trap, ...), or, for
+ *   an organization whose guard is enforced through a guard fleet, if its enforcement state or
+ *   the evaluation receipt refuses (`GuardFenceError`, ADR-0021; see `guard-enforcement.ts`)
  */
 export async function assertCompletionAllowed(
   tx: Transaction,
@@ -25,18 +27,15 @@ export async function assertCompletionAllowed(
   job: Job,
 ): Promise<void> {
   const evidence = await readJobEvidence(tx, job);
-  await beforeComplete.assertAllowed(
-    {
-      job: { id: job.id, kind: job.kind, valueCents: job.valueCents, status: job.status },
-      evidence: {
-        verifiedPhotoRefs: evidence.verifiedPhotoIds.map((id) => ({ id })),
-        checklistComplete: evidence.checklist !== null,
-        supervisorApproval:
-          evidence.approval === null
-            ? null
-            : { approved: true, approverId: evidence.approval.approvedBy },
-      },
+  await enforceCompletion(tx, actor, job, {
+    job: { id: job.id, kind: job.kind, valueCents: job.valueCents, status: job.status },
+    evidence: {
+      verifiedPhotoRefs: evidence.verifiedPhotoIds.map((id) => ({ id })),
+      checklistComplete: evidence.checklist !== null,
+      supervisorApproval:
+        evidence.approval === null
+          ? null
+          : { approved: true, approverId: evidence.approval.approvedBy },
     },
-    { context: trustedContextFor(actor) },
-  );
+  });
 }

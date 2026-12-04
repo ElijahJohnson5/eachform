@@ -120,8 +120,8 @@ supervisor) and `_3` (not verified). All ids are in `src/server/db/seed-data.ts`
 Tenant `tenant-a` (Acme) has the `installation-compliance` feature installed
 (`eachform/eachform.local.json`); `tenant-b` (Birch) has nothing. The feature adds an inspection
 panel to the job sidebar (the evidence status, read-only, and an inspection checklist form whose
-answers the feature stores) and a guard on job completion: a commercial job over $5,000.00 needs
-3 verified photos, a complete checklist and a supervisor approval. The checklist counts only once
+answers the feature stores) and a guard on job completion: every commercial job needs 3 verified
+photos and a complete checklist, and one over $5,000.00 also a supervisor approval. The checklist counts only once
 the host has recorded it (`jobs.recordInspection` or "Mark checklist complete").
 
 | File                                                                         | What                                                                                                                                                                                                                     |
@@ -212,6 +212,17 @@ collection, checks that the panel still renders for this user (`jobs.get`'s acce
 authorizes the action, saves the record (compare-and-set on its version: a stale form is a 409),
 then runs the action and returns the refreshed panel.
 
+**Mandatory guard through a fleet (ADR-0021).** With `EACHFORM_GUARD_FLEET="a=<url>,b=<url>"`
+(same key as `EACHFORM_RUNTIME_*`), an organization with a `guard_enforcement` row (migration 0008) completes jobs only through the fleet: `completeJob` reads the row, refuses unless it is
+`open`, evaluates on the job's member (fixed per job), then locks the row `FOR SHARE` and commits
+only if the state, generation floor and guard set are unchanged and the member's evaluation
+receipt proves the active guard set ran for exactly this request, since the member last attested
+readiness (`src/server/eachform/guard-enforcement.ts`). The receipt is recorded with the
+completion. Operators move the state with `pnpm guard-rollout` (`stage`, `attest`, `activate`,
+`suspend`, `status`, `check-receipt`; `--help`): a refused activation leaves the organization
+`blocked` with the reasons, and `suspend` blocks completions with only the database reachable.
+Organizations without a row keep the plain guard call.
+
 **Form components.** `src/ui/eachform-components.tsx` also maps `Form`, `Checkbox`, `Input`,
 `Button` and `SubmitStatus` to the app's styles, keeping the SDK's accessibility contract (labels,
 `aria-invalid`/`aria-describedby`, alert/status roles, focus by id).
@@ -239,7 +250,7 @@ src/server/                  server-only code (`import 'server-only'`)
   jobs/queries.ts            list/detail reads scoped to the actor
 src/ui/                      formatting, status badge, feature slot and its host components
 src/scripts/                 CLI entry points (migrate, seed, complete-jobs, create-api-token,
-                             export-contract)
+                             export-contract, guard-rollout)
 eachform/                    exported contract + the runtime's local installation config
 migrations/                  SQL migrations, applied in order and recorded in schema_migrations
 ```
