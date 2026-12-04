@@ -50,7 +50,7 @@ own archive, libatomic1 and libfaketime checksums.
 
 ## Run-time contract
 
-Each build runs two fresh containers of this image (`crates/build-worker/src/pipeline.rs`):
+Each build runs two fresh containers of this image (`crates/build-worker/src/pipeline/`):
 
 1. **Bundle:** the entrypoint (`node`) runs a short module that calls the SDK's `bundleGuard`
    (`/opt/eachform/guest-sdk/src/build/build-guard.ts`) for each guard: imports are confined to
