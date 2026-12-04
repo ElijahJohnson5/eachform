@@ -2,7 +2,8 @@
 // instances of one environment, the guard fleet of the reference app. Runtime `a` pulls from
 // management directly; runtime `b` through a test-controlled proxy (src/managed/proxy.ts) that
 // can hold it on the generation it has. Each has its own cache directory and kill-switch file.
-// The app gets EACHFORM_GUARD_FLEET="a=…,b=…" and no installation index.
+// The app gets EACHFORM_GUARD_FLEET="a=…,b=…" and no installation index. M3 slice 5
+// (plan-guards.e2e.ts, ADR-0022) starts the same stack on its own state and control database.
 import { randomBytes } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -130,8 +131,22 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
+/** Where a suite on this stack keeps its state, its control database and its runtime key id. */
+export interface StackOptions {
+  readonly state: string;
+  readonly database: string;
+  readonly keyId: string;
+}
+
+/** Slice 4's stack (`guard-rollout.e2e.ts`). */
+const SLICE_4: StackOptions = {
+  state: STATE,
+  database: CONTROL_DATABASE,
+  keyId: 'm3-guard-rollout-1',
+};
+
 /** Management, build worker, runtimes a and b (kill switches on), the app with the fleet. */
-export async function startStack(): Promise<GuardRolloutStack> {
+export async function startStack(options: StackOptions = SLICE_4): Promise<GuardRolloutStack> {
   const adminUrl = process.env['E2E_CONTROL_ADMIN_URL'];
   const appDatabaseUrl = process.env['DATABASE_URL'];
   if (!adminUrl || !appDatabaseUrl) {
@@ -139,10 +154,10 @@ export async function startStack(): Promise<GuardRolloutStack> {
       'E2E_CONTROL_ADMIN_URL and DATABASE_URL are not set: run `mise run e2e:managed`',
     );
   }
-  rmSync(STATE, { recursive: true, force: true });
+  rmSync(options.state, { recursive: true, force: true });
   await resetAppDatabase();
   await seed(getDb());
-  await recreateDatabase(adminUrl, CONTROL_DATABASE);
+  await recreateDatabase(adminUrl, options.database);
   const [management, runtimeA, runtimeB, app] = await Promise.all([
     freePort(),
     freePort(),
@@ -150,11 +165,11 @@ export async function startStack(): Promise<GuardRolloutStack> {
     freePort(),
   ]);
   const managed = new ManagedStack({
-    dir: STATE,
-    controlDatabaseUrl: withDatabase(adminUrl, CONTROL_DATABASE),
+    dir: options.state,
+    controlDatabaseUrl: withDatabase(adminUrl, options.database),
     appDatabaseUrl,
     ports: { management, runtime: runtimeA, app },
-    runtimeKey: { id: 'm3-guard-rollout-1', secret: randomBytes(32).toString('hex') },
+    runtimeKey: { id: options.keyId, secret: randomBytes(32).toString('hex') },
     pollIntervalSeconds: 1,
     leaseSeconds: 86_400,
     echo: process.env['E2E_VERBOSE'] === '1',

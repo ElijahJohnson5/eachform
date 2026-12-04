@@ -1,0 +1,68 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "completion-rules",
+    "version": "1.0.0",
+    "description": "Commercial jobs need three photos and a complete checklist; large ones also an approval."
+  },
+  "pins": {
+    "catalog": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "contract": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  },
+  "permissions": [],
+  "pages": {},
+  "guards": {
+    "job.beforeComplete": {
+      "rules": [
+        {
+          "id": "photos",
+          "when": { "field": "/job/kind", "equals": "commercial" },
+          "require": { "count": "/evidence/verifiedPhotoRefs", "atLeast": 3 },
+          "deny": {
+            "reasonCode": "compliance.photos_missing",
+            "message": "3 verified photos required, {count:/evidence/verifiedPhotoRefs} provided"
+          }
+        },
+        {
+          "id": "checklist",
+          "when": { "field": "/job/kind", "equals": "commercial" },
+          "require": { "field": "/evidence/checklistComplete", "equals": true },
+          "deny": {
+            "reasonCode": "compliance.checklist_incomplete",
+            "message": "installation checklist must be complete"
+          }
+        },
+        {
+          "id": "approval",
+          "when": {
+            "all": [
+              { "field": "/job/kind", "equals": "commercial" },
+              { "field": "/job/valueCents", "greaterThan": 500000 }
+            ]
+          },
+          "require": {
+            "all": [
+              { "present": "/evidence/supervisorApproval" },
+              { "field": "/evidence/supervisorApproval/approved", "equals": true }
+            ]
+          },
+          "deny": {
+            "reasonCode": "compliance.supervisor_approval_missing",
+            "message": "supervisor approval required for commercial jobs over $5,000"
+          }
+        },
+        {
+          "id": "range",
+          "require": {
+            "any": [
+              { "field": "/job/valueCents", "atMost": 100000000 },
+              { "field": "/job/status", "equals": "in_progress" },
+              { "count": "/evidence/verifiedPhotoRefs", "lessThan": 100 }
+            ]
+          },
+          "deny": { "reasonCode": "rules.range", "message": "out of range" }
+        }
+      ]
+    }
+  }
+}

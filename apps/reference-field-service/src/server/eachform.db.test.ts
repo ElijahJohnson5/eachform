@@ -52,6 +52,7 @@ describe('Eachform contract', () => {
       .map(([id]) => id);
     expect(authorable.toSorted()).toEqual([
       'action:jobs.addInternalNote',
+      'hook:job.beforeComplete',
       'navigation:custom.page',
       'pageSurface:custom.page',
       'resource:jobs.get',
@@ -62,6 +63,8 @@ describe('Eachform contract', () => {
       transactional: false,
     });
     // Actions are authorable since ADR-0018; recording an inspection stays the app's own choice.
+    // The completion hook takes deny-only plan rules (ADR-0022) without a permission of its own.
+    expect(catalog.capabilities['hook:job.beforeComplete']?.permissions).toEqual([]);
     expect(catalog.diagnostics.map((d) => `${d.capability} ${d.code} ${d.severity}`)).toEqual([
       'action:jobs.recordInspection catalog.not_opted_in info',
     ]);

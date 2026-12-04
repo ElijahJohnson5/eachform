@@ -1,0 +1,777 @@
+{
+  "protocol": 1,
+  "guards": [
+    {
+      "name": "commercial 249999 cents, no evidence: compliance.photos_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-1",
+          "kind": "commercial",
+          "valueCents": 249999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "commercial 249999 cents, two photos and a checklist, approved: compliance.photos_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-2",
+          "kind": "commercial",
+          "valueCents": 249999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "commercial 249999 cents, photos, no checklist, approved: compliance.checklist_incomplete",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-3",
+          "kind": "commercial",
+          "valueCents": 249999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "commercial 249999 cents, evidence, no approval: allowed",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-4",
+          "kind": "commercial",
+          "valueCents": 249999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 249999 cents, evidence, approval rejected: allowed",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-5",
+          "kind": "commercial",
+          "valueCents": 249999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": false,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 249999 cents, evidence and approval: allowed",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-6",
+          "kind": "commercial",
+          "valueCents": 249999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 250000 cents, no evidence: compliance.photos_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-7",
+          "kind": "commercial",
+          "valueCents": 250000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "commercial 250000 cents, two photos and a checklist, approved: compliance.photos_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-8",
+          "kind": "commercial",
+          "valueCents": 250000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "commercial 250000 cents, photos, no checklist, approved: compliance.checklist_incomplete",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-9",
+          "kind": "commercial",
+          "valueCents": 250000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "commercial 250000 cents, evidence, no approval: allowed",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-10",
+          "kind": "commercial",
+          "valueCents": 250000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 250000 cents, evidence, approval rejected: allowed",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-11",
+          "kind": "commercial",
+          "valueCents": 250000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": false,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 250000 cents, evidence and approval: allowed",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-12",
+          "kind": "commercial",
+          "valueCents": 250000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 250001 cents, no evidence: compliance.photos_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-13",
+          "kind": "commercial",
+          "valueCents": 250001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "commercial 250001 cents, two photos and a checklist, approved: compliance.photos_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-14",
+          "kind": "commercial",
+          "valueCents": 250001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "commercial 250001 cents, photos, no checklist, approved: compliance.checklist_incomplete",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-15",
+          "kind": "commercial",
+          "valueCents": 250001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "commercial 250001 cents, evidence, no approval: compliance.supervisor_approval_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-16",
+          "kind": "commercial",
+          "valueCents": 250001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.supervisor_approval_missing"
+      }
+    },
+    {
+      "name": "commercial 250001 cents, evidence, approval rejected: compliance.supervisor_approval_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-17",
+          "kind": "commercial",
+          "valueCents": 250001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": false,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.supervisor_approval_missing"
+      }
+    },
+    {
+      "name": "commercial 250001 cents, evidence and approval: allowed",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-18",
+          "kind": "commercial",
+          "valueCents": 250001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 500000 cents, no evidence: compliance.photos_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-19",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "commercial 500000 cents, two photos and a checklist, approved: compliance.photos_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-20",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "commercial 500000 cents, photos, no checklist, approved: compliance.checklist_incomplete",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-21",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "commercial 500000 cents, evidence, no approval: compliance.supervisor_approval_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-22",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.supervisor_approval_missing"
+      }
+    },
+    {
+      "name": "commercial 500000 cents, evidence, approval rejected: compliance.supervisor_approval_missing",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-23",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": false,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.supervisor_approval_missing"
+      }
+    },
+    {
+      "name": "commercial 500000 cents, evidence and approval: allowed",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-24",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            },
+            {
+              "id": "photo-3"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user-9"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "standard 250001 cents without evidence: allowed",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-25",
+          "kind": "standard",
+          "valueCents": 250001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "standard 900000 cents without evidence: allowed",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-26",
+          "kind": "standard",
+          "valueCents": 900000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    }
+  ]
+}

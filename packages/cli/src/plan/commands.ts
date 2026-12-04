@@ -1,6 +1,9 @@
 /**
  * `eachform plan check` and `eachform plan build` (ADR-0015): the FeaturePlanV1 checker and
- * lowering on files. Local only: no API call, no network.
+ * lowering on files. Local only: no API call, no network. A plan with pages lowers into a
+ * declarative bundle (`lower.ts`, ADR-0017); a plan with guards into a source bundle that the
+ * build worker compiles (`guard-lower.ts`, ADR-0022), optionally with the provider's acceptance
+ * cases (`--acceptance`).
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -10,9 +13,13 @@ import { ProtocolError, parseJson, validateValue } from '@eachform/protocol';
 
 import type { CommandIo } from '../commands.ts';
 import { CliError, printable } from '../errors.ts';
+import { requiredFlag, stringFlag } from '../flags.ts';
+import type { Values } from '../flags.ts';
 import { checkPlan } from './check.ts';
 import type { PlanCheck, PlanDiagnostic } from './check.ts';
+import { lowerGuards } from './guard-lower.ts';
 import { lowerPlan } from './lower.ts';
+import type { LoweredFile } from './lower.ts';
 
 /** Files a plan command reads. */
 export interface PlanFiles {
@@ -80,18 +87,47 @@ export async function planCheck(io: CommandIo, files: PlanFiles): Promise<void> 
   if (!files.json) io.stdout(`plan ok (catalog ${result.catalogDigest})`);
 }
 
+/** What `eachform plan build` writes and prints. */
+interface Built {
+  readonly files: readonly LoweredFile[];
+  readonly lines: readonly string[];
+}
+
 /** `eachform plan build`: check, then write the lowered bundle into `out`. */
 export async function planBuild(
   io: CommandIo,
-  files: PlanFiles & { readonly out: string },
+  files: PlanFiles & { readonly out: string; readonly acceptance?: string | undefined },
 ): Promise<void> {
   const { result, catalog } = await check(files);
   print(io, files, result);
   if (!result.ok || !result.plan)
     throw new CliError('the plan has errors (see above); nothing written');
   validateValue('capability-catalog', catalog); // already checked by checkPlan
-  const bundle = lowerPlan(result.plan, catalog);
-  for (const file of bundle.files) {
+  let built: Built;
+  if (result.plan.guards === undefined) {
+    if (files.acceptance !== undefined) {
+      throw new CliError(
+        '--acceptance is for plans with guards (a page plan has no guard to test)',
+      );
+    }
+    const bundle = lowerPlan(result.plan, catalog);
+    built = { files: bundle.files, lines: [`manifest ${bundle.manifestDigest}`] };
+  } else {
+    const acceptance =
+      files.acceptance === undefined
+        ? undefined
+        : await readJson('acceptance cases', files.acceptance);
+    const bundle = lowerGuards(result.plan, catalog, acceptance);
+    built = {
+      files: bundle.files,
+      lines: [
+        `plan ${bundle.planDigest}`,
+        ...Object.entries(bundle.rules).map(([hook, digest]) => `rules ${hook} ${digest}`),
+        `source ${bundle.sourceDigest} (eachform feature push ${files.out}, then build)`,
+      ],
+    };
+  }
+  for (const file of built.files) {
     const path = join(files.out, file.path);
     // oxlint-disable-next-line no-await-in-loop -- a few small files, in a stable order
     await mkdir(dirname(path), { recursive: true });
@@ -99,7 +135,25 @@ export async function planBuild(
     await writeFile(path, file.text, 'utf8');
   }
   if (!files.json) {
-    io.stdout(`wrote ${bundle.files.length} files to ${files.out}`);
-    io.stdout(`manifest ${bundle.manifestDigest}`);
+    io.stdout(`wrote ${built.files.length} files to ${files.out}`);
+    for (const line of built.lines) io.stdout(line);
   }
+}
+
+/** Runs `plan check` or `plan build` with the CLI's parsed flags. */
+export function planCommand(
+  io: CommandIo,
+  name: 'plan check' | 'plan build',
+  positionals: readonly string[],
+  values: Values,
+): Promise<void> {
+  const files = {
+    plan: positionals[0] ?? '',
+    catalog: requiredFlag(values, 'catalog'),
+    contract: requiredFlag(values, 'contract'),
+    json: values['json'] === true,
+  };
+  if (name === 'plan check') return planCheck(io, files);
+  const out = requiredFlag(values, 'out');
+  return planBuild(io, { ...files, out, acceptance: stringFlag(values, 'acceptance') });
 }

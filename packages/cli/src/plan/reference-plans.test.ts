@@ -107,6 +107,22 @@ describe('the reference app’s plans', () => {
     expect(result.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
   });
 
+  // The lowering is a compatibility promise (ADR-0015): the M3 slice 5 catalog change (an
+  // authorable hook, ADR-0022) re-pinned these plans without changing a byte of their bundles.
+  it.each([
+    [
+      'customer-issue-tracking',
+      'sha256:2ebe052c9b76ebf17eadb06937e394dd7bf6025d09689a9a652037af29088c96',
+    ],
+    [
+      'equipment-management',
+      'sha256:8dd766649bf079cc761960dfad8a7b0789974230b87ea8e5d5e0e5c6eb7bdffe',
+    ],
+    ['scheduled-jobs', 'sha256:1cdba96815b4e24557da52ecb4ddb4497cbda1268a34e465802ca17b0068104e'],
+  ] as const)('%s lowers to the same manifest digest as before guards existed', (name, digest) => {
+    expect(lowered(plan(name)).manifestDigest).toBe(digest);
+  });
+
   it('Customer Issue Tracking fixes a new issue’s status: no control, `open` in createRecord.set', () => {
     const issues = plan('customer-issue-tracking');
     const { pageId, view } = createView(issues);

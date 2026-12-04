@@ -163,6 +163,9 @@
     "valid/feature-plan/create-set.json": {
       "digest": "sha256:9307d5e6ef87d1d8394636366232569297c097027f3807485bda348b1a198dc4"
     },
+    "valid/feature-plan/guards.json": {
+      "digest": "sha256:2d1951c7d0a29c2fbfa8b74b1bf9b0f1f17b70cebd511311ed0802a13c6a7e5b"
+    },
     "valid/feature-plan/open-jobs.json": {
       "digest": "sha256:c1cf5d91163e787639d86e1feb3ed6ea2b831b6f8abdbb8a5a80d7f26d667bbd"
     },
@@ -1212,6 +1215,18 @@
     "invalid/feature-plan/collection-ref-two-slashes.json": {
       "stage": "schema",
       "reason": "a collection reference has at most one feature qualifier"
+    },
+    "invalid/feature-plan/guard-pointer-index.json": {
+      "stage": "schema",
+      "reason": "guard input pointers name members, never array indexes"
+    },
+    "invalid/feature-plan/guard-rule-without-deny.json": {
+      "stage": "schema",
+      "reason": "a guard rule needs its deny reason and message"
+    },
+    "invalid/feature-plan/guard-two-comparators.json": {
+      "stage": "schema",
+      "reason": "a field condition has exactly one comparator"
     },
     "invalid/feature-plan/no-view.json": {
       "stage": "schema",

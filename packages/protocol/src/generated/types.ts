@@ -490,6 +490,23 @@ export type PlanStep =
       };
     };
 export type PlanStepId = string;
+/**
+ * A deterministic predicate over the hook's input. `all`/`any`: 1 to 8 conditions that must all / at least one hold. `field` with exactly one of `equals` (a string, integer or boolean: strict equality), `atLeast`, `atMost`, `greaterThan`, `lessThan` (integers: the field must be a number). `count` (an array field) with exactly one of the same comparators on its number of elements. `present`: the field exists and is not null. A field that is missing or has another type never satisfies a comparison.
+ */
+export type PlanCondition =
+  | PlanAllCondition
+  | PlanAnyCondition
+  | PlanFieldCondition
+  | PlanCountCondition
+  | PlanPresentCondition;
+/**
+ * A JSON Pointer to a member of the hook's input, e.g. `/job/valueCents` (member names only; no array indexes).
+ */
+export type PlanInputPointer = string;
+/**
+ * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
+ */
+export type Message7 = string;
 
 /**
  * Maps each document name to its TypeScript type.
@@ -2365,7 +2382,7 @@ export interface PageSubmitRequest {
   expectedVersion?: number | null;
 }
 /**
- * Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. Pre-parse limits: 1 MiB, depth 64.
+ * Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. An authorable `hook` is a guard hook a feature plan may attach deny-only rules to over its `input` schema (ADR-0022); it needs no permission of its own, because a guard can only deny. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. Pre-parse limits: 1 MiB, depth 64.
  */
 export interface CapabilityCatalog {
   /**
@@ -2511,7 +2528,7 @@ export interface CatalogDiagnostic {
   fix?: Description;
 }
 /**
- * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. Pre-parse limits: 64 KiB, depth 16.
+ * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.
  */
 export interface FeaturePlan {
   planVersion: 1;
@@ -2523,6 +2540,9 @@ export interface FeaturePlan {
    * @maxItems 64
    */
   permissions: PermissionName[];
+  /**
+   * Pages by page id; empty in a plan that only has guards.
+   */
   pages: {
     [k: string]: PlanPage | undefined;
   };
@@ -2531,6 +2551,12 @@ export interface FeaturePlan {
    */
   collections?: {
     [k: string]: PlanCollection | undefined;
+  };
+  /**
+   * Deny-only rules by guard hook name (ADR-0022). Optional; at most four hooks.
+   */
+  guards?: {
+    [k: string]: PlanGuard | undefined;
   };
 }
 export interface PlanFeature {
@@ -2682,4 +2708,66 @@ export interface PlanCollection {
   indexes: FieldName[];
   maxRecordBytes: number;
   maxRecordsPerTenant: number;
+}
+/**
+ * The rules at one guard hook, evaluated in order on the hook's input; the first rule that applies (`when` holds or is absent) and is not met (`require` does not hold) denies with its `deny`. No rule denying allows. A guard can only deny: the host's own authorization still decides who may perform the operation at all.
+ */
+export interface PlanGuard {
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  rules: [PlanGuardRule, ...PlanGuardRule[]];
+}
+/**
+ * One rule: when `when` holds (or is absent) and `require` does not hold, the guard denies with `deny`. `id` is stable and unique per guard.
+ */
+export interface PlanGuardRule {
+  /**
+   * Stable rule id (unique per guard).
+   */
+  id: string;
+  when?: PlanCondition;
+  require: PlanCondition;
+  deny: PlanGuardDeny;
+}
+export interface PlanAllCondition {
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  all: [PlanCondition, ...PlanCondition[]];
+}
+export interface PlanAnyCondition {
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  any: [PlanCondition, ...PlanCondition[]];
+}
+export interface PlanFieldCondition {
+  field: PlanInputPointer;
+  equals?: Message1 | number | boolean;
+  atLeast?: number;
+  atMost?: number;
+  greaterThan?: number;
+  lessThan?: number;
+}
+export interface PlanCountCondition {
+  count: PlanInputPointer;
+  equals?: SafeUint;
+  atLeast?: SafeUint;
+  atMost?: SafeUint;
+  greaterThan?: SafeUint;
+  lessThan?: SafeUint;
+}
+export interface PlanPresentCondition {
+  present: PlanInputPointer;
+}
+/**
+ * The denial: a reason code and a message for users. `{count:<pointer>}` in the message is replaced by the number of elements of that input array.
+ */
+export interface PlanGuardDeny {
+  reasonCode: ReasonCode;
+  message: Message7;
 }

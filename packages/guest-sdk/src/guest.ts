@@ -22,3 +22,13 @@ export {
   serializeGuardResult,
   utf8ByteLength,
 } from './result.ts';
+export {
+  defineRuleGuard,
+  denyMessage,
+  evaluateRules,
+  type GuardRules,
+  holds,
+  lookup,
+  MAX_CONDITION_DEPTH,
+  MAX_RULES,
+} from './rule.ts';

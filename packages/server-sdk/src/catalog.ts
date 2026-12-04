@@ -10,8 +10,8 @@
  *
  * A capability is `authorable` only when the provider opted it in, its permissions are known (a
  * non-empty list) and its schemas converted without warnings (their meaning is what the schema
- * says). Actions, hooks and components are never authorable in catalog version 1: plans cannot
- * use them yet. Every capability left out of the authorable surface gets a diagnostic with a
+ * says). Slots and components are never authorable; guard hooks need no permission (a guard only
+ * denies; ADR-0022). Every capability left out of the authorable surface gets a diagnostic with a
  * fix; the provider never has to guess why.
  */
 
@@ -137,7 +137,7 @@ interface Entry {
   readonly catalog: CatalogOptions | undefined;
   /** The registration kind and name its schema warnings are filed under. */
   readonly warningsOf?: { readonly kind: RegistrationWarning['kind']; readonly name: string };
-  /** Kinds plans can use in catalog version 1. */
+  /** Whether plans can use this kind at all (slots and components: never). */
   readonly plannable: boolean;
 }
 
@@ -253,7 +253,7 @@ export function exportCatalog(
       relationships: [],
       catalog: hook.catalog,
       warningsOf: { kind: 'hook', name: hook.name },
-      plannable: false,
+      plannable: true,
     });
   }
   for (const component of sources.components.values()) {
@@ -331,7 +331,8 @@ export function exportCatalog(
         fix(entry.kind, entry.name, 'describe its effect in catalog.effect.description'),
       );
     }
-    if (authorable && entry.kind !== 'navigation' && entry.permissions.length === 0) {
+    const needsPermissions = entry.kind !== 'navigation' && entry.kind !== 'hook';
+    if (authorable && needsPermissions && entry.permissions.length === 0) {
       authorable = false;
       diagnose(
         'catalog.permissions_unknown',

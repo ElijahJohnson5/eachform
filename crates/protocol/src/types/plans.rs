@@ -184,8 +184,11 @@ pub struct FeaturePlan {
     /// The feature's own collections.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collections: Option<BTreeMap<String, PlanCollection>>,
-    /// Pages by page id.
+    /// Pages by page id (empty in a plan that only has guards).
     pub pages: BTreeMap<String, PlanPage>,
+    /// Deny-only rules by guard hook (ADR-0022).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guards: Option<BTreeMap<String, super::PlanGuard>>,
 }
 
 /// A feature-owned collection in a plan.

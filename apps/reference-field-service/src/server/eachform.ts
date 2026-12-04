@@ -312,6 +312,13 @@ export const beforeComplete = eachform.hook('job.beforeComplete', {
   deadlineMs: 100,
   // The REST API's and the batch command's error codes for blocked completions.
   errorCodes: { denied: 'completion_blocked', unavailable: 'completion_unavailable' },
+  // Feature plans may attach deny-only rules here (ADR-0022): who may complete a job at all stays
+  // the app's own rule, and the evidence fields are the app's verified records.
+  catalog: {
+    authorable: true,
+    meaning:
+      'A rule can only block completion, never allow one the app refuses. valueCents is the job value in US cents (500000 is $5,000.00); verifiedPhotoRefs are photos the app verified; checklistComplete means the app recorded a complete inspection checklist; supervisorApproval is the latest supervisor decision, or null.',
+  },
 });
 
 eachform.slot('job.details.sidebar', {
