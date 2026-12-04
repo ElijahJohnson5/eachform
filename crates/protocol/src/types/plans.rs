@@ -1,0 +1,429 @@
+//! Capability catalog and feature plans (authoring; compiler input).
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use super::WireDocument;
+use super::manifest::{NavigationEntry, PageAudience};
+use super::runtime::RecordOperation;
+use super::storage::RecordSchema;
+use crate::documents::Document;
+
+/// Capability Catalog, version 1 (`capability-catalog`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CapabilityCatalog {
+    /// Catalog format version (1).
+    pub catalog_version: u32,
+    /// Application ID.
+    pub app_id: String,
+    /// Environment name.
+    pub environment: String,
+    /// Digest of the contract the catalog was derived from.
+    pub contract: String,
+    /// Capabilities by `<kind>:<name>`.
+    pub capabilities: BTreeMap<String, Capability>,
+    /// Referenced contract schemas by key.
+    pub schemas: BTreeMap<String, Map<String, Value>>,
+    /// Renderer support.
+    pub renderer: RendererSupport,
+    /// Feature-owned storage support (version 2 only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<StorageSupport>,
+    /// Why capabilities are not (fully) authorable.
+    pub diagnostics: Vec<CatalogDiagnostic>,
+}
+
+/// What a plan needs to know to define collections and views over them (catalog version 2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StorageSupport {
+    /// View kinds the plan compiler supports.
+    pub view_kinds: Vec<String>,
+    /// Record field types a view can edit.
+    pub field_types: Vec<String>,
+    /// Bounds the plan compiler enforces.
+    pub limits: BTreeMap<String, u64>,
+    /// Per page surface: the record context field and the host's access classes.
+    pub surfaces: BTreeMap<String, SurfaceStorage>,
+}
+
+/// Storage support of one page surface.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SurfaceStorage {
+    /// Route-context field carrying a record id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_context: Option<String>,
+    /// Access classes by name.
+    pub access_classes: BTreeMap<String, AccessClassSupport>,
+}
+
+/// One access class as the catalog describes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccessClassSupport {
+    /// What the class means.
+    pub description: String,
+    /// The anchor entity and the route-context field naming it.
+    pub anchor: AccessAnchor,
+    /// Operations the class allows.
+    pub operations: Vec<RecordOperation>,
+    /// Roles per operation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roles: Option<BTreeMap<RecordOperation, Vec<String>>>,
+}
+
+/// The host entity an access class anchors records to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccessAnchor {
+    /// Entity name.
+    pub entity: String,
+    /// Route-context field naming the entity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
+}
+
+impl WireDocument for CapabilityCatalog {
+    const DOCUMENT: Document = Document::CapabilityCatalog;
+}
+
+/// One catalog capability.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Capability {
+    /// `slot`, `pageSurface`, `navigation`, `resource`, `action`, `hook` or `component`.
+    pub kind: String,
+    /// Contract name.
+    pub name: String,
+    /// Declared semver.
+    pub version: String,
+    /// Contract description.
+    pub description: String,
+    /// Provider-supplied domain meaning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meaning: Option<String>,
+    /// Whether a feature plan may use it.
+    pub authorable: bool,
+    /// Actions only: what it changes in the host (ADR-0018).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<crate::sequence::ActionEffect>,
+    /// Permissions an installation needs to use it.
+    pub permissions: Vec<String>,
+    /// Schema keys by role (`context`, `input`, `output`, `props`).
+    pub schemas: BTreeMap<String, String>,
+    /// Known relationships.
+    pub relationships: Vec<CapabilityRelationship>,
+}
+
+/// A known relationship of a capability.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CapabilityRelationship {
+    /// `reads`, `triggers`, `opens` or `names`.
+    #[serde(rename = "type")]
+    pub relationship: String,
+    /// Target capability id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// JSON Pointer into this capability's schema instance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// Entity the field names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity: Option<String>,
+    /// Plain-text explanation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// UI tree support of the host renderer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RendererSupport {
+    /// UI tree protocol major.
+    pub ui_tree: u32,
+    /// Every node type.
+    pub nodes: Vec<String>,
+    /// Node types a page tree may use.
+    pub page_nodes: Vec<String>,
+}
+
+/// Why a capability is not (fully) authorable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CatalogDiagnostic {
+    /// Stable code, e.g. `catalog.permissions_unknown`.
+    pub code: String,
+    /// `warning` or `info`.
+    pub severity: String,
+    /// Capability id.
+    pub capability: String,
+    /// What is wrong.
+    pub message: String,
+    /// How to fix it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+}
+
+/// FeaturePlanV1 (`feature-plan`): compiler input, never a runtime trust grant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FeaturePlan {
+    /// Plan format version (1).
+    pub plan_version: u32,
+    /// Feature identity.
+    pub feature: PlanFeature,
+    /// Catalog and contract digests the plan was written against.
+    pub pins: PlanPins,
+    /// Requested permissions.
+    pub permissions: Vec<String>,
+    /// The feature's own collections.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collections: Option<BTreeMap<String, PlanCollection>>,
+    /// Pages by page id.
+    pub pages: BTreeMap<String, PlanPage>,
+}
+
+/// A feature-owned collection in a plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanCollection {
+    /// Collection version (1 when absent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
+    /// Semantic description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Access class on the page surface.
+    pub access: String,
+    /// Anchor field and entity.
+    pub anchor: PlanAnchor,
+    /// Record schema.
+    pub record: RecordSchema,
+    /// Indexed fields.
+    pub indexes: Vec<String>,
+    /// Largest canonical record body.
+    pub max_record_bytes: u32,
+    /// Most records per tenant.
+    pub max_records_per_tenant: u32,
+}
+
+/// Which field anchors a record to which catalog entity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanAnchor {
+    /// Record field.
+    pub field: String,
+    /// Catalog entity.
+    pub entity: String,
+}
+
+impl WireDocument for FeaturePlan {
+    const DOCUMENT: Document = Document::FeaturePlan;
+}
+
+/// Feature identity in a plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanFeature {
+    /// Feature ID.
+    pub id: String,
+    /// Feature semver.
+    pub version: String,
+    /// Semantic description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// Catalog and contract pins of a plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanPins {
+    /// Capability catalog digest.
+    pub catalog: String,
+    /// Contract digest.
+    pub contract: String,
+}
+
+/// One planned page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanPage {
+    /// Page surface.
+    pub surface: String,
+    /// URL segment.
+    pub slug: String,
+    /// Page heading.
+    pub title: String,
+    /// Navigation entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub navigation: Option<NavigationEntry>,
+    /// Audience.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<PageAudience>,
+    /// What the page shows (exactly one of `view` and `views`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<PlanView>,
+    /// Several views, in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub views: Option<Vec<PlanView>>,
+}
+
+/// A page view: over a resource (`source`) or one of the plan's collections (`collection`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanView {
+    /// Stable view id (required in `views`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// `list`, `detail`, `edit`, `create` or `action`.
+    pub kind: String,
+    /// Heading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The resource call (resource views).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<PlanSource>,
+    /// The collection (collection views).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<String>,
+    /// For resource `list`: the output field holding the array.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<String>,
+    /// Query equality bindings (collection `list`).
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
+    pub filter: Option<BTreeMap<String, PlanBinding>>,
+    /// Most records (collection `list`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// Record id binding (collection `detail` and `edit`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<PlanBinding>,
+    /// Anchor binding (collection `create`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<PlanBinding>,
+    /// Fixed record values by field (collection `create`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<BTreeMap<String, PlanConstant>>,
+    /// Displayed fields or form controls.
+    pub fields: Vec<PlanViewField>,
+    /// Links to other pages of the plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub links: Option<Vec<PlanLink>>,
+    /// Submit control label (`edit`, `create`, `action`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub submit_label: Option<String>,
+    /// The sequence of an `action` view (ADR-0018).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<crate::sequence::PlanStep>>,
+}
+
+/// A displayed field or a form control.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PlanViewField {
+    /// A displayed value.
+    Display(PlanDisplayField),
+    /// A form control for a record field.
+    Edit(PlanEditField),
+    /// A form input of an `action` view's steps.
+    Input(crate::sequence::PlanInputField),
+}
+
+/// A form control for a record field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanEditField {
+    /// Record field.
+    pub field: String,
+    /// Label.
+    pub label: String,
+    /// Labels of enum values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<BTreeMap<String, String>>,
+}
+
+/// A link to another page of the plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanLink {
+    /// Link text.
+    pub label: String,
+    /// Target page id.
+    pub page: String,
+    /// Route context of the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<BTreeMap<String, PlanBinding>>,
+}
+
+/// One resource call of a plan view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanSource {
+    /// Resource name.
+    pub resource: String,
+    /// Input bindings by input field.
+    pub input: BTreeMap<String, PlanBinding>,
+}
+
+/// One displayed field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanDisplayField {
+    /// Label.
+    pub label: String,
+    /// Bound value.
+    pub value: PlanBinding,
+    /// `text` or `badge`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<String>,
+}
+
+/// A plan binding: exactly one of `const`, `context` and `field`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum PlanBinding {
+    /// A literal.
+    Const(Value),
+    /// A field of the page's route context.
+    Context(String),
+    /// A field of the source's output (or list element, or record body).
+    Field(String),
+    /// A system field of the shown record or row (`id`, `createdAt`, `updatedAt`).
+    Record(String),
+}
+
+/// A fixed value of a plan: a literal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanConstant {
+    /// The literal.
+    #[serde(rename = "const")]
+    pub value: Value,
+}
+
+/// One stored record with its system fields.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FeatureRecord {
+    /// Record id.
+    pub id: String,
+    /// Optimistic version, from 1.
+    pub version: u64,
+    /// Creation time (RFC 3339, milliseconds, UTC).
+    pub created_at: String,
+    /// Last write time.
+    pub updated_at: String,
+    /// Actor id of the last write.
+    pub updated_by: String,
+    /// Record fields.
+    pub body: Map<String, Value>,
+}
+
+impl WireDocument for FeatureRecord {
+    const DOCUMENT: Document = Document::FeatureRecord;
+}
