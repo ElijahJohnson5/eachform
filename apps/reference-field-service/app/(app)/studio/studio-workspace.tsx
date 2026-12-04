@@ -1,37 +1,13 @@
 'use client';
 
-import { EACHFORM_REQUEST_HEADER } from '@eachform/react';
 import type { StudioCapabilities, StudioDraft } from '@eachform/server/studio';
 import { useCallback, useEffect, useState } from 'react';
 
-const ROOT = '/api/eachform/studio';
-const CONTEXT_CHANGED = 'studio_context_changed';
-const MESSAGES: Readonly<Record<string, string>> = {
-  studio_author_required: 'Your current FieldOps session needs administrator access.',
-  studio_not_enabled: 'Your organization has not been enabled for Studio.',
-  studio_not_configured: 'Ask your application administrator to connect Eachform Studio.',
-  not_found: 'The draft is unavailable in your organization.',
-  [CONTEXT_CHANGED]: 'Your organization changed in another tab. Reload Studio to continue.',
-};
+import { StudioPublishing } from './studio-publishing.tsx';
+import { CONTEXT_CHANGED, StudioRequestError, isRecord, studioRequest } from './studio-request.ts';
+import type { StudioInstance } from './studio-request.ts';
 
-/** The relay binding of this page (the organization and user it was rendered for). */
-export interface StudioInstance {
-  readonly header: string;
-  readonly value: string;
-}
-
-class StudioRequestError extends Error {
-  readonly code: string;
-
-  constructor(code: string) {
-    super(MESSAGES[code] ?? 'Studio could not complete the request. Try again.');
-    this.code = code;
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+export type { StudioInstance } from './studio-request.ts';
 
 function readCapabilities(value: unknown): StudioCapabilities | undefined {
   if (!isRecord(value)) return undefined;
@@ -57,36 +33,13 @@ function readDraft(value: unknown): StudioDraft | undefined {
     : undefined;
 }
 
-async function request<T>(
-  instance: StudioInstance,
-  path: string,
-  method: 'GET' | 'POST',
-  read: (value: unknown) => T | undefined,
-  signal?: AbortSignal,
-): Promise<T> {
-  const response = await fetch(`${ROOT}/${path}`, {
-    method,
-    credentials: 'same-origin',
-    headers: { [EACHFORM_REQUEST_HEADER]: '1', [instance.header]: instance.value },
-    ...(signal ? { signal } : {}),
-  });
-  const body: unknown = await response.json().catch(() => undefined);
-  const result = response.ok ? read(body) : undefined;
-  if (result === undefined) {
-    throw new StudioRequestError(
-      isRecord(body) && typeof body['code'] === 'string' ? body['code'] : '',
-    );
-  }
-  return result;
-}
-
 function loadConnection(
   instance: StudioInstance,
   signal: AbortSignal,
   onConnected: (connection: StudioCapabilities) => void,
   onProblem: (error: unknown) => void,
 ): void {
-  void request(instance, 'capabilities', 'GET', readCapabilities, signal).then(
+  void studioRequest(instance, 'capabilities', 'GET', readCapabilities, { signal }).then(
     onConnected,
     (error: unknown) => {
       if (!signal.aborted) onProblem(error);
@@ -122,8 +75,8 @@ export function StudioWorkspace({ instance }: { readonly instance: StudioInstanc
     setSaving(true);
     setProblem(null);
     try {
-      const saved = await request(instance, 'drafts', 'POST', readDraft);
-      const loaded = await request(instance, `drafts/${saved.draftId}`, 'GET', readDraft);
+      const saved = await studioRequest(instance, 'drafts', 'POST', readDraft);
+      const loaded = await studioRequest(instance, `drafts/${saved.draftId}`, 'GET', readDraft);
       setDraft(loaded);
     } catch (error) {
       fail(error);
@@ -192,6 +145,8 @@ export function StudioWorkspace({ instance }: { readonly instance: StudioInstanc
           ) : null}
         </div>
       ) : null}
+
+      {connection ? <StudioPublishing instance={instance} onContextChanged={fail} /> : null}
     </>
   );
 }
