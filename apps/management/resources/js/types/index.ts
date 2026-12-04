@@ -60,7 +60,7 @@ export type BuildState =
 
 export interface Credential {
   id: string;
-  kind: 'user_token' | 'runtime' | 'build_worker';
+  kind: 'user_token' | 'runtime' | 'build_worker' | 'studio_broker';
   organization_id: string | null;
   user_id: number | null;
   environment_id: string | null;
@@ -83,6 +83,7 @@ export interface IssuedToken {
 export interface ExternalTenant {
   id: string;
   external_id: string;
+  studio_enabled: boolean;
   name: string | null;
   created_at: string;
 }

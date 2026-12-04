@@ -11,6 +11,8 @@ pub struct ExternalTenant {
     pub environment_id: Uuid,
     pub external_id: String,
     pub name: Option<String>,
+    #[default]
+    pub studio_enabled: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

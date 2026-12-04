@@ -284,6 +284,23 @@ export default function Show({
                 <li key={tenant.id} className="flex items-center gap-3 py-2">
                   <code className="font-semibold">{tenant.external_id}</code>
                   {tenant.name !== null && <span className="text-graphite">{tenant.name}</span>}
+                  {org.can.manageEnvironments && (
+                    <Form
+                      action={routes.studioEligibility(org.slug, app.slug, env)}
+                      method="put"
+                      className="ml-auto"
+                      transform={() => ({
+                        external_id: tenant.external_id,
+                        enabled: !tenant.studio_enabled,
+                      })}
+                    >
+                      {({ processing }) => (
+                        <Button type="submit" size="xs" variant="outline" disabled={processing}>
+                          {tenant.studio_enabled ? 'Disable Studio' : 'Enable Studio'}
+                        </Button>
+                      )}
+                    </Form>
+                  )}
                 </li>
               ))}
             </ul>

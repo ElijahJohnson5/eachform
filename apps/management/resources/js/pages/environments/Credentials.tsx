@@ -15,10 +15,18 @@ interface Props {
   app: AppRef;
   environment: EnvironmentRef;
   credentials: Credential[];
+  studioBrokers: Credential[];
   issued?: IssuedToken;
 }
 
-export default function Credentials({ org, app, environment, credentials, issued }: Props) {
+export default function Credentials({
+  org,
+  app,
+  environment,
+  credentials,
+  studioBrokers,
+  issued,
+}: Props) {
   const env = environment.name;
   return (
     <AppLayout
@@ -47,24 +55,33 @@ export default function Credentials({ org, app, environment, credentials, issued
       />
       {issued !== undefined && (
         <IssuedSecret
-          title={`Runtime credential "${issued.name}" created`}
-          label="runtime credential"
+          title={`Credential "${issued.name}" created`}
+          label="credential"
           secret={issued.token}
         />
       )}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <Section title="Credentials">
-          <CredentialTable
-            org={org.slug}
-            credentials={credentials}
-            canRevoke={() => org.can.manageCredentials}
-          />
-        </Section>
+        <div className="grid gap-6">
+          <Section title="Runtime credentials">
+            <CredentialTable
+              org={org.slug}
+              credentials={credentials}
+              canRevoke={() => org.can.manageCredentials}
+            />
+          </Section>
+          <Section title="Studio broker credentials">
+            <CredentialTable
+              org={org.slug}
+              credentials={studioBrokers}
+              canRevoke={() => org.can.manageCredentials}
+            />
+          </Section>
+        </div>
         <div className="grid gap-4">
           {org.can.manageCredentials ? (
             <Section
-              title="Issue a runtime credential"
-              description="One per runtime deployment makes revoking one easy."
+              title="Issue a credential"
+              description="Choose a credential for a runtime sidecar or the Eachform Studio host backend."
             >
               <Form
                 action={routes.runtimeCredentials(org.slug, app.slug, env)}
@@ -83,6 +100,10 @@ export default function Credentials({ org, app, environment, credentials, issued
                         placeholder="prod-runtime-1"
                       />
                     </div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input name="studio_broker" type="checkbox" value="1" />
+                      Issue a Studio broker credential
+                    </label>
                     <FieldError message={errors['name']} />
                     <Button type="submit" className="w-fit" disabled={processing}>
                       Issue credential
@@ -92,7 +113,9 @@ export default function Credentials({ org, app, environment, credentials, issued
               </Form>
             </Section>
           ) : (
-            <p className="text-sm text-graphite">Owners issue and revoke runtime credentials.</p>
+            <p className="text-sm text-graphite">
+              Owners issue and revoke environment credentials.
+            </p>
           )}
           <p className="px-1 text-xs text-graphite">
             Build-worker credentials are platform-wide (not tied to an organization), so operators

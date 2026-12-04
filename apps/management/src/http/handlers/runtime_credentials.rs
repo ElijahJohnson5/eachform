@@ -13,6 +13,8 @@ use crate::models::{Credential, Environment, HostApplication, Organization, User
 #[validate(authenticated)]
 #[derive(Debug)]
 pub struct NewRuntimeCredential {
+    #[serde(default)]
+    studio_broker: bool,
     #[validate(required, max_length(100))]
     name: String,
 }
@@ -24,6 +26,7 @@ pub struct IndexProps {
     pub app: AppRef,
     pub environment: EnvironmentRef,
     pub credentials: Vec<Credential>,
+    pub studio_brokers: Vec<Credential>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub issued: Option<IssuedToken>,
 }
@@ -41,7 +44,7 @@ pub async fn index(
 }
 
 /// `POST /orgs/{org}/apps/{app}/environments/{environment}/credentials` (owners): mints a
-/// runtime credential, shown once in this response.
+/// runtime or Studio broker credential, shown once in this response.
 pub async fn store(
     user: Authenticated<User>,
     Params((org, app, name)): Params<(String, String, String)>,
@@ -49,10 +52,13 @@ pub async fn store(
 ) -> laravel::Result<Page> {
     let (member, organization) = web::member(&user, &org).await?;
     let (application, environment) = member.environment(&app, &name).await?;
-    let issued = web::on_field(
-        credentials::issue_runtime(&member, &Trace::new(), &environment, &form.name).await,
-        "name",
-    )?;
+    let trace = Trace::new();
+    let issued = if form.studio_broker {
+        credentials::issue_studio_broker(&member, &trace, &environment, &form.name).await
+    } else {
+        credentials::issue_runtime(&member, &trace, &environment, &form.name).await
+    };
+    let issued = web::on_field(issued, "name")?;
     Ok(
         page(&member, &organization, &application, &environment, Some(issued.into()))
             .await?
@@ -74,6 +80,7 @@ async fn page(
             app: AppRef::from(application),
             environment: EnvironmentRef::from(environment),
             credentials: credentials::runtime_credentials(environment).await?,
+            studio_brokers: credentials::studio_brokers(environment).await?,
             issued,
         },
     ))

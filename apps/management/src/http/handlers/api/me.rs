@@ -5,9 +5,9 @@ use crate::actions::access::Member;
 use crate::actions::runtime_sync;
 use crate::http::api;
 use crate::models::{CredentialKind, Organization, User};
-use crate::support::errors::OrNotFound;
+use crate::support::errors::{OrNotFound, RegistryError};
 
-/// `GET /api/v1/me`: who the bearer token is, for any credential kind: the credential (id, name,
+/// `GET /api/v1/me`: registry identity and credential metadata (id, name,
 /// prefix, scopes, expiry; never the token or its hash) and, for a CLI token, its user,
 /// organization and current role; for a runtime credential, its environment.
 pub async fn show(request: Request) -> laravel::Result<Json<Value>> {
@@ -38,6 +38,9 @@ pub async fn show(request: Request) -> laravel::Result<Json<Value>> {
             body["environment"] = json!({ "id": environment.id, "name": environment.name, "app": application.slug });
         }
         CredentialKind::BuildWorker => {}
+        CredentialKind::StudioBroker => {
+            return Err(RegistryError::Forbidden("This credential cannot use this endpoint.").into());
+        }
     }
     Ok(Json(body))
 }

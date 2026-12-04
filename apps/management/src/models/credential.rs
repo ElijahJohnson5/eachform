@@ -16,6 +16,8 @@ pub enum CredentialKind {
     Runtime,
     /// The platform build worker's lease credential.
     BuildWorker,
+    /// A host backend's Studio credential for one environment.
+    StudioBroker,
 }
 
 impl CredentialKind {
@@ -24,6 +26,7 @@ impl CredentialKind {
             Self::UserToken => "adp_u_",
             Self::Runtime => "adp_r_",
             Self::BuildWorker => "adp_b_",
+            Self::StudioBroker => "adp_sb_",
         }
     }
 
@@ -39,6 +42,7 @@ impl CredentialKind {
             ],
             Self::Runtime => &[Scope::RuntimeSync],
             Self::BuildWorker => &[Scope::BuildLease],
+            Self::StudioBroker => &[Scope::StudioExchange],
         }
     }
 }
@@ -59,10 +63,12 @@ pub enum Scope {
     RuntimeSync,
     #[serde(rename = "build:lease")]
     BuildLease,
+    #[serde(rename = "studio:exchange")]
+    StudioExchange,
 }
 
 impl Scope {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::ContractsWrite,
         Self::DraftsWrite,
         Self::BuildsWrite,
@@ -70,6 +76,7 @@ impl Scope {
         Self::InstallationsWrite,
         Self::RuntimeSync,
         Self::BuildLease,
+        Self::StudioExchange,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -81,6 +88,7 @@ impl Scope {
             Self::InstallationsWrite => "installations:write",
             Self::RuntimeSync => "runtime:sync",
             Self::BuildLease => "build:lease",
+            Self::StudioExchange => "studio:exchange",
         }
     }
 

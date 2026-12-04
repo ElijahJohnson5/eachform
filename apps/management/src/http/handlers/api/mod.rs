@@ -12,3 +12,4 @@ pub mod installation_rollbacks;
 pub mod installations;
 pub mod me;
 pub mod runtime;
+pub mod studio;

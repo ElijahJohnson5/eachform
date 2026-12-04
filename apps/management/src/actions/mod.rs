@@ -15,3 +15,4 @@ pub mod releases;
 pub mod runtime_sync;
 pub mod signatures;
 pub mod snapshots;
+pub mod studio;
