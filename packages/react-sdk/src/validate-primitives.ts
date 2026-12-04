@@ -82,7 +82,7 @@ export function isPlainObject(value: unknown): value is PlainObject {
   return proto === Object.prototype || proto === null;
 }
 
-function isJsonValue(value: unknown, depth: number): value is JsonValue {
+export function isJsonValue(value: unknown, depth = 0): value is JsonValue {
   if (depth > MAX_JSON_DEPTH) return false;
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value);
