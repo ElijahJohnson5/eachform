@@ -2,6 +2,6 @@
   "protocol": 1,
   "feature": "minimal",
   "files": {
-    "manifest.json": "e30="
+    "storage.json": "e30="
   }
 }

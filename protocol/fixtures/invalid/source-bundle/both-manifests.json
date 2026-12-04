@@ -1,0 +1,8 @@
+{
+  "protocol": 1,
+  "feature": "both",
+  "files": {
+    "manifest.json": "e30=",
+    "feature.json": "e30="
+  }
+}

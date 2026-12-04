@@ -18,8 +18,11 @@ pub const MAX_SOURCE_FILE_BYTES: usize = 256 * 1024;
 pub const MAX_SOURCE_BUNDLE_BYTES: usize = 1024 * 1024;
 /// Most path segments of a source or artifact file.
 pub const MAX_PATH_SEGMENTS: usize = 4;
-/// The source file every bundle has: the manifest template.
+/// The source file of a compiled bundle: the manifest template.
 pub const SOURCE_MANIFEST_PATH: &str = "feature.json";
+/// The built manifest of a declarative source bundle (ADR-0017): a `feature-manifest` with
+/// digest-pinned files and no logic, passed through by the build worker instead of a template.
+pub const BUILT_MANIFEST_PATH: &str = "manifest.json";
 
 pub(crate) type Check = Result<(), String>;
 
@@ -104,8 +107,21 @@ pub(crate) fn check_source_bundle(bundle: &Value) -> Check {
         return Err("missing object `files`".to_owned());
     };
     check_paths(files.keys())?;
-    if !files.contains_key(SOURCE_MANIFEST_PATH) {
-        return Err(format!("the bundle has no `{SOURCE_MANIFEST_PATH}`"));
+    match (
+        files.contains_key(SOURCE_MANIFEST_PATH),
+        files.contains_key(BUILT_MANIFEST_PATH),
+    ) {
+        (true, false) | (false, true) => {}
+        (false, false) => {
+            return Err(format!(
+                "the bundle has no `{SOURCE_MANIFEST_PATH}` (or, for a declarative bundle, `{BUILT_MANIFEST_PATH}`)"
+            ));
+        }
+        (true, true) => {
+            return Err(format!(
+                "the bundle has both `{SOURCE_MANIFEST_PATH}` and `{BUILT_MANIFEST_PATH}`"
+            ));
+        }
     }
     let mut total = 0_usize;
     for (path, text) in files {
@@ -198,10 +214,25 @@ pub(crate) fn check_installation_snapshot(snapshot: &Value) -> Check {
             array_of(installation, "grants"),
             &format!("installations[{index}].grants"),
         )?;
-        check_sorted_unique(
-            array_of(installation, "collections"),
-            &format!("installations[{index}].collections"),
-        )?;
+        let collections = array_of(installation, "collections");
+        check_sorted_unique(collections, &format!("installations[{index}].collections"))?;
+        for (collection, operations) in object_of(installation, "collectionOperations")
+            .into_iter()
+            .flatten()
+        {
+            if !collections
+                .iter()
+                .any(|name| name.as_str() == Some(collection))
+            {
+                return Err(format!(
+                    "installations[{index}].collectionOperations.{collection} is not a granted collection"
+                ));
+            }
+            check_sorted_unique(
+                operations.as_array().map_or(&[], Vec::as_slice),
+                &format!("installations[{index}].collectionOperations.{collection}"),
+            )?;
+        }
         referenced.insert(str_of(installation, "artifact"));
     }
     let artifacts = array_of(snapshot, "artifacts");

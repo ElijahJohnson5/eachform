@@ -1,0 +1,8 @@
+{
+  "artifactDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "grants": ["jobs.read", "inspections.write"],
+  "collections": ["inspections"],
+  "collectionOperations": {
+    "inspections": ["read", "list", "create", "update"]
+  }
+}

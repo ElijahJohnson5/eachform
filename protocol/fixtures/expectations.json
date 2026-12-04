@@ -262,8 +262,14 @@
     "valid/installation-index/two-tenants.json": {
       "digest": "sha256:ec2d2759f478c4bdd644551a00fc9edc4dc1a30d43016c524a82f5f430555c1e"
     },
+    "valid/installation-request/collection-operations.json": {
+      "digest": "sha256:3e9dcc7145da7c79651d77caf3fcd57414261b274086e74aecfa34446532aa10"
+    },
     "valid/installation-request/grants.json": {
       "digest": "sha256:50f2c8d8dc508cea4c7e9896f28e89455c9166e95271dbd13f06857e20c5e82f"
+    },
+    "valid/installation-snapshot/collection-operations.json": {
+      "digest": "sha256:07e320ae8247c345cdc9722838e4437062c344014733d95740da193559cda7db"
     },
     "valid/installation-snapshot/generation-max-safe.json": {
       "digest": "sha256:318c168ab0149d85900ae1ab6733de7682ea1c38fe58e74abfb29216a5a67029"
@@ -273,6 +279,9 @@
     },
     "valid/installation-snapshot/two-tenants.json": {
       "digest": "sha256:a922a68950ad40d9e854b87781b65adc83a9dbf5cceb8e02da711e3a18fd3c3e"
+    },
+    "valid/installation-state/collection-operations.json": {
+      "digest": "sha256:1be446c527f8cb73584b480cc508c6ed2c3856bbb1fbf5d3a5bf18d2b3940fc7"
     },
     "valid/installation-state/never-observed.json": {
       "digest": "sha256:363d677dc133f9f3205977ab757c2252261678b1eb49ef5e995a0192e947e965"
@@ -456,6 +465,9 @@
     },
     "valid/slot-response/two-panels.json": {
       "digest": "sha256:422541dccfa1bbbd702f7b18296c80221fb1ff2beb3280a20fc0285c7e5ec7b7"
+    },
+    "valid/source-bundle/declarative.json": {
+      "digest": "sha256:3eeb2571bfda2cb3734ee82b40fbe09e75ba12293716be49c207d93d0c6849c2"
     },
     "valid/source-bundle/installation-compliance.json": {
       "digest": "sha256:1c8007ceea98d9e5589abb2e5a9b9b47a1a5ae91f2164d2b2601ab7f974659ef"
@@ -1769,6 +1781,10 @@
       "stage": "schema",
       "reason": "unique grants"
     },
+    "invalid/installation-request/operations-duplicate.json": {
+      "stage": "schema",
+      "reason": "unique operations"
+    },
     "invalid/installation-snapshot/artifacts-missing.json": {
       "stage": "semantic",
       "reason": "artifacts equals the referenced set"
@@ -1844,6 +1860,22 @@
     "invalid/installation-snapshot/not-after-offset.json": {
       "stage": "schema",
       "reason": "Z offset only"
+    },
+    "invalid/installation-snapshot/operations-collection-not-granted.json": {
+      "stage": "semantic",
+      "reason": "collectionOperations keys are granted collections"
+    },
+    "invalid/installation-snapshot/operations-empty.json": {
+      "stage": "schema",
+      "reason": "collectionOperations lists are not empty"
+    },
+    "invalid/installation-snapshot/operations-unknown.json": {
+      "stage": "schema",
+      "reason": "record operations are read, list, create, update"
+    },
+    "invalid/installation-snapshot/operations-unsorted.json": {
+      "stage": "semantic",
+      "reason": "collectionOperations lists sorted"
     },
     "invalid/installation-snapshot/protocol-2.json": {
       "stage": "schema",
@@ -2669,6 +2701,10 @@
       "stage": "semantic",
       "reason": "non-zero bits after the last byte"
     },
+    "invalid/source-bundle/both-manifests.json": {
+      "stage": "semantic",
+      "reason": "feature.json and manifest.json are exclusive"
+    },
     "invalid/source-bundle/case-collision.json": {
       "stage": "semantic",
       "reason": "paths differ only in case"
@@ -2683,7 +2719,7 @@
     },
     "invalid/source-bundle/no-feature-json.json": {
       "stage": "semantic",
-      "reason": "feature.json is required"
+      "reason": "feature.json or manifest.json is required"
     },
     "invalid/source-bundle/no-files.json": {
       "stage": "schema",

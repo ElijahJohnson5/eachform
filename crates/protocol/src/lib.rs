@@ -46,7 +46,8 @@ pub use canonical::{
     CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,
 };
 pub use checks::{
-    MAX_PATH_SEGMENTS, MAX_SOURCE_BUNDLE_BYTES, MAX_SOURCE_FILE_BYTES, SOURCE_MANIFEST_PATH,
+    BUILT_MANIFEST_PATH, MAX_PATH_SEGMENTS, MAX_SOURCE_BUNDLE_BYTES, MAX_SOURCE_FILE_BYTES,
+    SOURCE_MANIFEST_PATH,
 };
 pub use compat::{
     Issue, IssueCode, check_collection_compatibility, check_storage_compatibility,

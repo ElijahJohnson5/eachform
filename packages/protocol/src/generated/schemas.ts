@@ -3735,7 +3735,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/installation-request.schema.json",
     "title": "InstallationRequest",
-    "description": "Body of `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` (publisher role): the approved artifact and the permissions and collections granted to it. The control plane checks the artifact is approved and built for this app, its `requires` against the active contract, the grants and collections against what it requests, and the tenant mapping. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 8 KiB, depth 3.",
+    "description": "Body of `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` (publisher role): the approved artifact and the permissions and collections granted to it. The control plane checks the artifact is approved and built for this app, its `requires` against the active contract, the grants and collections against what it requests (and `collectionOperations` keys against `collections`), and the tenant mapping. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 8 KiB, depth 3.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -3762,6 +3762,23 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "items": {
           "$ref": "common.schema.json#/$defs/collectionName"
         }
+      },
+      "collectionOperations": {
+        "description": "Record operations granted per collection for page access classes (ADR-0016, ADR-0017). Absent: none. Every key must also be in `collections` (checked by the control plane), and the snapshot carries exactly this grant.",
+        "type": "object",
+        "maxProperties": 16,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/collectionName"
+        },
+        "additionalProperties": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/recordOperation"
+          }
+        }
       }
     }
   },
@@ -3769,7 +3786,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/installation-snapshot.schema.json",
     "title": "InstallationSnapshot",
-    "description": "Desired installations of one environment at one generation (payload type `eachform/installation-snapshot`), signed by the control plane and pulled by the runtime. Each installation is the managed equivalent of an `eachform.local.json` installation with an artifact digest instead of a bundle path. `contract` is the digest of the environment's active contract snapshot (a `contract-bundle`). A tenant or feature that is not listed has nothing installed, and that state is known. After schema validation (stage `semantic`): `issuedAt` and `notAfter` are real instants and `notAfter` is later; installations are sorted by (tenant, feature) with no pair twice; `grants` and `collections` are sorted and unique; `artifacts` is sorted, unique and exactly the set of artifact digests the installations reference. Pre-parse limits: 2 MiB, depth 6.",
+    "description": "Desired installations of one environment at one generation (payload type `eachform/installation-snapshot`), signed by the control plane and pulled by the runtime. Each installation is the managed equivalent of an `eachform.local.json` installation with an artifact digest instead of a bundle path. `contract` is the digest of the environment's active contract snapshot (a `contract-bundle`). A tenant or feature that is not listed has nothing installed, and that state is known. After schema validation (stage `semantic`): `issuedAt` and `notAfter` are real instants and `notAfter` is later; installations are sorted by (tenant, feature) with no pair twice; `grants` and `collections` are sorted and unique; every `collectionOperations` key is a granted collection and its list is sorted and unique; `artifacts` is sorted, unique and exactly the set of artifact digests the installations reference. Pre-parse limits: 2 MiB, depth 6.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -3858,6 +3875,22 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "items": {
               "$ref": "common.schema.json#/$defs/collectionName"
             }
+          },
+          "collectionOperations": {
+            "description": "Record operations granted per collection for page access classes (ADR-0016, ADR-0017): the managed equivalent of the local config's `collectionOperations`. A collection whose storage declaration has an `access` class is usable on pages only for the operations listed here. Absent (including every snapshot signed before this member existed) or without a collection's key: no operations, so the runtime withholds every page that uses that collection. After schema validation (stage `semantic`): every key is in `collections` and every list is sorted and unique. Slot record access (ADR-0012) ignores it.",
+            "type": "object",
+            "maxProperties": 16,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/collectionName"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": {
+                "$ref": "common.schema.json#/$defs/recordOperation"
+              }
+            }
           }
         }
       }
@@ -3912,6 +3945,23 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "uniqueItems": true,
         "items": {
           "$ref": "common.schema.json#/$defs/collectionName"
+        }
+      },
+      "collectionOperations": {
+        "description": "Record operations granted per collection (ADR-0017); absent or a missing key: none.",
+        "type": "object",
+        "maxProperties": 16,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/collectionName"
+        },
+        "additionalProperties": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/recordOperation"
+          }
         }
       },
       "state": {
@@ -5404,7 +5454,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/source-bundle.schema.json",
     "title": "SourceBundle",
-    "description": "A feature's source as pushed to the control plane as a draft revision (CLI `eachform feature push` and the web upload send the same JSON; the server never unpacks archives). `files` maps a relative path to the file's bytes in padded standard base64. Paths: up to 4 segments of [A-Za-z0-9_-] runs joined by single dots, separated by '/', ending in .json, .ts or .md, so '.', '..', hidden files, absolute paths and backslashes cannot be written. After schema validation (stage `semantic`): every value is canonical base64 of UTF-8 text, at most 256 KiB decoded, 1 MiB decoded in total; `feature.json` is present; no two paths differ only in ASCII case; and no path is also a directory of another path. The `sourceDigest` of a draft is the digest of this document. Pre-parse limits: 1.5 MiB, depth 4.",
+    "description": "A feature's source as pushed to the control plane as a draft revision (CLI `eachform feature push` and the web upload send the same JSON; the server never unpacks archives). `files` maps a relative path to the file's bytes in padded standard base64. Paths: up to 4 segments of [A-Za-z0-9_-] runs joined by single dots, separated by '/', ending in .json, .ts or .md, so '.', '..', hidden files, absolute paths and backslashes cannot be written. After schema validation (stage `semantic`): every value is canonical base64 of UTF-8 text, at most 256 KiB decoded, 1 MiB decoded in total; `feature.json` (a manifest template) or `manifest.json` (a declarative bundle's built manifest, ADR-0017) is present, not both; no two paths differ only in ASCII case; and no path is also a directory of another path. The `sourceDigest` of a draft is the digest of this document. Pre-parse limits: 1.5 MiB, depth 4.",
     "type": "object",
     "additionalProperties": false,
     "required": [
