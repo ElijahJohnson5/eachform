@@ -424,12 +424,12 @@ env.STACK_APP_DATABASE_URL = "postgres://fieldservice:{{env.FIELDSERVICE_DB_PASS
 env.NEXT_TELEMETRY_DISABLED = "1"
 
 [tasks."e2e:managed"]
-description = "Phase 3 exit gate (install, ack, atomic activation, rollback, outage, kill switch, index bypass, tampering, expiry) and the M1 Studio gate (two mapped tenants) on the managed stack (needs infra:up, e2e:browsers, Docker)"
+description = "Phase 3 exit gate (install, ack, atomic activation, rollback, outage, kill switch, index bypass, tampering, expiry), the M1 Studio gate (two mapped tenants) and the M3 slice 1 managed Equipment Management publish (operation grants, withdrawal) on the managed stack (needs infra:up, e2e:browsers, Docker)"
 depends = ["ts:refapp", "ts:management", "keys:dev", "stack:binaries"]
 run = "pnpm -C tests/e2e exec vitest run --config vitest.managed.config.ts"
 # The reference app's test database (reset by the run; don't run it alongside e2e or refapp:test)
-# and a role that may create the run's own control databases (eachform_control_e2e and
-# eachform_control_e2e_studio, both recreated).
+# and a role that may create the run's own control databases (eachform_control_e2e,
+# eachform_control_e2e_studio and eachform_control_e2e_equipment, all recreated).
 env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice_test?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 env.E2E_CONTROL_ADMIN_URL = "postgres://eachform_control_test:{{env.EACHFORM_CONTROL_TEST_DB_PASSWORD | default(value='eachform_control_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/postgres?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 env.NEXT_TELEMETRY_DISABLED = "1"

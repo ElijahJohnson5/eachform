@@ -386,9 +386,13 @@ export class ManagedStack {
     writeFileSync(this.policyFile, `${JSON.stringify(policy, null, 2)}\n`);
   }
 
-  /** The runtime in managed mode (waits until its health answers). */
-  async startRuntime(): Promise<void> {
+  /**
+   * The runtime in managed mode (waits until its health answers). `killSwitch: false` starts it
+   * without `--policy-file`: no local kill switch at all (optional in both modes).
+   */
+  async startRuntime(options: { readonly killSwitch?: boolean } = {}): Promise<void> {
     const { runtimeKey: key, ports } = this.config;
+    const policy = options.killSwitch === false ? [] : ['--policy-file', this.policyFile];
     this.runtime.start(
       `${BIN}eachform-runtime`,
       [
@@ -403,8 +407,7 @@ export class ManagedStack {
         TRUST_ROOT,
         '--cache-dir',
         this.cacheDir,
-        '--policy-file',
-        this.policyFile,
+        ...policy,
         '--poll-interval',
         String(this.config.pollIntervalSeconds),
         '--listen',
@@ -426,14 +429,30 @@ export class ManagedStack {
   /**
    * The built reference app (`next start`), signing with the runtime's key, index bypass on.
    * `extraEnv` adds app settings a suite needs (the Studio relay's control-plane URL and broker).
+   * `installationIndex: false` leaves the signed installation index (the guard outage bypass)
+   * unconfigured, as a host without guard infrastructure would.
    */
-  async startApp(extraEnv: NodeJS.ProcessEnv = {}): Promise<void> {
+  async startApp(
+    extraEnv: NodeJS.ProcessEnv = {},
+    options: { readonly installationIndex?: boolean } = {},
+  ): Promise<void> {
     const { runtimeKey: key, ports } = this.config;
+    const index =
+      options.installationIndex === false
+        ? {}
+        : {
+            // Managed mode: the signed installation index (outage bypass for proven guardless tenants).
+            EACHFORM_TRUST_ROOT: TRUST_ROOT,
+            EACHFORM_ENVIRONMENT_ID: this.seeded.environmentId,
+          };
+    const inherited = { ...process.env };
+    delete inherited['EACHFORM_TRUST_ROOT'];
+    delete inherited['EACHFORM_ENVIRONMENT_ID'];
     this.app.start(
       process.execPath,
       [`${APP_DIR}/node_modules/next/dist/bin/next`, 'start', '-p', String(ports.app)],
       {
-        ...process.env,
+        ...inherited,
         NODE_ENV: 'production',
         NEXT_TELEMETRY_DISABLED: '1',
         DATABASE_URL: this.config.appDatabaseUrl,
@@ -442,9 +461,7 @@ export class ManagedStack {
         EACHFORM_RUNTIME_URL: this.runtimeUrl,
         EACHFORM_RUNTIME_KEY_ID: key.id,
         EACHFORM_RUNTIME_SECRET: key.secret,
-        // Managed mode: the signed installation index (outage bypass for proven guardless tenants).
-        EACHFORM_TRUST_ROOT: TRUST_ROOT,
-        EACHFORM_ENVIRONMENT_ID: this.seeded.environmentId,
+        ...index,
         ...extraEnv,
       },
       APP_DIR,
