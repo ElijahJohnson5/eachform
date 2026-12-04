@@ -18,6 +18,18 @@ Branch `wp/m2-slice2-dev-runtime`, based on `5db58d9` (slice 1, `wp/m2-sdk-onboa
 merged). Same WSL2 machine and pins as slice 1: Node 26.14.0, npm 11.21.3, pnpm 12.25.1 and rustc
 1.100.1. Docker Desktop 29.8.0 uses the containerd image store, linux/amd64. Buildx is v0.37.1.
 
+## Commits
+
+On `wp/m2-slice2-dev-runtime`, based on the unmerged slice 1 branch `wp/m2-sdk-onboarding`
+(`5db58d9`):
+
+| Commit    | What                                                          |
+| --------- | ------------------------------------------------------------- |
+| `dcf2f55` | Dev kit: pinned runtime image archive, SDK tarballs, manifest |
+| `0c24bc4` | `eachform dev trust/up/status/down/pin`, refapp pin migration |
+| `7ca4622` | Independent host and onboarding smoke follow the README       |
+| `f2b68bb` | This report and the quickstart pointer                        |
+
 ## Design as built
 
 ### Artifact: the dev kit (provider side)
@@ -190,6 +202,16 @@ which proves nothing was loaded:
 | `mise run refapp:test` (the reference app now pins with `eachform dev pin`)                            | 0    | 110/110                                                   |
 | `mise run e2e`                                                                                         | 0    | 43/43                                                     |
 
+Rerun by the lead on the committed tree (`f2b68bb`), one command at a time:
+
+| Command                                                                                                                    | Exit | Result                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Clean clone of the branch (no untracked files), `cp .env.example .env`, `pnpm install --frozen-lockfile`, `mise run check` | 0    | The two untracked plan documents are absent, so `ts:fmt` passes. rust:test 359/359, ts:test 2901 passed / 109 skipped, protocol features 67/67 |
+| `ONBOARDING_COLD=1 mise run onboarding:smoke`                                                                              | 0    | 7/7 Chromium checks, 4/4 refusals, state, idempotency and cleanup checks; 7.9 s to the first panel (`eachform:up` 2.3 s)                       |
+| `mise run onboarding:smoke`                                                                                                | 0    | Same checks; 5.0 s to the first panel (`eachform:up` 1.3 s)                                                                                    |
+| `mise run refapp:test`                                                                                                     | 0    | 110/110                                                                                                                                        |
+| `mise run e2e`                                                                                                             | 0    | 43/43                                                                                                                                          |
+
 Failures on the way, all fixed:
 
 - `npm run` in a PATH without bash failed, because mise's `npm` is a bash wrapper, and npm needs
@@ -311,8 +333,13 @@ Findings in this slice:
   native Linux, macOS (which would need an arm64 kit; `dev up` refuses a platform mismatch) and
   Windows were not run. The classic-store path, where the image ID is the config digest, is
   covered by unit tests only.
-- No person or agent without repo context has run the README yet. That is section 10's 15-minute
-  measure.
+- **Pending: the unassisted trial.** No developer unfamiliar with Eachform was available in this
+  slice, so section 10's 15-minute measure is still open. The runs above are clean-room runs by
+  the harness (a fresh directory outside the repo, a scrubbed environment, only the README's
+  commands), not a person. For the trial, hand over `eachform-devkit/` and
+  `examples/independent-host/` and ask them to follow `examples/independent-host/README.md`
+  ("Run it") without help, timing it from the first command to alice's panel and noting every
+  question and error.
 
 ## Open questions
 
