@@ -10,7 +10,12 @@ export type ProxyMode =
   /** Forward unchanged. */
   | 'pass'
   /** Extend the signed snapshot's lease by 30 days (a forged lease extension). */
-  | 'extend-lease';
+  | 'extend-lease'
+  /**
+   * Drop every connection without an answer: the control plane is unreachable from this runtime
+   * only, which keeps serving the generation it has (a stale instance).
+   */
+  | 'hold';
 
 const SNAPSHOTS_LATEST = '/api/v1/runtime/snapshots/latest';
 const HOP_BY_HOP = new Set([
@@ -64,6 +69,10 @@ export class ControlPlaneProxy {
     });
     const path = request.url ?? '/';
     this.seen.push(`${request.method} ${path}`);
+    if (this.mode === 'hold') {
+      response.socket?.destroy();
+      return;
+    }
     const headers = new Headers();
     for (const [name, value] of Object.entries(request.headers)) {
       if (value === undefined || HOP_BY_HOP.has(name)) continue;
