@@ -34,6 +34,17 @@ pub struct CapabilityCatalog {
     pub storage: Option<StorageSupport>,
     /// Why capabilities are not (fully) authorable.
     pub diagnostics: Vec<CatalogDiagnostic>,
+    /// Actor roles the host describes for authoring (declared, never a grant).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roles: Option<BTreeMap<String, DeclaredRole>>,
+}
+
+/// One actor role the host describes for authoring.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeclaredRole {
+    /// What the role means in the host.
+    pub description: String,
 }
 
 /// What a plan needs to know to define collections and views over them (catalog version 2).
@@ -117,6 +128,9 @@ pub struct Capability {
     pub schemas: BTreeMap<String, String>,
     /// Known relationships.
     pub relationships: Vec<CapabilityRelationship>,
+    /// Roles the host declares may use it (declared, never a grant).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roles: Option<Vec<String>>,
 }
 
 /// A known relationship of a capability.
