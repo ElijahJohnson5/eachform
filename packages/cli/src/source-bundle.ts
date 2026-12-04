@@ -3,10 +3,12 @@
  * same JSON the web upload sends (`protocol/README.md`, Builds and artifacts).
  *
  * Packing follows the build worker's rules (`docs/phase3/build-worker.md`, "Packing a directory";
- * `SourceBundle::from_dir`): take the layout files (`feature.json`, `storage.json`, `.json` files
- * directly in `ui/`, `.ts` files anywhere under `hooks/`, `tests/acceptance.json` and `.md` files
+ * `SourceBundle::from_dir`): take the layout files (`feature.json` or, for a declarative bundle
+ * such as `eachform plan build` writes, `manifest.json`; `storage.json`, `.json` files directly in
+ * `ui/` or `pages/`, `.ts` files anywhere under `hooks/`, `tests/acceptance.json` and `.md` files
  * anywhere); skip hidden entries, `node_modules/`, `dist/`, `*.test.ts` and anything off the
- * layout (reported as skipped).
+ * layout (reported as skipped). A declarative bundle is pushed byte for byte: the build worker
+ * passes its manifest through unchanged (ADR-0017).
  *
  * The directory is untrusted input. The walk never follows a symlink: a symlink or special file
  * (socket, FIFO, device) on the layout, or a symlink in place of a layout directory, is an error;
@@ -31,6 +33,7 @@ import { join } from 'node:path';
 import {
   MAX_PATH_SEGMENTS,
   MAX_SOURCE_BUNDLE_BYTES,
+  BUILT_MANIFEST_PATH,
   MAX_SOURCE_FILE_BYTES,
   ProtocolError,
   SOURCE_MANIFEST_PATH,
@@ -51,7 +54,7 @@ const SEGMENT = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/u;
 /** Directories the packer never enters (as the build worker's). */
 const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist']);
 /** Directories that hold layout files: a symlink in their place is an error, not a skip. */
-const LAYOUT_DIRECTORIES = new Set(['ui', 'hooks', 'tests']);
+const LAYOUT_DIRECTORIES = new Set(['ui', 'pages', 'hooks', 'tests']);
 
 /** Whether `segments` is a layout file (the build worker's `check_layout`). */
 function onLayout(segments: readonly string[]): boolean {
@@ -60,8 +63,10 @@ function onLayout(segments: readonly string[]): boolean {
   if (name.endsWith('.md')) return true;
   if (name.endsWith('.test.ts')) return false;
   const [first, second] = segments;
-  if (segments.length === 1) return name === SOURCE_MANIFEST_PATH || name === 'storage.json';
-  if (first === 'ui') return segments.length === 2 && name.endsWith('.json');
+  if (segments.length === 1) {
+    return name === SOURCE_MANIFEST_PATH || name === BUILT_MANIFEST_PATH || name === 'storage.json';
+  }
+  if (first === 'ui' || first === 'pages') return segments.length === 2 && name.endsWith('.json');
   if (first === 'hooks') return name.endsWith('.ts');
   return segments.length === 2 && first === 'tests' && second === 'acceptance.json';
 }
@@ -116,8 +121,8 @@ function readRegularFile(path: string, display: string): Uint8Array {
 }
 
 /**
- * Reads `directory` into a validated source bundle for `feature` (default: `feature.json`'s
- * `id`).
+ * Reads `directory` into a validated source bundle for `feature` (default: the `id` of
+ * `feature.json`, or of `manifest.json` for a declarative bundle).
  *
  * @throws {CliError} naming the offending path
  */
@@ -192,21 +197,31 @@ export function buildSourceBundle(directory: string, feature?: string): BuiltBun
   };
   walk(root, []);
 
-  const manifest = files.get(SOURCE_MANIFEST_PATH);
-  if (!manifest) throw new CliError(`${directory} has no ${SOURCE_MANIFEST_PATH}`);
+  if (files.has(SOURCE_MANIFEST_PATH) && files.has(BUILT_MANIFEST_PATH)) {
+    throw new CliError(
+      `${directory} has both ${SOURCE_MANIFEST_PATH} (a template to build) and ${BUILT_MANIFEST_PATH} (a declarative bundle); keep one`,
+    );
+  }
+  const manifestPath = files.has(SOURCE_MANIFEST_PATH) ? SOURCE_MANIFEST_PATH : BUILT_MANIFEST_PATH;
+  const manifest = files.get(manifestPath);
+  if (!manifest) {
+    throw new CliError(
+      `${directory} has no ${SOURCE_MANIFEST_PATH} (or, for a declarative bundle, ${BUILT_MANIFEST_PATH})`,
+    );
+  }
   let declared: unknown;
   try {
     declared = Reflect.get(JSON.parse(new TextDecoder().decode(manifest)) ?? {}, 'id');
   } catch {
-    throw new CliError(`${SOURCE_MANIFEST_PATH} is not valid JSON`);
+    throw new CliError(`${manifestPath} is not valid JSON`);
   }
   const id = feature ?? (typeof declared === 'string' ? declared : undefined);
   if (id === undefined) {
-    throw new CliError(`${SOURCE_MANIFEST_PATH} has no "id"; pass --feature`);
+    throw new CliError(`${manifestPath} has no "id"; pass --feature`);
   }
   if (!FEATURE_ID.test(id)) throw new CliError(`invalid feature id ${JSON.stringify(id)}`);
   if (typeof declared === 'string' && declared !== id) {
-    throw new CliError(`--feature ${id} does not match ${SOURCE_MANIFEST_PATH}'s id ${declared}`);
+    throw new CliError(`--feature ${id} does not match ${manifestPath}'s id ${declared}`);
   }
 
   const bundle = {

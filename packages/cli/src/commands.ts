@@ -400,10 +400,21 @@ export async function releaseApprove(
     }
   }
   const envelopeDigest = digestJson(envelope);
+  // What was signed: the descriptor, which pins the manifest by its canonical digest (for a
+  // declarative bundle, the digest `eachform plan build` printed; ADR-0017).
+  const descriptor = expectDocument('artifact-descriptor', envelope.payload, response.traceId);
   if (context.json) {
-    return emitJson(context, { artifactDigest: digest, envelopeDigest, envelope });
+    return emitJson(context, {
+      artifactDigest: digest,
+      manifestDigest: descriptor.manifest.digest,
+      envelopeDigest,
+      envelope,
+    });
   }
   context.stdout(`approved artifact ${digest}`);
+  context.stdout(
+    `  ${descriptor.feature} ${descriptor.version}, manifest ${descriptor.manifest.digest}`,
+  );
   context.stdout(`  signed envelope: ${envelopeDigest}`);
   context.stdout(`  signed by key: ${envelope.signature.keyId}`);
   if (verifiedBy) context.stdout(`  verified under root: ${verifiedBy}`);
@@ -416,6 +427,10 @@ function printInstallation(context: CommandContext, state: InstallationState): v
   context.stdout(`  desired: ${state.artifact} (${state.version})`);
   context.stdout(`  grants: ${state.grants.join(', ') || 'none'}`);
   context.stdout(`  collections: ${state.collections.join(', ') || 'none'}`);
+  const operations = Object.entries(state.collectionOperations ?? {});
+  context.stdout(
+    `  record operations: ${operations.map(([collection, ops]) => `${collection} (${(ops ?? []).join(', ')})`).join('; ') || 'none'}`,
+  );
   context.stdout(`  rollback target: ${state.previousArtifact ?? 'none'}`);
   const { observed } = state;
   context.stdout(
@@ -452,6 +467,7 @@ export async function install(
   artifact: string,
   grants: readonly string[],
   collections: readonly string[],
+  collectionOperations: Readonly<Record<string, readonly string[]>> = {},
 ): Promise<void> {
   const response = await context.client.request(
     'PUT',
@@ -461,6 +477,7 @@ export async function install(
         artifactDigest: artifact,
         grants: unique(grants),
         collections: unique(collections),
+        ...(Object.keys(collectionOperations).length > 0 ? { collectionOperations } : {}),
       }),
       expect: [200, 201],
     },
