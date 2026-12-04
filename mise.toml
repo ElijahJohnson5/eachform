@@ -503,6 +503,11 @@ env.STORAGE_TEST_DATABASE_URL = "postgres://eachform_runtime:{{env.EACHFORM_RUNT
 env.STORAGE_TEST_REDIS_URL = "redis://127.0.0.1:{{env.REDIS_PORT | default(value='63790')}}"
 
 # --- M2 onboarding (docs/phase0/m2-sdk-onboarding-trial.md) ----------------------------------
+[tasks."devkit:pack"]
+description = "Build the Eachform dev kit (target/eachform-devkit): runtime image archive (Rust compiled inside Docker), SDK tarballs, demo fixture and a sha256 manifest, for developers outside the repo"
+# Imports the CLI's archive and fixture checks from source (@eachform/source).
+run = "node --conditions=@eachform/source scripts/devkit-pack.ts"
+
 [tasks."onboarding:smoke"]
 description = "Level 1 SDK onboarding smoke: pack the SDKs, install them into examples/independent-host copied outside the repo, run it with the runtime sidecar on 127.0.0.1:3310/7310 and assert in Chromium (needs e2e:browsers; ONBOARDING_COLD=1 for an empty npm cache)"
 run = "node scripts/onboarding-smoke.ts"
