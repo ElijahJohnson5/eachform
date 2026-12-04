@@ -9,6 +9,28 @@ the operation it protects, and render a slot. You can adopt UI only, hooks only,
 features that keep data and let users change something in your app, add feature storage and an
 action (section 5).
 
+## Connect Eachform Studio in FieldOps
+
+The reference host runs Studio through its existing administrator session at `/studio`.
+Studio's server-side broker and capability check use the control plane directly. A guard runtime
+is only needed for existing runtime-backed panels and guarded FieldOps operations.
+
+1. In Eachform Console, select the app environment. Map the FieldOps tenant using its existing
+   external tenant ID, and opt it in to Studio. Issue a Studio broker under the environment's
+   credentials page. This is separate from a CLI, build-worker or runtime credential.
+2. In the FieldOps server environment, set `EACHFORM_STUDIO_URL` to the management base URL and
+   `EACHFORM_STUDIO_BROKER_TOKEN` to that broker's token. Set `APP_ORIGIN` to the exact browser
+   origin. HTTPS uses the existing TLS policy. For a private CA, set `EACHFORM_STUDIO_CA_FILE`
+   to a PEM bundle. Plain HTTP is limited to development loopback addresses.
+3. Sign in to FieldOps as an administrator, open **Eachform Studio**, and check the active
+   contract status. Save the sample draft and confirm the reported revision. Save again to
+   verify the same revision is reused. Use a second mapped, opted-in tenant to confirm a
+   separate draft. Removing eligibility or revoking the broker stops new Studio operations.
+
+This slice accepts the repository's fixture through the scoped draft registry. The build and
+publish workflow still uses provider-owned features. Keep broker credentials in the host's
+server environment. The browser calls only `/api/eachform/studio` using its existing session.
+
 ## 1. The runtime sidecar
 
 The runtime is a separate Rust process next to your backend on a private network

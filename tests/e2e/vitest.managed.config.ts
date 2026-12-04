@@ -4,7 +4,9 @@ import { defineConfig } from 'vitest/config';
 
 // The Phase 3 exit gate against the managed-mode stack (`mise run e2e:managed`): management,
 // build worker, runtime in managed mode, reference app and Chromium. The test file starts its
-// own stack (src/managed/stack.ts) because its scenarios stop and restart pieces of it.
+// own stack (src/managed/stack.ts) because its scenarios stop and restart pieces of it. The M1
+// Studio gate (src/studio.e2e.ts) runs here too, after it, with its own control database and
+// only management's web server and the reference app.
 export default defineConfig({
   resolve: {
     conditions: ['@eachform/source'],
@@ -16,7 +18,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/phase3*.e2e.ts'],
+    include: ['src/phase3*.e2e.ts', 'src/studio*.e2e.ts'],
     fileParallelism: false,
     // Real builds, a real lease running out and control-plane outages: minutes, not seconds.
     // These are "not hung" bounds (docs/testing.md), not performance claims.

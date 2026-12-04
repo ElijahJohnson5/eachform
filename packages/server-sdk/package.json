@@ -13,6 +13,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./studio": {
+      "@eachform/source": "./src/studio.ts",
+      "types": "./dist/studio.d.ts",
+      "default": "./dist/studio.js"
+    },
     "./tls": {
       "@eachform/source": "./src/tls.ts",
       "types": "./dist/tls.d.ts",

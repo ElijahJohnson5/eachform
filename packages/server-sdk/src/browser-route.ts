@@ -20,6 +20,7 @@ import {
 import type { SlotRequest, SlotResolution } from '@eachform/protocol';
 
 import type { ActionDependencies } from './actions.ts';
+import { CSRF_HEADER, CSRF_HEADER_VALUE } from './browser-headers.ts';
 import { deadlineClock } from './clock.ts';
 import { buildHostContext } from './context.ts';
 import type { TrustedContext } from './context.ts';
@@ -33,9 +34,7 @@ import type { StorageService } from './storage/feature-store.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
 import type { SubmitAuditSink } from './submit-audit.ts';
 
-/** Header the browser client must send. A cross-origin page cannot set it without a CORS preflight. */
-export const CSRF_HEADER = 'x-adaptive-request';
-export const CSRF_HEADER_VALUE = '1';
+export { CSRF_HEADER, CSRF_HEADER_VALUE } from './browser-headers.ts';
 
 /** Options for the same-origin routes ({@link EachformServer.handleSlotRequest} and submit). */
 export interface SlotRouteOptions {

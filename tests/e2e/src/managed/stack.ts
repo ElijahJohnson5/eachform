@@ -423,8 +423,11 @@ export class ManagedStack {
     await this.runtime.stop();
   }
 
-  /** The built reference app (`next start`), signing with the runtime's key, index bypass on. */
-  async startApp(): Promise<void> {
+  /**
+   * The built reference app (`next start`), signing with the runtime's key, index bypass on.
+   * `extraEnv` adds app settings a suite needs (the Studio relay's control-plane URL and broker).
+   */
+  async startApp(extraEnv: NodeJS.ProcessEnv = {}): Promise<void> {
     const { runtimeKey: key, ports } = this.config;
     this.app.start(
       process.execPath,
@@ -442,6 +445,7 @@ export class ManagedStack {
         // Managed mode: the signed installation index (outage bypass for proven guardless tenants).
         EACHFORM_TRUST_ROOT: TRUST_ROOT,
         EACHFORM_ENVIRONMENT_ID: this.seeded.environmentId,
+        ...extraEnv,
       },
       APP_DIR,
     );

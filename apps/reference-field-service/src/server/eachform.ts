@@ -7,14 +7,13 @@ import {
   protocolSchema,
   runtimeFromEnv,
   type InferValue,
-  type ResolvedContext,
 } from '@eachform/server';
 import { postgresStore } from '@eachform/server/storage/postgres';
 
 import { recordActionAudit } from './audit/action-audit.ts';
-import type { Actor } from './auth/actor.ts';
 import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb, getPool } from './db/client.ts';
+import { appOrigin, trustedContextFor } from './eachform-context.ts';
 import { canAccessJobEvidence, canRecordEvidence, recordInspection } from './jobs/evidence.ts';
 import { getJobForActor } from './jobs/queries.ts';
 
@@ -61,19 +60,7 @@ const JobViewSchema = jsonSchema({
 /** Output of the `jobs.get` resource. */
 export type JobView = InferValue<typeof JobViewSchema>;
 
-/** The trusted context for an authenticated actor (external tenant id, user id, role) + the actor. */
-export function trustedContextFor(actor: Actor): ResolvedContext<Actor> {
-  return {
-    tenantId: actor.tenantExternalId,
-    actor: { id: actor.userId, roles: [actor.role] },
-    host: actor,
-  };
-}
-
-/** The app's public origin, e.g. `http://localhost:3000` for `next dev`. */
-function appOrigin(): string {
-  return process.env['APP_ORIGIN'] ?? 'http://localhost:3000';
-}
+export { trustedContextFor } from './eachform-context.ts';
 
 export const eachform = createEachformServer({
   appId: 'fieldservice',
