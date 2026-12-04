@@ -245,6 +245,22 @@ Run strictly one after another (infra up). Logs under the agent's scratchpad.
 | `mise run onboarding:smoke`                                                                                                | 0    | prepared mode, 7 smoke checks, 8 negative checks                                                                                                                                                                                                                                          |
 | `mise run --continue-on-error check`                                                                                       | 1    | only `ts:fmt`, on `docs/eachform-self-service-implementation-plan.md` and `docs/plans/Final-implementation-plan-review.md` (untracked, not formatted by this slice); `ts:test` 3806 passed, 109 skipped; `rust:test` 383 passed; `rust:test-protocol-features` 70 passed; all else passed |
 
+## Lead gate before merge (`3d73115`, clean clone, sequential)
+
+| Command                                  | Exit | Result                                                                                                                                                                        |
+| ---------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mise run check` (1st)                   | 100  | 1 of 383 Rust tests failed: `runtime_connections::the_oldest_unauthenticated_connection_makes_room` ("the oldest unauthenticated connection was not closed"), 37 s under load |
+| `cargo nextest … runtime_connections` ×5 | 0    | 6/6 each, about 5.6 s; the runtime crate is unchanged by this slice                                                                                                           |
+| `mise run check` (2nd)                   | 0    | ts:test 3806 passed, rust:test 383 passed, protocol features 70                                                                                                               |
+| `mise run onboarding:smoke`              | 0    |                                                                                                                                                                               |
+| `mise run refapp:test`                   | 0    | 133 passed                                                                                                                                                                    |
+| `mise run management:test`               | 0    | 154 passed                                                                                                                                                                    |
+| `mise run e2e`                           | 0    | 77 passed                                                                                                                                                                     |
+| `mise run e2e:managed`                   | 0    | 46 passed (first run)                                                                                                                                                         |
+
+The connection test's eviction check is timing-sensitive under full-gate load; recorded as a
+flake, not fixed here.
+
 ## Files over 500 lines
 
 - `packages/server-sdk/src/catalog.ts`: 557 → 558 (one line: hooks join navigation as needing no
