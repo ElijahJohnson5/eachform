@@ -143,6 +143,29 @@ export const jobApprovals = pgTable('job_approvals', {
   approvedAt: timestamp('approved_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Internal notes on a job (migration 0007), idempotent per organization and request key. */
+export const jobNotes = pgTable(
+  'job_notes',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    jobId: text('job_id')
+      .notNull()
+      .references(() => jobs.id),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => users.id),
+    body: text('body').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [unique().on(table.tenantId, table.idempotencyKey)],
+);
+
+export type JobNote = typeof jobNotes.$inferSelect;
+
 /** Append-only audit log of host actions (migration 0004). */
 export const actionAuditEvents = pgTable('action_audit_events', {
   id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
