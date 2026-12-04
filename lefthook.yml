@@ -18,7 +18,7 @@ pre-commit:
       glob: '*.toml'
       run: mise x -- taplo fmt --check {staged_files}
     typos:
-      run: mise x -- typos {staged_files}
+      run: mise x -- typos --force-exclude {staged_files}
 
 commit-msg:
   commands:

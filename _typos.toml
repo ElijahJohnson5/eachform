@@ -1,5 +1,5 @@
 [files]
-extend-exclude = ["pnpm-lock.yaml", "Cargo.lock", "infra/data/", "**/generated/**"]
+extend-exclude = ["pnpm-lock.yaml", "Cargo.lock", "infra/data/", "**/generated/**", "*.png"]
 
 [default]
 # Commit hashes in docs (e.g. 1ba75b1) are not words, and neither are keys, signatures and file
