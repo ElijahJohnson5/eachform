@@ -14,6 +14,8 @@ import { defineConfig } from 'vitest/config';
 // publication request, provider approval, activation and rollback on its own control database.
 // M3 slice 4 (src/guard-rollout.e2e.ts, stack in src/guard-rollout/) rolls the completion guard
 // out, suspends it and rolls it back across two runtime instances on its own control database.
+// M3 slice 5 (src/plan-guards.e2e.ts, steps in src/plan-guards/) does the same with completion
+// guards built from feature plans (ADR-0022), on slice 4's stack with its own control database.
 export default defineConfig({
   resolve: {
     conditions: ['@eachform/source'],
@@ -31,6 +33,7 @@ export default defineConfig({
       'src/equipment-managed.e2e.ts',
       'src/issues-managed.e2e.ts',
       'src/guard-rollout.e2e.ts',
+      'src/plan-guards.e2e.ts',
     ],
     fileParallelism: false,
     // Real builds, a real lease running out and control-plane outages: minutes, not seconds.
