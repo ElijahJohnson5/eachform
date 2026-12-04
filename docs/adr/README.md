@@ -29,5 +29,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0021](0021-coordinated-guard-activation.md)                      | Coordinated activation, suspension and rollback of a mandatory guard across runtime instances          | accepted (reference slice)               |
 | [0022](0022-plan-built-guards.md)                                 | Deny-only guard rules in feature plans, compiled through the reviewed build                            | accepted (reference slice)               |
 | [0023](0023-conversational-draft-authoring.md)                    | Conversational draft authoring in Studio: declared roles, scoped brief, checked drafts, three adapters | accepted (scripted); providers tentative |
+| [0024](0024-studio-draft-publication.md)                          | Publishing a Studio draft: tenant-scoped build, draft-bound review, provider approval                  | accepted (reference); parts tentative    |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).
