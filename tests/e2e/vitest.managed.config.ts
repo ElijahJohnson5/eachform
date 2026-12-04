@@ -8,7 +8,8 @@ import { defineConfig } from 'vitest/config';
 // Studio gate (src/studio.e2e.ts) runs here too, after it, with its own control database and
 // only management's web server and the reference app. M3 slice 1 (src/equipment-managed.e2e.ts)
 // publishes Equipment Management through the managed path on its own stack and control database,
-// with no guard infrastructure.
+// with no guard infrastructure. M3 slice 2 (src/issues-managed.e2e.ts and its scenario modules in
+// src/issues-managed/) publishes Customer Issue Tracking with its action sequence the same way.
 export default defineConfig({
   resolve: {
     conditions: ['@eachform/source'],
@@ -20,7 +21,12 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/phase3*.e2e.ts', 'src/studio*.e2e.ts', 'src/equipment-managed.e2e.ts'],
+    include: [
+      'src/phase3*.e2e.ts',
+      'src/studio*.e2e.ts',
+      'src/equipment-managed.e2e.ts',
+      'src/issues-managed.e2e.ts',
+    ],
     fileParallelism: false,
     // Real builds, a real lease running out and control-plane outages: minutes, not seconds.
     // These are "not hung" bounds (docs/testing.md), not performance claims.
