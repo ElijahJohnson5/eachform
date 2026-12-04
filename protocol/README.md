@@ -1083,10 +1083,11 @@ canonical UTF-8 bytes. Use `canonical_json` / `digest_json` in Rust, or `canonic
 ## Changing the protocol
 
 1. Edit `schemas/` or `documents.json`. If you add a schema file, also add it to `SCHEMA_FILES`
-   and `Document` in `crates/protocol/src/documents.rs` (a test enforces this).
+   in `crates/protocol/src/documents/schema_files.rs` and to `Document` in
+   `crates/protocol/src/documents/mod.rs` (a test enforces this).
 2. Run `mise run protocol:generate` to regenerate `packages/protocol/src/generated/`. `mise run
    check` fails on drift.
-3. Update the Rust types in `crates/protocol/src/types.rs`. The round-trip test catches missing
+3. Update the Rust types in `crates/protocol/src/types/`. The round-trip test catches missing
    fields.
 4. Add fixtures. For an invalid fixture, add its expected stage to `fixtures/expectations.json`.
    For a valid one, record its digest with `node packages/protocol/scripts/fixture-digests.ts`,
