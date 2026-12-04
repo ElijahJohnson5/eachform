@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::actions::access::{Member, Trace};
 pub use crate::actions::installation_rules::require_compatible;
 use crate::actions::installation_rules::{names, operations, optional_reason, require_reason};
-use crate::actions::{audit, contracts, drafts, snapshots};
+use crate::actions::{audit, contracts, drafts, installation_history, snapshots};
 use crate::models::{
     Ability, Artifact, DesiredState, Environment, ExternalTenant, Feature, HostApplication, Installation,
 };
@@ -365,6 +365,7 @@ async fn record(
     previous: Option<Value>,
     reason: Option<String>,
 ) -> laravel::Result<()> {
+    installation_history::append(installation, action, None).await?;
     let mut current = summary(installation).await?;
     current["tenant"] = json!(target.tenant.external_id);
     current["feature"] = json!(target.feature.slug);

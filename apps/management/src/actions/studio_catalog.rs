@@ -1,0 +1,227 @@
+//! What a Studio tenant admin sees (ADR-0020): the trusted revisions offered in the tenant's
+//! environment, the tenant's own installation, requests and revision history per feature, and an
+//! offered revision's preview package. Every lookup is scoped to the principal's environment and
+//! tenant first; another tenant's ids are not found.
+
+use std::collections::BTreeMap;
+
+use laravel::str::Uuid;
+use serde_json::{Value, json};
+
+use crate::actions::publication_binding::{self, Subject};
+use crate::actions::publication_requests;
+use crate::actions::publication_status;
+use crate::actions::revision_contents;
+use crate::actions::studio::Principal;
+use crate::actions::studio_review;
+use crate::actions::{contracts, installation_history};
+use crate::models::{Artifact, Environment, ExternalTenant, Feature, Installation, PublicationRequest, StudioOffer};
+use crate::support::blobs;
+use crate::support::errors::{OrNotFound, Refusal};
+
+const RECENT_REQUESTS: u64 = 10;
+
+async fn scope(principal: &Principal) -> laravel::Result<(Environment, ExternalTenant)> {
+    let environment = Environment::find(principal.environment_id).await?.or_not_found()?;
+    let tenant = ExternalTenant::query()
+        .filter(ExternalTenant::id.eq(principal.tenant_id) & ExternalTenant::environment_id.eq(environment.id))
+        .first()
+        .await?
+        .or_not_found()?;
+    Ok((environment, tenant))
+}
+
+/// Features with revisions offered in the environment, each with this tenant's state.
+pub async fn features(principal: &Principal) -> laravel::Result<Value> {
+    let (environment, tenant) = scope(principal).await?;
+    let offers = StudioOffer::query()
+        .filter(StudioOffer::environment_id.eq(environment.id) & StudioOffer::superseded_at.is_null())
+        .order_by(StudioOffer::created_at.asc())
+        .get()
+        .await?;
+    let mut by_feature: BTreeMap<Uuid, Vec<StudioOffer>> = BTreeMap::new();
+    for offer in offers {
+        by_feature.entry(offer.feature_id).or_default().push(offer);
+    }
+    let mut features = Vec::new();
+    for (feature_id, offers) in by_feature {
+        let feature = Feature::find(feature_id).await?.or_not_found()?;
+        features.push(feature_view(&environment, &tenant, &feature, &offers).await?);
+    }
+    Ok(json!({ "features": features }))
+}
+
+async fn feature_view(
+    environment: &Environment,
+    tenant: &ExternalTenant,
+    feature: &Feature,
+    offers: &[StudioOffer],
+) -> laravel::Result<Value> {
+    let installation = Installation::query()
+        .filter(
+            Installation::environment_id.eq(environment.id)
+                & Installation::tenant_id.eq(tenant.id)
+                & Installation::feature_id.eq(feature.id),
+        )
+        .first()
+        .await?;
+    let mut offered = Vec::new();
+    for offer in offers {
+        let artifact = Artifact::find(offer.artifact_id).await?.or_not_found()?;
+        offered.push(json!({
+            "id": offer.id,
+            "version": offer.version,
+            "artifactDigest": artifact.digest,
+            "offeredAt": offer.created_at,
+        }));
+    }
+    let requests = PublicationRequest::query()
+        .filter(
+            PublicationRequest::environment_id.eq(environment.id)
+                & PublicationRequest::tenant_id.eq(tenant.id)
+                & PublicationRequest::feature_id.eq(feature.id),
+        )
+        .order_by(PublicationRequest::created_at.desc())
+        .limit(RECENT_REQUESTS)
+        .get()
+        .await?;
+    let mut request_views = Vec::new();
+    for request in &requests {
+        request_views.push(json!(publication_status::view(request).await?));
+    }
+
+    let (active, history) = match &installation {
+        Some(installation) => {
+            let artifact = Artifact::find(installation.artifact_id).await?.or_not_found()?;
+            let active = json!({
+                "version": artifact.version,
+                "artifactDigest": artifact.digest,
+                "state": installation.desired_state,
+                "observedGeneration": installation.observed_generation,
+                "observedArtifactDigest": installation.observed_artifact_digest,
+                "observedAt": installation.observed_at,
+            });
+            (active, history_view(installation).await?)
+        }
+        None => (Value::Null, Vec::new()),
+    };
+    Ok(json!({
+        "feature": feature.slug,
+        "active": active,
+        "offers": offered,
+        "requests": request_views,
+        "history": history,
+    }))
+}
+
+/// The distinct revisions the installation had, newest first, with whether each is current.
+async fn history_view(installation: &Installation) -> laravel::Result<Vec<Value>> {
+    let revisions = installation_history::revisions(installation.id).await?;
+    let mut seen = Vec::new();
+    let mut out = Vec::new();
+    for revision in revisions.iter().rev() {
+        if seen.contains(&revision.artifact_id) {
+            continue;
+        }
+        seen.push(revision.artifact_id);
+        let artifact = Artifact::find(revision.artifact_id).await?.or_not_found()?;
+        out.push(json!({
+            "version": artifact.version,
+            "artifactDigest": artifact.digest,
+            "since": revision.created_at,
+            "current": revision.artifact_id == installation.artifact_id,
+        }));
+    }
+    Ok(out)
+}
+
+/// An offered revision's preview package: its pages and storage, the pinned fixtures, what it
+/// proposes and changes, and the binding a request for it would carry (or why none can be made).
+pub async fn preview(principal: &Principal, offer_id: Uuid) -> laravel::Result<Value> {
+    let (environment, tenant) = scope(principal).await?;
+    let offer = publication_requests::offer_in_scope(principal, offer_id).await?;
+    let fixtures = blobs::get_json(&offer.fixtures_digest).await?;
+    let subject = publication_binding::subject(&environment, &tenant, offer).await?;
+    let (binding, problem) = match publication_binding::derive(&subject).await {
+        Ok((binding, digest)) => (json!({ "document": binding, "digest": digest }), Value::Null),
+        Err(error) => match error.downcast_ref::<Refusal>() {
+            Some(refusal) => (
+                Value::Null,
+                json!({ "code": refusal.code, "message": refusal.message, "details": refusal.details }),
+            ),
+            None => return Err(error),
+        },
+    };
+    let contract = contracts::active(&environment).await?.map(|contract| contract.bundle);
+    let operations = publication_binding::proposed_operations(&subject)?;
+    let review = studio_review::review(&subject.contents, &operations, contract.as_ref());
+    let active_review = active_review(&subject, contract.as_ref()).await?;
+    let changes = studio_review::changes(active_review.as_ref().map(|(_, review)| review), &review);
+    let pages: Vec<Value> = subject
+        .contents
+        .pages
+        .iter()
+        .map(|page| {
+            json!({
+                "id": page.id,
+                "slug": page.page.slug,
+                "title": page.page.title,
+                "navigation": page.page.navigation.as_ref().map(|entry| &entry.label),
+                "audience": page.page.audience.as_ref().map(|audience| &audience.roles),
+                "tree": page.tree,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "offer": {
+            "id": subject.offer.id,
+            "feature": subject.feature.slug,
+            "version": subject.artifact.version,
+            "artifactDigest": subject.artifact.digest,
+            "manifestDigest": subject.artifact.descriptor["manifest"]["digest"],
+            "reportDigest": subject.run.report_digest,
+            "buildId": subject.run.id,
+            "contractDigest": subject.artifact.contract_digest,
+            "catalogDigest": subject.offer.catalog_digest,
+            "fixturesDigest": subject.offer.fixtures_digest,
+        },
+        "kind": "tested_artifact",
+        "tenant": tenant.external_id,
+        "pages": pages,
+        "storage": subject.contents.storage_document,
+        "fixtures": fixtures,
+        "review": review,
+        "active": active_review.map(|(artifact, _)| json!({ "version": artifact.version, "artifactDigest": artifact.digest })),
+        "changes": changes,
+        "binding": binding,
+        "problem": problem,
+    }))
+}
+
+async fn active_review(
+    subject: &Subject,
+    contract: Option<&Value>,
+) -> laravel::Result<Option<(Artifact, studio_review::Review)>> {
+    let Some(installation) = &subject.installation else {
+        return Ok(None);
+    };
+    let artifact = Artifact::find(installation.artifact_id).await?.or_not_found()?;
+    let contents = revision_contents::load(&artifact).await?;
+    let operations = installation.collection_operations.clone();
+    let review = studio_review::review(&contents, &operations, contract);
+    Ok(Some((artifact, review)))
+}
+
+/// One of the principal's own requests (another tenant's id is not found).
+pub async fn request(principal: &Principal, id: Uuid) -> laravel::Result<Value> {
+    let request = PublicationRequest::query()
+        .filter(
+            PublicationRequest::id.eq(id)
+                & PublicationRequest::environment_id.eq(principal.environment_id)
+                & PublicationRequest::tenant_id.eq(principal.tenant_id),
+        )
+        .first()
+        .await?
+        .or_not_found()?;
+    Ok(json!(publication_status::view(&request).await?))
+}
