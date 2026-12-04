@@ -1,0 +1,8 @@
+{
+  "$comment": "Local development settings for `eachform dev` (no secrets). `eachform dev trust` adds the kit pins; commit them.",
+  "kit": "eachform-devkit",
+  "config": "eachform/eachform.local.json",
+  "fixtures": ["inspection-panel-demo"],
+  "runtimePort": 7310,
+  "appOrigin": "http://127.0.0.1:3310"
+}

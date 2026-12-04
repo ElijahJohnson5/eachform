@@ -1,0 +1,8 @@
+node_modules/
+public/
+# The dev kit from your Eachform provider (its pins are in eachform.dev.json).
+eachform-devkit/
+# Written by `eachform dev up`: runtime key, runtime config, host settings (secret).
+.eachform/
+# Exported on every `npm run eachform:up`.
+eachform/contract.json
