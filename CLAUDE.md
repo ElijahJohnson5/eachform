@@ -10,6 +10,7 @@ Spec: `docs/spec/eachform-software-implementation-plan.md`. Plan and work packag
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `apps/management/`              | Control plane: Laravel Rust + Inertia React. Read its `AGENTS.md` and `.agents/skills/` (framework docs) before changing it |
 | `apps/reference-field-service/` | Ordinary host app used as the integration testbed (Phase 1)                                                                 |
+| `apps/marketing/`               | eachform.io: static Astro site, independent of the product stack. Claims follow `src/lib/claims.ts`; see its README         |
 | `crates/protocol`               | Rust wire types, canonical JSON, verification                                                                               |
 | `crates/runtime`                | Customer-adjacent sidecar: sandbox, feature storage, snapshot sync                                                          |
 | `crates/build-worker`           | Disposable compiler/validator for untrusted feature source                                                                  |
@@ -34,6 +35,7 @@ mise run refapp:test                 # reference app DB tests (needs infra:up)
 mise run tls:check                   # Postgres TLS 1.3 + X25519MLKEM768 assertions (needs infra:up)
 mise run e2e                         # Phase 1 exit gate: real runtime + Next app + Chromium (needs infra:up, e2e:browsers)
 mise run test:timing                 # strict latency suite (quiet machine only); see docs/testing.md
+mise run marketing:dev | marketing:e2e  # eachform.io site: local dev, browser tests (needs e2e:browsers)
 mise tasks                           # list all tasks
 ```
 
