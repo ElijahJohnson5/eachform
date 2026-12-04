@@ -9,9 +9,6 @@
 
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import type { ParseArgsConfig } from 'node:util';
-
-import { PROTOCOL_VERSION } from '@eachform/protocol';
 
 import {
   buildStart,
@@ -31,15 +28,26 @@ import type { ConfigEnvironment } from './config.ts';
 import { devDown, devPin, devStatus, devTrust, devUp, nodeDevIo } from './dev.ts';
 import type { DevIo } from './dev.ts';
 import { ApiError, CliError, UsageError, printable } from './errors.ts';
+import {
+  API_OPTIONS,
+  APP_ENV,
+  collectionOperations,
+  listFlag,
+  requiredFlag,
+  seconds,
+  stringFlag,
+} from './flags.ts';
+import type { CommandSpec, Values } from './flags.ts';
 import { DEFAULT_TIMEOUT_MS, ManagementClient, parseApiUrl } from './http.ts';
 import { planBuild, planCheck } from './plan/commands.ts';
+import {
+  PUBLICATION_COMMANDS,
+  isPublicationCommand,
+  publicationDispatch,
+} from './publication-commands.ts';
+import { USAGE, versionBanner } from './usage.ts';
 
-export const CLI_VERSION = '0.0.0';
-
-/** Returns the CLI version banner. */
-export function versionBanner(version: string = CLI_VERSION): string {
-  return `eachform ${version} (protocol ${PROTOCOL_VERSION})`;
-}
+export { CLI_VERSION, USAGE, versionBanner } from './usage.ts';
 
 /** Everything the CLI touches outside itself; `nodeIo()` in `bin.ts`, fakes in tests. */
 export interface CliIo extends CommandIo, ConfigEnvironment {
@@ -47,84 +55,6 @@ export interface CliIo extends CommandIo, ConfigEnvironment {
   readonly readStdin: () => Promise<string>;
   /** For `eachform dev`: working directory, Docker, ports (default: this process; tests fake it). */
   readonly dev?: DevIo;
-}
-
-export const USAGE: string = `${versionBanner()}
-
-Usage: eachform <command> [options]
-
-  login --api-url <url> [--token <token> | --token-stdin]
-                                  Check a CLI token and store it (config file, mode 0600)
-  logout                          Delete the stored token
-  contracts push <file> --app <app> --env <env>
-                                  Register a contract bundle (immutable; same digest is a no-op)
-  contracts activate <digest> --app <app> --env <env>
-                                  Make a registered contract the environment's active one
-  feature push <dir> --app <app> [--feature <id>]
-                                  Push a feature's source as a draft revision (idempotent)
-  build start --app <app> --feature <id> --revision <n> --env <env> [--wait]
-                                  Build a draft against the environment's active contract
-  build status <build-id> [--wait]
-                                  Show a build: stages, diagnostics, tests, artifact digest
-  release approve <build-id> --digest <sha256:…> [--trust-root <file>]
-                                  Approve (sign) exactly that artifact digest
-  install <tenant> <feature> --app <app> --env <env> --artifact <sha256:…>
-          [--grant <permission>]... [--collection <name>]...
-          [--operations <collection>=<op>[,<op>]...]...
-                                  Install an approved artifact for a tenant; --operations grants
-                                  page record operations (read, list, create, update,
-                                  transition) on a
-                                  granted collection (none without it)
-  disable <tenant> <feature> --app <app> --env <env> --reason <text>
-  rollback <tenant> <feature> --app <app> --env <env> --reason <text>
-  installations list --app <app> --env <env>
-                                  Desired vs observed state of every installation
-
-Local development (run in the app directory, next to eachform.dev.json; needs Docker):
-  dev trust [--kit <dir>]         Check a dev kit and record its pins in eachform.dev.json
-  dev up [--kit <dir>]            Check the kit against the pins, start the runtime on
-                                  127.0.0.1 and write the host settings to .eachform/dev.env
-  dev status                      Show the dev runtime's container and health
-  dev down [--purge]              Stop and remove the dev runtime (--purge: delete .eachform/)
-  dev pin <eachform.local.json>   Pin a runtime config to its contract and feature manifests
-
-Feature plans (local, no API):
-  plan check <plan.json> --catalog <file> --contract <file> [--json]
-                                  Check a feature plan against a capability catalog and contract
-  plan build <plan.json> --catalog <file> --contract <file> --out <dir> [--json]
-                                  Check the plan, then write its feature bundle into <dir>
-
-Options for every command that calls the API:
-  --api-url <url>        Management URL (default: $EACHFORM_API_URL, then the config file)
-  --ca-file <file>       PEM CA to trust for https (default: $EACHFORM_CA_FILE)
-  --allow-plain-http     Allow http:// to a host that is not loopback (the token is sent in clear)
-  --timeout <seconds>    Per request (default 30); with --wait, the total wait (default 900)
-  --json                 Print the API's JSON instead of a summary
-
-The token comes from $EACHFORM_TOKEN, else the config file ($EACHFORM_CONFIG, else
-$XDG_CONFIG_HOME/eachform/config.json, else ~/.config/eachform/config.json). https is TLS 1.3
-with X25519MLKEM768 key exchange only.`;
-
-type Options = NonNullable<ParseArgsConfig['options']>;
-
-const API_OPTIONS = {
-  'api-url': { type: 'string' },
-  'ca-file': { type: 'string' },
-  'allow-plain-http': { type: 'boolean' },
-  timeout: { type: 'string' },
-  json: { type: 'boolean' },
-} as const satisfies Options;
-
-const APP_ENV = {
-  app: { type: 'string' },
-  env: { type: 'string' },
-} as const satisfies Options;
-
-interface CommandSpec {
-  readonly positionals: readonly string[];
-  readonly options: Options;
-  /** Whether it calls the API (and so needs settings). */
-  readonly api: boolean;
 }
 
 const COMMANDS = {
@@ -196,6 +126,7 @@ const COMMANDS = {
     api: true,
   },
   'installations list': { positionals: [], options: { ...API_OPTIONS, ...APP_ENV }, api: true },
+  ...PUBLICATION_COMMANDS,
   'dev trust': { positionals: [], options: { kit: { type: 'string' } }, api: false },
   'dev up': { positionals: [], options: { kit: { type: 'string' } }, api: false },
   'dev status': { positionals: [], options: {}, api: false },
@@ -226,39 +157,6 @@ type CommandName = keyof typeof COMMANDS;
 
 function isCommand(name: string): name is CommandName {
   return Object.hasOwn(COMMANDS, name);
-}
-
-/** Parsed flags: strings, booleans and string lists. */
-type Values = Readonly<
-  Record<string, string | boolean | readonly (string | boolean)[] | undefined>
->;
-
-function stringFlag(values: Values, name: string): string | undefined {
-  const value = values[name];
-  return typeof value === 'string' ? value : undefined;
-}
-
-function requiredFlag(values: Values, name: string): string {
-  const value = stringFlag(values, name);
-  if (value === undefined || value === '') throw new UsageError(`--${name} is required`);
-  return value;
-}
-
-function listFlag(values: Values, name: string): readonly string[] {
-  const value = values[name];
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string')
-    : [];
-}
-
-function seconds(values: Values, fallback: number): number {
-  const text = stringFlag(values, 'timeout');
-  if (text === undefined) return fallback;
-  const value = Number(text);
-  if (!/^\d{1,6}$/u.test(text) || value < 1) {
-    throw new UsageError('--timeout must be a whole number of seconds (1 to 999999)');
-  }
-  return value;
 }
 
 function readCa(io: CliIo, values: Values): string | undefined {
@@ -434,6 +332,7 @@ async function dispatch(
     },
     json: values['json'] === true,
   };
+  if (isPublicationCommand(name)) return publicationDispatch(context, name, positionals, values);
   const [first = '', second = ''] = positionals;
   const target = () => ({
     app: check.app(requiredFlag(values, 'app')),
@@ -516,28 +415,6 @@ async function dispatch(
     default:
       throw new UsageError('unknown command');
   }
-}
-
-const RECORD_OPERATIONS = new Set(['read', 'list', 'create', 'update', 'transition']);
-
-/** `--operations <collection>=<op>[,<op>]` flags as the API's `collectionOperations`. */
-function collectionOperations(flags: readonly string[]): Record<string, string[]> {
-  const granted: Record<string, string[]> = {};
-  for (const flag of flags) {
-    const at = flag.indexOf('=');
-    const collection = check.name(at < 0 ? flag : flag.slice(0, at), '--operations collection');
-    const operations = at < 0 ? [] : flag.slice(at + 1).split(',');
-    if (operations.length === 0 || !operations.every((op) => RECORD_OPERATIONS.has(op))) {
-      throw new UsageError(
-        '--operations must be <collection>=<op>[,<op>] with ops from read, list, create, update, transition',
-      );
-    }
-    if (Object.hasOwn(granted, collection)) {
-      throw new UsageError(`--operations names ${collection} twice`);
-    }
-    granted[collection] = [...new Set(operations)].toSorted();
-  }
-  return granted;
 }
 
 async function dev(

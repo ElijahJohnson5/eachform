@@ -1,0 +1,149 @@
+// Studio's review in FieldOps product language (ADR-0020): what a revision adds or changes, from
+// the control plane's structured facts. Pure functions, so the wording is tested on its own.
+
+export interface ReviewPage {
+  readonly id: string;
+  readonly title: string;
+  readonly navigation: string | null;
+  readonly audience: readonly string[] | null;
+}
+
+export interface ReviewCollection {
+  readonly name: string;
+  readonly description: string | null;
+  readonly accessClass: string | null;
+  readonly anchor: string | null;
+  readonly fields: readonly string[];
+  readonly operations: readonly string[];
+}
+
+export interface ReviewPermission {
+  readonly name: string;
+  readonly description: string | null;
+}
+
+export interface Review {
+  readonly version: string;
+  readonly description: string | null;
+  readonly pages: readonly ReviewPage[];
+  readonly collections: readonly ReviewCollection[];
+  readonly permissions: readonly ReviewPermission[];
+  readonly hostDecides: boolean;
+}
+
+export interface ReviewChange {
+  readonly kind: string;
+  readonly subject: string;
+  readonly before: unknown;
+  readonly after: unknown;
+}
+
+/** Said wherever metadata cannot decide who sees what. */
+export const HOST_DECIDES = 'Final access is decided by FieldOps on every request.';
+
+const OPERATION_WORDS: Readonly<Record<string, string>> = {
+  read: 'open',
+  list: 'list',
+  create: 'add',
+  update: 'edit',
+  transition: 'change the status of',
+};
+
+const ROLE_WORDS: Readonly<Record<string, string>> = {
+  admin: 'administrators',
+  supervisor: 'supervisors',
+  technician: 'technicians',
+};
+
+function list(words: readonly string[]): string {
+  if (words.length <= 1) return words.join('');
+  return `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+}
+
+function quoted(value: unknown): string {
+  return typeof value === 'string' ? `“${value}”` : 'none';
+}
+
+function strings(value: unknown): readonly string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
+
+function pageTitle(review: Review, id: string): string {
+  return review.pages.find((page) => page.id === id)?.title ?? id;
+}
+
+/** Who a page is meant for, or the host's rule when it names nobody. */
+export function audienceText(audience: readonly string[] | null): string {
+  if (!audience || audience.length === 0)
+    return `Anyone FieldOps lets open feature pages. ${HOST_DECIDES}`;
+  return `Meant for ${list(audience.map((role) => ROLE_WORDS[role] ?? role))}. ${HOST_DECIDES}`;
+}
+
+/** What people can do with a collection's records, from the proposed operations. */
+export function operationsText(collection: ReviewCollection): string {
+  const verbs = collection.operations.map((operation) => OPERATION_WORDS[operation] ?? operation);
+  const scope =
+    collection.accessClass === 'job-anchored' && collection.anchor
+      ? ', each record tied to a job; FieldOps checks the job for every person and record'
+      : '';
+  return verbs.length === 0
+    ? `Stores ${collection.name} records; the pages do not use them${scope}.`
+    : `People can ${list(verbs)} ${collection.name} records${scope}.`;
+}
+
+/** One sentence per change against the active revision. */
+export function changeText(change: ReviewChange, candidate: Review): string {
+  switch (change.kind) {
+    case 'version':
+      return `Replaces revision ${String(change.before)} with ${String(change.after)}.`;
+    case 'page_added':
+      return `Adds the page ${quoted(change.after)}.`;
+    case 'page_removed':
+      return `Removes the page ${quoted(change.before)}.`;
+    case 'page_title':
+      return `Renames the page ${quoted(change.before)} to ${quoted(change.after)}.`;
+    case 'navigation':
+      return change.after === null
+        ? `Takes ${quoted(pageTitle(candidate, change.subject))} out of the menu.`
+        : change.before === null
+          ? `Adds ${quoted(change.after)} to the menu.`
+          : `Renames the menu entry ${quoted(change.before)} to ${quoted(change.after)}.`;
+    case 'audience':
+      return `Changes who ${quoted(pageTitle(candidate, change.subject))} is for: ${audienceText(strings(change.after))}`;
+    case 'page_content': {
+      const added = strings(change.after);
+      const removed = strings(change.before);
+      const parts = [
+        ...(added.length > 0 ? [`shows ${list(added.map((label) => `“${label}”`))}`] : []),
+        ...(removed.length > 0
+          ? [`no longer shows ${list(removed.map((label) => `“${label}”`))}`]
+          : []),
+      ];
+      return `${quoted(pageTitle(candidate, change.subject))} ${list(parts)}.`;
+    }
+    case 'collection_added':
+      return `Starts storing ${change.subject} records.`;
+    case 'collection_removed':
+      return `Stops using ${change.subject} records (they are kept, not deleted).`;
+    case 'collection_fields': {
+      const after = typeof change.after === 'object' && change.after !== null ? change.after : {};
+      const added = strings(Reflect.get(after, 'added'));
+      const version = Reflect.get(after, 'version');
+      const what =
+        added.length > 0
+          ? `Adds ${list(added.map((field) => `“${field}”`))} to ${change.subject} records`
+          : `Changes how ${change.subject} records are stored`;
+      return `${what} (layout ${String(version)}). Once records are saved this way, an older revision may not be restorable.`;
+    }
+    case 'operations':
+      return `Changes what people can do with ${change.subject} records: ${list(strings(change.after).map((op) => OPERATION_WORDS[op] ?? op))}.`;
+    case 'permission_added':
+      return `Asks for the FieldOps permission ${quoted(change.subject)}.`;
+    case 'permission_removed':
+      return `No longer uses the FieldOps permission ${quoted(change.subject)}.`;
+    default:
+      return `Changes ${change.subject || 'the revision'}.`;
+  }
+}

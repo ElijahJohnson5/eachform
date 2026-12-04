@@ -4,11 +4,18 @@ import { Agent } from 'node:https';
 import { CSRF_HEADER, CSRF_HEADER_VALUE, STUDIO_INSTANCE_HEADER } from './browser-headers.ts';
 import type { TrustedContext } from './context.ts';
 import { httpsRequest } from './https-request.ts';
-import { isJsonObject } from './json-data.ts';
+import { isJsonObject, type JsonObject } from './json-data.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
+import {
+  publishingOperation,
+  readPublishingBody,
+  readRefusal,
+  type PublishingOperation,
+} from './studio-publishing.ts';
 import { secureTlsOptions, type SecureTlsInput } from './tls.ts';
 
 export { STUDIO_INSTANCE_HEADER } from './browser-headers.ts';
+export type { StudioRefusal } from './studio-publishing.ts';
 
 const UPSTREAM_TIMEOUT_MS = 5_000;
 const MAX_RESPONSE_BYTES = 16 * 1024;
@@ -70,7 +77,11 @@ export function studioInstanceFor(context: TrustedContext): string {
     .digest('base64url');
 }
 
-type Operation = { readonly method: 'GET' | 'POST'; readonly path: string };
+type Operation = {
+  readonly method: 'GET' | 'POST';
+  readonly path: string;
+  readonly publishing?: PublishingOperation;
+};
 
 function operation(method: string, segments: readonly string[]): Operation | undefined {
   const [surface, id] = segments;
@@ -83,7 +94,8 @@ function operation(method: string, segments: readonly string[]): Operation | und
   if (method === 'GET' && segments.length === 2 && surface === 'drafts' && id && UUID.test(id)) {
     return { method, path: `drafts/${id}` };
   }
-  return undefined;
+  const publishing = publishingOperation(method, segments);
+  return publishing && { method: publishing.method, path: publishing.path, publishing };
 }
 
 function allowedRequest(request: Request, origin: string): boolean {
@@ -107,8 +119,11 @@ async function isEmptyBody(request: Request): Promise<boolean> {
   }
 }
 
-async function responseObject(response: Response): Promise<Record<string, unknown> | undefined> {
-  const bytes = await readLimited(response.body, MAX_RESPONSE_BYTES);
+async function responseObject(
+  response: Response,
+  maxBytes: number = MAX_RESPONSE_BYTES,
+): Promise<JsonObject | undefined> {
+  const bytes = await readLimited(response.body, maxBytes);
   if (!bytes) return undefined;
   const result: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   return isJsonObject(result) ? result : undefined;
@@ -217,7 +232,10 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
         return studioResponse(403, { code: 'forbidden' });
       const target = operation(request.method, segments);
       if (!target) return studioResponse(404, { code: 'not_found' });
-      if (new URL(request.url).search || !(await isEmptyBody(request))) {
+      if (new URL(request.url).search) return studioResponse(400, { code: 'bad_request' });
+      const bodyKind = target.publishing?.body;
+      const payload = bodyKind ? await readPublishingBody(request, bodyKind) : undefined;
+      if (bodyKind ? !payload : !(await isEmptyBody(request))) {
         return studioResponse(400, { code: 'bad_request' });
       }
 
@@ -255,10 +273,22 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
           return studioResponse(503, { code: 'studio_unavailable' });
         }
 
-        const result = await send(target.method, target.path, token, signal);
+        const result = await send(target.method, target.path, token, signal, payload);
+        if (target.publishing && result.status === 409) {
+          const refusal = readRefusal(await responseObject(result));
+          return refusal
+            ? studioResponse(409, refusal)
+            : studioResponse(503, { code: 'studio_unavailable' });
+        }
         if (!result.ok) {
           await result.body?.cancel();
           return upstreamError(result.status, false);
+        }
+        if (target.publishing) {
+          const body = await responseObject(result, target.publishing.maxResponseBytes);
+          return body && target.publishing.accepts(body, context)
+            ? studioResponse(result.status === 201 ? 201 : 200, body)
+            : studioResponse(503, { code: 'studio_unavailable' });
         }
         const body = await responseObject(result);
         const data =

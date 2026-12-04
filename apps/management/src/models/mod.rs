@@ -12,6 +12,7 @@ mod installation;
 mod invitation;
 mod membership;
 mod organization;
+mod publication;
 mod runtime_instance;
 mod user;
 
@@ -32,5 +33,6 @@ pub use installation::{DesiredState, Installation};
 pub use invitation::Invitation;
 pub use membership::{Ability, Membership, MembershipFactory, Role};
 pub use organization::{Organization, OrganizationFactory, OrganizationPolicy};
+pub use publication::{InstallationRevision, PublicationKind, PublicationRequest, PublicationState, StudioOffer};
 pub use runtime_instance::{RuntimeInstance, RuntimeState};
 pub use user::{User, UserFactory};

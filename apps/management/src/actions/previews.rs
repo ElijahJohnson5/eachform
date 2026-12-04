@@ -73,7 +73,31 @@ pub async fn check_fixtures(
     Ok(issues)
 }
 
-fn check(
+/// Problems of `value` against a JSON Schema (2020-12, offline, linear-time patterns), as
+/// `(instance path, message)`; `None` when the schema does not compile.
+pub fn schema_errors(schema: &Value, value: &Value) -> Option<Vec<(String, String)>> {
+    let validator = jsonschema::options()
+        .with_draft(Draft::Draft202012)
+        .offline()
+        .should_validate_formats(false)
+        .with_pattern_options(PatternOptions::regex().size_limit(PATTERN_SIZE_LIMIT))
+        .build(schema)
+        .ok()?;
+    Some(
+        validator
+            .iter_errors(value)
+            .take(MAX_ERRORS)
+            .map(|error| {
+                (
+                    error.instance_path().as_str().to_owned(),
+                    error.masked().to_string().chars().take(300).collect(),
+                )
+            })
+            .collect(),
+    )
+}
+
+pub(crate) fn check(
     schemas: &BTreeMap<String, Map<String, Value>>,
     target: Target,
     name: &str,
@@ -94,23 +118,8 @@ fn check(
         ));
         return;
     };
-    let validator = jsonschema::options()
-        .with_draft(Draft::Draft202012)
-        .offline()
-        .should_validate_formats(false)
-        .with_pattern_options(PatternOptions::regex().size_limit(PATTERN_SIZE_LIMIT))
-        .build(&Value::Object(schema.clone()));
-    let validator = match validator {
-        Ok(validator) => validator,
-        Err(_) => {
-            issues.push(issue(String::new(), "The contract schema does not compile.".to_owned()));
-            return;
-        }
-    };
-    for error in validator.iter_errors(value).take(MAX_ERRORS) {
-        issues.push(issue(
-            error.instance_path().as_str().to_owned(),
-            error.masked().to_string().chars().take(300).collect(),
-        ));
+    match schema_errors(&Value::Object(schema.clone()), value) {
+        Some(errors) => issues.extend(errors.into_iter().map(|(path, message)| issue(path, message))),
+        None => issues.push(issue(String::new(), "The contract schema does not compile.".to_owned())),
     }
 }

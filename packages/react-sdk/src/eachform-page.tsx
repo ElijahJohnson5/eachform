@@ -41,6 +41,11 @@ export interface EachformPageProps {
   readonly pageEndpoint?: string;
   /** Host adapters, from a `'use client'` module when rendered by a server component. */
   readonly components?: Partial<HostComponents>;
+  /**
+   * A browser client to use instead of the page routes (e.g. `createPreviewPageClient`, which
+   * answers from synthetic data). `submitEndpoint` and `pageEndpoint` are then ignored.
+   */
+  readonly client?: EachformBrowserClient;
   readonly formatValue?: ValueFormatter;
   /** Called for an invalid or failing page (default: `console.warn`). */
   readonly onError?: (event: EachformErrorEvent) => void;
@@ -102,6 +107,7 @@ export function EachformPage({
   submitEndpoint,
   pageEndpoint,
   components,
+  client: givenClient,
   formatValue,
   onError,
   panelErrors,
@@ -109,11 +115,12 @@ export function EachformPage({
   // One client per endpoint pair (createBrowserClient checks they are same-origin paths).
   const client = useMemo(
     () =>
+      givenClient ??
       createBrowserClient({
         ...(submitEndpoint === undefined ? {} : { pageSubmitEndpoint: submitEndpoint }),
         ...(pageEndpoint === undefined ? {} : { pageEndpoint }),
       }),
-    [submitEndpoint, pageEndpoint],
+    [givenClient, submitEndpoint, pageEndpoint],
   );
   return (
     <EachformProvider

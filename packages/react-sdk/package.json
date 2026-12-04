@@ -16,6 +16,11 @@
       "@eachform/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./preview": {
+      "@eachform/source": "./src/preview-pages.ts",
+      "types": "./dist/preview-pages.d.ts",
+      "default": "./dist/preview-pages.js"
     }
   },
   "publishConfig": {
@@ -23,6 +28,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./preview": {
+        "types": "./dist/preview-pages.d.ts",
+        "default": "./dist/preview-pages.js"
       }
     }
   },

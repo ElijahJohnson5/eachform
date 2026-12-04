@@ -11,23 +11,22 @@ export default async function StudioPage() {
   const actor = await requireActor();
   if (actor.role !== 'admin') notFound();
 
+  const instance = {
+    header: STUDIO_INSTANCE_HEADER,
+    value: studioInstanceFor(trustedContextFor(actor)),
+  };
   return (
-    <section className="mx-auto max-w-2xl space-y-6">
+    <section className="mx-auto max-w-3xl space-y-6">
       <header>
         <h1 className="text-2xl font-semibold">Eachform Studio</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Check your workspace connection and save a sample feature draft.
+          Preview the revisions your provider offers, request one for your organization, and restore
+          an earlier one.
         </p>
       </header>
       {/* Keyed and bound to the organization it is rendered for: after a switch the workspace
           starts over, and a tab still showing the old one is refused by the relay. */}
-      <StudioWorkspace
-        key={`${actor.tenantId}:${actor.userId}`}
-        instance={{
-          header: STUDIO_INSTANCE_HEADER,
-          value: studioInstanceFor(trustedContextFor(actor)),
-        }}
-      />
+      <StudioWorkspace key={`${actor.tenantId}:${actor.userId}`} instance={instance} />
     </section>
   );
 }

@@ -5,7 +5,7 @@ use serde_json::json;
 use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::http::handlers::api::{
     build_approvals, build_worker, builds, contract_activations, contracts, drafts, installation_disables,
-    installation_rollbacks, installations, me, runtime, studio,
+    installation_rollbacks, installations, me, publication_requests, runtime, studio, studio_publishing,
 };
 use crate::http::handlers::studio_drafts;
 use crate::support::blobs::MAX_BLOB_BYTES;
@@ -25,6 +25,15 @@ pub fn routes(route: &mut Router) {
                 .post("/drafts", studio_drafts::store)
                 .middleware(LimitBody::bytes(1024));
             route.get("/drafts/{id}", studio_drafts::show);
+            route.get("/features", studio_publishing::index);
+            route.get("/offers/{id}/preview", studio_publishing::preview);
+            route
+                .post("/offers/{id}/publication", studio_publishing::store)
+                .middleware(LimitBody::bytes(4096));
+            route.get("/publications/{id}", studio_publishing::show);
+            route
+                .post("/features/{feature}/rollback", studio_publishing::rollback)
+                .middleware(LimitBody::bytes(1024));
         });
 
         route.prefix("/apps/{app}").group(|route| {
@@ -49,6 +58,21 @@ pub fn routes(route: &mut Router) {
             route.post(
                 "/environments/{environment}/installations/{tenant}/{feature}/rollback",
                 installation_rollbacks::store,
+            );
+            route
+                .post("/environments/{environment}/studio-offers", publication_requests::offer)
+                .middleware(LimitBody::bytes(128 * 1024));
+            route.get(
+                "/environments/{environment}/publication-requests",
+                publication_requests::index,
+            );
+            route.post(
+                "/environments/{environment}/publication-requests/{id}/approve",
+                publication_requests::approve,
+            );
+            route.post(
+                "/environments/{environment}/publication-requests/{id}/refuse",
+                publication_requests::refuse,
             );
         });
 

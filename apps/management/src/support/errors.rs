@@ -85,3 +85,29 @@ pub fn not_found_body(error: &RegistryError) -> Option<serde_json::Value> {
         _ => None,
     }
 }
+
+/// An expected refusal with a stable code that clients act on (Studio, publication requests):
+/// `{"message", "code", "details"}` on the API.
+#[derive(Debug, thiserror::Error, Status)]
+#[error("{message}")]
+#[status(409)]
+pub struct Refusal {
+    pub code: &'static str,
+    pub message: String,
+    pub details: serde_json::Value,
+}
+
+impl Refusal {
+    pub fn plain(code: &'static str, message: impl Into<String>) -> laravel::Error {
+        Self::with(code, message, serde_json::Value::Null)
+    }
+
+    pub fn with(code: &'static str, message: impl Into<String>, details: serde_json::Value) -> laravel::Error {
+        Self {
+            code,
+            message: message.into(),
+            details,
+        }
+        .into()
+    }
+}
