@@ -29,7 +29,8 @@ import { InstallationIndexCache, resolveIndexOptions } from './installation-inde
 import type { IndexRefreshResult, InstallationIndexStatus } from './installation-index.ts';
 import { consoleLogger, safeLogger } from './logger.ts';
 import type { EachformLogger } from './logger.ts';
-import { handlePageRequest, listNavigation, resolvePage } from './page-route.ts';
+import { handlePageRequest } from './page-browser-route.ts';
+import { listNavigation, resolvePage } from './page-route.ts';
 import type {
   ListNavigationOptions,
   NavigationItem,
