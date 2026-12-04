@@ -108,3 +108,15 @@ pages. A feature must get these with no host code of its own.
   `eachform-page-submit.test.tsx`, `validate-pages.test.ts`; CLI: `plan/check.test.ts`,
   `plan/lower.test.ts`.
 - End to end: `tests/e2e/src/equipment.e2e.ts`. Results: `docs/phase0/m2-slice4-collections.md`.
+
+## Addendum: fixed values on create views
+
+Phase B (Customer Issue Tracking on the frozen integration) could not fix a new record's initial
+status. The wire protocol and the SDK already supported it (`createRecord.set` takes literals and
+the SDK merges them before validating); only the plan language lacked it. Create views now take
+`set: { <field>: { "const": <literal> } }`. The checker validates each constant against the
+collection's record schema and counts it toward required fields; it refuses the anchor, fields the
+form also asks for and unknown fields. A browser-sent value for a fixed field is refused as invalid.
+This is plan language only: no host, SDK or runtime change, and existing plans lower
+byte-identically. See `docs/phase0/m2-slice4-collections.md`, "Follow-up: create-view constants and
+schema diagnostics".

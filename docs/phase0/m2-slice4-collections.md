@@ -304,3 +304,187 @@ stale:    409 {"type":"about:blank","title":"Changed by someone else","status":4
 | `src/**`, `app/**`, `migrations/**`, contracts, catalog | 0                                           |
 | `eachform/plans/customer-issue-tracking.plan.json`      | new plan (data)                             |
 | `eachform/eachform.local.json`                          | 1 feature, 1 installation, generation 4 → 5 |
+
+## Follow-up: create-view constants and schema diagnostics
+
+Two generic changes after phase B, on the same branch. Neither names a feature: the checker and
+the lowering still read only the catalog, the plan and the record schemas.
+
+### Constant values on create views (`set`)
+
+FeaturePlanV1 `collectionView` takes an optional `set` (additive): `{ "<field>": { "const":
+<literal> } }`, 1–7 entries (the wire's `createRecord.set` holds at most 8, the anchor included),
+each value a `PlanConstant` (string under the `message` rules, number, boolean or null). Plans
+without `set` validate and lower exactly as before.
+
+- **Checker** (`packages/cli/src/plan/check.ts`): `set` only on `create` views
+  (`plan.view.members` elsewhere). Per field: `plan.set.unknown_field` (not in the record schema),
+  `plan.set.anchor` (the anchor), `plan.set.form_field` (the form also asks for it),
+  `plan.set.value` (the literal is not a value of the field: type, `const`, `enum`, string lengths
+  in code points, `minimum`/`maximum`/exclusive bounds, `multipleOf`; at `…/set/<field>/const`,
+  with the values the field takes as the alternative). Set fields count toward the required
+  fields: `plan.create.missing_required` now reads "which the form neither asks for nor fixes"
+  and suggests `set`.
+- **Lowering** (`lower.ts`): the constants, in field order, then the anchor binding, into the
+  form's `createRecord.set`. The tree is canonicalized, so the written order of `set` does not
+  change a byte.
+- **Protocol**: `protocol/schemas/feature-plan.schema.json` (`set`, `$defs/planConstant`),
+  regenerated TS types, the Rust mirror (`PlanView.set`, `PlanConstant`), one valid fixture
+  (`valid/feature-plan/create-set.json`) and three invalid ones (`set-binding`, `set-empty`,
+  `set-not-scalar`, stage `schema`). No existing fixture digest changed (the expectations diff is
+  additions only).
+- **Plan language only.** No change to `packages/server-sdk`, `packages/react-sdk`,
+  `crates/runtime` or the app's `src`/`app`. Confirmed by reading, not changed: the `ui-tree`
+  schema's `createRecord.set` takes literals (`inputValue`), the runtime resolves a literal to
+  itself (`Expression::Literal` in `api/handlers.rs`), and the SDK's page submit merges the
+  resolved `set` over the form's values before validating the record (`page-submit.ts`). A value
+  for a name that is not a form field is refused whole as `invalid_values`
+  (`submit-handler.ts` `checkValues`).
+
+**This closes the phase B gap** ("status starts at open"). `customer-issue-tracking.plan.json`'s
+log form no longer asks for status and has `"set": { "status": { "const": "open" } }`. Phase B's
+verbatim probe for this (create view with `set`, no status field) is now the committed plan
+(JSON-equal) and checks `plan ok`.
+
+Lowered manifest digests (`eachform plan build`, and the same in `mise run refapp:runtime-config`):
+
+| Plan                    | Before (`ebd3f57`)                                                        | After                                                                     |
+| ----------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| customer-issue-tracking | `sha256:a3edb47e6f8fa230eaae970f6def078d1762b253ecaf8406b5a3de983447dbe1` | `sha256:5e6c52239ef6b33871d5dbcd061dcc0baf15fc3e2b31b336b14ac17fb9d5bc9a` |
+| equipment-management    | `sha256:8dd766649bf079cc761960dfad8a7b0789974230b87ea8e5d5e0e5c6eb7bdffe` | unchanged; every file byte-identical (`diff -r`)                          |
+| scheduled-jobs          | `sha256:1cdba96815b4e24557da52ecb4ddb4497cbda1268a34e465802ca17b0068104e` | unchanged; every file byte-identical (`diff -r`)                          |
+
+The issue plan's only lowered change is in `pages/job-issues.json`: the `status` select is gone
+from form `log`, and its `createRecord.set` is `{"jobId": {"bind": "slot.jobId"}, "status":
+"open"}`.
+
+Evidence against both fixtures (`packages/cli/src/plan/reference-plans.test.ts`, against the
+committed catalog and contract; views are picked by kind, not by name):
+
+- Customer Issue Tracking: the create view lowers to `set` `{jobId: slot.jobId, status: "open"}`
+  and controls `summary`, `details`, `category`, `severity`.
+- Equipment Management, variant without the status control and with
+  `set: { status: { const: "ok" } }`: checks, lowers to `{jobId: slot.jobId, status: "ok"}`, the
+  other controls unchanged.
+- Each collection refuses a constant outside its enum, verbatim:
+  ``plan.set.value … `status` cannot be fixed to "broken": it is not one of "ok", "needs_attention", "out_of_service"``
+  (instead ``Fix `status` to one of "ok", "needs_attention", "out_of_service", or ask for it with a form field.``),
+  and the same for issues with `"closed"` against `"open", "in_progress", "resolved"`.
+- Each collection refuses the anchor, a form field and an unknown field in `set`
+  (`plan.set.anchor`, `plan.set.form_field`, `plan.set.unknown_field`).
+
+`tests/e2e/src/issues.e2e.ts`: the log form has no status control (in the browser and in the
+page's tree: controls `summary`, `details`, `category`, `severity`; `createRecord.set`
+`{jobId: {bind: slot.jobId}, status: "open"}`); a logged issue is stored with status `open`
+(version 1) and is in the queue's open list; a create that carries `status` (`open`,
+`in_progress` or `resolved`) is refused whole and nothing is stored. Issues that the queue test
+needs in progress or resolved now start open and move through the status page. The refusal,
+verbatim (`E2E_VERBOSE=1`; the same for all three values, trace ids vary):
+
+```
+422 {"type":"about:blank","title":"Invalid values","status":422,"detail":"Some values are not valid.","code":"invalid_values","traceId":"d04e045ea34395e22b3ecc60eb63c4a3"}
+```
+
+### Schema-stage diagnostics
+
+`plan check` used to stop at the first schema error and print Ajv's first five messages as one
+diagnostic at `/`. It now reports one `plan.schema` diagnostic (code unchanged) per distinct
+problem, at the offending value's JSON pointer (an unknown member: the member itself), naming the
+member for missing and unknown members, and with an alternative that says what the object takes.
+A failed `oneOf`/`anyOf` is explained by its most relevant alternative: each branch is validated
+on its own and the one whose errors sit least at the value itself wins (a collection view is
+explained as a collection view, never as "missing `source`"); alternatives that each fail for one
+reason merge ("must be string, number, boolean or null"; "must have one of 'view', 'views'").
+The stale "pages with one list or detail view each" hint is replaced; problems without a
+specific hint get an accurate one-sentence summary of the plan schema.
+
+The explanation is generic and lives in the protocol package (`explainSchema` in
+`packages/protocol/src/explain.ts`, a second Ajv instance with `allErrors` and `verbose`, used
+only after validation failed); wire validation (`validateSchema`) is unchanged. Unit tests:
+`packages/protocol/src/explain.test.ts` (every schema-stage invalid fixture of every document is
+explained), `packages/cli/src/plan/check.test.ts` and, on the verbatim inputs below
+(`packages/cli/src/plan/regressions/`, JSON-equal to the originals, reformatted),
+`reference-plans.test.ts`.
+
+Authoring experiment, round 2 (`draft-2`). Before:
+
+```
+error plan.schema at /: not a valid feature plan (schema): schema: /pages/safety/navigation: must NOT have additional properties
+  instead: Follow protocol/schemas/feature-plan.schema.json: planVersion 1, feature, pins, permissions and pages with one list or detail view each.
+error: the plan has errors (see above)
+```
+
+After (the second navigation entry and the field without `type` were in this draft all along;
+the model met them one round at a time):
+
+```
+error plan.schema at /pages/safety/navigation/placement: must NOT have additional property 'placement'
+  instead: Remove `placement`: NavigationEntry takes `label`, `order`.
+error plan.schema at /pages/unresolved/navigation/placement: must NOT have additional property 'placement'
+  instead: Remove `placement`: NavigationEntry takes `label`, `order`.
+error plan.schema at /collections/hazards/record/properties/severity: must have required property 'type'
+  instead: Add `type`: StringField takes `type`, `title`, `description`, `enum`, `const`, `minLength`, `maxLength`.
+error: the plan has errors (see above)
+```
+
+Authoring experiment, round 3 (`draft-3`). Before:
+
+```
+error plan.schema at /: not a valid feature plan (schema): schema: /collections/hazards/record/properties/severity: must have required property 'type'; /collections/hazards/record/properties/severity: must have required property 'type'; /collections/hazards/record/properties/severity: must have required property 'type'; /collections/hazards/record/properties/severity: must have required property 'type'; /collections/hazards/record/properties/severity: must have required property 'type'
+  instead: Follow protocol/schemas/feature-plan.schema.json: planVersion 1, feature, pins, permissions and pages with one list or detail view each.
+error: the plan has errors (see above)
+```
+
+After:
+
+```
+error plan.schema at /collections/hazards/record/properties/severity: must have required property 'type'
+  instead: Add `type`: StringField takes `type`, `title`, `description`, `enum`, `const`, `minLength`, `maxLength`.
+error: the plan has errors (see above)
+```
+
+Phase B, create view with `set` (probe 1). Before:
+
+```
+error plan.schema at /: not a valid feature plan (schema): schema: /pages/job-issues/views/1: must have required property 'source'; /pages/job-issues/views/1: must NOT have additional properties; /pages/job-issues/views/1: must match exactly one schema in oneOf
+  instead: Follow protocol/schemas/feature-plan.schema.json: planVersion 1, feature, pins, permissions and pages with one list or detail view each.
+error: the plan has errors (see above)
+```
+
+After:
+
+```
+plan ok (catalog sha256:d471ba8585a940cc829b5d562b21fc4aae0e9b81a23f319b017fdffbf4dcdbe8)
+```
+
+The branch choice on a collection view that is still invalid, phase B's `sort` probe (probe 6),
+before: the same `required property 'source'` / `additional properties` / `oneOf` triple at
+`/pages/issue-queue/views/0`. After:
+
+```
+error plan.schema at /pages/issue-queue/views/0/sort: must NOT have additional property 'sort'
+  instead: Remove `sort`: CollectionView takes `id`, `kind`, `title`, `collection`, `where`, `limit`, `record`, `anchor`, `set`, `fields`, `links`, `submitLabel`.
+error: the plan has errors (see above)
+```
+
+Not addressed here (finding 3 of the authoring experiment): the plan schema still refers to
+`common` and `feature-storage` definitions an author given only the plan schema cannot see; the
+diagnostics now name what an object takes, which covered both rounds above.
+
+### Commands and exit status (follow-up)
+
+| Command                                                                       | Exit | Notes                                                                                      |
+| ----------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------ |
+| `node packages/protocol/scripts/generate.ts`, `node …/fixture-digests.ts`     | 0    | Types regenerated; 190 digests, the diff only adds `create-set.json`                       |
+| `mise x -- pnpm exec tsc -b`                                                  | 0    |                                                                                            |
+| `mise run ts:lint`                                                            | 0    |                                                                                            |
+| `pnpm exec oxfmt --check` (changed files)                                     | 0    |                                                                                            |
+| `mise run repo:lint`                                                          | 0    |                                                                                            |
+| `mise run protocol:check`                                                     | 0    | No generated drift                                                                         |
+| `cargo nextest run -p eachform-protocol --locked`                             | 0    | 67 passed, conformance included (new valid and invalid fixtures)                           |
+| `cargo clippy -p eachform-protocol --all-targets -- -D warnings`, `cargo fmt` | 0    |                                                                                            |
+| `pnpm exec vitest run packages/cli packages/protocol`                         | 0    | 19 files, 1533 tests                                                                       |
+| `node … bin.ts plan check` on the four verbatim inputs                        | 1, 0 | Rounds 2 and 3 and probe 6 exit 1 with the diagnostics above; probe 1 `plan ok`            |
+| `mise run refapp:runtime-config`                                              | 0    | Issue tracking `sha256:5e6c5223…fb9d5bc9a`; equipment and scheduled jobs digests as before |
+| `mise run refapp:test`                                                        | 0    | 117 passed                                                                                 |
+| `mise run e2e`                                                                | 0    | 9 files, 76 tests (75 before + 1)                                                          |
