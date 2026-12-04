@@ -10,9 +10,11 @@
 > `file:` dependency next to `@eachform/server` and `@eachform/react`, and pin it with npm
 > `overrides` (`"@eachform/protocol": "$@eachform/protocol"`), so that the package manager never
 > looks it up on the public registry. `examples/independent-host` is a minimal Level 1 host set
-> up this way. `mise run onboarding:smoke` packs the SDKs, installs them into a copy of that
-> host outside the repository and renders its panel through the runtime sidecar. Results:
-> `docs/phase0/m2-sdk-onboarding-trial.md`.
+> up this way. **Local runtime without Rust:** `mise run devkit:pack` builds a dev kit (runtime
+> image archive, SDK tarballs, demo fixture, checksums). The app pins it in `eachform.dev.json`,
+> and `eachform dev up` starts the runtime in Docker; see that example's README.
+> `mise run onboarding:smoke` follows the README in a copy outside the repository. Results:
+> `docs/phase0/m2-sdk-onboarding-trial.md` and `docs/phase0/m2-slice2-onboarding.md`.
 
 An integration has three parts: register a small contract on your server, put the guard inside
 the operation it protects, and render a slot. You can adopt UI only, hooks only, or both. For

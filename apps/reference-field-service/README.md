@@ -136,7 +136,7 @@ the host has recorded it (`jobs.recordInspection` or "Mark checklist complete").
 | `app/api/eachform/submit/route.ts`              | Same-origin submit route for feature forms (`eachform.handleSubmitRequest`)                                                                                                                                              |
 | `migrations/0005_*.sql`, `0006_*.sql`           | Feature storage table `eachform.feature_storage` (the SDK's Postgres adapter DDL, then the schema rename)                                                                                                                |
 | `src/server/audit/action-audit.ts`              | The app's action audit log (`onAudit`), table `action_audit_events` (migration 0004)                                                                                                                                     |
-| `src/scripts/pin-runtime-config.ts`             | Sets `contractDigest`/`manifestDigest` in the assembled runtime config                                                                                                                                                   |
+| `eachform dev pin` (`@eachform/cli`)            | Sets `contractDigest`/`manifestDigest` in the assembled runtime config (`refapp:runtime-config`)                                                                                                                         |
 
 **Identity.** The trusted context is built from the same authentication as the REST API
 (`authenticateRequest`: bearer token, or session cookie plus same-origin check): tenant = the
@@ -232,7 +232,7 @@ src/server/                  server-only code (`import 'server-only'`)
   jobs/queries.ts            list/detail reads scoped to the actor
 src/ui/                      formatting, status badge, feature slot and its host components
 src/scripts/                 CLI entry points (migrate, seed, complete-jobs, create-api-token,
-                             export-contract, pin-runtime-config)
+                             export-contract)
 eachform/                    exported contract + the runtime's local installation config
 migrations/                  SQL migrations, applied in order and recorded in schema_migrations
 ```

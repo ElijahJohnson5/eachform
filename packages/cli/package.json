@@ -2,7 +2,7 @@
   "name": "@eachform/cli",
   "version": "0.0.0",
   "private": true,
-  "description": "The eachform command-line client for the control plane: login, contracts, feature drafts, builds, releases and installations.",
+  "description": "The eachform command-line client: the control plane (login, contracts, feature drafts, builds, releases, installations) and the local dev runtime (eachform dev).",
   "bin": {
     "eachform": "./dist/bin.js"
   },

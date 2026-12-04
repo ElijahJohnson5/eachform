@@ -373,7 +373,7 @@ run = [
   "cp apps/reference-field-service/eachform/contracts/fieldservice.contract.json target/refapp-runtime/contracts/",
   "cp -R target/features/installation-compliance target/refapp-runtime/features/",
   # Pin the contract and the freshly built manifest by digest (contractDigest, manifestDigest).
-  "node --conditions=@eachform/source apps/reference-field-service/src/scripts/pin-runtime-config.ts target/refapp-runtime/eachform.local.json",
+  "node --conditions=@eachform/source packages/cli/src/bin.ts dev pin target/refapp-runtime/eachform.local.json",
 ]
 
 [tasks."refapp:runtime:up"]
@@ -528,7 +528,12 @@ env.EACHFORM_STORAGE_TEST = "1"
 env.STORAGE_TEST_DATABASE_URL = "postgres://eachform_runtime:{{env.EACHFORM_RUNTIME_DB_PASSWORD | default(value='eachform_runtime')}}@127.0.0.1:{{env.POSTGRES_PORT}}/eachform_runtime?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 env.STORAGE_TEST_REDIS_URL = "redis://127.0.0.1:{{env.REDIS_PORT | default(value='63790')}}"
 
-# --- M2 onboarding (docs/phase0/m2-sdk-onboarding-trial.md) ----------------------------------
+# --- M2 onboarding (docs/phase0/m2-sdk-onboarding-trial.md, m2-slice2-onboarding.md) ---------
+[tasks."devkit:pack"]
+description = "Build the Eachform dev kit (target/eachform-devkit): runtime image archive (Rust compiled inside Docker), SDK tarballs, demo fixture and a sha256 manifest, for developers outside the repo"
+# Imports the CLI's archive and fixture checks from source (@eachform/source).
+run = "node --conditions=@eachform/source scripts/devkit-pack.ts"
+
 [tasks."onboarding:smoke"]
-description = "Level 1 SDK onboarding smoke: pack the SDKs, install them into examples/independent-host copied outside the repo, run it with the runtime sidecar on 127.0.0.1:3310/7310 and assert in Chromium (needs e2e:browsers; ONBOARDING_COLD=1 for an empty npm cache)"
-run = "node scripts/onboarding-smoke.ts"
+description = "Level 1 onboarding smoke: build the dev kit, copy examples/independent-host and the kit outside the repo, follow its README (npm install, eachform:trust, eachform:up, npm start) on 127.0.0.1:3310/7310 and assert in Chromium, plus the dev command's refusals (needs Docker and e2e:browsers; ONBOARDING_COLD=1: empty npm cache and the runtime image removed from Docker)"
+run = "node --conditions=@eachform/source scripts/onboarding-smoke.ts"
