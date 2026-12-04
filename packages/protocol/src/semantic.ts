@@ -32,7 +32,7 @@ import {
 import { validateSchema } from './validate.ts';
 
 // Cross-reference checks JSON Schema cannot express. Run only on schema-valid values; mirrors
-// crates/protocol/src/semantic.rs.
+// crates/protocol/src/semantic/.
 
 type JsonObject = Readonly<Record<string, unknown>>;
 
