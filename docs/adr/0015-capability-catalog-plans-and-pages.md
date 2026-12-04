@@ -33,7 +33,9 @@ stay with the host (CLAUDE.md rules; ADR-0012).
    page and an invalid route context are the same answer at every layer: `page-resolution`
    without `page` (runtime), `{status: 'not_found'}` (SDK), `404 {"error":"not_found"}` (same-
    origin route) and the app's own 404 page. Page trees cannot contain forms or buttons until a
-   page submit path exists; slugs are unique per (tenant, surface), refused at load otherwise.
+   page submit path exists (superseded for record forms by ADR-0016: page forms save or create
+   feature records; buttons and host actions stay refused); slugs are unique per (tenant,
+   surface), refused at load otherwise.
 4. **The Capability Catalog is derived, never written.** `exportCatalog` builds it from the same
    registrations as the contract and pins it to the contract digest. It names capabilities as
    `<kind>:<name>`, carries schemas, relationships (`reads`, `triggers`, `opens`, `names`) and the
@@ -78,7 +80,8 @@ stay with the host (CLAUDE.md rules; ADR-0012).
 - The catalog's `authorable` flag is opt-in per capability; anything not opted in is invisible to
   plans and explained by a diagnostic when opted in but blocked.
 - Plans can express read-only pages only. Forms on pages, a page submit path, and actions in
-  plans need a later catalog version.
+  plans need a later catalog version. (Catalog version 2, ADR-0016, adds feature-owned
+  collections, record views and the page submit path; actions in plans remain out.)
 - Determinism of the lowering is a compatibility promise: changing the mapping changes bundle
   digests for unchanged plans.
 

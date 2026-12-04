@@ -467,14 +467,56 @@ A page id is also the panel id of its tree.
   an unknown slug, another tenant's page, a withheld panel and a page context the surface does
   not accept (the last is `400 invalid_page_context`). Not-found is one document whatever the
   reason.
-- Page trees cannot contain forms or buttons yet (no page submit path): the runtime refuses such a
-  bundle at load. Slugs are unique per (tenant, surface) across features: a collision refuses the
-  configuration.
+- Page trees cannot contain buttons or forms that trigger host actions; a page form must save or
+  create a feature record (Page records). The runtime refuses such a bundle at load. Slugs are
+  unique per (tenant, surface) across features: a collision refuses the configuration.
 - `audience` (roles) and navigation placement are host-side: the SDK drops a page whose audience
   does not include one of the actor's roles, then asks the host's `authorize` for the surface
   (`navigate` for listing, `open` for a page); only an exact `true` allows. The browser sees
   only the `page-response` from the host's same-origin route, or a uniform `404`
   `{"error":"not_found"}`.
+
+## Page records
+
+M2 slice 4 (ADR-0016). Pages list, read, create and update the records of their own feature's
+collections, only through a host **access class** and only with the operations granted.
+
+- `feature-storage`: a collection may declare `access: {class, anchor}`; `anchor` names a required
+  string property of the record schema (the entity the record is about, e.g. a job id).
+- `ui-tree` (pages only; the runtime refuses each in a slot tree):
+  - `queries`: data source `{"query": {collection, where?, limit?}}`, at most 2 `where` fields
+    bound to literals or `slot.*`, `limit` 1 to 50 (default 20). Answered as
+    `{items: [record…], truncated}` with at most `limit` items.
+  - `link` nodes `{label, page, context?}`: a page of the same feature on the same surface, the
+    context bound to literals, `slot.*`, `data.*` or `item.*`. The renderer leaves the URL to the
+    host's `Link` component.
+  - `form.submit.createRecord {collection, set?}`: `set` maps record fields to expressions the
+    runtime substitutes (e.g. the anchor from `slot.jobId`); a `set` field cannot also be a form
+    field, and a form cannot both save and create.
+  - At most 4 record sources and queries per tree. Page trees cannot have buttons or forms with
+    `thenAction`, every page form saves or creates, and every collection a page uses must have
+    `access`.
+- `local-installation-config`: `collectionOperations: {collection: ["read"|"list"|"create"|
+  "update"]}`, keys among the granted `collections`. A page that uses an operation on an
+  `access` collection that is not granted is withheld (not found). Collections without `access`
+  keep the slot rules (Feature storage).
+- `slot-resolution` / `page-resolution` panels carry the resolved `queries`
+  (`{collection, where, limit}` with literal values) and forms' resolved `createRecord`
+  (`{collection, set}`), so the SDK never evaluates feature expressions.
+- `page-submit-request` (browser → host, `POST` same-origin page submit route): `surface`,
+  `slug`, `pageContext`, `feature`, `pageId`, `formId`, `values`, `expectedVersion` (required to
+  update, absent to create), `idempotencyKey`. The host SDK re-resolves the page for the session's
+  actor, takes the collection, record id and anchor from the authoritative tree, decides the
+  operation with the access class (`read`/`update` on the stored anchor, `create` on the
+  substituted one, `list` on the `where` anchor or, without one, per listed record), validates
+  against the record schema and writes with compare-and-set. Answers are `submit-response` or
+  `submit-problem` (Submitting): 404 page or record not there for the actor, 403 the access class
+  refused, 409 `version_conflict`, 422 `invalid_values`, 503 host rule failed. `submit-audit-event`
+  gains an optional `page` (the slug).
+- The Capability Catalog's version 2 `storage` section advertises view kinds, field types, limits
+  and, per page surface, `recordContext` and the access classes (never their `authorize`).
+- Not built yet: cursors (lists scan at most 200 records per query and report `truncated`),
+  deletes, managed-mode `collectionOperations`.
 
 ## Capability Catalog and feature plans
 
@@ -486,7 +528,8 @@ with its version, description, optional `meaning`, permissions, schema keys and 
 contract's schemas and the renderer's node list (`pageNodes`: nodes allowed in pages). A
 capability is `authorable` only when the host opted in, it needs at least one permission and it
 has no schema warnings; actions, hooks, components and slots are never authorable in catalog
-version 1. `diagnostics` explain what is not authorable and why.
+version 1. `diagnostics` explain what is not authorable and why. Catalog version 2 adds `storage`
+(Page records); `pageNodes` is every renderer node except `button`.
 
 A **feature plan** (`feature-plan`, FeaturePlanV1) is trusted, declarative input: pages, each a
 `list` or `detail` view over one authorable resource with inputs bound to literals or route context
@@ -497,6 +540,13 @@ inputs bound, permissions exactly cover what is used, slugs unique) and prints e
 stable code, a JSON pointer and an alternative. `eachform plan build` lowers a checked plan
 deterministically into an ordinary bundle (`manifest.json`, `pages/<id>.json`), which installs and
 is verified like any other: nothing in a plan is a new trust path.
+
+A plan may also declare `collections` (record schema, `access` class, `anchor {field, entity}`,
+`indexes`, limits) and give a page `views` (up to 4): `list` (a resource or a collection with
+`where` and `limit`), `detail`, `create` (with `anchor` bound to route context) and `edit` (with
+`record` bound to the surface's `recordContext`), each with fields and `links` to other pages of
+the plan. `plan check` checks them against the catalog's `storage` section; `plan build` writes
+the collections to `storage.json` and lowers each view to page-tree nodes.
 
 ## Submitting
 
@@ -802,7 +852,9 @@ acknowledged (`observed`, each member `null` until then).
 Each installation lists the permissions (`grants`) and the storage collections (`collections`)
 granted to it. `collections` is optional: absent or empty grants none, so every panel that reads
 or saves a record is withheld for that tenant. The runtime refuses a configuration that grants a
-collection the feature's `feature-storage` does not declare.
+collection the feature's `feature-storage` does not declare. `collectionOperations` (optional)
+grants record operations per granted collection, required for pages over collections with an
+access class (Page records).
 
 `local-installation-config` (`eachform.local.json`) may pin the files it names: an optional
 `contractDigest` next to `contract`, and an optional `manifestDigest` per feature source. Both
