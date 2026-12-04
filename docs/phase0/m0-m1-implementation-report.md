@@ -181,7 +181,7 @@ Every hit falls in one of the categories below.
 | Applied migrations             | Migrations are forward-only: the trigger functions `adaptive_refuse_change()` and `adaptive_artifact_guard()`, and `migrations/0005_adaptive_feature_storage.sql` with its comments                                                                |
 | Browser storage                | The Console's `adaptive.theme` key                                                                                                                                                                                                                 |
 | Test seeds                     | `adaptive test key …` in `crates/protocol/tests/signatures.rs` derives committed fixtures; a test asserts the retired `@adaptive/guest` import is refused                                                                                          |
-| References to the spec         | Links to `docs/spec/adaptive-software-implementation-plan.md`                                                                                                                                                                                      |
+| References to the spec         | Links to `docs/spec/eachform-software-implementation-plan.md`                                                                                                                                                                                      |
 
 Follow-up, stale prose to update together with a deliberate schema revision:
 
@@ -196,6 +196,39 @@ Follow-up, stale prose to update together with a deliberate schema revision:
   imported".
 - The comments in the reference app's migration 0005 name `@adaptive/server/storage/postgres` and
   `src/server/adaptive.ts`.
+
+## Protocol identifiers (follow-up on `main`)
+
+After the merge, the identifiers the rename had kept were renamed too (ADR-0013). That covered:
+
+- schema `$id`s and signed payload types
+- the `eachform-signature-v1` and `eachform-response-v1` prefixes and the HKDF labels
+- `x-eachform-*` headers and `efm_*` token prefixes
+- the `eachform/v1` storage key root, plus the storage schema, table and Redis names
+- the guard bundler namespaces
+- `~/.config/eachform`, and the `eachform.local.json` and `eachform.policy.json` file names
+- the reference app's `eachform/contracts` directory
+
+Derived fixtures were regenerated: Rust-signed vectors, the Node-signed envelope, response-MAC
+vectors, including the invalid cases derived from the valid signature, and fixture digests.
+
+Applied migrations are unchanged. Two forward migrations rename what they created: management
+`2026_12_03_000009` (trigger functions) and reference app `0006` (storage schema). They and
+`eachform.db.test.ts`, which checks 0005's DDL, are the only non-historical `adaptive` text left.
+
+While running the gate, `runtime_api` "uppercase nonce" turned out to be flaky. The test nonce is
+hex of the process ID, the nanoseconds and a counter, so it can be digits only, and upper-casing
+it then changes nothing. The test now forces a letter.
+
+| Command (same environment, infra recreated before pass 3)  | Exit | Result                                                                                                        |
+| ---------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------- |
+| `mise run --continue-on-error check`                       | 1    | `ts:fmt` on the two untracked plan documents, and the nonce flake above (fixed; `runtime_api` 14/14 on rerun) |
+| `pnpm exec oxfmt --check .` without the two plan documents | 0    | 1424 files                                                                                                    |
+| `mise run management:test`                                 | 0    | 147/147                                                                                                       |
+| `mise run refapp:test`                                     | 0    | 107/107                                                                                                       |
+| `mise run build-worker:test`                               | 0    | 47/47                                                                                                         |
+| `mise run e2e`                                             | 0    | 43/43                                                                                                         |
+| `mise run e2e:managed`                                     | 0    | 14/14 (Phase 3 and the Studio gate), first attempt                                                            |
 
 ## WSL2 wall-clock steps
 
