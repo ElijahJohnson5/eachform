@@ -16,6 +16,9 @@ import { defineConfig } from 'vitest/config';
 // out, suspends it and rolls it back across two runtime instances on its own control database.
 // M3 slice 5 (src/plan-guards.e2e.ts, steps in src/plan-guards/) does the same with completion
 // guards built from feature plans (ADR-0022), on slice 4's stack with its own control database.
+// M4 slice 1 (src/studio-authoring.e2e.ts, stack in src/studio-authoring/) runs conversational
+// Studio drafts (ADR-0023) with the scripted adapter on its own control database; matched by
+// src/studio*.e2e.ts.
 export default defineConfig({
   resolve: {
     conditions: ['@eachform/source'],
