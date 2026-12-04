@@ -11,5 +11,7 @@ pub mod installation_disables;
 pub mod installation_rollbacks;
 pub mod installations;
 pub mod me;
+pub mod publication_requests;
 pub mod runtime;
 pub mod studio;
+pub mod studio_publishing;

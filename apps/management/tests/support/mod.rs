@@ -29,6 +29,8 @@ pub const HOOK_SOURCE: &str =
     include_str!("../../../../examples/features/installation-compliance/hooks/before-complete.ts");
 pub const FEATURE: &str = "installation-compliance";
 
+pub mod studio;
+
 pub struct Fixture {
     pub organization: Organization,
     pub application: HostApplication,
