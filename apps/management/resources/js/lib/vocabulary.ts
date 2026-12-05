@@ -14,10 +14,19 @@ import type {
 
 const STUDIO_PREFIX = 'studio-tenant-';
 
-/** `equipment-management` → `Equipment management`. A tenant-created feature has no name yet. */
-export function featureName(slug: string): string {
+/**
+ * `equipment-management` → `Equipment management`. A feature a tenant made in Studio shows the
+ * name its tenant gave it (ADR-0030); without one, it says whose it is.
+ */
+export function featureName(slug: string, name?: string | null): string {
+  if (name) return name;
   if (slug.startsWith(STUDIO_PREFIX)) return 'A tenant’s own feature';
   return humanize(slug);
+}
+
+/** `Made by Northwind Plumbing`: the tenant that made a feature in Studio. */
+export function madeBy(tenant: TenantRef): string {
+  return `Made by ${tenantName(tenant)}`;
 }
 
 export function humanize(identifier: string): string {

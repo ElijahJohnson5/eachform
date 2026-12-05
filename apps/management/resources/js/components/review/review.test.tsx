@@ -43,6 +43,7 @@ function detail(overrides: Partial<ReviewDetail> = {}): ReviewDetail {
       environment: 'development',
       tenant: { externalId: 'tenant-b', name: 'Brightline Electric' },
       feature: 'equipment-management',
+      featureName: null,
       version: '2.0.0',
       kind: 'publish',
       state: 'awaiting_approval',

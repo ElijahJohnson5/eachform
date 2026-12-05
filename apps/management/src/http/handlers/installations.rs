@@ -5,8 +5,9 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::actions::access::Trace;
+use crate::actions::console_reviews::TenantRef;
 use crate::actions::installations::{self, DesiredInstallation};
-use crate::actions::{drafts, environments, releases, snapshots};
+use crate::actions::{drafts, environments, feature_status, releases, snapshots};
 use crate::http::handlers::console_nav;
 use crate::http::web::{self, AppRef, EnvironmentRef, OrgContext};
 use crate::models::{Artifact, DesiredState, ExternalTenant, User};
@@ -44,6 +45,9 @@ pub struct Installable {
 #[serde(rename_all = "camelCase")]
 pub struct FeatureColumn {
     pub slug: String,
+    /// A tenant's own feature (ADR-0030): its display name and the tenant that made it.
+    pub name: Option<String>,
+    pub made_by: Option<TenantRef>,
     pub installable: Vec<Installable>,
 }
 
@@ -90,7 +94,12 @@ pub async fn index(
     let (member, organization) = web::member(&user, &org).await?;
     let (application, environment) = member.environment(&app, &name).await?;
     let tenants = environments::tenants(&environment).await?;
-    let features = drafts::features(&application).await?;
+    // A tenant's own feature (ADR-0030) belongs to the environment it was made in.
+    let features: Vec<_> = drafts::console_features(&application)
+        .await?
+        .into_iter()
+        .filter(|feature| feature.owner_environment_id.is_none_or(|id| id == environment.id))
+        .collect();
     let installed = installations::for_environment(&environment).await?;
     let generations = snapshots::recent(&environment, GENERATIONS_SEARCHED).await?;
 
@@ -114,6 +123,8 @@ pub async fn index(
         }
         columns.push(FeatureColumn {
             slug: feature.slug.clone(),
+            name: feature.display_name.clone(),
+            made_by: feature_status::made_by(feature).await?,
             installable,
         });
     }

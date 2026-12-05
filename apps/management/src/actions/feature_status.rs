@@ -212,11 +212,26 @@ async fn history(installation: &Installation) -> laravel::Result<Vec<HistoryEntr
     Ok(out)
 }
 
+/// The tenant that made `feature` in Studio (ADR-0030), or `None` for a provider feature.
+pub async fn made_by(feature: &Feature) -> laravel::Result<Option<TenantRef>> {
+    if !feature.is_tenant_made() {
+        return Ok(None);
+    }
+    let Some(owner) = feature.owner_tenant_id else {
+        return Ok(None);
+    };
+    Ok(ExternalTenant::find(owner).await?.as_ref().map(TenantRef::from))
+}
+
 /// A feature as the features list shows it: its newest version and its tenants by state.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeatureSummary {
     pub slug: String,
+    /// A tenant's own feature's display name (ADR-0030); `None` for the provider's.
+    pub name: Option<String>,
+    /// The tenant that made the feature in Studio; `None` for the provider's.
+    pub made_by: Option<TenantRef>,
     pub latest_version: Option<String>,
     pub live: usize,
     pub deploying: usize,
@@ -232,13 +247,22 @@ pub async fn summary(application: &HostApplication, feature: &Feature) -> larave
     let count = |state: InstallState| statuses.iter().filter(|status| status.state == state).count();
     let mut environment_names: Vec<String> = statuses.iter().map(|status| status.environment.clone()).collect();
     environment_names.dedup();
+    // A tenant's own feature has only its tenant's draft builds; a provider feature's newest
+    // version is the provider's.
+    let scope = if feature.is_tenant_made() {
+        Artifact::feature_id.eq(feature.id)
+    } else {
+        Artifact::feature_id.eq(feature.id) & Artifact::scope_tenant_id.is_null()
+    };
     let latest = Artifact::query()
-        .filter(Artifact::feature_id.eq(feature.id) & Artifact::scope_tenant_id.is_null())
+        .filter(scope)
         .order_by(Artifact::created_at.desc())
         .first()
         .await?;
     Ok(FeatureSummary {
         slug: feature.slug.clone(),
+        name: feature.display_name.clone(),
+        made_by: made_by(feature).await?,
         latest_version: latest.map(|artifact| artifact.version),
         live: count(InstallState::Live),
         deploying: count(InstallState::Deploying),

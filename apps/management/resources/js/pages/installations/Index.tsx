@@ -8,15 +8,27 @@ import type { Cell } from '@/components/installations/install-cell.tsx';
 import { AppLayout } from '@/layouts/app-layout.tsx';
 import { plural } from '@/lib/format.ts';
 import { routes } from '@/lib/routes.ts';
-import { featureName, tenantName } from '@/lib/vocabulary.ts';
-import type { AppRef, EnvironmentRef, ExternalTenant, OrgContext } from '@/types/index.ts';
+import { featureName, madeBy, tenantName } from '@/lib/vocabulary.ts';
+import type {
+  AppRef,
+  EnvironmentRef,
+  ExternalTenant,
+  OrgContext,
+  TenantRef,
+} from '@/types/index.ts';
 
 interface Props {
   org: OrgContext;
   app: AppRef;
   environment: EnvironmentRef;
   tenants: ExternalTenant[];
-  features: { slug: string; installable: Installable[] }[];
+  /** `name` and `madeBy` are set for a feature a tenant made in Studio (ADR-0030). */
+  features: {
+    slug: string;
+    name: string | null;
+    madeBy: TenantRef | null;
+    installable: Installable[];
+  }[];
   installations: Cell[];
   desiredGeneration: number | null;
   pendingPublications: number;
@@ -56,6 +68,15 @@ function Slot({
       />
     );
   }
+  if (feature.madeBy !== null) {
+    // Its tenant publishes it from Studio; nobody else can have it.
+    const own = feature.madeBy.externalId === tenant.external_id;
+    return (
+      <StateLabel tone="idle" className="font-normal text-graphite">
+        {own ? 'Not published yet' : `Only ${tenantName(feature.madeBy)} uses it`}
+      </StateLabel>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <StateLabel tone="idle" className="font-normal text-graphite">
@@ -75,6 +96,7 @@ function Slot({
 }
 
 function featureNote(feature: Feature): string {
+  if (feature.madeBy !== null) return `${madeBy(feature.madeBy)} in Studio`;
   return feature.installable.length === 0
     ? 'No approved revision yet'
     : `${plural(feature.installable.length, 'approved revision')} to install`;
@@ -173,7 +195,7 @@ export default function Index({
                         href={routes.feature(org.slug, app.slug, feature.slug)}
                         className="font-semibold hover:underline hover:underline-offset-4"
                       >
-                        {featureName(feature.slug)}
+                        {featureName(feature.slug, feature.name)}
                       </Link>
                       <span className="block text-xs text-graphite">{featureNote(feature)}</span>
                     </th>
@@ -226,7 +248,9 @@ export default function Index({
                       key={feature.slug}
                       className="grid gap-2 border-b border-rule/70 px-4 py-3 last:border-b-0"
                     >
-                      <h3 className="text-sm font-semibold">{featureName(feature.slug)}</h3>
+                      <h3 className="text-sm font-semibold">
+                        {featureName(feature.slug, feature.name)}
+                      </h3>
                       <Slot
                         org={org}
                         app={app}

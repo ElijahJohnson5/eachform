@@ -99,7 +99,7 @@ function DecidedRow({ org, app, row }: { org: string; app: string; row: ReviewRo
         <span className="font-semibold">{tenantName(row.tenant)}</span>{' '}
         <span className="text-graphite">
           {row.kind === 'rollback' ? 'restore of ' : ''}
-          {featureName(row.feature)} {row.version}
+          {featureName(row.feature, row.featureName)} {row.version}
           {row.decidedBy === 'policy' && ', decided by your policy'}
         </span>
       </Link>
@@ -154,12 +154,14 @@ function WaitingRow({ org, app, row }: { org: string; app: string; row: ReviewRo
           </Link>{' '}
           {restore ? (
             <>
-              wants to restore <span className="font-semibold">{featureName(row.feature)}</span> to{' '}
+              wants to restore{' '}
+              <span className="font-semibold">{featureName(row.feature, row.featureName)}</span> to{' '}
               {row.version}
             </>
           ) : (
             <>
-              wants to publish <span className="font-semibold">{featureName(row.feature)}</span>{' '}
+              wants to publish{' '}
+              <span className="font-semibold">{featureName(row.feature, row.featureName)}</span>{' '}
               {row.version}
             </>
           )}
@@ -193,7 +195,7 @@ function WaitingRow({ org, app, row }: { org: string; app: string; row: ReviewRo
       <Button asChild variant="outline" className="justify-self-start sm:justify-self-end">
         <Link
           href={href}
-          aria-label={`Review ${featureName(row.feature)} for ${tenantName(row.tenant)}`}
+          aria-label={`Review ${featureName(row.feature, row.featureName)} for ${tenantName(row.tenant)}`}
         >
           Review
         </Link>

@@ -5,12 +5,15 @@ import { DraftUpload } from '@/components/draft-upload.tsx';
 import { StatusPill } from '@/components/status.tsx';
 import { AppLayout } from '@/layouts/app-layout.tsx';
 import { routes } from '@/lib/routes.ts';
-import { featureName } from '@/lib/vocabulary.ts';
-import type { AppRef, OrgContext } from '@/types/index.ts';
+import { featureName, madeBy } from '@/lib/vocabulary.ts';
+import type { AppRef, OrgContext, TenantRef } from '@/types/index.ts';
 
 /** A feature with its tenants' states counted (src/actions/feature_status.rs `FeatureSummary`). */
 interface FeatureSummary {
   slug: string;
+  /** A tenant's own feature (ADR-0030): the name its tenant gave it, and that tenant. */
+  name: string | null;
+  madeBy: TenantRef | null;
   latestVersion: string | null;
   live: number;
   deploying: number;
@@ -53,7 +56,7 @@ export default function Index({ org, app, features }: Props) {
     <AppLayout org={org} app={app} title="Features" crumbs={[{ label: 'Features' }]}>
       <PageHeader
         title="Features"
-        description="What you built for your tenants, and where each one stands for them. Open a feature to see every tenant and its history."
+        description="What you built for your tenants, what tenants made for themselves in Studio, and where each one stands. Open a feature to see every tenant and its history."
       />
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Section title="Your features">
@@ -74,9 +77,12 @@ export default function Index({ org, app, features }: Props) {
                       href={routes.feature(org.slug, app.slug, feature.slug)}
                       className="font-semibold hover:underline hover:underline-offset-4"
                     >
-                      {featureName(feature.slug)}
+                      {featureName(feature.slug, feature.name)}
                     </Link>
                     <p className="text-xs text-graphite">
+                      {feature.madeBy !== null && (
+                        <span className="font-medium text-ink">{madeBy(feature.madeBy)} · </span>
+                      )}
                       {feature.latestVersion === null
                         ? 'Not built yet'
                         : `Newest version ${feature.latestVersion}`}

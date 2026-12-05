@@ -120,6 +120,8 @@ export interface RuntimeInstance {
 export interface Feature {
   id: string;
   slug: string;
+  /** A tenant's own feature's name (ADR-0030); null for yours. */
+  display_name?: string | null;
   created_at: string;
 }
 
@@ -173,6 +175,8 @@ export interface ReviewRow {
   environment: string;
   tenant: TenantRef;
   feature: string;
+  /** A tenant's own feature's name (ADR-0030); null for yours. */
+  featureName: string | null;
   version: string;
   kind: 'publish' | 'rollback';
   state: 'awaiting_approval' | 'approved' | 'refused' | 'superseded' | 'stale';

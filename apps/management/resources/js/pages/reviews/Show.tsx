@@ -35,7 +35,7 @@ interface Props {
 export default function Show({ org, app, environment, detail }: Props) {
   const { request, status, review } = detail;
   const tenant = tenantName(request.tenant);
-  const feature = featureName(request.feature);
+  const feature = featureName(request.feature, request.featureName);
   const waiting = request.state === 'awaiting_approval';
   const flashed = usePage().flash['decision'];
   const problem = isDecisionProblem(flashed) ? flashed : null;

@@ -180,6 +180,31 @@ pub async fn features(application: &HostApplication) -> laravel::Result<Vec<Feat
         .await
 }
 
+/// What the Console lists: the provider's features and the features tenants made in Studio
+/// (ADR-0030), by slug. M1 fixture features stay hidden.
+pub async fn console_features(application: &HostApplication) -> laravel::Result<Vec<Feature>> {
+    Feature::query()
+        .filter(
+            Feature::application_id.eq(application.id)
+                & (Feature::owner_tenant_id.is_null() | Feature::studio_fixture_key.is_null()),
+        )
+        .order_by(Feature::slug.asc())
+        .get()
+        .await
+}
+
+/// One feature the Console shows: the provider's, or one a tenant made in Studio.
+pub async fn find_console_feature(application: &HostApplication, slug: &str) -> laravel::Result<Option<Feature>> {
+    Feature::query()
+        .filter(
+            Feature::application_id.eq(application.id)
+                & Feature::slug.eq(slug)
+                & (Feature::owner_tenant_id.is_null() | Feature::studio_fixture_key.is_null()),
+        )
+        .first()
+        .await
+}
+
 /// A feature's draft revisions, newest first.
 pub async fn list(feature: &Feature) -> laravel::Result<Vec<FeatureDraft>> {
     FeatureDraft::query()
