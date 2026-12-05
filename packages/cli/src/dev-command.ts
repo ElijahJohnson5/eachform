@@ -16,6 +16,7 @@ import { readConfig } from './config.ts';
 import { confirmedQuietly } from './confirm.ts';
 import type { DevIo } from './dev-io.ts';
 import { nodeDevIo } from './dev-io.ts';
+import { devLocal, devLocalDown } from './dev-local.ts';
 import { readDevSettings } from './dev-project.ts';
 import { devDown, devPin, devStatus, devTrust, devUp } from './dev.ts';
 import { CliError, UsageError } from './errors.ts';
@@ -41,6 +42,7 @@ export async function devSubcommand(invocation: Invocation): Promise<void> {
     case 'dev status':
       return devStatus(io);
     case 'dev down':
+      if (values['local'] === true) return devLocalDown(io, io.cwd, values['purge'] === true);
       return devDown(io, { purge: values['purge'] === true });
     case 'dev pin':
       return devPin(io, positionals[0] ?? '');
@@ -60,14 +62,14 @@ function loggedIn(invocation: Invocation): boolean {
   );
 }
 
-/** `eachform dev [--kit <dir>] [--no-sync] [--yes]`. */
+/** `eachform dev [--kit <dir>] [--no-sync] [--yes] [--local]`. */
 export async function devCommand(invocation: Invocation): Promise<void> {
   const { values, project, context } = invocation;
-  if (values['local'] === true) {
-    throw new CliError('--local (a local control plane) is not available yet', { code: 'EF0403' });
-  }
+  const local = values['local'] === true;
   const kit = stringFlag(values, 'kit');
   if (project === undefined) {
+    if (local)
+      throw new CliError(`no eachform.json in ${invocation.cwd} (or above it)`, { code: 'EF0201' });
     // An app that still has only eachform.dev.json: the old `dev up`.
     return devUp(devIoOf(invocation, invocation.cwd), { kit });
   }
@@ -85,6 +87,8 @@ export async function devCommand(invocation: Invocation): Promise<void> {
   context.stdout(
     `ok  exported the contract (${exported.contract?.digest ?? '?'}) from ${rel(paths.server)}`,
   );
+
+  if (local) return devLocal(invocation, project, io);
 
   const app = stringFlag(values, 'app');
   const environment = stringFlag(values, 'env');
