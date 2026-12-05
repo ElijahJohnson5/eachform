@@ -58,6 +58,10 @@
  *   bounds); a `set` on another view kind is `plan.view.members`
  * - `plan.link.unknown_page` (no such page in the plan), `plan.link.context` (not a route-context
  *   field of the target page's surface)
+ * - Field kinds (ADR-0035), `check-kinds.ts`: `plan.field.kind_unsupported` (a kind outside the
+ *   catalog's `storage.fieldTypes`), `plan.reference.unresolvable` (no resource lists the entity
+ *   by name), `plan.reference.not_on_surface` (the page's surface reads none that does),
+ *   `plan.sort.field` (a list sorted by a field that is not a top-level scalar)
  *
  * Page audiences (ADR-0023), `check-audience.ts`: `plan.audience.unknown_role` (not a role the
  * catalog declares), `plan.audience.excluded` (warning: the surface's declared roles leave it out).
@@ -208,11 +212,14 @@ function schemaAlternative(problem: SchemaProblem): string {
         : `Keep exactly one of ${list(problem.expected)}.`;
     case 'type': {
       const types = problem.expected ?? [];
+      if (problem.members !== undefined && problem.schemaTitle !== undefined) {
+        return `Write a ${problem.schemaTitle} object here: it takes ${list(problem.members)}.`;
+      }
       const words =
         types.length > 1
           ? `${types.slice(0, -1).join(', ')} or ${types.at(-1) ?? ''}`
           : types.join('');
-      return `Write a ${words} value here.`;
+      return `Write ${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words} value here.`;
     }
     case 'enum':
     case 'const':

@@ -8,6 +8,7 @@
 import type { CollectionView, PlanBinding, PlanCollection } from '@eachform/protocol';
 
 import { bindingKind } from './binding.ts';
+import { checkReferenceField } from './check-kinds.ts';
 import { checkLinks } from './check-links.ts';
 import type { CheckContext, PageScope, ValueTypes } from './check-support.ts';
 import { SCALARS, list, pointerSegment } from './check-support.ts';
@@ -63,6 +64,8 @@ export function checkCollectionFields(scope: CollectionViewScope): void {
     if ('input' in field) continue;
     if (!('field' in field)) {
       displayed(field.value, `${at}/value`);
+      const shown = bindingKind(field.value);
+      if (shown.kind === 'field') checkReferenceField(scope, shown.path, `${at}/value`);
       continue;
     }
     const property = record.properties[field.field];
@@ -89,6 +92,7 @@ export function checkCollectionFields(scope: CollectionViewScope): void {
       continue;
     }
     edited.add(field.field);
+    checkReferenceField(scope, field.field, `${at}/field`);
     const control = controlFor(property);
     const editable = Object.keys(record.properties)
       .filter((name) => name !== anchorField && !('problem' in controlFor(record.properties[name])))

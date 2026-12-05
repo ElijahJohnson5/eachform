@@ -8,6 +8,7 @@
 import { ProtocolError, validateValue } from '@eachform/protocol';
 import type { AccessClass, CapabilityCatalog, PlanCollection } from '@eachform/protocol';
 
+import { checkCollectionKinds } from './check-kinds.ts';
 import type { CheckContext } from './check-support.ts';
 import { list, pointerSegment } from './check-support.ts';
 import { lowerCollection } from './lower.ts';
@@ -41,6 +42,7 @@ export function checkCollections(ctx: CheckContext): void {
         'Use the record schema subset of protocol/schemas/feature-storage.schema.json: a closed object of string, number, integer, boolean, array and object fields (no pattern or format), indexes on top-level string, integer or boolean fields, and every required name declared.',
       );
     }
+    checkCollectionKinds(ctx, collection, at);
     const anchor = collection.record.properties[collection.anchor.field];
     const required = collection.record.required ?? [];
     if (anchor?.type !== 'string' || !required.includes(collection.anchor.field)) {
