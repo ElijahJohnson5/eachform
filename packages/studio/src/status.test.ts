@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { draftStatus, featureStatus, isPending, publicationStatus } from './status.ts';
+import {
+  decisionAlternatives,
+  decisionReasons,
+  draftStatus,
+  featureStatus,
+  isPending,
+  publicationStatus,
+} from './status.ts';
 import type { StatusWords } from './status.ts';
 import type { DraftBuild, FeatureState, Publication } from './types.ts';
 
@@ -222,5 +229,23 @@ describe('a feature’s status on Home', () => {
     const refused = feature({ requests: [request('refused')] });
     expect(featureStatus(refused, publisher)).toMatchObject({ kind: 'live' });
     expect(isPending(refused)).toBe(false);
+  });
+});
+
+describe('policy decisions', () => {
+  it('reads reasons and alternatives as the control plane sends them, and skips other shapes', () => {
+    const decision = {
+      outcome: 'deny',
+      reasons: [
+        { message: 'Drops a field.', alternative: 'Hide it instead.' },
+        { message: 'Drops a field.' },
+        { code: 'no.message' },
+      ],
+      alternatives: ['Hide it instead.', 'Ask FieldOps.'],
+    };
+    expect(decisionReasons(decision)).toBe('Drops a field.');
+    expect(decisionAlternatives(decision)).toBe('Hide it instead. Ask FieldOps.');
+    expect(decisionReasons({ outcome: 'review' })).toBeNull();
+    expect(decisionAlternatives(null)).toBeNull();
   });
 });

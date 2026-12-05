@@ -4,7 +4,7 @@
 // with the words the Console uses for the same state and at most one thing to do next. Pure, so
 // the wording is tested on its own.
 
-import type { DraftBuild, FeatureState, Publication, PublicationDecision } from './types.ts';
+import type { DraftBuild, FeatureState, Publication } from './types.ts';
 
 export type StatusKind =
   | 'draft'
@@ -105,24 +105,32 @@ function readyStatus(words: StatusWords, detail: string | null = null): StudioSt
       );
 }
 
+// Decisions come from the control plane as JSON; read them defensively (an older or newer shape
+// shows less, never breaks the screen).
+function list(value: unknown): readonly unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function field(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+}
+
 /** The policy's reasons as one paragraph, or `null`. */
-export function decisionReasons(decision: PublicationDecision | null | undefined): string | null {
-  const messages = (decision?.reasons ?? [])
-    .map((reason) => reason.message)
-    .filter((message) => message.length > 0);
+export function decisionReasons(decision: unknown): string | null {
+  const messages = list(field(decision, 'reasons')).flatMap((reason: unknown) => {
+    const message = typeof reason === 'string' ? reason : field(reason, 'message');
+    return typeof message === 'string' && message !== '' ? [message] : [];
+  });
   return messages.length > 0 ? [...new Set(messages)].join(' ') : null;
 }
 
 /** The supported changes the policy suggests instead, or `null`. */
-export function decisionAlternatives(
-  decision: PublicationDecision | null | undefined,
-): string | null {
-  const listed = decision?.alternatives ?? [];
-  const fromReasons = (decision?.reasons ?? []).flatMap((reason) =>
-    reason.alternative ? [reason.alternative] : [],
-  );
-  const all = [...new Set([...listed, ...fromReasons])].filter((text) => text.length > 0);
-  return all.length > 0 ? all.join(' ') : null;
+export function decisionAlternatives(decision: unknown): string | null {
+  const texts = [
+    ...list(field(decision, 'alternatives')),
+    ...list(field(decision, 'reasons')).map((reason: unknown) => field(reason, 'alternative')),
+  ].filter((text: unknown): text is string => typeof text === 'string' && text !== '');
+  return texts.length > 0 ? [...new Set(texts)].join(' ') : null;
 }
 
 /** Where a publication request stands, as Studio says it. */
