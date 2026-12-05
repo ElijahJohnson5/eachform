@@ -169,6 +169,31 @@ describe('Studio publishing relay', () => {
     expect(await ok.json()).toEqual(publication);
   });
 
+  it('relays a guarded revision blocked by its guard rollout, and an evidence refusal (ADR-0026)', async () => {
+    const blocked = {
+      ...publication,
+      state: 'blocked',
+      reason:
+        "The app's job.beforeComplete guard rollout is blocked: activation of generation 9 refused: b has not attested readiness",
+      nextStep: 'Ask your FieldOps provider to finish the guard rollout.',
+      guards: [{ hook: 'job.beforeComplete', state: 'blocked', generation: 9, message: 'x' }],
+    };
+    const awaiting = {
+      ...publication,
+      evidence: {
+        state: 'missing',
+        code: 'evidence_missing',
+        reason: 'No provider suite covers job.beforeComplete.',
+      },
+    };
+    stub(Response.json(blocked), Response.json(awaiting));
+    const studio = relay();
+    const first = await studio.handle(browser('GET'), ['publications', requestId]);
+    expect([first.status, await first.json()]).toEqual([200, blocked]);
+    const second = await studio.handle(browser('GET'), ['publications', requestId]);
+    expect(await second.json()).toEqual(awaiting);
+  });
+
   it('lists features without a body', async () => {
     const transport = stub(Response.json({ features: [] }));
     const listed = await relay().handle(browser('GET'), ['features']);
