@@ -7,6 +7,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { useStudioSession } from './session.tsx';
 import type { AuthoringTurn, AuthoringView } from './types.ts';
 import { Busy, Icon } from './ui.tsx';
 
@@ -117,6 +118,7 @@ export function Conversation({
   onNew,
   problem,
 }: ConversationProps): ReactNode {
+  const { words } = useStudioSession();
   const inputId = useId();
   const [message, setMessage] = useState('');
   const log = useRef<HTMLOListElement>(null);
@@ -190,8 +192,11 @@ export function Conversation({
         {!stale && left <= FEW_TURNS ? (
           <p className="ef-notice ef-notice--attention" role="status" data-testid="turns-notice">
             {left <= 0
-              ? 'This conversation has reached its limit. Publish this draft to keep refining it in a new conversation.'
-              : `You can ask for ${left} more ${left === 1 ? 'change' : 'changes'} in this conversation. Publish this draft to keep refining it in a new one.`}
+              ? 'This conversation has reached its limit.'
+              : `You can ask for ${left} more ${left === 1 ? 'change' : 'changes'} in this conversation.`}{' '}
+            {words.canPublish
+              ? 'Publish this draft to keep refining it in a new conversation.'
+              : 'Ask an admin to publish this draft, then keep refining it in a new conversation.'}
           </p>
         ) : null}
         {problem}
