@@ -11,6 +11,9 @@
 # Same Rust as rust-toolchain.toml (1.100.1). The toolchain file itself is not copied: it would
 # make rustup download components and wasm targets the runtime does not need.
 FROM rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS build
+# Parallel rustc jobs; set lower on a shared machine (--build-arg CARGO_BUILD_JOBS=4).
+ARG CARGO_BUILD_JOBS=4
+ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
@@ -38,7 +41,6 @@ USER 65532:65532
 # Inside the container the API listens on all interfaces so the host backend can reach it over
 # the private compose network. Never publish it on a public interface (see README.md).
 ENV EACHFORM_RUNTIME_LISTEN=0.0.0.0:7171 \
-  EACHFORM_LOCAL_CONFIG=/etc/eachform/eachform.local.json \
   EACHFORM_RUNTIME_LOG_FORMAT=json \
   EACHFORM_RUNTIME_LOG=info
 EXPOSE 7171
@@ -46,4 +48,7 @@ HEALTHCHECK --interval=5s --timeout=3s --start-period=60s --retries=3 \
   CMD ["/usr/local/bin/eachform-runtime", "healthcheck"]
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/local/bin/eachform-runtime"]
-CMD ["serve"]
+# Local mode by default, with the installation config mounted at /etc/eachform. The path is a
+# flag, not EACHFORM_LOCAL_CONFIG: an image variable cannot be unset by `docker run` or compose,
+# and managed mode (`serve --control-plane …`, infra/compose.local.yml) refuses any config path.
+CMD ["serve", "--config", "/etc/eachform/eachform.local.json"]

@@ -33,14 +33,14 @@ cargo build -p eachform-runtime
 EACHFORM_RUNTIME_KEYS=local:<64 hex> target/debug/eachform-runtime serve --config path/to/eachform.local.json
 ```
 
-| Variable                         | Default                                      | Meaning                                                                                |
-| -------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `EACHFORM_RUNTIME_KEYS`          | (required)                                   | `id:hexsecret[,id:hexsecret]`; id `^[a-z0-9-]{1,32}$`, lowercase hex secret ≥ 32 bytes |
-| `EACHFORM_LOCAL_CONFIG`          | (image: `/etc/eachform/eachform.local.json`) | Config file when `--config` is not given                                               |
-| `EACHFORM_RUNTIME_LISTEN`        | `127.0.0.1:7171` (image: `0.0.0.0:7171`)     | Listen address when `--listen` is not given                                            |
-| `EACHFORM_RUNTIME_LOG`           | `info`                                       | `error`, `warn`, `info`, `debug` or `trace`                                            |
-| `EACHFORM_RUNTIME_LOG_FORMAT`    | `text` (image: `json`)                       | Structured logs on stderr                                                              |
-| `EACHFORM_RUNTIME_ALLOWED_HOSTS` | (none)                                       | Extra host names (comma-separated, no ports) that `GET /v1/health` accepts in `Host`   |
+| Variable                         | Default                                                                         | Meaning                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `EACHFORM_RUNTIME_KEYS`          | (required)                                                                      | `id:hexsecret[,id:hexsecret]`; id `^[a-z0-9-]{1,32}$`, lowercase hex secret ≥ 32 bytes |
+| `EACHFORM_LOCAL_CONFIG`          | (none; the image's command passes `--config /etc/eachform/eachform.local.json`) | Config file when `--config` is not given                                               |
+| `EACHFORM_RUNTIME_LISTEN`        | `127.0.0.1:7171` (image: `0.0.0.0:7171`)                                        | Listen address when `--listen` is not given                                            |
+| `EACHFORM_RUNTIME_LOG`           | `info`                                                                          | `error`, `warn`, `info`, `debug` or `trace`                                            |
+| `EACHFORM_RUNTIME_LOG_FORMAT`    | `text` (image: `json`)                                                          | Structured logs on stderr                                                              |
+| `EACHFORM_RUNTIME_ALLOWED_HOSTS` | (none)                                                                          | Extra host names (comma-separated, no ports) that `GET /v1/health` accepts in `Host`   |
 
 Signals: `SIGTERM`/`SIGINT` stop accepting and drain in-flight requests (10 s grace). `SIGHUP`
 reloads the configuration. If the reload fails, or does not finish within 60 s (a watchdog, for
