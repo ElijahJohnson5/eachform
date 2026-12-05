@@ -39,6 +39,8 @@ pub struct DecisionRow {
     pub rules: Vec<String>,
     /// Why it was not permitted, as the tenant saw it (empty for a permit).
     pub reasons: Vec<String>,
+    /// The same, for the provider: the parts and reasons that set the outcome (policy only).
+    pub why: Vec<ReasonLine>,
     pub alternatives: Vec<String>,
     /// The reason a provider gave with a refusal.
     pub refusal: Option<String>,
@@ -118,9 +120,12 @@ impl Names {
         let tenant = self.tenants.get(&decision.tenant_id)?;
         // A person's decision carries the evaluation it was made on; its reasons are the
         // policy's, not theirs, so only the policy's own decisions show them.
-        let reasons = match decision.actor_kind {
-            DecisionActor::Policy => evaluation(decision).map(|e| e.reasons).unwrap_or_default(),
-            DecisionActor::User => Vec::new(),
+        let (reasons, why) = match (decision.actor_kind, evaluation(decision)) {
+            (DecisionActor::Policy, Some(evaluated)) => {
+                let why = console_reasons::lines(&evaluated, decision.facts_error.as_deref());
+                (evaluated.reasons, why)
+            }
+            _ => (Vec::new(), Vec::new()),
         };
         let mut alternatives: Vec<String> = Vec::new();
         for alternative in reasons.iter().filter_map(|reason| reason.alternative.clone()) {
@@ -152,6 +157,7 @@ impl Names {
             actor,
             rules: strings(&decision.rules),
             reasons: reasons.into_iter().map(|reason| reason.message).collect(),
+            why,
             alternatives,
             refusal,
             request: decision.publication_request_id,

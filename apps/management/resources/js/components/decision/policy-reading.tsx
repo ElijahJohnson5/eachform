@@ -49,17 +49,31 @@ function decidedBy(fact: FactLine): string {
 }
 
 /** Every part of the change, each with its outcome and what decided it. */
+/** Facts that read the same (one per field of one page, say) shown once, with a count. */
+function grouped(facts: FactLine[]): { fact: FactLine; count: number }[] {
+  const groups = new Map<string, { fact: FactLine; count: number }>();
+  for (const fact of facts) {
+    const key = JSON.stringify([fact.summary, fact.outcome, fact.rule, fact.floor]);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, { fact, count: 1 });
+    else group.count += 1;
+  }
+  return [...groups.values()];
+}
+
 export function FactList({ facts }: { facts: FactLine[] }) {
   return (
     <ul className="grid gap-px overflow-hidden rounded-md border border-rule bg-rule">
-      {facts.map((fact, index) => (
+      {grouped(facts).map(({ fact, count }) => (
         <li
-          // oxlint-disable-next-line react/no-array-index-key -- facts may repeat a subject
-          key={`${fact.fact}:${fact.subject}:${index}`}
+          key={JSON.stringify([fact.summary, fact.outcome, fact.rule, fact.floor])}
           className="grid gap-1 bg-surface px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-4"
         >
           <span className="grid min-w-0 gap-0.5">
-            <span className="text-sm font-semibold text-pretty">{capitalize(fact.summary)}</span>
+            <span className="text-sm font-semibold text-pretty">
+              {capitalize(fact.summary)}
+              {count > 1 && <span className="font-normal text-graphite"> ({count} parts)</span>}
+            </span>
             <span className="text-xs text-pretty text-graphite">{decidedBy(fact)}</span>
           </span>
           <span className="sm:justify-self-end">

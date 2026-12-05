@@ -209,6 +209,7 @@ describe('decisions', () => {
       actor: null,
       rules: ['presentation'],
       reasons: [],
+      why: [],
       alternatives: [],
       refusal: null,
       request: 'r',

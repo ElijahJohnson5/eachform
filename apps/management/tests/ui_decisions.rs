@@ -161,7 +161,12 @@ async fn activity_filters_by_tenant_feature_outcome_and_decider(app: Application
         .satisfies("activity", |entries: Vec<Value>| {
             let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
             kinds == ["approved", "requested", "auto_published", "installed"]
-        });
+        })
+        // The request's reasons, phrased for the provider; the permit and the person's approval
+        // carry none of their own.
+        .has("activity.1.decision.why.0.code")
+        .has_count("activity.2.decision.why", 0)
+        .has_count("activity.0.decision.why", 0);
 
     let cases: [(&str, &[&str]); 8] = [
         ("?outcome=permit", &["approved", "auto_published"]),
@@ -266,7 +271,8 @@ async fn the_inbox_says_why_requests_wait_and_lists_what_the_policy_refused(app:
         .await
         .assert_inertia()
         .has_count("activity", 1)
-        .equals("activity.0.kind", "auto_refused");
+        .equals("activity.0.kind", "auto_refused")
+        .equals("activity.0.decision.why.0.floor", "schema.breaking");
     app.get(env_page(fx, &format!("/decisions/{}", denial.id)))
         .acting_as(&fx.viewer)
         .await

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { EmptyState, RelativeTime, StateDot } from '@/components/common.tsx';
 import type { Tone } from '@/components/common.tsx';
+import { reasonSentence } from '@/lib/decisions.ts';
 import { permitBecause } from '@/lib/policy.ts';
 import { routes } from '@/lib/routes.ts';
 import { featureName, tenantName } from '@/lib/vocabulary.ts';
@@ -124,8 +125,9 @@ export function activityBecause(entry: ActivityEntry): ReactNode {
     return <span className="text-graphite">: {permitBecause(decision.rules)}</span>;
   if (entry.kind === 'auto_refused' && decision !== null && decision.reasons.length > 0)
     return <span className="text-graphite">. The tenant was told: “{decision.reasons[0]}”</span>;
-  if (entry.kind === 'requested' && decision !== null && decision.reasons.length > 0)
-    return <span className="text-graphite">: {lowerFirst(decision.reasons[0] ?? '')}</span>;
+  const why = decision?.why[0];
+  if (entry.kind === 'requested' && why !== undefined)
+    return <span className="text-graphite">: {lowerFirst(reasonSentence(why, 'review'))}</span>;
   if (entry.kind === 'refused' && entry.reason !== null)
     return <span className="text-graphite">: “{entry.reason}”</span>;
   return null;

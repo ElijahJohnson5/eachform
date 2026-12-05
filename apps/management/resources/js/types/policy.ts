@@ -49,6 +49,8 @@ export interface DecisionRow {
   actor: string | null;
   rules: string[];
   reasons: string[];
+  /** The same reasons, phrased for the provider (policy decisions only). */
+  why: ReasonLine[];
   alternatives: string[];
   refusal: string | null;
   request: string | null;
