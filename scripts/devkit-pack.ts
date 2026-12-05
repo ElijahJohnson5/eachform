@@ -9,15 +9,19 @@
 //                                             docker-loadable archive
 //     sdk/eachform-{protocol,server,react,authoring,cli}-0.0.0.tgz
 //     fixtures/inspection-panel-demo/         the verified UI-only demo bundle
+//     local/compose.local.yml, local/…        the local stack's compose bundle (`eachform dev --local`)
+//     images/{management,build-worker-service,build-worker-toolchain}.tar
+//                                             the local stack's images (ADR-0034)
 //
-// The image is built with `docker buildx` straight to an archive (`--output type=docker,dest=`,
+// The images are built with `docker buildx` straight to an archive (`--output type=docker,dest=`,
 // the same format as `docker save`), with SOURCE_DATE_EPOCH=0, no provenance attestation and
 // rewritten layer timestamps, like the build-worker image. It is not loaded into the local Docker.
 //
-// Environment: EACHFORM_DEVKIT_OUT (default target/eachform-devkit).
+// Environment: EACHFORM_DEVKIT_OUT (default target/eachform-devkit), EACHFORM_DEVKIT_LOCAL=0 (leave
+// the local stack out), CARGO_BUILD_JOBS (rustc jobs inside Docker, default 4).
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cp, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 
 import {
@@ -27,10 +31,16 @@ import {
   verifyFixture,
 } from '../packages/cli/src/devkit.ts';
 import type { DevkitManifest, KitFile } from '../packages/cli/src/devkit.ts';
+import {
+  RUNTIME_IMAGE,
+  baseImagesOf,
+  buildImageArchive,
+  packLocalStack,
+} from './lib/devkit-images.ts';
 import { SDK_PACKAGES, filesUnder, packSdks, repo } from './lib/sdk-pack.ts';
 
 export const DEFAULT_KIT = join(repo, 'target/eachform-devkit');
-const ARCHIVE = 'runtime/eachform-runtime-image.tar';
+const ARCHIVE = RUNTIME_IMAGE.archive;
 const FIXTURES = {
   'inspection-panel-demo': 'infra/runtime/example/features/inspection-panel-demo',
 };
@@ -46,16 +56,11 @@ function git(args: readonly string[]): string {
   return execFileSync('git', [...args], { cwd: repo, encoding: 'utf8' }).trim();
 }
 
-/** `FROM image@sha256:…` lines of the runtime Dockerfile. */
-async function baseImages(): Promise<string[]> {
-  const dockerfile = await readFile(join(repo, 'infra/runtime/Dockerfile'), 'utf8');
-  return [...dockerfile.matchAll(/^FROM\s+(\S+@sha256:[0-9a-f]{64})/gm)].map((m) => m[1] ?? '');
-}
-
 /** Builds the kit into `out` (replacing it). */
 export async function packDevkit(
   out: string = DEFAULT_KIT,
   log: (line: string) => void = console.log,
+  options: { readonly local?: boolean } = { local: process.env['EACHFORM_DEVKIT_LOCAL'] !== '0' },
 ): Promise<PackResult> {
   const phases: { phase: string; ms: number }[] = [];
   const timed = async <T>(phase: string, body: () => Promise<T> | T): Promise<T> => {
@@ -74,25 +79,14 @@ export async function packDevkit(
     const tag = `eachform-runtime:devkit-${gitSha.slice(0, 12)}`;
 
     await timed('runtime image (docker buildx, Rust compiled inside Docker)', () =>
-      execFileSync(
-        'docker',
-        [
-          'buildx',
-          'build',
-          '--provenance=false',
-          '-f',
-          'infra/runtime/Dockerfile',
-          '--output',
-          `type=docker,name=${tag},dest=${join(staging, ARCHIVE)},rewrite-timestamp=true`,
-          '.',
-        ],
-        {
-          cwd: repo,
-          stdio: ['ignore', 'inherit', 'inherit'],
-          env: { ...process.env, SOURCE_DATE_EPOCH: '0' },
-        },
-      ),
+      buildImageArchive(staging, RUNTIME_IMAGE, `devkit-${gitSha.slice(0, 12)}`),
     );
+    const local = options.local
+      ? await timed(
+          'local stack: compose bundle, management, build-worker and toolchain images',
+          () => packLocalStack(staging, `devkit-${gitSha.slice(0, 12)}`),
+        )
+      : undefined;
     await timed('SDK build, pack and tarball checks', () => packSdks(join(staging, 'sdk'), log));
     const fixtures = await timed('fixtures (verified)', async () =>
       Object.fromEntries(
@@ -135,13 +129,16 @@ export async function packDevkit(
             manifestDigest: image.manifestDigest,
             platform: image.platform,
             tag,
-            baseImages: await baseImages(),
+            baseImages: await baseImagesOf(['infra/runtime/Dockerfile']),
           },
         },
         sdk: Object.fromEntries(SDK_PACKAGES.map(({ name, tarball }) => [name, `sdk/${tarball}`])),
         fixtures,
         files,
       };
+      if (local !== undefined) {
+        Object.assign(kit, { local });
+      }
       await writeFile(join(staging, DEVKIT_MANIFEST), `${JSON.stringify(kit, null, 2)}\n`);
       return kit;
     });

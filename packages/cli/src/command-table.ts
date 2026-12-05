@@ -198,7 +198,11 @@ export const COMMANDS: Readonly<Record<string, CommandSpec>> = {
     api: false,
   },
   'dev status': { positionals: [], options: {}, api: false },
-  'dev down': { positionals: [], options: { purge: { type: 'boolean' } }, api: false },
+  'dev down': {
+    positionals: [],
+    options: { purge: { type: 'boolean' }, local: { type: 'boolean' } },
+    api: false,
+  },
   'dev pin': { positionals: ['config'], options: {}, api: false },
   'plan check': {
     positionals: ['plan'],

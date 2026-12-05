@@ -6,9 +6,41 @@ in `infra/data/` (ignored by git). `infra:down` stops it; `infra:reset` deletes 
 runtime sidecar override is described in [runtime/README.md](runtime/README.md).
 
 The whole managed-mode stack (management web, queue worker and scheduler, the build worker, a
-managed runtime and the reference app) runs on top of it with `mise run stack:managed`; why that is
-processes rather than a compose file (no management image yet, and the build worker's Docker
-socket) is in [docs/phase3/managed-stack.md](../docs/phase3/managed-stack.md).
+managed runtime and the reference app) runs on top of it with `mise run stack:managed`, as
+processes built from this checkout ([docs/phase3/managed-stack.md](../docs/phase3/managed-stack.md)).
+
+## The local stack for provider engineers (`eachform dev --local`)
+
+[compose.local.yml](compose.local.yml) is the same stack from images, for an app outside this
+repository ([ADR-0034](../docs/adr/0034-local-stack-images.md)). It does not use `compose.yml`,
+its data dir or its ports: every app gets its own compose project (`eachform-local-<hash>`), named
+volumes, and state in the app's `.eachform/stack/` (0700, gitignored). Only the Console
+(`127.0.0.1:8790`, `EACHFORM_LOCAL_CONSOLE_PORT`) and the runtime (`dev.runtimePort`) are
+published. The CLI generates every secret and key on first run; nothing generated is committed.
+
+| Image                | Dockerfile                                         | Runs as                                                                                                             |
+| -------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| management           | [management/Dockerfile](management/Dockerfile)     | web (`serve`), `queue:work`, `schedule:work`, `migrate --force` (one-shot), `eachform:seed-dev`, `eachform-keytool` |
+| build-worker service | same file, `--target build-worker-service`         | the build worker daemon (+ Docker CLI)                                                                              |
+| build toolchain      | [build-worker/Dockerfile](build-worker/Dockerfile) | one offline container per build                                                                                     |
+| runtime              | [runtime/Dockerfile](runtime/Dockerfile)           | the runtime sidecar in managed mode                                                                                 |
+
+All bases are pinned by digest; Rust compiles inside Docker with `CARGO_BUILD_JOBS` jobs (build
+arg, default 4) and shares the cargo registry and `target` cache mounts between the management
+and runtime builds. `mise run devkit:pack` builds all four into the dev kit (`images/`, `runtime/`)
+with the compose bundle (`local/`); `eachform dev trust` pins them and `eachform dev --local`
+loads only what Docker lacks, after checking each archive against its pin.
+
+```sh
+# the images on their own (one at a time: the Rust builds are heavy)
+docker buildx build -f infra/management/Dockerfile --target management -t eachform-management:dev --load .
+docker buildx build -f infra/management/Dockerfile --target build-worker-service -t eachform-build-worker-service:dev --load .
+```
+
+**Development only.** Seeded users share the public password `password`, the services talk plain
+HTTP on a private network, and the build worker mounts the Docker socket, which is root on that
+machine. Postgres still accepts only TLS 1.3 with the ML-KEM hybrid groups (the same
+`tls/dev-pki.sh`, `postgres/pg_hba.conf` and server settings as `compose.yml`).
 
 ## Postgres over TLS 1.3 with post-quantum key exchange
 

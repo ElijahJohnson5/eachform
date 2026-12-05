@@ -17,6 +17,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, normalize, relative, sep } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
+import { localPinsForKit } from './devkit-local.ts';
 import {
   contained,
   inspectImageArchive,
@@ -123,13 +124,16 @@ export async function pinsForKit(
     sdk,
     fixtures,
   };
-  return { pins, manifest };
+  const local = await localPinsForKit(kitDir, manifest);
+  return { pins: local === undefined ? pins : { ...pins, local }, manifest };
 }
 
 // --- Verify a kit against an app's pins ---------------------------------------------------------
 
 /** A kit whose pinned parts matched. */
 export interface VerifiedKit {
+  /** The kit directory. */
+  readonly dir: string;
   readonly archive: string;
   readonly image: ArchiveImage;
   /** Package name → tarball path. */
@@ -139,7 +143,7 @@ export interface VerifiedKit {
 }
 
 const REFETCH =
-  'The kit was changed or is a different one. Get the kit again from your Eachform provider; if you meant to switch to a new kit, review it and run `eachform dev trust`, then commit eachform.dev.json.';
+  'The kit was changed or is a different one. Get the kit again from your Eachform provider; if you meant to switch to a new kit, review it and run `eachform dev trust`, then commit the project file (eachform.json, or the older eachform.dev.json).';
 
 /**
  * Checks a kit against an app's pins, in the order that keeps untrusted bytes away from Docker:
@@ -156,13 +160,15 @@ export async function verifyKit(
   const archiveDigest = await sha256File(archive);
   if (archiveDigest !== pins.runtimeImage.archive) {
     throw new CliError(
-      `refusing the runtime image archive ${archive}: its sha256 is ${archiveDigest}, but eachform.dev.json pins ${pins.runtimeImage.archive}. Nothing was loaded into Docker. ${REFETCH}`,
+      `refusing the runtime image archive ${archive}: its sha256 is ${archiveDigest}, but the app pins ${pins.runtimeImage.archive}. Nothing was loaded into Docker. ${REFETCH}`,
+      { code: 'EF0404' },
     );
   }
   const image = await inspectImageArchive(archive);
   if (image.configDigest !== pins.runtimeImage.id) {
     throw new CliError(
-      `refusing the runtime image archive ${archive}: it holds image ${image.configDigest}, but eachform.dev.json pins ${pins.runtimeImage.id}. ${REFETCH}`,
+      `refusing the runtime image archive ${archive}: it holds image ${image.configDigest}, but the app pins ${pins.runtimeImage.id}. ${REFETCH}`,
+      { code: 'EF0404' },
     );
   }
   const sdk = new Map<string, string>();
@@ -174,7 +180,8 @@ export async function verifyKit(
     const actual = await sha256File(path);
     if (actual !== digest) {
       throw new CliError(
-        `refusing ${path}: its sha256 is ${actual}, but eachform.dev.json pins ${digest} for ${name}. ${REFETCH}`,
+        `refusing ${path}: its sha256 is ${actual}, but the app pins ${digest} for ${name}. ${REFETCH}`,
+        { code: 'EF0404' },
       );
     }
     sdk.set(name, path);
@@ -185,7 +192,7 @@ export async function verifyKit(
     const fixture = manifest.fixtures[id];
     if (pinned === undefined)
       throw new CliError(
-        `eachform.dev.json uses fixture ${id} but pins none for it; run \`eachform dev trust\``,
+        `the dev settings use fixture ${id} but pin none for it; run \`eachform dev trust\``,
       );
     if (fixture === undefined) throw new CliError(`the kit has no fixture ${id}. ${REFETCH}`);
     const dir = contained(kitDir, fixture.bundle, `fixtures.${id}`);
@@ -193,12 +200,13 @@ export async function verifyKit(
     const actual = await verifyFixture(dir, id);
     if (actual !== pinned) {
       throw new CliError(
-        `refusing fixture ${id}: its manifest digest is ${actual}, but eachform.dev.json pins ${pinned}. ${REFETCH}`,
+        `refusing fixture ${id}: its manifest digest is ${actual}, but the app pins ${pinned}. ${REFETCH}`,
+        { code: 'EF0404' },
       );
     }
     fixtures.set(id, dir);
   }
-  return { archive, image, sdk, fixtures };
+  return { dir: kitDir, archive, image, sdk, fixtures };
 }
 
 // --- Installed SDK packages ---------------------------------------------------------------------
@@ -217,8 +225,10 @@ async function filesUnder(dir: string): Promise<string[]> {
  * install, so this is the check.
  */
 export async function verifyInstalledSdk(appDir: string, kit: VerifiedKit): Promise<void> {
-  const reinstall =
-    'Reinstall the SDK from the pinned kit: npm ci (or delete node_modules and run npm install).';
+  const manifest = await readDevkitManifest(kit.dir);
+  const source = `${manifest.source.gitSha.slice(0, 12)}${manifest.source.dirty ? ' with uncommitted changes' : ''}`;
+  const tarballs = [...kit.sdk.values()].map((path) => relative(appDir, path)).join(' ');
+  const reinstall = `Either the kit is stale (built from ${source}, older than your SDK): rebuild it from the Eachform checkout your SDK came from (mise run devkit:pack), then run eachform dev trust --kit <new kit>. Or node_modules is: install the SDK from the kit with npm install ${tarballs} (npm ci when package-lock.json already names the kit).`;
   for (const [name, tarball] of kit.sdk) {
     // oxlint-disable-next-line no-await-in-loop -- a few small tarballs
     const files = await tarFiles(gunzipSync(await readFile(tarball)), tarball);
@@ -247,6 +257,7 @@ export async function verifyInstalledSdk(appDir: string, kit: VerifiedKit): Prom
     if (differs.length > 0) {
       throw new CliError(
         `node_modules/${name} is not the pinned kit tarball (${printable(differs.slice(0, 3).join(', '), 200)} differ). ${reinstall}`,
+        { code: 'EF0404' },
       );
     }
   }
