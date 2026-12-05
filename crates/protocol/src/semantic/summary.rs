@@ -118,7 +118,10 @@ pub(super) fn check_aggregate_result(
     let Some(answered) = result["measures"].as_object() else {
         return Err(shape());
     };
-    if !answered.keys().eq(measures.keys()) {
+    // As sets: with serde_json's `preserve_order` (Laravel Rust's builds) maps keep input order.
+    let answered_keys: BTreeSet<&String> = answered.keys().collect();
+    let asked_keys: BTreeSet<&String> = measures.keys().collect();
+    if answered_keys != asked_keys {
         return Err(format!(
             "{at}.measures keys differ from the query's measures"
         ));
