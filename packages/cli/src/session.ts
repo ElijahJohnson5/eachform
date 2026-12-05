@@ -8,6 +8,7 @@ import { ApiError, CliError, UsageError } from './errors.ts';
 import { seconds, stringFlag } from './flags.ts';
 import type { Values } from './flags.ts';
 import { DEFAULT_TIMEOUT_MS, ManagementClient, parseApiUrl } from './http.ts';
+import type { Project } from './project.ts';
 
 export function readCa(io: CliIo, values: Values): string | undefined {
   const file = stringFlag(values, 'ca-file') ?? (io.env['EACHFORM_CA_FILE'] || undefined);
@@ -19,21 +20,45 @@ export function readCa(io: CliIo, values: Values): string | undefined {
   }
 }
 
-/** A client from flags, environment and config file. */
-export function clientFor(io: CliIo, values: Values, timeoutMs: number): ManagementClient {
+const sameUrl = (a: string, b: string): boolean =>
+  a.replace(/\/+$/u, '') === b.replace(/\/+$/u, '');
+
+/**
+ * A client from flags, environment and config file. The project file's `apiUrl` never redirects
+ * the token: when the stored login is for another control plane, this refuses (EF0162).
+ */
+export function clientFor(
+  io: CliIo,
+  values: Values,
+  timeoutMs: number,
+  project?: Project,
+): ManagementClient {
   const config = readConfig(io);
-  const apiUrl = stringFlag(values, 'api-url') ?? (io.env['EACHFORM_API_URL'] || config.apiUrl);
+  const explicit = stringFlag(values, 'api-url') ?? (io.env['EACHFORM_API_URL'] || undefined);
+  const apiUrl = explicit ?? config.apiUrl;
+  const linked = project?.file.apiUrl;
   if (!apiUrl) {
     throw new UsageError(
-      'no management URL: pass --api-url, set EACHFORM_API_URL, or run eachform login',
+      `not logged in${linked === undefined ? '' : ` to ${linked}`}: no management URL`,
+      {
+        code: 'EF0160',
+        fix: `Run \`eachform login --api-url ${linked ?? '<url>'} --token-stdin\`, or set EACHFORM_API_URL and EACHFORM_TOKEN.`,
+      },
+    );
+  }
+  if (explicit === undefined && linked !== undefined && !sameUrl(linked, apiUrl)) {
+    throw new CliError(
+      `${project?.path ?? 'eachform.json'} is linked to ${linked}, but you are logged in to ${apiUrl}`,
+      { code: 'EF0162' },
     );
   }
   const envToken = io.env['EACHFORM_TOKEN'];
   const token = envToken ? checkToken(envToken, 'EACHFORM_TOKEN') : config.token;
   if (!token) {
-    throw new UsageError(
-      'not logged in: run eachform login --api-url <url> --token-stdin, or set EACHFORM_TOKEN',
-    );
+    throw new UsageError('not logged in: no token', {
+      code: 'EF0160',
+      fix: `Run \`eachform login --api-url ${apiUrl} --token-stdin\`, or set EACHFORM_TOKEN.`,
+    });
   }
   const ca = readCa(io, values);
   return new ManagementClient({

@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.io/schemas/eachform.json",
+  "title": "eachform.json",
+  "description": "An app's Eachform project file, committed at its root. Written by `eachform init` and `eachform link`. Holds no secret.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "$comment": { "type": "string" },
+    "app": {
+      "description": "The linked app (its slug in the control plane). EACHFORM_APP overrides it on servers.",
+      "$ref": "#/$defs/slug"
+    },
+    "environment": {
+      "description": "The linked environment, usually your development one. EACHFORM_ENVIRONMENT overrides it on servers (production sets it).",
+      "$ref": "#/$defs/slug"
+    },
+    "apiUrl": {
+      "description": "The control plane this app is linked to. The CLI never sends your token to it unless you logged in to the same URL.",
+      "type": "string",
+      "pattern": "^https?://"
+    },
+    "origin": {
+      "description": "The app's origin in development, exactly as browsers send Origin. Deployments set APP_ORIGIN.",
+      "type": "string",
+      "pattern": "^https?://[^/]+$"
+    },
+    "server": {
+      "description": "The server module that calls createEachformServer. Default src/eachform/server.ts.",
+      "$ref": "#/$defs/path"
+    },
+    "conditions": {
+      "description": "Node import conditions for loading the server module in eachform doctor/check/contracts sync (react-server is always on).",
+      "type": "array",
+      "maxItems": 8,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9@][A-Za-z0-9@._/-]{0,63}$" }
+    },
+    "exports": {
+      "description": "Where the exported contract and capability catalog are committed.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": { "$ref": "#/$defs/path", "description": "Default eachform/contract.json." },
+        "catalog": { "$ref": "#/$defs/path", "description": "Default eachform/catalog.json." }
+      }
+    },
+    "previews": {
+      "description": "Directory of <feature>.preview.json fixtures for `eachform templates offer`. Default eachform/previews.",
+      "$ref": "#/$defs/path"
+    },
+    "dev": {
+      "description": "Local development settings for `eachform dev` (replaces eachform.dev.json).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kit": {
+          "description": "The dev kit directory. Default: ./eachform-devkit, or $EACHFORM_DEVKIT.",
+          "type": "string",
+          "minLength": 1
+        },
+        "config": {
+          "description": "An app-maintained runtime installation config (eachform.local.json). Default: generated from the exported contract.",
+          "$ref": "#/$defs/path"
+        },
+        "fixtures": {
+          "description": "Feature ids installed from the kit's fixtures.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/slug" }
+        },
+        "runtimePort": {
+          "description": "Loopback port of the local runtime. Default 7171.",
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        },
+        "tenant": {
+          "description": "Your dev tenant id, mapped for Studio.",
+          "type": "string",
+          "pattern": "^[!-~]{1,128}$"
+        },
+        "studioPath": {
+          "description": "Where the app mounts Studio, for the URL eachform dev prints. Default /studio.",
+          "type": "string",
+          "pattern": "^/"
+        },
+        "pins": {
+          "description": "The kit pins `eachform dev trust` records. Commit them.",
+          "type": "object"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$" },
+    "path": {
+      "description": "A relative path inside the app (no ..).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "not": { "pattern": "(^/|^[A-Za-z]:|(^|[/\\\\])\\.\\.([/\\\\]|$))" }
+    }
+  }
+}

@@ -2,12 +2,13 @@
   "name": "@eachform/cli",
   "version": "0.0.0",
   "private": true,
-  "description": "The eachform command-line client: the control plane (login, contracts, feature drafts, builds, releases, installations) and the local dev runtime (eachform dev).",
+  "description": "The eachform command-line client: add Eachform to an app (init, link, dev, doctor, check), operate features on the control plane (ship, features, status, rollback) and run the local dev runtime.",
   "bin": {
     "eachform": "./dist/bin.js"
   },
   "files": [
     "dist",
+    "eachform.schema.json",
     "!dist/**/*.test.*",
     "!dist/**/.tsbuildinfo"
   ],
