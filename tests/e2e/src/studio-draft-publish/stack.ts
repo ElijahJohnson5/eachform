@@ -2,10 +2,14 @@
 // like the other Studio suites) with the app's Studio relay running conversational authoring on
 // the deterministic scripted adapter, and the provider side: publish Equipment Management 1.0.0
 // from its plan, install it for tenant A, offer it to Studio, and decide requests with the CLI.
+// The M4 slice 3 suite (ADR-0025, `studio-refine.e2e.ts`) runs on the same stack with its own
+// state directory and control database (`Suite`).
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 
+import { postgresTlsConfig } from '@eachform/server/tls';
+import { Client } from 'pg';
 import type { Browser } from 'playwright';
 
 import { closeDb, getDb } from '../../../../apps/reference-field-service/src/server/db/client.ts';
@@ -25,13 +29,23 @@ import {
   withDatabase,
 } from '../managed/stack.ts';
 
-const STATE = `${REPO}target/e2e-managed-studio-draft-publish`;
-const CONTROL_DATABASE = 'eachform_control_e2e_studio_draft_publish';
+/** One managed suite on this stack: its state directory and its own control database. */
+export interface Suite {
+  readonly name: string;
+  readonly database: string;
+}
+
+export const DRAFT_PUBLISH: Suite = {
+  name: 'studio-draft-publish',
+  database: 'eachform_control_e2e_studio_draft_publish',
+};
+
+let suite = DRAFT_PUBLISH;
+const state = () => `${REPO}target/e2e-managed-${suite.name}`;
 const FIELDOPS = `${REPO}apps/reference-field-service/eachform`;
 export const FEATURE = 'equipment-management';
 export const APP_ENV = ['--app', APP, '--env', ENVIRONMENT];
 const ENV_PATH = `/orgs/${ORG}/apps/${APP}/environments/${ENVIRONMENT}`;
-const SCRIPT = `${STATE}/authoring.script.json`;
 
 /** Messages the test-only script steps answer (each with one checked plan patch). */
 export const MESSAGES = {
@@ -41,6 +55,10 @@ export const MESSAGES = {
   required: 'Required field test: every piece of equipment needs an asset tag.',
   /** A storage layout change (collection version 2), like the provider's 2.0.0. */
   location: 'Location test: record where each piece of equipment is kept.',
+  /** M4 slice 3: refines the installed Studio revision's page (1.2.0). */
+  refine: 'Refine test: call the shop page Out-of-service equipment (refined) and make it 1.2.0.',
+  /** M4 slice 3: another refinement, for conversations an installation change makes stale. */
+  concurrent: 'Concurrent test: call the shop page Out-of-service equipment (concurrent).',
 } as const;
 
 let current: ManagedStack | undefined;
@@ -141,6 +159,22 @@ function writeScript(): void {
         value: { field: 'assetTag', label: 'Asset tag' },
       },
     ]),
+    plan('refine test', 'Draft: the shop page is called "Out-of-service equipment (refined)".', [
+      { op: 'replace', path: '/feature/version', value: '1.2.0' },
+      {
+        op: 'replace',
+        path: '/pages/equipment-out-of-service/title',
+        value: 'Out-of-service equipment (refined)',
+      },
+    ]),
+    plan('concurrent test', 'Draft: the shop page is called "(concurrent)".', [
+      { op: 'replace', path: '/feature/version', value: '1.3.0' },
+      {
+        op: 'replace',
+        path: '/pages/equipment-out-of-service/title',
+        value: 'Out-of-service equipment (concurrent)',
+      },
+    ]),
     plan('location test', 'Draft: equipment records get a location (a new storage layout).', [
       { op: 'replace', path: '/feature/version', value: '2.0.0' },
       { op: 'add', path: '/collections/equipment/version', value: 2 },
@@ -151,12 +185,16 @@ function writeScript(): void {
       },
     ]),
   ];
-  mkdirSync(STATE, { recursive: true });
-  writeFileSync(SCRIPT, JSON.stringify({ script: 1, steps: [...extra, ...steps] }));
+  mkdirSync(state(), { recursive: true });
+  writeFileSync(
+    `${state()}/authoring.script.json`,
+    JSON.stringify({ script: 1, steps: [...extra, ...steps] }),
+  );
 }
 
 /** Management, build worker, runtime, Studio broker, app with scripted authoring. */
-export async function startStack(browser: Browser): Promise<void> {
+export async function startStack(browser: Browser, of: Suite = DRAFT_PUBLISH): Promise<void> {
+  suite = of;
   const adminUrl = process.env['E2E_CONTROL_ADMIN_URL'];
   const appDatabaseUrl = process.env['DATABASE_URL'];
   if (!adminUrl || !appDatabaseUrl) {
@@ -165,18 +203,18 @@ export async function startStack(browser: Browser): Promise<void> {
     );
   }
   browserForConsole = browser;
-  rmSync(STATE, { recursive: true, force: true });
+  rmSync(state(), { recursive: true, force: true });
   writeScript();
   await resetAppDatabase();
   await seed(getDb());
-  await recreateDatabase(adminUrl, CONTROL_DATABASE);
+  await recreateDatabase(adminUrl, suite.database);
   const [management, runtime, app] = await Promise.all([freePort(), freePort(), freePort()]);
   current = new ManagedStack({
-    dir: STATE,
-    controlDatabaseUrl: withDatabase(adminUrl, CONTROL_DATABASE),
+    dir: state(),
+    controlDatabaseUrl: withDatabase(adminUrl, suite.database),
     appDatabaseUrl,
     ports: { management, runtime, app },
-    runtimeKey: { id: 'm4-studio-draft-publish-1', secret: randomBytes(32).toString('hex') },
+    runtimeKey: { id: `m4-${suite.name}-1`, secret: randomBytes(32).toString('hex') },
     pollIntervalSeconds: 1,
     leaseSeconds: 86_400,
     echo: process.env['E2E_VERBOSE'] === '1',
@@ -191,10 +229,22 @@ export async function startStack(browser: Browser): Promise<void> {
       EACHFORM_STUDIO_URL: current.managementUrl,
       EACHFORM_STUDIO_BROKER_TOKEN: broker,
       EACHFORM_AUTHORING_MODEL: 'scripted',
-      EACHFORM_AUTHORING_SCRIPT: SCRIPT,
+      EACHFORM_AUTHORING_SCRIPT: `${state()}/authoring.script.json`,
     },
     { installationIndex: false },
   );
+}
+
+/** Runs one statement on the suite's control database (tests that tamper with stored state). */
+export async function controlSql(text: string, values: readonly unknown[] = []) {
+  const adminUrl = process.env['E2E_CONTROL_ADMIN_URL'] ?? '';
+  const client = new Client(postgresTlsConfig(withDatabase(adminUrl, suite.database)));
+  await client.connect();
+  try {
+    return (await client.query(text, [...values])).rows;
+  } finally {
+    await client.end();
+  }
 }
 
 export async function stopStack(): Promise<void> {
@@ -294,7 +344,7 @@ export interface Base {
 }
 
 export async function publishBase(): Promise<Base> {
-  const out = `${STATE}/bundles/equipment-management`;
+  const out = `${state()}/bundles/equipment-management`;
   const built = await capture(
     process.execPath,
     [
