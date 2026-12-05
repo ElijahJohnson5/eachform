@@ -273,7 +273,8 @@ function restoreView(
   if (op.op === 'setViewFields') return [{ ...op, fields: structuredClone(view.fields) }];
   const where = 'where' in view && view.where !== undefined ? structuredClone(view.where) : null;
   const limit = 'limit' in view && view.limit !== undefined ? view.limit : null;
-  return [{ ...op, where, limit }];
+  const sort = 'sort' in view && view.sort !== undefined ? { ...view.sort } : null;
+  return [{ ...op, where, limit, ...(op.sort === undefined ? {} : { sort }) }];
 }
 
 /** The previous binding, or the removed step before its old successor. */

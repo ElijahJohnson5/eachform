@@ -31,6 +31,7 @@ export type MemberKind =
   | 'indexes'
   | 'permissions'
   | 'limit'
+  | 'sort'
   | 'collection'
   | 'fieldSchema'
   | 'page'
@@ -107,6 +108,7 @@ export const OP_MEMBERS: Readonly<Record<PlanOpKind, Readonly<Record<string, Mem
     view,
     where: m('where', NULLABLE),
     limit: m('limit', { optional: true, nullable: true }),
+    sort: m('sort', { optional: true, nullable: true }),
   },
   addLink: { page, view, link: m('link'), before: m('pageId', OPTIONAL) },
   removeLink: { page, view, to: m('pageId') },
@@ -133,8 +135,10 @@ export const OP_SUMMARIES: Readonly<Record<PlanOpKind, string>> = {
   removeField: 'Remove a field the published revision does not have (and its view entries).',
   setFieldLabel: 'Rename a field everywhere it is shown, or only in one view (`in`).',
   setFieldRequired: 'Make a field required or optional (only a field added in this draft).',
-  addEnumValue: 'Add a choice to a choice field added in this draft, before `before` or last.',
-  removeEnumValue: 'Remove a choice from a choice field added in this draft.',
+  addEnumValue:
+    'Add a choice to a choice field, before `before` or last (also to a published field: additive).',
+  removeEnumValue:
+    'Remove a choice added in this draft (a published choice stays: records may hold it).',
   setIndexes:
     'Set the indexed fields (what lists may filter on). Published indexes stay; new ones only on new fields.',
   addPage: 'Add a page.',
@@ -145,7 +149,8 @@ export const OP_SUMMARIES: Readonly<Record<PlanOpKind, string>> = {
   addView: 'Add a view (with an id) to a page, before view `before` or last.',
   removeView: 'Remove a view (a page keeps at least one).',
   setViewFields: 'Set a view’s fields, complete and in order: what it shows, labels, badges.',
-  setViewFilter: 'Set which records a collection list shows (`where`, null: all) and its `limit`.',
+  setViewFilter:
+    'Set which records a collection list shows (`where`, null: all), its `limit`, and their order (`sort`: { field, direction }; null: by creation time).',
   addLink: 'Add a link to another page (one per target page in a view).',
   removeLink: 'Remove the view’s link to page `to`.',
   addActionStep: 'Add a step to an action form, before step `before` or last.',
@@ -266,6 +271,8 @@ function placed(kind: MemberKind, value: unknown): { doc: Doc; at: string } | un
       return { doc: planDoc({ permissions: value }), at: '/permissions' };
     case 'limit':
       return { doc: inView({ limit: value }), at: `${V}/limit` };
+    case 'sort':
+      return { doc: inView({ sort: value }), at: `${V}/sort` };
     case 'collection':
       return { doc: planDoc({ collections: { wrapper: value } }), at: '/collections/wrapper' };
     case 'fieldSchema':

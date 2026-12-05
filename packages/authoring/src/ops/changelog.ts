@@ -12,6 +12,7 @@ import type { FeaturePlan, PlanView } from '@eachform/protocol';
 
 import {
   collectionOf,
+  fieldSchemaOf,
   isCollectionView,
   pageOf,
   recordFieldOf,
@@ -31,6 +32,7 @@ import {
   placeName,
   quote,
   roleWords,
+  sortWords,
   stepNoun,
   typeWords,
   viewNoun,
@@ -187,9 +189,21 @@ export function changeLines(
             ],
       );
       const limit = typeof op.limit === 'number' ? `, at most ${op.limit}` : '';
-      return conditions.length === 0
-        ? [`${place} now lists all records${limit}`]
-        : [`${place} now lists only records where ${list(conditions)}${limit}`];
+      const lines =
+        conditions.length === 0
+          ? [`${place} now lists all records${limit}`]
+          : [`${place} now lists only records where ${list(conditions)}${limit}`];
+      if (op.sort === null) lines.push(`${place} now lists the newest records last`);
+      else if (op.sort !== undefined) {
+        const definition = collectionOf(after, collection);
+        const schema =
+          definition === undefined ? undefined : fieldSchemaOf(definition, op.sort.field);
+        const label = quote(fieldLabel(after, collection, op.sort.field));
+        lines.push(
+          `${place} now sorts by ${label}, ${sortWords(schema, op.sort.direction === 'desc')}`,
+        );
+      }
+      return lines;
     }
     case 'addLink':
       return [`Added the link ${quote(op.link.label)} on ${placeName(after, op.page, op.view)}`];

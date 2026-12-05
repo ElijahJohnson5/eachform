@@ -28,7 +28,13 @@ import {
   missingView,
 } from './failures.ts';
 import type { OpFailure } from './failures.ts';
-import { isPublishedField, publishedCollection, storageRefusal } from './storage-rules.ts';
+import {
+  choiceRefusal,
+  isPublishedField,
+  publishedChoices,
+  publishedCollection,
+  storageRefusal,
+} from './storage-rules.ts';
 import type {
   AddCollectionOp,
   AddEnumValueOp,
@@ -292,12 +298,13 @@ function optionEntries(plan: FeaturePlan, collection: string, name: string) {
   );
 }
 
-export function addEnumValue(plan: FeaturePlan, op: AddEnumValueOp, context: ApplyContext): Result {
+/**
+ * Adds a choice, also to a published field (ADR-0035): records saved under the published
+ * revision hold one of its choices, all still allowed, so widening is additive.
+ */
+export function addEnumValue(plan: FeaturePlan, op: AddEnumValueOp): Result {
   const found = choiceField(plan, op.collection, op.field);
   if (isFailure(found)) return found;
-  if (isPublishedField(context.published, op.collection, op.field)) {
-    return storageRefusal('property_changed', `${op.collection}.${op.field}`);
-  }
   const { values } = found;
   if (values.includes(op.value)) {
     return exists(
@@ -338,8 +345,9 @@ export function removeEnumValue(
       `Remove one of ${choices(values)}.`,
     );
   }
-  if (isPublishedField(context.published, op.collection, op.field)) {
-    return storageRefusal('property_changed', `${op.collection}.${op.field}`);
+  if (publishedChoices(context.published, op.collection, op.field)?.includes(op.value) === true) {
+    // Records may hold a published choice: removing it would make them invalid.
+    return choiceRefusal(op.collection, op.field);
   }
   if (values.length === 1) {
     return failure(

@@ -9,6 +9,7 @@ import type { CapabilityCatalog } from '@eachform/protocol';
 
 import { HOST_DECIDES_NOTE } from './brief.ts';
 import type { Capability } from './brief.ts';
+import { fieldKindDocs, referableEntities } from './field-kind-docs.ts';
 
 /** Most results a search returns. */
 const MAX_RESULTS = 10;
@@ -82,6 +83,11 @@ function entries(catalog: CapabilityCatalog): Map<string, Entry> {
       detail: () => ({
         id: 'storage',
         fieldTypes: storage.fieldTypes,
+        // How to write each field kind, and what a reference may name (ADR-0035).
+        fieldKinds: fieldKindDocs(storage.fieldTypes),
+        referenceEntities: referableEntities(catalog),
+        listSort:
+          'A list view may take "sort": { "field": <top-level field>, "direction": "asc" | "desc" }; without it, records are listed by creation time.',
         viewKinds: storage.viewKinds,
         limits: storage.limits,
         surfaces: Object.keys(storage.surfaces),

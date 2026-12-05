@@ -199,7 +199,7 @@ describe('collection operations', () => {
     ]);
   });
 
-  it('addEnumValue adds a choice and its form labels; refused on a published field', () => {
+  it('addEnumValue adds a choice and its form labels, also to a published field', () => {
     const op: PlanOp = {
       op: 'addEnumValue',
       collection: 'equipment',
@@ -208,7 +208,10 @@ describe('collection operations', () => {
       label: 'Awaiting parts',
       before: 'out_of_service',
     };
-    expect(errors(apply(equipment, [op], equipment))).toEqual(['0 ops.storage.property_changed']);
+    // Widening a published choice field is additive (ADR-0035): saved records stay valid.
+    const published = apply(equipment, [op], equipment);
+    expect(errors(published)).toEqual([]);
+    expect(published.ok).toBe(true);
     const { forward } = roundTrip(equipment, [op]);
     expect(lines(forward)).toEqual(['Added the choice “Awaiting parts” to “Status” on Equipment']);
     const schema = forward.plan.collections?.['equipment']?.record.properties['status'];
@@ -237,6 +240,31 @@ describe('collection operations', () => {
       value: 'needs_attention',
     };
     expect(errors(apply(equipment, [remove]))).toEqual(['0 plan.binding.type_mismatch']);
+  });
+
+  it('removeEnumValue keeps published choices and removes choices added in this draft', () => {
+    const remove: PlanOp = {
+      op: 'removeEnumValue',
+      collection: 'equipment',
+      field: 'status',
+      value: 'ok',
+    };
+    const refused = apply(equipment, [remove], equipment);
+    expect(errors(refused)).toEqual(['0 ops.storage.property_changed']);
+    expect(refused.problems[0]?.message).toContain('records may hold this choice');
+    const add: PlanOp = {
+      op: 'addEnumValue',
+      collection: 'equipment',
+      field: 'status',
+      value: 'awaiting_parts',
+    };
+    const added = apply(equipment, [add], equipment);
+    expect(added.ok).toBe(true);
+    const removed = apply(added.plan, [{ ...remove, value: 'awaiting_parts' }], equipment);
+    expect(errors(removed)).toEqual([]);
+    expect(removed.plan.collections?.['equipment']?.record.properties['status']).toMatchObject({
+      enum: ['ok', 'needs_attention', 'out_of_service'],
+    });
   });
 
   it('setIndexes keeps published indexes and indexes only new fields', () => {

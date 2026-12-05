@@ -73,9 +73,21 @@ export function choiceLabel(
 export function typeWords(schema: FieldSchema): string {
   switch (schema.type) {
     case 'string':
-      return schema.enum === undefined ? 'text' : 'choice';
+      switch (schema.kind) {
+        case 'date':
+          return 'date';
+        case 'dateTime':
+          return 'date and time';
+        case 'longText':
+          return 'long text';
+        case 'reference':
+          // What it names: "person" for the host's users, else the entity in words ("job").
+          return schema.entity === 'user' ? 'person' : words(schema.entity ?? '').toLowerCase();
+        default:
+          return schema.enum === undefined ? 'text' : 'choice';
+      }
     case 'integer':
-      return 'whole number';
+      return schema.kind === 'money' ? `amount in ${schema.currency ?? ''}` : 'whole number';
     case 'number':
       return 'number';
     case 'boolean':
@@ -85,6 +97,24 @@ export function typeWords(schema: FieldSchema): string {
     default:
       return 'group of values';
   }
+}
+
+/** The order of a list sorted by a field of `schema`, in words: "earliest first", "A to Z". */
+export function sortWords(schema: FieldSchema | undefined, descending: boolean): string {
+  const [up, down] = ((): [string, string] => {
+    if (schema?.type === 'string' && (schema.kind === 'date' || schema.kind === 'dateTime')) {
+      return ['earliest first', 'latest first'];
+    }
+    if (schema?.type === 'string' && schema.enum !== undefined) {
+      return ['in the order of its choices', 'in reverse order of its choices'];
+    }
+    if (schema?.type === 'integer' || schema?.type === 'number') {
+      return ['lowest first', 'highest first'];
+    }
+    if (schema?.type === 'boolean') return ['no first', 'yes first'];
+    return ['A to Z', 'Z to A'];
+  })();
+  return descending ? down : up;
 }
 
 export function pageName(plan: FeaturePlan, pageId: string): string {

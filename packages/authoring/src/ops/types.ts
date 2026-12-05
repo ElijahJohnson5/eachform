@@ -22,6 +22,7 @@ import type {
   PlanCollection,
   PlanLink,
   PlanPage,
+  PlanSort,
   PlanStep,
   PlanStepBinding,
   PlanView,
@@ -196,13 +197,17 @@ export interface SetViewFieldsOp {
   readonly fields: readonly ViewField[];
 }
 
-/** Which records a collection list shows: `where` (`null`: all) and, if given, `limit`. */
+/**
+ * Which records a collection list shows: `where` (`null`: all) and, if given, `limit` and `sort`
+ * (their order, ADR-0035; `null`: by creation time).
+ */
 export interface SetViewFilterOp {
   readonly op: 'setViewFilter';
   readonly page: string;
   readonly view: string;
   readonly where: Readonly<Record<string, PlanBinding | undefined>> | null;
   readonly limit?: number | null;
+  readonly sort?: PlanSort | null;
 }
 
 /** A link to another page (at most one per target page in a view), before the link to `before`. */
