@@ -58,7 +58,7 @@ const NON_PAGE_NODES: ReadonlySet<string> = new Set(['button']);
 
 /** What the plan compiler supports for feature-owned collections (catalog `storage`). */
 export const STORAGE_SUPPORT = {
-  viewKinds: ['action', 'create', 'detail', 'edit', 'list', 'summary'],
+  viewKinds: ['action', 'board', 'create', 'detail', 'edit', 'list', 'summary'],
   // The field kinds of ADR-0035 after the plain JSON types.
   fieldTypes: [
     'boolean',
@@ -86,6 +86,9 @@ export const STORAGE_SUPPORT = {
     summaryTiles: 6,
     summaryGroups: 2,
     summaryGroupTop: 12,
+    boardColumns: 12,
+    boardMoves: 12,
+    boardCardFields: 5,
   },
 } as const;
 

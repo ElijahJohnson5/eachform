@@ -287,6 +287,8 @@ pub enum TriggerKind {
     Form,
     /// A button press.
     Button,
+    /// A board card move (ADR-0037; submit audit events only).
+    Board,
 }
 
 /// One outcome of the submit route, as reported to the host's `onSubmitAudit` callback.
@@ -339,7 +341,7 @@ impl WireDocument for SubmitAuditEvent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SubmitTrigger {
-    /// `form` or `button`.
+    /// `form`, `button` or `board`.
     pub kind: TriggerKind,
     /// Form or button id.
     pub id: String,

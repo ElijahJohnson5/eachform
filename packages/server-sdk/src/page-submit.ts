@@ -51,8 +51,10 @@ import {
 import { newDiagnosticId, newTraceId } from './context.ts';
 import type { JsonObject } from './json-data.ts';
 import { describeError } from './logger.ts';
+import { runMove } from './page-move.ts';
 import { admitPage, lookUpSurface, pageScope } from './page-route.ts';
 import type { PageDependencies } from './page-route.ts';
+import { findBoard } from './panel-boards.ts';
 import {
   PanelDrop,
   anchorOf,
@@ -75,6 +77,7 @@ import { SubmitTrail, actorFields, auditSubmit } from './submit-audit.ts';
 import {
   Conflict,
   InvalidValues,
+  Refused,
   SUBMIT_BODY_BYTES,
   attemptTag,
   problem,
@@ -91,6 +94,11 @@ interface PageSubmission {
   readonly checked: CheckedPanel;
   readonly body: PageSubmitRequest;
   readonly form: FormNode;
+}
+
+/** A form-shaped stand-in for a board (refresh reads only the page, never the form). */
+function boardStandIn(id: string): FormNode {
+  return { type: 'form', id, submit: { saveRecord: { collection: '', id: '' } }, children: [] };
 }
 
 /** The page panel as the page route would serve it now, or `undefined` if it does not render. */
@@ -340,6 +348,18 @@ async function handle(
     }
     throw new RouteError('not_found', 'the page fails the host checks');
   }
+  // A board move (ADR-0037): the board by id, never a form.
+  const { move } = body;
+  if (move !== undefined) {
+    const board = findBoard(panel.tree, body.formId);
+    if (!board) throw new RouteError('not_found', 'no such board on the page');
+    trail.trigger = { kind: 'board', id: board.id };
+    const context = { deps, trail, scope, panel, checked, body: { ...body, move }, board };
+    return runMove({
+      ...context,
+      refresh: () => refresh({ ...context, body, form: boardStandIn(board.id) }),
+    });
+  }
   const form = findForm(panel.tree.root, body.formId);
   if (!form) throw new RouteError('not_found', 'no such form on the page');
   trail.trigger = { kind: 'form', id: form.id };
@@ -410,7 +430,7 @@ export async function handlePageSubmitRequest(
     });
     await auditSubmit(deps, trail, traceId, 'refused', routeError.code);
     let extra: Readonly<Record<string, unknown>> = {};
-    if (routeError instanceof Conflict) extra = routeError.extra;
+    if (routeError instanceof Conflict || routeError instanceof Refused) extra = routeError.extra;
     else if (routeError instanceof InvalidValues && routeError.errors.length > 0) {
       extra = { errors: routeError.errors.slice(0, 32) };
     }

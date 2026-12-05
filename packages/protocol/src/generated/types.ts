@@ -2165,10 +2165,10 @@ export interface SubmitAuditEvent {
   at: Timestamp;
 }
 /**
- * The form or button of the panel the user submitted.
+ * The form, button or board (a card move, ADR-0037) of the panel the user submitted.
  */
 export interface SubmitTrigger {
-  kind: 'form' | 'button';
+  kind: 'form' | 'button' | 'board';
   id: TriggerId;
 }
 /**

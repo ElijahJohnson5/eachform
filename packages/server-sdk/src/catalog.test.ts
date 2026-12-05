@@ -147,6 +147,7 @@ describe('exportCatalog', () => {
     // Storage support, with the surface's access classes and never their `authorize`.
     expect(catalog.storage?.viewKinds).toEqual([
       'action',
+      'board',
       'create',
       'detail',
       'edit',
@@ -156,6 +157,8 @@ describe('exportCatalog', () => {
     expect(catalog.storage?.limits['listLimit']).toBe(50);
     expect(catalog.storage?.limits['summaryTiles']).toBe(6);
     expect(catalog.renderer.nodes).toContain('summary');
+    expect(catalog.renderer.nodes).toContain('board');
+    expect(catalog.storage?.limits['boardColumns']).toBe(12);
     expect(catalog.storage?.surfaces).toEqual({
       'custom.page': {
         recordContext: 'recordId',

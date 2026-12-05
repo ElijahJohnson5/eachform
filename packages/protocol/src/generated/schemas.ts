@@ -7643,7 +7643,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$defs": {
       "trigger": {
         "title": "SubmitTrigger",
-        "description": "The form or button of the panel the user submitted.",
+        "description": "The form, button or board (a card move, ADR-0037) of the panel the user submitted.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -7655,7 +7655,8 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "string",
             "enum": [
               "form",
-              "button"
+              "button",
+              "board"
             ]
           },
           "id": {
