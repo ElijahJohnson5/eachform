@@ -151,7 +151,7 @@ describe('live preview client', () => {
     expect(read).toHaveBeenCalledTimes(1);
     expect(transport).not.toHaveBeenCalled();
     const [write] = writes;
-    expect(write && describePreviewWrite(write)).toBe('Would add a tool loans record “Drill”.');
+    expect(write && describePreviewWrite(write)).toBe('Would add “Drill” to tool loans.');
 
     // A later live read still shows the overlay on top of it.
     const again = await client.fetchPage?.(

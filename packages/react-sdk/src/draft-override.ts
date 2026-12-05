@@ -27,11 +27,17 @@ export interface DraftOverride {
 }
 
 let current: DraftOverride | null = null;
+/** How many draft pages this tab shows now (so Studio can offer to look at them). */
+let shown = 0;
 const listeners = new Set<() => void>();
+
+function notify(): void {
+  for (const listener of listeners) listener();
+}
 
 function emit(next: DraftOverride | null): void {
   current = next;
-  for (const listener of listeners) listener();
+  notify();
 }
 
 function subscribe(listener: () => void): () => void {
@@ -44,8 +50,21 @@ export const draftOverride: {
   readonly get: () => DraftOverride | null;
   readonly set: (override: DraftOverride) => void;
   readonly clear: (id?: string) => void;
+  /** Called by a draft page while it is on screen; returns its release. */
+  readonly show: () => () => void;
 } = {
   get: () => current,
+  show: () => {
+    shown += 1;
+    notify();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      shown -= 1;
+      notify();
+    };
+  },
   set: (override) => emit(override),
   // Only the owner's: a closing drawer does not clear an override another Studio set since.
   clear: (id) => {
@@ -57,4 +76,13 @@ export const draftOverride: {
 export function useDraftOverride(slug: string | undefined): DraftOverride | null {
   const override = useSyncExternalStore(subscribe, draftOverride.get, () => null);
   return override !== null && slug !== undefined && override.slugs.includes(slug) ? override : null;
+}
+
+/** Whether this tab shows a draft page in place now (Studio offers to look at it). */
+export function useDraftShown(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => shown > 0,
+    () => false,
+  );
 }

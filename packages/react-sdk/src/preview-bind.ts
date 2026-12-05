@@ -246,12 +246,14 @@ export function collectionWords(collection: string): string {
   return fieldWords(collection);
 }
 
-/** "Would add a tool loans record “Drill”." */
+/** "Would add “Drill” to tool loans." / "Would save a record in tool loans." */
 export function describePreviewWrite(write: PreviewWrite): string {
   const named = Object.values(write.values).find(
     (value): value is string => typeof value === 'string' && value.length > 0,
   );
-  const name = named === undefined ? '' : ` ${valueText(named)}`;
-  const what = `${collectionWords(write.collection)} record${name}`;
-  return write.kind === 'create' ? `Would add a ${what}.` : `Would save the ${what}.`;
+  const what = named === undefined ? 'a record' : valueText(named);
+  const where = collectionWords(write.collection);
+  return write.kind === 'create'
+    ? `Would add ${what} to ${where}.`
+    : `Would save ${what} in ${where}.`;
 }

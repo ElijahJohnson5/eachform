@@ -3,6 +3,7 @@
  * decides whether live previews happen at all, the browser names only a page of its own draft,
  * and the live data goes to the browser only: the control plane gets two body-less GETs.
  */
+import type { UiTree } from '@eachform/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TrustedContext } from './context.ts';
@@ -18,7 +19,9 @@ const id = '01980000-0000-7000-8000-0000000000aa';
 const author: TrustedContext = { tenantId: 'tenant-a', actor: { id: 'admin-a', roles: ['admin'] } };
 const LIVE = 'Roof inverter swap at 12 Elm';
 const STORAGE = { protocol: 1, collections: { toolLoans: { version: 1 } } };
-const TREE = { protocol: 1, data: {}, root: { type: 'text', value: 'x' } };
+const TREE: UiTree = { protocol: 1, data: {}, root: { type: 'text', value: 'x' } };
+/** The same tree as the engine's JSON view carries it. */
+const TREE_JSON = { protocol: 1, data: {}, root: { type: 'text', value: 'x' } };
 
 const stored = {
   id,
@@ -69,7 +72,7 @@ const engine: StudioAuthoring = {
             slug: 'job-tool-loans',
             title: 'Tools on loan',
             audience: null,
-            tree: TREE,
+            tree: TREE_JSON,
           },
         ],
       },

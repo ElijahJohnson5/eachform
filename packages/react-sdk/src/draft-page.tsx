@@ -8,6 +8,7 @@ import { useEffect, useEffectEvent, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import type { EachformBrowserClient } from './client-types.ts';
+import { draftOverride } from './draft-override.ts';
 import type { DraftOverride } from './draft-override.ts';
 import type { JsonObject, ValidPanel } from './protocol.ts';
 import type { EachformErrorEvent } from './provider.tsx';
@@ -104,6 +105,8 @@ export function DraftPage({
     void load();
     return () => controller.abort();
   }, [client, key, slug]);
+  // Studio offers "See it on this page" while a draft page is on screen.
+  useEffect(() => draftOverride.show(), []);
   const loaded: Loaded =
     answer !== null && answer.client === client && answer.key === key
       ? answer.loaded

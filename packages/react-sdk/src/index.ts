@@ -94,7 +94,7 @@ export type {
   EachformPageData,
   EachformPageProps,
 } from './eachform-page.tsx';
-export { draftOverride, useDraftOverride } from './draft-override.ts';
+export { draftOverride, useDraftOverride, useDraftShown } from './draft-override.ts';
 export type { DraftOverride } from './draft-override.ts';
 export type { EachformSlotProps } from './eachform-slot.tsx';
 export type {
