@@ -1,0 +1,273 @@
+// `eachform doctor`: the codes of each failing check (with a fake probe of the server module),
+// a green run, and one real probe of a server module in a child process.
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { digestJson } from '@eachform/protocol';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { run } from './cli.ts';
+import type { CliIo } from './cli.ts';
+import type { Finding } from './doctor-checks.ts';
+import { writeExport } from './exports.ts';
+import { serverModule } from './init-templates.ts';
+import type { ProbeRequest, ProbeResult } from './probe.ts';
+
+const ROUTE = 'src/app/api/eachform/[...eachform]/route.ts';
+const contract = { protocol: 1, appId: 'shop', environment: 'development', slots: {} };
+const catalog = { catalogVersion: 1, appId: 'shop', diagnostics: [] };
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'e7b-doctor-'));
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      dependencies: { next: '16.0.0', '@eachform/server': '1', '@eachform/react': '1' },
+    }),
+  );
+  writeFileSync(
+    join(dir, 'eachform.json'),
+    JSON.stringify({ app: 'shop', environment: 'development', origin: 'http://localhost:3000' }),
+  );
+  for (const name of ['server', 'react']) {
+    mkdirSync(join(dir, 'node_modules', '@eachform', name), { recursive: true });
+    writeFileSync(
+      join(dir, 'node_modules', '@eachform', name, 'package.json'),
+      JSON.stringify({ name: `@eachform/${name}`, version: '0.4.0' }),
+    );
+  }
+  mkdirSync(dirname(join(dir, ROUTE)), { recursive: true });
+  writeFileSync(join(dir, ROUTE), 'export const GET = eachform.handler;\n');
+  mkdirSync(join(dir, 'src', 'eachform'), { recursive: true });
+  writeFileSync(
+    join(dir, 'src', 'eachform', 'server.ts'),
+    serverModule().replace(/\/\/ TODO\(eachform\)[^\n]*\n/u, ''),
+  );
+  writeExport(join(dir, 'eachform', 'contract.json'), { digest: '', document: contract });
+  writeExport(join(dir, 'eachform', 'catalog.json'), { digest: '', document: catalog });
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+type Loaded = Extract<ProbeResult, { ok: true }>;
+
+function loaded(
+  overrides: Partial<Loaded> = {},
+  registrations: Record<string, string[]> = {},
+): Loaded {
+  return {
+    ok: true,
+    exportName: 'eachform',
+    description: {
+      appId: 'shop',
+      environment: 'development',
+      basePath: '/api/eachform',
+      resolver: 'resolveUser',
+      origins: ['http://localhost:3000'],
+      runtime: true,
+      storage: false,
+      audit: false,
+      installationIndex: false,
+      guardFleet: [],
+      studio: { enabled: true, custom: false, environment: true },
+      registrations: { slots: ['shop.sidebar'], ...registrations },
+    },
+    warnings: [],
+    contract: { digest: digestJson(contract), document: contract },
+    catalog: { digest: digestJson(catalog), document: catalog, diagnostics: [] },
+    users: [
+      { name: 'anonymous', outcome: 'none' },
+      { name: 'signed-in', outcome: 'user', tenantId: 'acme', actorId: 'u1', roles: ['admin'] },
+    ],
+    health: { reachable: true, healthy: true, detail: 'state ready' },
+    ...overrides,
+  };
+}
+
+async function doctor(
+  probe: (request: ProbeRequest) => Promise<ProbeResult>,
+  argv: readonly string[] = ['--offline', '--header', 'cookie: s=1', '--json'],
+): Promise<{ code: number; checks: Finding[]; err: string; requests: ProbeRequest[] }> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const requests: ProbeRequest[] = [];
+  const io: CliIo = {
+    env: {},
+    home: dir,
+    cwd: dir,
+    stdout: (line) => out.push(line),
+    stderr: (line) => err.push(line),
+    sleep: async () => {},
+    now: () => 0,
+    readStdin: async () => '',
+    probe: async (request) => {
+      requests.push(request);
+      return probe(request);
+    },
+  };
+  // The app is not running in these tests: no origin to call.
+  const code = await run(['doctor', ...argv], io);
+  const report: unknown = out.length > 0 ? JSON.parse(out.join('\n')) : { checks: [] };
+  const checks: unknown = Reflect.get(Object(report), 'checks');
+  return {
+    code,
+    checks: Array.isArray(checks) ? checks : [],
+    err: err.join('\n'),
+    requests,
+  };
+}
+
+const codes = (checks: readonly Finding[]): string[] =>
+  checks
+    .filter((check) => check.status === 'fail' || check.status === 'warn')
+    .map((check) => check.code ?? '?');
+
+describe('doctor', () => {
+  beforeEach(() => {
+    // Keep fetches to the app origin from leaving the test.
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('connect ECONNREFUSED')));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is green for a complete Level 1 integration and asks resolveUser about both requests', async () => {
+    const result = await doctor(async () => loaded());
+    expect(codes(result.checks)).toEqual(['EF0131']); // the app is not running: a warning
+    expect(result.code).toBe(0);
+    expect(result.requests[0]?.users).toEqual([
+      { name: 'anonymous', headers: {} },
+      { name: 'signed-in', headers: { cookie: 's=1' } },
+    ]);
+    expect(result.checks.find((check) => check.id === 'control plane')?.status).toBe('skip');
+  });
+
+  it('fails with the code of each problem and exits 1', async () => {
+    writeFileSync(
+      join(dir, 'src', 'eachform', 'server.ts'),
+      serverModule().replace("import 'server-only';\n", ''),
+    );
+    const result = await doctor(async () =>
+      loaded({
+        description: { ...loaded().description, runtime: false, origins: [] },
+        users: [
+          { name: 'anonymous', outcome: 'user', tenantId: 'acme' },
+          { name: 'signed-in', outcome: 'none' },
+        ],
+        contract: { digest: 'x', document: { ...contract, slots: { other: {} } } },
+      }),
+    );
+    expect(result.code).toBe(1);
+    expect(codes(result.checks)).toEqual(
+      expect.arrayContaining([
+        'EF0123',
+        'EF0101',
+        'EF0102',
+        'EF0103',
+        'EF0140',
+        'EF0150',
+        'EF0170',
+      ]),
+    );
+    expect(JSON.parse(result.err)).toMatchObject({ error: { code: 'EF0123' } });
+  });
+
+  it('reports a module that does not load (EF0121) and a missing one (EF0120)', async () => {
+    const broken = await doctor(async () => ({ ok: false, stage: 'load', error: 'SyntaxError' }));
+    expect(codes(broken.checks)).toContain('EF0121');
+    rmSync(join(dir, 'src', 'eachform', 'server.ts'));
+    const missing = await doctor(async () => loaded());
+    expect(codes(missing.checks)).toContain('EF0120');
+    expect(missing.requests).toEqual([]);
+  });
+
+  it('runs the storage and audit checks only for the levels the registrations enable', async () => {
+    const level1 = await doctor(async () => loaded());
+    expect(level1.checks.map((check) => check.id)).not.toContain('storage');
+    const level3 = await doctor(async () =>
+      loaded({}, { pageSurfaces: ['job.page'], actions: ['jobs.note'] }),
+    );
+    expect(codes(level3.checks)).toEqual(expect.arrayContaining(['EF0190', 'EF0191']));
+  });
+
+  it('flags separate route files, client imports of the server and an unconfigured Studio', async () => {
+    rmSync(join(dir, 'src', 'app', 'api', 'eachform', '[...eachform]'), { recursive: true });
+    mkdirSync(join(dir, 'src', 'app', 'api', 'eachform', 'slots'), { recursive: true });
+    writeFileSync(join(dir, 'src', 'app', 'api', 'eachform', 'slots', 'route.ts'), '');
+    writeFileSync(
+      join(dir, 'src', 'app', 'widget.tsx'),
+      "'use client';\nimport { eachform } from '../eachform/server';\n",
+    );
+    const result = await doctor(async () =>
+      loaded({
+        description: {
+          ...loaded().description,
+          studio: { enabled: true, custom: false, environment: false },
+        },
+      }),
+    );
+    expect(codes(result.checks)).toEqual(expect.arrayContaining(['EF0130', 'EF0122', 'EF0180']));
+  });
+});
+
+describe('doctor with a real server module', () => {
+  const packages = fileURLToPath(new URL('../../', import.meta.url));
+
+  it('loads the module in a child process and asks resolveUser', async () => {
+    for (const name of [
+      'EACHFORM_RUNTIME_URL',
+      'EACHFORM_STUDIO_URL',
+      'EACHFORM_APP',
+      'EACHFORM_ENVIRONMENT',
+    ]) {
+      vi.stubEnv(name, '');
+    }
+    try {
+      rmSync(join(dir, 'node_modules', '@eachform', 'server'), { recursive: true });
+      symlinkSync(join(packages, 'server-sdk'), join(dir, 'node_modules', '@eachform', 'server'));
+      writeFileSync(
+        join(dir, 'eachform.json'),
+        JSON.stringify({
+          app: 'shop',
+          environment: 'development',
+          origin: 'http://localhost:3000',
+          conditions: ['@eachform/source'],
+        }),
+      );
+      writeFileSync(
+        join(dir, 'src', 'eachform', 'server.ts'),
+        serverModule().replace(
+          /resolveUser: async \(request\) => \{[\s\S]*?return null;\n {2}\},/u,
+          "resolveUser: async (request) => {\n    const tenant = request.headers.get('x-tenant');\n    return tenant ? { tenantId: tenant, id: 'u1', role: 'admin' } : null;\n  },",
+        ),
+      );
+      const out: string[] = [];
+      const io: CliIo = {
+        env: {},
+        home: dir,
+        cwd: dir,
+        stdout: (line) => out.push(line),
+        stderr: () => undefined,
+        sleep: async () => {},
+        now: () => 0,
+        readStdin: async () => '',
+      };
+      await run(['doctor', '--offline', '--json', '--header', 'x-tenant: acme'], io);
+      const checks: Finding[] = Object(JSON.parse(out.join('\n'))).checks;
+      const details = checks.map((check) => `${check.status} ${check.id}: ${check.detail}`);
+      expect(details).toContain('ok resolveUser: a request without credentials gets no user');
+      expect(details).toContain(
+        'ok resolveUser: the signed-in request is tenant acme, user u1 (admin)',
+      );
+      expect(details).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/^ok server module: exports eachform \(shop\/development\)/u),
+        ]),
+      );
+      // The committed exports in this test are not the module's: drift is found.
+      expect(codes(checks)).toEqual(expect.arrayContaining(['EF0150', 'EF0151']));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
+});
