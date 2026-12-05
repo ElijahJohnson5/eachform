@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::actions::access::{Actor, Member, Trace};
 pub use crate::actions::installation_rules::require_compatible;
-use crate::actions::installation_rules::{names, operations, optional_reason, require_reason};
+use crate::actions::installation_rules::{names, operations, optional_reason, require_reason, require_unmoved};
 use crate::actions::{audit, contracts, drafts, installation_history, snapshots};
 use crate::models::{
     Ability, Artifact, DesiredState, Environment, ExternalTenant, Feature, HostApplication, Installation,
@@ -41,6 +41,19 @@ pub struct DesiredInstallation {
 #[serde(deny_unknown_fields)]
 pub struct Reason {
     pub reason: String,
+    /// The artifact digest the person saw installed (the API's `If-Match`): the change is
+    /// refused (412) when the installation moved since.
+    #[serde(skip)]
+    pub expected_artifact: Option<String>,
+}
+
+impl Reason {
+    pub fn new(reason: String) -> Self {
+        Self {
+            reason,
+            expected_artifact: None,
+        }
+    }
 }
 
 /// The scope an installation lives in, resolved from the member's organization.
@@ -231,12 +244,14 @@ pub async fn disable(
     reason: Reason,
 ) -> laravel::Result<Installation> {
     member.authorize(Ability::Install)?;
+    let expected = reason.expected_artifact.clone();
     let reason = require_reason(&reason)?;
     let target = target(member, app, environment, tenant, feature).await?;
 
     db::transaction(async |_| {
         let environment = contracts::lock_environment(&target.environment).await?;
         let mut installation = find(&target).await?.or_missing("installation")?;
+        require_unmoved(&installation, expected.as_deref()).await?;
         if installation.desired_state == DesiredState::Disabled {
             return Ok(installation);
         }
@@ -272,12 +287,14 @@ pub async fn rollback(
     reason: Reason,
 ) -> laravel::Result<Installation> {
     member.authorize(Ability::Install)?;
+    let expected = reason.expected_artifact.clone();
     let reason = require_reason(&reason)?;
     let target = target(member, app, environment, tenant, feature).await?;
 
     db::transaction(async |_| {
         let environment = contracts::lock_environment(&target.environment).await?;
         let mut installation = find(&target).await?.or_missing("installation")?;
+        require_unmoved(&installation, expected.as_deref()).await?;
         let previous_id = installation
             .previous_artifact_id
             .ok_or_else(|| RegistryError::conflict("There is no previous artifact to roll back to."))?;

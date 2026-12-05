@@ -78,6 +78,28 @@ pub fn body(request: &Request) -> &[u8] {
     request.content().map_or(&[], |bytes| bytes.as_ref())
 }
 
+/// The artifact digest of an `If-Match: "sha256:…"` header (quotes optional), `None` without
+/// the header or for `*`; anything else is 422.
+pub fn expected_artifact(request: &Request) -> laravel::Result<Option<String>> {
+    let Some(header) = request.header("if-match").map(str::trim) else {
+        return Ok(None);
+    };
+    if header == "*" {
+        return Ok(None);
+    }
+    let digest = header
+        .strip_prefix('"')
+        .and_then(|h| h.strip_suffix('"'))
+        .unwrap_or(header);
+    if crate::support::digest::is_digest(digest) {
+        Ok(Some(digest.to_owned()))
+    } else {
+        Err(RegistryError::invalid(
+            "If-Match names one artifact digest: \"sha256:<hex>\".",
+        ))
+    }
+}
+
 pub fn trace(request: &Request) -> Trace {
     Trace::from_header(request.header("x-trace-id"))
 }
