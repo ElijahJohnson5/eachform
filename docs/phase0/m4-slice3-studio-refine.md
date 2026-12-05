@@ -172,6 +172,25 @@ e2e:managed 60.
 | `mise run onboarding:smoke`                                                                                           | 0         | passed                                                                                                                                                                                                                                                                                              |
 | `mise run --continue-on-error check`                                                                                  | 1         | `ts:fmt` fails only on the two untracked plan documents (left untouched); everything else passed: TS tests 3914 passed (3907 + 7), 109 skipped; Rust 383 passed, 12 skipped; protocol features 70; lint, typecheck, deny, fmt, repo lint, contract and protocol drift checks clean; no timing flake |
 
+### Lead gate (2026-12-05)
+
+On `a4936a6`, clean clone, then strictly one after another in the repo:
+
+| Gate                           | Exit | Result                                             |
+| ------------------------------ | ---- | -------------------------------------------------- |
+| `mise run check` (clean clone) | 0    | TS 3914 passed, 109 skipped; Rust 383; protocol 70 |
+| `mise run onboarding:smoke`    | 0    | passed                                             |
+| `mise run refapp:test`         | 0    | 137/137                                            |
+| `mise run management:test`     | 0    | 164/164                                            |
+| `mise run e2e`                 | 0    | 77/77                                              |
+| `mise run e2e:managed`         | 1    | 66/67                                              |
+
+The failure was a race in the slice 2 incompatible-restore test (generation 5 read as 4): it read
+the runtime generation as soon as Studio showed the installed revision, which follows the
+installation rather than the runtime. Fixed in `382aae8` by waiting for the runtime to pass the
+generation it had before approval. Then: `e2e:managed -- src/studio-draft-publish.e2e.ts` 0 (8/8),
+and the full `e2e:managed` 0 (67/67).
+
 ## One-time changes
 
 - New control-plane migration (forward-only): `studio_conversations.base_candidate_id` (references
