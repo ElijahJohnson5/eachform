@@ -6,12 +6,13 @@ use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::actions::publish_policies::MAX_BODY_BYTES as MAX_POLICY_BYTES;
 use crate::actions::studio_candidates::MAX_BODY_BYTES as MAX_CANDIDATE_BYTES;
 use crate::actions::studio_conversations as conversations;
+use crate::actions::{app_directory, tenant_mappings};
 use crate::actions::{studio_features, studio_offers};
 use crate::http::handlers::api::{
-    build_approvals, build_evidence, build_worker, builds, catalogs, contract_activations, contracts, drafts,
-    guard_rollouts, guard_suites, installation_disables, installation_rollbacks, installations, me,
+    apps, build_approvals, build_evidence, build_worker, builds, catalogs, contract_activations, contracts, drafts,
+    environments, guard_rollouts, guard_suites, installation_disables, installation_rollbacks, installations, me,
     publication_decisions, publication_requests, publish_policies, publish_policy_simulations, review_approvals,
-    review_refusals, reviews, runtime, studio, studio_candidates, studio_conversations, studio_publishing,
+    review_refusals, reviews, runtime, studio, studio_candidates, studio_conversations, studio_publishing, tenants,
 };
 use crate::http::handlers::studio_drafts;
 use crate::support::blobs::MAX_BLOB_BYTES;
@@ -58,7 +59,22 @@ pub fn routes(route: &mut Router) {
                 .middleware(LimitBody::bytes(MAX_CANDIDATE_BYTES));
         });
 
+        // Apps, environments, builds and tenant mappings for the CLI (E7-d).
+        route.get("/apps", apps::index);
+        route
+            .post("/apps", apps::store)
+            .middleware(LimitBody::bytes(app_directory::MAX_BODY_BYTES));
+
         route.prefix("/apps/{app}").group(|route| {
+            route.get("/", apps::show);
+            route
+                .post("/environments", environments::store)
+                .middleware(LimitBody::bytes(app_directory::MAX_BODY_BYTES));
+            route.get("/environments/{environment}/builds", builds::index);
+            route.get("/environments/{environment}/tenants", tenants::index);
+            route
+                .put("/environments/{environment}/tenants/{tenant}", tenants::update)
+                .middleware(LimitBody::bytes(tenant_mappings::MAX_BODY_BYTES));
             route.get("/environments/{environment}/installations", installations::index);
             route.post("/environments/{environment}/contracts", contracts::store);
             route.post(
