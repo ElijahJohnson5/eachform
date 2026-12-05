@@ -164,7 +164,8 @@ export function PreviewPane({
           {provisional
             ? 'Not saved yet. Studio saves it when it has finished; Stop keeps the draft as it was.'
             : draft
-              ? `${liveData ? 'With your organization’s data, read only.' : 'With sample data.'} ${
+              ? // Live: the banner over the stage says which data it shows (it changes with the role).
+                `${liveData ? '' : 'With sample data. '}${
                   conversation.base === null
                     ? 'Your team doesn’t see it until you publish.'
                     : 'Your team still sees the live version.'
