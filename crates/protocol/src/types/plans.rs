@@ -55,6 +55,9 @@ pub struct StorageSupport {
     pub view_kinds: Vec<String>,
     /// Record field types a view can edit.
     pub field_types: Vec<String>,
+    /// Expression features the host SDK evaluates (`conditions`, `computed`; ADR-0037).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expressions: Option<Vec<String>>,
     /// Bounds the plan compiler enforces.
     pub limits: BTreeMap<String, u64>,
     /// Per page surface: the record context field and the host's access classes.
@@ -375,6 +378,12 @@ pub struct PlanEditField {
     /// Labels of enum values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<BTreeMap<String, String>>,
+    /// Shown only when this holds (ADR-0037).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_when: Option<super::PlanRecordCondition>,
+    /// Required while shown and this holds (ADR-0037).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_when: Option<super::PlanRecordCondition>,
 }
 
 /// A link to another page of the plan.
@@ -406,14 +415,17 @@ pub struct PlanSource {
 pub struct PlanDisplayField {
     /// Label.
     pub label: String,
-    /// Bound value.
-    pub value: PlanBinding,
+    /// Bound or computed value (ADR-0037).
+    pub value: super::PlanDisplayValue,
     /// `text` or `badge`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<String>,
     /// How each value of a choice field reads (ADR-0035).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<BTreeMap<String, String>>,
+    /// Shown only when this holds (ADR-0037).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_when: Option<super::PlanRecordCondition>,
 }
 
 /// A plan binding: exactly one of `const`, `context` and `field`.

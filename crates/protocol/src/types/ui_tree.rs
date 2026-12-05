@@ -321,14 +321,44 @@ pub struct DataRequestTemplate {
     pub input: BTreeMap<String, Expression>,
 }
 
-/// A literal or a binding.
+/// A literal, a binding or a computation (ADR-0037).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Expression {
-    /// `{"bind": "data.job.status"}`.
+    /// `{"bind": "data.job.status"}` (also `item.*`, `form.<field>` and `now.today`).
     Bind(Binding),
+    /// Exact decimal arithmetic over expressions.
+    Compute(Box<Computation>),
     /// String, number, boolean or null.
     Literal(Literal),
+}
+
+/// Pure arithmetic over expressions (ADR-0037). Renderers and the host SDK evaluate it; the
+/// runtime only checks its shape and nesting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Computation {
+    /// Sum of 2-8 operands.
+    Add(Vec<Expression>),
+    /// First minus second.
+    Sub([Expression; 2]),
+    /// Product.
+    Mul([Expression; 2]),
+    /// Nearest integer, halves away from zero.
+    Round(Expression),
+    /// Whole calendar days from the first date to the second.
+    Days([Expression; 2]),
+}
+
+impl Computation {
+    /// The operands, in order.
+    pub fn operands(&self) -> Vec<&Expression> {
+        match self {
+            Self::Add(items) => items.iter().collect(),
+            Self::Sub(pair) | Self::Mul(pair) | Self::Days(pair) => pair.iter().collect(),
+            Self::Round(item) => vec![item],
+        }
+    }
 }
 
 /// Lookup of a `data.*` or `slot.*` path.

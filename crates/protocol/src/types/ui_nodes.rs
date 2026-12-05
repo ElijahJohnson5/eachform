@@ -86,6 +86,9 @@ pub enum UiNode {
         /// Initial value: `true`/`false` or a binding.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Expression>,
+        /// Required while shown and this holds (ADR-0037).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required_when: Option<Condition>,
     },
     /// Text or number form field.
     Input {
@@ -107,6 +110,9 @@ pub enum UiNode {
         /// Initial value: a literal of the input's type or a binding.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Expression>,
+        /// Required while shown and this holds (ADR-0037).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required_when: Option<Condition>,
     },
     /// Choice of one option.
     Select {
@@ -119,6 +125,9 @@ pub enum UiNode {
         /// Initial value: an option value or a binding.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Expression>,
+        /// Required while shown and this holds (ADR-0037).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required_when: Option<Condition>,
     },
     /// Calendar date form field (ADR-0035).
     DateInput {
@@ -129,6 +138,9 @@ pub enum UiNode {
         /// Initial value: a `YYYY-MM-DD` string or a binding.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Expression>,
+        /// Required while shown and this holds (ADR-0037).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required_when: Option<Condition>,
     },
     /// Date and time form field, an instant (ADR-0035).
     DateTimeInput {
@@ -139,6 +151,9 @@ pub enum UiNode {
         /// Initial value: a UTC instant string or a binding.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Expression>,
+        /// Required while shown and this holds (ADR-0037).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required_when: Option<Condition>,
     },
     /// Amount of money in integer minor units (ADR-0035).
     MoneyInput {
@@ -157,6 +172,9 @@ pub enum UiNode {
         /// Initial value: minor units or a binding.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Expression>,
+        /// Required while shown and this holds (ADR-0037).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required_when: Option<Condition>,
     },
     /// Text of several lines (ADR-0035).
     TextArea {
@@ -170,6 +188,9 @@ pub enum UiNode {
         /// Initial value: a string or a binding.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Expression>,
+        /// Required while shown and this holds (ADR-0037).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required_when: Option<Condition>,
     },
     /// Choice of one host entity among a resource's elements (ADR-0035).
     ReferenceSelect {
@@ -184,6 +205,9 @@ pub enum UiNode {
         /// Initial value: an id or a binding.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Expression>,
+        /// Required while shown and this holds (ADR-0037).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required_when: Option<Condition>,
     },
     /// Repeats `item` for each element of an array.
     List {
@@ -299,6 +323,9 @@ pub struct KeyValueItem {
     /// How the value is presented (ADR-0035).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<ValueFormat>,
+    /// Shows the row only when this holds (ADR-0037).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Condition>,
 }
 
 /// Where a reference's entities come from: an array a `data.*` binding resolves to, and the

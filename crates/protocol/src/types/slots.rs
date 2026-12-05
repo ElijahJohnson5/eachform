@@ -282,4 +282,17 @@ pub struct SlotPanel {
     /// Every data key of the tree: resource output, or a record (`feature-record` shape; `None`,
     /// serialized as `null`, when it does not exist).
     pub data: BTreeMap<String, Option<Map<String, Value>>>,
+    /// The request's day, for a tree that binds `now.today` (ADR-0037).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now: Option<PanelNow>,
+}
+
+/// The request's day the host SDK computed for `now.today` (ADR-0037).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PanelNow {
+    /// Calendar day `YYYY-MM-DD`.
+    pub today: String,
+    /// IANA time zone the day is in.
+    pub time_zone: String,
 }

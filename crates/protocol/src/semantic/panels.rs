@@ -38,6 +38,14 @@ fn check_panel(panel: &Value, at: &str, kind: PanelKind) -> Result<(), String> {
             "{at}.tree is larger than {MAX_UI_TREE_BYTES} bytes"
         ));
     }
+    if let Some(now) = panel.get("now")
+        && !now
+            .get("today")
+            .and_then(Value::as_str)
+            .is_some_and(crate::utc::is_calendar_date)
+    {
+        return Err(format!("{at}.now.today is not a calendar date"));
+    }
     let sources = object(tree, "data")?;
     let records: BTreeMap<&String, &Value> = sources
         .iter()

@@ -90,6 +90,22 @@ pub fn parse_utc_seconds(text: &str) -> Option<UnixSeconds> {
     Some(days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second)
 }
 
+/// Whether `text` is a calendar date `YYYY-MM-DD` (years 0001-9999, real days only), as
+/// `isCalendarDate` in `packages/protocol/src/field-values-dates.ts` decides (ADR-0035).
+#[must_use]
+pub fn is_calendar_date(text: &str) -> bool {
+    let b = text.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    let (Some(year), Some(month), Some(day)) =
+        (number(&b[0..4]), number(&b[5..7]), number(&b[8..10]))
+    else {
+        return false;
+    };
+    year >= 1 && (1..=12).contains(&month) && day >= 1 && day <= days_in_month(year, month)
+}
+
 /// Formats Unix seconds as `YYYY-MM-DDTHH:MM:SSZ`. `None` outside years 0000–9999.
 #[must_use]
 pub fn format_utc_seconds(seconds: UnixSeconds) -> Option<String> {
@@ -157,5 +173,21 @@ mod tests {
             assert_eq!(parse_utc_seconds(bad), None, "{bad}");
         }
         assert!(parse_utc_seconds("2400-02-29T00:00:00Z").is_some());
+    }
+
+    #[test]
+    fn calendar_dates_are_real_days() {
+        for good in ["2026-12-05", "2028-02-29", "0001-01-01", "9999-12-31"] {
+            assert!(is_calendar_date(good), "{good}");
+        }
+        for bad in [
+            "2026-02-30",
+            "0000-01-01",
+            "2026-13-01",
+            "2026-12-5",
+            "2026/12/05",
+        ] {
+            assert!(!is_calendar_date(bad), "{bad}");
+        }
     }
 }
