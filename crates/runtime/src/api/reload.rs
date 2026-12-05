@@ -86,19 +86,23 @@ impl Runtime {
             );
         }
         let running = RunningReload::enter(self.clone());
+        let started = tokio::time::Instant::now();
         let task = tokio::task::spawn_blocking(move || {
             Installations::load(&config_path, &running.0.inner.engine)
         });
+        let overran = || {
+            ConfigError::new(format!(
+                "the reload did not finish within {} ms",
+                timeout.as_millis()
+            ))
+        };
         match tokio::time::timeout(timeout, task).await {
+            // The timer is checked after the task, at millisecond granularity, so a load can win
+            // the race just past its deadline; past the deadline it overran all the same.
+            Ok(Ok(_)) if started.elapsed() >= timeout => self.fail_reload(attempt, overran()),
             Ok(Ok(loaded)) => self.finish_reload(attempt, loaded),
             Ok(Err(_)) => self.fail_reload(attempt, ConfigError::new("the reload task failed")),
-            Err(_) => self.fail_reload(
-                attempt,
-                ConfigError::new(format!(
-                    "the reload did not finish within {} ms",
-                    timeout.as_millis()
-                )),
-            ),
+            Err(_) => self.fail_reload(attempt, overran()),
         }
     }
 
