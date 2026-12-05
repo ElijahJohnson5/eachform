@@ -338,7 +338,7 @@ export function serverChecks(
         'runtime',
         1,
         'EF0170',
-        'no runtime URL and key (EACHFORM_RUNTIME_URL, EACHFORM_RUNTIME_KEY)',
+        'no runtime connection (EACHFORM_RUNTIME_URL, _KEY_ID, _SECRET)',
       ),
     );
   } else if (loaded.health === undefined || !loaded.health.reachable) {
