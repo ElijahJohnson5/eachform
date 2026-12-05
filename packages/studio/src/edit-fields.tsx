@@ -174,7 +174,7 @@ export function ViewFields({
               >
                 <Icon name={field.kind === 'computed' ? 'close' : 'eyeOff'} />
               </button>
-              {field.computed || field.visibleWhen || field.requiredWhen ? (
+              {field.computed || (ruling !== key && (field.visibleWhen || field.requiredWhen)) ? (
                 <ul className="ef-edit-field__rules" aria-label={`How ${field.label} works`}>
                   {field.computed ? (
                     <li className="ef-edit-field__rule ef-edit-field__rule--computed">
@@ -182,7 +182,8 @@ export function ViewFields({
                       <span>{field.computed.text}</span>
                     </li>
                   ) : null}
-                  {[field.visibleWhen, field.requiredWhen].map((rule) =>
+                  {/* While its rules are open, they read there (with Change), not twice. */}
+                  {(ruling === key ? [] : [field.visibleWhen, field.requiredWhen]).map((rule) =>
                     rule ? (
                       <li key={rule.text} className="ef-edit-field__rule">
                         <Icon name="branch" />

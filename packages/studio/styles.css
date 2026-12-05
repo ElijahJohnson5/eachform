@@ -2444,6 +2444,18 @@
   flex-wrap: wrap;
 }
 
+/* A field's name keeps room for a word; on a phone its buttons say what they do by icon only
+   (each has an accessible name and a tooltip), so a name never breaks letter by letter. */
+.ef-edit-field .ef-inline-name {
+  min-width: 5rem;
+}
+
+@media (max-width: 480px) {
+  .ef-edit-field__choice > span {
+    display: none;
+  }
+}
+
 .ef-edit-field__choice--on {
   border-style: solid;
   border-color: color-mix(in srgb, var(--ef-color-accent) 45%, transparent);
@@ -2514,7 +2526,10 @@
 }
 
 .ef-rule__blank {
+  /* Each blank as wide as its word, so the rule reads as one sentence. */
+  field-sizing: content;
   max-width: 100%;
+  min-width: 3ch;
   min-height: 32px;
   padding: 0 6px;
   border: 0;
@@ -2542,6 +2557,7 @@
 
 .ef-rule__blank--box {
   width: auto;
+  min-width: 6ch;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2607,6 +2623,7 @@
 }
 
 .ef-computed__name {
+  min-width: 8ch;
   font-weight: 700;
 }
 
