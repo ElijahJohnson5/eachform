@@ -22,9 +22,12 @@ import type {
   PlanCollection,
   PlanLink,
   PlanPage,
+  PlanSummaryGroup,
+  PlanSummaryTile,
   PlanStep,
   PlanStepBinding,
   PlanView,
+  SummaryView,
 } from '@eachform/protocol';
 
 /** Version of the operation format. A batch names it; another version is refused. */
@@ -37,7 +40,7 @@ export interface ViewRef {
 }
 
 /** One entry of a view's `fields`: a displayed value, a record form control or an action input. */
-export type ViewField = PlanView['fields'][number];
+export type ViewField = Exclude<PlanView, SummaryView>['fields'][number];
 
 /** Feature: the description and version (the feature id never changes). `null` removes. */
 export interface SetFeatureInfoOp {
@@ -249,6 +252,26 @@ export interface RemoveActionStepOp {
   readonly step: string;
 }
 
+/**
+ * Summaries (ADR-0036): a summary view's tiles, complete and in order (what each counts or adds
+ * up, its label, format and link). An empty list removes them. A new summary is `addView` with a
+ * view of kind `summary`.
+ */
+export interface SetSummaryTilesOp {
+  readonly op: 'setSummaryTiles';
+  readonly page: string;
+  readonly view: string;
+  readonly tiles: readonly PlanSummaryTile[];
+}
+
+/** A summary view's breakdowns (groups), complete and in order. An empty list removes them. */
+export interface SetSummaryGroupsOp {
+  readonly op: 'setSummaryGroups';
+  readonly page: string;
+  readonly view: string;
+  readonly groups: readonly PlanSummaryGroup[];
+}
+
 /** Escape hatch: the whole plan (the single-shot fallback adapter, repairs). */
 export interface ReplacePlanOp {
   readonly op: 'replacePlan';
@@ -281,6 +304,8 @@ export type PlanOp =
   | AddActionStepOp
   | BindStepInputOp
   | RemoveActionStepOp
+  | SetSummaryTilesOp
+  | SetSummaryGroupsOp
   | ReplacePlanOp;
 
 export type PlanOpKind = PlanOp['op'];
@@ -312,6 +337,8 @@ export const PLAN_OP_KINDS: readonly PlanOpKind[] = [
   'addActionStep',
   'bindStepInput',
   'removeActionStep',
+  'setSummaryTiles',
+  'setSummaryGroups',
   'replacePlan',
 ];
 

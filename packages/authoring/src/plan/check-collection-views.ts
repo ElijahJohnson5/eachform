@@ -7,7 +7,13 @@
  * or, for an action view, its steps and inputs (`action-view.ts`).
  */
 
-import type { AccessClass, CollectionView, PlanCollection } from '@eachform/protocol';
+import type {
+  AccessClass,
+  CollectionView,
+  PlanBinding,
+  PlanCollection,
+  SummaryView,
+} from '@eachform/protocol';
 
 import { checkActionView } from './action-view.ts';
 import { bindingKind, viewOperations } from './binding.ts';
@@ -51,21 +57,7 @@ export function checkCollectionView(
   const access = checkAccess(ctx, view, vat, page, collection);
   checkMembers(ctx, view, vat);
 
-  /** A route-context binding of this page: the field exists; returns its schema. */
-  const contextField = (path: string, at: string): unknown => {
-    page.usesContext = true;
-    if (page.contextSchema === undefined) return undefined;
-    const field = schemaAt(page.contextSchema, path);
-    if (!field) {
-      ctx.report(
-        'plan.context.unsupported',
-        `${at}/context`,
-        `page surface \`${page.surface}\` has no route context field \`${path}\``,
-        `Use one of its context fields: ${list(page.contextFields)}.`,
-      );
-    }
-    return field;
-  };
+  const contextField = routeContextField(ctx, page);
   const scope: CollectionViewScope = { ctx, view, vat, page, collection, contextField };
 
   if (view.kind === 'detail' || view.kind === 'edit' || view.kind === 'action') {
@@ -92,10 +84,31 @@ export function checkCollectionView(
   checkCollectionFields(scope);
 }
 
-/** The plan's own collection the view names, or undefined (reported) when it is not one. */
-function viewCollection(
+/** A route-context binding of `page`: the field exists; returns its schema. */
+export function routeContextField(
   ctx: CheckContext,
-  view: CollectionView,
+  page: PageScope,
+): (path: string, at: string) => unknown {
+  return (path, at) => {
+    page.usesContext = true;
+    if (page.contextSchema === undefined) return undefined;
+    const field = schemaAt(page.contextSchema, path);
+    if (!field) {
+      ctx.report(
+        'plan.context.unsupported',
+        `${at}/context`,
+        `page surface \`${page.surface}\` has no route context field \`${path}\``,
+        `Use one of its context fields: ${list(page.contextFields)}.`,
+      );
+    }
+    return field;
+  };
+}
+
+/** The plan's own collection the view names, or undefined (reported) when it is not one. */
+export function viewCollection(
+  ctx: CheckContext,
+  view: CollectionView | SummaryView,
   vat: string,
 ): PlanCollection | undefined {
   const declared = ctx.collectionNames;
@@ -123,9 +136,9 @@ function viewCollection(
 }
 
 /** The access class on this page's surface, and the operations the view needs. */
-function checkAccess(
+export function checkAccess(
   ctx: CheckContext,
-  view: CollectionView,
+  view: CollectionView | SummaryView,
   vat: string,
   page: PageScope,
   collection: PlanCollection,
@@ -202,7 +215,28 @@ function checkRecordContext({ ctx, view, vat, page, contextField }: CollectionVi
 
 /** A list's query: equality on indexed fields from literals or the route context. */
 function checkListQuery(scope: CollectionViewScope, access: AccessClass | undefined): void {
-  const { ctx, view, vat, collection, contextField } = scope;
+  checkQueryWhere(scope, scope.view, access);
+}
+
+/** What {@link checkQueryWhere} needs of a view's scope. */
+export type WhereScope = Pick<
+  CollectionViewScope,
+  'ctx' | 'vat' | 'page' | 'collection' | 'contextField'
+>;
+
+/**
+ * A query's `where` (a list's or a summary's): equality on indexed fields from literals or the
+ * route context, the anchor only from the context field naming it.
+ */
+export function checkQueryWhere(
+  scope: WhereScope,
+  view: {
+    readonly collection: string;
+    readonly where?: Readonly<Record<string, PlanBinding | undefined>> | undefined;
+  },
+  access: AccessClass | undefined,
+): void {
+  const { ctx, vat, collection, contextField } = scope;
   const { report } = ctx;
   const record = collection.record;
   const anchorField = collection.anchor.field;

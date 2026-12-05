@@ -128,6 +128,28 @@ const VALID: readonly PlanOp[] = [
     binding: { input: 'note' },
   },
   { op: 'removeActionStep', page: 'issue-status', view: 'resolve', step: 'move' },
+  {
+    op: 'setSummaryTiles',
+    page: 'issues',
+    view: 'glance',
+    tiles: [
+      { id: 'open', label: 'Open', op: 'count', where: { status: { const: 'open' } } },
+      {
+        id: 'cost',
+        label: 'Cost',
+        op: 'sum',
+        field: 'costCents',
+        format: 'money',
+        currency: 'USD',
+      },
+    ],
+  },
+  {
+    op: 'setSummaryGroups',
+    page: 'issues',
+    view: 'glance',
+    groups: [{ id: 'bystatus', label: 'By status', op: 'count', by: 'status', top: 4 }],
+  },
   { op: 'replacePlan', plan: equipment },
 ];
 

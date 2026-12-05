@@ -2,16 +2,17 @@
  * The plan checker's pages (ADR-0015, ADR-0016): each page has its own slug and an authorable
  * surface (whose permissions it needs), navigation only where the surface has it and only when
  * no view reads the route context, view ids where a page has several views, and at most the
- * forms a page holds. Each view is checked by its kind: `check-resource-views.ts` or
- * `check-collection-views.ts`.
+ * forms a page holds. Each view is checked by its kind: `check-resource-views.ts`,
+ * `check-collection-views.ts` or `check-summary-views.ts`.
  */
 
 import type { FeaturePlan } from '@eachform/protocol';
 
-import { isCollectionView, isResourceView, pageViews } from './binding.ts';
+import { isCollectionView, isResourceView, isSummaryView, pageViews } from './binding.ts';
 import type { PageView } from './binding.ts';
 import { checkCollectionView } from './check-collection-views.ts';
 import { checkResourceView } from './check-resource-views.ts';
+import { checkSummaryView } from './check-summary-views.ts';
 import type { CheckContext, PageScope } from './check-support.ts';
 import { list, pointerSegment } from './check-support.ts';
 import { propertyNames } from './schema-types.ts';
@@ -86,6 +87,8 @@ export function checkPages(ctx: CheckContext): void {
     for (const { view, pointer } of views) {
       if (isResourceView(view)) {
         checkResourceView(ctx, view, pointer, scope, surface);
+      } else if (isSummaryView(view)) {
+        checkSummaryView(ctx, view, pointer, scope);
       } else {
         checkCollectionView(ctx, view, pointer, scope);
       }

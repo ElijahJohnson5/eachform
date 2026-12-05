@@ -164,11 +164,15 @@ export function addField(plan: FeaturePlan, op: AddFieldOp, context: ApplyContex
         `In showIn, name only views over \`${op.collection}\`.`,
       );
     }
-    if (view.kind === 'action') {
+    if (view.kind === 'action' || view.kind === 'summary') {
       return failure(
         'ops.view.kind',
-        `view \`${ref.view}\` of page \`${ref.page}\` is an action form: it asks for action inputs, not record fields`,
-        'Leave it out of showIn.',
+        view.kind === 'action'
+          ? `view \`${ref.view}\` of page \`${ref.page}\` is an action form: it asks for action inputs, not record fields`
+          : `view \`${ref.view}\` of page \`${ref.page}\` is a summary: it shows numbers, not record fields`,
+        view.kind === 'action'
+          ? 'Leave it out of showIn.'
+          : 'Leave it out of showIn; add a tile with setSummaryTiles to show a number.',
       );
     }
     const entry: ViewField =

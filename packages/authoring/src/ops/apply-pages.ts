@@ -5,7 +5,16 @@
 
 import type { FeaturePlan, PlanLink, PlanPage, PlanView } from '@eachform/protocol';
 
-import { allViews, asTuple, isCollectionView, pageOf, viewOf, viewsOf } from './access.ts';
+import {
+  allViews,
+  asTuple,
+  isCollectionView,
+  isSummaryView,
+  pageOf,
+  viewOf,
+  viewsOf,
+} from './access.ts';
+import type { EntryView } from './access.ts';
 import { choices, exists, failure, missing, missingPage, missingView } from './failures.ts';
 import type { OpFailure } from './failures.ts';
 import { normalizePage } from './normalize.ts';
@@ -38,6 +47,25 @@ export function locate(
   return { page, ...found };
 }
 
+/** A view with entries and links: a summary is changed with setSummaryTiles / setSummaryGroups. */
+export function locateEntries(
+  plan: FeaturePlan,
+  pageId: string,
+  viewId: string,
+): { page: PlanPage; view: EntryView; index: number } | OpFailure {
+  const found = locate(plan, pageId, viewId);
+  if (isFailure(found)) return found;
+  const { view } = found;
+  if (isSummaryView(view)) {
+    return failure(
+      'ops.summary.entries',
+      `view \`${viewId}\` of page \`${pageId}\` is a summary: it shows tiles and groups, not fields or links`,
+      'Change its tiles (labels, order, links) with setSummaryTiles and its breakdowns with setSummaryGroups.',
+    );
+  }
+  return { ...found, view };
+}
+
 export const isFailure = (value: object): value is OpFailure => Object.hasOwn(value, 'code');
 
 export function addPage(plan: FeaturePlan, op: AddPageOp): Result {
@@ -57,6 +85,10 @@ export function removePage(plan: FeaturePlan, op: RemovePageOp): Result {
   delete plan.pages[op.page];
   // Links to the page go with it.
   for (const { view } of allViews(plan)) {
+    if (isSummaryView(view)) {
+      for (const tile of view.tiles ?? []) if (tile.link?.page === op.page) delete tile.link;
+      continue;
+    }
     if (view.links === undefined) continue;
     const kept = view.links.filter((link) => link.page !== op.page);
     if (kept.length === 0) delete view.links;
@@ -143,7 +175,7 @@ export function removeView(plan: FeaturePlan, op: RemoveViewOp): Result {
 }
 
 export function setViewFields(plan: FeaturePlan, op: SetViewFieldsOp): Result {
-  const found = locate(plan, op.page, op.view);
+  const found = locateEntries(plan, op.page, op.view);
   if (isFailure(found)) return found;
   // The checker refuses entries the view kind does not take (plan.field.kind).
   found.view.fields = asTuple(structuredClone([...op.fields]));
@@ -154,11 +186,17 @@ export function setViewFilter(plan: FeaturePlan, op: SetViewFilterOp): Result {
   const found = locate(plan, op.page, op.view);
   if (isFailure(found)) return found;
   const { view } = found;
+  if (isSummaryView(view) && (op.limit === undefined || op.limit === null)) {
+    // A summary counts every record its filter matches: it has a filter and no limit.
+    if (op.where === null) delete view.where;
+    else view.where = structuredClone({ ...op.where });
+    return undefined;
+  }
   if (!isCollectionView(view) || view.kind !== 'list') {
     return failure(
       'ops.view.kind',
-      `view \`${op.view}\` of page \`${op.page}\` is not a list of records, so it has no filter`,
-      'Filter only a collection view of kind `list`.',
+      `view \`${op.view}\` of page \`${op.page}\` is not a list of records, so it has no ${isSummaryView(view) ? 'limit' : 'filter'}`,
+      'Filter only a collection view of kind `list` or `summary`; only a list has a limit.',
     );
   }
   if (op.where === null) delete view.where;
@@ -194,7 +232,7 @@ function linkIndex(
 }
 
 export function addLink(plan: FeaturePlan, op: AddLinkOp): Result {
-  const found = locate(plan, op.page, op.view);
+  const found = locateEntries(plan, op.page, op.view);
   if (isFailure(found)) return found;
   if (pageOf(plan, op.link.page) === undefined) return missingPage(plan, op.link.page);
   const links = [...(found.view.links ?? [])];
@@ -217,7 +255,7 @@ export function addLink(plan: FeaturePlan, op: AddLinkOp): Result {
 }
 
 export function removeLink(plan: FeaturePlan, op: RemoveLinkOp): Result {
-  const found = locate(plan, op.page, op.view);
+  const found = locateEntries(plan, op.page, op.view);
   if (isFailure(found)) return found;
   const links = [...(found.view.links ?? [])];
   const index = linkIndex(links, op, op.to);
