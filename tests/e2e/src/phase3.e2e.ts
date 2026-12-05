@@ -519,10 +519,14 @@ describe('Phase 3 exit gate: managed mode', () => {
         await publisher.goto(`${ENV_PATH}/installations`);
         const tenantRow = publisher.getByRole('row').filter({ hasText: 'tenant-a' });
         const text = await tenantRow.innerText();
-        return text.includes(`gen ${generation},`) && /\bactive\b/.test(text) ? text : undefined;
+        return text.includes(`Runtimes run generation ${generation}`) && /\bLive\b/.test(text)
+          ? text
+          : undefined;
       });
       expect(cell).toContain('1.1.0');
-      expect(await publisher.getByText(`Desired generation ${generation}`).count()).toBe(1);
+      expect(
+        await publisher.getByText(`Runtimes should run generation ${generation}.`).count(),
+      ).toBe(1);
 
       // The reference app: the panel for tenant A, the guard on completion.
       const { page } = await signIn(browser, USERS.acmeTech1.email, stack.appUrl);
