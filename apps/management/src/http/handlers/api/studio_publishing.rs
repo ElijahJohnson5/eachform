@@ -6,6 +6,7 @@ use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use crate::actions::publication_requests::{self, Ask};
+use crate::actions::studio_features::{self, Rename};
 use crate::actions::studio_rollbacks::{self, RollbackAsk};
 use crate::actions::{publication_status, studio_catalog};
 use crate::http::api;
@@ -44,6 +45,14 @@ pub async fn store(Params(id): Params<Uuid>, request: Request) -> laravel::Resul
 pub async fn show(Params(id): Params<Uuid>, request: Request) -> laravel::Result<Response> {
     let principal = api::studio(&request).await?;
     Ok(no_store(StatusCode::OK, studio_catalog::request(&principal, id).await?))
+}
+
+/// `POST /api/v1/studio/features/{feature}/name`: rename one of the tenant's own features.
+pub async fn rename(Params(feature): Params<String>, request: Request) -> laravel::Result<Response> {
+    let principal = api::studio(&request).await?;
+    let ask: Rename = json::decode(api::body(&request), studio_features::MAX_NAME_BYTES)?;
+    let renamed = studio_features::rename(&principal, &api::trace(&request), &feature, ask).await?;
+    Ok(no_store(StatusCode::OK, renamed))
 }
 
 /// `POST /api/v1/studio/features/{feature}/rollback`.

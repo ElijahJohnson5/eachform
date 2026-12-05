@@ -9,7 +9,9 @@
  *
  * Operations (relative to the Studio route):
  *
- * - `POST authoring/conversations` `{ feature }`: start refining an installed feature;
+ * - `POST authoring/conversations` `{ feature }`: start refining an installed feature (or continue
+ *   a feature of the tenant's own that was never published), or `{ start: "blank", name? }`: start
+ *   something new (ADR-0033; the control plane allocates a feature the tenant owns);
  * - `GET authoring/conversations/{id}`: the conversation, its turns and the last valid draft's
  *   preview;
  * - `POST authoring/conversations/{id}/turns` `{ message, expectedVersion }`: one turn;
@@ -37,6 +39,7 @@ export const MAX_AUTHOR_MESSAGE = 2000;
 /** A conversation carries its turns and one draft plan (≤ 64 KiB). */
 export const MAX_CONVERSATION_BYTES: number = 512 * 1024;
 const MAX_TURNS = 128;
+const MAX_NAME = 200;
 
 export type ConversationState = 'open' | 'clarifying' | 'previewing';
 
@@ -58,6 +61,21 @@ export interface AuthoringDraftRecord {
   readonly briefDigest: string;
 }
 
+/**
+ * What a new feature's conversation carries as its base (ADR-0033): it starts from nothing. An
+ * engine that does not know `start: "blank"` finds no plan for it and refuses, so nothing is
+ * drafted against a made-up revision.
+ */
+export const BLANK_BASE: AuthoringBase = {
+  version: '0.0.0',
+  artifactDigest: `sha256:${'0'.repeat(64)}`,
+  manifestDigest: `sha256:${'0'.repeat(64)}`,
+  installedAt: null,
+  origin: { kind: 'provider' },
+  plan: null,
+  problem: null,
+};
+
 /** A conversation as the control plane returns it, checked by the relay. */
 export interface AuthoringConversation {
   readonly id: string;
@@ -65,6 +83,20 @@ export interface AuthoringConversation {
   readonly feature: string;
   readonly version: number;
   readonly state: ConversationState;
+  /**
+   * `blank`: a new feature the tenant owns that has never been published (ADR-0033); its `base`
+   * is {@link BLANK_BASE} and its saves and builds name no base. Absent: `installed`.
+   */
+  readonly start?: 'installed' | 'blank';
+  /** A tenant's own feature's display name (absent or `null`: a provider feature). */
+  readonly name?: string | null;
+  /** Who owns the feature: the tenant (made in Studio) or the provider. Absent: provider. */
+  readonly owner?: 'tenant' | 'provider';
+  /**
+   * The preview fixtures the control plane supplies for the conversation (the base's, or for a
+   * new feature, sample people and context from the provider's offers); `null` when it has none.
+   */
+  readonly fixtures?: JsonObject | null;
   /** The installed revision it refines (ADR-0025: with the plan of a Studio-published one). */
   readonly base: AuthoringBase;
   /** The tenant's installation of the feature now (`null`: no longer installed or turned off). */
@@ -81,7 +113,8 @@ export interface AuthoringConversation {
 /** One turn to save (compare-and-set on `expectedVersion` and the base). */
 export interface AuthoringSave {
   readonly expectedVersion: number;
-  readonly baseArtifactDigest: string;
+  /** `null` for a new feature (`start: "blank"`), which has no base. */
+  readonly baseArtifactDigest: string | null;
   readonly state: ConversationState;
   readonly message: { readonly text: string };
   readonly reply: { readonly kind: string; readonly body: JsonObject };
@@ -148,6 +181,7 @@ export async function readAuthoringBody(
   operation: AuthoringOperation,
 ): Promise<
   | { readonly feature: string }
+  | { readonly start: 'blank'; readonly name?: string }
   | { readonly message: string; readonly expectedVersion: number }
   | { readonly draftVersion: number }
   | undefined
@@ -161,6 +195,17 @@ export async function readAuthoringBody(
     const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (!isJsonObject(value)) return undefined;
     const keys = Object.keys(value).toSorted().join(',');
+    if (operation.kind === 'start' && value['start'] === 'blank') {
+      const name = value['name'];
+      if (keys === 'start') return { start: 'blank' };
+      // The control plane decides what a name is (1 to 80 characters); this only bounds it.
+      return keys === 'name,start' &&
+        typeof name === 'string' &&
+        name.length > 0 &&
+        name.length <= MAX_NAME
+        ? { start: 'blank', name }
+        : undefined;
+    }
     if (operation.kind === 'start') {
       const feature = value['feature'];
       return keys === 'feature' &&
@@ -224,6 +269,32 @@ function readDraft(value: unknown): AuthoringDraftRecord | null | undefined {
     : undefined;
 }
 
+/** What a conversation says of how it started and what it starts from; `undefined` if malformed. */
+function readExtras(
+  value: JsonObject,
+): Pick<AuthoringConversation, 'start' | 'name' | 'owner' | 'fixtures'> | undefined {
+  const { start, name, owner, fixtures } = value;
+  if (
+    !(start === undefined || start === 'installed' || start === 'blank') ||
+    !(
+      name === undefined ||
+      name === null ||
+      (typeof name === 'string' && name.length > 0 && name.length <= MAX_NAME)
+    ) ||
+    !(owner === undefined || owner === 'tenant' || owner === 'provider') ||
+    !(fixtures === undefined || fixtures === null || isJsonObject(fixtures)) ||
+    (start === 'blank' && owner !== 'tenant')
+  ) {
+    return undefined;
+  }
+  return {
+    ...(start === undefined ? {} : { start }),
+    ...(name === undefined ? {} : { name }),
+    ...(owner === undefined ? {} : { owner }),
+    ...(fixtures === undefined ? {} : { fixtures }),
+  };
+}
+
 /**
  * A control-plane conversation, checked: for the host's own tenant, the asked id (when given) and
  * every member of the expected shape. `undefined` for anything else.
@@ -235,7 +306,10 @@ export function readConversation(
 ): AuthoringConversation | undefined {
   if (!value) return undefined;
   const { tenant, feature, version, state, pins, authorTurns, maxAuthorTurns } = value;
-  const base = readBase(value['base']);
+  const extras = readExtras(value);
+  if (!extras) return undefined;
+  const base =
+    extras.start === 'blank' && value['base'] === null ? BLANK_BASE : readBase(value['base']);
   const installed = readInstalled(value['installed']);
   const turns = Array.isArray(value['turns']) ? value['turns'].map(readTurn) : [];
   const draft = readDraft(value['draft']);
@@ -269,12 +343,15 @@ export function readConversation(
     if (!turn) return undefined;
     checkedTurns.push(turn);
   }
+  // A new feature starts from nothing; once published (installed), the engine refuses it as stale.
+  if (extras.start === 'blank' && base !== BLANK_BASE) return undefined;
   return {
     id: conversationId,
     tenant,
     feature,
     version,
     state,
+    ...extras,
     base,
     installed,
     pins: { catalog: pins['catalog'], contract: pins['contract'] },

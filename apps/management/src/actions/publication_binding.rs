@@ -219,16 +219,19 @@ pub async fn blockers(subject: &Subject) -> laravel::Result<()> {
             json!({ "draftVersion": origin.conversation.draft_version }),
         ));
     }
-    let on_base = subject.installation.as_ref().is_some_and(|installation| {
-        installation.artifact_id == origin.candidate.base_artifact_id
-            && installation.desired_state == DesiredState::Enabled
-    });
+    // A draft of a new feature (no base) is published only while the feature has no installation.
+    let on_base = match origin.candidate.base_artifact_id {
+        Some(base) => subject.installation.as_ref().is_some_and(|installation| {
+            installation.artifact_id == base && installation.desired_state == DesiredState::Enabled
+        }),
+        None => subject.installation.is_none(),
+    };
     if !on_base {
         return Err(Refusal::plain(
             "stale_base",
             format!(
-                "Your organization's installed {} changed after this draft was written from revision {}: {}. Start a new conversation from the installed revision.",
-                subject.feature.slug,
+                "Your organization's installed {} changed after this draft was written from {}: {}. Start a new conversation from the installed revision.",
+                studio_base::feature_label(&subject.feature),
                 studio_base::base_label(&origin.conversation).await?,
                 studio_base::change(subject.environment.id, subject.tenant.id, &subject.feature).await?
             ),

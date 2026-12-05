@@ -9,7 +9,16 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { useStudioConfig } from './config.tsx';
 import type { StudioStatus } from './status.ts';
 
-type IconName = 'close' | 'back' | 'send' | 'clock' | 'check' | 'alert' | 'plus' | 'spark';
+type IconName =
+  | 'close'
+  | 'back'
+  | 'send'
+  | 'clock'
+  | 'check'
+  | 'alert'
+  | 'plus'
+  | 'spark'
+  | 'pencil';
 
 const PATHS: Readonly<Record<IconName, string>> = {
   close: 'M6 6l12 12M18 6L6 18',
@@ -20,6 +29,7 @@ const PATHS: Readonly<Record<IconName, string>> = {
   alert:
     'M12 8v5M12 16.5v.5M10.3 4.2L2.8 17.5A2 2 0 0 0 4.5 20.5h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z',
   plus: 'M12 5v14M5 12h14',
+  pencil: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
   spark:
     'M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M6.3 17.7l2.8-2.8M14.9 9.1l2.8-2.8',
 };
@@ -85,6 +95,21 @@ export interface TechnicalRow {
  * Digests, generations, bindings and lineage, for provider staff: rendered only when the host
  * passes `showTechnicalDetails`, and folded away even then.
  */
+/** Past this length a status's reason is folded away under "Why": the sentence says enough. */
+const LONG_DETAIL = 200;
+
+/** Why a status is what it is (the control plane's or the policy's words). */
+export function StatusDetail({ detail }: { readonly detail: string | null }): ReactNode {
+  if (detail === null) return null;
+  if (detail.length <= LONG_DETAIL) return <p className="ef-statusline__detail">{detail}</p>;
+  return (
+    <details className="ef-statusline__why">
+      <summary>Why</summary>
+      <p className="ef-statusline__detail">{detail}</p>
+    </details>
+  );
+}
+
 export function TechnicalDetails({ rows }: { readonly rows: readonly TechnicalRow[] }): ReactNode {
   const { showTechnicalDetails } = useStudioConfig();
   const shown = rows.filter((row) => row.value !== null && row.value !== undefined);

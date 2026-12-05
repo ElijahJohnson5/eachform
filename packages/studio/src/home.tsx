@@ -1,13 +1,14 @@
 'use client';
 
-// Home: say what to change, then the organization's customizations and the provider's templates.
-// The prompt starts a conversation on an installed feature; "Create something new" (E3-c) joins
-// the same picker as its first choice, so Home keeps this shape.
+// Home: say what to change, then the organization's customizations, a blank sheet to start a
+// feature of its own, and the provider's templates. The prompt starts a conversation on a feature
+// the organization has, or, with "Something new" picked, on a new feature of its own (ADR-0033).
 
-import { useId, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
-import { compareVersions, featureName, formatWhen } from './format.ts';
+import { compareVersions, featureName, formatWhen, originText } from './format.ts';
+import { StartCard, Templates } from './home-start.tsx';
 import { canAuthor, useStudioSession } from './session.tsx';
 import type { StudioSession } from './session.tsx';
 import { featureStatus } from './status.ts';
@@ -16,9 +17,23 @@ import type { FeatureOffer, FeatureState } from './types.ts';
 import { Busy, Icon, StatusPill } from './ui.tsx';
 
 const MAX_MESSAGE = 2000;
+const MAX_NAME = 80;
+/** The picker's "Something new" (never a feature id: those are lowercase words and dashes). */
+const NEW = ':something-new';
+
+function isOwn(feature: FeatureState): boolean {
+  return feature.owner === 'tenant';
+}
 
 function isCustomization(feature: FeatureState): boolean {
-  return feature.active !== null || feature.requests.length > 0;
+  return isOwn(feature) || feature.active !== null || feature.requests.length > 0;
+}
+
+/** Whether Studio can start a conversation on `feature` for this person. */
+function refinable(session: StudioSession, feature: FeatureState): boolean {
+  // The organization's own features are not in the host's list: new features allow them.
+  if (isOwn(feature)) return session.authoringBlank;
+  return feature.active?.state === 'enabled' && canAuthor(session, feature.feature);
 }
 
 /** The provider's newest offer above the version the organization runs. */
@@ -31,32 +46,59 @@ export function newerOffer(feature: FeatureState): FeatureOffer | undefined {
     .at(-1);
 }
 
-function Prompt({ features }: { readonly features: readonly string[] }): ReactNode {
+interface PromptProps {
+  readonly features: readonly FeatureState[];
+  readonly blank: boolean;
+  readonly target: string;
+  readonly onTarget: (target: string) => void;
+  readonly input: RefObject<HTMLTextAreaElement | null>;
+}
+
+function Prompt({ features, blank, target, onTarget, input }: PromptProps): ReactNode {
   const { navigate } = useStudioSession();
   const promptId = useId();
   const featureId = useId();
+  const nameId = useId();
   const [text, setText] = useState('');
-  const [feature, setFeature] = useState(features[0] ?? '');
-  const ready = text.trim() !== '' && feature !== '';
+  const [name, setName] = useState('');
+  const creating = target === NEW;
+  const ready = text.trim() !== '' && target !== '';
+  const options = features.length > 0 || !blank;
   return (
     <form
       className="ef-prompt"
       data-testid="studio-prompt"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready) navigate({ name: 'editor', feature, conversation: null, prompt: text.trim() });
+        if (!ready) return;
+        navigate(
+          creating
+            ? {
+                name: 'editor',
+                feature: null,
+                conversation: null,
+                prompt: text.trim(),
+                called: name.trim() === '' ? null : name.trim(),
+              }
+            : { name: 'editor', feature: target, conversation: null, prompt: text.trim() },
+        );
       }}
     >
       <label htmlFor={promptId} className="ef-prompt__label" data-screen-heading tabIndex={-1}>
-        What do you want to change?
+        {creating ? 'What should your new feature do?' : 'What do you want to change?'}
       </label>
-      <div className="ef-prompt__box">
+      <div className="ef-prompt__box" data-new={creating || undefined}>
         <textarea
+          ref={input}
           id={promptId}
           className="ef-prompt__input"
           rows={3}
           maxLength={MAX_MESSAGE}
-          placeholder="Describe it the way you would to a colleague, for example: add a page that lists equipment out of service."
+          placeholder={
+            creating
+              ? 'Describe it the way you would to a colleague, for example: track the tools we lend out on each job, who has them and when they are due back.'
+              : 'Describe it the way you would to a colleague, for example: add a page that lists equipment out of service.'
+          }
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -67,61 +109,98 @@ function Prompt({ features }: { readonly features: readonly string[] }): ReactNo
           }}
         />
         <div className="ef-prompt__row">
-          <label htmlFor={featureId} className="ef-prompt__in">
-            In
-          </label>
-          <select
-            id={featureId}
-            className="ef-select"
-            value={feature}
-            onChange={(event) => setFeature(event.target.value)}
-          >
-            {features.map((candidate) => (
-              <option key={candidate} value={candidate}>
-                {featureName(candidate)}
-              </option>
-            ))}
-          </select>
+          {options ? (
+            <>
+              <label htmlFor={featureId} className="ef-prompt__in">
+                In
+              </label>
+              <select
+                id={featureId}
+                className="ef-select"
+                value={target}
+                onChange={(event) => onTarget(event.target.value)}
+              >
+                {features.map((candidate) => (
+                  <option key={candidate.feature} value={candidate.feature}>
+                    {featureName(candidate.feature, candidate.name)}
+                  </option>
+                ))}
+                {blank ? <option value={NEW}>Something new</option> : null}
+              </select>
+            </>
+          ) : null}
+          {creating ? (
+            <span className="ef-prompt__name">
+              <label htmlFor={nameId} className="ef-prompt__in">
+                Called
+              </label>
+              <input
+                id={nameId}
+                className="ef-input"
+                maxLength={MAX_NAME}
+                placeholder="New feature"
+                autoComplete="off"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </span>
+          ) : null}
           <button type="submit" className="ef-button ef-button--primary" disabled={!ready}>
             Start
           </button>
         </div>
       </div>
       <p className="ef-hint">
-        Studio drafts the change and shows it with sample data. Nothing changes for your team until
-        you publish.
+        {creating
+          ? 'Studio drafts a new feature that only your organization has, and shows it with sample data. Nothing changes for your team until you publish. You can rename it later.'
+          : 'Studio drafts the change and shows it with sample data. Nothing changes for your team until you publish.'}
       </p>
     </form>
   );
 }
 
+/** What the organization runs, in words: its version and where that came from, or why none. */
 function lastChange(feature: FeatureState, session: StudioSession): string {
   const { provider } = session.words;
   const current = feature.history.find((revision) => revision.current);
-  const origin = feature.active?.origin
+  if (!feature.active) {
+    const asked = formatWhen(feature.requests[0]?.requestedAt);
+    if (asked) return `Requested ${asked}.`;
+    return isOwn(feature) && feature.requests.length === 0 ? 'Not published yet.' : 'Requested.';
+  }
+  const origin = feature.active.origin
     ? `from your Studio draft ${feature.active.origin.draftVersion}`
     : `from ${provider}`;
   const since = formatWhen(current?.since);
-  if (!feature.active) {
-    const asked = formatWhen(feature.requests[0]?.requestedAt);
-    return asked ? `Requested ${asked}.` : 'Requested.';
-  }
   return `Version ${feature.active.version}, ${origin}${since ? `. Since ${since}` : ''}.`;
 }
 
 function CustomizationRow({ feature }: { readonly feature: FeatureState }): ReactNode {
   const session = useStudioSession();
   const { navigate, words, client } = session;
-  const name = featureName(feature.feature);
+  const name = featureName(feature.feature, feature.name);
   const status = featureStatus(feature, words);
   const update = feature.active ? newerOffer(feature) : undefined;
-  const authorable = feature.active !== null && canAuthor(session, feature.feature);
+  const authorable = refinable(session, feature);
   const resume = authorable ? rememberedConversation(client.instance, feature.feature) : null;
+  // Where it came from, when that is not simply the provider (whose name the version line has).
+  const origin =
+    feature.origin === 'tenant' || feature.origin === 'template'
+      ? originText(feature.origin, words.provider)
+      : null;
   return (
     <li className="ef-row" data-testid={`customization-${feature.feature}`}>
       <div className="ef-row__main">
         <h3 className="ef-row__title">{name}</h3>
-        <p className="ef-row__meta">{lastChange(feature, session)}</p>
+        <p className="ef-row__meta">
+          {origin ? (
+            <span className="ef-row__origin" data-testid="feature-origin">
+              {origin}.
+            </span>
+          ) : null}
+          {origin ? ' ' : null}
+          <span>{lastChange(feature, session)}</span>
+        </p>
         {resume ? <p className="ef-row__note">You have a draft in progress.</p> : null}
       </div>
       <div className="ef-row__status">
@@ -171,31 +250,12 @@ function CustomizationRow({ feature }: { readonly feature: FeatureState }): Reac
   );
 }
 
-function TemplateTile({ feature }: { readonly feature: FeatureState }): ReactNode {
-  const { navigate } = useStudioSession();
-  const offer = feature.offers.findLast((candidate) => !candidate.origin);
-  if (!offer) return null;
-  const name = featureName(feature.feature);
-  return (
-    <li className="ef-tile" data-testid={`template-${feature.feature}`}>
-      <h3 className="ef-tile__title">{name}</h3>
-      <p className="ef-tile__meta">Version {offer.version}</p>
-      <button
-        type="button"
-        className="ef-button"
-        aria-label={`Preview the ${name} template`}
-        onClick={() => navigate({ name: 'offer', feature: feature.feature, offer: offer.id })}
-      >
-        Preview
-      </button>
-    </li>
-  );
-}
-
 export function Home(): ReactNode {
   const session = useStudioSession();
   const uid = useId();
-  const { features, featuresProblem, refresh, words } = session;
+  const input = useRef<HTMLTextAreaElement>(null);
+  const { features, featuresProblem, refresh, authoringBlank } = session;
+  const [picked, setPicked] = useState<string | null>(null);
   if (features === null) {
     return featuresProblem ? (
       <div className="ef-notice ef-notice--danger" role="alert" data-testid="studio-problem">
@@ -214,12 +274,30 @@ export function Home(): ReactNode {
   const templates = features.filter(
     (feature) => !isCustomization(feature) && feature.offers.some((offer) => !offer.origin),
   );
-  const authorable = features
-    .filter((feature) => feature.active?.state === 'enabled' && canAuthor(session, feature.feature))
-    .map((feature) => feature.feature);
+  const authorable = features.filter((feature) => refinable(session, feature));
+  const prompting = authorable.length > 0 || authoringBlank;
+  // The picked target while it is still there, else the first feature (or something new).
+  const target =
+    picked !== null &&
+    ((picked === NEW && authoringBlank) || authorable.some((f) => f.feature === picked))
+      ? picked
+      : (authorable[0]?.feature ?? (authoringBlank ? NEW : ''));
+  const startNew = () => {
+    setPicked(NEW);
+    input.current?.focus();
+    input.current?.scrollIntoView?.({ block: 'center' });
+  };
   return (
     <div className="ef-home" data-testid="studio-home">
-      {authorable.length > 0 ? <Prompt features={authorable} /> : null}
+      {prompting ? (
+        <Prompt
+          features={authorable}
+          blank={authoringBlank}
+          target={target}
+          onTarget={setPicked}
+          input={input}
+        />
+      ) : null}
       {featuresProblem ? (
         <p className="ef-notice ef-notice--danger" role="alert" data-testid="studio-problem">
           {featuresProblem}
@@ -229,14 +307,20 @@ export function Home(): ReactNode {
         <h2
           id={`${uid}-customizations`}
           className="ef-section__title"
-          {...(authorable.length > 0 ? {} : { 'data-screen-heading': true, tabIndex: -1 })}
+          {...(prompting ? {} : { 'data-screen-heading': true, tabIndex: -1 })}
         >
           Your customizations
         </h2>
         {customizations.length === 0 ? (
           <p className="ef-empty">
             Nothing is customized yet.
-            {templates.length > 0 ? ' Start from a template below.' : ''}
+            {authoringBlank
+              ? templates.length > 0
+                ? ' Describe a new feature above, or start from a template below.'
+                : ' Describe a new feature above to make your first.'
+              : templates.length > 0
+                ? ' Start from a template below.'
+                : ''}
           </p>
         ) : (
           <ul className="ef-rows">
@@ -246,18 +330,9 @@ export function Home(): ReactNode {
           </ul>
         )}
       </section>
-      {templates.length > 0 ? (
-        <section className="ef-section" aria-labelledby={`${uid}-templates`}>
-          <h2 id={`${uid}-templates`} className="ef-section__title">
-            Templates from {words.provider}
-          </h2>
-          <ul className="ef-tiles">
-            {templates.map((feature) => (
-              <TemplateTile key={feature.feature} feature={feature} />
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      {/* With nothing to change yet, the prompt itself starts something new. */}
+      {authoringBlank && authorable.length > 0 ? <StartCard onStart={startNew} /> : null}
+      {templates.length > 0 ? <Templates features={templates} /> : null}
     </div>
   );
 }

@@ -48,6 +48,8 @@ pub mod studio_catalog;
 pub mod studio_conversation_input;
 pub mod studio_conversations;
 pub mod studio_drafts;
+pub mod studio_features;
 pub mod studio_offers;
 pub mod studio_review;
 pub mod studio_rollbacks;
+pub mod studio_supply;

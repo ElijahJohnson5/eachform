@@ -6,6 +6,7 @@ import {
   featureName,
   humanize,
   list,
+  madeBy,
   staleMembers,
   staleReasons,
   summarize,
@@ -16,6 +17,7 @@ describe('names', () => {
   it('turns slugs and identifiers into words people recognize', () => {
     expect(featureName('equipment-management')).toBe('Equipment management');
     expect(featureName('studio-tenant-01a2b3')).toBe('A tenant’s own feature');
+    expect(featureName('studio-tenant-01a2b3', 'Loaner tools')).toBe('Loaner tools');
     expect(humanize('serialNumber')).toBe('Serial number');
     expect(humanize('job_site.visits')).toBe('Job site visits');
   });
@@ -25,6 +27,9 @@ describe('names', () => {
       'Northwind Plumbing',
     );
     expect(tenantName({ externalId: 'tenant-c', name: null })).toBe('tenant-c');
+    expect(madeBy({ externalId: 'tenant-a', name: 'Northwind Plumbing' })).toBe(
+      'Made by Northwind Plumbing',
+    );
   });
 
   it('joins lists as a sentence', () => {

@@ -1,7 +1,8 @@
 'use client';
 
-// The Editor's conversation state: start or resume a conversation on a feature, send turns, and
-// follow a draft's build and publication while they are under way. A view answered later than a
+// The Editor's conversation state: start or resume a conversation on a feature (or start a new
+// feature of the organization's own, ADR-0033), send turns, and follow a draft's build and
+// publication while they are under way. A view answered later than a
 // newer one (a poll racing a turn) never replaces it.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -47,10 +48,17 @@ export interface ConversationState {
   readonly clearProblem: () => void;
 }
 
+/** What a new conversation starts on: a feature, or a new feature called `called`. */
+function startBody(feature: string | null, called: string | null): Record<string, string> {
+  if (feature !== null) return { feature };
+  return called === null ? { start: 'blank' } : { start: 'blank', name: called };
+}
+
 export function useConversation(
-  feature: string,
+  feature: string | null,
   resume: string | null,
   prompt: string | null,
+  called: string | null = null,
 ): ConversationState {
   const { client, fail, refresh } = useStudioSession();
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' });
@@ -71,9 +79,10 @@ export function useConversation(
         viewRef.current = kept;
         return kept;
       });
-      rememberConversation(client.instance, feature, next.conversation.id);
+      // Remembered under the feature it is on (a new feature's id comes with its first view).
+      rememberConversation(client.instance, next.conversation.feature, next.conversation.id);
     },
-    [client.instance, feature],
+    [client.instance],
   );
 
   const report = useCallback(
@@ -131,12 +140,12 @@ export function useConversation(
         } catch (error) {
           // A conversation that is gone (or another organization's) is forgotten, not shown.
           if (!(error instanceof StudioRequestError && error.code === 'not_found')) throw error;
-          rememberConversation(client.instance, feature, null);
+          if (feature !== null) rememberConversation(client.instance, feature, null);
         }
       }
       return studioRequest(client, 'authoring/conversations', 'POST', readAuthoringView, {
         signal: controller.signal,
-        body: { feature },
+        body: startBody(feature, called),
       });
     };
     void (async () => {
@@ -145,6 +154,8 @@ export function useConversation(
         if (controller.signal.aborted) return;
         show(opened);
         setPhase({ kind: 'ready' });
+        // A new feature is the organization's from now on: Home lists it, with its name.
+        if (feature === null) void refresh();
         if (prompt) {
           setPending(prompt);
           await run(() => turn(opened, prompt));

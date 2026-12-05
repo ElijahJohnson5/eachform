@@ -26,7 +26,8 @@ pub struct StudioCandidate {
     pub draft_version: i64,
     pub plan_digest: String,
     pub manifest_digest: String,
-    pub base_artifact_id: Uuid,
+    /// `None` for a draft of a tenant's new feature (no base, E3-c).
+    pub base_artifact_id: Option<Uuid>,
     pub catalog_digest: String,
     pub contract_digest: String,
     pub source_digest: String,

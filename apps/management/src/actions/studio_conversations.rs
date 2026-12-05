@@ -4,7 +4,9 @@
 //! contract digests, bounds it, and saves each turn with compare-and-set on the conversation
 //! version and the installed base. A draft is only a proposal: nothing here builds, signs,
 //! installs or publishes it. A base the tenant published from an earlier conversation is
-//! refined from its recorded, checked lineage (ADR-0025, `studio_base.rs`).
+//! refined from its recorded, checked lineage (ADR-0025, `studio_base.rs`). A tenant can also
+//! start something new (ADR-0033): the conversation allocates a feature the tenant owns and has
+//! no base; its first publication creates the installation, and later conversations refine that.
 
 use laravel::db;
 use laravel::model::{create, update};
@@ -15,7 +17,7 @@ use serde_json::{Value, json};
 use crate::actions::publication_requests::{lock_scope, tenant_actor};
 use crate::actions::studio::Principal;
 use crate::actions::studio_conversation_input::{self as input, TurnReply};
-use crate::actions::{studio_base, studio_candidate_status};
+use crate::actions::{studio_base, studio_candidate_status, studio_features, studio_supply};
 use crate::models::{
     Artifact, ConversationState, DesiredState, Feature, Installation, StudioConversation, StudioConversationDraft,
     StudioConversationTurn,
@@ -27,16 +29,28 @@ pub const MAX_START_BYTES: usize = 1024;
 pub const MAX_TURN_BYTES: usize = 96 * 1024;
 /// Administrator requests one conversation takes.
 pub const MAX_AUTHOR_TURNS: i64 = 20;
-/// Conversations one tenant keeps.
+/// Conversations one tenant keeps (each new feature starts one, so this bounds those too).
 pub const MAX_CONVERSATIONS_PER_TENANT: u64 = 50;
 
-/// `POST /api/v1/studio/conversations`.
+/// `POST /api/v1/studio/conversations`: refine `feature`, or `start: "blank"` (optionally `name`d).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Start {
-    pub feature: String,
+    #[serde(default)]
+    pub feature: Option<String>,
+    #[serde(default)]
+    pub start: Option<StartKind>,
+    #[serde(default)]
+    pub name: Option<String>,
     pub catalog_digest: String,
     pub contract_digest: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartKind {
+    /// A new feature the tenant owns, with no base revision.
+    Blank,
 }
 
 /// `POST /api/v1/studio/conversations/{id}/turns`: one turn the host's engine produced.
@@ -44,14 +58,15 @@ pub struct Start {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Turn {
     pub expected_version: i64,
-    pub base_artifact_digest: String,
+    /// The base the engine read; `null` for a conversation without one.
+    pub base_artifact_digest: Option<String>,
     pub state: ConversationState,
     pub message: input::Message,
     pub reply: TurnReply,
     pub draft: Option<input::Draft>,
 }
 
-/// The tenant's enabled installation of a provider feature, with its artifact.
+/// The tenant's enabled installation of a feature, with its artifact.
 pub(crate) async fn installed(principal: &Principal, feature: &Feature) -> laravel::Result<Option<Artifact>> {
     let installation = Installation::query()
         .filter(
@@ -68,51 +83,91 @@ pub(crate) async fn installed(principal: &Principal, feature: &Feature) -> larav
     }
 }
 
-/// Starts refining the tenant's installed revision of `feature`.
+/// Whether the tenant has any installation of the feature (enabled or turned off).
+pub(crate) async fn ever_installed(principal: &Principal, feature: &Feature) -> laravel::Result<bool> {
+    Ok(Installation::query()
+        .filter(
+            Installation::environment_id.eq(principal.environment_id)
+                & Installation::tenant_id.eq(principal.tenant_id)
+                & Installation::feature_id.eq(feature.id),
+        )
+        .first()
+        .await?
+        .is_some())
+}
+
+/// The tenant may keep one more conversation.
+async fn require_room(principal: &Principal) -> laravel::Result<()> {
+    let kept = StudioConversation::query()
+        .filter(
+            StudioConversation::environment_id.eq(principal.environment_id)
+                & StudioConversation::tenant_id.eq(principal.tenant_id),
+        )
+        .count()
+        .await?;
+    if kept >= MAX_CONVERSATIONS_PER_TENANT {
+        return Err(Refusal::plain(
+            "conversation_limit",
+            format!("Your organization has reached its limit of {MAX_CONVERSATIONS_PER_TENANT} Studio conversations."),
+        ));
+    }
+    Ok(())
+}
+
+/// Starts refining the tenant's installed revision of a feature, continuing a tenant's own feature
+/// that was never published, or something new.
 pub async fn start(principal: &Principal, start: Start) -> laravel::Result<Value> {
     digest::require_digest(&start.catalog_digest)?;
     digest::require_digest(&start.contract_digest)?;
-    let conversation = Box::pin(db::transaction(async |_| {
-        let (_, tenant) = lock_scope(principal).await?;
-        let feature = Feature::query()
-            .filter(
-                Feature::application_id.eq(principal.application_id)
-                    & Feature::slug.eq(start.feature.as_str())
-                    & Feature::owner_tenant_id.is_null(),
-            )
-            .first()
-            .await?
-            .or_not_found()?;
-        if principal.contract_digest.as_deref() != Some(start.contract_digest.as_str()) {
+    let blank = match (&start.start, &start.feature, &start.name) {
+        (Some(StartKind::Blank), None, _) => true,
+        (None, Some(_), None) => false,
+        _ => {
             return Err(Refusal::plain(
-                "stale_contract",
-                "FieldOps changed what it offers features since Studio loaded. Reload Studio and start again.",
+                "invalid_start",
+                "Start a conversation on a feature, or start something new.",
             ));
         }
-        let Some(base) = installed(principal, &feature).await? else {
+    };
+    let conversation = Box::pin(db::transaction(async |_| {
+        let (_, tenant) = lock_scope(principal).await?;
+        let feature = match start.feature.as_deref() {
+            Some(slug) if !blank => studio_features::in_scope(principal, slug).await?,
+            _ => {
+                require_fresh_contract(principal, &start)?;
+                require_room(principal).await?;
+                studio_features::allocate(principal, start.name.as_deref()).await?
+            }
+        };
+        require_fresh_contract(principal, &start)?;
+        let base = installed(principal, &feature).await?;
+        if base.is_none() && !(feature.is_tenant_made() && !ever_installed(principal, &feature).await?) {
             return Err(Refusal::plain(
                 "not_installed",
                 format!(
                     "{} is not installed for your organization, so Studio has nothing to refine.",
-                    feature.slug
-                ),
-            ));
-        };
-        let kept = StudioConversation::query()
-            .filter(
-                StudioConversation::environment_id.eq(principal.environment_id)
-                    & StudioConversation::tenant_id.eq(tenant.id),
-            )
-            .count()
-            .await?;
-        if kept >= MAX_CONVERSATIONS_PER_TENANT {
-            return Err(Refusal::plain(
-                "conversation_limit",
-                format!(
-                    "Your organization has reached its limit of {MAX_CONVERSATIONS_PER_TENANT} Studio conversations."
+                    studio_base::feature_label(&feature)
                 ),
             ));
         }
+        require_room(principal).await?;
+        let Some(base) = base else {
+            // A tenant's own feature that was never published continues from nothing.
+            return create!(StudioConversation {
+                id: laravel::str::uuid7(),
+                environment_id: principal.environment_id,
+                tenant_id: tenant.id,
+                feature_id: feature.id,
+                catalog_digest: start.catalog_digest.as_str(),
+                contract_digest: start.contract_digest.as_str(),
+                tenant_actor_id: tenant_actor(principal).id.as_str(),
+                version: 0_i64,
+                state: ConversationState::Open,
+                author_turns: 0_i64,
+                draft_version: 0_i64,
+            })
+            .await;
+        };
         let manifest_digest = base.descriptor["manifest"]["digest"]
             .as_str()
             .filter(|text| digest::is_digest(text))
@@ -128,10 +183,10 @@ pub async fn start(principal: &Principal, start: Start) -> laravel::Result<Value
             environment_id: principal.environment_id,
             tenant_id: tenant.id,
             feature_id: feature.id,
-            base_artifact_id: base.id,
-            base_version: base.version.as_str(),
-            base_artifact_digest: base.digest.as_str(),
-            base_manifest_digest: manifest_digest.as_str(),
+            base_artifact_id: Some(base.id),
+            base_version: Some(base.version.clone()),
+            base_artifact_digest: Some(base.digest.clone()),
+            base_manifest_digest: Some(manifest_digest),
             catalog_digest: start.catalog_digest.as_str(),
             contract_digest: start.contract_digest.as_str(),
             tenant_actor_id: tenant_actor(principal).id.as_str(),
@@ -146,6 +201,16 @@ pub async fn start(principal: &Principal, start: Start) -> laravel::Result<Value
     }))
     .await?;
     view(principal, &conversation).await
+}
+
+fn require_fresh_contract(principal: &Principal, start: &Start) -> laravel::Result<()> {
+    if principal.contract_digest.as_deref() == Some(start.contract_digest.as_str()) {
+        return Ok(());
+    }
+    Err(Refusal::plain(
+        "stale_contract",
+        "FieldOps changed what it offers features since Studio loaded. Reload Studio and start again.",
+    ))
 }
 
 /// A conversation of the principal's tenant (any other id is not found).
@@ -168,9 +233,12 @@ pub async fn show(principal: &Principal, id: Uuid) -> laravel::Result<Value> {
 }
 
 /// Saves one turn, unless the conversation or the installed base changed since the engine read
-/// them, the conversation is out of turns, or the draft does not match the conversation's pins.
+/// them (for a conversation without a base: the feature was published meanwhile), the
+/// conversation is out of turns, or the draft does not match the conversation's pins.
 pub async fn record(principal: &Principal, id: Uuid, turn: Turn) -> laravel::Result<Value> {
-    digest::require_digest(&turn.base_artifact_digest)?;
+    if let Some(base) = &turn.base_artifact_digest {
+        digest::require_digest(base)?;
+    }
     let conversation = Box::pin(db::transaction(async |_| {
         lock_scope(principal).await?;
         let tenant_id = principal.tenant_id;
@@ -181,19 +249,20 @@ pub async fn record(principal: &Principal, id: Uuid, turn: Turn) -> laravel::Res
         let mut conversation = in_scope(principal, id).await?;
         let feature = Feature::find(conversation.feature_id).await?.or_not_found()?;
         let current = installed(principal, &feature).await?;
-        if current.as_ref().map(|artifact| artifact.digest.as_str()) != Some(conversation.base_artifact_digest.as_str())
-            || turn.base_artifact_digest != conversation.base_artifact_digest
-        {
-            return Err(Refusal::with(
-                "stale_base",
-                format!(
-                    "Your organization's installed {} changed after this conversation started from revision {}: {}. Nothing was changed; start a new conversation from the installed revision.",
-                    feature.slug,
-                    studio_base::base_label(&conversation).await?,
-                    studio_base::change(principal.environment_id, principal.tenant_id, &feature).await?
-                ),
-                json!({ "current": current.map(|artifact| artifact.digest) }),
-            ));
+        let current_digest = current.as_ref().map(|artifact| artifact.digest.clone());
+        let moved = match &conversation.base_artifact_digest {
+            Some(_) => current_digest != conversation.base_artifact_digest,
+            None => ever_installed(principal, &feature).await?,
+        };
+        if moved || turn.base_artifact_digest != conversation.base_artifact_digest {
+            return Err(studio_base::stale(
+                principal,
+                &feature,
+                &conversation,
+                ("this conversation started", "Nothing was changed"),
+                json!({ "current": current_digest }),
+            )
+            .await);
         }
         studio_base::recorded(&conversation, &feature).await?;
         if turn.expected_version != conversation.version {
@@ -260,12 +329,14 @@ pub async fn record(principal: &Principal, id: Uuid, turn: Turn) -> laravel::Res
     view(principal, &conversation).await
 }
 
-/// A conversation as the host relay reads it: its base (with the plan of a Studio-published base),
-/// pins, the installation now, turns and last draft.
+/// A conversation as the host relay reads it: its base (with the plan of a Studio-published base,
+/// or of a provider base offered with its plan; `null` for a new feature), pins, the installation
+/// now, the feature's preview fixtures, turns and last draft.
 async fn view(principal: &Principal, conversation: &StudioConversation) -> laravel::Result<Value> {
     let feature = Feature::find(conversation.feature_id).await?.or_not_found()?;
     let base = studio_base::view(conversation, &feature).await?;
     let installed = studio_base::installed_view(principal.environment_id, principal.tenant_id, &feature).await?;
+    let fixtures = studio_supply::fixtures(conversation, &feature).await?;
     let turns = StudioConversationTurn::query()
         .filter(StudioConversationTurn::conversation_id.eq(conversation.id))
         .order_by(StudioConversationTurn::seq.asc())
@@ -287,10 +358,14 @@ async fn view(principal: &Principal, conversation: &StudioConversation) -> larav
         "id": conversation.id,
         "tenant": principal.tenant_external_id,
         "feature": feature.slug,
+        "name": feature.display_name,
+        "owner": if feature.owner_tenant_id.is_some() { "tenant" } else { "provider" },
+        "start": if conversation.base_artifact_id.is_some() { "installed" } else { "blank" },
         "version": conversation.version,
         "state": conversation.state,
         "base": base,
         "installed": installed,
+        "fixtures": fixtures,
         "pins": { "catalog": conversation.catalog_digest, "contract": conversation.contract_digest },
         "authorTurns": conversation.author_turns,
         "maxAuthorTurns": MAX_AUTHOR_TURNS,

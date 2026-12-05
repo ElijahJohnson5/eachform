@@ -249,3 +249,38 @@ describe('policy decisions', () => {
     expect(decisionAlternatives(null)).toBeNull();
   });
 });
+
+describe('features nothing of which is live yet (ADR-0033)', () => {
+  const own: FeatureState = {
+    feature: 'studio-tenant-01980000000070008000000000000abc',
+    owner: 'tenant',
+    active: null,
+    offers: [],
+    requests: [],
+    history: [],
+  };
+
+  it('calls the organization’s own unpublished feature a draft', () => {
+    expect(featureStatus(own, publisher)).toMatchObject({
+      kind: 'draft',
+      label: 'Draft',
+      sentence: 'Not published yet: your team doesn’t see it.',
+    });
+  });
+
+  it('does not promise a live version that keeps running', () => {
+    const waiting = featureStatus({ ...own, requests: [request('awaiting_approval')] }, publisher);
+    expect(waiting).toMatchObject({ kind: 'review', label: 'Waiting for review' });
+    expect(waiting.sentence).toBe(
+      'Waiting for FieldOps review. Your team gets it once FieldOps approves it.',
+    );
+    const draft = draftStatus(
+      { draftVersion: 2, builds: [build({ publication: request('deploying') })], live: false },
+      publisher,
+    );
+    expect(draft?.sentence).toBe('Publishing… your team gets it once it is switched on.');
+    expect(publicationStatus(request('failed'), publisher, false).sentence).toBe(
+      'Publishing didn’t finish. Nothing changed for your team.',
+    );
+  });
+});

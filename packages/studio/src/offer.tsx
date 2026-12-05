@@ -17,7 +17,7 @@ import { problemText, studioRequest } from './request.ts';
 import { useStudioSession } from './session.tsx';
 import { featureStatus, isPending } from './status.ts';
 import type { PreviewPackage, PublicationDecision } from './types.ts';
-import { Busy, Icon, StatusPill, TechnicalDetails } from './ui.tsx';
+import { Busy, Icon, StatusDetail, StatusPill, TechnicalDetails } from './ui.tsx';
 
 export function OfferView({
   feature,
@@ -31,8 +31,8 @@ export function OfferView({
   const [problem, setProblem] = useState<string | null>(null);
   const [denied, setDenied] = useState<PublicationDecision | null>(null);
   const [sending, setSending] = useState(false);
-  const name = featureName(feature);
   const state = features?.find((candidate) => candidate.feature === feature);
+  const name = featureName(feature, state?.name);
   const installed = state?.active !== null && state?.active !== undefined;
   const pending = state ? isPending(state) : false;
 
@@ -115,7 +115,7 @@ export function OfferView({
         <div className={`ef-statusline ef-statusline--${status.tone}`} data-testid="offer-status">
           <div className="ef-statusline__text">
             <p className="ef-statusline__sentence">{status.sentence}</p>
-            {status.detail ? <p className="ef-statusline__detail">{status.detail}</p> : null}
+            <StatusDetail detail={status.detail} />
           </div>
         </div>
       ) : null}
@@ -142,7 +142,8 @@ export function OfferView({
                   : 'Your team doesn’t use this yet.'}
               </p>
             </div>
-            {denied ? null : (
+            {/* Once requested, the status line above says where it stands. */}
+            {denied || pending ? null : (
               <PolicyOutlook decision={preview.decision} provider={words.provider} />
             )}
             <ChangeList review={preview.review} changes={preview.changes} testId="review-changes" />

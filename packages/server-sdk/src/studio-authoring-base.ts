@@ -1,7 +1,8 @@
 /**
  * The base of a Studio conversation and the installation now, as the control plane reports them
  * (ADR-0025), checked by the relay. A provider base is known to the host's engine by its own
- * plans; a base the tenant published from an earlier Studio conversation comes with the saved
+ * plans, or comes with the plan its offer carried (ADR-0033; the engine re-lowers it and checks it
+ * lowers to the base's manifest before use); a base the tenant published from an earlier Studio conversation comes with the saved
  * plan its build was made from (selected by the installed artifact and checked against the
  * recorded lineage in the control plane; the engine re-lowers it before use), or with the
  * control plane's refusal when that lineage is missing or does not match.
@@ -36,7 +37,10 @@ export interface AuthoringBase {
   /** When that revision last became the installed one (RFC 3339), `null` if it no longer is. */
   readonly installedAt: string | null;
   readonly origin: BaseOrigin;
-  /** A Studio-published base's saved plan, when its lineage checked; else `null`. */
+  /**
+   * A Studio-published base's saved plan, when its lineage checked; a provider base's offered
+   * plan, when its offer carried one (ADR-0033); else `null`.
+   */
   readonly plan: JsonObject | null;
   /** Why a Studio-published base's lineage cannot be used (missing, mismatched, other pins). */
   readonly problem: StudioRefusal | null;
@@ -120,8 +124,8 @@ export function readBase(value: unknown): AuthoringBase | undefined {
   ) {
     return undefined;
   }
-  // A plan and a problem only for a Studio-published base, and never both.
-  if (origin.kind === 'provider' ? plan !== null || problem !== null : plan !== null && problem) {
+  // A problem only for a Studio-published base, and never with a plan.
+  if (origin.kind === 'provider' ? problem !== null : plan !== null && problem) {
     return undefined;
   }
   if (origin.kind === 'studio_draft' && origin.manifestDigest !== manifestDigest) return undefined;

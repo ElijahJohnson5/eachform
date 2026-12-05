@@ -8,6 +8,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::actions::console_reviews::TenantRef;
 use crate::actions::feature_status::{self, FeatureSummary, TenantStatus};
 use crate::actions::{builds, drafts, environments, releases};
 use crate::http::handlers::console_nav;
@@ -90,6 +91,8 @@ pub struct ShowProps {
     pub environments: Vec<BuildTarget>,
     /// Each tenant's state of the feature per environment (live, deploying, waiting for review…).
     pub tenants: Vec<TenantStatus>,
+    /// The tenant that made the feature in Studio (ADR-0033); `None` for the provider's.
+    pub made_by: Option<TenantRef>,
 }
 
 #[derive(Debug, Serialize)]
@@ -106,7 +109,7 @@ pub async fn index(user: Authenticated<User>, Params((org, app)): Params<(String
     let (member, organization) = web::member(&user, &org).await?;
     let application = member.application(&app).await?;
     let mut features = Vec::new();
-    for feature in drafts::features(&application).await? {
+    for feature in drafts::console_features(&application).await? {
         features.push(feature_status::summary(&application, &feature).await?);
     }
     console_nav::share(&member).await?;
@@ -131,7 +134,9 @@ pub async fn show(
 ) -> laravel::Result<Page> {
     let (member, organization) = web::member(&user, &org).await?;
     let application = member.application(&app).await?;
-    let feature = drafts::find_feature(&application, &slug).await?.or_not_found()?;
+    let feature = drafts::find_console_feature(&application, &slug)
+        .await?
+        .or_not_found()?;
     let environments = environments::list(&application).await?;
 
     let draft_list = drafts::list(&feature).await?;
@@ -199,6 +204,7 @@ pub async fn show(
             releases: release_rows,
             environments: environments.iter().map(build_target).collect(),
             tenants,
+            made_by: feature_status::made_by(&feature).await?,
             feature,
         },
     ))

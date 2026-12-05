@@ -15,7 +15,7 @@ use eachform_protocol::Document;
 use laravel::str::Uuid;
 use serde_json::{Value, json};
 
-use crate::actions::installation_history;
+use crate::actions::{installation_history, studio_supply};
 use crate::models::{
     Artifact, CandidateState, DesiredState, Feature, Installation, PublicationKind, PublicationRequest,
     StudioCandidate, StudioConversation, StudioConversationDraft,
@@ -54,7 +54,8 @@ fn missing(feature: &Feature, artifact: &Artifact, why: &str) -> laravel::Error 
         "base_missing",
         format!(
             "Studio cannot refine revision {} of {}: {why}. Nothing was changed and your installed revision keeps running. Restore a revision your provider published, or ask your FieldOps provider to publish this change as a revision, then start a new conversation.",
-            artifact.version, feature.slug
+            artifact.version,
+            feature_label(feature)
         ),
         json!({ "artifact": artifact.digest }),
     )
@@ -66,7 +67,7 @@ fn mismatched(feature: &Feature, artifact: &Artifact, candidate: &StudioCandidat
         format!(
             "Studio cannot refine revision {} of {}: the saved plan of your Studio draft {} does not match the installed build ({what}). Nothing was changed and your installed revision keeps running. Studio does not rebuild or move a revision by itself; ask your FieldOps provider to check it.",
             label(&artifact.version, Some(candidate)),
-            feature.slug,
+            feature_label(feature),
             candidate.draft_version
         ),
         json!({ "artifact": artifact.digest, "candidate": candidate.id }),
@@ -148,7 +149,7 @@ pub fn require_pins(
         format!(
             "Revision {} of {} was written for an earlier version of what FieldOps offers features, so Studio cannot refine it as it is. Nothing was changed and it keeps running. Ask your FieldOps provider for a revision of the current version, or restore one, then start a new conversation.",
             label(&artifact.version, Some(&lineage.candidate)),
-            feature.slug
+            feature_label(feature)
         ),
         json!({ "plan": pins, "catalog": catalog, "contract": contract }),
     ))
@@ -161,7 +162,9 @@ pub async fn recorded(conversation: &StudioConversation, feature: &Feature) -> l
     else {
         return Ok(None);
     };
-    let artifact = Artifact::find(conversation.base_artifact_id).await?.or_not_found()?;
+    let artifact = Artifact::find(conversation.base_artifact_id.or_not_found()?)
+        .await?
+        .or_not_found()?;
     let lineage = lineage(&artifact, feature, conversation.tenant_id)
         .await?
         .ok_or_else(|| {
@@ -187,6 +190,9 @@ pub async fn recorded(conversation: &StudioConversation, feature: &Feature) -> l
 /// The base as the host relay reads it: what it is, since when, and the plan when its lineage
 /// checks (else the refusal as a `problem`).
 pub async fn view(conversation: &StudioConversation, feature: &Feature) -> laravel::Result<Value> {
+    if conversation.base_artifact_id.is_none() {
+        return Ok(Value::Null);
+    }
     let recorded_candidate = match conversation.base_candidate_id {
         Some(id) => StudioCandidate::find(id).await?,
         None => None,
@@ -203,7 +209,7 @@ pub async fn view(conversation: &StudioConversation, feature: &Feature) -> larav
     };
     let (plan, problem) = match recorded(conversation, feature).await {
         Ok(Some(lineage)) => (lineage.draft.plan, Value::Null),
-        Ok(None) => (Value::Null, Value::Null),
+        Ok(None) => (studio_supply::provider_plan(conversation).await?, Value::Null),
         Err(error) => match error.downcast_ref::<Refusal>() {
             Some(refusal) => (Value::Null, json!({ "code": refusal.code, "message": refusal.message })),
             None => return Err(error),
@@ -236,9 +242,9 @@ async fn installed_at(conversation: &StudioConversation) -> laravel::Result<Valu
     let mut since = Value::Null;
     let mut previous = None;
     for revision in installation_history::revisions(installation.id).await? {
-        if revision.artifact_id == conversation.base_artifact_id && previous != Some(revision.artifact_id) {
+        if Some(revision.artifact_id) == conversation.base_artifact_id && previous != Some(revision.artifact_id) {
             since = json!(revision.created_at);
-        } else if revision.artifact_id != conversation.base_artifact_id {
+        } else if Some(revision.artifact_id) != conversation.base_artifact_id {
             since = Value::Null;
         }
         previous = Some(revision.artifact_id);
@@ -331,11 +337,53 @@ pub async fn change(environment_id: Uuid, tenant_id: Uuid, feature: &Feature) ->
     })
 }
 
-/// The label of a conversation's base: `1.1.0 (your Studio draft 2)` or `1.0.0`.
+/// The label of a conversation's base: `revision 1.1.0 (your Studio draft 2)`, `revision 1.0.0`,
+/// or `nothing (a new feature)`.
 pub async fn base_label(conversation: &StudioConversation) -> laravel::Result<String> {
+    let Some(version) = &conversation.base_version else {
+        return Ok("nothing (a new feature)".to_owned());
+    };
     let candidate = match conversation.base_candidate_id {
         Some(id) => StudioCandidate::find(id).await?,
         None => None,
     };
-    Ok(label(&conversation.base_version, candidate.as_ref()))
+    Ok(format!("revision {}", label(version, candidate.as_ref())))
+}
+
+/// How people name a feature in a refusal: a tenant's own feature by its display name, a provider
+/// feature by its slug.
+pub fn feature_label(feature: &Feature) -> String {
+    feature.display_name.clone().unwrap_or_else(|| feature.slug.clone())
+}
+
+/// The refusal for a conversation whose base is no longer what the tenant runs (for a new
+/// feature: it was published meanwhile), naming the change; `since` says what started from the
+/// base, `outcome` what was not done.
+pub async fn stale(
+    principal: &crate::actions::studio::Principal,
+    feature: &Feature,
+    conversation: &StudioConversation,
+    (since, outcome): (&str, &str),
+    details: Value,
+) -> laravel::Error {
+    let change = match change(principal.environment_id, principal.tenant_id, feature).await {
+        Ok(change) => change,
+        Err(error) => return error,
+    };
+    let message = if conversation.base_version.is_none() {
+        format!(
+            "{} was published after {since}: {change}. {outcome}; start a new conversation to change the published revision.",
+            feature_label(feature)
+        )
+    } else {
+        let base = match base_label(conversation).await {
+            Ok(base) => base,
+            Err(error) => return error,
+        };
+        format!(
+            "Your organization's installed {} changed after {since} from {base}: {change}. {outcome}; start a new conversation from the installed revision.",
+            feature_label(feature)
+        )
+    };
+    Refusal::with("stale_base", message, details)
 }

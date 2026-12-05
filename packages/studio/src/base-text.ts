@@ -14,11 +14,17 @@ export function revisionLabel(
     : `${base.version} from ${provider}`;
 }
 
-/** "Changes start from the live version, 1.1.0, from your Studio draft 2 (live since Dec 4, 2026)." */
+/**
+ * "Changes start from the live version, 1.1.0, from your Studio draft 2 (live since Dec 4, 2026)."
+ * A new feature (no base, ADR-0033) starts from nothing.
+ */
 export function baseText(
-  base: Pick<ConversationBase, 'version' | 'origin' | 'installedAt'>,
+  base: Pick<ConversationBase, 'version' | 'origin' | 'installedAt'> | null,
   provider: string,
 ): string {
+  if (base === null) {
+    return 'A new feature of your own: it starts empty, and nothing changes for your team until you publish it.';
+  }
   const day = /^\d{4}-\d{2}-\d{2}T/.test(base.installedAt ?? '')
     ? ` (live since ${formatDay(String(base.installedAt).slice(0, 10))})`
     : '';

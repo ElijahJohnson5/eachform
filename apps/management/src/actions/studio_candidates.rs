@@ -37,7 +37,8 @@ pub struct CandidateAsk {
     pub draft_version: i64,
     pub plan_digest: String,
     pub manifest_digest: String,
-    pub base_artifact_digest: String,
+    /// `null` for a draft of a new feature (no base).
+    pub base_artifact_digest: Option<String>,
     pub catalog_digest: String,
     pub contract_digest: String,
     /// The lowered declarative bundle (`source-bundle`).
@@ -87,11 +88,13 @@ pub async fn request(
     for value in [
         &ask.plan_digest,
         &ask.manifest_digest,
-        &ask.base_artifact_digest,
         &ask.catalog_digest,
         &ask.contract_digest,
     ] {
         digest::require_digest(value)?;
+    }
+    if let Some(base) = &ask.base_artifact_digest {
+        digest::require_digest(base)?;
     }
     // Scope first: another tenant's conversation is not found before anything is read or stored.
     let conversation = studio_conversations::in_scope(principal, conversation_id).await?;
@@ -258,7 +261,8 @@ async fn current_draft(
     Ok(draft)
 }
 
-/// The tenant's enabled installation must still be the conversation's base (with its lineage).
+/// The tenant's enabled installation must still be the conversation's base (with its lineage);
+/// a new feature must still have no installation.
 async fn require_base(
     principal: &Principal,
     feature: &Feature,
@@ -266,21 +270,22 @@ async fn require_base(
     ask: &CandidateAsk,
 ) -> laravel::Result<()> {
     let current = studio_conversations::installed(principal, feature).await?;
-    if current.as_ref().map(|artifact| artifact.digest.as_str()) == Some(conversation.base_artifact_digest.as_str())
-        && ask.base_artifact_digest == conversation.base_artifact_digest
-    {
+    let current_digest = current.map(|artifact| artifact.digest);
+    let on_base = match &conversation.base_artifact_digest {
+        Some(_) => current_digest == conversation.base_artifact_digest,
+        None => !studio_conversations::ever_installed(principal, feature).await?,
+    };
+    if on_base && ask.base_artifact_digest == conversation.base_artifact_digest {
         // A Studio-published base must still have the lineage the conversation started from.
         studio_base::recorded(conversation, feature).await?;
         return Ok(());
     }
-    Err(Refusal::with(
-        "stale_base",
-        format!(
-            "Your organization's installed {} changed after this draft was written from revision {}: {}. Nothing was built; start a new conversation from the installed revision.",
-            feature.slug,
-            studio_base::base_label(conversation).await?,
-            studio_base::change(principal.environment_id, principal.tenant_id, feature).await?
-        ),
-        json!({ "current": current.map(|artifact| artifact.digest) }),
-    ))
+    Err(studio_base::stale(
+        principal,
+        feature,
+        conversation,
+        ("this draft was written", "Nothing was built"),
+        json!({ "current": current_digest }),
+    )
+    .await)
 }

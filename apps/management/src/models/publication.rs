@@ -25,6 +25,8 @@ pub struct StudioOffer {
     /// A Studio draft build offered to its own tenant only (ADR-0024); `None` for provider offers.
     pub tenant_id: Option<Uuid>,
     pub candidate_id: Option<Uuid>,
+    /// The feature plan a provider offer was built from, when the provider supplied it (E3-c).
+    pub plan_digest: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

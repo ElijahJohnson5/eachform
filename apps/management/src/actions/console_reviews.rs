@@ -18,8 +18,8 @@ use crate::actions::revision_contents::{self, RevisionContents};
 use crate::actions::studio_review::{self, Change, Review};
 use crate::actions::{contracts, environments, policy_decisions, publication_requests};
 use crate::models::{
-    Ability, Artifact, Environment, ExternalTenant, HostApplication, Installation, PublicationKind, PublicationRequest,
-    PublicationState, StudioOffer, User,
+    Ability, Artifact, Environment, ExternalTenant, Feature, HostApplication, Installation, PublicationKind,
+    PublicationRequest, PublicationState, StudioOffer, User,
 };
 use crate::support::blobs;
 use crate::support::errors::OrNotFound;
@@ -64,6 +64,8 @@ pub struct ReviewRow {
     pub environment: String,
     pub tenant: TenantRef,
     pub feature: Value,
+    /// The name a tenant gave its own feature in Studio (ADR-0033); `None` for the provider's.
+    pub feature_name: Option<String>,
     pub version: Value,
     pub kind: crate::models::PublicationKind,
     pub state: PublicationState,
@@ -150,6 +152,7 @@ pub async fn inbox(member: &Member, application: &HostApplication) -> laravel::R
             Some(StudioState::AwaitingApproval),
         );
         waiting_row.policy_reasons = reasons.remove(&request.id).unwrap_or_default();
+        waiting_row.feature_name = feature_name(request).await?;
         waiting_rows.push(waiting_row);
     }
     let mut decided_rows = Vec::new();
@@ -162,6 +165,7 @@ pub async fn inbox(member: &Member, application: &HostApplication) -> laravel::R
         let state = publication_status::view(request).await?.state;
         let mut decided_row = row(request, environment, tenant, None, Some(state));
         decided_row.decided_by = deciders.get(&request.id).copied();
+        decided_row.feature_name = feature_name(request).await?;
         decided_rows.push(decided_row);
     }
     Ok(Inbox {
@@ -187,6 +191,12 @@ async fn tenants_of<'a>(
         .collect())
 }
 
+async fn feature_name(request: &PublicationRequest) -> laravel::Result<Option<String>> {
+    Ok(Feature::find(request.feature_id)
+        .await?
+        .and_then(|feature| feature.display_name))
+}
+
 fn row(
     request: &PublicationRequest,
     environment: &Environment,
@@ -200,6 +210,7 @@ fn row(
         studio_state,
         tenant: TenantRef::from(tenant),
         feature: request.binding["feature"].clone(),
+        feature_name: None,
         version: request.binding["version"].clone(),
         kind: request.kind,
         state: request.state,
@@ -406,6 +417,7 @@ pub async fn detail(member: &Member, app: &str, environment_name: &str, id: Uuid
         .collect();
     let mut request_row = row(&request, &environment, &tenant, Some(summary), Some(status.state));
     request_row.decided_by = console_decisions::deciders(&[request.id]).await?.remove(&request.id);
+    request_row.feature_name = feature_name(&request).await?;
     Ok(ReviewDetail {
         request: request_row,
         decision: Decision {

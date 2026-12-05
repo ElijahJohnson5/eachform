@@ -20,7 +20,7 @@ use crate::actions::installation_history::{self, StorageIssue};
 use crate::actions::policy_decisions::{self, Decider, Evaluation};
 use crate::actions::publication_requests::{lock_scope, policy_denied, tenant_actor};
 use crate::actions::studio::Principal;
-use crate::actions::{audit, catalogs, change_facts, contracts, installation_rules, snapshots};
+use crate::actions::{audit, catalogs, change_facts, contracts, installation_rules, snapshots, studio_features};
 use crate::models::{
     Artifact, Environment, ExternalTenant, Feature, Installation, InstallationRevision, PublicationKind,
     PublicationRequest, PublicationState,
@@ -312,15 +312,7 @@ pub async fn rollback(
     digest::require_digest(&ask.expected_artifact_digest)?;
     let outcome = Box::pin(db::transaction(async |_| {
         let (environment, tenant) = lock_scope(principal).await?;
-        let feature = Feature::query()
-            .filter(
-                Feature::application_id.eq(principal.application_id)
-                    & Feature::slug.eq(feature_slug)
-                    & Feature::owner_tenant_id.is_null(),
-            )
-            .first()
-            .await?
-            .or_not_found()?;
+        let feature = studio_features::in_scope(principal, feature_slug).await?;
         let environment = contracts::lock_environment(&environment).await?;
         let restore = prepare(
             &environment,

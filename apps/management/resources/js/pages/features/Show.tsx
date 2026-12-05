@@ -27,7 +27,7 @@ import {
 import { AppLayout } from '@/layouts/app-layout.tsx';
 import { formatBytes, plural, shortId } from '@/lib/format.ts';
 import { routes } from '@/lib/routes.ts';
-import { featureName } from '@/lib/vocabulary.ts';
+import { featureName, madeBy, tenantName } from '@/lib/vocabulary.ts';
 import type {
   AppRef,
   BuildState,
@@ -35,6 +35,7 @@ import type {
   Evidence,
   Feature,
   OrgContext,
+  TenantRef,
 } from '@/types/index.ts';
 
 interface DraftRow {
@@ -84,6 +85,8 @@ interface Props {
   releases: ReleaseRow[];
   environments: BuildTarget[];
   tenants: TenantStatus[];
+  /** The tenant that made the feature in Studio (ADR-0033); `null` for yours. */
+  madeBy: TenantRef | null;
 }
 
 export default function Show({
@@ -95,11 +98,13 @@ export default function Show({
   releases,
   environments,
   tenants,
+  madeBy: maker,
 }: Props) {
   const previewEnv = environments.find((environment) => environment.hasActiveContract)?.name;
-  const awaiting = releases.filter((release) => !release.approved).length;
+  // A tenant's own feature is published from Studio through the publish policy, not approved here.
+  const awaiting = maker === null ? releases.filter((release) => !release.approved).length : 0;
   const waiting = tenants.filter((status) => status.waiting !== null).length;
-  const name = featureName(feature.slug);
+  const name = featureName(feature.slug, feature.display_name);
   return (
     <AppLayout
       org={org}
@@ -109,9 +114,14 @@ export default function Show({
     >
       <PageHeader
         title={name}
-        description="Where this feature stands for each tenant, then the releases you built and the drafts they came from."
+        description={
+          maker === null
+            ? 'Where this feature stands for each tenant, then the releases you built and the drafts they came from.'
+            : `${tenantName(maker)} made this feature in Studio. Only they can use it; they publish it through your publish policy, and what needs your review waits under Reviews.`
+        }
         meta={
           <>
+            {maker !== null && <StateLabel tone="idle">{madeBy(maker)}</StateLabel>}
             <code className="text-graphite">{feature.slug}</code>
             {waiting > 0 && <StateLabel tone="warn">{waiting} waiting for review</StateLabel>}
             {awaiting > 0 && (
@@ -168,7 +178,9 @@ export default function Show({
                         </span>
                       </span>
                     ) : (
-                      <StateLabel tone="idle">not approved</StateLabel>
+                      <StateLabel tone="idle">
+                        {maker === null ? 'not approved' : 'built from Studio'}
+                      </StateLabel>
                     )}
                   </TableCell>
                   <TableCell>
@@ -190,7 +202,7 @@ export default function Show({
                       >
                         Preview
                       </Link>
-                      {!release.approved && org.can.approve && (
+                      {!release.approved && org.can.approve && maker === null && (
                         <ApprovalDialog
                           org={org.slug}
                           app={app.slug}
@@ -284,9 +296,16 @@ export default function Show({
           )}
         </Section>
 
-        <Section title="Drafts" description="Each push of different source is a new revision.">
+        <Section
+          title="Drafts"
+          description={
+            maker === null
+              ? 'Each push of different source is a new revision.'
+              : `${tenantName(maker)} drafts this feature in Studio; you see the builds it publishes.`
+          }
+        >
           {drafts.length === 0 ? (
-            <EmptyState title="No drafts" />
+            <EmptyState title={maker === null ? 'No drafts' : 'No drafts here'} />
           ) : (
             <Table>
               <TableHeader>
@@ -346,7 +365,8 @@ export default function Show({
         </Section>
       </div>
 
-      {org.can.pushDrafts && (
+      {/* Only its tenant changes a feature it made (pushes to a Studio id are refused). */}
+      {org.can.pushDrafts && maker === null && (
         <Section
           title="Upload a new revision"
           description="Choose the feature's source directory; unchanged source is not a new revision."

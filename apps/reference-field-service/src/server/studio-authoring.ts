@@ -1,5 +1,5 @@
 import 'server-only';
-import { adapterFromEnv, createAuthoringEngine } from '@eachform/authoring';
+import { adapterFromEnv } from '@eachform/authoring';
 import type { StudioAuthoring } from '@eachform/server/studio';
 
 import customerIssueTracking from '../../eachform/plans/customer-issue-tracking.plan.json';
@@ -10,6 +10,7 @@ import scheduledJobs from '../../eachform/plans/scheduled-jobs.plan.json';
 import customerIssueFixtures from '../../eachform/previews/customer-issue-tracking.preview.json';
 import equipmentFixtures from '../../eachform/previews/equipment-management.preview.json';
 import { eachform } from './eachform.ts';
+import { withNewFeatures } from './studio-new-features.ts';
 
 // Studio conversational drafts (ADR-0023). Off unless EACHFORM_AUTHORING_MODEL names an adapter:
 // `scripted` (EACHFORM_AUTHORING_SCRIPT), `anthropic` (ANTHROPIC_API_KEY) or `openai`
@@ -43,7 +44,9 @@ export function studioAuthoring(): StudioAuthoring | undefined {
   try {
     const adapter = adapterFromEnv(process.env);
     if (!adapter) return undefined;
-    return createAuthoringEngine({
+    // New features from blank, and plans and fixtures the control plane supplies (ADR-0033): a
+    // tentative wrapper until the engine does both itself.
+    return withNewFeatures({
       catalog: eachform.exportCatalog().catalog,
       contract: eachform.exportContract().bundle,
       plans: PLANS,
