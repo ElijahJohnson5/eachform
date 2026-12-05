@@ -43,6 +43,12 @@ services:
       - ssl_groups=${POSTGRES_SSL_GROUPS:-X25519MLKEM768:MLKEM1024:MLKEM768/X25519}
       - -c
       - hba_file=/etc/postgresql/pg_hba.conf
+      # The management tests boot one process per test, and each one that finds the schema stale
+      # refreshes it in one transaction (DROP of every table, index, trigger and routine). Run
+      # concurrently after a migration change or on a fresh database, they exhausted the shared
+      # lock table at the default 64 ("out of shared memory"). 256 x max_connections leaves room.
+      - -c
+      - max_locks_per_transaction=256
     environment:
       POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
