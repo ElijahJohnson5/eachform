@@ -105,7 +105,7 @@ async fn new_feature_fixtures(conversation: &StudioConversation, feature: &Featu
     Ok(json!(PreviewFixtures {
         fixtures: 1,
         feature: feature.slug.clone(),
-        description: None,
+        description: Some("Sample people and page context for a new feature. It has no records yet.".to_owned()),
         page_context,
         resources,
         records: BTreeMap::new(),
