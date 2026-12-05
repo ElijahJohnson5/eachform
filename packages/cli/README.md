@@ -1,12 +1,60 @@
 # @eachform/cli
 
-`eachform` is the command-line client for the control plane's management API (`/api/v1`,
-[docs/phase3/management.md](../../docs/phase3/management.md)). It registers contracts, pushes
-feature source as draft revisions, starts and follows builds, approves releases by digest and
-changes installations. Node ≥ 26. It depends on the workspace's `@eachform/protocol`,
+`eachform` is the command-line client for adding Eachform to an app and operating it: `init`,
+`link`, `dev`, `doctor`, `check` and `contracts sync` for the integrator; `ship`, `features`,
+`status`, `rollback`, `disable`, `templates offer`, `reviews`, `policy`, `suites`, `evidence` and
+`plan` for the operator (ADR-0032; `eachform help all` lists them). It talks to the control plane's
+management API (`/api/v1`, [docs/phase3/management.md](../../docs/phase3/management.md)) and runs
+the local dev runtime. Node ≥ 26. It depends on the workspace's `@eachform/protocol`,
 `@eachform/server` (TLS settings) and `@eachform/authoring` (the plan checker and lowering behind
 `eachform plan check|build`). Hosts import Studio authoring from `@eachform/authoring`, not from
-the CLI.
+the CLI. The quickstart is [docs/quickstart.md](../../docs/quickstart.md).
+
+## The project file
+
+`eachform.json` (at the app's root; commands find it from any subdirectory) says which app and
+environment the directory belongs to and where things are. Every member is optional; `init`
+writes it and `link` fills in the app. Editors validate it against `eachform.schema.json`.
+
+```json
+{
+  "$schema": "./node_modules/@eachform/cli/eachform.schema.json",
+  "app": "fieldservice",
+  "environment": "development",
+  "apiUrl": "https://control.example.com",
+  "origin": "http://localhost:3000",
+  "server": "src/eachform/server.ts",
+  "conditions": [],
+  "exports": { "contract": "eachform/contract.json", "catalog": "eachform/catalog.json" },
+  "previews": "eachform/previews",
+  "dev": {
+    "kit": "../eachform-devkit",
+    "fixtures": [],
+    "runtimePort": 7171,
+    "tenant": "acme",
+    "studioPath": "/studio"
+  }
+}
+```
+
+`--app`/`--env` override it, then `EACHFORM_APP`/`EACHFORM_ENVIRONMENT`. `apiUrl` never redirects
+your token: when it names a different control plane than the one you are logged in to, commands
+stop (`EF0162`). `@eachform/server`'s `projectConfig()` reads the same file at run time.
+`eachform.dev.json` is still read by `eachform dev`, with a deprecation note.
+
+## Errors and exit codes
+
+Every error prints `error[EF…]: what happened` and `fix: what to do` (with `--json`, one JSON
+object on stderr); `doctor` gives each failing check its code. Codes are listed in `src/codes.ts`
+and never change meaning. Exit codes: `0` success, `1` failure, `2` usage error, and for
+`check --candidate` a change that needs review. Commands that change something show it and ask on a
+terminal; `--yes` skips the question, and without a terminal and without `--yes` nothing changes
+(exit 2). `--digest` pins the artifact for CI.
+
+The old lifecycle commands below (`contracts push|activate`, `feature push`, `build start|status`,
+`release approve`, `install`, `disable|rollback <tenant> <feature>`, `installations list`,
+`studio offer`, `suite push|list`, `evidence show`, `dev up`) still work until the next release and
+print their new form on stderr.
 
 The package also installs `eachform` as an alias for existing scripts.
 
