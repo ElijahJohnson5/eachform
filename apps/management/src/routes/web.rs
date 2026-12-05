@@ -4,7 +4,7 @@ use laravel::prelude::*;
 
 use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::http::handlers::{
-    applications, artifact_previews, audit_events, build_approvals, builds, contract_activations, contracts,
+    activity, applications, artifact_previews, audit_events, build_approvals, builds, contract_activations, contracts,
     credentials, dashboard, draft_diffs, draft_previews, drafts, environment_leases, environments, features,
     fixture_checks, installation_disables, installation_rollbacks, installations, integration_guides,
     invitation_acceptances, invitation_sign_ins, invitations, member_invitations, members, organizations,
@@ -49,6 +49,9 @@ pub fn routes(route: &mut Router) {
             route.prefix("/apps/{app}").group(|route| {
                 route.get("/", applications::show);
                 route.get("/reviews", reviews::index);
+                route.get("/features", features::index);
+                route.get("/activity", activity::index);
+                route.get("/environments", environments::index);
                 route.post("/environments", environments::store);
                 route.get("/builds/{build}", builds::show);
                 route.post("/builds/{build}/approval", build_approvals::store);

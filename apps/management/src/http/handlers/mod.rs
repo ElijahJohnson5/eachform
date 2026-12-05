@@ -1,10 +1,10 @@
+pub mod activity;
 pub mod api;
 pub mod applications;
 pub mod artifact_previews;
 pub mod audit_events;
 pub mod build_approvals;
 pub mod builds;
-pub mod console_nav;
 pub mod console_nav;
 pub mod contract_activations;
 pub mod contracts;
