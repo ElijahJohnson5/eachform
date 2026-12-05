@@ -1,6 +1,6 @@
 /**
- * The Claude authoring adapter (ADR-0023, tentative): one Messages API call per attempt through
- * the official SDK, used only when the host explicitly configures it
+ * The Claude authoring adapter (ADR-0023, tentative): one Messages API call per attempt (single-shot)
+ * or per tool-loop step (`anthropic-tools.ts`, ADR-0029) through the official SDK, used only when the host explicitly configures it
  * (`EACHFORM_AUTHORING_MODEL=anthropic`; the SDK reads its own credentials from the environment).
  * Structured outputs constrain the reply to the result envelope; the engine still parses and
  * checks every reply as untrusted.
@@ -16,6 +16,7 @@ import Anthropic from '@anthropic-ai/sdk';
 
 import { AdapterUnavailableError } from './adapter.ts';
 import type { AdapterUsage, AuthoringAdapter, AuthoringRequest } from './adapter.ts';
+import { claudeToolStep } from './anthropic-tools.ts';
 import { boundedOutput, briefText, repairText, turnText } from './prompt.ts';
 import { ENVELOPE_SCHEMA } from './result.ts';
 
@@ -55,6 +56,8 @@ export function createAnthropicAdapter(options: AnthropicAdapterOptions = {}): A
   return {
     name: `anthropic:${model}`,
     ...(options.onUsage ? { onUsage: options.onUsage } : {}),
+    step: (request, signal) =>
+      claudeToolStep(client, model, MAX_TOKENS, request, signal, options.onUsage),
     async propose(request, signal) {
       const started = performance.now();
       const response = await client.beta.messages

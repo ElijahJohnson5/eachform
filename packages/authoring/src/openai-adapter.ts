@@ -1,5 +1,6 @@
 /**
- * The OpenAI authoring adapter (ADR-0023, tentative): one Responses API call per attempt through
+ * The OpenAI authoring adapter (ADR-0023, tentative): one Responses API call per attempt
+ * (single-shot) or per tool-loop step (`openai-tools.ts`, ADR-0029) through
  * the official `openai` SDK (pinned in the pnpm catalog), used only when the host explicitly
  * configures it (`EACHFORM_AUTHORING_MODEL=openai` and `OPENAI_API_KEY`). Structured outputs
  * (`text.format` `json_schema`, `strict: true`) constrain the reply to the result envelope; the
@@ -27,6 +28,7 @@ import OpenAI, {
 
 import { AdapterUnavailableError } from './adapter.ts';
 import type { AdapterUsage, AuthoringAdapter, AuthoringRequest } from './adapter.ts';
+import { openAiToolInput, openAiTools, openAiToolStep } from './openai-tools.ts';
 import { boundedOutput, briefText, repairText, turnText } from './prompt.ts';
 import { ENVELOPE_SCHEMA } from './result.ts';
 
@@ -155,57 +157,87 @@ export function createOpenAiAdapter(options: OpenAiAdapterOptions): AuthoringAda
     }
     return client.sdk;
   };
+  /** One Responses API call; the completed response body, or why there is none. */
+  async function respond(
+    params: Pick<
+      OpenAI.Responses.ResponseCreateParamsNonStreaming,
+      'instructions' | 'input' | 'text' | 'tools' | 'tool_choice' | 'include' | 'prompt_cache_key'
+    >,
+    signal: AbortSignal,
+  ): Promise<Readonly<Record<string, unknown>>> {
+    const key = options.apiKey();
+    if (!key) throw new AdapterUnavailableError('the provider is not configured');
+    const started = performance.now();
+    let body: unknown;
+    try {
+      body = await clientFor(key).responses.create(
+        {
+          ...params,
+          model,
+          reasoning: { effort: 'medium' },
+          max_output_tokens: MAX_OUTPUT_TOKENS,
+          store: false,
+        },
+        { signal },
+      );
+    } catch (error) {
+      throw failure(error);
+    }
+    if (!isRecord(body)) throw new AdapterUnavailableError('the provider answer is not a response');
+    const usage = isRecord(body['usage']) ? body['usage'] : {};
+    const cached = isRecord(usage['input_tokens_details']) ? usage['input_tokens_details'] : {};
+    options.onUsage?.({
+      model: typeof body['model'] === 'string' ? body['model'] : model,
+      inputTokens: count(usage['input_tokens']),
+      outputTokens: count(usage['output_tokens']),
+      cacheReadTokens: count(cached['cached_tokens']),
+      milliseconds: Math.round(performance.now() - started),
+    });
+    if (body['status'] !== 'completed') {
+      const details = isRecord(body['incomplete_details']) ? body['incomplete_details'] : {};
+      const reason = typeof details['reason'] === 'string' ? `: ${details['reason']}` : '';
+      throw new AdapterUnavailableError(
+        `the response is ${String(body['status']).slice(0, 24)}${reason.slice(0, 40)}`,
+      );
+    }
+    return body;
+  }
+
   return {
     name: `openai:${model}`,
     ...(options.onUsage ? { onUsage: options.onUsage } : {}),
+    async step(request, signal) {
+      const body = await respond(
+        {
+          instructions: request.system,
+          input: openAiToolInput(request),
+          tools: openAiTools(request),
+          tool_choice: 'auto',
+          include: ['reasoning.encrypted_content'],
+          prompt_cache_key: request.brief.digest.replace(/^sha256:/, '').slice(0, 64),
+        },
+        signal,
+      );
+      return openAiToolStep(body['output']);
+    },
     async propose(request, signal) {
-      const key = options.apiKey();
-      if (!key) throw new AdapterUnavailableError('the provider is not configured');
-      const started = performance.now();
-      let body: unknown;
-      try {
-        body = await clientFor(key).responses.create(
-          {
-            model,
-            instructions: request.system,
-            input: input(request),
-            text: {
-              format: {
-                type: 'json_schema',
-                name: 'studio_authoring_result',
-                schema: ENVELOPE_SCHEMA,
-                strict: true,
-              },
+      const body = await respond(
+        {
+          instructions: request.system,
+          input: input(request),
+          text: {
+            format: {
+              type: 'json_schema',
+              name: 'studio_authoring_result',
+              schema: ENVELOPE_SCHEMA,
+              strict: true,
             },
-            reasoning: { effort: 'medium' },
-            max_output_tokens: MAX_OUTPUT_TOKENS,
-            store: false,
-            // At most 64 characters: the digest's hex, without its `sha256:` prefix.
-            prompt_cache_key: request.brief.digest.replace(/^sha256:/, '').slice(0, 64),
           },
-          { signal },
-        );
-      } catch (error) {
-        throw failure(error);
-      }
-      if (!isRecord(body))
-        throw new AdapterUnavailableError('the provider answer is not a response');
-      const usage = isRecord(body['usage']) ? body['usage'] : {};
-      const cached = isRecord(usage['input_tokens_details']) ? usage['input_tokens_details'] : {};
-      options.onUsage?.({
-        model: typeof body['model'] === 'string' ? body['model'] : model,
-        inputTokens: count(usage['input_tokens']),
-        outputTokens: count(usage['output_tokens']),
-        cacheReadTokens: count(cached['cached_tokens']),
-        milliseconds: Math.round(performance.now() - started),
-      });
-      if (body['status'] !== 'completed') {
-        const details = isRecord(body['incomplete_details']) ? body['incomplete_details'] : {};
-        const reason = typeof details['reason'] === 'string' ? `: ${details['reason']}` : '';
-        throw new AdapterUnavailableError(
-          `the response is ${String(body['status']).slice(0, 24)}${reason.slice(0, 40)}`,
-        );
-      }
+          // At most 64 characters: the digest's hex, without its `sha256:` prefix.
+          prompt_cache_key: request.brief.digest.replace(/^sha256:/, '').slice(0, 64),
+        },
+        signal,
+      );
       const text = outputText(body['output']);
       try {
         return JSON.parse(text);
