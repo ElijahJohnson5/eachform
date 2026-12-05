@@ -73,6 +73,24 @@ describe('Studio review text', () => {
     ).toBe(
       'Adds “location” to equipment records (layout 2). Once records are saved this way, an older revision may not be restorable.',
     );
+    expect(
+      changeText(
+        {
+          kind: 'collection_fields',
+          subject: 'equipment',
+          before: null,
+          after: {
+            version: '1.1.0',
+            added: [],
+            choices: [{ field: 'Status', values: ['Awaiting parts'] }],
+          },
+        },
+        candidate,
+        words,
+      ),
+    ).toBe(
+      'Adds the choice “Awaiting parts” to “Status” on equipment records (layout 1.1.0). Once records are saved this way, an older revision may not be restorable.',
+    );
   });
 
   it('describes record operations with the job check', () => {

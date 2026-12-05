@@ -19,13 +19,14 @@ import { checkActionView } from './action-view.ts';
 import { bindingKind, viewOperations } from './binding.ts';
 import { checkCollectionFields } from './check-collection-fields.ts';
 import type { CollectionViewScope } from './check-collection-fields.ts';
+import { checkSort } from './check-kinds.ts';
 import type { CheckContext, PageScope } from './check-support.ts';
 import { checkLiteral, list, pointerSegment } from './check-support.ts';
 import { fits, schemaAt, typesOf } from './schema-types.ts';
 
 /** The members each collection view kind takes (besides `fields`, `title` and `id`). */
 const ALLOWED_MEMBERS: Readonly<Record<CollectionView['kind'], readonly string[]>> = {
-  list: ['where', 'limit', 'links'],
+  list: ['where', 'limit', 'sort', 'links'],
   detail: ['record', 'links'],
   edit: ['record', 'links', 'submitLabel'],
   create: ['anchor', 'set', 'links', 'submitLabel'],
@@ -36,6 +37,7 @@ const ALLOWED_MEMBERS: Readonly<Record<CollectionView['kind'], readonly string[]
 const MEMBERS = [
   'where',
   'limit',
+  'sort',
   'record',
   'anchor',
   'set',
@@ -63,7 +65,10 @@ export function checkCollectionView(
   if (view.kind === 'detail' || view.kind === 'edit' || view.kind === 'action') {
     checkRecordContext(scope);
   }
-  if (view.kind === 'list') checkListQuery(scope, access);
+  if (view.kind === 'list') {
+    checkListQuery(scope, access);
+    checkSort(scope);
+  }
   if (view.kind === 'create') checkCreateAnchor(scope, access);
 
   if (view.kind === 'action') {

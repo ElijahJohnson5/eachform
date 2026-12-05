@@ -43,6 +43,8 @@ export interface SchemaProblem {
   readonly expected?: readonly string[];
   /** Title of the schema the problem is in (e.g. `NavigationEntry`), when it has one. */
   readonly schemaTitle?: string;
+  /** For a `type` problem where an object was expected: the members that object takes. */
+  readonly members?: readonly string[];
 }
 
 type Schema = Readonly<Record<string, unknown>>;
@@ -137,6 +139,7 @@ function withOptional(problem: {
   property?: string | undefined;
   expected?: readonly string[] | undefined;
   schemaTitle?: string | undefined;
+  members?: readonly string[] | undefined;
 }): SchemaProblem {
   return {
     pointer: problem.pointer,
@@ -145,6 +148,7 @@ function withOptional(problem: {
     ...(problem.property === undefined ? {} : { property: problem.property }),
     ...(problem.expected === undefined ? {} : { expected: problem.expected }),
     ...(problem.schemaTitle === undefined ? {} : { schemaTitle: problem.schemaTitle }),
+    ...(problem.members === undefined ? {} : { members: problem.members }),
   };
 }
 
@@ -217,6 +221,7 @@ function problemOf(error: ErrorObject, prefix: string): SchemaProblem | undefine
         message: `must be ${types.join(' or ')}`,
         expected: types,
         schemaTitle,
+        members: types.includes('object') ? membersOf(error.parentSchema) : undefined,
       });
     }
     default:

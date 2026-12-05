@@ -7,6 +7,7 @@ import { requireActor } from '../../../../src/server/auth/current-actor.ts';
 import { eachform, trustedContextFor } from '../../../../src/server/eachform.ts';
 import { studioOptionsFor } from '../../../../src/server/studio-options.ts';
 import { fieldOpsComponents } from '../../../../src/ui/eachform-components.tsx';
+import { fieldOpsEntityHref } from '../../../../src/ui/eachform-kind-components.tsx';
 
 // Every feature page lives here (`custom.page` surface): the app has no code per feature. The
 // SDK asks the runtime which page this organization has under the slug, checks it against our
@@ -94,6 +95,7 @@ export default async function CustomPage({ params, searchParams }: CustomPagePro
           pageContext={pageContext}
           surface="custom.page"
           components={fieldOpsComponents}
+          entityHref={fieldOpsEntityHref}
         />
       </div>
     </>

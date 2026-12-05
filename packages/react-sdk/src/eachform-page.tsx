@@ -19,6 +19,7 @@ import { renderTree } from './render.tsx';
 import type { ValueFormatter } from './render.tsx';
 import { diagnosticIdOf, validatePanel } from './validate.ts';
 import type { ValidationResult } from './validate.ts';
+import type { EntityHref } from './value-format.ts';
 
 /** A page as the host's server resolved it (`resolvePage`), passed down as a plain prop. */
 export interface EachformPageData {
@@ -50,6 +51,11 @@ export interface EachformPageProps {
    */
   readonly client?: EachformBrowserClient;
   readonly formatValue?: ValueFormatter;
+  /**
+   * The host's URL for an entity a reference field names (ADR-0035), e.g. `/jobs/<id>`; from a
+   * `'use client'` module when rendered by a server component.
+   */
+  readonly entityHref?: EntityHref;
   /** Called for an invalid or failing page (default: `console.warn`). */
   readonly onError?: (event: EachformErrorEvent) => void;
   /** Default `'fallback'`. */
@@ -112,6 +118,7 @@ export function EachformPage({
   components,
   client: givenClient,
   formatValue,
+  entityHref,
   onError,
   panelErrors,
 }: EachformPageProps): ReactNode {
@@ -139,6 +146,7 @@ export function EachformPage({
         {...(surface === undefined ? {} : { surface })}
         {...(components === undefined ? {} : { components })}
         {...(formatValue === undefined ? {} : { formatValue })}
+        {...(entityHref === undefined ? {} : { entityHref })}
         {...(onError === undefined ? {} : { onError })}
         {...(panelErrors === undefined ? {} : { panelErrors })}
       />
@@ -149,6 +157,7 @@ export function EachformPage({
       client={client}
       {...(components === undefined ? {} : { components })}
       {...(formatValue === undefined ? {} : { formatValue })}
+      {...(entityHref === undefined ? {} : { entityHref })}
       {...(onError === undefined ? {} : { onError })}
       {...(panelErrors === undefined ? {} : { panelErrors })}
     >
@@ -169,6 +178,7 @@ export interface EachformDraftPageProps {
   readonly surface?: string;
   readonly components?: Partial<HostComponents>;
   readonly formatValue?: ValueFormatter;
+  readonly entityHref?: EntityHref;
   readonly onError?: (event: EachformErrorEvent) => void;
   readonly panelErrors?: PanelErrorDisplay;
 }
@@ -187,6 +197,7 @@ export function EachformDraftPage({
   surface = 'custom.page',
   components,
   formatValue,
+  entityHref,
   onError,
   panelErrors,
 }: EachformDraftPageProps): ReactNode {
@@ -195,6 +206,7 @@ export function EachformDraftPage({
       client={override.client}
       {...(components === undefined ? {} : { components })}
       {...(formatValue === undefined ? {} : { formatValue })}
+      {...(entityHref === undefined ? {} : { entityHref })}
       {...(onError === undefined ? {} : { onError })}
       {...(panelErrors === undefined ? {} : { panelErrors })}
     >

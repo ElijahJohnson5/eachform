@@ -1355,7 +1355,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "relationship": {
         "title": "CapabilityRelationship",
-        "description": "A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target.",
+        "description": "A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target; `label` points at the name people read for each named entity.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -1383,6 +1383,12 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "string",
             "maxLength": 64,
             "pattern": "^[a-z][A-Za-z0-9]*$"
+          },
+          "label": {
+            "description": "`names` on a list (ADR-0035): a JSON Pointer to the member of each element that people read as the entity's name (e.g. `/items/name` next to `field` `/items/id`), so a feature can offer and show references to the entity by name.",
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^(/[A-Za-z0-9_]+){1,8}$"
           },
           "description": {
             "$ref": "common.schema.json#/$defs/description"
@@ -1434,7 +1440,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             }
           },
           "fieldTypes": {
-            "description": "Record field types a view can edit: `string` (text input, at most 500 characters), `enum` (a string with `enum`: select), `integer` and `number` (number input with the schema's bounds), `boolean` (checkbox).",
+            "description": "Record field types a view can edit: `string` (text input, at most 500 characters), `enum` (a string with `enum`: select), `integer` and `number` (number input with the schema's bounds), `boolean` (checkbox), and the field kinds of ADR-0035: `date` (date input), `dateTime` (date and time input), `money` (amount input in minor units), `longText` (text area) and `reference` (a choice among the entities a host list resource names).",
             "type": "array",
             "maxItems": 16,
             "uniqueItems": true,
@@ -2091,7 +2097,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "schemaAdditive": {
         "title": "SchemaAdditiveFact",
-        "description": "An existing collection's schema changes in a way storage accepts for records already saved (the protocol's collection compatibility check passes): new optional `fields`, new `indexes` on them, and other `changes` (`description`, `maxRecordBytes` increased, `maxRecordsPerTenant`). `pages`: the pages that show or edit a new field.",
+        "description": "An existing collection's schema changes in a way storage accepts for records already saved (the protocol's collection compatibility check passes): new optional `fields`, new `indexes` on them, new values of existing choice fields (`choices`), and other `changes` (`description`, `maxRecordBytes` increased, `maxRecordsPerTenant`). `pages`: the pages that show or edit a new field.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -2133,6 +2139,35 @@ export const SCHEMAS: readonly SchemaDocument[] = [
                 "maxRecordBytes",
                 "maxRecordsPerTenant"
               ]
+            }
+          },
+          "choices": {
+            "description": "Values added to the `enum` of existing string fields (ADR-0035), by field name: records saved before keep one of the earlier values, so a wider choice is additive. Absent when no field gained a value.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "field",
+                "values"
+              ],
+              "properties": {
+                "field": {
+                  "$ref": "common.schema.json#/$defs/fieldName"
+                },
+                "values": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 64,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              }
             }
           },
           "pages": {
@@ -3518,7 +3553,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
     "title": "FeaturePlan",
-    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, or `summary`: counts and sums under a list's access filter, ADR-0036), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.",
+    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, or `summary`: counts and sums under a list's access filter, ADR-0036), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -3740,8 +3775,12 @@ export const SCHEMAS: readonly SchemaDocument[] = [
               "text",
               "badge"
             ]
+          },
+          "options": {
+            "$ref": "#/$defs/editField/properties/options"
           }
-        }
+        },
+        "description": "A shown value. For a record field that is a choice (an `enum`), `options` says how each value reads (ADR-0035): lists and details show the label, not the stored value."
       },
       "binding": {
         "title": "PlanBinding",
@@ -3849,7 +3888,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "collectionView": {
         "title": "CollectionView",
-        "description": "A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context) and fixed values from `set` (record fields the form does not ask for, each a literal the field's schema accepts). `action` (ADR-0018): a form over one record (`record`) that runs `steps` in order, at most one record `transition` and authorable host actions whose inputs bind to the record, the route context, literals or the form's own `fields` (each `{input, label}`, a control typed like the action input it feeds; never saved on the record). Which members each kind takes is checked by the plan checker.",
+        "description": "A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), in `sort` order (else by creation time), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context) and fixed values from `set` (record fields the form does not ask for, each a literal the field's schema accepts). `action` (ADR-0018): a form over one record (`record`) that runs `steps` in order, at most one record `transition` and authorable host actions whose inputs bind to the record, the route context, literals or the form's own `fields` (each `{input, label}`, a control typed like the action input it feeds; never saved on the record). Which members each kind takes is checked by the plan checker.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -3891,6 +3930,27 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "integer",
             "minimum": 1,
             "maximum": 50
+          },
+          "sort": {
+            "title": "PlanSort",
+            "description": "`list` only (ADR-0035): the order of the records, by a top-level scalar field of the record (a date, an amount, a number, a choice in the order its values are declared, yes/no or text), `asc` (default) or `desc`; records without a value come last. Without `sort`, records are listed by creation time.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "field"
+            ],
+            "properties": {
+              "field": {
+                "$ref": "common.schema.json#/$defs/fieldName"
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "desc"
+                ]
+              }
+            }
           },
           "record": {
             "$ref": "#/$defs/binding"
@@ -4672,7 +4732,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/feature-storage.schema.json",
     "title": "FeatureStorage",
-    "description": "Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean, and an `access` anchor names a required top-level property of type string. Pre-parse limits: 64 KiB, depth 32.",
+    "description": "Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean, an `access` anchor names a required top-level property of type string, and a field `kind` comes with exactly its own keywords (`entity` with `reference`, `currency` with `money`, no `enum` or `const`, no length bounds on `date` and `dateTime`, no `multipleOf` on `money`). Pre-parse limits: 64 KiB, depth 32.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -4822,7 +4882,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "fieldSchema": {
         "title": "FieldSchema",
-        "description": "Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords.",
+        "description": "Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords. A string or integer may carry a `kind` (ADR-0035) saying what the value means: a date, an instant, long text, a reference to a host entity, or money in minor units.",
         "oneOf": [
           {
             "$ref": "#/$defs/stringField"
@@ -4881,6 +4941,22 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "maxLength": {
             "$ref": "#/$defs/lengthBound"
+          },
+          "kind": {
+            "description": "What the text means (an annotation the host SDK validates and the renderer presents, ADR-0035): `date` a calendar date `YYYY-MM-DD` with no time zone; `dateTime` an instant, `YYYY-MM-DDTHH:MM:SS.sssZ` in UTC exactly; `longText` text of several lines; `reference` the id of a host entity (`entity`), checked against the host when it is written. With a `kind`: no `enum` or `const`, and no length bounds for `date` and `dateTime` (stage `semantic`).",
+            "type": "string",
+            "enum": [
+              "date",
+              "dateTime",
+              "longText",
+              "reference"
+            ]
+          },
+          "entity": {
+            "description": "`reference` only (and required with it): the host entity the id names, as the capability catalog's `names` relationships call it (e.g. `job`, `user`).",
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][A-Za-z0-9]*$"
           }
         }
       },
@@ -4977,6 +5053,16 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           "multipleOf": {
             "type": "number",
             "exclusiveMinimum": 0
+          },
+          "kind": {
+            "description": "`money`: an amount in integer minor units of `currency` (cents for USD, yen for JPY), never a fraction (ADR-0035). With a `kind`: no `enum`, `const` or `multipleOf` (stage `semantic`).",
+            "type": "string",
+            "const": "money"
+          },
+          "currency": {
+            "description": "`money` only (and required with it): the ISO 4217 currency code the amounts are in, e.g. `USD`.",
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
           }
         }
       },
@@ -7735,17 +7821,20 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "fieldValue": {
         "title": "SubmittedValue",
-        "description": "A checkbox's boolean, a text input's string (at most 500 code points) or a number input's number; a select submits its option's string.",
+        "description": "A checkbox's boolean, a text input's string (at most 500 code points), a text area's string (at most 10,000) or a number input's number; a select submits its option's string. `null` clears an optional date, date-time, amount or reference field of a form that saves a record (ADR-0035): the field is removed from the record.",
         "anyOf": [
           {
             "type": "string",
-            "maxLength": 500
+            "maxLength": 10000
           },
           {
             "type": "number"
           },
           {
             "type": "boolean"
+          },
+          {
+            "type": "null"
           }
         ]
       }
@@ -7919,7 +8008,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "recordQuery": {
         "title": "RecordQuery",
-        "description": "Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id, and whether more matched than were returned. With `aggregate` (no `limit`), the data key binds instead to `{ measures, truncated }`: per measure key, the measure over the same records the list would keep (the access class's `list` authorization, then `read` per stored anchor), scanning at most a bounded number of matching records (ADR-0036). `truncated` says the scan stopped early, so every number is a lower bound.",
+        "description": "Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id (or by `orderBy`), and whether more matched than were returned. With `aggregate` (no `limit`), the data key binds instead to `{ measures, truncated }`: per measure key, the measure over the same records the list would keep (the access class's `list` authorization, then `read` per stored anchor), scanning at most a bounded number of matching records (ADR-0036). `truncated` says the scan stopped early, so every number is a lower bound.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -7949,6 +8038,27 @@ export const SCHEMAS: readonly SchemaDocument[] = [
               },
               "limit": {
                 "$ref": "#/$defs/queryLimit"
+              },
+              "orderBy": {
+                "title": "QueryOrder",
+                "description": "Order of the records instead of creation time (ADR-0035): by top-level scalar field `field` of the record body, `asc` (default) or `desc`; a string with `enum` orders by the enum's order, records without the field come last, and ties keep creation order. The host SDK orders at most the records one query scans.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field"
+                ],
+                "properties": {
+                  "field": {
+                    "$ref": "common.schema.json#/$defs/fieldName"
+                  },
+                  "direction": {
+                    "type": "string",
+                    "enum": [
+                      "asc",
+                      "desc"
+                    ]
+                  }
+                }
               },
               "aggregate": {
                 "$ref": "#/$defs/aggregate"
@@ -8453,6 +8563,21 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "$ref": "#/$defs/selectNode"
           },
           {
+            "$ref": "#/$defs/dateInputNode"
+          },
+          {
+            "$ref": "#/$defs/dateTimeInputNode"
+          },
+          {
+            "$ref": "#/$defs/moneyInputNode"
+          },
+          {
+            "$ref": "#/$defs/textAreaNode"
+          },
+          {
+            "$ref": "#/$defs/referenceSelectNode"
+          },
+          {
             "$ref": "#/$defs/listNode"
           },
           {
@@ -8621,8 +8746,100 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "value": {
             "$ref": "#/$defs/expression"
+          },
+          "format": {
+            "$ref": "#/$defs/valueFormat"
           }
         }
+      },
+      "valueFormat": {
+        "title": "ValueFormat",
+        "description": "How a key-value row presents its value (ADR-0035), in the viewer's locale: `date` a calendar date `YYYY-MM-DD` as a day (no time-zone shift); `dateTime` a UTC instant in the viewer's time zone; `money` integer minor units of `currency`; `longText` text keeping its line breaks; `reference` the `label` of the element of `options.items` whose `value` equals the id (the entity `entity`). `choice` the label `labels` gives the value of a choice field (a value it does not name is shown as it is). A value that does not fit its format is shown as nothing.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "date",
+                  "dateTime",
+                  "longText"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "currency"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "money"
+              },
+              "currency": {
+                "$ref": "common.schema.json#/$defs/currencyCode"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "entity",
+              "options"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "reference"
+              },
+              "entity": {
+                "$ref": "#/$defs/entityName"
+              },
+              "options": {
+                "$ref": "#/$defs/referenceOptions"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "labels"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "choice"
+              },
+              "labels": {
+                "description": "Each value of the choice field and how it reads (`high` → `High`).",
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 64,
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "additionalProperties": {
+                  "$ref": "common.schema.json#/$defs/message"
+                }
+              }
+            }
+          }
+        ]
       },
       "whenNode": {
         "title": "WhenNode",
@@ -9086,6 +9303,250 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             ]
           }
         }
+      },
+      "dateInputNode": {
+        "title": "DateInputNode",
+        "description": "Calendar date form field (ADR-0035): a day with no time zone. Starts with `value` if it is (or binds to) a calendar date `YYYY-MM-DD`, else empty. Submits a `YYYY-MM-DD` string, or nothing when empty. Renderers accept typed entry from the keyboard.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "name",
+          "label"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "dateInput"
+          },
+          "name": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/message"
+              },
+              {
+                "$ref": "#/$defs/binding"
+              }
+            ]
+          }
+        }
+      },
+      "dateTimeInputNode": {
+        "title": "DateTimeInputNode",
+        "description": "Date and time form field (ADR-0035): an instant, entered and shown in the viewer's time zone. Starts with `value` if it is (or binds to) a UTC instant `YYYY-MM-DDTHH:MM:SS.sssZ`, else empty. Submits that UTC form, or nothing when empty.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "name",
+          "label"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "dateTimeInput"
+          },
+          "name": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/message"
+              },
+              {
+                "$ref": "#/$defs/binding"
+              }
+            ]
+          }
+        }
+      },
+      "moneyInputNode": {
+        "title": "MoneyInputNode",
+        "description": "Amount of money in `currency` (ADR-0035), typed in major units in the viewer's locale (e.g. 1,250.50) and submitted as an integer of minor units (125050), or nothing when empty; never a fraction of a minor unit. `min` and `max` bound the minor units. Starts with `value` if it is (or binds to) an integer.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "name",
+          "label",
+          "currency"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "moneyInput"
+          },
+          "name": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "currency": {
+            "$ref": "common.schema.json#/$defs/currencyCode"
+          },
+          "min": {
+            "$ref": "#/$defs/minorUnits"
+          },
+          "max": {
+            "$ref": "#/$defs/minorUnits"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/minorUnits"
+              },
+              {
+                "$ref": "#/$defs/binding"
+              }
+            ]
+          }
+        }
+      },
+      "textAreaNode": {
+        "title": "TextAreaNode",
+        "description": "Text of several lines (ADR-0035), at most `maxLength` code points (2000 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty; line breaks are kept.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "name",
+          "label"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "textArea"
+          },
+          "name": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "maxLength": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/message"
+              },
+              {
+                "$ref": "#/$defs/binding"
+              }
+            ]
+          }
+        }
+      },
+      "referenceSelectNode": {
+        "title": "ReferenceSelectNode",
+        "description": "Choice of one host entity (`entity`, ADR-0035) among `options`: the elements of the array a `data.*` binding resolves to (a host resource the page reads, at most 100 elements), each offering its `value` member (a non-empty string) labelled by its `label` member. Starts with `value` if it is (or binds to) one of the offered ids, else nothing selected. Submits the chosen id, or nothing. The host SDK checks a submitted id against the options as it resolves them itself, never against what the browser saw.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "name",
+          "label",
+          "entity",
+          "options"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "referenceSelect"
+          },
+          "name": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "entity": {
+            "$ref": "#/$defs/entityName"
+          },
+          "options": {
+            "$ref": "#/$defs/referenceOptions"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/message"
+              },
+              {
+                "$ref": "#/$defs/binding"
+              }
+            ]
+          }
+        }
+      },
+      "referenceOptions": {
+        "title": "ReferenceOptions",
+        "description": "Where the entities come from: `items`, a `data.*` binding to an array (a resource the page reads), and the members of each element holding its id (`value`) and its name for people (`label`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "value",
+          "label"
+        ],
+        "properties": {
+          "items": {
+            "$ref": "#/$defs/dataBinding"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+          }
+        }
+      },
+      "dataBinding": {
+        "title": "DataBinding",
+        "description": "Lookup of a resolved resource value (`data.<key>...`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bind"
+        ],
+        "properties": {
+          "bind": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^data(\\.[A-Za-z][A-Za-z0-9]*){1,6}$"
+          }
+        }
+      },
+      "entityName": {
+        "title": "EntityName",
+        "description": "A host entity as the capability catalog's `names` relationships call it, e.g. `job` or `user`.",
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][A-Za-z0-9]*$"
+      },
+      "minorUnits": {
+        "title": "MinorUnits",
+        "description": "An amount in integer minor units (cents for USD).",
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
       },
       "listNode": {
         "title": "ListNode",

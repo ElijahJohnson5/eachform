@@ -42,6 +42,7 @@ export type Code =
   | 'EF0152'
   | 'EF0153'
   | 'EF0154'
+  | 'EF0155'
   | 'EF0160'
   | 'EF0161'
   | 'EF0162'
@@ -165,6 +166,10 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   EF0154: {
     title: 'summaries without your components',
     fix: 'Add a Summary to the components map (props: SummaryProps from @eachform/react; DefaultSummary is a starting point), or load @eachform/react/styles so the default matches.',
+  },
+  EF0155: {
+    title: 'field kinds use default controls',
+    fix: 'Map DateInput, DateTimeInput, MoneyInput, TextArea and ReferenceSelect next to Input in your components, so date, amount, long text and reference fields match your forms.',
   },
   EF0160: {
     title: 'not logged in',

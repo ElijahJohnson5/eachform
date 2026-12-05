@@ -12,6 +12,7 @@ import { evaluate } from './expressions.ts';
 import type { Scope } from './expressions.ts';
 import { TEXT } from './form-runtime.ts';
 import type { PanelRuntime } from './form-runtime.ts';
+import { KindField, checkKindValue, initialKindValue } from './kind-fields.tsx';
 import { LIMITS } from './protocol.ts';
 import type { FieldNode, FormNode, JsonObject, JsonValue, UiNode, ValidPanel } from './protocol.ts';
 import { transitionVersion } from './sequence-resume.ts';
@@ -28,6 +29,11 @@ export function collectFields(nodes: readonly UiNode[]): FieldNode[] {
       case 'checkbox':
       case 'input':
       case 'select':
+      case 'dateInput':
+      case 'dateTimeInput':
+      case 'moneyInput':
+      case 'textArea':
+      case 'referenceSelect':
         out.push(node);
         return;
       case 'stack':
@@ -48,6 +54,9 @@ export function collectFields(nodes: readonly UiNode[]): FieldNode[] {
 
 /** The control value a field starts with, from its `value` expression. */
 export function initialValue(field: FieldNode, scope: Scope): RawValue {
+  if (field.type !== 'checkbox' && field.type !== 'input' && field.type !== 'select') {
+    return initialKindValue(field, scope);
+  }
   const value: JsonValue = field.value === undefined ? null : evaluate(field.value, scope);
   switch (field.type) {
     case 'checkbox':
@@ -56,11 +65,9 @@ export function initialValue(field: FieldNode, scope: Scope): RawValue {
       return typeof value === 'string' && field.options.some((option) => option.value === value)
         ? value
         : '';
-    case 'input':
+    default:
       if (field.inputType === 'number') return typeof value === 'number' ? String(value) : '';
       return typeof value === 'string' ? value : '';
-    default:
-      return '';
   }
 }
 
@@ -86,12 +93,17 @@ export interface CheckedValues {
 
 /**
  * The browser-side checks, mirroring the field constraints: number syntax and `min`/`max`,
- * text length (`maxLength`, default 500 characters), select values among the options. A
- * convenience for the user only; the server checks the values again.
+ * text length (`maxLength`, default 500 characters), select values among the options, and the
+ * field kinds' rules (ADR-0035; reference options from `scope`). A convenience for the user
+ * only; the server checks the values again. With `clearEmpty` (a form saving a record), an
+ * empty date, date-time, amount or reference submits `null`, which removes a stored value (the
+ * server refuses it for a required field); otherwise it is left out.
  */
 export function checkValues(
   fields: readonly FieldNode[],
   raw: Readonly<Record<string, RawValue>>,
+  scope: Scope = { data: {}, slot: {} },
+  clearEmpty = false,
 ): CheckedValues {
   const values: Record<string, JsonValue> = {};
   const errors: Record<string, string> = {};
@@ -102,6 +114,13 @@ export function checkValues(
       continue;
     }
     const text = typeof value === 'string' ? value : '';
+    if (field.type !== 'input' && field.type !== 'select') {
+      const checked = checkKindValue(field, text, scope);
+      if ('error' in checked) errors[field.name] = checked.error;
+      else if ('value' in checked) values[field.name] = checked.value;
+      else if (clearEmpty) values[field.name] = null;
+      continue;
+    }
     if (field.type === 'select') {
       if (text === '') continue;
       if (field.options.some((option) => option.value === text)) values[field.name] = text;
@@ -217,9 +236,12 @@ export const fieldId = (domId: string, name: string): string => `${domId}-field-
 export function Field({
   field,
   components,
+  scope,
 }: {
   readonly field: FieldNode;
   readonly components: HostComponents;
+  /** What reference fields read their options from. */
+  readonly scope: Scope;
 }): ReactNode {
   const form = use(FormContext);
   // Unreachable for validated trees: fields only exist inside forms.
@@ -274,6 +296,15 @@ export function Field({
       );
     }
     default:
-      return null;
+      return (
+        <KindField
+          field={field}
+          common={common}
+          value={typeof value === 'string' ? value : ''}
+          setValue={setValue}
+          components={components}
+          scope={scope}
+        />
+      );
   }
 }

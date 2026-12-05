@@ -50,6 +50,7 @@ const RELAY = '/api/eachform/studio';
 
 let browser: Browser;
 let catalog = '';
+let contract = '';
 const revisions: Record<string, Revision> = {};
 const decided: Record<string, unknown> = {};
 
@@ -79,11 +80,13 @@ function changePlan(name: string, version: string): string {
   const feature = prop(plan, 'feature');
   if (typeof feature !== 'object' || feature === null) throw new Error(`${name} has no feature`);
   Reflect.set(feature, 'version', version);
-  // The fixtures pin the catalog they were written against; the changes are additive-safe, so
-  // they are built against the catalog this run registered (it moves as primitives are added).
+  // The fixtures pin the catalog and contract they were written against; the changes are
+  // additive-safe, so they are built against the ones this run registered (they move as
+  // primitives and host resources are added).
   const pins = prop(plan, 'pins');
   if (typeof pins !== 'object' || pins === null) throw new Error(`${name} has no pins`);
   Reflect.set(pins, 'catalog', catalog);
+  Reflect.set(pins, 'contract', contract);
   mkdirSync(WORK, { recursive: true });
   const path = `${WORK}/${name}.plan.json`;
   writeFileSync(path, JSON.stringify(plan, null, 2));
@@ -164,7 +167,8 @@ beforeAll(async () => {
     `${FIELDOPS}/contracts/fieldservice.catalog.json`,
   );
   catalog = String(prop(registered, 'catalog', 'digest'));
-  await eachform('publisher', 'contracts', 'activate', String(registered['digest']), ...APP_ENV);
+  contract = String(registered['digest']);
+  await eachform('publisher', 'contracts', 'activate', contract, ...APP_ENV);
   await nextGeneration(0);
   revisions['1.0.0'] = await buildRevision('1.0.0');
   revisions['1.1.0'] = await buildRevision('1.1.0');

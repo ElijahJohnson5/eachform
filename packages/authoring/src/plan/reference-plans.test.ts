@@ -202,13 +202,13 @@ describe('schema diagnostics on verbatim authoring inputs (docs/phase0)', () => 
     expect(lines(check(regression('authoring-round-2')))).toEqual([
       "plan.schema at /pages/safety/navigation/placement: must NOT have additional property 'placement' | Remove `placement`: NavigationEntry takes `label`, `order`.",
       "plan.schema at /pages/unresolved/navigation/placement: must NOT have additional property 'placement' | Remove `placement`: NavigationEntry takes `label`, `order`.",
-      "plan.schema at /collections/hazards/record/properties/severity: must have required property 'type' | Add `type`: StringField takes `type`, `title`, `description`, `enum`, `const`, `minLength`, `maxLength`.",
+      "plan.schema at /collections/hazards/record/properties/severity: must have required property 'type' | Add `type`: StringField takes `type`, `title`, `description`, `enum`, `const`, `minLength`, `maxLength`, `kind`, `entity`.",
     ]);
   });
 
   it('authoring experiment round 3: an enum without type is one diagnostic, not five', () => {
     expect(lines(check(regression('authoring-round-3')))).toEqual([
-      "plan.schema at /collections/hazards/record/properties/severity: must have required property 'type' | Add `type`: StringField takes `type`, `title`, `description`, `enum`, `const`, `minLength`, `maxLength`.",
+      "plan.schema at /collections/hazards/record/properties/severity: must have required property 'type' | Add `type`: StringField takes `type`, `title`, `description`, `enum`, `const`, `minLength`, `maxLength`, `kind`, `entity`.",
     ]);
   });
 
@@ -228,10 +228,12 @@ describe('schema diagnostics on verbatim authoring inputs (docs/phase0)', () => 
     expect(lowered(input).manifestDigest).toBe(lowered(before).manifestDigest);
   });
 
-  it('phase B: an unknown member of a collection view is explained by the collection view', () => {
+  it('phase B: a sort written as a bare field name is explained by the sort it should be', () => {
+    // Recorded before lists could sort (ADR-0035); now `sort` is a member, so the bare name is the
+    // problem, and the alternative names what a sort takes.
     const result = check(regression('issues-sort'));
     expect(lines(result)).toEqual([
-      "plan.schema at /pages/issue-queue/views/0/sort: must NOT have additional property 'sort' | Remove `sort`: CollectionView takes `id`, `kind`, `title`, `collection`, `where`, `limit`, `record`, `anchor`, `set`, `fields`, `links`, `submitLabel`, `steps`.",
+      'plan.schema at /pages/issue-queue/views/0/sort: must be object | Write a PlanSort object here: it takes `field`, `direction`.',
     ]);
   });
 });

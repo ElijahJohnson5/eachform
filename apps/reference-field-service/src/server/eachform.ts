@@ -20,9 +20,10 @@ import { canAccessJobEvidence, canRecordEvidence, recordInspection } from './job
 import { addInternalNote, canAddInternalNote } from './jobs/notes.ts';
 import { canApproveJobs, canOpenFeaturePages } from './jobs/permissions.ts';
 import { getJobForActor, listJobsForActor } from './jobs/queries.ts';
+import { PEOPLE_LIMIT, listPeopleForActor } from './people.ts';
 
 // The app's Eachform integration (server only): one slot, one page surface with a navigation
-// placement, two read resources, two actions, one guard hook, and feature storage. Tenant and actor always come from the app's own session or
+// placement, three read resources, two actions, one guard hook, and feature storage. Tenant and actor always come from the app's own session or
 // API token, never from a request body. The runtime sidecar is reached over a private network;
 // browsers only talk to /api/eachform/* (one route: app/api/eachform/[...eachform]/route.ts,
 // served by eachform.handler).
@@ -122,6 +123,26 @@ const JobListSchema = jsonSchema({
 
 /** Most jobs one `jobs.list` call returns. */
 const JOB_LIST_LIMIT = 50;
+
+const ROLE = { enum: ['technician', 'supervisor', 'admin'] } as const;
+
+const PeopleSchema = jsonSchema({
+  type: 'object',
+  additionalProperties: false,
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      maxItems: PEOPLE_LIMIT,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'name', 'role'],
+        properties: { id: ID, name: { type: 'string', maxLength: 200 }, role: ROLE },
+      },
+    },
+  },
+});
 
 export { trustedContextFor } from './eachform-context.ts';
 
@@ -242,8 +263,15 @@ eachform.resource('jobs.list', {
     authorable: true,
     meaning:
       'valueCents is the quoted job value in US cents. status scheduled and in_progress are open work; completed is closed. scheduledFor is a calendar date (YYYY-MM-DD); technicianName is empty when nobody is assigned.',
+    // Jobs are named by their title: a feature's job reference field offers and shows these.
     relationships: [
-      { type: 'names', field: '/items/id', entity: 'job', target: 'resource:jobs.get' },
+      {
+        type: 'names',
+        field: '/items/id',
+        entity: 'job',
+        label: '/items/title',
+        target: 'resource:jobs.get',
+      },
     ],
     roles: ['technician', 'supervisor', 'admin'],
   },
@@ -267,6 +295,25 @@ eachform.resource('jobs.list', {
       }));
     return { items };
   },
+});
+
+// The people of the organization, by name: what a feature's person field (an assignee) offers
+// and shows (ADR-0035). Reading who works the organization's jobs is part of reading jobs, so
+// it needs jobs.read; the list is always the signed-in user's own organization.
+eachform.resource('users.list', {
+  version: '1.0.0',
+  description: 'The people of the signed-in user’s organization, by name, with their role.',
+  input: jsonSchema({ type: 'object', additionalProperties: false, properties: {} }),
+  output: PeopleSchema,
+  permissions: ['jobs.read'],
+  catalog: {
+    authorable: true,
+    meaning: 'Each item is a member of the organization: a technician, supervisor or admin.',
+    relationships: [{ type: 'names', field: '/items/id', entity: 'user', label: '/items/name' }],
+    roles: ['technician', 'supervisor', 'admin'],
+  },
+  authorize: () => true,
+  resolve: async ({ host }) => ({ items: await listPeopleForActor(getDb(), host) }),
 });
 
 export const recordInspectionAction = eachform.action('jobs.recordInspection', {
@@ -401,7 +448,7 @@ eachform.pageSurface('custom.page', {
     properties: { jobId: ID, recordId: RECORD_ID },
   }),
   permissions: ['jobs.read'],
-  resources: ['jobs.list', 'jobs.get'],
+  resources: ['jobs.list', 'jobs.get', 'users.list'],
   // Actions a page's action sequence may run (ADR-0018); each installation is granted their
   // permissions separately. jobs.recordInspection: the checklist workflow of a plan (ADR-0026).
   actions: ['jobs.addInternalNote', 'jobs.recordInspection'],

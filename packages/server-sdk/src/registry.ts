@@ -90,6 +90,11 @@ export interface CatalogRelationship {
   readonly field: string;
   readonly entity: string;
   readonly target?: string;
+  /**
+   * On a list, the JSON Pointer to each element's name (e.g. `/items/name` beside `field`
+   * `/items/id`): features then offer and show references to `entity` by this name (ADR-0035).
+   */
+  readonly label?: string;
   readonly description?: string;
 }
 

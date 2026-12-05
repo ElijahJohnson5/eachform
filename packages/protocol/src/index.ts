@@ -24,6 +24,15 @@ export {
   checkStorageCompatibility,
   checkTreeStorage,
 } from './compat.ts';
+export type { KindFieldNode } from './field-kinds.ts';
+export {
+  FIELD_KIND_KEYWORDS,
+  KIND_FIELD_TYPES,
+  addedChoices,
+  isKindField,
+  kindFieldFits,
+  orderProblem,
+} from './field-kinds.ts';
 export {
   DIGEST_PREFIX,
   canonicalBytes,

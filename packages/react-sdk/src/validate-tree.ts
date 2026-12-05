@@ -3,6 +3,7 @@
 import {
   COLLECTION_NAME_PATTERN,
   DATA_KEY_PATTERN,
+  FIELD_NAME_PATTERN,
   INPUT_FIELD_PATTERN,
   LIMITS,
   PAGE_SLUG_PATTERN,
@@ -43,6 +44,7 @@ import {
 } from './validate-actions.ts';
 import { TOP_LEVEL, binding, condition, expression, inputValue } from './validate-expressions.ts';
 import type { NodeContext, TreeScope } from './validate-expressions.ts';
+import { kindNode, queryOrder, valueFormat } from './validate-kinds.ts';
 import {
   Invalid,
   bounded,
@@ -114,7 +116,7 @@ function node(
       keys(raw, path, ['type', 'items'], []);
       const at = `${path}/items`;
       const items = bounded(raw['items'], at, 'items', LIMITS.maxKeyValueItems).map((item, i) =>
-        keyValueItem(item, `${at}/${i}`, scope, ctx),
+        keyValueItem(item, `${at}/${i}`, scope, ctx, valueFormat),
       );
       return { type, items };
     }
@@ -294,6 +296,12 @@ function node(
       }
       return { type, label, page, context };
     }
+    case 'dateInput':
+    case 'dateTimeInput':
+    case 'moneyInput':
+    case 'textArea':
+    case 'referenceSelect':
+      return kindNode(type, raw, path, scope, ctx);
     case 'summary':
       return summaryNode(raw, path, scope, ctx);
     default:
@@ -331,7 +339,7 @@ function dataRequest(entry: PlainObject, path: string): DataRequestTemplate {
  */
 function queryTemplate(value: unknown, path: string): QueryTemplate {
   const raw = object(value, path, 'query');
-  keys(raw, path, ['collection'], ['where', 'limit', 'aggregate']);
+  keys(raw, path, ['collection'], ['where', 'limit', 'orderBy', 'aggregate']);
   if (raw['aggregate'] !== undefined && raw['limit'] !== undefined) {
     throw new Invalid('unknown_key', `${path}/limit`, 'an aggregate query has no limit');
   }
@@ -360,6 +368,9 @@ function queryTemplate(value: unknown, path: string): QueryTemplate {
       );
     }
     query.limit = limit;
+  }
+  if (raw['orderBy'] !== undefined) {
+    query.orderBy = queryOrder(raw['orderBy'], `${path}/orderBy`, FIELD_NAME_PATTERN);
   }
   if (raw['aggregate'] !== undefined) {
     query.aggregate = aggregate(raw['aggregate'], `${path}/aggregate`);

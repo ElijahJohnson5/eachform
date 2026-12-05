@@ -104,7 +104,18 @@ describe('record queries', () => {
     ['limit 0', { collection: 'e', limit: 0 }, 'bad_number'],
     ['limit 51', { collection: 'e', limit: 51 }, 'bad_number'],
     ['a data binding', { collection: 'e', where: { a: { bind: 'data.x.y' } } }, 'bad_bind'],
-    ['an unknown member', { collection: 'e', orderBy: 'name' }, 'unknown_key'],
+    ['an unknown member', { collection: 'e', sortBy: 'name' }, 'unknown_key'],
+    ['an orderBy that is not an object', { collection: 'e', orderBy: 'name' }, 'bad_type'],
+    [
+      'an orderBy direction',
+      { collection: 'e', orderBy: { field: 'a', direction: 'up' } },
+      'bad_enum',
+    ],
+    [
+      'an orderBy on a bad field',
+      { collection: 'e', orderBy: { field: 'Bad-name' } },
+      'bad_string',
+    ],
     ['a bad where field', { collection: 'e', where: { 'Bad-name': 1 } }, 'bad_string'],
   ])('refuse %s', (_name, query, code) => {
     const tree = treeWith({ type: 'text', value: 'x' }, { q: { query } });

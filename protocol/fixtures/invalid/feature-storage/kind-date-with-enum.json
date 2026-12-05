@@ -1,0 +1,89 @@
+{
+  "protocol": 1,
+  "collections": {
+    "tasks": {
+      "version": 1,
+      "description": "Tasks about one job.",
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "dueDate": {
+            "type": "string",
+            "kind": "date",
+            "enum": ["2026-01-01"]
+          },
+          "startsAt": {
+            "type": "string",
+            "kind": "dateTime"
+          },
+          "estimate": {
+            "type": "integer",
+            "kind": "money",
+            "currency": "USD",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "string",
+            "kind": "longText",
+            "maxLength": 2000
+          },
+          "assignee": {
+            "type": "string",
+            "kind": "reference",
+            "entity": "user",
+            "maxLength": 128
+          },
+          "relatedJob": {
+            "type": "string",
+            "kind": "reference",
+            "entity": "job"
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["low", "normal", "high", "urgent"]
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "deliveredOn": {
+                  "type": "string",
+                  "kind": "date"
+                },
+                "cost": {
+                  "type": "integer",
+                  "kind": "money",
+                  "currency": "JPY"
+                }
+              }
+            }
+          }
+        },
+        "required": ["jobId", "title"]
+      },
+      "indexes": ["jobId", "dueDate", "assignee", "priority"],
+      "maxRecordBytes": 8192,
+      "maxRecordsPerTenant": 100000,
+      "access": {
+        "class": "job-anchored",
+        "anchor": "jobId"
+      }
+    }
+  }
+}

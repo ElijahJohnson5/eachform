@@ -20,8 +20,14 @@
  *   its controls starting at the stored values; `create` a form with `createRecord` whose `set`
  *   holds the view's fixed values (`set`, literals) and the anchor from the route context. Controls come from the field's schema
  *   (`controls.ts`): select for an enum, text input, number input with the schema's bounds,
- *   checkbox. `action` views (ADR-0018): `action-lower.ts`. `summary` views (ADR-0036): one
+ *   checkbox, and for field kinds (ADR-0035) date, date-time, amount, text area and reference
+ *   controls. `action` views (ADR-0018): `action-lower.ts`. `summary` views (ADR-0036): one
  *   aggregate query and a `summary` node (`lower-summary.ts`).
+ * - Field kinds (ADR-0035): a displayed record field with a `kind` gets a `format` (only those,
+ *   and shown choices with `options`, so plans without either lower to the same bytes as
+ *   before); a reference field, edited or shown, makes the page read the resource that lists
+ *   its entity (`references.ts`) under data key `ref<Entity>`. A list's `sort` becomes its
+ *   query's `orderBy`.
  * - Fields: `text` fields form one `keyValue`; each `badge` field is a muted label and a badge.
  *   Context fields bind to `slot.<path>`, literals stay literals.
  * - Links become `link` nodes to the target page's slug, after the fields (per row in lists).
@@ -54,7 +60,10 @@ import type {
 import { actionForm, stepActions } from './action-lower.ts';
 import { bindingKind, isResourceView, isSummaryView, pageViews } from './binding.ts';
 import { controlFor } from './controls.ts';
+import { choiceFormat, displayFormat, kindControlNode } from './kind-lower.ts';
 import { summaryView } from './lower-summary.ts';
+import { referenceSource } from './references.ts';
+import type { ReferenceSource } from './references.ts';
 
 /** One file of a lowered bundle: a path inside the bundle and its exact text. */
 export interface LoweredFile {
@@ -115,6 +124,10 @@ export function lowerStorage(plan: FeaturePlan): FeatureStorage | undefined {
 interface Scope {
   readonly prefix: string;
   readonly record: boolean;
+  /** The record schema's properties, for the `format` of kinded fields (record scopes). */
+  readonly properties?: PlanCollection['record']['properties'];
+  /** The source the page reads `entity` references through (registers it on the page). */
+  readonly reference?: (entity: string) => ReferenceSource;
 }
 
 function expression(binding: PlanBinding, scope: Scope): unknown {
@@ -151,7 +164,11 @@ function fieldsNode(fields: readonly DisplayField[], scope: Scope): unknown {
         ],
       });
     } else {
-      rows.push({ label: field.label, value });
+      const format =
+        (scope.record && scope.properties !== undefined
+          ? displayFormat(field.value, scope.properties, scope.reference)
+          : undefined) ?? choiceFormat(field.options);
+      rows.push({ label: field.label, value, ...(format === undefined ? {} : { format }) });
     }
   }
   flush();
@@ -189,6 +206,7 @@ function controls(
   fields: readonly EditField[],
   collection: PlanCollection,
   valuePrefix: string | undefined,
+  reference: ((entity: string) => ReferenceSource) | undefined,
 ): unknown[] {
   return fields.map((field) => {
     const control = controlFor(collection.record.properties[field.field]);
@@ -226,6 +244,12 @@ function controls(
           ...(control.max === undefined ? {} : { max: control.max }),
           ...value,
         };
+      case 'date':
+      case 'dateTime':
+      case 'textArea':
+      case 'money':
+      case 'reference':
+        return kindControlNode(control, base, value, reference);
       default:
         return { type: 'checkbox', ...base, ...value };
     }
@@ -269,6 +293,7 @@ function collectionView(
   key: string,
   plan: FeaturePlan | undefined,
   catalog: CapabilityCatalog | undefined,
+  reference: ((entity: string) => ReferenceSource) | undefined,
 ): { source: unknown; node: unknown } {
   const collection = plan?.collections?.[view.collection];
   if (!collection) throw new Error(`unknown collection ${view.collection} (check the plan first)`);
@@ -276,7 +301,11 @@ function collectionView(
   const recordSource = (): unknown => ({
     record: { collection: name, id: view.record ? inputExpression(view.record) : null },
   });
-  const here: Scope = { prefix: `data.${key}`, record: true };
+  const kinds = {
+    properties: collection.record.properties,
+    ...(reference === undefined ? {} : { reference }),
+  };
+  const here: Scope = { prefix: `data.${key}`, record: true, ...kinds };
   switch (view.kind) {
     case 'list': {
       const where = Object.fromEntries(
@@ -284,13 +313,23 @@ function collectionView(
           binding === undefined ? [] : [[field, inputExpression(binding)]],
         ),
       );
-      const item: Scope = { prefix: 'item', record: true };
+      const item: Scope = { prefix: 'item', record: true, ...kinds };
       return {
         source: {
           query: {
             collection: name,
             ...(Object.keys(where).length > 0 ? { where } : {}),
             limit: view.limit ?? DEFAULT_LIST_LIMIT,
+            ...(view.sort === undefined
+              ? {}
+              : {
+                  orderBy: {
+                    field: view.sort.field,
+                    ...(view.sort.direction === undefined
+                      ? {}
+                      : { direction: view.sort.direction }),
+                  },
+                }),
           },
         },
         node: {
@@ -315,7 +354,7 @@ function collectionView(
         type: 'form',
         id: key,
         submit: { saveRecord: { collection: name, id } },
-        children: controls(view.fields.filter(isEdit), collection, `data.${key}.body`),
+        children: controls(view.fields.filter(isEdit), collection, `data.${key}.body`, reference),
         ...(view.submitLabel === undefined ? {} : { submitLabel: view.submitLabel }),
       };
       return { source: recordSource(), node: withLinks(form, view.links, here, plan) };
@@ -333,7 +372,7 @@ function collectionView(
         type: 'form',
         id: key,
         submit: { createRecord: { collection: name, set } },
-        children: controls(view.fields.filter(isEdit), collection, undefined),
+        children: controls(view.fields.filter(isEdit), collection, undefined, reference),
         ...(view.submitLabel === undefined ? {} : { submitLabel: view.submitLabel }),
       };
       const contextOnly: Scope = { prefix: `data.${key}`, record: true };
@@ -349,12 +388,23 @@ function collectionView(
 export function pageTree(page: PlanPage, plan?: FeaturePlan, catalog?: CapabilityCatalog): UiTree {
   const data: Record<string, unknown> = {};
   const nodes: unknown[] = [];
+  // The resources reference fields read their entities through, by data key (ADR-0035).
+  const references = new Map<string, ReferenceSource>();
+  const reference =
+    catalog === undefined
+      ? undefined
+      : (entity: string): ReferenceSource => {
+          const source = referenceSource(catalog, entity, page.surface);
+          if (!source) throw new Error(`no resource lists ${entity} (check the plan first)`);
+          references.set(source.key, source);
+          return source;
+        };
   for (const { view, key } of pageViews(page, '')) {
     const lowered = isResourceView(view)
       ? resourceView(view, key, plan)
       : isSummaryView(view)
         ? summaryView(view, key, plan)
-        : collectionView(view, key, plan, catalog);
+        : collectionView(view, key, plan, catalog, reference);
     if (lowered.source !== undefined) data[key] = lowered.source;
     nodes.push(
       view.title === undefined
@@ -366,6 +416,7 @@ export function pageTree(page: PlanPage, plan?: FeaturePlan, catalog?: Capabilit
           },
     );
   }
+  for (const [key, source] of references) data[key] = { resource: source.resource, input: {} };
   const root = nodes.length === 1 ? nodes[0] : { type: 'stack', gap: 'lg', children: nodes };
   const tree = { protocol: 1, data, root };
   validateValue('ui-tree', tree);
@@ -400,6 +451,12 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
     }
     pageSurfaces[page.surface] = range(`pageSurface:${page.surface}`);
     const tree = pageTree(page, plan, catalog);
+    // The resources reference fields read (ADR-0035).
+    for (const source of Object.values(tree.data)) {
+      if (source !== undefined && 'resource' in source) {
+        resources[source.resource] = range(`resource:${source.resource}`);
+      }
+    }
     const path = `pages/${id}.json`;
     files.push({ path, text: stableJson(tree) });
     pages[id] = {

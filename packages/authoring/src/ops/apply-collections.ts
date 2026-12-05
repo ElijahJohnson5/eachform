@@ -8,15 +8,8 @@
 
 import type { FeaturePlan, FieldSchema, PlanCollection } from '@eachform/protocol';
 
-import {
-  collectionOf,
-  fieldSchemaOf,
-  isEditField,
-  pageOf,
-  recordFieldOf,
-  viewOf,
-  viewsOver,
-} from './access.ts';
+import { collectionOf, fieldSchemaOf, pageOf, recordFieldOf, viewOf, viewsOver } from './access.ts';
+import { choiceWords, choiceWordsFor } from './describe.ts';
 import {
   choices,
   exists,
@@ -28,7 +21,13 @@ import {
   missingView,
 } from './failures.ts';
 import type { OpFailure } from './failures.ts';
-import { isPublishedField, publishedCollection, storageRefusal } from './storage-rules.ts';
+import {
+  choiceRefusal,
+  isPublishedField,
+  publishedChoices,
+  publishedCollection,
+  storageRefusal,
+} from './storage-rules.ts';
 import type {
   AddCollectionOp,
   AddEnumValueOp,
@@ -175,10 +174,15 @@ export function addField(plan: FeaturePlan, op: AddFieldOp, context: ApplyContex
           : 'Leave it out of showIn; add a tile with setSummaryTiles to show a number.',
       );
     }
+    // A choice reads in words wherever it shows ("High", not `high`) until labelled otherwise.
+    const options =
+      op.schema.type === 'string' && op.schema.enum !== undefined
+        ? { options: choiceWordsFor(op.schema.enum) }
+        : {};
     const entry: ViewField =
       view.kind === 'list' || view.kind === 'detail'
-        ? { label: op.label, value: { field: op.field } }
-        : { field: op.field, label: op.label };
+        ? { label: op.label, value: { field: op.field }, ...options }
+        : { field: op.field, label: op.label, ...options };
     view.fields.push(entry);
   }
   const properties = Object.entries(collection.record.properties);
@@ -287,27 +291,28 @@ function choiceField(
   return { values: schema.enum };
 }
 
-/** Form entries (edit and action controls) of `field` that label its choices. */
+/** Entries (form controls and shown values) of `field` that label its choices. */
 function optionEntries(plan: FeaturePlan, collection: string, name: string) {
   return viewsOver(plan, collection).flatMap(({ view }) =>
     view.fields.filter(
-      (entry) => isEditField(entry) && entry.field === name && entry.options !== undefined,
+      (entry) => recordFieldOf(entry) === name && 'options' in entry && entry.options !== undefined,
     ),
   );
 }
 
-export function addEnumValue(plan: FeaturePlan, op: AddEnumValueOp, context: ApplyContext): Result {
+/**
+ * Adds a choice, also to a published field (ADR-0035): records saved under the published
+ * revision hold one of its choices, all still allowed, so widening is additive.
+ */
+export function addEnumValue(plan: FeaturePlan, op: AddEnumValueOp): Result {
   const found = choiceField(plan, op.collection, op.field);
   if (isFailure(found)) return found;
-  if (isPublishedField(context.published, op.collection, op.field)) {
-    return storageRefusal('property_changed', `${op.collection}.${op.field}`);
-  }
   const { values } = found;
   if (values.includes(op.value)) {
     return exists(
       'choice',
       `field \`${op.field}\` already has the choice \`${op.value}\``,
-      'Choose another value; to change how a choice reads, change the options of the form fields with setViewFields.',
+      'Choose another value; to change how a choice reads, change the options of the fields showing it with setViewFields.',
     );
   }
   const position = op.before === undefined ? values.length : values.indexOf(op.before);
@@ -319,9 +324,10 @@ export function addEnumValue(plan: FeaturePlan, op: AddEnumValueOp, context: App
     );
   }
   values.splice(position, 0, op.value);
-  if (op.label !== undefined) {
-    for (const entry of optionEntries(plan, op.collection, op.field)) {
-      if ('options' in entry && entry.options) entry.options[op.value] = op.label;
+  // Where the other choices read as labels, the new one does too: as given, or in words.
+  for (const entry of optionEntries(plan, op.collection, op.field)) {
+    if ('options' in entry && entry.options) {
+      entry.options[op.value] = op.label ?? choiceWords(op.value);
     }
   }
   return undefined;
@@ -342,8 +348,9 @@ export function removeEnumValue(
       `Remove one of ${choices(values)}.`,
     );
   }
-  if (isPublishedField(context.published, op.collection, op.field)) {
-    return storageRefusal('property_changed', `${op.collection}.${op.field}`);
+  if (publishedChoices(context.published, op.collection, op.field)?.includes(op.value) === true) {
+    // Records may hold a published choice: removing it would make them invalid.
+    return choiceRefusal(op.collection, op.field);
   }
   if (values.length === 1) {
     return failure(

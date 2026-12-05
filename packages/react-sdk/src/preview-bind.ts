@@ -129,6 +129,16 @@ function recordCollection(panel: ValidPanel, key: string): string | undefined {
 }
 
 /**
+ * `body` with `values` written over it, a field submitted as `null` (an emptied date, amount or
+ * reference, ADR-0035) removed, as the host SDK saves a record.
+ */
+export function mergedBody(body: JsonObject, values: JsonObject): JsonObject {
+  return Object.fromEntries(
+    Object.entries({ ...body, ...values }).filter(([, value]) => value !== null),
+  );
+}
+
+/**
  * Applies a form submit to the preview copy: a record save or create, or the form's steps in
  * order (a transition changes one field of its record; a host action is reported, never run).
  * Returns the refusal to show, or `null` when the submit was applied.
@@ -155,7 +165,7 @@ export function applyPreviewSubmit(
     report.onWrite?.({ kind: 'save', collection: save.collection, id: saved.id, values });
   } else if (create !== undefined) {
     const set = resolveObject(create.set, scope);
-    const created = writer.create(create.collection, { ...values, ...set });
+    const created = writer.create(create.collection, mergedBody(values, set));
     report.onWrite?.({
       kind: 'create',
       collection: create.collection,

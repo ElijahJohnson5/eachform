@@ -14,6 +14,7 @@ import type {
   AlertNode,
   BadgeNode,
   CheckboxNode,
+  KindFieldNode,
   NumberInputNode,
   SelectNode,
   StackNode,
@@ -37,6 +38,8 @@ export type {
   Condition,
   CurrentRecord,
   DataRequestTemplate,
+  DateInputNode,
+  DateTimeInputNode,
   DataSource,
   Expression,
   FeatureRecord,
@@ -50,18 +53,23 @@ export type {
   Aggregate,
   KeyValueItem,
   KeyValueNode,
+  KindFieldNode,
   LinkNode,
   ListNode,
   Literal,
   Measure,
+  MoneyInputNode,
   NumberFormat,
   NumberInputNode,
   PageSubmitRequest,
+  QueryOrder,
   QueryTemplate,
   RecordIdValue,
   RecordLocator,
   RecordQuery,
   RecordSource,
+  ReferenceOptions,
+  ReferenceSelectNode,
   ScalarLiteral,
   SelectNode,
   SelectOption,
@@ -75,12 +83,14 @@ export type {
   SummaryLink,
   SummaryNode,
   SummaryTile,
+  TextAreaNode,
   TextInputNode,
   TextNode,
   ThenAction,
   ThenActionValue,
   UiNode,
   UiTree,
+  ValueFormat,
   WhenNode,
 } from '@eachform/protocol';
 export type { SubmitProblem as SubmitProblemDocument } from '@eachform/protocol';
@@ -90,7 +100,7 @@ export type { JsonArray, JsonObject, JsonValue } from './json.ts';
 export type InputNode = TextInputNode | NumberInputNode;
 export type InputType = InputNode['inputType'];
 /** A form field node. */
-export type FieldNode = CheckboxNode | InputNode | SelectNode;
+export type FieldNode = CheckboxNode | InputNode | SelectNode | KindFieldNode;
 
 /** Protocol major version the renderer understands (`ui-tree.protocol`). */
 export const UI_PROTOCOL_VERSION = 1 as const;
@@ -286,7 +296,7 @@ export const LIMITS: Readonly<{
   maxSubmitBytes: 16 * 1024,
   maxSubmitDepth: 16,
   maxSubmittedValues: 32,
-  maxSubmittedStringLength: 500,
+  maxSubmittedStringLength: 10_000,
   maxFieldErrors: 32,
   maxBlockReasons: 16,
   maxProblemTypeLength: 256,
@@ -380,3 +390,22 @@ export const PROBLEM_CODE_PATTERN: RegExp = /^[a-z][a-z0-9_]{0,63}$/;
 
 /** `type` in `submit-problem.schema.json`: printable ASCII, no spaces. */
 export const PROBLEM_TYPE_PATTERN: RegExp = /^[\x21-\x7E]+$/;
+
+// --- Field kinds (ADR-0035; copies, pinned by protocol.test.ts) --------------------------------
+
+/** Bounds of the field kind nodes and formats in `ui-tree.schema.json`. */
+export const KIND_LIMITS: Readonly<{
+  /** Upper bound of a text area's `maxLength`. */
+  maxTextAreaLength: number;
+  /** Characters of an entity name and of a reference option member name. */
+  maxEntityNameLength: number;
+}> = { maxTextAreaLength: 10_000, maxEntityNameLength: 64 };
+
+/** `dataBinding.bind`: reference options come from data the page read, never the slot. */
+export const DATA_BIND_PATH_PATTERN: RegExp = /^data(\.[A-Za-z][A-Za-z0-9]*){1,6}$/;
+
+/** `entityName`: an entity of the host catalog (`user`, `job`). */
+export const ENTITY_NAME_PATTERN: RegExp = /^[a-z][A-Za-z0-9]*$/;
+
+/** `referenceOptions.value` and `.label`: a member of each option element. */
+export const OPTION_MEMBER_PATTERN: RegExp = /^[A-Za-z][A-Za-z0-9_]*$/;

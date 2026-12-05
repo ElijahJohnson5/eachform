@@ -91,6 +91,32 @@ describe('changes', () => {
     ],
   };
 
+  it('names the choices a change adds to a choice field', () => {
+    expect(
+      describeChanges({
+        ...summary,
+        changes: [
+          {
+            kind: 'collection_fields',
+            subject: 'jobTasks',
+            before: { version: 1, removed: [] },
+            after: {
+              version: 2,
+              added: [],
+              choices: [{ field: 'Priority', values: ['Urgent'] }],
+            },
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        key: 'collection_fields:jobTasks:0',
+        sentence: 'Changes the job tasks records: adds the choice “Urgent” to “Priority”',
+        sign: 'change',
+      },
+    ]);
+  });
+
   it('describes each change as a sentence and leaves out the version bump', () => {
     expect(describeChanges(summary)).toEqual([
       { key: 'page_added:equipment:1', sentence: 'Adds the page “Equipment”', sign: 'add' },

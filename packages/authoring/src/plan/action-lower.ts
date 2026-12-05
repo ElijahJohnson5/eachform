@@ -80,7 +80,7 @@ export function actionForm(view: CollectionView, key: string, catalog: Capabilit
   const targets = inputTargets(view, catalog);
   const children = view.fields.flatMap((field) => {
     if (!('input' in field)) return [];
-    const control = controlFor(targets.get(field.input));
+    const control = controlFor(targets.get(field.input), false);
     if ('problem' in control) {
       throw new Error(`input ${field.input} cannot be a control (check the plan first)`);
     }

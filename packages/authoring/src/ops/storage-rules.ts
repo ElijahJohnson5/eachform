@@ -4,9 +4,11 @@
  * installation's history must stay able to read them (ADR-0020: the protocol's collection
  * compatibility check gates a revision becoming current). So, on a published collection:
  *
- * - fields are only added, and only as optional ones; a published field's schema (type, limits,
- *   choices) and whether it is required never change, in either direction (`required_added`,
+ * - fields are only added, and only as optional ones; a published field's schema (type, limits)
+ *   and whether it is required never change, in either direction (`required_added`,
  *   `required_removed`, `property_changed`); published fields and collections are never removed;
+ * - a published choice field may gain choices (ADR-0035: every saved value stays allowed), but
+ *   a published choice is never removed or renamed (`property_changed`);
  * - indexes are only added, and only on fields added in this draft (`index_on_existing_field`).
  *
  * Everything new in the draft (a collection or a field the published revision does not have) may
@@ -16,7 +18,6 @@
  * Each operation refuses a forbidden change up front with the messages below; `storageIssues`
  * is the backstop for any path (`replacePlan` included), using the protocol's own check with the
  * collection version bump simulated: raising `version` is the build's job, not the draft's.
- * Adding a choice to a published field is `property_changed` today (experience plan §10, E5 1).
  */
 
 import { canonicalize, checkCollectionCompatibility } from '@eachform/protocol';
@@ -32,6 +33,17 @@ export function publishedCollection(
   name: string,
 ): PlanCollection | undefined {
   return published === null ? undefined : collectionOf(published, name);
+}
+
+/** The choices of a published string `enum` field, if `field` is one. */
+export function publishedChoices(
+  published: FeaturePlan | null,
+  collection: string,
+  field: string,
+): readonly string[] | undefined {
+  const definition = publishedCollection(published, collection);
+  const schema = definition === undefined ? undefined : fieldSchemaOf(definition, field);
+  return schema?.type === 'string' ? schema.enum : undefined;
 }
 
 /** Whether records saved under the published revision may hold `field` of `collection`. */
@@ -64,9 +76,10 @@ export function storageRefusal(code: IssueCode, at: string): OpFailure {
       );
     case 'property_changed':
       return forbidden(
-        `field ${f} of ${c} is published: its type, limits and choices cannot change, because records saved under it must stay valid`,
-        `Keep ${f} as it is; for another kind of value add a new optional field with addField.`,
+        `field ${f} of ${c} is published: its type and limits cannot change, because records saved under it must stay valid`,
+        `Keep ${f} as it is (choices may be added with addEnumValue); for another kind of value add a new optional field with addField.`,
       );
+
     case 'required_added':
       return forbidden(
         `field ${f} of ${c} cannot be required: ${c} is published and records saved before may not have it`,
@@ -103,6 +116,15 @@ export function storageRefusal(code: IssueCode, at: string): OpFailure {
         `Keep ${c} compatible: add optional fields and indexes on new fields only.`,
       );
   }
+}
+
+/** Removing a published choice: records may hold it (the protocol's `property_changed`). */
+export function choiceRefusal(collection: string, field: string): OpFailure {
+  return failure(
+    'ops.storage.property_changed',
+    `field \`${field}\` of \`${collection}\` is published: records may hold this choice, so it cannot be removed or renamed`,
+    'Keep the choice; add new choices with addEnumValue, and change how a choice reads with the options of the fields showing it (setViewFields).',
+  );
 }
 
 /** One storage issue: its protocol code and `<collection>[.<field>]`. */

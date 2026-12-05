@@ -184,11 +184,14 @@ pub(super) fn check_page_slugs(at: &str, installs: &[Installation]) -> Result<()
 }
 /// Most code points a text input accepts without its own `maxLength` (`protocol/README.md`).
 const DEFAULT_TEXT_MAX_LENGTH: u32 = 500;
-/// Text inputs of forms that save a record, beyond `check_tree_storage`: a text input never
-/// edits an enumerated (`enum`/`const`) property (a select does), and never accepts more code
-/// points than the property's `maxLength` (500 when the input sets none).
+/// Most code points a text area accepts without its own `maxLength` (ADR-0035).
+const DEFAULT_TEXT_AREA_MAX_LENGTH: u32 = 2000;
+/// Text inputs and text areas of forms that save a record, beyond `check_tree_storage`: neither
+/// edits an enumerated (`enum`/`const`) property (a select does), and neither accepts more code
+/// points than the property's `maxLength` (500 for a text input and 2,000 for a text area when
+/// it sets none), so the browser, the host SDK and the runtime agree on what fits.
 pub(super) fn check_text_inputs(node: &UiNode, storage: &FeatureStorage) -> Result<(), String> {
-    fn inputs<'a>(nodes: &'a [UiNode], out: &mut Vec<(&'a str, u32)>) {
+    fn inputs<'a>(nodes: &'a [UiNode], out: &mut Vec<(&'a str, u32, &'static str)>) {
         for node in nodes {
             match node {
                 UiNode::Input {
@@ -196,7 +199,18 @@ pub(super) fn check_text_inputs(node: &UiNode, storage: &FeatureStorage) -> Resu
                     input_type: InputType::Text,
                     max_length,
                     ..
-                } => out.push((name, max_length.unwrap_or(DEFAULT_TEXT_MAX_LENGTH))),
+                } => out.push((
+                    name,
+                    max_length.unwrap_or(DEFAULT_TEXT_MAX_LENGTH),
+                    "text input",
+                )),
+                UiNode::TextArea {
+                    name, max_length, ..
+                } => out.push((
+                    name,
+                    max_length.unwrap_or(DEFAULT_TEXT_AREA_MAX_LENGTH),
+                    "text area",
+                )),
                 UiNode::Stack { children, .. } => inputs(children, out),
                 UiNode::When {
                     then, otherwise, ..
@@ -232,7 +246,7 @@ pub(super) fn check_text_inputs(node: &UiNode, storage: &FeatureStorage) -> Resu
             };
             let mut found = Vec::new();
             inputs(children, &mut found);
-            for (name, accepted) in found {
+            for (name, accepted, what) in found {
                 let Some(FieldSchema::String {
                     allowed,
                     constant,
@@ -244,14 +258,14 @@ pub(super) fn check_text_inputs(node: &UiNode, storage: &FeatureStorage) -> Resu
                 };
                 if allowed.is_some() || constant.is_some() {
                     return Err(format!(
-                        "form `{id}`: text input `{name}` edits an enumerated property; use a select"
+                        "form `{id}`: {what} `{name}` edits an enumerated property; use a select"
                     ));
                 }
                 if let Some(limit) = max_length
                     && accepted > *limit
                 {
                     return Err(format!(
-                        "form `{id}`: text input `{name}` allows {accepted} characters, the property at most {limit}"
+                        "form `{id}`: {what} `{name}` allows {accepted} characters, the property at most {limit}"
                     ));
                 }
             }

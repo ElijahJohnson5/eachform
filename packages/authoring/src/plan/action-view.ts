@@ -294,7 +294,7 @@ function checkFields(scope: ActionViewScope, inputs: ReadonlyMap<string, unknown
       );
       continue;
     }
-    const control = controlFor(target);
+    const control = controlFor(target, false);
     if ('problem' in control) {
       report(
         'plan.field.not_editable',

@@ -146,10 +146,10 @@ describe('submitForm: request', () => {
       { ...submission, formId: 'Inspection' },
       { ...submission, values: { 'bad name': true } },
       { ...submission, values: { n: Number.NaN } },
-      { ...submission, values: { n: null } },
+      { ...submission, values: { n: [] } },
       { ...submission, values: { n: [true] } },
       { ...submission, values: { n: { a: 1 } } },
-      { ...submission, values: { n: 'x'.repeat(501) } },
+      { ...submission, values: { n: 'x'.repeat(10_001) } },
       { ...submission, values: { n: '\uD800' } },
       {
         ...submission,

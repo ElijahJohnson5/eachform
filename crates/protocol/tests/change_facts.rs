@@ -311,6 +311,46 @@ fn base_with(edit: impl Fn(&mut Built)) -> Vec<Value> {
     )
 }
 
+/// ADR-0035: a choice field that only gains a value keeps every saved record valid, so it is
+/// `schema.additive` with the new values; dropping or renaming a value stays breaking.
+#[test]
+fn a_new_choice_value_is_additive_and_a_dropped_one_breaking() {
+    let widened = base_with(|built| {
+        let equipment = &mut built.storage.as_mut().unwrap()["collections"]["equipment"];
+        equipment["version"] = json!(2);
+        equipment["record"]["properties"]["status"]["enum"] =
+            json!(["ok", "needs_attention", "retired", "out_of_service"]);
+    });
+    let additive: Vec<&Value> = widened
+        .iter()
+        .filter(|fact| fact["fact"] == "schema.additive")
+        .collect();
+    assert_eq!(additive.len(), 1, "{widened:#?}");
+    assert_eq!(additive[0]["fields"], json!([]));
+    assert_eq!(
+        additive[0]["choices"],
+        json!([{ "field": "status", "values": ["retired"] }])
+    );
+    assert!(
+        widened.iter().all(|fact| fact["fact"] != "schema.breaking"),
+        "{widened:#?}"
+    );
+
+    let narrowed = base_with(|built| {
+        let equipment = &mut built.storage.as_mut().unwrap()["collections"]["equipment"];
+        equipment["version"] = json!(2);
+        equipment["record"]["properties"]["status"]["enum"] = json!(["ok", "out_of_service"]);
+    });
+    assert_eq!(
+        narrowed
+            .iter()
+            .filter(|fact| fact["fact"] == "schema.breaking")
+            .map(|fact| fact["issues"].clone())
+            .collect::<Vec<_>>(),
+        vec![json!([{ "code": "property_changed", "at": "equipment.status" }])]
+    );
+}
+
 #[test]
 fn differences_the_deriver_does_not_recognize_are_unclassified() {
     let slug = base_with(|built| {

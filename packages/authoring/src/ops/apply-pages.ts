@@ -203,6 +203,9 @@ export function setViewFilter(plan: FeaturePlan, op: SetViewFilterOp): Result {
   else view.where = structuredClone({ ...op.where });
   if (op.limit === null) delete view.limit;
   else if (op.limit !== undefined) view.limit = op.limit;
+  // The checker refuses a sort by a field the list cannot be ordered by (plan.sort.field).
+  if (op.sort === null) delete view.sort;
+  else if (op.sort !== undefined) view.sort = { ...op.sort };
   return undefined;
 }
 

@@ -1,0 +1,43 @@
+{
+  "protocol": 1,
+  "data": {
+    "list": {
+      "query": {
+        "collection": "tasks",
+        "where": {
+          "jobId": {
+            "bind": "slot.jobId"
+          }
+        },
+        "limit": 50
+      }
+    }
+  },
+  "root": {
+    "type": "list",
+    "items": {
+      "bind": "data.list.items"
+    },
+    "item": {
+      "type": "keyValue",
+      "items": [
+        {
+          "label": "Title",
+          "value": {
+            "bind": "item.body.title"
+          }
+        },
+        {
+          "label": "Priority",
+          "value": {
+            "bind": "item.body.priority"
+          },
+          "format": {
+            "kind": "choice",
+            "labels": {}
+          }
+        }
+      ]
+    }
+  }
+}

@@ -4764,6 +4764,2594 @@
           "at": "data.glance.aggregate.c.missing"
         }
       ]
+    },
+    {
+      "name": "ADR-0035: kinded fields fit their kinded properties",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "list": {
+            "query": {
+              "collection": "tasks",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50,
+              "orderBy": {
+                "field": "dueDate",
+                "direction": "asc"
+              }
+            }
+          },
+          "refUser": {
+            "resource": "users.list",
+            "input": {}
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.list.items"
+              },
+              "item": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Title",
+                    "value": {
+                      "bind": "item.body.title"
+                    }
+                  },
+                  {
+                    "label": "Due date",
+                    "value": {
+                      "bind": "item.body.dueDate"
+                    },
+                    "format": {
+                      "kind": "date"
+                    }
+                  },
+                  {
+                    "label": "Starts",
+                    "value": {
+                      "bind": "item.body.startsAt"
+                    },
+                    "format": {
+                      "kind": "dateTime"
+                    }
+                  },
+                  {
+                    "label": "Estimate",
+                    "value": {
+                      "bind": "item.body.estimate"
+                    },
+                    "format": {
+                      "kind": "money",
+                      "currency": "USD"
+                    }
+                  },
+                  {
+                    "label": "Notes",
+                    "value": {
+                      "bind": "item.body.notes"
+                    },
+                    "format": {
+                      "kind": "longText"
+                    }
+                  },
+                  {
+                    "label": "Assignee",
+                    "value": {
+                      "bind": "item.body.assignee"
+                    },
+                    "format": {
+                      "kind": "reference",
+                      "entity": "user",
+                      "options": {
+                        "items": {
+                          "bind": "data.refUser.items"
+                        },
+                        "value": "id",
+                        "label": "name"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "create",
+              "submitLabel": "Add task",
+              "submit": {
+                "createRecord": {
+                  "collection": "tasks",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "dateInput",
+                  "name": "dueDate",
+                  "label": "Due date"
+                },
+                {
+                  "type": "dateTimeInput",
+                  "name": "startsAt",
+                  "label": "Starts"
+                },
+                {
+                  "type": "moneyInput",
+                  "name": "estimate",
+                  "label": "Estimate",
+                  "currency": "USD",
+                  "min": 0,
+                  "max": 10000000
+                },
+                {
+                  "type": "textArea",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "referenceSelect",
+                  "name": "assignee",
+                  "label": "Assignee",
+                  "entity": "user",
+                  "options": {
+                    "items": {
+                      "bind": "data.refUser.items"
+                    },
+                    "value": "id",
+                    "label": "name"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "tasks": {
+            "version": 1,
+            "description": "Tasks about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "dueDate": {
+                  "type": "string",
+                  "title": "Due date",
+                  "kind": "date"
+                },
+                "startsAt": {
+                  "type": "string",
+                  "kind": "dateTime"
+                },
+                "estimate": {
+                  "type": "integer",
+                  "kind": "money",
+                  "currency": "USD",
+                  "minimum": 0
+                },
+                "notes": {
+                  "type": "string",
+                  "kind": "longText",
+                  "maxLength": 2000
+                },
+                "assignee": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "user",
+                  "maxLength": 128
+                },
+                "relatedJob": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "job"
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["low", "normal", "high", "urgent"]
+                },
+                "done": {
+                  "type": "boolean"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "deliveredOn": {
+                        "type": "string",
+                        "kind": "date"
+                      },
+                      "cost": {
+                        "type": "integer",
+                        "kind": "money",
+                        "currency": "JPY"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": ["jobId", "title"]
+            },
+            "indexes": ["jobId", "dueDate", "assignee", "priority"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "ADR-0035: a list may order by a choice field",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "list": {
+            "query": {
+              "collection": "tasks",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50,
+              "orderBy": {
+                "field": "priority",
+                "direction": "desc"
+              }
+            }
+          },
+          "refUser": {
+            "resource": "users.list",
+            "input": {}
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.list.items"
+              },
+              "item": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Title",
+                    "value": {
+                      "bind": "item.body.title"
+                    }
+                  },
+                  {
+                    "label": "Due date",
+                    "value": {
+                      "bind": "item.body.dueDate"
+                    },
+                    "format": {
+                      "kind": "date"
+                    }
+                  },
+                  {
+                    "label": "Starts",
+                    "value": {
+                      "bind": "item.body.startsAt"
+                    },
+                    "format": {
+                      "kind": "dateTime"
+                    }
+                  },
+                  {
+                    "label": "Estimate",
+                    "value": {
+                      "bind": "item.body.estimate"
+                    },
+                    "format": {
+                      "kind": "money",
+                      "currency": "USD"
+                    }
+                  },
+                  {
+                    "label": "Notes",
+                    "value": {
+                      "bind": "item.body.notes"
+                    },
+                    "format": {
+                      "kind": "longText"
+                    }
+                  },
+                  {
+                    "label": "Assignee",
+                    "value": {
+                      "bind": "item.body.assignee"
+                    },
+                    "format": {
+                      "kind": "reference",
+                      "entity": "user",
+                      "options": {
+                        "items": {
+                          "bind": "data.refUser.items"
+                        },
+                        "value": "id",
+                        "label": "name"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "create",
+              "submitLabel": "Add task",
+              "submit": {
+                "createRecord": {
+                  "collection": "tasks",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "dateInput",
+                  "name": "dueDate",
+                  "label": "Due date"
+                },
+                {
+                  "type": "dateTimeInput",
+                  "name": "startsAt",
+                  "label": "Starts"
+                },
+                {
+                  "type": "moneyInput",
+                  "name": "estimate",
+                  "label": "Estimate",
+                  "currency": "USD",
+                  "min": 0,
+                  "max": 10000000
+                },
+                {
+                  "type": "textArea",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "referenceSelect",
+                  "name": "assignee",
+                  "label": "Assignee",
+                  "entity": "user",
+                  "options": {
+                    "items": {
+                      "bind": "data.refUser.items"
+                    },
+                    "value": "id",
+                    "label": "name"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "tasks": {
+            "version": 1,
+            "description": "Tasks about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "dueDate": {
+                  "type": "string",
+                  "title": "Due date",
+                  "kind": "date"
+                },
+                "startsAt": {
+                  "type": "string",
+                  "kind": "dateTime"
+                },
+                "estimate": {
+                  "type": "integer",
+                  "kind": "money",
+                  "currency": "USD",
+                  "minimum": 0
+                },
+                "notes": {
+                  "type": "string",
+                  "kind": "longText",
+                  "maxLength": 2000
+                },
+                "assignee": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "user",
+                  "maxLength": 128
+                },
+                "relatedJob": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "job"
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["low", "normal", "high", "urgent"]
+                },
+                "done": {
+                  "type": "boolean"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "deliveredOn": {
+                        "type": "string",
+                        "kind": "date"
+                      },
+                      "cost": {
+                        "type": "integer",
+                        "kind": "money",
+                        "currency": "JPY"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": ["jobId", "title"]
+            },
+            "indexes": ["jobId", "dueDate", "assignee", "priority"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "ADR-0035: a date input for a plain string",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "list": {
+            "query": {
+              "collection": "tasks",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50,
+              "orderBy": {
+                "field": "dueDate",
+                "direction": "asc"
+              }
+            }
+          },
+          "refUser": {
+            "resource": "users.list",
+            "input": {}
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.list.items"
+              },
+              "item": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Title",
+                    "value": {
+                      "bind": "item.body.title"
+                    }
+                  },
+                  {
+                    "label": "Due date",
+                    "value": {
+                      "bind": "item.body.dueDate"
+                    },
+                    "format": {
+                      "kind": "date"
+                    }
+                  },
+                  {
+                    "label": "Starts",
+                    "value": {
+                      "bind": "item.body.startsAt"
+                    },
+                    "format": {
+                      "kind": "dateTime"
+                    }
+                  },
+                  {
+                    "label": "Estimate",
+                    "value": {
+                      "bind": "item.body.estimate"
+                    },
+                    "format": {
+                      "kind": "money",
+                      "currency": "USD"
+                    }
+                  },
+                  {
+                    "label": "Notes",
+                    "value": {
+                      "bind": "item.body.notes"
+                    },
+                    "format": {
+                      "kind": "longText"
+                    }
+                  },
+                  {
+                    "label": "Assignee",
+                    "value": {
+                      "bind": "item.body.assignee"
+                    },
+                    "format": {
+                      "kind": "reference",
+                      "entity": "user",
+                      "options": {
+                        "items": {
+                          "bind": "data.refUser.items"
+                        },
+                        "value": "id",
+                        "label": "name"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "create",
+              "submitLabel": "Add task",
+              "submit": {
+                "createRecord": {
+                  "collection": "tasks",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "dateInput",
+                  "name": "dueDate",
+                  "label": "Due date"
+                },
+                {
+                  "type": "dateTimeInput",
+                  "name": "startsAt",
+                  "label": "Starts"
+                },
+                {
+                  "type": "moneyInput",
+                  "name": "estimate",
+                  "label": "Estimate",
+                  "currency": "USD",
+                  "min": 0,
+                  "max": 10000000
+                },
+                {
+                  "type": "textArea",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "referenceSelect",
+                  "name": "assignee",
+                  "label": "Assignee",
+                  "entity": "user",
+                  "options": {
+                    "items": {
+                      "bind": "data.refUser.items"
+                    },
+                    "value": "id",
+                    "label": "name"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "tasks": {
+            "version": 1,
+            "description": "Tasks about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "dueDate": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "startsAt": {
+                  "type": "string",
+                  "kind": "dateTime"
+                },
+                "estimate": {
+                  "type": "integer",
+                  "kind": "money",
+                  "currency": "USD",
+                  "minimum": 0
+                },
+                "notes": {
+                  "type": "string",
+                  "kind": "longText",
+                  "maxLength": 2000
+                },
+                "assignee": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "user",
+                  "maxLength": 128
+                },
+                "relatedJob": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "job"
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["low", "normal", "high", "urgent"]
+                },
+                "done": {
+                  "type": "boolean"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "deliveredOn": {
+                        "type": "string",
+                        "kind": "date"
+                      },
+                      "cost": {
+                        "type": "integer",
+                        "kind": "money",
+                        "currency": "JPY"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": ["jobId", "title"]
+            },
+            "indexes": ["jobId", "dueDate", "assignee", "priority"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.create.dueDate"
+        }
+      ]
+    },
+    {
+      "name": "ADR-0035: a date and time input for a calendar date",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "list": {
+            "query": {
+              "collection": "tasks",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50,
+              "orderBy": {
+                "field": "dueDate",
+                "direction": "asc"
+              }
+            }
+          },
+          "refUser": {
+            "resource": "users.list",
+            "input": {}
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.list.items"
+              },
+              "item": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Title",
+                    "value": {
+                      "bind": "item.body.title"
+                    }
+                  },
+                  {
+                    "label": "Due date",
+                    "value": {
+                      "bind": "item.body.dueDate"
+                    },
+                    "format": {
+                      "kind": "date"
+                    }
+                  },
+                  {
+                    "label": "Starts",
+                    "value": {
+                      "bind": "item.body.startsAt"
+                    },
+                    "format": {
+                      "kind": "dateTime"
+                    }
+                  },
+                  {
+                    "label": "Estimate",
+                    "value": {
+                      "bind": "item.body.estimate"
+                    },
+                    "format": {
+                      "kind": "money",
+                      "currency": "USD"
+                    }
+                  },
+                  {
+                    "label": "Notes",
+                    "value": {
+                      "bind": "item.body.notes"
+                    },
+                    "format": {
+                      "kind": "longText"
+                    }
+                  },
+                  {
+                    "label": "Assignee",
+                    "value": {
+                      "bind": "item.body.assignee"
+                    },
+                    "format": {
+                      "kind": "reference",
+                      "entity": "user",
+                      "options": {
+                        "items": {
+                          "bind": "data.refUser.items"
+                        },
+                        "value": "id",
+                        "label": "name"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "create",
+              "submitLabel": "Add task",
+              "submit": {
+                "createRecord": {
+                  "collection": "tasks",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "dateInput",
+                  "name": "dueDate",
+                  "label": "Due date"
+                },
+                {
+                  "type": "dateTimeInput",
+                  "name": "startsAt",
+                  "label": "Starts"
+                },
+                {
+                  "type": "moneyInput",
+                  "name": "estimate",
+                  "label": "Estimate",
+                  "currency": "USD",
+                  "min": 0,
+                  "max": 10000000
+                },
+                {
+                  "type": "textArea",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "referenceSelect",
+                  "name": "assignee",
+                  "label": "Assignee",
+                  "entity": "user",
+                  "options": {
+                    "items": {
+                      "bind": "data.refUser.items"
+                    },
+                    "value": "id",
+                    "label": "name"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "tasks": {
+            "version": 1,
+            "description": "Tasks about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "dueDate": {
+                  "type": "string",
+                  "title": "Due date",
+                  "kind": "date"
+                },
+                "startsAt": {
+                  "type": "string",
+                  "kind": "date"
+                },
+                "estimate": {
+                  "type": "integer",
+                  "kind": "money",
+                  "currency": "USD",
+                  "minimum": 0
+                },
+                "notes": {
+                  "type": "string",
+                  "kind": "longText",
+                  "maxLength": 2000
+                },
+                "assignee": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "user",
+                  "maxLength": 128
+                },
+                "relatedJob": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "job"
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["low", "normal", "high", "urgent"]
+                },
+                "done": {
+                  "type": "boolean"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "deliveredOn": {
+                        "type": "string",
+                        "kind": "date"
+                      },
+                      "cost": {
+                        "type": "integer",
+                        "kind": "money",
+                        "currency": "JPY"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": ["jobId", "title"]
+            },
+            "indexes": ["jobId", "dueDate", "assignee", "priority"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.create.startsAt"
+        }
+      ]
+    },
+    {
+      "name": "ADR-0035: an amount in another currency",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "list": {
+            "query": {
+              "collection": "tasks",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50,
+              "orderBy": {
+                "field": "dueDate",
+                "direction": "asc"
+              }
+            }
+          },
+          "refUser": {
+            "resource": "users.list",
+            "input": {}
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.list.items"
+              },
+              "item": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Title",
+                    "value": {
+                      "bind": "item.body.title"
+                    }
+                  },
+                  {
+                    "label": "Due date",
+                    "value": {
+                      "bind": "item.body.dueDate"
+                    },
+                    "format": {
+                      "kind": "date"
+                    }
+                  },
+                  {
+                    "label": "Starts",
+                    "value": {
+                      "bind": "item.body.startsAt"
+                    },
+                    "format": {
+                      "kind": "dateTime"
+                    }
+                  },
+                  {
+                    "label": "Estimate",
+                    "value": {
+                      "bind": "item.body.estimate"
+                    },
+                    "format": {
+                      "kind": "money",
+                      "currency": "USD"
+                    }
+                  },
+                  {
+                    "label": "Notes",
+                    "value": {
+                      "bind": "item.body.notes"
+                    },
+                    "format": {
+                      "kind": "longText"
+                    }
+                  },
+                  {
+                    "label": "Assignee",
+                    "value": {
+                      "bind": "item.body.assignee"
+                    },
+                    "format": {
+                      "kind": "reference",
+                      "entity": "user",
+                      "options": {
+                        "items": {
+                          "bind": "data.refUser.items"
+                        },
+                        "value": "id",
+                        "label": "name"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "create",
+              "submitLabel": "Add task",
+              "submit": {
+                "createRecord": {
+                  "collection": "tasks",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "dateInput",
+                  "name": "dueDate",
+                  "label": "Due date"
+                },
+                {
+                  "type": "dateTimeInput",
+                  "name": "startsAt",
+                  "label": "Starts"
+                },
+                {
+                  "type": "moneyInput",
+                  "name": "estimate",
+                  "label": "Estimate",
+                  "currency": "USD",
+                  "min": 0,
+                  "max": 10000000
+                },
+                {
+                  "type": "textArea",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "referenceSelect",
+                  "name": "assignee",
+                  "label": "Assignee",
+                  "entity": "user",
+                  "options": {
+                    "items": {
+                      "bind": "data.refUser.items"
+                    },
+                    "value": "id",
+                    "label": "name"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "tasks": {
+            "version": 1,
+            "description": "Tasks about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "dueDate": {
+                  "type": "string",
+                  "title": "Due date",
+                  "kind": "date"
+                },
+                "startsAt": {
+                  "type": "string",
+                  "kind": "dateTime"
+                },
+                "estimate": {
+                  "type": "integer",
+                  "kind": "money",
+                  "currency": "EUR",
+                  "minimum": 0
+                },
+                "notes": {
+                  "type": "string",
+                  "kind": "longText",
+                  "maxLength": 2000
+                },
+                "assignee": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "user",
+                  "maxLength": 128
+                },
+                "relatedJob": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "job"
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["low", "normal", "high", "urgent"]
+                },
+                "done": {
+                  "type": "boolean"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "deliveredOn": {
+                        "type": "string",
+                        "kind": "date"
+                      },
+                      "cost": {
+                        "type": "integer",
+                        "kind": "money",
+                        "currency": "JPY"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": ["jobId", "title"]
+            },
+            "indexes": ["jobId", "dueDate", "assignee", "priority"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.create.estimate"
+        }
+      ]
+    },
+    {
+      "name": "ADR-0035: a reference to another entity",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "list": {
+            "query": {
+              "collection": "tasks",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50,
+              "orderBy": {
+                "field": "dueDate",
+                "direction": "asc"
+              }
+            }
+          },
+          "refUser": {
+            "resource": "users.list",
+            "input": {}
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.list.items"
+              },
+              "item": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Title",
+                    "value": {
+                      "bind": "item.body.title"
+                    }
+                  },
+                  {
+                    "label": "Due date",
+                    "value": {
+                      "bind": "item.body.dueDate"
+                    },
+                    "format": {
+                      "kind": "date"
+                    }
+                  },
+                  {
+                    "label": "Starts",
+                    "value": {
+                      "bind": "item.body.startsAt"
+                    },
+                    "format": {
+                      "kind": "dateTime"
+                    }
+                  },
+                  {
+                    "label": "Estimate",
+                    "value": {
+                      "bind": "item.body.estimate"
+                    },
+                    "format": {
+                      "kind": "money",
+                      "currency": "USD"
+                    }
+                  },
+                  {
+                    "label": "Notes",
+                    "value": {
+                      "bind": "item.body.notes"
+                    },
+                    "format": {
+                      "kind": "longText"
+                    }
+                  },
+                  {
+                    "label": "Assignee",
+                    "value": {
+                      "bind": "item.body.assignee"
+                    },
+                    "format": {
+                      "kind": "reference",
+                      "entity": "user",
+                      "options": {
+                        "items": {
+                          "bind": "data.refUser.items"
+                        },
+                        "value": "id",
+                        "label": "name"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "create",
+              "submitLabel": "Add task",
+              "submit": {
+                "createRecord": {
+                  "collection": "tasks",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "dateInput",
+                  "name": "dueDate",
+                  "label": "Due date"
+                },
+                {
+                  "type": "dateTimeInput",
+                  "name": "startsAt",
+                  "label": "Starts"
+                },
+                {
+                  "type": "moneyInput",
+                  "name": "estimate",
+                  "label": "Estimate",
+                  "currency": "USD",
+                  "min": 0,
+                  "max": 10000000
+                },
+                {
+                  "type": "textArea",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "referenceSelect",
+                  "name": "assignee",
+                  "label": "Assignee",
+                  "entity": "job",
+                  "options": {
+                    "items": {
+                      "bind": "data.refUser.items"
+                    },
+                    "value": "id",
+                    "label": "name"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "tasks": {
+            "version": 1,
+            "description": "Tasks about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "dueDate": {
+                  "type": "string",
+                  "title": "Due date",
+                  "kind": "date"
+                },
+                "startsAt": {
+                  "type": "string",
+                  "kind": "dateTime"
+                },
+                "estimate": {
+                  "type": "integer",
+                  "kind": "money",
+                  "currency": "USD",
+                  "minimum": 0
+                },
+                "notes": {
+                  "type": "string",
+                  "kind": "longText",
+                  "maxLength": 2000
+                },
+                "assignee": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "user",
+                  "maxLength": 128
+                },
+                "relatedJob": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "job"
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["low", "normal", "high", "urgent"]
+                },
+                "done": {
+                  "type": "boolean"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "deliveredOn": {
+                        "type": "string",
+                        "kind": "date"
+                      },
+                      "cost": {
+                        "type": "integer",
+                        "kind": "money",
+                        "currency": "JPY"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": ["jobId", "title"]
+            },
+            "indexes": ["jobId", "dueDate", "assignee", "priority"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.create.assignee"
+        }
+      ]
+    },
+    {
+      "name": "ADR-0035: a text area for a choice",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "list": {
+            "query": {
+              "collection": "tasks",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50,
+              "orderBy": {
+                "field": "dueDate",
+                "direction": "asc"
+              }
+            }
+          },
+          "refUser": {
+            "resource": "users.list",
+            "input": {}
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.list.items"
+              },
+              "item": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Title",
+                    "value": {
+                      "bind": "item.body.title"
+                    }
+                  },
+                  {
+                    "label": "Due date",
+                    "value": {
+                      "bind": "item.body.dueDate"
+                    },
+                    "format": {
+                      "kind": "date"
+                    }
+                  },
+                  {
+                    "label": "Starts",
+                    "value": {
+                      "bind": "item.body.startsAt"
+                    },
+                    "format": {
+                      "kind": "dateTime"
+                    }
+                  },
+                  {
+                    "label": "Estimate",
+                    "value": {
+                      "bind": "item.body.estimate"
+                    },
+                    "format": {
+                      "kind": "money",
+                      "currency": "USD"
+                    }
+                  },
+                  {
+                    "label": "Notes",
+                    "value": {
+                      "bind": "item.body.notes"
+                    },
+                    "format": {
+                      "kind": "longText"
+                    }
+                  },
+                  {
+                    "label": "Assignee",
+                    "value": {
+                      "bind": "item.body.assignee"
+                    },
+                    "format": {
+                      "kind": "reference",
+                      "entity": "user",
+                      "options": {
+                        "items": {
+                          "bind": "data.refUser.items"
+                        },
+                        "value": "id",
+                        "label": "name"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "create",
+              "submitLabel": "Add task",
+              "submit": {
+                "createRecord": {
+                  "collection": "tasks",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "dateInput",
+                  "name": "dueDate",
+                  "label": "Due date"
+                },
+                {
+                  "type": "dateTimeInput",
+                  "name": "startsAt",
+                  "label": "Starts"
+                },
+                {
+                  "type": "moneyInput",
+                  "name": "estimate",
+                  "label": "Estimate",
+                  "currency": "USD",
+                  "min": 0,
+                  "max": 10000000
+                },
+                {
+                  "type": "textArea",
+                  "name": "priority",
+                  "label": "Notes",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "referenceSelect",
+                  "name": "assignee",
+                  "label": "Assignee",
+                  "entity": "user",
+                  "options": {
+                    "items": {
+                      "bind": "data.refUser.items"
+                    },
+                    "value": "id",
+                    "label": "name"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "tasks": {
+            "version": 1,
+            "description": "Tasks about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "dueDate": {
+                  "type": "string",
+                  "title": "Due date",
+                  "kind": "date"
+                },
+                "startsAt": {
+                  "type": "string",
+                  "kind": "dateTime"
+                },
+                "estimate": {
+                  "type": "integer",
+                  "kind": "money",
+                  "currency": "USD",
+                  "minimum": 0
+                },
+                "notes": {
+                  "type": "string",
+                  "kind": "longText",
+                  "maxLength": 2000
+                },
+                "assignee": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "user",
+                  "maxLength": 128
+                },
+                "relatedJob": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "job"
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["low", "normal", "high", "urgent"]
+                },
+                "done": {
+                  "type": "boolean"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "deliveredOn": {
+                        "type": "string",
+                        "kind": "date"
+                      },
+                      "cost": {
+                        "type": "integer",
+                        "kind": "money",
+                        "currency": "JPY"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": ["jobId", "title"]
+            },
+            "indexes": ["jobId", "dueDate", "assignee", "priority"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.create.priority"
+        }
+      ]
+    },
+    {
+      "name": "ADR-0035: a text area for a reference",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "list": {
+            "query": {
+              "collection": "tasks",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50,
+              "orderBy": {
+                "field": "dueDate",
+                "direction": "asc"
+              }
+            }
+          },
+          "refUser": {
+            "resource": "users.list",
+            "input": {}
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.list.items"
+              },
+              "item": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Title",
+                    "value": {
+                      "bind": "item.body.title"
+                    }
+                  },
+                  {
+                    "label": "Due date",
+                    "value": {
+                      "bind": "item.body.dueDate"
+                    },
+                    "format": {
+                      "kind": "date"
+                    }
+                  },
+                  {
+                    "label": "Starts",
+                    "value": {
+                      "bind": "item.body.startsAt"
+                    },
+                    "format": {
+                      "kind": "dateTime"
+                    }
+                  },
+                  {
+                    "label": "Estimate",
+                    "value": {
+                      "bind": "item.body.estimate"
+                    },
+                    "format": {
+                      "kind": "money",
+                      "currency": "USD"
+                    }
+                  },
+                  {
+                    "label": "Notes",
+                    "value": {
+                      "bind": "item.body.notes"
+                    },
+                    "format": {
+                      "kind": "longText"
+                    }
+                  },
+                  {
+                    "label": "Assignee",
+                    "value": {
+                      "bind": "item.body.assignee"
+                    },
+                    "format": {
+                      "kind": "reference",
+                      "entity": "user",
+                      "options": {
+                        "items": {
+                          "bind": "data.refUser.items"
+                        },
+                        "value": "id",
+                        "label": "name"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "create",
+              "submitLabel": "Add task",
+              "submit": {
+                "createRecord": {
+                  "collection": "tasks",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "dateInput",
+                  "name": "dueDate",
+                  "label": "Due date"
+                },
+                {
+                  "type": "dateTimeInput",
+                  "name": "startsAt",
+                  "label": "Starts"
+                },
+                {
+                  "type": "moneyInput",
+                  "name": "estimate",
+                  "label": "Estimate",
+                  "currency": "USD",
+                  "min": 0,
+                  "max": 10000000
+                },
+                {
+                  "type": "textArea",
+                  "name": "relatedJob",
+                  "label": "Notes",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "referenceSelect",
+                  "name": "assignee",
+                  "label": "Assignee",
+                  "entity": "user",
+                  "options": {
+                    "items": {
+                      "bind": "data.refUser.items"
+                    },
+                    "value": "id",
+                    "label": "name"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "tasks": {
+            "version": 1,
+            "description": "Tasks about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "dueDate": {
+                  "type": "string",
+                  "title": "Due date",
+                  "kind": "date"
+                },
+                "startsAt": {
+                  "type": "string",
+                  "kind": "dateTime"
+                },
+                "estimate": {
+                  "type": "integer",
+                  "kind": "money",
+                  "currency": "USD",
+                  "minimum": 0
+                },
+                "notes": {
+                  "type": "string",
+                  "kind": "longText",
+                  "maxLength": 2000
+                },
+                "assignee": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "user",
+                  "maxLength": 128
+                },
+                "relatedJob": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "job"
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["low", "normal", "high", "urgent"]
+                },
+                "done": {
+                  "type": "boolean"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "deliveredOn": {
+                        "type": "string",
+                        "kind": "date"
+                      },
+                      "cost": {
+                        "type": "integer",
+                        "kind": "money",
+                        "currency": "JPY"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": ["jobId", "title"]
+            },
+            "indexes": ["jobId", "dueDate", "assignee", "priority"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "form.create.relatedJob"
+        }
+      ]
+    },
+    {
+      "name": "ADR-0035: a list ordered by an unknown field",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "list": {
+            "query": {
+              "collection": "tasks",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50,
+              "orderBy": {
+                "field": "missing"
+              }
+            }
+          },
+          "refUser": {
+            "resource": "users.list",
+            "input": {}
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.list.items"
+              },
+              "item": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Title",
+                    "value": {
+                      "bind": "item.body.title"
+                    }
+                  },
+                  {
+                    "label": "Due date",
+                    "value": {
+                      "bind": "item.body.dueDate"
+                    },
+                    "format": {
+                      "kind": "date"
+                    }
+                  },
+                  {
+                    "label": "Starts",
+                    "value": {
+                      "bind": "item.body.startsAt"
+                    },
+                    "format": {
+                      "kind": "dateTime"
+                    }
+                  },
+                  {
+                    "label": "Estimate",
+                    "value": {
+                      "bind": "item.body.estimate"
+                    },
+                    "format": {
+                      "kind": "money",
+                      "currency": "USD"
+                    }
+                  },
+                  {
+                    "label": "Notes",
+                    "value": {
+                      "bind": "item.body.notes"
+                    },
+                    "format": {
+                      "kind": "longText"
+                    }
+                  },
+                  {
+                    "label": "Assignee",
+                    "value": {
+                      "bind": "item.body.assignee"
+                    },
+                    "format": {
+                      "kind": "reference",
+                      "entity": "user",
+                      "options": {
+                        "items": {
+                          "bind": "data.refUser.items"
+                        },
+                        "value": "id",
+                        "label": "name"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "create",
+              "submitLabel": "Add task",
+              "submit": {
+                "createRecord": {
+                  "collection": "tasks",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "dateInput",
+                  "name": "dueDate",
+                  "label": "Due date"
+                },
+                {
+                  "type": "dateTimeInput",
+                  "name": "startsAt",
+                  "label": "Starts"
+                },
+                {
+                  "type": "moneyInput",
+                  "name": "estimate",
+                  "label": "Estimate",
+                  "currency": "USD",
+                  "min": 0,
+                  "max": 10000000
+                },
+                {
+                  "type": "textArea",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "referenceSelect",
+                  "name": "assignee",
+                  "label": "Assignee",
+                  "entity": "user",
+                  "options": {
+                    "items": {
+                      "bind": "data.refUser.items"
+                    },
+                    "value": "id",
+                    "label": "name"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "tasks": {
+            "version": 1,
+            "description": "Tasks about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "dueDate": {
+                  "type": "string",
+                  "title": "Due date",
+                  "kind": "date"
+                },
+                "startsAt": {
+                  "type": "string",
+                  "kind": "dateTime"
+                },
+                "estimate": {
+                  "type": "integer",
+                  "kind": "money",
+                  "currency": "USD",
+                  "minimum": 0
+                },
+                "notes": {
+                  "type": "string",
+                  "kind": "longText",
+                  "maxLength": 2000
+                },
+                "assignee": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "user",
+                  "maxLength": 128
+                },
+                "relatedJob": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "job"
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["low", "normal", "high", "urgent"]
+                },
+                "done": {
+                  "type": "boolean"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "deliveredOn": {
+                        "type": "string",
+                        "kind": "date"
+                      },
+                      "cost": {
+                        "type": "integer",
+                        "kind": "money",
+                        "currency": "JPY"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": ["jobId", "title"]
+            },
+            "indexes": ["jobId", "dueDate", "assignee", "priority"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "unknown_field",
+          "at": "data.list.orderBy"
+        }
+      ]
+    },
+    {
+      "name": "ADR-0035: a list ordered by an array",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "list": {
+            "query": {
+              "collection": "tasks",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "limit": 50,
+              "orderBy": {
+                "field": "parts",
+                "direction": "desc"
+              }
+            }
+          },
+          "refUser": {
+            "resource": "users.list",
+            "input": {}
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "list",
+              "items": {
+                "bind": "data.list.items"
+              },
+              "item": {
+                "type": "keyValue",
+                "items": [
+                  {
+                    "label": "Title",
+                    "value": {
+                      "bind": "item.body.title"
+                    }
+                  },
+                  {
+                    "label": "Due date",
+                    "value": {
+                      "bind": "item.body.dueDate"
+                    },
+                    "format": {
+                      "kind": "date"
+                    }
+                  },
+                  {
+                    "label": "Starts",
+                    "value": {
+                      "bind": "item.body.startsAt"
+                    },
+                    "format": {
+                      "kind": "dateTime"
+                    }
+                  },
+                  {
+                    "label": "Estimate",
+                    "value": {
+                      "bind": "item.body.estimate"
+                    },
+                    "format": {
+                      "kind": "money",
+                      "currency": "USD"
+                    }
+                  },
+                  {
+                    "label": "Notes",
+                    "value": {
+                      "bind": "item.body.notes"
+                    },
+                    "format": {
+                      "kind": "longText"
+                    }
+                  },
+                  {
+                    "label": "Assignee",
+                    "value": {
+                      "bind": "item.body.assignee"
+                    },
+                    "format": {
+                      "kind": "reference",
+                      "entity": "user",
+                      "options": {
+                        "items": {
+                          "bind": "data.refUser.items"
+                        },
+                        "value": "id",
+                        "label": "name"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "form",
+              "id": "create",
+              "submitLabel": "Add task",
+              "submit": {
+                "createRecord": {
+                  "collection": "tasks",
+                  "set": {
+                    "jobId": {
+                      "bind": "slot.jobId"
+                    }
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "input",
+                  "inputType": "text",
+                  "name": "title",
+                  "label": "Title",
+                  "maxLength": 120
+                },
+                {
+                  "type": "dateInput",
+                  "name": "dueDate",
+                  "label": "Due date"
+                },
+                {
+                  "type": "dateTimeInput",
+                  "name": "startsAt",
+                  "label": "Starts"
+                },
+                {
+                  "type": "moneyInput",
+                  "name": "estimate",
+                  "label": "Estimate",
+                  "currency": "USD",
+                  "min": 0,
+                  "max": 10000000
+                },
+                {
+                  "type": "textArea",
+                  "name": "notes",
+                  "label": "Notes",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "referenceSelect",
+                  "name": "assignee",
+                  "label": "Assignee",
+                  "entity": "user",
+                  "options": {
+                    "items": {
+                      "bind": "data.refUser.items"
+                    },
+                    "value": "id",
+                    "label": "name"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "tasks": {
+            "version": 1,
+            "description": "Tasks about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "dueDate": {
+                  "type": "string",
+                  "title": "Due date",
+                  "kind": "date"
+                },
+                "startsAt": {
+                  "type": "string",
+                  "kind": "dateTime"
+                },
+                "estimate": {
+                  "type": "integer",
+                  "kind": "money",
+                  "currency": "USD",
+                  "minimum": 0
+                },
+                "notes": {
+                  "type": "string",
+                  "kind": "longText",
+                  "maxLength": 2000
+                },
+                "assignee": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "user",
+                  "maxLength": 128
+                },
+                "relatedJob": {
+                  "type": "string",
+                  "kind": "reference",
+                  "entity": "job"
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["low", "normal", "high", "urgent"]
+                },
+                "done": {
+                  "type": "boolean"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "deliveredOn": {
+                        "type": "string",
+                        "kind": "date"
+                      },
+                      "cost": {
+                        "type": "integer",
+                        "kind": "money",
+                        "currency": "JPY"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": ["jobId", "title"]
+            },
+            "indexes": ["jobId", "dueDate", "assignee", "priority"],
+            "maxRecordBytes": 8192,
+            "maxRecordsPerTenant": 100000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "field_type_mismatch",
+          "at": "data.list.orderBy"
+        }
+      ]
     }
   ]
 }

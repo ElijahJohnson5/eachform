@@ -44,6 +44,7 @@ export interface PageMatch {
 /** What some collection the base does not have must have. */
 export interface CollectionMatch {
   readonly anchor?: string;
+  /** JSON types, `choice`, field kinds (`date`, `money` …) or `reference:<entity>`. */
   readonly fieldTypes?: readonly string[];
   /** A string `enum` field with this many choices. */
   readonly choiceValues?: number;
@@ -66,6 +67,7 @@ export type Assertion =
       readonly kind: 'newFields';
       readonly collection: string;
       readonly count: number;
+      /** As in `CollectionMatch.fieldTypes`. */
       readonly type?: string;
       readonly required?: boolean;
     }
@@ -129,6 +131,13 @@ export type Assertion =
       readonly const?: string | number | boolean;
     }
   | { readonly kind: 'limit'; readonly page: string; readonly view: string; readonly limit: number }
+  | {
+      readonly kind: 'sort';
+      readonly page: string;
+      readonly view: string;
+      readonly field: string;
+      readonly direction?: 'asc' | 'desc';
+    }
   | {
       readonly kind: 'link';
       readonly page: string;

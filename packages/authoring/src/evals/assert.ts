@@ -35,9 +35,22 @@ export interface AssertionContext {
 const has = (text: string | undefined, part: string): boolean =>
   text !== undefined && text.toLowerCase().includes(part.toLowerCase());
 
-/** `choice` for a string field with choices, else the JSON type. */
+/** The field kind (ADR-0035) if it has one, `choice` for a string with choices, else the type. */
 function typeOf(schema: FieldSchema): string {
+  if ((schema.type === 'string' || schema.type === 'integer') && schema.kind !== undefined) {
+    return schema.kind;
+  }
   return schema.type === 'string' && schema.enum !== undefined ? 'choice' : schema.type;
+}
+
+/** Whether `schema` is of `type`: a type, a kind, or `reference:<entity>`. */
+function isOfType(schema: FieldSchema, type: string): boolean {
+  if (typeOf(schema) === type) return true;
+  return (
+    schema.type === 'string' &&
+    schema.kind === 'reference' &&
+    type === `reference:${schema.entity ?? ''}`
+  );
 }
 
 function fieldsOf(collection: PlanCollection | undefined): [string, FieldSchema][] {
@@ -118,7 +131,7 @@ function collectionMatches(
     if (collection === undefined || collectionOf(before, name)) return false;
     if (match.anchor && collection.anchor?.entity !== match.anchor) return false;
     const fields = fieldsOf(collection);
-    if (match.fieldTypes?.some((type) => !fields.some(([, schema]) => typeOf(schema) === type))) {
+    if (match.fieldTypes?.some((type) => !fields.some(([, schema]) => isOfType(schema, type)))) {
       return false;
     }
     if (match.choiceValues !== undefined) {
@@ -171,7 +184,7 @@ export function failedAssertion(
       const found = fieldsOf(collectionOf(after, assertion.collection)).filter(
         ([name, schema]) =>
           old?.record.properties[name] === undefined &&
-          (assertion.type === undefined || typeOf(schema) === assertion.type) &&
+          (assertion.type === undefined || isOfType(schema, assertion.type)) &&
           (assertion.required === undefined || required.has(name) === assertion.required),
       );
       return fail(
@@ -312,6 +325,16 @@ export function failedAssertion(
       return fail(
         holds,
         `${assertion.page}/${assertion.view} is not filtered on ${assertion.field}`,
+      );
+    }
+    case 'sort': {
+      const view = viewAt(after, assertion.page, assertion.view);
+      const sort = view?.kind === 'list' && isCollectionView(view) ? view.sort : undefined;
+      const direction = sort?.direction ?? 'asc';
+      return fail(
+        sort?.field === assertion.field &&
+          (assertion.direction === undefined || direction === assertion.direction),
+        `sorted by ${sort === undefined ? 'creation time' : `${sort.field} ${direction}`}`,
       );
     }
     case 'limit': {

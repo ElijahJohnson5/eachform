@@ -17,12 +17,14 @@ import type {
   ListItemProps,
   ListProps,
   PanelProps,
+  SelectProps,
   StackProps,
   SubmitStatusProps,
   TextProps,
 } from '@eachform/react';
 import NextLink from 'next/link';
 
+import { fieldOpsKindComponents } from './eachform-kind-components.tsx';
 import { FieldOpsSummary } from './eachform-summary.tsx';
 
 const GAP = { sm: 'space-y-2', md: 'space-y-3', lg: 'space-y-4' } as const;
@@ -62,6 +64,7 @@ const FieldError = ({ error, errorId }: FieldProps) =>
   );
 
 export const fieldOpsComponents: Partial<HostComponents> = {
+  ...fieldOpsKindComponents,
   // Each feature panel is a card, like the page's own sidebar cards.
   Panel: ({ children }: PanelProps) => (
     <div className="rounded-lg border border-slate-200 bg-white p-5">{children}</div>
@@ -101,8 +104,21 @@ export const fieldOpsComponents: Partial<HostComponents> = {
           <dt className="text-slate-500 [li_&]:text-xs" dir="auto">
             {item.label}
           </dt>
-          <dd className="font-medium" dir="auto">
-            {item.value}
+          {/* Amounts and dates line up in figures; long text keeps its line breaks. */}
+          <dd
+            className={`font-medium ${item.kind === 'money' || item.kind === 'date' || item.kind === 'dateTime' ? 'tabular-nums' : ''} ${item.kind === 'longText' ? 'whitespace-pre-line [li_&]:line-clamp-3' : ''}`}
+            dir="auto"
+          >
+            {item.href === undefined ? (
+              item.value
+            ) : (
+              <NextLink
+                href={item.href}
+                className="text-blue-700 underline-offset-2 hover:underline"
+              >
+                {item.value}
+              </NextLink>
+            )}
           </dd>
         </div>
       ))}
@@ -180,6 +196,32 @@ export const fieldOpsComponents: Partial<HostComponents> = {
         onChange={(event) => props.onChange(event.currentTarget.value)}
         {...invalid(props)}
       />
+      <FieldError {...props} />
+    </div>
+  ),
+  // A choice (a priority, a status): the same field look as an input, never the bare default.
+  Select: (props: SelectProps) => (
+    <div>
+      <label htmlFor={props.id} className="block text-sm font-medium text-slate-700" dir="auto">
+        {props.label}
+      </label>
+      <select
+        id={props.id}
+        name={props.name}
+        className="mt-1 block w-full max-w-80 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm shadow-sm focus:border-blue-600 focus:ring-2 focus:ring-blue-600/30 focus:outline-none aria-invalid:border-red-600"
+        value={props.value}
+        disabled={props.disabled}
+        required={props.required}
+        onChange={(event) => props.onChange(event.currentTarget.value)}
+        {...invalid(props)}
+      >
+        <option value="">{props.placeholder}</option>
+        {props.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
       <FieldError {...props} />
     </div>
   ),

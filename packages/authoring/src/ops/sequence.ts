@@ -61,7 +61,7 @@ function mutate(plan: FeaturePlan, op: PlanOp, context: ApplyContext): OpFailure
     case 'setFieldRequired':
       return setFieldRequired(plan, op, context);
     case 'addEnumValue':
-      return addEnumValue(plan, op, context);
+      return addEnumValue(plan, op);
     case 'removeEnumValue':
       return removeEnumValue(plan, op, context);
     case 'setIndexes':

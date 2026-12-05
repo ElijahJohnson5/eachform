@@ -2,6 +2,7 @@
 // crates/protocol/src/semantic/tree.rs.
 
 import { canonicalBytes, canonicalize } from './canonical.ts';
+import { KIND_FIELD_TYPES } from './field-kinds.ts';
 import { has, isObject, object } from './semantic-json.ts';
 import type { JsonObject } from './semantic-json.ts';
 import { checkAggregates, checkSummaryNode } from './semantic-summary.ts';
@@ -107,15 +108,26 @@ class TreeWalk {
     if (!isObject(node)) return;
     this.checkExpression(node['value']);
     for (const item of list(node['items'])) {
-      if (isObject(item)) this.checkExpression(item['value']);
+      if (!isObject(item)) continue;
+      this.checkExpression(item['value']);
+      const format = item['format'];
+      const options = isObject(format) ? format['options'] : undefined;
+      if (isObject(options)) this.checkExpression(options['items']);
     }
+    const options = node['options'];
+    if (isObject(options)) this.checkExpression(options['items']);
     const type = node['type'];
     if (type === 'when') {
       this.checkCondition(node['test'], 1);
     } else if (type === 'form') {
       this.visitForm(node, depth);
       return;
-    } else if (type === 'checkbox' || type === 'input' || type === 'select') {
+    } else if (
+      type === 'checkbox' ||
+      type === 'input' ||
+      type === 'select' ||
+      (typeof type === 'string' && KIND_FIELD_TYPES.has(type))
+    ) {
       this.visitField(node);
     } else if (type === 'list') {
       if (this.inListItem) throw new Error('lists cannot nest');

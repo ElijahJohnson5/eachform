@@ -28,7 +28,39 @@ export interface DraftPreview {
     readonly resources: Readonly<Record<string, unknown>>;
     readonly records: Readonly<Record<string, readonly unknown[]>>;
     readonly samples: PreviewFixtures['samples'];
+    /**
+     * Per collection and field, the values of choice fields in declared order: how sample lists
+     * sorted by a choice are ordered (ADR-0035).
+     */
+    readonly choices: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
   } | null;
+}
+
+/** The choice fields of a storage document's collections, in declared order. */
+function choicesOf(
+  storage: unknown,
+): Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> {
+  const out: Record<string, Record<string, readonly string[]>> = {};
+  const collections: unknown =
+    typeof storage === 'object' && storage !== null ? Reflect.get(storage, 'collections') : null;
+  if (typeof collections !== 'object' || collections === null) return out;
+  for (const [name, collection] of Object.entries(collections)) {
+    const record: unknown =
+      typeof collection === 'object' && collection !== null
+        ? Reflect.get(collection, 'record')
+        : null;
+    const properties: unknown =
+      typeof record === 'object' && record !== null ? Reflect.get(record, 'properties') : null;
+    if (typeof properties !== 'object' || properties === null) continue;
+    for (const [field, schema] of Object.entries(properties)) {
+      const values: unknown =
+        typeof schema === 'object' && schema !== null ? Reflect.get(schema, 'enum') : undefined;
+      if (Array.isArray(values) && values.every((value) => typeof value === 'string')) {
+        out[name] = { ...out[name], [field]: values };
+      }
+    }
+  }
+  return out;
 }
 
 /** The preview package of a lowered draft. */
@@ -72,6 +104,7 @@ export function previewOf(
             Object.entries(fixtures.records).filter(([name]) => collections.has(name)),
           ),
           samples: fixtures.samples,
+          choices: choicesOf(storage),
         }
       : null,
   };

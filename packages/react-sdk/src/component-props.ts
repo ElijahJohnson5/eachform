@@ -4,6 +4,13 @@
 import type { ComponentType, ReactNode } from 'react';
 
 import type {
+  DateInputProps,
+  DateTimeInputProps,
+  MoneyInputProps,
+  ReferenceSelectProps,
+  TextAreaProps,
+} from './kind-props.ts';
+import type {
   AlertTone,
   BadgeTone,
   InputType,
@@ -11,6 +18,9 @@ import type {
   StackGap,
   TextTone,
 } from './protocol.ts';
+
+/** What a formatted value is (ADR-0035), so a host can align amounts or keep line breaks. */
+export type ValueKind = 'date' | 'dateTime' | 'money' | 'longText' | 'reference' | 'choice';
 
 export interface StackProps {
   readonly gap: StackGap;
@@ -42,6 +52,13 @@ export interface KeyValueItemProps {
   readonly label: string;
   /** Plain text, already formatted. */
   readonly value: string;
+  /** Set when the value is of a field kind: formatted by the SDK in the viewer's locale. */
+  readonly kind?: ValueKind;
+  /**
+   * For a reference: the host's own URL for the entity, from the provider's `entityHref` (never
+   * from the tree). Render the value as a link to it.
+   */
+  readonly href?: string;
 }
 
 export interface KeyValueProps {
@@ -297,6 +314,16 @@ export interface HostComponents {
   readonly Checkbox: ComponentType<CheckboxProps>;
   readonly Input: ComponentType<InputProps>;
   readonly Select: ComponentType<SelectProps>;
+  /** A calendar date field (ADR-0035). */
+  readonly DateInput: ComponentType<DateInputProps>;
+  /** A date and time field, in the viewer's time zone (ADR-0035). */
+  readonly DateTimeInput: ComponentType<DateTimeInputProps>;
+  /** An amount of money in one currency (ADR-0035). */
+  readonly MoneyInput: ComponentType<MoneyInputProps>;
+  /** Text of several lines (ADR-0035). */
+  readonly TextArea: ComponentType<TextAreaProps>;
+  /** A choice among host entities, such as a job or a person (ADR-0035). */
+  readonly ReferenceSelect: ComponentType<ReferenceSelectProps>;
   readonly List: ComponentType<ListProps>;
   readonly ListItem: ComponentType<ListItemProps>;
   /**

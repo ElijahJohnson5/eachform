@@ -261,7 +261,7 @@ export async function runSequence(request: SequenceRequest): Promise<Response> {
   const steps = form.submit.steps ?? [];
   const rendered = await request.refresh();
   if (!rendered) throw new RouteError('not_found', 'the page does not render for this user');
-  const values = checkValues(form, body.values);
+  const values = checkValues(form, body.values, rendered.data);
   const expected = body.expectedVersion;
   if (steps.some(isTransition) ? typeof expected !== 'number' : expected !== undefined) {
     throw new RouteError('bad_request', 'expectedVersion is required exactly with a transition');

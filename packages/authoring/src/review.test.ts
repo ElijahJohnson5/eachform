@@ -25,4 +25,25 @@ describe('changesOf', () => {
       expect(changesOf(base, reordered(base) as FeaturePlan)).toEqual([]);
     }
   });
+
+  it('names the choices a draft adds to an existing choice field', () => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a committed, checked plan
+    const base = plans[0] as FeaturePlan;
+    const draft = structuredClone(base);
+    const status = draft.collections?.['equipment']?.record.properties['status'];
+    if (status?.type !== 'string' || !status.enum) throw new Error('no status choices');
+    status.enum.splice(2, 0, 'awaiting_parts');
+    expect(changesOf(base, draft)).toEqual([
+      {
+        kind: 'collection_fields',
+        subject: 'equipment',
+        before: null,
+        after: {
+          added: [],
+          version: base.feature.version,
+          choices: [{ field: 'Status', values: ['Awaiting parts'] }],
+        },
+      },
+    ]);
+  });
 });

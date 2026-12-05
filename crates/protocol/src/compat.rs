@@ -131,7 +131,7 @@ fn same<T: Serialize>(a: &T, b: &T) -> bool {
 /// - A lower version is `version_decreased` (nothing else is compared).
 /// - The same version must be the same definition (canonical JSON), else `same_version_changed`.
 /// - A higher version must be additive: every previous property is kept with a canonically
-///   identical schema, `required` is unchanged, every previous index is kept, a new index names
+///   identical schema (or a string `enum` that only gains values, ADR-0035), `required` is unchanged, every previous index is kept, a new index names
 ///   a new property, and `maxRecordBytes` does not decrease. New optional properties, new
 ///   indexes on them, descriptions and `maxRecordsPerTenant` may change freely.
 #[must_use]
@@ -155,7 +155,10 @@ pub fn check_collection_compatibility(
     for (field, schema) in &previous.record.properties {
         match next.record.properties.get(field) {
             None => issues.push(Issue::new(IssueCode::PropertyRemoved, at(field))),
-            Some(next_schema) if !same(schema, next_schema) => {
+            Some(next_schema)
+                if !same(schema, next_schema)
+                    && crate::field_kinds::added_choices(schema, next_schema).is_none() =>
+            {
                 issues.push(Issue::new(IssueCode::PropertyChanged, at(field)));
             }
             Some(_) => {}
@@ -246,7 +249,12 @@ fn collect_fields<'a>(nodes: impl IntoIterator<Item = &'a UiNode>, out: &mut Vec
         match node {
             UiNode::Checkbox { name, .. }
             | UiNode::Input { name, .. }
-            | UiNode::Select { name, .. } => out.push(FormField { name, node }),
+            | UiNode::Select { name, .. }
+            | UiNode::DateInput { name, .. }
+            | UiNode::DateTimeInput { name, .. }
+            | UiNode::MoneyInput { name, .. }
+            | UiNode::TextArea { name, .. }
+            | UiNode::ReferenceSelect { name, .. } => out.push(FormField { name, node }),
             UiNode::Stack { children, .. } | UiNode::Form { children, .. } => {
                 collect_fields(children, out);
             }
@@ -300,6 +308,9 @@ fn options_allowed(
 
 /// Whether `field` can hold values of `property`; records `option_not_allowed` for a select.
 fn field_fits(field: &UiNode, property: &FieldSchema, at: &str, issues: &mut Vec<Issue>) -> bool {
+    if let Some(fits) = crate::field_kinds::kind_field_fits(field, property) {
+        return fits;
+    }
     match (field, property) {
         (UiNode::Checkbox { .. }, FieldSchema::Boolean { .. })
         | (
@@ -391,6 +402,16 @@ pub fn check_tree_storage(tree: &UiTree, storage: &FeatureStorage) -> Vec<Issue>
                     format!("data.{key}.{field}"),
                 ));
             }
+        }
+        if let Some(order) = &query.order_by
+            && let Err(missing) = crate::field_kinds::check_order(collection, order)
+        {
+            let code = if missing {
+                IssueCode::UnknownField
+            } else {
+                IssueCode::FieldTypeMismatch
+            };
+            issues.push(Issue::new(code, format!("data.{key}.orderBy")));
         }
         for (name, measure) in query.aggregate.iter().flatten() {
             check_measure(

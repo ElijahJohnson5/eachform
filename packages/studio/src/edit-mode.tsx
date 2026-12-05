@@ -201,6 +201,7 @@ export function EditPanel({
                 key={view.id}
                 page={page}
                 view={view}
+                kinds={outline}
                 busy={busy}
                 onEdit={onEdit}
                 announce={announce}

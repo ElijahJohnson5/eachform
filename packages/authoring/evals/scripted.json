@@ -3471,5 +3471,1207 @@
         ]
       }
     ]
+  },
+  "refine-due-date": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "equipment",
+            "field": "dueDate",
+            "label": "Due date",
+            "schema": {
+              "type": "string",
+              "kind": "date"
+            },
+            "showIn": [
+              {
+                "page": "job-equipment",
+                "view": "items"
+              },
+              {
+                "page": "job-equipment",
+                "view": "add"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "refine-last-serviced": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "equipment",
+            "field": "lastServicedAt",
+            "label": "Last serviced",
+            "schema": {
+              "type": "string",
+              "kind": "dateTime"
+            },
+            "showIn": [
+              {
+                "page": "equipment-edit",
+                "view": "item"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "refine-reported-on-sorted": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "issues",
+            "field": "reportedOn",
+            "label": "Reported on",
+            "schema": {
+              "type": "string",
+              "kind": "date"
+            },
+            "showIn": [
+              {
+                "page": "job-issues",
+                "view": "log"
+              },
+              {
+                "page": "issue-queue",
+                "view": "open"
+              }
+            ]
+          },
+          {
+            "op": "setViewFilter",
+            "page": "issue-queue",
+            "view": "open",
+            "where": {
+              "status": {
+                "const": "open"
+              }
+            },
+            "sort": {
+              "field": "reportedOn",
+              "direction": "desc"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "create-site-visits": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setFeatureInfo",
+            "description": "Site visits on each job."
+          },
+          {
+            "op": "setPermissions",
+            "permissions": ["jobs.read"]
+          },
+          {
+            "op": "addCollection",
+            "collection": "visits",
+            "definition": {
+              "description": "A visit to a job site.",
+              "access": "job-anchored",
+              "anchor": {
+                "field": "jobId",
+                "entity": "job"
+              },
+              "record": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["jobId", "visitAt"],
+                "properties": {
+                  "jobId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "visitAt": {
+                    "type": "string",
+                    "kind": "dateTime"
+                  },
+                  "report": {
+                    "type": "string",
+                    "kind": "longText",
+                    "maxLength": 4000
+                  }
+                }
+              },
+              "indexes": ["jobId"],
+              "maxRecordBytes": 8192,
+              "maxRecordsPerTenant": 100000
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "job-visits",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "job-visits",
+              "title": "Job site visits",
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "items",
+                  "kind": "list",
+                  "title": "Site visits",
+                  "collection": "visits",
+                  "where": {
+                    "jobId": {
+                      "context": "jobId"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "label": "When",
+                      "value": {
+                        "field": "visitAt"
+                      }
+                    },
+                    {
+                      "label": "What was done",
+                      "value": {
+                        "field": "report"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "add",
+                  "kind": "create",
+                  "title": "Add a visit",
+                  "collection": "visits",
+                  "anchor": {
+                    "context": "jobId"
+                  },
+                  "fields": [
+                    {
+                      "field": "visitAt",
+                      "label": "When"
+                    },
+                    {
+                      "field": "report",
+                      "label": "What was done"
+                    }
+                  ],
+                  "submitLabel": "Add a visit"
+                }
+              ]
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "visits",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "visits",
+              "title": "Site visits",
+              "navigation": {
+                "label": "Site visits",
+                "order": 40
+              },
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "jobs",
+                  "kind": "list",
+                  "source": {
+                    "resource": "jobs.list",
+                    "input": {}
+                  },
+                  "items": "items",
+                  "fields": [
+                    {
+                      "label": "Job",
+                      "value": {
+                        "field": "title"
+                      }
+                    },
+                    {
+                      "label": "Customer",
+                      "value": {
+                        "field": "customerName"
+                      }
+                    },
+                    {
+                      "label": "Status",
+                      "value": {
+                        "field": "status"
+                      },
+                      "display": "badge"
+                    }
+                  ],
+                  "links": [
+                    {
+                      "label": "Site visits",
+                      "page": "job-visits",
+                      "context": {
+                        "jobId": {
+                          "field": "id"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "unsupported-today-default": {
+    "outcome": "unsupported"
+  },
+  "refine-replacement-cost": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "equipment",
+            "field": "replacementCost",
+            "label": "Replacement cost",
+            "schema": {
+              "type": "integer",
+              "kind": "money",
+              "currency": "USD",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "showIn": [
+              {
+                "page": "job-equipment",
+                "view": "items"
+              },
+              {
+                "page": "equipment-edit",
+                "view": "item"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "refine-repair-estimate": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "issues",
+            "field": "estimate",
+            "label": "Repair estimate",
+            "schema": {
+              "type": "integer",
+              "kind": "money",
+              "currency": "USD",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "showIn": [
+              {
+                "page": "job-issues",
+                "view": "log"
+              },
+              {
+                "page": "issue-status",
+                "view": "issue"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "create-job-expenses": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setFeatureInfo",
+            "description": "Expenses on each job."
+          },
+          {
+            "op": "setPermissions",
+            "permissions": ["jobs.read"]
+          },
+          {
+            "op": "addCollection",
+            "collection": "expenses",
+            "definition": {
+              "description": "An expense on a job.",
+              "access": "job-anchored",
+              "anchor": {
+                "field": "jobId",
+                "entity": "job"
+              },
+              "record": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["jobId", "item", "amount"],
+                "properties": {
+                  "jobId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "item": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "kind": "money",
+                    "currency": "USD",
+                    "minimum": 0,
+                    "maximum": 100000000
+                  }
+                }
+              },
+              "indexes": ["jobId"],
+              "maxRecordBytes": 8192,
+              "maxRecordsPerTenant": 100000
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "job-expenses",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "job-expenses",
+              "title": "Job expenses",
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "items",
+                  "kind": "list",
+                  "title": "Expenses",
+                  "collection": "expenses",
+                  "where": {
+                    "jobId": {
+                      "context": "jobId"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "label": "For",
+                      "value": {
+                        "field": "item"
+                      }
+                    },
+                    {
+                      "label": "Amount",
+                      "value": {
+                        "field": "amount"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "add",
+                  "kind": "create",
+                  "title": "Add an expense",
+                  "collection": "expenses",
+                  "anchor": {
+                    "context": "jobId"
+                  },
+                  "fields": [
+                    {
+                      "field": "item",
+                      "label": "For"
+                    },
+                    {
+                      "field": "amount",
+                      "label": "Amount"
+                    }
+                  ],
+                  "submitLabel": "Add an expense"
+                }
+              ]
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "expenses",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "expenses",
+              "title": "Expenses",
+              "navigation": {
+                "label": "Expenses",
+                "order": 40
+              },
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "jobs",
+                  "kind": "list",
+                  "source": {
+                    "resource": "jobs.list",
+                    "input": {}
+                  },
+                  "items": "items",
+                  "fields": [
+                    {
+                      "label": "Job",
+                      "value": {
+                        "field": "title"
+                      }
+                    },
+                    {
+                      "label": "Customer",
+                      "value": {
+                        "field": "customerName"
+                      }
+                    },
+                    {
+                      "label": "Status",
+                      "value": {
+                        "field": "status"
+                      },
+                      "display": "badge"
+                    }
+                  ],
+                  "links": [
+                    {
+                      "label": "Expenses",
+                      "page": "job-expenses",
+                      "context": {
+                        "jobId": {
+                          "field": "id"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-sort-by-cost": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setViewFilter",
+            "page": "job-equipment",
+            "view": "items",
+            "where": {
+              "jobId": {
+                "context": "jobId"
+              }
+            },
+            "sort": {
+              "field": "replacementCost",
+              "direction": "desc"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "unsupported-estimate-total": {
+    "outcome": "unsupported"
+  },
+  "refine-long-description": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "equipment",
+            "field": "description",
+            "label": "Description",
+            "schema": {
+              "type": "string",
+              "kind": "longText",
+              "maxLength": 4000
+            },
+            "showIn": [
+              {
+                "page": "job-equipment",
+                "view": "add"
+              },
+              {
+                "page": "equipment-edit",
+                "view": "item"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "refine-resolution-summary": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "issues",
+            "field": "resolution",
+            "label": "Resolution summary",
+            "schema": {
+              "type": "string",
+              "kind": "longText",
+              "maxLength": 4000
+            },
+            "showIn": [
+              {
+                "page": "issue-status",
+                "view": "issue"
+              },
+              {
+                "page": "issue-status",
+                "view": "status"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "create-site-log": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setFeatureInfo",
+            "description": "A site log for each job."
+          },
+          {
+            "op": "setPermissions",
+            "permissions": ["jobs.read"]
+          },
+          {
+            "op": "addCollection",
+            "collection": "entries",
+            "definition": {
+              "description": "A site log entry.",
+              "access": "job-anchored",
+              "anchor": {
+                "field": "jobId",
+                "entity": "job"
+              },
+              "record": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["jobId", "writtenOn", "entry"],
+                "properties": {
+                  "jobId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "writtenOn": {
+                    "type": "string",
+                    "kind": "date"
+                  },
+                  "entry": {
+                    "type": "string",
+                    "kind": "longText",
+                    "maxLength": 4000,
+                    "minLength": 1
+                  }
+                }
+              },
+              "indexes": ["jobId"],
+              "maxRecordBytes": 8192,
+              "maxRecordsPerTenant": 100000
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "job-entries",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "job-entries",
+              "title": "Job site log",
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "items",
+                  "kind": "list",
+                  "title": "Site log",
+                  "collection": "entries",
+                  "where": {
+                    "jobId": {
+                      "context": "jobId"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "label": "Date",
+                      "value": {
+                        "field": "writtenOn"
+                      }
+                    },
+                    {
+                      "label": "Entry",
+                      "value": {
+                        "field": "entry"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "add",
+                  "kind": "create",
+                  "title": "Add an entry",
+                  "collection": "entries",
+                  "anchor": {
+                    "context": "jobId"
+                  },
+                  "fields": [
+                    {
+                      "field": "writtenOn",
+                      "label": "Date"
+                    },
+                    {
+                      "field": "entry",
+                      "label": "Entry"
+                    }
+                  ],
+                  "submitLabel": "Add an entry"
+                }
+              ]
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "site-log",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "site-log",
+              "title": "Site log",
+              "navigation": {
+                "label": "Site log",
+                "order": 40
+              },
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "jobs",
+                  "kind": "list",
+                  "source": {
+                    "resource": "jobs.list",
+                    "input": {}
+                  },
+                  "items": "items",
+                  "fields": [
+                    {
+                      "label": "Job",
+                      "value": {
+                        "field": "title"
+                      }
+                    },
+                    {
+                      "label": "Customer",
+                      "value": {
+                        "field": "customerName"
+                      }
+                    },
+                    {
+                      "label": "Status",
+                      "value": {
+                        "field": "status"
+                      },
+                      "display": "badge"
+                    }
+                  ],
+                  "links": [
+                    {
+                      "label": "Site log",
+                      "page": "job-entries",
+                      "context": {
+                        "jobId": {
+                          "field": "id"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-handover-notes": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "equipment",
+            "field": "handoverNotes",
+            "label": "Handover notes",
+            "schema": {
+              "type": "string",
+              "kind": "longText",
+              "maxLength": 4000
+            },
+            "showIn": [
+              {
+                "page": "job-equipment",
+                "view": "items"
+              },
+              {
+                "page": "equipment-edit",
+                "view": "item"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "unsupported-rich-text": {
+    "outcome": "unsupported"
+  },
+  "refine-new-status": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addEnumValue",
+            "collection": "equipment",
+            "field": "status",
+            "value": "awaiting_parts",
+            "label": "Awaiting parts",
+            "before": "out_of_service"
+          }
+        ]
+      }
+    ]
+  },
+  "refine-priority-sorted": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "equipment",
+            "field": "priority",
+            "label": "Priority",
+            "schema": {
+              "type": "string",
+              "enum": ["low", "normal", "high"]
+            },
+            "showIn": [
+              {
+                "page": "job-equipment",
+                "view": "items"
+              },
+              {
+                "page": "job-equipment",
+                "view": "add"
+              }
+            ]
+          },
+          {
+            "op": "setViewFilter",
+            "page": "job-equipment",
+            "view": "items",
+            "where": {
+              "jobId": {
+                "context": "jobId"
+              }
+            },
+            "sort": {
+              "field": "priority",
+              "direction": "desc"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-under-warranty": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "equipment",
+            "field": "underWarranty",
+            "label": "Under warranty",
+            "schema": {
+              "type": "boolean"
+            },
+            "showIn": [
+              {
+                "page": "equipment-edit",
+                "view": "item"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "refine-urgent-severity": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addEnumValue",
+            "collection": "issues",
+            "field": "severity",
+            "value": "urgent",
+            "label": "Urgent"
+          }
+        ]
+      }
+    ]
+  },
+  "unsupported-remove-published-choice": {
+    "outcome": "unsupported"
+  },
+  "refine-equipment-assignee": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "equipment",
+            "field": "responsible",
+            "label": "Responsible",
+            "schema": {
+              "type": "string",
+              "kind": "reference",
+              "entity": "user"
+            },
+            "showIn": [
+              {
+                "page": "job-equipment",
+                "view": "items"
+              },
+              {
+                "page": "job-equipment",
+                "view": "add"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "refine-issue-owner": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "issues",
+            "field": "owner",
+            "label": "Assigned to",
+            "schema": {
+              "type": "string",
+              "kind": "reference",
+              "entity": "user"
+            },
+            "showIn": [
+              {
+                "page": "job-issues",
+                "view": "log"
+              },
+              {
+                "page": "issue-status",
+                "view": "issue"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "create-handovers": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setFeatureInfo",
+            "description": "Handovers between people on each job."
+          },
+          {
+            "op": "setPermissions",
+            "permissions": ["jobs.read"]
+          },
+          {
+            "op": "addCollection",
+            "collection": "handovers",
+            "definition": {
+              "description": "A handover on a job.",
+              "access": "job-anchored",
+              "anchor": {
+                "field": "jobId",
+                "entity": "job"
+              },
+              "record": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["jobId", "from", "to", "at"],
+                "properties": {
+                  "jobId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "from": {
+                    "type": "string",
+                    "kind": "reference",
+                    "entity": "user"
+                  },
+                  "to": {
+                    "type": "string",
+                    "kind": "reference",
+                    "entity": "user"
+                  },
+                  "at": {
+                    "type": "string",
+                    "kind": "dateTime"
+                  }
+                }
+              },
+              "indexes": ["jobId"],
+              "maxRecordBytes": 8192,
+              "maxRecordsPerTenant": 100000
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "job-handovers",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "job-handovers",
+              "title": "Job handovers",
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "items",
+                  "kind": "list",
+                  "title": "Handovers",
+                  "collection": "handovers",
+                  "where": {
+                    "jobId": {
+                      "context": "jobId"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "label": "From",
+                      "value": {
+                        "field": "from"
+                      }
+                    },
+                    {
+                      "label": "To",
+                      "value": {
+                        "field": "to"
+                      }
+                    },
+                    {
+                      "label": "When",
+                      "value": {
+                        "field": "at"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "add",
+                  "kind": "create",
+                  "title": "Record a handover",
+                  "collection": "handovers",
+                  "anchor": {
+                    "context": "jobId"
+                  },
+                  "fields": [
+                    {
+                      "field": "from",
+                      "label": "From"
+                    },
+                    {
+                      "field": "to",
+                      "label": "To"
+                    },
+                    {
+                      "field": "at",
+                      "label": "When"
+                    }
+                  ],
+                  "submitLabel": "Record a handover"
+                }
+              ]
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "handovers",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "handovers",
+              "title": "Handovers",
+              "navigation": {
+                "label": "Handovers",
+                "order": 40
+              },
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "jobs",
+                  "kind": "list",
+                  "source": {
+                    "resource": "jobs.list",
+                    "input": {}
+                  },
+                  "items": "items",
+                  "fields": [
+                    {
+                      "label": "Job",
+                      "value": {
+                        "field": "title"
+                      }
+                    },
+                    {
+                      "label": "Customer",
+                      "value": {
+                        "field": "customerName"
+                      }
+                    },
+                    {
+                      "label": "Status",
+                      "value": {
+                        "field": "status"
+                      },
+                      "display": "badge"
+                    }
+                  ],
+                  "links": [
+                    {
+                      "label": "Handovers",
+                      "page": "job-handovers",
+                      "context": {
+                        "jobId": {
+                          "field": "id"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-related-job": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addField",
+            "collection": "issues",
+            "field": "relatedJob",
+            "label": "Related job",
+            "schema": {
+              "type": "string",
+              "kind": "reference",
+              "entity": "job"
+            },
+            "showIn": [
+              {
+                "page": "job-issues",
+                "view": "log"
+              },
+              {
+                "page": "issue-status",
+                "view": "issue"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "unsupported-customer-reference": {
+    "outcome": "unsupported"
   }
 }

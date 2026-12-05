@@ -38,22 +38,22 @@ describe('checkPlan schema diagnostics', () => {
         pointer: '/collections/notes/record/properties/state',
         message: "must have required property 'type'",
         alternative:
-          'Add `type`: StringField takes `type`, `title`, `description`, `enum`, `const`, `minLength`, `maxLength`.',
+          'Add `type`: StringField takes `type`, `title`, `description`, `enum`, `const`, `minLength`, `maxLength`, `kind`, `entity`.',
       },
     ]);
   });
 
   it('explains a collection view by the collection view, a resource view by the resource view', () => {
     const collection = schema((plan) => {
-      Object.assign(viewOf(plan, 'open-notes', 0), { sort: 'priority' });
+      Object.assign(viewOf(plan, 'open-notes', 0), { orderBy: 'priority' });
     });
     expect(collection).toEqual([
       expect.objectContaining({
-        pointer: '/pages/open-notes/view/sort',
-        message: "must NOT have additional property 'sort'",
+        pointer: '/pages/open-notes/view/orderBy',
+        message: "must NOT have additional property 'orderBy'",
       }),
     ]);
-    expect(collection[0]?.alternative).toMatch(/^Remove `sort`: CollectionView takes .*`set`/);
+    expect(collection[0]?.alternative).toMatch(/^Remove `orderBy`: CollectionView takes .*`set`/);
     expect(collection[0]?.message).not.toContain('source');
     const create = schema((plan) => {
       Object.assign(viewOf(plan, 'job-notes', 1), { kind: 'form' });

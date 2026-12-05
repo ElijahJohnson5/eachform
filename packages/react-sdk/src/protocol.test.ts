@@ -23,18 +23,22 @@ import {
   BIND_PATH_PATTERN,
   COLLECTION_NAME_PATTERN,
   CURRENCY_CODE_PATTERN,
+  DATA_BIND_PATH_PATTERN,
   DATA_KEY_PATTERN,
   DIAGNOSTIC_ID_PATTERN,
+  ENTITY_NAME_PATTERN,
   FEATURE_ID_PATTERN,
   FIELD_NAME_PATTERN,
   FORM_BIND_PATH_PATTERN,
   IDEMPOTENCY_KEY_PATTERN,
   INPUT_FIELD_PATTERN,
   ITEM_BIND_PATH_PATTERN,
+  KIND_LIMITS,
   LIMITS,
   MEASURE_KEY_PATTERN,
   MESSAGE_PATTERN,
   OPAQUE_ID_PATTERN,
+  OPTION_MEMBER_PATTERN,
   PAGE_SLUG_PATTERN,
   PANEL_ID_PATTERN,
   PRIMITIVE_NAME_PATTERN,
@@ -187,5 +191,24 @@ describe('copied protocol constants', () => {
     expect(MESSAGE_PATTERN.source).toBe(ui('$defs/optionValue/pattern'));
     expect(PROBLEM_CODE_PATTERN.source).toBe(problem('$defs/problemCode/pattern'));
     expect(PROBLEM_TYPE_PATTERN.source).toBe(problem('properties/type/pattern'));
+  });
+
+  it('match the field kind (ADR-0035) schema bounds and patterns', () => {
+    expect(KIND_LIMITS.maxTextAreaLength).toBe(
+      ui('$defs/textAreaNode/properties/maxLength/maximum'),
+    );
+    expect(KIND_LIMITS.maxEntityNameLength).toBe(ui('$defs/entityName/maxLength'));
+    expect(KIND_LIMITS.maxEntityNameLength).toBe(
+      ui('$defs/referenceOptions/properties/value/maxLength'),
+    );
+    expect(DATA_BIND_PATH_PATTERN.source).toBe(ui('$defs/dataBinding/properties/bind/pattern'));
+    expect(ENTITY_NAME_PATTERN.source).toBe(ui('$defs/entityName/pattern'));
+    expect(OPTION_MEMBER_PATTERN.source).toBe(
+      ui('$defs/referenceOptions/properties/label/pattern'),
+    );
+    expect(OPTION_MEMBER_PATTERN.source).toBe(
+      ui('$defs/referenceOptions/properties/value/pattern'),
+    );
+    expect(LIMITS.maxSafeInteger).toBe(ui('$defs/minorUnits/maximum'));
   });
 });

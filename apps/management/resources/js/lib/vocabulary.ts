@@ -142,6 +142,19 @@ function quoted(items: readonly string[]): string {
   return list(items.map((item) => `“${item}”`));
 }
 
+/** New choices of choice fields (ADR-0035): "adds the choice “Urgent” to “Priority”". */
+function choiceParts(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: unknown) => {
+    const field = text(property(entry, 'field'));
+    const values = strings(property(entry, 'values'));
+    if (field === null || values.length === 0) return [];
+    return [
+      `adds ${values.length === 1 ? 'the choice' : 'the choices'} ${quoted(values)} to “${field}”`,
+    ];
+  });
+}
+
 function audience(value: unknown): string {
   const roles = strings(value);
   return roles.length === 0
@@ -198,6 +211,7 @@ export function describeChange(
         removed.length > 0
           ? `drops ${list(removed.map((field) => humanize(field).toLowerCase()))}`
           : null,
+        ...choiceParts(property(change.after, 'choices')),
       ].filter((part): part is string => part !== null);
       return parts.length === 0
         ? `Changes how ${records} records are stored`

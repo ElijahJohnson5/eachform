@@ -8,6 +8,8 @@ import { anchorOf, authorizeAccess, authorizeRecord, pageAccess } from './panel-
 import type { CheckedPanel, PageAccess } from './panel-checks.ts';
 import { PanelDrop } from './panel-scope.ts';
 import type { PanelScope } from './panel-scope.ts';
+import { recordComparator } from './query-order.ts';
+import type { RecordOrder } from './query-order.ts';
 import { StorageError } from './storage/errors.ts';
 import { protocolRecord } from './storage/record.ts';
 import type { FeatureRecord as StoredRecord } from './storage/record.ts';
@@ -176,14 +178,16 @@ export function readFilter(
 
 /**
  * Runs a page query: {@link scanQuery} (at most {@link QUERY_SCAN_LIMIT} matching records,
- * ordered by (createdAt, id)), each kept only if {@link readFilter} allows it, cut to the query's
- * limit. `truncated` says more records may match.
+ * ordered by the tree's `orderBy` (ADR-0035; only the scanned records are ordered) or else
+ * (createdAt, id)), each kept only if {@link readFilter} allows it, cut to the query's limit.
+ * `truncated` says more records may match.
  */
 export async function runQuery(
   scope: PanelScope,
   checked: CheckedPanel,
   feature: string,
   query: ResolvedQuery,
+  order?: RecordOrder,
 ): Promise<QueryResult> {
   const {
     access,
@@ -193,7 +197,8 @@ export async function runQuery(
   let truncated = more;
   const filter = readFilter(scope, feature, query.collection, access);
   const items: FeatureRecord[] = [];
-  for (const record of scanned) {
+  const listed = order === undefined ? scanned : scanned.toSorted(recordComparator(order));
+  for (const record of listed) {
     // oxlint-disable-next-line no-await-in-loop -- one decision per anchor, stops at the limit
     if (!(await filter.allows(record))) continue;
     if (items.length === query.limit) {

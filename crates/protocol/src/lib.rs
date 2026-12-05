@@ -22,6 +22,7 @@ mod compat;
 mod documents;
 pub mod encoding;
 mod error;
+mod field_kinds;
 mod installations;
 mod json;
 mod limits;
@@ -50,9 +51,9 @@ pub use canonical::{
     CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,
 };
 pub use change_facts::{
-    AudienceChange, Authority, CHANGE_FACTS_VERSION, CapabilityUse, ChangeFacts, ChangeFactsError,
-    FACT_KINDS, Fact, GuardChange, PresentationChange, Reserved, Revision, RevisionRef,
-    SchemaIssue, change_facts_digest, derive_change_facts,
+    AddedChoices, AudienceChange, Authority, CHANGE_FACTS_VERSION, CapabilityUse, ChangeFacts,
+    ChangeFactsError, FACT_KINDS, Fact, GuardChange, PresentationChange, Reserved, Revision,
+    RevisionRef, SchemaIssue, change_facts_digest, derive_change_facts,
 };
 pub use checks::{
     BUILT_MANIFEST_PATH, MAX_PATH_SEGMENTS, MAX_SOURCE_BUNDLE_BYTES, MAX_SOURCE_FILE_BYTES,
@@ -64,6 +65,7 @@ pub use compat::{
 };
 pub use documents::{Document, SCHEMA_BASE_URI, embedded_schema_files};
 pub use error::{ProtocolError, Stage};
+pub use field_kinds::{added_choices, check_order, kind_field_fits};
 pub use installations::{
     AckError, DenyEntry, DisableEntry, EnvironmentRef, HealthState, IndexError, InstallationIndex,
     InstallationSnapshot, KillSwitchPolicy, KillSwitchStatus, RuntimeAck, RuntimeHealthReport,

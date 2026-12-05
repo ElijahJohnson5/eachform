@@ -254,7 +254,7 @@ export async function runPanel(
           const { aggregate } = entry;
           const result = await limited(async () =>
             aggregate === undefined
-              ? runQuery(scope, checked, panel.feature, entry.query)
+              ? runQuery(scope, checked, panel.feature, entry.query, entry.order)
               : runAggregate(scope, checked, panel.feature, entry.query, aggregate),
           );
           return [entry.key, result] as const;

@@ -6,7 +6,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 
-import { checkStorageCompatibility, checkTreeStorage, validateValue } from './index.ts';
+import {
+  FIELD_KIND_KEYWORDS,
+  checkStorageCompatibility,
+  checkTreeStorage,
+  validateValue,
+} from './index.ts';
 import type { Issue } from './index.ts';
 
 interface Case {
@@ -67,6 +72,8 @@ describe('record schemas', () => {
 
   it.each(records)('%s compiles with Ajv strict mode', (_name, record) => {
     const ajv = new Ajv2020({ strict: true, validateFormats: false });
+    // The field kind annotations (ADR-0035): keywords a strict validator must be told about.
+    for (const keyword of FIELD_KIND_KEYWORDS) ajv.addKeyword({ keyword, schemaType: 'string' });
     expect(ajv.validateSchema(record)).toBe(true);
     expect(() => ajv.compile(record)).not.toThrow();
   });

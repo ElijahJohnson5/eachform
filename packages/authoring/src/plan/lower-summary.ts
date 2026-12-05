@@ -3,12 +3,14 @@
  * `where` like a list's, literals or `slot.*`) with one measure per tile and group, keyed by the
  * tile's or group's id, and one `summary` node naming them. Tile `where` constants become the
  * measure's literal `where`; a group's `by` its `groupBy`. A tile link points at the target
- * page's slug with literal context (the checker refuses anything else).
+ * page's slug with literal context (the checker refuses anything else). A sum of a money field
+ * is money in its currency, and a breakdown by a choice reads its labels (`summary-kinds.ts`).
  */
 
 import type { FeaturePlan, PlanBinding, PlanLink, SummaryView } from '@eachform/protocol';
 
 import { bindingKind } from './binding.ts';
+import { choiceLabelsOf, summaryFormat } from './summary-kinds.ts';
 
 /** A plan binding of a query value: a literal, or the route context as `slot.<path>`. */
 function queryValue(binding: PlanBinding): unknown {
@@ -17,11 +19,6 @@ function queryValue(binding: PlanBinding): unknown {
   if (bound.kind === 'context') return { bind: `slot.${bound.path}` };
   throw new Error('a summary filters on literals or the route context (check the plan first)');
 }
-
-const formatOf = (item: { format?: string; currency?: string }): Record<string, unknown> => ({
-  ...(item.format === undefined ? {} : { format: item.format }),
-  ...(item.currency === undefined ? {} : { currency: item.currency }),
-});
 
 /** A tile link: the target page's slug and literal context. */
 function tileLink(link: PlanLink, plan: FeaturePlan): Record<string, unknown> {
@@ -51,7 +48,8 @@ export function summaryView(
   key: string,
   plan: FeaturePlan | undefined,
 ): { source: unknown; node: unknown } {
-  if (plan?.collections?.[view.collection] === undefined) {
+  const collection = plan?.collections?.[view.collection];
+  if (plan === undefined || collection === undefined) {
     throw new Error(`unknown collection ${view.collection} (check the plan first)`);
   }
   const aggregate: Record<string, unknown> = {};
@@ -90,15 +88,17 @@ export function summaryView(
   const tiles: Record<string, unknown>[] = [];
   for (const tile of view.tiles ?? []) {
     const node: Record<string, unknown> = { measure: tile.id, label: tile.label };
-    Object.assign(node, formatOf(tile));
+    Object.assign(node, summaryFormat(collection, tile));
     if (tile.link !== undefined) node['link'] = tileLink(tile.link, plan);
     tiles.push(node);
   }
   const groups: Record<string, unknown>[] = [];
   for (const group of view.groups ?? []) {
     const node: Record<string, unknown> = { measure: group.id, label: group.label };
-    Object.assign(node, formatOf(group));
-    if (group.options !== undefined) node['options'] = group.options;
+    Object.assign(node, summaryFormat(collection, group));
+    // A breakdown by a choice reads as the plan's forms and lists label it, unless it says.
+    const options = group.options ?? choiceLabelsOf(plan, view.collection, group.by);
+    if (options !== undefined) node['options'] = options;
     groups.push(node);
   }
   return {

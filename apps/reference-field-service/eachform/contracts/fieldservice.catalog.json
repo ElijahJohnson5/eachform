@@ -100,6 +100,10 @@
           "type": "reads"
         },
         {
+          "target": "resource:users.list",
+          "type": "reads"
+        },
+        {
           "target": "action:jobs.addInternalNote",
           "type": "triggers"
         },
@@ -152,6 +156,7 @@
         {
           "entity": "job",
           "field": "/items/id",
+          "label": "/items/title",
           "target": "resource:jobs.get",
           "type": "names"
         }
@@ -160,6 +165,28 @@
       "schemas": {
         "input": "resource.jobs.list.input",
         "output": "resource.jobs.list.output"
+      },
+      "version": "1.0.0"
+    },
+    "resource:users.list": {
+      "authorable": true,
+      "description": "The people of the signed-in user’s organization, by name, with their role.",
+      "kind": "resource",
+      "meaning": "Each item is a member of the organization: a technician, supervisor or admin.",
+      "name": "users.list",
+      "permissions": ["jobs.read"],
+      "relationships": [
+        {
+          "entity": "user",
+          "field": "/items/id",
+          "label": "/items/name",
+          "type": "names"
+        }
+      ],
+      "roles": ["technician", "supervisor", "admin"],
+      "schemas": {
+        "input": "resource.users.list.input",
+        "output": "resource.users.list.output"
       },
       "version": "1.0.0"
     },
@@ -186,7 +213,7 @@
     }
   },
   "catalogVersion": 2,
-  "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869",
+  "contract": "sha256:c3e85da1458f7a8330fcc57300064d02a2133de9cc9393b3e96f94f50ca55093",
   "diagnostics": [],
   "environment": "development",
   "renderer": {
@@ -201,6 +228,11 @@
       "checkbox",
       "input",
       "select",
+      "dateInput",
+      "dateTimeInput",
+      "moneyInput",
+      "textArea",
+      "referenceSelect",
       "list",
       "button",
       "link",
@@ -217,6 +249,11 @@
       "checkbox",
       "input",
       "select",
+      "dateInput",
+      "dateTimeInput",
+      "moneyInput",
+      "textArea",
+      "referenceSelect",
       "list",
       "link",
       "summary"
@@ -544,6 +581,41 @@
       "required": ["items"],
       "type": "object"
     },
+    "resource.users.list.input": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "resource.users.list.output": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "role": {
+                "enum": ["technician", "supervisor", "admin"]
+              }
+            },
+            "required": ["id", "name", "role"],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "required": ["items"],
+      "type": "object"
+    },
     "slot.job.details.sidebar.context": {
       "additionalProperties": false,
       "properties": {
@@ -558,7 +630,18 @@
     }
   },
   "storage": {
-    "fieldTypes": ["boolean", "enum", "integer", "number", "string"],
+    "fieldTypes": [
+      "boolean",
+      "enum",
+      "integer",
+      "number",
+      "string",
+      "date",
+      "dateTime",
+      "longText",
+      "money",
+      "reference"
+    ],
     "limits": {
       "collections": 16,
       "fieldsPerCollection": 64,

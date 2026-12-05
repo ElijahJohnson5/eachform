@@ -188,6 +188,14 @@ export function checkResourceView(
   };
   for (const [index, displayed] of view.fields.entries()) {
     checkDisplayed(displayed.value, `${vat}/fields/${index}/value`, scope);
+    if (displayed.options !== undefined) {
+      report(
+        'plan.field.options',
+        `${vat}/fields/${index}/options`,
+        'only a record field that is an enum has options to label',
+        'Remove options.',
+      );
+    }
   }
   checkLinks(ctx, view.links, vat, (binding, at) => checkDisplayed(binding, at, scope));
 }

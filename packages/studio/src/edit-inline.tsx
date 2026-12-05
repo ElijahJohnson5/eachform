@@ -1,12 +1,10 @@
 'use client';
 
-// Small edit-mode controls: text renamed in place, and the "+ Field" form.
+// Small edit-mode controls: text renamed in place ("+ Field" is `add-field-form.tsx`).
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { FIELD_TYPES } from './edit-ops.ts';
-import type { FieldType } from './edit-ops.ts';
 import { Icon } from './ui.tsx';
 
 const MAX_LABEL = 80;
@@ -72,98 +70,5 @@ export function InlineName({
       </span>
       <Icon name="pencil" />
     </button>
-  );
-}
-
-/** The "+ Field" form: a name, a type, and whether it must be filled in. */
-export function AddFieldForm({
-  requiredAllowed,
-  disabled,
-  onAdd,
-  onCancel,
-}: {
-  readonly requiredAllowed: boolean;
-  readonly disabled: boolean;
-  readonly onAdd: (input: { label: string; type: FieldType; required: boolean }) => void;
-  readonly onCancel: () => void;
-}): ReactNode {
-  const id = useId();
-  const [label, setLabel] = useState('');
-  const [type, setType] = useState<FieldType>('text');
-  const [required, setRequired] = useState(false);
-  return (
-    <form
-      className="ef-add-field"
-      aria-label="New field"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (disabled || label.trim() === '') return;
-        onAdd({ label: label.trim(), type, required: required && requiredAllowed });
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel();
-      }}
-    >
-      <div className="ef-add-field__row">
-        <label className="ef-add-field__label" htmlFor={`${id}-name`}>
-          Name
-        </label>
-        <input
-          id={`${id}-name`}
-          className="ef-input"
-          value={label}
-          maxLength={MAX_LABEL}
-          autoFocus
-          onChange={(event) => setLabel(event.target.value)}
-        />
-      </div>
-      <div className="ef-add-field__row">
-        <label className="ef-add-field__label" htmlFor={`${id}-type`}>
-          Type
-        </label>
-        <select
-          id={`${id}-type`}
-          className="ef-input"
-          value={type}
-          onChange={(event) => {
-            const chosen = FIELD_TYPES.find((candidate) => candidate.value === event.target.value);
-            if (chosen) setType(chosen.value);
-          }}
-        >
-          {FIELD_TYPES.map((candidate) => (
-            <option key={candidate.value} value={candidate.value}>
-              {candidate.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <label className="ef-add-field__check">
-        <input
-          type="checkbox"
-          checked={required && requiredAllowed}
-          disabled={!requiredAllowed}
-          aria-describedby={requiredAllowed ? undefined : `${id}-required`}
-          onChange={(event) => setRequired(event.target.checked)}
-        />
-        Required
-      </label>
-      {requiredAllowed ? null : (
-        <p id={`${id}-required`} className="ef-add-field__hint">
-          Records saved before this change have no value for it, so it can only be optional.
-        </p>
-      )}
-      <div className="ef-add-field__actions">
-        <button
-          type="submit"
-          className="ef-button ef-button--primary"
-          disabled={disabled || label.trim() === ''}
-        >
-          Add field
-        </button>
-        <button type="button" className="ef-button ef-button--quiet" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </form>
   );
 }

@@ -9,7 +9,7 @@ import { defaultComponents } from './components.tsx';
 import type { HostComponents } from './components.tsx';
 import type { EachformErrorEvent } from './events.ts';
 import { defaultFormatValue } from './render.tsx';
-import type { ValueFormatter } from './render.tsx';
+import type { EntityHref, ValueFormatter } from './render.tsx';
 
 export type { EachformErrorEvent, EachformErrorKind } from './events.ts';
 
@@ -33,6 +33,12 @@ export interface EachformProviderProps {
   readonly components?: Partial<HostComponents>;
   /** Display formatting for bound and literal values (default: {@link defaultFormatValue}). */
   readonly formatValue?: ValueFormatter;
+  /**
+   * The host's URL for an entity a feature references (ADR-0035), e.g. `(entity, id) => entity
+   * === 'job' ? `/jobs/${encodeURIComponent(id)}` : undefined`. The id is untrusted: encode it.
+   * Without it, references show their names as plain text.
+   */
+  readonly entityHref?: EntityHref;
   /** Default for `FeatureSlot`'s `panelErrors` (default `'fallback'`). */
   readonly panelErrors?: PanelErrorDisplay;
   /** Called for every slot or panel failure. Defaults to a `console.warn` without data values. */
@@ -44,6 +50,7 @@ export interface EachformConfig {
   readonly client: EachformBrowserClient;
   readonly components: HostComponents;
   readonly formatValue: ValueFormatter;
+  readonly entityHref?: EntityHref;
   readonly panelErrors: PanelErrorDisplay;
   readonly onError: (event: EachformErrorEvent) => void;
 }
@@ -70,6 +77,11 @@ function mergeComponents(overrides: Partial<HostComponents> | undefined): HostCo
     Checkbox: overrides.Checkbox ?? defaultComponents.Checkbox,
     Input: overrides.Input ?? defaultComponents.Input,
     Select: overrides.Select ?? defaultComponents.Select,
+    DateInput: overrides.DateInput ?? defaultComponents.DateInput,
+    DateTimeInput: overrides.DateTimeInput ?? defaultComponents.DateTimeInput,
+    MoneyInput: overrides.MoneyInput ?? defaultComponents.MoneyInput,
+    TextArea: overrides.TextArea ?? defaultComponents.TextArea,
+    ReferenceSelect: overrides.ReferenceSelect ?? defaultComponents.ReferenceSelect,
     List: overrides.List ?? defaultComponents.List,
     ListItem: overrides.ListItem ?? defaultComponents.ListItem,
     Link: overrides.Link ?? defaultComponents.Link,
@@ -93,6 +105,7 @@ export function EachformProvider({
   endpoint,
   components,
   formatValue = defaultFormatValue,
+  entityHref,
   panelErrors = 'fallback',
   onError = warn,
   children,
@@ -108,8 +121,15 @@ export function EachformProvider({
     () =>
       activeClient === null
         ? null
-        : { client: activeClient, components: merged, formatValue, panelErrors, onError },
-    [activeClient, merged, formatValue, panelErrors, onError],
+        : {
+            client: activeClient,
+            components: merged,
+            formatValue,
+            ...(entityHref === undefined ? {} : { entityHref }),
+            panelErrors,
+            onError,
+          },
+    [activeClient, merged, formatValue, entityHref, panelErrors, onError],
   );
   return <EachformContext value={config}>{children}</EachformContext>;
 }

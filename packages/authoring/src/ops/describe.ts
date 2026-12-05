@@ -11,7 +11,6 @@ import {
   collectionOf,
   fieldSchemaOf,
   isCollectionView,
-  isEditField,
   pageOf,
   recordFieldOf,
   viewOf,
@@ -52,30 +51,83 @@ export function fieldLabel(plan: FeaturePlan, collection: string, field: string)
   return schema?.title ?? words(field);
 }
 
-/** How a choice reads: its option label in a form, or the value in words. */
+/**
+ * How a new choice reads when nobody said (ADR-0035): a value in lower case in words with a
+ * capital (`high` → "High", `in_progress` → "In progress"); any other value as it was written.
+ */
+export function choiceWords(value: string): string {
+  if (value !== value.toLowerCase()) return value;
+  const spaced = value.replaceAll(/[_-]+/g, ' ').trim();
+  if (spaced === '') return value;
+  return `${spaced.charAt(0).toUpperCase()}${spaced.slice(1)}`;
+}
+
+/** Labels for each of `values` as they read when nobody said ({@link choiceWords}). */
+export function choiceWordsFor(values: readonly string[]): Record<string, string> {
+  return Object.fromEntries(values.map((value) => [value, choiceWords(value)]));
+}
+
+/** A choice's option label in a form or a list, if any entry of the field gives one. */
+function labelledChoice(
+  plan: FeaturePlan,
+  collection: string,
+  field: string,
+  value: string,
+): string | undefined {
+  for (const { view } of viewsOver(plan, collection)) {
+    for (const entry of view.fields) {
+      if (recordFieldOf(entry) !== field || !('options' in entry) || !entry.options) continue;
+      const label = Object.hasOwn(entry.options, value) ? entry.options[value] : undefined;
+      if (label !== undefined) return label;
+    }
+  }
+  return undefined;
+}
+
+/** How a choice reads: its option label in a form or a list, or the value in words. */
 export function choiceLabel(
   plan: FeaturePlan,
   collection: string,
   field: string,
   value: string,
 ): string {
-  for (const { view } of viewsOver(plan, collection)) {
-    for (const entry of view.fields) {
-      if (!isEditField(entry) || entry.field !== field || entry.options === undefined) continue;
-      const label = Object.hasOwn(entry.options, value) ? entry.options[value] : undefined;
-      if (label !== undefined) return label;
-    }
-  }
-  return words(value);
+  return labelledChoice(plan, collection, field, value) ?? words(value);
+}
+
+/** Options for a new entry of a choice field: each value's label elsewhere, or in words. */
+export function choiceOptions(
+  plan: FeaturePlan,
+  collection: string,
+  field: string,
+  values: readonly string[],
+): Record<string, string> {
+  return Object.fromEntries(
+    values.map((value) => [
+      value,
+      labelledChoice(plan, collection, field, value) ?? choiceWords(value),
+    ]),
+  );
 }
 
 /** The kind of value a field holds, in words. */
 export function typeWords(schema: FieldSchema): string {
   switch (schema.type) {
     case 'string':
-      return schema.enum === undefined ? 'text' : 'choice';
+      switch (schema.kind) {
+        case 'date':
+          return 'date';
+        case 'dateTime':
+          return 'date and time';
+        case 'longText':
+          return 'long text';
+        case 'reference':
+          // What it names: "person" for the host's users, else the entity in words ("job").
+          return schema.entity === 'user' ? 'person' : words(schema.entity ?? '').toLowerCase();
+        default:
+          return schema.enum === undefined ? 'text' : 'choice';
+      }
     case 'integer':
-      return 'whole number';
+      return schema.kind === 'money' ? `amount in ${schema.currency ?? ''}` : 'whole number';
     case 'number':
       return 'number';
     case 'boolean':
@@ -85,6 +137,24 @@ export function typeWords(schema: FieldSchema): string {
     default:
       return 'group of values';
   }
+}
+
+/** The order of a list sorted by a field of `schema`, in words: "earliest first", "A to Z". */
+export function sortWords(schema: FieldSchema | undefined, descending: boolean): string {
+  const [up, down] = ((): [string, string] => {
+    if (schema?.type === 'string' && (schema.kind === 'date' || schema.kind === 'dateTime')) {
+      return ['earliest first', 'latest first'];
+    }
+    if (schema?.type === 'string' && schema.enum !== undefined) {
+      return ['in the order of its choices', 'in reverse order of its choices'];
+    }
+    if (schema?.type === 'integer' || schema?.type === 'number') {
+      return ['lowest first', 'highest first'];
+    }
+    if (schema?.type === 'boolean') return ['no first', 'yes first'];
+    return ['A to Z', 'Z to A'];
+  })();
+  return descending ? down : up;
 }
 
 export function pageName(plan: FeaturePlan, pageId: string): string {

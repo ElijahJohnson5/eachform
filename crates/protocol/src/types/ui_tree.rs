@@ -112,6 +112,11 @@ impl UiTree {
                 | UiNode::Checkbox { .. }
                 | UiNode::Input { .. }
                 | UiNode::Select { .. }
+                | UiNode::DateInput { .. }
+                | UiNode::DateTimeInput { .. }
+                | UiNode::MoneyInput { .. }
+                | UiNode::TextArea { .. }
+                | UiNode::ReferenceSelect { .. }
                 | UiNode::Link { .. }
                 | UiNode::Summary { .. } => {}
             }
@@ -216,10 +221,34 @@ pub struct QueryTemplate {
     /// Most records (1-50); [`DEFAULT_QUERY_LIMIT`] when absent. Never with `aggregate`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
+    /// Order of the records instead of creation time (ADR-0035).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_by: Option<QueryOrder>,
     /// Measures by key (ADR-0036): the data key binds to `{ measures, truncated }` instead of
     /// the records. Literal, so the runtime passes it through unchanged in the tree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aggregate: Option<BTreeMap<String, Measure>>,
+}
+
+/// The order of a query's records: by one top-level scalar field of the record body.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QueryOrder {
+    /// Record field.
+    pub field: String,
+    /// `asc` (default) or `desc`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<SortDirection>,
+}
+
+/// Ascending or descending.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SortDirection {
+    /// Smallest first.
+    Asc,
+    /// Largest first.
+    Desc,
 }
 
 /// One measure of an aggregate query: a count or a sum, optionally of only the records whose

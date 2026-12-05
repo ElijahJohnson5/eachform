@@ -693,6 +693,24 @@
     },
     "valid/ui-tree/summary.json": {
       "digest": "sha256:14270c4fab1ee5cbb640acf8b5e7ea99032a046a0c9655aea2987f2db973375d"
+    },
+    "valid/change-facts/added-choice.json": {
+      "digest": "sha256:d3179a396ae55ff08ec24bd1d66f601868707994440d649ec6f9dc73d319a635"
+    },
+    "valid/feature-storage/field-kinds.json": {
+      "digest": "sha256:b1775e04f33be2a50f1b456cd71f0cd79e7eb9adeb1993e48157f98fd66daa3e"
+    },
+    "valid/submit-request/form-clear-field.json": {
+      "digest": "sha256:67c3332971ba62dc6469bec911167d6209efa05011c0a56988bf4cef3148e3ae"
+    },
+    "valid/submit-request/form-long-text.json": {
+      "digest": "sha256:02adc329667b11dfc5f209901ab98af455c45f36610dbb8f2c7404578919fa75"
+    },
+    "valid/ui-tree/field-kinds.json": {
+      "digest": "sha256:1b723f162b891b419e50aef8a7c6cf201a8c4481a18f213f334ff05ad2d20e42"
+    },
+    "valid/ui-tree/key-value-choice.json": {
+      "digest": "sha256:0d830112746df6009766cfbf0afe52b12a3c3b96506b490ad591b36ba034043a"
     }
   },
   "invalid": {
@@ -3096,17 +3114,9 @@
       "stage": "schema",
       "reason": "field names are lowerCamelCase"
     },
-    "invalid/submit-request/value-null.json": {
-      "stage": "schema",
-      "reason": "empty fields are left out, not null"
-    },
     "invalid/submit-request/value-object.json": {
       "stage": "schema",
       "reason": "values are scalars"
-    },
-    "invalid/submit-request/value-string-501.json": {
-      "stage": "schema",
-      "reason": "strings at most 500 code points"
     },
     "invalid/submit-response/missing-panel.json": {
       "stage": "schema",
@@ -3887,6 +3897,114 @@
     "invalid/feature-plan/summary-with-fields.json": {
       "stage": "schema",
       "reason": "a summary view has no fields"
+    },
+    "invalid/feature-storage/kind-reference-without-entity.json": {
+      "stage": "semantic",
+      "reason": "a reference names its entity"
+    },
+    "invalid/feature-storage/kind-entity-without-reference.json": {
+      "stage": "semantic",
+      "reason": "`entity` only with kind reference"
+    },
+    "invalid/feature-storage/kind-money-without-currency.json": {
+      "stage": "semantic",
+      "reason": "money names its currency"
+    },
+    "invalid/feature-storage/kind-currency-without-money.json": {
+      "stage": "semantic",
+      "reason": "`currency` only with kind money"
+    },
+    "invalid/feature-storage/kind-date-with-enum.json": {
+      "stage": "semantic",
+      "reason": "a kinded field has no enum"
+    },
+    "invalid/feature-storage/kind-reference-with-const.json": {
+      "stage": "semantic",
+      "reason": "a kinded field has no const"
+    },
+    "invalid/feature-storage/kind-date-with-max-length.json": {
+      "stage": "semantic",
+      "reason": "a date has no length bounds"
+    },
+    "invalid/feature-storage/kind-date-time-with-min-length.json": {
+      "stage": "semantic",
+      "reason": "an instant has no length bounds"
+    },
+    "invalid/feature-storage/kind-money-multiple-of.json": {
+      "stage": "semantic",
+      "reason": "money has no multipleOf"
+    },
+    "invalid/feature-storage/kind-nested-date-with-enum.json": {
+      "stage": "semantic",
+      "reason": "kinds are checked at every level"
+    },
+    "invalid/feature-storage/kind-unknown.json": {
+      "stage": "schema",
+      "reason": "a string kind is date, dateTime, longText or reference"
+    },
+    "invalid/feature-storage/kind-money-on-number.json": {
+      "stage": "schema",
+      "reason": "money is an integer of minor units, never a number"
+    },
+    "invalid/feature-storage/kind-currency-lowercase.json": {
+      "stage": "schema",
+      "reason": "an ISO 4217 code"
+    },
+    "invalid/feature-storage/kind-on-boolean.json": {
+      "stage": "schema",
+      "reason": "a boolean has no kind"
+    },
+    "invalid/ui-tree/reference-select-undeclared-data-key.json": {
+      "stage": "semantic",
+      "reason": "options bind a declared data key"
+    },
+    "invalid/ui-tree/key-value-format-undeclared-data-key.json": {
+      "stage": "semantic",
+      "reason": "a reference format binds a declared data key"
+    },
+    "invalid/ui-tree/date-input-outside-form.json": {
+      "stage": "semantic",
+      "reason": "fields only inside forms"
+    },
+    "invalid/ui-tree/text-area-duplicate-name.json": {
+      "stage": "semantic",
+      "reason": "field names unique per form"
+    },
+    "invalid/ui-tree/money-input-min-above-max.json": {
+      "stage": "semantic",
+      "reason": "min <= max"
+    },
+    "invalid/ui-tree/money-input-fractional-bound.json": {
+      "stage": "schema",
+      "reason": "minor units are integers"
+    },
+    "invalid/ui-tree/money-input-without-currency.json": {
+      "stage": "schema",
+      "reason": "money names its currency"
+    },
+    "invalid/ui-tree/reference-options-from-slot.json": {
+      "stage": "schema",
+      "reason": "options come from data the page reads"
+    },
+    "invalid/ui-tree/text-area-too-long.json": {
+      "stage": "schema",
+      "reason": "at most 10000 characters"
+    },
+    "invalid/ui-tree/query-order-direction.json": {
+      "stage": "schema",
+      "reason": "asc or desc"
+    },
+    "invalid/ui-tree/key-value-format-unknown.json": {
+      "stage": "schema",
+      "reason": "known value formats only"
+    },
+    "invalid/ui-tree/key-value-choice-no-labels.json": {
+      "stage": "schema",
+      "reason": "a choice format labels at least one value"
+    },
+    "invalid/submit-request/value-string-10001.json": {
+      "stage": "schema",
+      "reason": "strings at most 10,000 code points (a text area)"
     }
   }
 }

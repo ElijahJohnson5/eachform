@@ -2,6 +2,7 @@
 //! mirrored in `packages/protocol/src/semantic.ts`.
 
 mod documents;
+mod field_kinds;
 mod panels;
 mod summary;
 mod tree;

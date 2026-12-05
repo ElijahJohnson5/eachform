@@ -6,17 +6,74 @@
  * - `string`: a single-line text input of at most 500 characters (fewer if the schema says so)
  * - `integer`, `number` without `enum`: a number input bounded by `minimum`/`maximum`
  * - `boolean`: a checkbox
+ * - field kinds (ADR-0035): `date` a date input, `dateTime` a date and time input, `longText` a
+ *   text area (at most 2000 characters unless the schema says otherwise, up to 10000), `money`
+ *   an amount input in the field's currency with the schema's bounds, `reference` a choice among
+ *   the entities a host resource lists (`references.ts`)
  * - anything else (`const`, numeric `enum`, `array`, `object`): not editable
  */
 
 /** Most characters a text input accepts (`ui-tree` `maxLength`). */
 export const MAX_TEXT_INPUT = 500;
 
+/** Characters a long text field takes without its own `maxLength`, and the most it may take. */
+export const DEFAULT_LONG_TEXT = 2000;
+export const MAX_LONG_TEXT = 10_000;
+
 export type Control =
   | { readonly kind: 'select'; readonly values: readonly string[] }
   | { readonly kind: 'text'; readonly maxLength: number }
   | { readonly kind: 'number'; readonly min?: number; readonly max?: number }
-  | { readonly kind: 'checkbox' };
+  | { readonly kind: 'checkbox' }
+  | { readonly kind: 'date' }
+  | { readonly kind: 'dateTime' }
+  | { readonly kind: 'textArea'; readonly maxLength: number }
+  | {
+      readonly kind: 'money';
+      readonly currency: string;
+      readonly min?: number;
+      readonly max?: number;
+    }
+  | { readonly kind: 'reference'; readonly entity: string };
+
+/** The field kind of a record property (ADR-0035), if it has one. */
+export function fieldKind(property: unknown): string | undefined {
+  if (!isObject(property)) return undefined;
+  const kind = property['kind'];
+  return typeof kind === 'string' ? kind : undefined;
+}
+
+/** The control of a kinded property; `undefined` for a property without a kind. */
+function kindControl(property: Readonly<Record<string, unknown>>): Control | undefined {
+  switch (property['kind']) {
+    case 'date':
+      return { kind: 'date' };
+    case 'dateTime':
+      return { kind: 'dateTime' };
+    case 'longText': {
+      const max = property['maxLength'];
+      return {
+        kind: 'textArea',
+        maxLength:
+          typeof max === 'number' ? Math.min(Math.max(max, 1), MAX_LONG_TEXT) : DEFAULT_LONG_TEXT,
+      };
+    }
+    case 'money': {
+      const min = property['minimum'];
+      const max = property['maximum'];
+      return {
+        kind: 'money',
+        currency: String(property['currency']),
+        ...(typeof min === 'number' && Number.isSafeInteger(min) ? { min } : {}),
+        ...(typeof max === 'number' && Number.isSafeInteger(max) ? { max } : {}),
+      };
+    }
+    case 'reference':
+      return { kind: 'reference', entity: String(property['entity']) };
+    default:
+      return undefined;
+  }
+}
 
 const OPTION_INVALID =
   // oxlint-disable-next-line no-control-regex -- the `message` rules exclude control characters
@@ -31,9 +88,15 @@ function codePoints(value: string): number {
 }
 
 /** The control for a record property's schema, or why it cannot be edited in a view. */
-export function controlFor(property: unknown): Control | { readonly problem: string } {
+export function controlFor(
+  property: unknown,
+  /** Whether `kind` (ADR-0035) applies: record fields, not host action inputs. */
+  kinds = true,
+): Control | { readonly problem: string } {
   if (!isObject(property)) return { problem: 'it is not declared by the record schema' };
   if (Object.hasOwn(property, 'const')) return { problem: 'it has a fixed value (`const`)' };
+  const kinded = kinds ? kindControl(property) : undefined;
+  if (kinded !== undefined) return kinded;
   const type = property['type'];
   const values = property['enum'];
   switch (type) {

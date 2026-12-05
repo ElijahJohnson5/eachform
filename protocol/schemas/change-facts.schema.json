@@ -264,7 +264,7 @@
     },
     "schemaAdditive": {
       "title": "SchemaAdditiveFact",
-      "description": "An existing collection's schema changes in a way storage accepts for records already saved (the protocol's collection compatibility check passes): new optional `fields`, new `indexes` on them, and other `changes` (`description`, `maxRecordBytes` increased, `maxRecordsPerTenant`). `pages`: the pages that show or edit a new field.",
+      "description": "An existing collection's schema changes in a way storage accepts for records already saved (the protocol's collection compatibility check passes): new optional `fields`, new `indexes` on them, new values of existing choice fields (`choices`), and other `changes` (`description`, `maxRecordBytes` increased, `maxRecordsPerTenant`). `pages`: the pages that show or edit a new field.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -289,6 +289,27 @@
           "maxItems": 3,
           "uniqueItems": true,
           "items": { "enum": ["description", "maxRecordBytes", "maxRecordsPerTenant"] }
+        },
+        "choices": {
+          "description": "Values added to the `enum` of existing string fields (ADR-0035), by field name: records saved before keep one of the earlier values, so a wider choice is additive. Absent when no field gained a value.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "values"],
+            "properties": {
+              "field": { "$ref": "common.schema.json#/$defs/fieldName" },
+              "values": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "uniqueItems": true,
+                "items": { "type": "string", "maxLength": 500 }
+              }
+            }
+          }
         },
         "pages": { "$ref": "#/$defs/pages" }
       }

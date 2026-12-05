@@ -7,12 +7,14 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { AddFieldForm } from './edit-inline.tsx';
+import { AddChoiceForm } from './add-choice-form.tsx';
+import { AddFieldForm } from './add-field-form.tsx';
 import { InlineName } from './edit-inline.tsx';
-import { addField, hide, renameField, reorder, show } from './edit-ops.ts';
+import { addChoice, addField, hide, renameField, reorder, show } from './edit-ops.ts';
 import type { Batch } from './edit-ops.ts';
 import { useReorder } from './edit-reorder.ts';
-import type { OutlinePage, OutlineView } from './types.ts';
+import { ListOrderPicker } from './list-order.tsx';
+import type { DraftOutline, OutlinePage, OutlineView } from './types.ts';
 import { Icon } from './ui.tsx';
 
 const VIEW_WORDS: Readonly<Record<string, string>> = {
@@ -33,12 +35,15 @@ export function viewName(view: OutlineView): string {
 export function ViewFields({
   page,
   view,
+  kinds = {},
   busy,
   onEdit,
   announce,
 }: {
   readonly page: OutlinePage;
   readonly view: OutlineView;
+  /** The field types and references the host supports, for "+ Field". */
+  readonly kinds?: Pick<DraftOutline, 'fieldTypes' | 'references'>;
   readonly busy: boolean;
   readonly onEdit: (batch: Batch) => void;
   /** Says something to screen readers (politely). */
@@ -46,6 +51,8 @@ export function ViewFields({
 }): ReactNode {
   const hintId = useId();
   const [adding, setAdding] = useState(false);
+  /** The choice field a new choice is being written for. */
+  const [choosing, setChoosing] = useState<string | null>(null);
   const keys = view.fields.map((field) => field.key);
   const byKey = new Map(view.fields.map((field) => [field.key, field]));
   const reorderer = useReorder({
@@ -64,6 +71,7 @@ export function ViewFields({
       <p id={hintId} className="ef-visually-hidden">
         To move a field, press Space or Enter on its handle, then the arrow keys.
       </p>
+      {view.order ? <ListOrderPicker page={page} view={view} busy={busy} onEdit={onEdit} /> : null}
       {order.length === 0 ? <p className="ef-edit-view__empty">No fields shown.</p> : null}
       <ol className="ef-edit-fields">
         {order.map((key, index) => {
@@ -96,6 +104,22 @@ export function ViewFields({
                 disabled={busy}
                 onRename={(label) => onEdit(renameField(page, view, field, label))}
               />
+              {field.choices ? (
+                <button
+                  type="button"
+                  className="ef-edit-field__choice"
+                  aria-label={`Add a choice to ${field.label}`}
+                  title="Add a choice"
+                  aria-expanded={choosing === key}
+                  aria-disabled={busy || undefined}
+                  onClick={() => {
+                    if (!busy) setChoosing(choosing === key ? null : key);
+                  }}
+                >
+                  <Icon name="plus" />
+                  <span aria-hidden="true">Choice</span>
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="ef-icon-button ef-edit-field__hide"
@@ -111,6 +135,20 @@ export function ViewFields({
           );
         })}
       </ol>
+      {choosing !== null && byKey.get(choosing)?.choices ? (
+        <AddChoiceForm
+          field={byKey.get(choosing)?.label ?? ''}
+          choices={byKey.get(choosing)?.choices ?? []}
+          disabled={busy}
+          onCancel={() => setChoosing(null)}
+          onAdd={(label) => {
+            const field = byKey.get(choosing);
+            const batch = field ? addChoice(view, field, label) : null;
+            if (batch) onEdit(batch);
+            setChoosing(null);
+          }}
+        />
+      ) : null}
       {view.hidden.length > 0 ? (
         <div className="ef-edit-hidden">
           <p className="ef-edit-hidden__title">Hidden here</p>
@@ -139,10 +177,11 @@ export function ViewFields({
         adding ? (
           <AddFieldForm
             requiredAllowed={view.requiredAllowed}
+            kinds={kinds}
             disabled={busy}
             onCancel={() => setAdding(false)}
             onAdd={(input) => {
-              const batch = addField(page, view, input);
+              const batch = addField(page, view, input, kinds);
               if (batch) onEdit(batch);
               setAdding(false);
             }}

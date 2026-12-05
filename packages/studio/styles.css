@@ -2404,6 +2404,36 @@
   flex: none;
 }
 
+/* "+ Choice": a labelled pill, so the row says what the plus adds. */
+.ef-edit-field__choice {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 10px 0 6px;
+  border: 1px dashed var(--ef-color-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ef-color-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.ef-edit-field__choice:hover {
+  border-style: solid;
+  background: var(--ef-color-sunken);
+  color: var(--ef-color-ink);
+}
+
+.ef-edit-field__choice[aria-expanded='true'] {
+  border-style: solid;
+  border-color: var(--ef-color-accent);
+  background: var(--ef-color-accent-soft);
+  color: var(--ef-color-accent);
+}
+
 /* A summary's tiles and breakdowns (ADR-0036): a name to rename, and what it counts below it. */
 .ef-edit-summary__part {
   display: flex;
@@ -2649,4 +2679,45 @@
 
 :where(.eachform-draft__page) {
   padding: 12px;
+}
+
+/* "+ Field" choices and a list's order (ADR-0035). */
+.ef-add-field__row--top {
+  align-items: start;
+}
+
+.ef-add-field__row--top .ef-add-field__label {
+  padding-top: 6px;
+}
+
+.ef-add-field__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ef-add-field__choices {
+  resize: vertical;
+  min-height: 4.5rem;
+}
+
+.ef-list-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.ef-list-order__label {
+  color: var(--ef-color-muted);
+  font-weight: 600;
+}
+
+.ef-list-order__select {
+  flex: 1 1 12rem;
+  /* Long option names ("Priority, in reverse order of its choices") must not widen the panel. */
+  min-width: 0;
+  max-width: 20rem;
 }

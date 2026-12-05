@@ -23,12 +23,15 @@ import {
   PREVIEW_SAVED,
   applyPreviewSubmit,
   isObject,
+  mergedBody,
   recordData,
   rejected,
   resolveObject,
   resolveValue,
 } from './preview-bind.ts';
 import type { PreviewAction, PreviewRecord, PreviewWrite } from './preview-bind.ts';
+import { ordered, previewOrder } from './preview-order.ts';
+import type { PreviewChoices } from './preview-order.ts';
 import type { ValidPanel } from './protocol.ts';
 import { validatePanel } from './validate.ts';
 
@@ -38,6 +41,8 @@ export interface LivePreviewPageClientOptions {
    * render for this person. Studio passes its relay's `preview/resolve`.
    */
   readonly read: (request: PageRequest, options: FetchSlotOptions) => Promise<ValidPanel | null>;
+  /** Choice fields' values in declared order, for lists ordered by one (ADR-0035). */
+  readonly choices?: PreviewChoices;
   /** Called with each write a form would have made (after the overlay changed). */
   readonly onWrite?: (write: PreviewWrite) => void;
   /** Called with each host action a form would have run (never run). */
@@ -90,7 +95,7 @@ class Overlay {
       version: previous.version + 1,
       updatedAt: new Date().toISOString(),
       updatedBy: PREVIEW_ACTOR,
-      body: { ...previous.body, ...values },
+      body: mergedBody(previous.body, values),
     };
     if (created && index >= 0) created[index] = next;
     else this.#saved.set(key(collection, id), next);
@@ -118,7 +123,12 @@ class Overlay {
  * live one, a list shows saved records as saved and created ones that match its filter at the
  * end; a summary's numbers stay as read. `null` when a record the page is about exists neither live nor in the overlay.
  */
-function compose(live: ValidPanel, pageContext: JsonObject, overlay: Overlay): ValidPanel | null {
+function compose(
+  live: ValidPanel,
+  pageContext: JsonObject,
+  overlay: Overlay,
+  choices?: PreviewChoices,
+): ValidPanel | null {
   const data: Record<string, JsonValue> = { ...live.data };
   const scope = { slot: pageContext };
   for (const [name, source] of Object.entries(live.tree.data)) {
@@ -151,8 +161,10 @@ function compose(live: ValidPanel, pageContext: JsonObject, overlay: Overlay): V
         );
         if (matches) shown.push(recordData(record));
       }
+      // The host ordered its records; records made in the preview join them in that order.
+      const order = previewOrder(source.query, choices);
       data[name] = {
-        items: shown.slice(0, limit),
+        items: ordered(shown, order).slice(0, limit),
         truncated: shown.length > limit || (isObject(current) && current['truncated'] === true),
       };
     }
@@ -178,12 +190,12 @@ export function createLivePreviewPageClient(
       const live = await options.read(request, fetchOptions);
       if (live === null) return null;
       pages.set(pageKey(request), live);
-      return compose(live, request.pageContext, overlay);
+      return compose(live, request.pageContext, overlay, options.choices);
     },
 
     submitPageForm(submission: PageFormSubmission) {
       const live = pages.get(pageKey(submission));
-      const panel = live ? compose(live, submission.pageContext, overlay) : null;
+      const panel = live ? compose(live, submission.pageContext, overlay, options.choices) : null;
       if (!live || !panel) return Promise.resolve(rejected('Not part of this preview.'));
       const refused = applyPreviewSubmit(
         panel,
@@ -196,7 +208,7 @@ export function createLivePreviewPageClient(
       if (refused) return Promise.resolve(refused);
       return Promise.resolve({
         kind: 'ok',
-        panel: compose(live, submission.pageContext, overlay),
+        panel: compose(live, submission.pageContext, overlay, options.choices),
         idempotencyKey: PREVIEW_IDEMPOTENCY_KEY,
         message: PREVIEW_SAVED,
       });

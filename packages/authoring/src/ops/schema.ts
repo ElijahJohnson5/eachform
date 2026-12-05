@@ -36,6 +36,7 @@ const KIND_SCHEMAS: Readonly<Record<MemberKind, Json>> = {
   indexes: ref('collection/properties/indexes'),
   permissions: ref('featurePlan/properties/permissions'),
   limit: ref('collectionView/properties/limit'),
+  sort: ref('collectionView/properties/sort'),
   collection: ref('collection'),
   fieldSchema: ref('feature-storage.fieldSchema'),
   page: ref('page'),

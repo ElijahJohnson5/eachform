@@ -3,8 +3,10 @@
 
 import { createHash } from 'node:crypto';
 
-import { canonicalize } from '@eachform/protocol';
+import { canonicalize, isKindField } from '@eachform/protocol';
 import type { FieldError, FormNode } from '@eachform/protocol';
+import { kindValueProblem, referenceChoices } from '@eachform/protocol/values';
+import type { ReferenceChoice } from '@eachform/protocol/values';
 
 import { RouteError } from './browser-route.ts';
 import type { JsonObject, JsonValue } from './json-data.ts';
@@ -17,8 +19,24 @@ import { InvalidValues } from './submit-problems.ts';
 
 const DEFAULT_MAX_TEXT = 500;
 
+/**
+ * The options of a reference field (ADR-0035) from the page's data as this server just resolved
+ * it, never from the browser: a value outside them is refused.
+ */
+function choicesOf(field: FieldNode, data: Readonly<Record<string, unknown>>): ReferenceChoice[] {
+  if (field.type !== 'referenceSelect') return [];
+  const { items, value, label } = field.options;
+  return referenceChoices(evaluate(items, { data }), value, label);
+}
+
 /** Why a value does not fit its field, as plain text for the user (never the value). */
-function fieldProblem(field: FieldNode, value: JsonValue): string | undefined {
+function fieldProblem(
+  field: FieldNode,
+  value: JsonValue,
+  data: Readonly<Record<string, unknown>>,
+): string | undefined {
+  // The rules the renderer applies too (`@eachform/protocol/values`).
+  if (isKindField(field)) return kindValueProblem(field, value, choicesOf(field, data));
   if (field.type === 'checkbox')
     return typeof value === 'boolean' ? undefined : 'Must be checked or unchecked.';
   if (field.type === 'select') {
@@ -39,31 +57,69 @@ function fieldProblem(field: FieldNode, value: JsonValue): string | undefined {
   return [...value].length > max ? `Must be at most ${max} characters.` : undefined;
 }
 
+/** Fields whose emptied control submits `null` to clear a stored value (ADR-0035). */
+const CLEARABLE: ReadonlySet<FieldNode['type']> = new Set([
+  'dateInput',
+  'dateTimeInput',
+  'moneyInput',
+  'referenceSelect',
+]);
+
+/** Checked values, and the fields the submit clears (`null`: removed from a saved record). */
+export interface CheckedSubmission {
+  readonly values: JsonObject;
+  readonly cleared: readonly string[];
+}
+
 /**
- * The submitted values, accepted only for the form's own fields and typed like them.
+ * The submitted values, accepted only for the form's own fields and typed like them. `data` is
+ * the panel's data as the render gate just resolved it on this server: a reference field accepts
+ * only an id among its options there (none without it: fail closed). `null` clears a date,
+ * date-time, amount or reference field; the record schema then decides whether it may be empty
+ * (a required field may not).
  *
  * @throws {RouteError} `invalid_values` (with field errors)
  */
-export function checkValues(
+export function checkSubmission(
   form: FormNode,
   values: Readonly<Record<string, JsonValue | undefined>>,
-): JsonObject {
+  data: Readonly<Record<string, unknown>> = {},
+): CheckedSubmission {
   const fields = new Map(formFields(form).map((field) => [field.name, field]));
   const accepted: JsonObject = {};
+  const cleared: string[] = [];
   const errors: FieldError[] = [];
   for (const [name, value] of Object.entries(values)) {
     if (value === undefined) continue; // parsed JSON never holds undefined
     const field = fields.get(name);
     // A name the form does not have: refuse the whole submit without naming it back.
     if (!field) throw new RouteError('invalid_values', `${name} is not a field of form ${form.id}`);
-    const message = fieldProblem(field, value);
+    if (value === null && CLEARABLE.has(field.type)) {
+      cleared.push(name);
+      continue;
+    }
+    const message = fieldProblem(field, value, data);
     if (message) errors.push({ field: name, message });
     else accepted[name] = value;
   }
   if (errors.length > 0) {
     throw new InvalidValues(`fields ${errors.map((error) => error.field).join(', ')}`, errors);
   }
-  return accepted;
+  return { values: accepted, cleared };
+}
+
+/**
+ * The submitted values of {@link checkSubmission}, without the cleared fields: what a form that
+ * creates, or replaces, a whole record writes.
+ *
+ * @throws {RouteError} `invalid_values` (with field errors)
+ */
+export function checkValues(
+  form: FormNode,
+  values: Readonly<Record<string, JsonValue | undefined>>,
+  data: Readonly<Record<string, unknown>> = {},
+): JsonObject {
+  return checkSubmission(form, values, data).values;
 }
 
 const FIELD_PATH = /^\/([a-z][a-zA-Z0-9]{0,31})(?:\/|$)/;

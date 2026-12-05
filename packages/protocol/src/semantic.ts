@@ -20,6 +20,7 @@ import {
 import { ProtocolError } from './errors.ts';
 import type { DocumentName } from './generated/schemas.ts';
 import { checkChangeFacts } from './semantic-change-facts.ts';
+import { checkFieldKinds } from './semantic-field-kinds.ts';
 import { has, isObject, object } from './semantic-json.ts';
 import {
   checkNavigationResolution,
@@ -242,6 +243,7 @@ function checkFeatureStorage(storage: unknown): void {
   for (const [name, collection] of Object.entries(object(storage, 'collections'))) {
     const record = isObject(collection) ? collection['record'] : undefined;
     checkRequiredFields(record, `collections.${name}.record`);
+    checkFieldKinds(record, `collections.${name}.record`);
     const properties = object(record, 'properties');
     const indexes = isObject(collection) ? collection['indexes'] : undefined;
     for (const field of Array.isArray(indexes) ? (indexes as unknown[]) : []) {

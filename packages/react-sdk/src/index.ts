@@ -43,6 +43,8 @@ export {
   DefaultButton,
   DefaultCheckbox,
   DefaultConfirmDialog,
+  DefaultDateInput,
+  DefaultDateTimeInput,
   DefaultForm,
   DefaultInput,
   DefaultKeyValue,
@@ -50,13 +52,16 @@ export {
   DefaultList,
   DefaultListItem,
   DefaultLoading,
+  DefaultMoneyInput,
   DefaultPanel,
   DefaultPanelFallback,
+  DefaultReferenceSelect,
   DefaultSelect,
   DefaultStack,
   DefaultSubmitStatus,
   DefaultSummary,
   DefaultText,
+  DefaultTextArea,
   defaultComponents,
 } from './components.tsx';
 export { SUMMARY_EMPTY, SUMMARY_TRUNCATED_NOTE } from './summary.tsx';
@@ -67,6 +72,8 @@ export type {
   ButtonProps,
   CheckboxProps,
   ConfirmDialogProps,
+  DateInputProps,
+  DateTimeInputProps,
   FieldProps,
   FormProps,
   HostComponents,
@@ -76,8 +83,10 @@ export type {
   LinkProps,
   ListItemProps,
   ListProps,
+  MoneyInputProps,
   PanelFallbackProps,
   PanelProps,
+  ReferenceSelectProps,
   SelectOptionProps,
   SelectProps,
   StackProps,
@@ -87,7 +96,9 @@ export type {
   SummaryProps,
   SummaryRowProps,
   SummaryTileProps,
+  TextAreaProps,
   TextProps,
+  ValueKind,
 } from './components.tsx';
 export type { Scalar, Scope } from './expressions.ts';
 export { FeatureSlot } from './feature-slot.tsx';
@@ -110,7 +121,7 @@ export type {
   PanelErrorDisplay,
 } from './provider.tsx';
 export { defaultFormatValue } from './render.tsx';
-export type { ValueFormatter, ValueSlot } from './render.tsx';
+export type { EntityHref, ValueFormatter, ValueSlot } from './render.tsx';
 export {
   validatePanel,
   validateSlotResponse,

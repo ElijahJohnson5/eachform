@@ -25,6 +25,7 @@ import { checkLink } from './check-links.ts';
 import type { CheckContext, PageScope } from './check-support.ts';
 import { checkLiteral, list, pointerSegment } from './check-support.ts';
 import { allowedValues, typesOf } from './schema-types.ts';
+import { moneyCurrency } from './summary-kinds.ts';
 
 /** Default most tiles and groups when the catalog does not say. */
 const DEFAULT_TILES = 6;
@@ -223,12 +224,21 @@ function checkFormat(ctx: CheckContext, collection: PlanCollection, item: Item, 
       'Store the amount as an integer number of minor units, or show it as a plain number.',
     );
   }
-  if (item.currency === undefined) {
+  // A money field (ADR-0035) names its own currency; another one would mislabel its amounts.
+  const own = moneyCurrency(collection, item.field);
+  if (item.currency === undefined && own === undefined) {
     ctx.report(
       'plan.summary.currency',
       `${at}/format`,
       'a money number needs `currency` (an ISO 4217 code such as "USD")',
       'Add "currency": "USD" (or the currency the amounts are in).',
+    );
+  } else if (own !== undefined && item.currency !== undefined && item.currency !== own) {
+    ctx.report(
+      'plan.summary.currency',
+      `${at}/currency`,
+      `field \`${item.field ?? ''}\` holds amounts in ${own}, not ${item.currency}`,
+      `Remove "currency" (the field's ${own} is used), or sum another field.`,
     );
   }
 }
