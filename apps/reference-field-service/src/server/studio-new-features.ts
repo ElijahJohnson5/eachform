@@ -90,21 +90,26 @@ function published(conversation: AuthoringConversation) {
   };
 }
 
+const hasNavigation = (page: unknown): boolean => isRecord(page) && isRecord(page['navigation']);
+
 /** Everything a new feature's draft adds, in the engine's change words (`review.ts`). */
 function addedBy(plan: Plan) {
   const pages = isRecord(plan['pages']) ? plan['pages'] : {};
   const collections = isRecord(plan['collections']) ? plan['collections'] : {};
   const permissions = Array.isArray(plan['permissions']) ? plan['permissions'] : [];
   return [
-    ...sorted(Object.keys(pages)).map((id) => {
-      const page = pages[id];
-      return {
-        kind: 'page_added',
-        subject: id,
-        before: null,
-        after: isRecord(page) ? page['title'] : id,
-      };
-    }),
+    // Pages in the navigation first (the preview opens the first added page), then the rest.
+    ...Object.keys(pages)
+      .toSorted((a, b) => Number(hasNavigation(pages[b])) - Number(hasNavigation(pages[a])))
+      .map((id) => {
+        const page = pages[id];
+        return {
+          kind: 'page_added',
+          subject: id,
+          before: null,
+          after: isRecord(page) ? page['title'] : id,
+        };
+      }),
     ...sorted(Object.keys(collections)).map((name) => ({
       kind: 'collection_added',
       subject: name,

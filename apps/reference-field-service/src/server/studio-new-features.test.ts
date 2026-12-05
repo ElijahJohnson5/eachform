@@ -142,8 +142,8 @@ describe('a new feature from blank', () => {
     ]);
     // Everything is new: the pages, the collection and the permission it uses.
     expect(drafted.draft?.changes).toEqual([
-      { kind: 'page_added', subject: 'job-tool-loans', before: null, after: 'Tools on loan' },
       { kind: 'page_added', subject: 'tool-loans', before: null, after: 'Loaner tools' },
+      { kind: 'page_added', subject: 'job-tool-loans', before: null, after: 'Tools on loan' },
       { kind: 'collection_added', subject: 'toolLoans', before: null, after: 'toolLoans' },
       { kind: 'permission_added', subject: 'jobs.read', before: null, after: 'jobs.read' },
     ]);
