@@ -20,7 +20,7 @@
  * admin's browser and nothing else.
  */
 
-import { DEFAULT_QUERY_LIMIT, validateValue } from '@eachform/protocol';
+import { DEFAULT_QUERY_LIMIT, aggregateRecords, validateValue } from '@eachform/protocol';
 import type {
   CollectionDefinition,
   FeatureStorage,
@@ -362,7 +362,14 @@ export async function resolveStudioPreview(
     );
   }
   const data = { ...served.data };
-  for (const key of reads.empty) data[key] = { items: [], truncated: false };
+  for (const key of reads.empty) {
+    const source = tree.data[key];
+    const aggregate = source && 'query' in source ? source.query.aggregate : undefined;
+    data[key] =
+      aggregate === undefined
+        ? { items: [], truncated: false }
+        : aggregateRecords(aggregate, [], false);
+  }
   const view = { slug: page.slug, title: page.title, panel: { ...served, data } };
   try {
     validateValue('page-response', { page: view });

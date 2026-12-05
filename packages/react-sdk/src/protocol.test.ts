@@ -1,6 +1,7 @@
 // The browser bundle carries copies of the protocol limits (importing them would pull Ajv into
 // it). This test pins every copy to the canonical schemas, registry and semantic constants.
 import {
+  DEFAULT_GROUP_TOP,
   DOCUMENTS,
   MAX_BUTTONS,
   MAX_CONDITION_DEPTH,
@@ -21,6 +22,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BIND_PATH_PATTERN,
   COLLECTION_NAME_PATTERN,
+  CURRENCY_CODE_PATTERN,
   DATA_KEY_PATTERN,
   DIAGNOSTIC_ID_PATTERN,
   FEATURE_ID_PATTERN,
@@ -30,6 +32,7 @@ import {
   INPUT_FIELD_PATTERN,
   ITEM_BIND_PATH_PATTERN,
   LIMITS,
+  MEASURE_KEY_PATTERN,
   MESSAGE_PATTERN,
   OPAQUE_ID_PATTERN,
   PAGE_SLUG_PATTERN,
@@ -137,6 +140,22 @@ describe('copied protocol constants', () => {
     expect(LIMITS.maxLinkContext).toBe(ui('$defs/linkNode/properties/context/maxProperties'));
     expect(LIMITS.maxSlugLength).toBe(common('pageSlug/maxLength'));
     expect(PAGE_SLUG_PATTERN.source).toBe(common('pageSlug/pattern'));
+  });
+
+  it('match the summary (ADR-0036) schema bounds', () => {
+    expect(LIMITS.maxMeasures).toBe(ui('$defs/aggregate/maxProperties'));
+    expect(ui('$defs/aggregate/minProperties')).toBe(1);
+    expect(LIMITS.maxSummaryTiles).toBe(ui('$defs/summaryNode/properties/tiles/maxItems'));
+    expect(LIMITS.maxSummaryGroups).toBe(ui('$defs/summaryNode/properties/groups/maxItems'));
+    expect(LIMITS.maxGroupTop).toBe(ui('$defs/measure/properties/top/maximum'));
+    expect(LIMITS.defaultGroupTop).toBe(DEFAULT_GROUP_TOP);
+    const options = '$defs/summaryGroup/properties/options';
+    expect(LIMITS.maxGroupOptions).toBe(ui(`${options}/maxProperties`));
+    expect(LIMITS.maxGroupOptionKeyLength).toBe(ui(`${options}/propertyNames/maxLength`));
+    expect(LIMITS.maxWhereFields).toBe(ui('$defs/measure/properties/where/maxProperties'));
+    expect(LIMITS.maxLinkContext).toBe(ui('$defs/summaryLink/properties/context/maxProperties'));
+    expect(MEASURE_KEY_PATTERN.source).toBe(ui('$defs/measureKey/pattern'));
+    expect(CURRENCY_CODE_PATTERN.source).toBe(common('currencyCode/pattern'));
   });
 
   it('match the slot-response pre-parse limits', () => {

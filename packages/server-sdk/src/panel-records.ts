@@ -5,7 +5,7 @@ import type { FeatureRecord, ResolvedQuery, ResolvedRecord } from '@eachform/pro
 import { withTimeout } from './async.ts';
 import { describeError } from './logger.ts';
 import { anchorOf, authorizeAccess, authorizeRecord, pageAccess } from './panel-checks.ts';
-import type { CheckedPanel } from './panel-checks.ts';
+import type { CheckedPanel, PageAccess } from './panel-checks.ts';
 import { PanelDrop } from './panel-scope.ts';
 import type { PanelScope } from './panel-scope.ts';
 import { StorageError } from './storage/errors.ts';
@@ -74,19 +74,24 @@ function byCreation(a: StoredRecord, b: StoredRecord): number {
 }
 
 /**
- * Runs a page query: the class's `list` authorization (anchored when the query filters on the
- * anchor field), then at most {@link QUERY_SCAN_LIMIT} matching records through the store's
- * index on the first `where` field (the others checked on each record), ordered by (createdAt,
- * id), each kept only if the class allows `read` with its stored anchor (one decision per
- * anchor per query), cut to the query's limit. `truncated` says more records may match.
+ * The start of every page query, list or aggregate: the class's `list` authorization (anchored
+ * when the query filters on the anchor field), then a scan of at most `cap` records matching the
+ * query's `where` through the store's index on its first field (the others checked on each
+ * record). `truncated` says more records may match. Shared so an aggregate (ADR-0036) can never
+ * count under a different filter than the list shows.
  */
-export async function runQuery(
+export async function scanQuery(
   scope: PanelScope,
   checked: CheckedPanel,
   feature: string,
   query: ResolvedQuery,
-): Promise<QueryResult> {
-  const { collection, where, limit } = query;
+  cap: number,
+): Promise<{
+  readonly access: PageAccess;
+  readonly scanned: StoredRecord[];
+  readonly truncated: boolean;
+}> {
+  const { collection, where } = query;
   const { store } = checked;
   if (!store) throw new PanelDrop('storage_not_configured');
   const access = pageAccess(checked, collection);
@@ -118,29 +123,80 @@ export async function runQuery(
     });
     scanned.push(...page.records.filter(matches));
     cursor = page.cursor;
-  } while (cursor !== undefined && scanned.length < QUERY_SCAN_LIMIT);
-  let truncated = cursor !== undefined;
+  } while (cursor !== undefined && scanned.length < cap);
+  return { access, scanned: scanned.toSorted(byCreation), truncated: cursor !== undefined };
+}
 
+/** See {@link readFilter}. */
+export interface ReadFilter {
+  /** Whether the viewer may read the record (asks the host once per anchor). */
+  readonly allows: (record: StoredRecord) => Promise<boolean>;
+  /** Whether `allows` would answer without asking the host. */
+  readonly decided: (record: StoredRecord) => boolean;
+  /** How many anchors the host decided so far. */
+  readonly anchors: () => number;
+}
+
+/**
+ * The read filter of a page query: whether the class allows `read` of a record with its stored
+ * anchor (one host decision per anchor per query; a record without an anchor is never shown).
+ * A refusal hides the record; a failing or slow host drops the page (fail closed).
+ */
+export function readFilter(
+  scope: PanelScope,
+  feature: string,
+  collection: string,
+  access: PageAccess,
+): ReadFilter {
   const decisions = new Map<string, boolean>();
-  const items: FeatureRecord[] = [];
-  for (const record of scanned.toSorted(byCreation)) {
-    const anchor = anchorOf(record, access.anchor);
-    if (anchor === null) continue;
-    let allowed = decisions.get(anchor);
-    if (allowed === undefined) {
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- one decision per anchor, stops at the limit
-        await authorizeAccess(scope, feature, collection, access, 'read', anchor, record.id);
-        allowed = true;
-      } catch (error) {
-        // A refusal hides the record; a failing or slow host drops the page (fail closed).
-        if (!(error instanceof PanelDrop) || error.reason !== 'record_unauthorized') throw error;
-        allowed = false;
+  return {
+    anchors: () => decisions.size,
+    decided: (record) => {
+      const anchor = anchorOf(record, access.anchor);
+      return anchor === null || decisions.has(anchor);
+    },
+    allows: async (record) => {
+      const anchor = anchorOf(record, access.anchor);
+      if (anchor === null) return false;
+      let allowed = decisions.get(anchor);
+      if (allowed === undefined) {
+        try {
+          await authorizeAccess(scope, feature, collection, access, 'read', anchor, record.id);
+          allowed = true;
+        } catch (error) {
+          if (!(error instanceof PanelDrop) || error.reason !== 'record_unauthorized') throw error;
+          allowed = false;
+        }
+        decisions.set(anchor, allowed);
       }
-      decisions.set(anchor, allowed);
-    }
-    if (!allowed) continue;
-    if (items.length === limit) {
+      return allowed;
+    },
+  };
+}
+
+/**
+ * Runs a page query: {@link scanQuery} (at most {@link QUERY_SCAN_LIMIT} matching records,
+ * ordered by (createdAt, id)), each kept only if {@link readFilter} allows it, cut to the query's
+ * limit. `truncated` says more records may match.
+ */
+export async function runQuery(
+  scope: PanelScope,
+  checked: CheckedPanel,
+  feature: string,
+  query: ResolvedQuery,
+): Promise<QueryResult> {
+  const {
+    access,
+    scanned,
+    truncated: more,
+  } = await scanQuery(scope, checked, feature, query, QUERY_SCAN_LIMIT);
+  let truncated = more;
+  const filter = readFilter(scope, feature, query.collection, access);
+  const items: FeatureRecord[] = [];
+  for (const record of scanned) {
+    // oxlint-disable-next-line no-await-in-loop -- one decision per anchor, stops at the limit
+    if (!(await filter.allows(record))) continue;
+    if (items.length === query.limit) {
       truncated = true;
       break;
     }
@@ -157,7 +213,7 @@ const MAX_STORE_PAGE = 50;
  * incompatible or invalid collection (`invalid_collection`), anything else
  * (`record_read_failed`, with the storage code).
  */
-async function storeCall<T>(
+export async function storeCall<T>(
   scope: PanelScope,
   collection: string,
   call: () => Promise<T>,

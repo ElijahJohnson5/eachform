@@ -2,7 +2,7 @@
 // operations built from a plan's own stable IDs, kept only when they apply.
 import type { FeaturePlan, PlanView } from '@eachform/protocol';
 
-import { allViews, isCollectionView, recordFieldOf } from './access.ts';
+import { allViews, entriesOf, isCollectionView, linksOf, recordFieldOf } from './access.ts';
 import { applyOne, applySequence } from './sequence.ts';
 import { equipment, issues } from './test-support.ts';
 import type { PlanOp } from './types.ts';
@@ -70,7 +70,9 @@ function candidate(random: Random, plan: FeaturePlan, n: number): PlanOp | undef
         navigation: random() < 0.5 ? null : { label: `Nav ${n}`, order: n },
       };
     case 3: {
-      const shown = located?.view.fields.map(recordFieldOf).find((name) => name !== undefined);
+      const shown = (located === undefined ? [] : entriesOf(located.view))
+        .map(recordFieldOf)
+        .find((name) => name !== undefined);
       if (!located || !isCollectionView(located.view) || shown === undefined) return undefined;
       return {
         op: 'setFieldLabel',
@@ -82,10 +84,8 @@ function candidate(random: Random, plan: FeaturePlan, n: number): PlanOp | undef
     }
     case 4: {
       if (!located) return undefined;
-      const kept = shuffled(random, located.view.fields).slice(
-        0,
-        1 + Math.floor(random() * located.view.fields.length),
-      );
+      const entries = entriesOf(located.view);
+      const kept = shuffled(random, entries).slice(0, 1 + Math.floor(random() * entries.length));
       return { op: 'setViewFields', ...ref, fields: kept };
     }
     case 5:
@@ -148,7 +148,7 @@ function candidate(random: Random, plan: FeaturePlan, n: number): PlanOp | undef
     case 13: {
       const target = pick(random, pages);
       const before = pick(random, [
-        ...(located?.view.links ?? []).map((link) => link.page),
+        ...(located === undefined ? [] : linksOf(located.view)).map((link) => link.page),
         undefined,
       ]);
       if (!target) return undefined;
@@ -162,7 +162,7 @@ function candidate(random: Random, plan: FeaturePlan, n: number): PlanOp | undef
     case 14: {
       const to = pick(
         random,
-        (located?.view.links ?? []).map((link) => link.page),
+        (located === undefined ? [] : linksOf(located.view)).map((link) => link.page),
       );
       return to === undefined ? undefined : { op: 'removeLink', ...ref, to };
     }

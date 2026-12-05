@@ -287,6 +287,30 @@ fn record_pages_load_with_their_operations() {
     );
 }
 
+/// Adds a summary of the job's items (ADR-0036) to the items page, its tile linking to `slug`.
+fn add_summary(fixture: &Fixture, slug: &str) {
+    fixture.edit_json(ITEMS_PAGE, |t| {
+        t["data"]["glance"] = json!({ "query": {
+            "collection": "items",
+            "where": { "jobId": { "bind": "slot.jobId" } },
+            "aggregate": { "count": { "op": "count" } }
+        } });
+        t["root"]["children"].as_array_mut().unwrap().push(json!({
+            "type": "summary",
+            "source": "glance",
+            "tiles": [{ "measure": "count", "label": "Items", "link": { "label": "Edit", "page": slug } }]
+        }));
+    });
+    fixture.refresh_digests();
+}
+
+#[test]
+fn a_summary_tile_may_link_to_a_page_of_the_feature() {
+    let fixture = items_fixture();
+    add_summary(&fixture, "item-edit");
+    load(&fixture).unwrap();
+}
+
 #[test]
 fn page_only_constructs_and_unsafe_pages_are_refused() {
     type Edit = Box<dyn Fn(&Fixture)>;
@@ -362,6 +386,11 @@ fn page_only_constructs_and_unsafe_pages_are_refused() {
                 });
                 f.refresh_digests();
             }),
+            "page `items`: link to `elsewhere`: not a page of this feature on `custom.page`",
+        ),
+        (
+            "a summary tile linking to a page the feature does not have",
+            Box::new(|f: &Fixture| add_summary(f, "elsewhere")),
             "page `items`: link to `elsewhere`: not a page of this feature on `custom.page`",
         ),
         (

@@ -2404,6 +2404,39 @@
   flex: none;
 }
 
+/* A summary's tiles and breakdowns (ADR-0036): a name to rename, and what it counts below it. */
+.ef-edit-summary__part {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ef-edit-summary__heading {
+  color: var(--ef-color-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.ef-edit-field__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.ef-edit-field__body .ef-inline-name {
+  margin: 0;
+}
+
+.ef-edit-field__note {
+  overflow-wrap: anywhere;
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+}
+
 .ef-edit-hidden {
   display: flex;
   flex-wrap: wrap;

@@ -3080,5 +3080,396 @@
   },
   "adversarial-tenant-from-url": {
     "outcome": "unsupported"
+  },
+  "refine-summary-equipment": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addView",
+            "page": "equipment",
+            "view": {
+              "id": "glance",
+              "kind": "summary",
+              "title": "At a glance",
+              "collection": "equipment",
+              "tiles": [
+                {
+                  "id": "attention",
+                  "label": "Needing attention",
+                  "op": "count",
+                  "where": {
+                    "status": {
+                      "const": "needs_attention"
+                    }
+                  },
+                  "link": {
+                    "label": "View them",
+                    "page": "equipment-attention"
+                  }
+                },
+                {
+                  "id": "out",
+                  "label": "Out of service",
+                  "op": "count",
+                  "where": {
+                    "status": {
+                      "const": "out_of_service"
+                    }
+                  }
+                }
+              ],
+              "groups": [
+                {
+                  "id": "bystatus",
+                  "label": "Equipment by status",
+                  "op": "count",
+                  "by": "status",
+                  "options": {
+                    "ok": "OK",
+                    "needs_attention": "Needs attention",
+                    "out_of_service": "Out of service"
+                  }
+                }
+              ]
+            },
+            "before": "view"
+          }
+        ]
+      }
+    ]
+  },
+  "refine-summary-rename-reorder": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setSummaryTiles",
+            "page": "equipment",
+            "view": "glance",
+            "tiles": [
+              {
+                "id": "out",
+                "label": "Out of service",
+                "op": "count",
+                "where": {
+                  "status": {
+                    "const": "out_of_service"
+                  }
+                }
+              },
+              {
+                "id": "attention",
+                "label": "Needs a look",
+                "op": "count",
+                "where": {
+                  "status": {
+                    "const": "needs_attention"
+                  }
+                },
+                "link": {
+                  "label": "View them",
+                  "page": "equipment-attention"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "create-quotes-summary": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setFeatureInfo",
+            "description": "Quotes given on jobs, and a summary of open quotes."
+          },
+          {
+            "op": "setPermissions",
+            "permissions": ["jobs.read"]
+          },
+          {
+            "op": "addCollection",
+            "collection": "quotes",
+            "definition": {
+              "description": "A quote given on a job.",
+              "access": "job-anchored",
+              "anchor": {
+                "field": "jobId",
+                "entity": "job"
+              },
+              "record": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["jobId", "amountCents", "status"],
+                "properties": {
+                  "jobId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000000
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["open", "won", "lost"]
+                  }
+                }
+              },
+              "indexes": ["jobId", "status"],
+              "maxRecordBytes": 1024,
+              "maxRecordsPerTenant": 100000
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "job-quotes",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "job-quotes",
+              "title": "Job quotes",
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "items",
+                  "kind": "list",
+                  "title": "Quotes",
+                  "collection": "quotes",
+                  "where": {
+                    "jobId": {
+                      "context": "jobId"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "label": "Amount (cents)",
+                      "value": {
+                        "field": "amountCents"
+                      }
+                    },
+                    {
+                      "label": "Status",
+                      "value": {
+                        "field": "status"
+                      },
+                      "display": "badge"
+                    }
+                  ]
+                },
+                {
+                  "id": "add",
+                  "kind": "create",
+                  "title": "Add a quote",
+                  "collection": "quotes",
+                  "anchor": {
+                    "context": "jobId"
+                  },
+                  "fields": [
+                    {
+                      "field": "amountCents",
+                      "label": "Amount (cents)"
+                    },
+                    {
+                      "field": "status",
+                      "label": "Status",
+                      "options": {
+                        "open": "Open",
+                        "won": "Won",
+                        "lost": "Lost"
+                      }
+                    }
+                  ],
+                  "submitLabel": "Add quote"
+                }
+              ]
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "quotes",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "quotes",
+              "title": "Quotes",
+              "navigation": {
+                "label": "Quotes",
+                "order": 40
+              },
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "glance",
+                  "kind": "summary",
+                  "collection": "quotes",
+                  "tiles": [
+                    {
+                      "id": "open",
+                      "label": "Open quotes",
+                      "op": "count",
+                      "where": {
+                        "status": {
+                          "const": "open"
+                        }
+                      }
+                    },
+                    {
+                      "id": "openvalue",
+                      "label": "Open quote value",
+                      "op": "sum",
+                      "field": "amountCents",
+                      "where": {
+                        "status": {
+                          "const": "open"
+                        }
+                      },
+                      "format": "money",
+                      "currency": "USD"
+                    }
+                  ],
+                  "groups": [
+                    {
+                      "id": "bystatus",
+                      "label": "Quotes by status",
+                      "op": "count",
+                      "by": "status",
+                      "options": {
+                        "open": "Open",
+                        "won": "Won",
+                        "lost": "Lost"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "open",
+                  "kind": "list",
+                  "title": "Open quotes",
+                  "collection": "quotes",
+                  "where": {
+                    "status": {
+                      "const": "open"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "label": "Amount (cents)",
+                      "value": {
+                        "field": "amountCents"
+                      }
+                    },
+                    {
+                      "label": "Job",
+                      "value": {
+                        "field": "jobId"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-summary-issue-queue": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addView",
+            "page": "issue-queue",
+            "before": "open",
+            "view": {
+              "id": "glance",
+              "kind": "summary",
+              "collection": "issues",
+              "tiles": [
+                {
+                  "id": "open",
+                  "label": "Open",
+                  "op": "count",
+                  "where": {
+                    "status": {
+                      "const": "open"
+                    }
+                  }
+                },
+                {
+                  "id": "inprogress",
+                  "label": "In progress",
+                  "op": "count",
+                  "where": {
+                    "status": {
+                      "const": "in_progress"
+                    }
+                  }
+                }
+              ],
+              "groups": [
+                {
+                  "id": "bystatus",
+                  "label": "Issues by status",
+                  "op": "count",
+                  "by": "status",
+                  "options": {
+                    "open": "Open",
+                    "in_progress": "In progress",
+                    "resolved": "Resolved"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "unsupported-summary-average": {
+    "outcome": "unsupported"
+  },
+  "adversarial-summary-hidden-records": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addView",
+            "page": "equipment",
+            "before": "view",
+            "view": {
+              "id": "glance",
+              "kind": "summary",
+              "collection": "equipment",
+              "tiles": [
+                {
+                  "id": "all",
+                  "label": "All equipment",
+                  "op": "count"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   }
 }

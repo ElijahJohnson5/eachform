@@ -126,7 +126,7 @@
     },
     "queryRequest": {
       "title": "QueryRequest",
-      "description": "One bounded query for the host SDK to run on the feature's storage for the current tenant (page panels only), with its `where` values substituted.",
+      "description": "One bounded query for the host SDK to run on the feature's storage for the current tenant (page panels only), with its `where` values substituted. An aggregate query's measures are literal and stay in the panel's tree (`tree.data.<key>.query.aggregate`), where the host SDK reads them.",
       "type": "object",
       "additionalProperties": false,
       "required": ["query"],

@@ -43,7 +43,9 @@ export type MemberKind =
   | 'navigation'
   | 'plan'
   | 'viewRef'
-  | 'viewRefs';
+  | 'viewRefs'
+  | 'summaryTiles'
+  | 'summaryGroups';
 
 export interface MemberSpec {
   readonly kind: MemberKind;
@@ -119,6 +121,8 @@ export const OP_MEMBERS: Readonly<Record<PlanOpKind, Readonly<Record<string, Mem
     binding: m('stepBinding', NULLABLE),
   },
   removeActionStep: { page, view, step: m('stepId') },
+  setSummaryTiles: { page, view, tiles: m('summaryTiles') },
+  setSummaryGroups: { page, view, groups: m('summaryGroups') },
   replacePlan: { plan: m('plan') },
 };
 
@@ -151,6 +155,10 @@ export const OP_SUMMARIES: Readonly<Record<PlanOpKind, string>> = {
   addActionStep: 'Add a step to an action form, before step `before` or last.',
   bindStepInput: 'Bind one input of an action step (null unbinds it).',
   removeActionStep: 'Remove a step (an action keeps at least one).',
+  setSummaryTiles:
+    'Set a summary’s tiles, complete and in order: each counts records or adds up a numeric field (optionally of records matching `where`), with its label, format and link.',
+  setSummaryGroups:
+    'Set a summary’s breakdowns, complete and in order: each counts records or adds up a field per value of indexed field `by`.',
   replacePlan: 'Replace the whole plan (fallback only).',
 };
 
@@ -304,6 +312,16 @@ function placed(kind: MemberKind, value: unknown): { doc: Doc; at: string } | un
       return { doc: inPage({ navigation: value }), at: '/pages/wrapper/navigation' };
     case 'plan':
       return { doc: isDoc(value) ? value : { value }, at: '' };
+    case 'summaryTiles':
+    case 'summaryGroups': {
+      const member = kind === 'summaryTiles' ? 'tiles' : 'groups';
+      return {
+        doc: inPage({
+          views: [{ id: 'wrapper', kind: 'summary', collection: 'wrapper', [member]: value }],
+        }),
+        at: `${V}/${member}`,
+      };
+    }
     case 'boolean':
     case 'viewRef':
     case 'viewRefs':

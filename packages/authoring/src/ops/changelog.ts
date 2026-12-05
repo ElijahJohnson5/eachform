@@ -13,11 +13,14 @@ import type { FeaturePlan, PlanView } from '@eachform/protocol';
 import {
   collectionOf,
   isCollectionView,
+  isSummaryView,
+  linksOf,
   pageOf,
   recordFieldOf,
   viewOf,
   viewsOver,
 } from './access.ts';
+import { summaryAddedLine, summaryLines } from './changelog-summary.ts';
 import { viewFieldLines } from './changelog-views.ts';
 import {
   actionName,
@@ -44,7 +47,7 @@ function viewIn(plan: FeaturePlan, page: string, view: string): PlanView | undef
   return found === undefined ? undefined : viewOf(found, view)?.view;
 }
 
-/** The collection a view is over (`''` for a resource view). */
+/** The collection a record view is over (`''` for a resource view or a summary). */
 function collectionOfView(view: PlanView | undefined): string {
   return view !== undefined && isCollectionView(view) ? view.collection : '';
 }
@@ -168,7 +171,9 @@ export function changeLines(
     case 'setNavigation':
       return [navigationLine(before, op.page, op.navigation)];
     case 'addView':
-      return [`Added ${viewNoun(after, op.view)} to ${pageName(after, op.page)}`];
+      return isSummaryView(op.view)
+        ? [summaryAddedLine(after, op.page, op.view)]
+        : [`Added ${viewNoun(after, op.view)} to ${pageName(after, op.page)}`];
     case 'removeView': {
       const view = viewIn(before, op.page, op.view);
       const noun = view === undefined ? 'a section' : viewNoun(before, view);
@@ -194,7 +199,8 @@ export function changeLines(
     case 'addLink':
       return [`Added the link ${quote(op.link.label)} on ${placeName(after, op.page, op.view)}`];
     case 'removeLink': {
-      const link = viewIn(before, op.page, op.view)?.links?.find((item) => item.page === op.to);
+      const found = viewIn(before, op.page, op.view);
+      const link = (found === undefined ? [] : linksOf(found)).find((item) => item.page === op.to);
       const label = link === undefined ? `to ${pageName(before, op.to)}` : quote(link.label);
       return [`Removed the link ${label} from ${placeName(before, op.page, op.view)}`];
     }
@@ -230,6 +236,9 @@ export function changeLines(
       const noun = step === undefined ? 'a step' : stepNoun(before, collection, step);
       return [`Removed ${noun} from ${quote(placeName(before, op.page, op.view))}`];
     }
+    case 'setSummaryTiles':
+    case 'setSummaryGroups':
+      return summaryLines(before, after, op);
     case 'replacePlan':
       return [replaceLine(before, after)];
     default:
@@ -241,7 +250,7 @@ function countLinksTo(plan: FeaturePlan, page: string): number {
   let count = 0;
   for (const other of Object.values(plan.pages)) {
     for (const view of other?.views ?? []) {
-      count += (view.links ?? []).filter((link) => link.page === page).length;
+      count += linksOf(view).filter((link) => link.page === page).length;
     }
   }
   return count;

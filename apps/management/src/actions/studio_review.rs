@@ -128,7 +128,8 @@ fn collection_facts(contents: &RevisionContents, operations: &CollectionOperatio
         .collect()
 }
 
-/// Labels a page shows: key-value labels, texts, field labels and link labels, deduplicated.
+/// Labels a page shows: key-value labels, texts, field labels, link labels and a summary's tile,
+/// tile-link and breakdown labels (ADR-0036), deduplicated.
 fn collect_labels(node: &Value, out: &mut Vec<String>) {
     let mut push = |label: Option<&str>| {
         if let Some(label) = label
@@ -145,6 +146,15 @@ fn collect_labels(node: &Value, out: &mut Vec<String>) {
         }
         Some("text") => push(node["value"].as_str()),
         Some("input" | "select" | "checkbox" | "link") => push(node["label"].as_str()),
+        Some("summary") => {
+            for tile in node["tiles"].as_array().into_iter().flatten() {
+                push(tile["label"].as_str());
+                push(tile["link"]["label"].as_str());
+            }
+            for group in node["groups"].as_array().into_iter().flatten() {
+                push(group["label"].as_str());
+            }
+        }
         _ => {}
     }
     for key in ["children"] {
@@ -260,4 +270,42 @@ pub fn changes(active: Option<&Review>, candidate: &Review) -> Vec<Change> {
         out.push(change("permission_removed", removed, json!(removed), Value::Null));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::collect_labels;
+
+    #[test]
+    fn a_summary_shows_its_tile_link_and_breakdown_labels() {
+        let root = json!({
+            "type": "stack",
+            "children": [
+                { "type": "text", "value": "Open work" },
+                {
+                    "type": "summary",
+                    "source": "glance",
+                    "tiles": [
+                        { "measure": "open", "label": "Open quotes", "link": { "label": "View them", "page": "quotes" } },
+                        { "measure": "quoted", "label": "Total quoted", "format": "money", "currency": "USD" }
+                    ],
+                    "groups": [{ "measure": "bystatus", "label": "Quotes by status" }]
+                }
+            ]
+        });
+        let mut labels = Vec::new();
+        collect_labels(&root, &mut labels);
+        assert_eq!(
+            labels,
+            [
+                "Open work",
+                "Open quotes",
+                "View them",
+                "Total quoted",
+                "Quotes by status"
+            ]
+        );
+    }
 }

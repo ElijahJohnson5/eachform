@@ -4545,6 +4545,225 @@
           "at": "form.resolve.resolve"
         }
       ]
+    },
+    {
+      "name": "an aggregate over indexed and numeric fields fits its collection",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "glance": {
+            "query": {
+              "collection": "notes",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "aggregate": {
+                "open": {
+                  "op": "count",
+                  "where": {
+                    "state": "open"
+                  }
+                },
+                "priority": {
+                  "op": "sum",
+                  "field": "priority"
+                },
+                "byState": {
+                  "op": "count",
+                  "groupBy": "state",
+                  "top": 3
+                }
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "summary",
+          "source": "glance",
+          "tiles": [
+            {
+              "measure": "open",
+              "label": "open"
+            },
+            {
+              "measure": "priority",
+              "label": "priority"
+            }
+          ],
+          "groups": [
+            {
+              "measure": "byState",
+              "label": "byState"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "notes": {
+            "version": 1,
+            "description": "Notes about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["open", "done"]
+                },
+                "priority": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
+                },
+                "pinned": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["jobId", "title", "state"]
+            },
+            "indexes": ["jobId", "state"],
+            "maxRecordBytes": 2048,
+            "maxRecordsPerTenant": 1000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "aggregate measures filter and group on indexes and sum numbers",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "glance": {
+            "query": {
+              "collection": "notes",
+              "where": {
+                "jobId": {
+                  "bind": "slot.jobId"
+                }
+              },
+              "aggregate": {
+                "a": {
+                  "op": "count",
+                  "where": {
+                    "pinned": true
+                  }
+                },
+                "b": {
+                  "op": "sum",
+                  "field": "title"
+                },
+                "c": {
+                  "op": "sum",
+                  "field": "missing",
+                  "groupBy": "title"
+                }
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "summary",
+          "source": "glance",
+          "tiles": [
+            {
+              "measure": "a",
+              "label": "a"
+            },
+            {
+              "measure": "b",
+              "label": "b"
+            }
+          ],
+          "groups": [
+            {
+              "measure": "c",
+              "label": "c"
+            }
+          ]
+        }
+      },
+      "storage": {
+        "protocol": 1,
+        "collections": {
+          "notes": {
+            "version": 1,
+            "description": "Notes about one job.",
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["open", "done"]
+                },
+                "priority": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
+                },
+                "pinned": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["jobId", "title", "state"]
+            },
+            "indexes": ["jobId", "state"],
+            "maxRecordBytes": 2048,
+            "maxRecordsPerTenant": 1000,
+            "access": {
+              "class": "job-anchored",
+              "anchor": "jobId"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "not_indexed",
+          "at": "data.glance.aggregate.a.pinned"
+        },
+        {
+          "code": "field_type_mismatch",
+          "at": "data.glance.aggregate.b.title"
+        },
+        {
+          "code": "not_indexed",
+          "at": "data.glance.aggregate.c.title"
+        },
+        {
+          "code": "unknown_field",
+          "at": "data.glance.aggregate.c.missing"
+        }
+      ]
     }
   ]
 }

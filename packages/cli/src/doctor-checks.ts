@@ -16,6 +16,7 @@ import {
   clientImportsOfServer,
   importsServerOnly,
   installedVersion,
+  mapsWithoutSummary,
   resolveUserTodo,
   routeFiles,
   unmappedComponents,
@@ -316,6 +317,18 @@ export function serverChecks(
           1,
           'EF0152',
           `no renderer mapping found for ${unmapped.join(', ')}`,
+        ),
+  );
+  const withoutSummary = mapsWithoutSummary(project.root);
+  findings.push(
+    withoutSummary.length === 0
+      ? ok('summary', 1, 'summaries render with your components or the defaults alone')
+      : problem(
+          'warn',
+          'summary',
+          1,
+          'EF0154',
+          `${withoutSummary.slice(0, 3).join(', ')} map${withoutSummary.length === 1 ? 's' : ''} host components but not Summary: summaries use the eachform default`,
         ),
   );
   const diagnostics = loaded.catalog?.diagnostics ?? [];

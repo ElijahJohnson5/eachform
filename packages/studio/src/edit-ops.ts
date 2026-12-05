@@ -2,7 +2,7 @@
 // stable ids from the draft's outline; the host's engine checks and applies them to the latest
 // saved draft (and says no in plain words when one doesn't apply). Pure.
 
-import type { OutlineField, OutlinePage, OutlineView } from './types.ts';
+import type { OutlineField, OutlinePage, OutlineSummaryItem, OutlineView } from './types.ts';
 
 export type Batch = Readonly<Record<string, unknown>>;
 
@@ -127,4 +127,55 @@ export function addField(
 /** Who can see a page: `null` for everyone who can open it, or these roles. */
 export function audience(page: OutlinePage, roles: readonly string[] | null): Batch {
   return batch({ op: 'setAudience', page: page.id, roles });
+}
+
+/** Which items of a summary: its tiles or its groups (breakdowns). */
+export type SummaryPart = 'tiles' | 'groups';
+
+function setSummary(
+  page: OutlinePage,
+  view: OutlineView,
+  part: SummaryPart,
+  items: readonly OutlineSummaryItem[],
+): Batch {
+  return part === 'tiles'
+    ? batch({ op: 'setSummaryTiles', page: page.id, view: view.id, tiles: items })
+    : batch({ op: 'setSummaryGroups', page: page.id, view: view.id, groups: items });
+}
+
+/** Renames one tile or group of a summary (the rest stays as it is). */
+export function renameSummaryItem(
+  page: OutlinePage,
+  view: OutlineView,
+  part: SummaryPart,
+  id: string,
+  label: string,
+): Batch {
+  const renamed = (item: OutlineSummaryItem): OutlineSummaryItem => ({ ...item, label });
+  const items = view.summary?.[part] ?? [];
+  return setSummary(
+    page,
+    view,
+    part,
+    items.map((item) => (item.id === id ? renamed(item) : item)),
+  );
+}
+
+/** A summary's tiles or groups in `order` (ids). */
+export function reorderSummary(
+  page: OutlinePage,
+  view: OutlineView,
+  part: SummaryPart,
+  order: readonly string[],
+): Batch {
+  const byId = new Map((view.summary?.[part] ?? []).map((item) => [item.id, item]));
+  return setSummary(
+    page,
+    view,
+    part,
+    order.flatMap((id) => {
+      const item = byId.get(id);
+      return item ? [item] : [];
+    }),
+  );
 }

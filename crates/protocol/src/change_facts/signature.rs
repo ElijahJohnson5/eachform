@@ -57,6 +57,14 @@ pub(super) fn signature(tree: &UiTree, raw: &Value) -> Result<Signature, ChangeF
     }
     for query in tree.queries.values() {
         operate(&query.collection, RecordOperation::List);
+        // An aggregate (ADR-0036) shows numbers over these fields: a schema change to one of
+        // them is attributed like a change to a shown field.
+        for measure in query.aggregate.iter().flat_map(BTreeMap::values) {
+            let fields = measure.filter.iter().flat_map(BTreeMap::keys);
+            for field in fields.chain(&measure.field).chain(&measure.group_by) {
+                out.fields.insert((query.collection.clone(), field.clone()));
+            }
+        }
     }
     // (is an action, action name or collection, canonical use)
     let mut uses: Vec<(bool, String, String)> = Vec::new();
@@ -228,6 +236,13 @@ fn collect_labels(node: &Value, out: &mut Vec<String>) {
         }
         Some("text") => push(node["value"].as_str()),
         Some("input" | "select" | "checkbox" | "link" | "button") => push(node["label"].as_str()),
+        Some("summary") => {
+            let tiles = node["tiles"].as_array().into_iter().flatten();
+            for item in tiles.chain(node["groups"].as_array().into_iter().flatten()) {
+                push(item["label"].as_str());
+                push(item["link"]["label"].as_str());
+            }
+        }
         _ => {}
     }
     for child in node["children"].as_array().into_iter().flatten() {

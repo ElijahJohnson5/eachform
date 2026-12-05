@@ -207,6 +207,33 @@ pub fn check_storage_compatibility(previous: &FeatureStorage, next: &FeatureStor
     issues
 }
 
+/// One aggregate measure against its collection (ADR-0036): `where` and `groupBy` on indexes
+/// (`not_indexed`), a summed `field` declared (`unknown_field`) and numeric
+/// (`field_type_mismatch`).
+fn check_measure(
+    collection: &CollectionDefinition,
+    at: &str,
+    measure: &crate::types::Measure,
+    issues: &mut Vec<Issue>,
+) {
+    let filtered = measure.filter.iter().flat_map(BTreeMap::keys);
+    for field in filtered.chain(measure.group_by.as_ref()) {
+        if !collection.indexes.contains(field) {
+            issues.push(Issue::new(IssueCode::NotIndexed, format!("{at}.{field}")));
+        }
+    }
+    if let Some(field) = &measure.field {
+        match collection.record.properties.get(field) {
+            None => issues.push(Issue::new(IssueCode::UnknownField, format!("{at}.{field}"))),
+            Some(FieldSchema::Integer { .. } | FieldSchema::Number { .. }) => {}
+            Some(_) => issues.push(Issue::new(
+                IssueCode::FieldTypeMismatch,
+                format!("{at}.{field}"),
+            )),
+        }
+    }
+}
+
 /// A form field found in a tree: its name and node.
 struct FormField<'a> {
     name: &'a str,
@@ -235,7 +262,8 @@ fn collect_fields<'a>(nodes: impl IntoIterator<Item = &'a UiNode>, out: &mut Vec
             | UiNode::Alert { .. }
             | UiNode::KeyValue { .. }
             | UiNode::Button { .. }
-            | UiNode::Link { .. } => {}
+            | UiNode::Link { .. }
+            | UiNode::Summary { .. } => {}
         }
     }
 }
@@ -308,7 +336,9 @@ fn field_fits(field: &UiNode, property: &FieldSchema, at: &str, issues: &mut Vec
 /// - every record source names a declared collection (`unknown_collection` at `data.<key>`, in
 ///   key order); every query names a declared collection (`unknown_collection`) with an `access`
 ///   class (`access_required`), and each `where` field, in name order, is one of its indexes
-///   (`not_indexed` at `data.<key>.<field>`);
+///   (`not_indexed` at `data.<key>.<field>`); each aggregate measure, in name order, filters and
+///   groups on indexes (`not_indexed`) and sums a declared (`unknown_field`) `integer` or
+///   `number` property (`field_type_mismatch`), at `data.<key>.aggregate.<measure>.<field>`;
 /// - for every form with `saveRecord` or `createRecord`, in document order: the collection is
 ///   declared (`unknown_collection` at `form.<id>`), and for `createRecord` it has an `access`
 ///   class (`access_required`); each field, in document order, names a property
@@ -361,6 +391,14 @@ pub fn check_tree_storage(tree: &UiTree, storage: &FeatureStorage) -> Vec<Issue>
                     format!("data.{key}.{field}"),
                 ));
             }
+        }
+        for (name, measure) in query.aggregate.iter().flatten() {
+            check_measure(
+                collection,
+                &format!("data.{key}.aggregate.{name}"),
+                measure,
+                &mut issues,
+            );
         }
     }
     let mut forms = Vec::new();

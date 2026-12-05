@@ -78,7 +78,7 @@ function entries(catalog: CapabilityCatalog): Map<string, Entry> {
     found.set('storage', {
       id: 'storage',
       line: `storage (record storage): field types ${storage.fieldTypes.join(', ')}, view kinds ${storage.viewKinds.join(', ')}, limits`,
-      text: `storage records collection field types view kinds limits ${storage.fieldTypes.join(' ')} ${storage.viewKinds.join(' ')}`,
+      text: `storage records collection field types view kinds limits ${storage.fieldTypes.join(' ')} ${storage.viewKinds.join(' ')}${storage.viewKinds.includes('summary') ? ' summary at a glance count total sum breakdown tiles dashboard' : ''}`,
       detail: () => ({
         id: 'storage',
         fieldTypes: storage.fieldTypes,

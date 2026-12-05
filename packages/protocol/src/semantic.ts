@@ -45,6 +45,7 @@ export {
   MAX_UI_TREE_DEPTH,
   MAX_UI_TREE_NODES,
 } from './semantic-tree.ts';
+export { DEFAULT_GROUP_TOP } from './semantic-summary.ts';
 
 // Cross-reference checks JSON Schema cannot express. Run only on schema-valid values; mirrors
 // crates/protocol/src/semantic/.

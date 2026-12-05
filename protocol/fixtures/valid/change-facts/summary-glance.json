@@ -1,0 +1,38 @@
+{
+  "candidate": {
+    "manifest": "sha256:12f8eeec8518c3be56d69a003b344fb3996abeed023f85a13109c059c20c4cc0",
+    "version": "1.0.1"
+  },
+  "catalog": "sha256:66790545f1d0515b2053dbcbb83a19a3d61ae4d2e23da5f3f51f669eb9992ddc",
+  "changeFacts": 1,
+  "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869",
+  "facts": [
+    {
+      "after": [
+        "At a glance",
+        "Needing attention",
+        "View them",
+        "Out of service",
+        "Equipment by status",
+        "Job",
+        "Customer",
+        "Status",
+        "Equipment"
+      ],
+      "before": ["Job", "Customer", "Status", "Equipment"],
+      "change": "page.content",
+      "fact": "presentation",
+      "page": "equipment"
+    },
+    {
+      "collections": 1,
+      "fact": "limits",
+      "pages": 4
+    }
+  ],
+  "feature": "equipment-management",
+  "installed": {
+    "manifest": "sha256:8dd766649bf079cc761960dfad8a7b0789974230b87ea8e5d5e0e5c6eb7bdffe",
+    "version": "1.0.0"
+  }
+}

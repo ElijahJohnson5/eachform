@@ -220,7 +220,18 @@ export interface OutlineView {
   readonly hidden: readonly OutlineField[];
   readonly canAddField: boolean;
   readonly requiredAllowed: boolean;
+  /** A summary view's tiles and groups as the plan has them (sent back whole when they change). */
+  readonly summary?: {
+    readonly tiles: readonly OutlineSummaryItem[];
+    readonly groups: readonly OutlineSummaryItem[];
+  };
 }
+
+/** One tile or group of a summary view (ADR-0036): its id and label, and the rest as the plan has it. */
+export type OutlineSummaryItem = Readonly<Record<string, unknown>> & {
+  readonly id: string;
+  readonly label: string;
+};
 
 export interface OutlinePage {
   readonly id: string;

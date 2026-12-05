@@ -145,8 +145,17 @@ describe('exportCatalog', () => {
     expect(catalog.renderer.pageNodes).not.toContain('button');
     expect(catalog.renderer.nodes).toContain('button');
     // Storage support, with the surface's access classes and never their `authorize`.
-    expect(catalog.storage?.viewKinds).toEqual(['action', 'create', 'detail', 'edit', 'list']);
+    expect(catalog.storage?.viewKinds).toEqual([
+      'action',
+      'create',
+      'detail',
+      'edit',
+      'list',
+      'summary',
+    ]);
     expect(catalog.storage?.limits['listLimit']).toBe(50);
+    expect(catalog.storage?.limits['summaryTiles']).toBe(6);
+    expect(catalog.renderer.nodes).toContain('summary');
     expect(catalog.storage?.surfaces).toEqual({
       'custom.page': {
         recordContext: 'recordId',

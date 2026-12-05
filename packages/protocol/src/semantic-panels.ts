@@ -6,6 +6,7 @@ import { checkTreeStorage } from './compat.ts';
 import type { FeatureStorage, UiTree } from './generated/types.ts';
 import { isObject, object } from './semantic-json.ts';
 import type { JsonObject } from './semantic-json.ts';
+import { checkAggregateResult } from './semantic-summary.ts';
 import {
   DEFAULT_QUERY_LIMIT,
   MAX_UI_TREE_BYTES,
@@ -84,7 +85,10 @@ function checkResponseData(
 ): void {
   for (const [key, value] of Object.entries(data)) {
     const query = queries.get(key);
-    if (query !== undefined) {
+    const aggregate = query?.['aggregate'];
+    if (isObject(aggregate)) {
+      checkAggregateResult(aggregate, value, `${at}.data.${key}`);
+    } else if (query !== undefined) {
       if (!isObject(value) || !sameKeys(Object.keys(value), ['items', 'truncated'])) {
         throw new Error(`${at}.data.${key} is not a query result ({ items, truncated })`);
       }

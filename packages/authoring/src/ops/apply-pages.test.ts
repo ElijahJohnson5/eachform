@@ -1,6 +1,7 @@
 import type { PlanView } from '@eachform/protocol';
 import { describe, expect, it } from 'vitest';
 
+import { linksOf } from './access.ts';
 import {
   apply,
   applied,
@@ -43,7 +44,8 @@ describe('page operations', () => {
   it('removePage removes the page and the links to it; undo puts them back in place', () => {
     const { forward } = roundTrip(equipment, [{ op: 'removePage', page: 'equipment-edit' }]);
     expect(lines(forward)).toEqual(['Removed the page “Edit equipment” and the links to it']);
-    expect(forward.plan.pages['job-equipment']?.views?.[0]?.links).toBeUndefined();
+    const first = forward.plan.pages['job-equipment']?.views?.[0];
+    expect(first && 'links' in first ? first.links : undefined).toBeUndefined();
     expect(errors(apply(equipment, [{ op: 'removePage', page: 'nowhere' }]))).toEqual([
       '0 ops.missing.page',
     ]);
@@ -231,7 +233,12 @@ describe('view operations', () => {
       'Added the link “Job equipment” on Equipment needing attention',
     ]);
     expect(
-      forward.plan.pages['equipment-attention']?.views?.[0]?.links?.map((link) => link.page),
+      linksOf(
+        forward.plan.pages['equipment-attention']?.views?.[0] ?? {
+          kind: 'summary',
+          collection: 'x',
+        },
+      ).map((link) => link.page),
     ).toEqual(['job-equipment', 'equipment-edit']);
     expect(errors(apply(forward.plan, [add]))).toEqual(['0 ops.exists.link']);
     expect(errors(apply(equipment, [{ ...add, link: { label: 'X', page: 'gone' } }]))).toEqual([

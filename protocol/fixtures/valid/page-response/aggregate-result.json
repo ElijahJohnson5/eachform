@@ -1,0 +1,122 @@
+{
+  "page": {
+    "slug": "jobs-summary",
+    "title": "Jobs summary",
+    "panel": {
+      "feature": "feature-b",
+      "panelId": "jobs-summary",
+      "diagnosticId": "9f86d081884c7d659a2feaa0c55ad015",
+      "tree": {
+        "protocol": 1,
+        "data": {
+          "summary": {
+            "query": {
+              "collection": "jobs",
+              "where": {
+                "region": {
+                  "bind": "slot.region"
+                }
+              },
+              "aggregate": {
+                "open": {
+                  "op": "count",
+                  "where": {
+                    "status": "open"
+                  }
+                },
+                "quoted": {
+                  "op": "sum",
+                  "field": "quoteCents",
+                  "where": {
+                    "status": "open"
+                  }
+                },
+                "byStatus": {
+                  "op": "count",
+                  "groupBy": "status",
+                  "top": 4
+                }
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "stack",
+          "gap": "lg",
+          "children": [
+            {
+              "type": "text",
+              "value": "Open jobs at a glance",
+              "tone": "strong"
+            },
+            {
+              "type": "summary",
+              "source": "summary",
+              "tiles": [
+                {
+                  "measure": "open",
+                  "label": "Open jobs",
+                  "link": {
+                    "label": "View open jobs",
+                    "page": "open-jobs",
+                    "context": {
+                      "status": "open"
+                    }
+                  }
+                },
+                {
+                  "measure": "quoted",
+                  "label": "Quoted value",
+                  "format": "money",
+                  "currency": "USD"
+                }
+              ],
+              "groups": [
+                {
+                  "measure": "byStatus",
+                  "label": "Jobs by status",
+                  "options": {
+                    "open": "Open",
+                    "done": "Done"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "data": {
+        "summary": {
+          "measures": {
+            "byStatus": {
+              "value": 9,
+              "groups": [
+                {
+                  "key": "open",
+                  "value": 5
+                },
+                {
+                  "key": "done",
+                  "value": 3
+                },
+                {
+                  "key": null,
+                  "value": 1
+                }
+              ],
+              "otherGroups": 0,
+              "otherValue": 0
+            },
+            "open": {
+              "value": 5
+            },
+            "quoted": {
+              "value": 420000
+            }
+          },
+          "truncated": false
+        }
+      }
+    }
+  }
+}

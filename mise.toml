@@ -436,8 +436,9 @@ run = "pnpm -C tests/e2e exec vitest run --config vitest.managed.config.ts"
 # eachform_control_e2e_plan_guards, eachform_control_e2e_studio_authoring,
 # eachform_control_e2e_studio_draft_publish, eachform_control_e2e_studio_refine,
 # eachform_control_e2e_installation_compliance, eachform_control_e2e_studio_auto_publish,
-# eachform_control_e2e_studio_blank, eachform_control_e2e_studio_edit and
-# eachform_control_e2e_studio_live_preview, all recreated). E2E_APP_DATABASE names another app database the fieldservice_test role owns (create it with
+# eachform_control_e2e_studio_blank, eachform_control_e2e_studio_edit,
+# eachform_control_e2e_studio_live_preview and eachform_control_e2e_studio_summary,
+# all recreated). E2E_APP_DATABASE names another app database the fieldservice_test role owns (create it with
 # `mise run e2e:app-db`), so
 # parallel worktrees can run managed specs without resetting each other's.
 env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/{{env.E2E_APP_DATABASE | default(value='fieldservice_test')}}?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"

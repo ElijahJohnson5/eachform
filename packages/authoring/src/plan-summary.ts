@@ -5,14 +5,21 @@
  * operations without reading the whole plan. `plan_read` gives the exact JSON.
  */
 
-import type { FeaturePlan, PlanView } from '@eachform/protocol';
+import type {
+  FeaturePlan,
+  PlanSummaryGroup,
+  PlanSummaryTile,
+  PlanView,
+  SummaryView,
+} from '@eachform/protocol';
 
-import { viewIdOf, viewsOf } from './ops/access.ts';
+import { isSummaryView, linksOf, viewIdOf, viewsOf } from './ops/access.ts';
 
 /** Longest outline (characters); the rest is cut with a note to use `plan_read`. */
 const MAX_SUMMARY = 6000;
 
 function fieldsOf(view: PlanView): string {
+  if (isSummaryView(view)) return summaryOf(view);
   return view.fields
     .map((entry) => {
       if ('input' in entry) return `${entry.label} [input ${entry.input}]`;
@@ -21,6 +28,29 @@ function fieldsOf(view: PlanView): string {
       return `${entry.label} [${bound ?? 'value'}]`;
     })
     .join(', ');
+}
+
+/** What a tile or group counts: `count`, `sum amountCents money USD`. */
+function measure(item: PlanSummaryTile | PlanSummaryGroup): string {
+  const what = item.op === 'sum' ? `sum ${item.field ?? '?'}` : 'count';
+  const money = item.format === 'money' ? ` money ${item.currency ?? '?'}` : '';
+  return `${what}${money}`;
+}
+
+/** `tiles open “Open” (count where status="open" → jobs), …; groups bystatus “By status” (count by status)`. */
+function summaryOf(view: SummaryView): string {
+  const tiles = (view.tiles ?? []).map((tile) => {
+    const where = Object.entries(tile.where ?? {})
+      .map(([field, constant]) => `${field}=${JSON.stringify(constant?.const)}`)
+      .join(' and ');
+    const link = tile.link === undefined ? '' : ` → ${tile.link.page}`;
+    return `${tile.id} “${tile.label}” (${measure(tile)}${where ? ` where ${where}` : ''}${link})`;
+  });
+  const groups = (view.groups ?? []).map(
+    (group) =>
+      `${group.id} “${group.label}” (${measure(group)} by ${group.by}${group.top === undefined ? '' : `, top ${group.top}`})`,
+  );
+  return `tiles ${tiles.join(', ') || '(none)'}; groups ${groups.join(', ') || '(none)'}`;
 }
 
 function sourceOf(view: PlanView): string {
@@ -59,9 +89,12 @@ export function planSummary(plan: FeaturePlan): string {
     ];
     lines.push(`- page ${id} “${page.title}” (slug ${page.slug}; ${facts.join('; ')})`);
     for (const [index, view] of viewsOf(page).entries()) {
-      const links = (view.links ?? []).map((link) => `→ ${link.page}`).join(' ');
+      const links = linksOf(view)
+        .map((link) => `→ ${link.page}`)
+        .join(' ');
+      const shown = isSummaryView(view) ? fieldsOf(view) : `fields ${fieldsOf(view)}`;
       lines.push(
-        `  - view ${viewIdOf(page, view, index)}: ${view.kind} of ${sourceOf(view)}${view.title ? ` “${view.title}”` : ''}; fields ${fieldsOf(view)}${links ? `; links ${links}` : ''}`,
+        `  - view ${viewIdOf(page, view, index)}: ${view.kind} of ${sourceOf(view)}${view.title ? ` “${view.title}”` : ''}; ${shown}${links ? `; links ${links}` : ''}`,
       );
     }
   }

@@ -1,0 +1,212 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "feature-b",
+    "version": "1.0.0",
+    "description": "Notes kept per job."
+  },
+  "pins": {
+    "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "contract": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "permissions": ["pages.show"],
+  "collections": {
+    "notes": {
+      "description": "Notes about one job.",
+      "access": "job-anchored",
+      "anchor": {
+        "field": "jobId",
+        "entity": "job"
+      },
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "state": {
+            "type": "string",
+            "enum": ["open", "done"]
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["jobId", "title", "state"]
+      },
+      "indexes": ["jobId", "state"],
+      "maxRecordBytes": 2048,
+      "maxRecordsPerTenant": 1000
+    }
+  },
+  "pages": {
+    "job-notes": {
+      "surface": "custom.page",
+      "slug": "job-notes",
+      "title": "Job notes",
+      "views": [
+        {
+          "id": "glance",
+          "kind": "summary",
+          "title": "At a glance",
+          "collection": "notes",
+          "where": {
+            "jobId": {
+              "context": "jobId"
+            }
+          },
+          "tiles": [
+            {
+              "id": "open",
+              "label": "Open notes",
+              "op": "count",
+              "where": {
+                "state": {
+                  "const": "open"
+                }
+              },
+              "link": {
+                "label": "View notes",
+                "page": "job-notes",
+                "context": {
+                  "jobId": {
+                    "const": "job_1"
+                  }
+                }
+              }
+            },
+            {
+              "id": "minutes",
+              "label": "Minutes logged",
+              "op": "sum",
+              "field": "minutes"
+            }
+          ],
+          "groups": [
+            {
+              "id": "bystate",
+              "label": "Notes by state",
+              "op": "count",
+              "by": "state",
+              "top": 4,
+              "options": {
+                "open": "Open",
+                "done": "Done"
+              }
+            }
+          ]
+        },
+        {
+          "id": "notes",
+          "kind": "list",
+          "collection": "notes",
+          "where": {
+            "jobId": {
+              "context": "jobId"
+            }
+          },
+          "fields": [
+            {
+              "label": "Title",
+              "value": {
+                "field": "title"
+              }
+            },
+            {
+              "label": "State",
+              "value": {
+                "field": "state"
+              },
+              "display": "badge"
+            }
+          ],
+          "links": [
+            {
+              "label": "Edit",
+              "page": "note-edit",
+              "context": {
+                "recordId": {
+                  "record": "id"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "add",
+          "kind": "create",
+          "title": "Add a note",
+          "collection": "notes",
+          "anchor": {
+            "context": "jobId"
+          },
+          "fields": [
+            {
+              "field": "title",
+              "label": "Title"
+            },
+            {
+              "field": "state",
+              "label": "State",
+              "options": {
+                "open": "Open",
+                "done": "Done"
+              }
+            }
+          ],
+          "submitLabel": "Add note"
+        }
+      ]
+    },
+    "note-edit": {
+      "surface": "custom.page",
+      "slug": "note-edit",
+      "title": "Edit note",
+      "view": {
+        "kind": "edit",
+        "collection": "notes",
+        "record": {
+          "context": "recordId"
+        },
+        "fields": [
+          {
+            "field": "title",
+            "label": "Title"
+          },
+          {
+            "field": "state",
+            "label": "State"
+          }
+        ],
+        "links": [
+          {
+            "label": "Back",
+            "page": "job-notes",
+            "context": {
+              "jobId": {
+                "field": "jobId"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

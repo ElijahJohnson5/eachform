@@ -6,13 +6,14 @@
 import { canonicalize } from '@eachform/protocol';
 import type { FeaturePlan } from '@eachform/protocol';
 
-import { entryKey, isDisplayField, pageOf, viewOf } from './access.ts';
+import { entriesOf, entryKey, isDisplayField, pageOf, viewOf } from './access.ts';
 import { placeName, quote } from './describe.ts';
 import type { SetViewFieldsOp, ViewField } from './types.ts';
 
 function fieldsOf(plan: FeaturePlan, page: string, view: string): readonly ViewField[] {
   const found = pageOf(plan, page);
-  return (found === undefined ? undefined : viewOf(found, view)?.view.fields) ?? [];
+  const located = found === undefined ? undefined : viewOf(found, view)?.view;
+  return located === undefined ? [] : entriesOf(located);
 }
 
 function optionsOf(entry: ViewField): string {

@@ -8,8 +8,10 @@
 //   --eachform-color-success, --eachform-color-warning, --eachform-color-danger,
 //   --eachform-color-info, --eachform-color-marker (draft previews), --eachform-radius
 
+import { summaryStyles } from './default-styles-summary.ts';
+
 /** The default components' CSS, for a host that injects styles itself (a shadow root, say). */
-export const defaultStyles = `/* @eachform/react default components. */
+export const defaultStyles: string = `/* @eachform/react default components. */
 
 .eachform-stack {
   display: flex;
@@ -445,4 +447,5 @@ a.eachform-link:hover {
     animation: none;
   }
 }
-`;
+
+${summaryStyles}`;

@@ -6,13 +6,21 @@
  * see in the preview. Pure.
  */
 
-import type { CapabilityCatalog, FeaturePlan, PlanView } from '@eachform/protocol';
+import type {
+  CapabilityCatalog,
+  FeaturePlan,
+  PlanSummaryGroup,
+  PlanSummaryTile,
+  PlanView,
+} from '@eachform/protocol';
 
 import {
   collectionOf,
+  entriesOf,
   entryKey,
   isCollectionView,
   isInputField,
+  isSummaryView,
   recordFieldOf,
   viewIdOf,
   viewsOf,
@@ -45,6 +53,14 @@ export interface OutlineView {
   readonly canAddField: boolean;
   /** Whether a new field may be required (its collection was never published). */
   readonly requiredAllowed: boolean;
+  /**
+   * A summary view's tiles and groups as they are in the plan (sent back whole, renamed or
+   * reordered, in `setSummaryTiles` / `setSummaryGroups`). Absent for other kinds.
+   */
+  readonly summary?: {
+    readonly tiles: readonly PlanSummaryTile[];
+    readonly groups: readonly PlanSummaryGroup[];
+  };
 }
 
 export interface OutlinePage {
@@ -93,8 +109,8 @@ function viewOutline(
   index: number,
   published: FeaturePlan | null,
 ): OutlineView {
-  const fields = view.fields.map((entry) => fieldOf(entry, view.kind));
-  const collection = isCollectionView(view) ? view.collection : null;
+  const fields = entriesOf(view).map((entry) => fieldOf(entry, view.kind));
+  const collection = isCollectionView(view) || isSummaryView(view) ? view.collection : null;
   const definition = collection === null ? undefined : collectionOf(plan, collection);
   const shown = new Set(fields.map((field) => field.field).filter((name) => name !== null));
   const hidden =
@@ -115,6 +131,9 @@ function viewOutline(
     hidden,
     canAddField: definition !== undefined && FIELD_VIEW_KINDS.has(view.kind),
     requiredAllowed: collection !== null && published?.collections?.[collection] === undefined,
+    ...(isSummaryView(view)
+      ? { summary: { tiles: view.tiles ?? [], groups: view.groups ?? [] } }
+      : {}),
   };
 }
 

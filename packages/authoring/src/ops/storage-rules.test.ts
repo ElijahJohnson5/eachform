@@ -17,7 +17,8 @@ describe('storage rules against the published revision', () => {
       delete plan.collections;
       for (const page of ['job-equipment', 'equipment-edit', 'equipment-attention'])
         delete plan.pages[page];
-      if (plan.pages['equipment']?.views?.[0]) delete plan.pages['equipment'].views[0].links;
+      const first = plan.pages['equipment']?.views?.[0];
+      if (first && 'links' in first) delete first.links;
     });
     expect(errors(apply(equipment, [{ op: 'replacePlan', plan: dropped }], equipment))).toEqual([
       '0 ops.storage.collection_removed',

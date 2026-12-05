@@ -55,9 +55,11 @@ export {
   DefaultSelect,
   DefaultStack,
   DefaultSubmitStatus,
+  DefaultSummary,
   DefaultText,
   defaultComponents,
 } from './components.tsx';
+export { SUMMARY_EMPTY, SUMMARY_TRUNCATED_NOTE } from './summary.tsx';
 export { humanizeEnum } from './humanize.ts';
 export type {
   AlertProps,
@@ -81,6 +83,10 @@ export type {
   StackProps,
   SubmitState,
   SubmitStatusProps,
+  SummaryGroupProps,
+  SummaryProps,
+  SummaryRowProps,
+  SummaryTileProps,
   TextProps,
 } from './components.tsx';
 export type { Scalar, Scope } from './expressions.ts';
@@ -121,6 +127,7 @@ export type {
 } from './validate.ts';
 export { LIMITS } from './protocol.ts';
 export type {
+  AggregateValue,
   AlertTone,
   BadgeTone,
   BlockReason,
@@ -141,6 +148,7 @@ export type {
   JsonValue,
   LinkNode,
   ListNode,
+  MeasureValue,
   RecordQuery,
   RecordSource,
   SelectNode,
@@ -148,6 +156,7 @@ export type {
   SlotResponse,
   SlotResponseEnvelope,
   StackGap,
+  SummaryNode,
   TextTone,
   UiNode,
   UiTree,

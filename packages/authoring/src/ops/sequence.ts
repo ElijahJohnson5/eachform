@@ -34,6 +34,7 @@ import {
   setViewFields,
   setViewFilter,
 } from './apply-pages.ts';
+import { setSummaryGroups, setSummaryTiles } from './apply-summary.ts';
 import type { OpFailure } from './failures.ts';
 import { normalizePlan } from './normalize.ts';
 import type { PlanOp } from './types.ts';
@@ -93,6 +94,10 @@ function mutate(plan: FeaturePlan, op: PlanOp, context: ApplyContext): OpFailure
       return bindStepInput(plan, op);
     case 'removeActionStep':
       return removeActionStep(plan, op);
+    case 'setSummaryTiles':
+      return setSummaryTiles(plan, op);
+    case 'setSummaryGroups':
+      return setSummaryGroups(plan, op);
     case 'replacePlan':
       // Handled by applyOne (the plan is replaced, not mutated).
       return undefined;

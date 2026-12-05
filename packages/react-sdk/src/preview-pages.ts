@@ -12,6 +12,7 @@
  * real request. Use {@link previewAudience} for the page-level audience the revision declares.
  */
 
+import { aggregateData } from './aggregate.ts';
 import type { EachformBrowserClient, PageFormSubmission } from './client-types.ts';
 import type { JsonObject, JsonValue } from './json.ts';
 import {
@@ -27,6 +28,8 @@ import {
 } from './preview-bind.ts';
 import type { PreviewAction, PreviewRecord, PreviewScope, PreviewWrite } from './preview-bind.ts';
 import type { ValidPanel } from './protocol.ts';
+import { run } from './validate-primitives.ts';
+import { aggregate } from './validate-summary.ts';
 import { validatePanel } from './validate.ts';
 
 export {
@@ -149,6 +152,15 @@ export function previewPagePanel(
         .filter((item) =>
           Object.entries(where).every(([field, value]) => item.body[field] === value),
         );
+      if (query['aggregate'] !== undefined) {
+        // The numbers over every matching fixture record, as the host would count them (the
+        // preview has no scan cap); a malformed aggregate leaves the key empty, so the panel
+        // fails validation like any bad tree.
+        const measures = run(() => aggregate(query['aggregate'], ''));
+        const bodies = matching.map((item) => item.body);
+        data[key] = measures.ok ? aggregateData(measures.value, bodies, false) : null;
+        continue;
+      }
       data[key] = {
         items: matching.slice(0, limit).map(recordData),
         truncated: matching.length > limit,
