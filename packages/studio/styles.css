@@ -2660,5 +2660,7 @@
 
 .ef-list-order__select {
   flex: 1 1 12rem;
+  /* Long option names ("Priority, in reverse order of its choices") must not widen the panel. */
+  min-width: 0;
   max-width: 20rem;
 }
