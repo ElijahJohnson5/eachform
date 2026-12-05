@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { check } from './commands.ts';
 import type { CommandContext } from './commands.ts';
 import { ApiError, CliError, UsageError, printable } from './errors.ts';
+import { evidenceFlag } from './evidence-commands.ts';
 import { API_OPTIONS, APP_ENV, requiredFlag, stringFlag } from './flags.ts';
 import type { CommandSpec, Values } from './flags.ts';
 
@@ -41,6 +42,7 @@ export const PUBLICATION_COMMANDS: Readonly<Record<PublicationCommand, CommandSp
       ...APP_ENV,
       digest: { type: 'string' },
       binding: { type: 'string' },
+      evidence: { type: 'string', multiple: true },
     },
     api: true,
   },
@@ -86,7 +88,8 @@ function readFixtures(path: string): unknown {
 /** A 409 refusal with its code, so scripts can tell stale approvals from other conflicts. */
 function refusal(error: unknown): never {
   if (error instanceof ApiError && error.status === 409) {
-    throw new CliError(`refused: ${error.serverMessage ?? 'the request changed'}`, {
+    const code = error.serverCode === undefined ? '' : ` (${error.serverCode})`;
+    throw new CliError(`refused: ${error.serverMessage ?? 'the request changed'}${code}`, {
       traceId: error.traceId,
     });
   }
@@ -165,9 +168,11 @@ export async function publicationDispatch(
     }
     case 'publication approve': {
       const id = check.uuid(first, 'request id');
+      const evidence = evidenceFlag(values);
       const body = {
         artifactDigest: check.digest(requiredFlag(values, 'digest'), '--digest'),
         bindingDigest: check.digest(requiredFlag(values, 'binding'), '--binding'),
+        ...(evidence.length > 0 ? { evidence } : {}),
       };
       const response = await context.client
         .request('POST', `${base}/publication-requests/${id}/approve`, {

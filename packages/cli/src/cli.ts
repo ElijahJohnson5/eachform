@@ -29,6 +29,12 @@ import { devDown, devPin, devStatus, devTrust, devUp, nodeDevIo } from './dev.ts
 import type { DevIo } from './dev.ts';
 import { ApiError, CliError, UsageError, printable } from './errors.ts';
 import {
+  EVIDENCE_COMMANDS,
+  evidenceDispatch,
+  evidenceFlag,
+  isEvidenceCommand,
+} from './evidence-commands.ts';
+import {
   API_OPTIONS,
   APP_ENV,
   collectionOperations,
@@ -100,7 +106,12 @@ const COMMANDS = {
   },
   'release approve': {
     positionals: ['build-id'],
-    options: { ...API_OPTIONS, digest: { type: 'string' }, 'trust-root': { type: 'string' } },
+    options: {
+      ...API_OPTIONS,
+      digest: { type: 'string' },
+      'trust-root': { type: 'string' },
+      evidence: { type: 'string', multiple: true },
+    },
     api: true,
   },
   install: {
@@ -127,6 +138,7 @@ const COMMANDS = {
   },
   'installations list': { positionals: [], options: { ...API_OPTIONS, ...APP_ENV }, api: true },
   ...PUBLICATION_COMMANDS,
+  ...EVIDENCE_COMMANDS,
   'dev trust': { positionals: [], options: { kit: { type: 'string' } }, api: false },
   'dev up': { positionals: [], options: { kit: { type: 'string' } }, api: false },
   'dev status': { positionals: [], options: {}, api: false },
@@ -325,6 +337,7 @@ async function dispatch(
     json: values['json'] === true,
   };
   if (isPublicationCommand(name)) return publicationDispatch(context, name, positionals, values);
+  if (isEvidenceCommand(name)) return evidenceDispatch(context, name, positionals, values);
   const [first = '', second = ''] = positionals;
   const target = () => ({
     app: check.app(requiredFlag(values, 'app')),
@@ -380,6 +393,7 @@ async function dispatch(
         check.uuid(first, 'build id'),
         check.digest(requiredFlag(values, 'digest'), '--digest'),
         stringFlag(values, 'trust-root'),
+        evidenceFlag(values),
       );
     case 'install':
       return install(

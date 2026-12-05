@@ -26,8 +26,9 @@ Usage: eachform <command> [options]
                                   Build a draft against the environment's active contract
   build status <build-id> [--wait]
                                   Show a build: stages, diagnostics, tests, artifact digest
-  release approve <build-id> --digest <sha256:…> [--trust-root <file>]
-                                  Approve (sign) exactly that artifact digest
+  release approve <build-id> --digest <sha256:…> [--trust-root <file>] [--evidence <sha256:…>]...
+                                  Approve (sign) exactly that artifact digest; an artifact with
+                                  guards needs passing evidence of the provider's suites
   install <tenant> <feature> --app <app> --env <env> --artifact <sha256:…>
           [--grant <permission>]... [--collection <name>]...
           [--operations <collection>=<op>[,<op>]...]...
@@ -48,9 +49,24 @@ Studio publishing (ADR-0020):
   publication list --app <app> --env <env>
                                   Tenant publication requests, newest first
   publication approve <request-id> --app <app> --env <env> --digest <sha256:…>
-          --binding <sha256:…>    Approve exactly that artifact and binding: signs the artifact
+          --binding <sha256:…> [--evidence <sha256:…>]...
+                                  Approve exactly that artifact and binding: signs the artifact
                                   and installs it for the requesting tenant
   publication refuse <request-id> --app <app> --env <env> --reason <text>
+
+Guard evidence and rollouts (ADR-0026):
+  suite push <suite.json> --app <app> --feature <id>
+                                  Record the provider's behavioural suite for a guarded hook
+                                  (guard cases; builds run it on their artifact)
+  suite list --app <app> --feature <id>
+                                  The current suite of each hook
+  evidence show <build-id>        What the suites gave on the build's artifact, and whether
+                                  it can be approved
+  guard-rollout report --app <app> --env <env> --tenant <id> --hook <hook>
+          --state staging|open|blocked|suspended --generation <n>
+          [--guard <feature>=<sha256:…>]... [--message <text>]
+                                  Report the app's guard rollout, so Studio shows a guarded
+                                  revision as active only once the app enforces it
 
 Local development (run in the app directory, next to eachform.dev.json; needs Docker):
   dev trust [--kit <dir>]         Check a dev kit and record its pins in eachform.dev.json
@@ -65,8 +81,9 @@ Feature plans (local, no API):
                                   Check a feature plan against a capability catalog and contract
   plan build <plan.json> --catalog <file> --contract <file> --out <dir> [--acceptance <file>] [--json]
                                   Check the plan, then write its feature bundle into <dir>
-                                  (a plan with guards: a source bundle for feature push, with
-                                  the acceptance cases as tests/acceptance.json)
+                                  (a plan with guards, with or without pages: a source bundle
+                                  for feature push, with the acceptance cases as
+                                  tests/acceptance.json; they never count as provider evidence)
 
 Options for every command that calls the API:
   --api-url <url>        Management URL (default: $EACHFORM_API_URL, then the config file)
