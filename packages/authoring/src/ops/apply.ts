@@ -83,6 +83,8 @@ function scopesOf(op: PlanOp, before: FeaturePlan): Scope[] {
     case 'addActionStep':
     case 'bindStepInput':
     case 'removeActionStep':
+    case 'setSummaryTiles':
+    case 'setSummaryGroups':
       return [pageScope(op.page, op.view)];
     case 'replacePlan':
       return [{ kind: 'all' }];

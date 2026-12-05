@@ -1,6 +1,7 @@
 // The browser bundle carries copies of the protocol limits (importing them would pull Ajv into
 // it). This test pins every copy to the canonical schemas, registry and semantic constants.
 import {
+  DEFAULT_GROUP_TOP,
   DOCUMENTS,
   MAX_BUTTONS,
   MAX_CONDITION_DEPTH,
@@ -34,6 +35,7 @@ import {
   ITEM_BIND_PATH_PATTERN,
   KIND_LIMITS,
   LIMITS,
+  MEASURE_KEY_PATTERN,
   MESSAGE_PATTERN,
   OPAQUE_ID_PATTERN,
   OPTION_MEMBER_PATTERN,
@@ -144,6 +146,22 @@ describe('copied protocol constants', () => {
     expect(PAGE_SLUG_PATTERN.source).toBe(common('pageSlug/pattern'));
   });
 
+  it('match the summary (ADR-0036) schema bounds', () => {
+    expect(LIMITS.maxMeasures).toBe(ui('$defs/aggregate/maxProperties'));
+    expect(ui('$defs/aggregate/minProperties')).toBe(1);
+    expect(LIMITS.maxSummaryTiles).toBe(ui('$defs/summaryNode/properties/tiles/maxItems'));
+    expect(LIMITS.maxSummaryGroups).toBe(ui('$defs/summaryNode/properties/groups/maxItems'));
+    expect(LIMITS.maxGroupTop).toBe(ui('$defs/measure/properties/top/maximum'));
+    expect(LIMITS.defaultGroupTop).toBe(DEFAULT_GROUP_TOP);
+    const options = '$defs/summaryGroup/properties/options';
+    expect(LIMITS.maxGroupOptions).toBe(ui(`${options}/maxProperties`));
+    expect(LIMITS.maxGroupOptionKeyLength).toBe(ui(`${options}/propertyNames/maxLength`));
+    expect(LIMITS.maxWhereFields).toBe(ui('$defs/measure/properties/where/maxProperties'));
+    expect(LIMITS.maxLinkContext).toBe(ui('$defs/summaryLink/properties/context/maxProperties'));
+    expect(MEASURE_KEY_PATTERN.source).toBe(ui('$defs/measureKey/pattern'));
+    expect(CURRENCY_CODE_PATTERN.source).toBe(common('currencyCode/pattern'));
+  });
+
   it('match the slot-response pre-parse limits', () => {
     expect(LIMITS.maxResponseBytes).toBe(DOCUMENTS['slot-response'].maxBytes);
     expect(LIMITS.maxResponseDepth).toBe(DOCUMENTS['slot-response'].maxDepth);
@@ -185,7 +203,6 @@ describe('copied protocol constants', () => {
     );
     expect(DATA_BIND_PATH_PATTERN.source).toBe(ui('$defs/dataBinding/properties/bind/pattern'));
     expect(ENTITY_NAME_PATTERN.source).toBe(ui('$defs/entityName/pattern'));
-    expect(CURRENCY_CODE_PATTERN.source).toBe(ui('$defs/currencyCode/pattern'));
     expect(OPTION_MEMBER_PATTERN.source).toBe(
       ui('$defs/referenceOptions/properties/label/pattern'),
     );

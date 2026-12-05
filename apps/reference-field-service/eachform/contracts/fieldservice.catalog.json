@@ -235,7 +235,8 @@
       "referenceSelect",
       "list",
       "button",
-      "link"
+      "link",
+      "summary"
     ],
     "pageNodes": [
       "stack",
@@ -254,7 +255,8 @@
       "textArea",
       "referenceSelect",
       "list",
-      "link"
+      "link",
+      "summary"
     ],
     "uiTree": 1
   },
@@ -648,6 +650,9 @@
       "listLimit": 50,
       "maxRecordBytes": 65536,
       "maxRecordsPerTenant": 1000000,
+      "summaryGroupTop": 12,
+      "summaryGroups": 2,
+      "summaryTiles": 6,
       "textLength": 500,
       "viewsPerPage": 4,
       "whereFields": 2
@@ -670,6 +675,6 @@
         "recordContext": "recordId"
       }
     },
-    "viewKinds": ["action", "create", "detail", "edit", "list"]
+    "viewKinds": ["action", "create", "detail", "edit", "list", "summary"]
   }
 }

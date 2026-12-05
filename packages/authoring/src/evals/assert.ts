@@ -10,15 +10,20 @@ import type { FeaturePlan, FieldSchema, PlanCollection, PlanView } from '@eachfo
 import {
   allViews,
   collectionOf,
+  entriesOf,
   isCollectionView,
   isDisplayField,
   isEditField,
+  linksOf,
   pageOf,
   recordFieldOf,
+  viewCollection,
   viewOf,
   viewsOf,
 } from '../ops/access.ts';
 import type { LocatedView } from '../ops/access.ts';
+import { isResourceView } from '../plan/binding.ts';
+import { failedSummaryAssertion } from './assert-summary.ts';
 import type { Assertion, CollectionMatch, PageMatch } from './types.ts';
 
 /** The draft before the turn and the plan after it (both normalized). */
@@ -70,7 +75,7 @@ function labelsOf(plan: FeaturePlan, collection: string, field: string): [Locate
 }
 
 function shows(view: PlanView, field: string): boolean {
-  return view.fields.some((entry) => recordFieldOf(entry) === field);
+  return entriesOf(view).some((entry) => recordFieldOf(entry) === field);
 }
 
 function choicesOf(plan: FeaturePlan, collection: string, field: string): readonly string[] {
@@ -92,11 +97,11 @@ function pageMatches(plan: FeaturePlan, before: FeaturePlan, match: PageMatch): 
     }
     const viewMatches = viewsOf(page).some((view) => {
       if (match.viewKind && view.kind !== match.viewKind) return false;
-      const collection = isCollectionView(view) ? view.collection : undefined;
+      const collection = viewCollection(view);
       if (match.collection === 'new') {
         if (collection === undefined || collectionOf(before, collection)) return false;
       } else if (match.collection && collection !== match.collection) return false;
-      if (match.resource && (isCollectionView(view) || view.source.resource !== match.resource)) {
+      if (match.resource && (!isResourceView(view) || view.source.resource !== match.resource)) {
         return false;
       }
       if (match.whereField) {
@@ -227,7 +232,9 @@ export function failedAssertion(
     }
     case 'fieldDisplay': {
       const view = viewAt(after, assertion.page, assertion.view);
-      const entry = view?.fields.find((item) => recordFieldOf(item) === assertion.field);
+      const entry = (view === undefined ? [] : entriesOf(view)).find(
+        (item) => recordFieldOf(item) === assertion.field,
+      );
       const display = entry && isDisplayField(entry) ? (entry.display ?? 'text') : undefined;
       return fail(
         display === assertion.display,
@@ -337,7 +344,9 @@ export function failedAssertion(
     }
     case 'link': {
       const view = viewAt(after, assertion.page, assertion.view);
-      const present = (view?.links ?? []).some((link) => link.page === assertion.to);
+      const present = (view === undefined ? [] : linksOf(view)).some(
+        (link) => link.page === assertion.to,
+      );
       return fail(
         present === assertion.present,
         `link to ${assertion.to} ${present ? 'present' : 'absent'}`,
@@ -366,7 +375,8 @@ export function failedAssertion(
       );
     }
     case 'firstField': {
-      const first = viewAt(after, assertion.page, assertion.view)?.fields[0];
+      const at = viewAt(after, assertion.page, assertion.view);
+      const first = at === undefined ? undefined : entriesOf(at)[0];
       const key = first ? recordFieldOf(first) : undefined;
       return fail(key === assertion.value, `first field is ${String(key)}`);
     }
@@ -378,6 +388,9 @@ export function failedAssertion(
           canonicalize([...before.permissions].toSorted()),
         `permissions are ${after.permissions.join(', ')}`,
       );
+    case 'summary':
+    case 'summaryTile':
+      return failedSummaryAssertion(assertion, before, after);
     default:
       return unknownAssertion(assertion);
   }

@@ -12,6 +12,7 @@
  * real request. Use {@link previewAudience} for the page-level audience the revision declares.
  */
 
+import { aggregateData } from './aggregate.ts';
 import type { EachformBrowserClient, PageFormSubmission } from './client-types.ts';
 import type { JsonObject, JsonValue } from './json.ts';
 import {
@@ -30,6 +31,8 @@ import type { PreviewAction, PreviewRecord, PreviewScope, PreviewWrite } from '.
 import { ordered, previewOrder } from './preview-order.ts';
 import type { PreviewChoices } from './preview-order.ts';
 import type { ValidPanel } from './protocol.ts';
+import { run } from './validate-primitives.ts';
+import { aggregate } from './validate-summary.ts';
 import { validatePanel } from './validate.ts';
 
 export {
@@ -149,14 +152,21 @@ export function previewPagePanel(
     } else if (isObject(query) && typeof query['collection'] === 'string') {
       const where = resolveObject(query['where'], scope);
       const limit = typeof query['limit'] === 'number' ? query['limit'] : 50;
-      const matching = ordered(
-        store
-          .list(query['collection'])
-          .filter((item) =>
-            Object.entries(where).every(([field, value]) => item.body[field] === value),
-          ),
-        previewOrder(query, choices),
-      );
+      const filtered = store
+        .list(query['collection'])
+        .filter((item) =>
+          Object.entries(where).every(([field, value]) => item.body[field] === value),
+        );
+      if (query['aggregate'] !== undefined) {
+        // The numbers over every matching fixture record, as the host would count them (the
+        // preview has no scan cap); a malformed aggregate leaves the key empty, so the panel
+        // fails validation like any bad tree.
+        const measures = run(() => aggregate(query['aggregate'], ''));
+        const bodies = filtered.map((item) => item.body);
+        data[key] = measures.ok ? aggregateData(measures.value, bodies, false) : null;
+        continue;
+      }
+      const matching = ordered(filtered, previewOrder(query, choices));
       data[key] = {
         items: matching.slice(0, limit).map(recordData),
         truncated: matching.length > limit,

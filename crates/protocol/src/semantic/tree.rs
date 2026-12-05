@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
 
+use super::summary;
 use super::{
     MAX_BUTTONS, MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS, MAX_RECORD_SOURCES,
     MAX_UI_TREE_DEPTH, MAX_UI_TREE_NODES, array, bind_path, object, same_json, str_of,
@@ -24,6 +25,8 @@ struct TreeWalk<'a> {
     triggers: BTreeSet<String>,
     form: Option<FormScope>,
     in_list_item: bool,
+    /// Aggregate measures (`<key>.<measure>`) a summary node already shows.
+    summaries: BTreeSet<String>,
 }
 
 impl TreeWalk<'_> {
@@ -120,6 +123,12 @@ impl TreeWalk<'_> {
                 self.visit(node.get("item").unwrap_or(&Value::Null), depth + 1)?;
                 self.in_list_item = false;
                 return Ok(());
+            }
+            "summary" => {
+                if self.form.is_some() || self.in_list_item {
+                    return Err("a summary cannot be inside a form or a list item".to_owned());
+                }
+                summary::check_summary_node(self.data, node, &mut self.summaries)?;
             }
             "link" => {
                 if let Some(context) = node.get("context").and_then(Value::as_object) {
@@ -292,6 +301,7 @@ pub(super) fn check_ui_tree(tree: &Value) -> Result<(), String> {
             "more than {MAX_RECORD_SOURCES} record sources and queries"
         ));
     }
+    summary::check_aggregates(data)?;
     let mut walk = TreeWalk {
         data,
         count: 0,
@@ -300,6 +310,7 @@ pub(super) fn check_ui_tree(tree: &Value) -> Result<(), String> {
         triggers: BTreeSet::new(),
         form: None,
         in_list_item: false,
+        summaries: BTreeSet::new(),
     };
     walk.visit(tree.get("root").unwrap_or(&Value::Null), 1)
 }

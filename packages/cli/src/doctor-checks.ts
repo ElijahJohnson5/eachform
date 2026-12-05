@@ -16,6 +16,7 @@ import {
   clientImportsOfServer,
   importsServerOnly,
   installedVersion,
+  mapsWithoutSummary,
   resolveUserTodo,
   routeFiles,
   unmappedComponents,
@@ -326,11 +327,23 @@ export function serverChecks(
         'warn',
         'components',
         1,
-        'EF0154',
+        'EF0155',
         `field kinds use the SDK's default controls while your inputs are styled: map ${unstyled.join(', ')}`,
       ),
     );
   }
+  const withoutSummary = mapsWithoutSummary(project.root);
+  findings.push(
+    withoutSummary.length === 0
+      ? ok('summary', 1, 'summaries render with your components or the defaults alone')
+      : problem(
+          'warn',
+          'summary',
+          1,
+          'EF0154',
+          `${withoutSummary.slice(0, 3).join(', ')} map${withoutSummary.length === 1 ? 's' : ''} host components but not Summary: summaries use the eachform default`,
+        ),
+  );
   const diagnostics = loaded.catalog?.diagnostics ?? [];
   const warnings = [...loaded.warnings, ...diagnostics];
   findings.push(

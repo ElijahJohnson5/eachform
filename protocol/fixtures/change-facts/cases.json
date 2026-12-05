@@ -1,5 +1,5 @@
 {
-  "$comment": "Change facts derivation cases (ADR-0027), asserted by crates/protocol/tests/change_facts.rs. `revisions/<name>/` is the feature bundle that `eachform plan build plans/<name>.plan.json --catalog catalog.json --contract contract.json --out revisions/<name>` writes (the reference app's catalog and contract at the time; `base` is the reference equipment-management plan, the others are the adaptive experience plan's §6.3 changes to it). Each case derives the facts of going from `installed` (null: nothing installed) to `candidate`; `expected` is the resulting document, a valid change-facts fixture.",
+  "$comment": "Change facts derivation cases (ADR-0027), asserted by crates/protocol/tests/change_facts.rs. `revisions/<name>/` is the feature bundle that `eachform plan build plans/<name>.plan.json --catalog catalog.json --contract contract.json --out revisions/<name>` writes (the reference app's catalog and contract at the time, for `summary-glance` the first catalog offering summary views; `base` is the reference equipment-management plan, the others are the adaptive experience plan's §6.3 changes to it). Each case derives the facts of going from `installed` (null: nothing installed) to `candidate`; `expected` is the resulting document, a valid change-facts fixture.",
   "cases": {
     "first-publish": {
       "installed": null,
@@ -40,6 +40,11 @@
       "installed": "purchase-date",
       "candidate": "base",
       "expected": "valid/change-facts/restore-before-purchase-date.json"
+    },
+    "summary-glance": {
+      "installed": "base",
+      "candidate": "summary-glance",
+      "expected": "valid/change-facts/summary-glance.json"
     }
   }
 }

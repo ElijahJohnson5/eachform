@@ -175,7 +175,7 @@ describe('checkPlan with field kinds', () => {
       host,
       kindPlan(host, (plan) => {
         const list = plan.pages['job-notes']?.views?.[0];
-        if (list && 'collection' in list) list.sort = { field: 'tags' };
+        if (list && 'fields' in list && 'collection' in list) list.sort = { field: 'tags' };
       }),
     );
     const sort = unknown.diagnostics.find((d) => d.code === 'plan.sort.field');
@@ -185,7 +185,7 @@ describe('checkPlan with field kinds', () => {
       host,
       kindPlan(host, (plan) => {
         const shown = plan.pages['note-edit']?.views?.[0];
-        if (shown && 'collection' in shown) shown.sort = { field: 'due' };
+        if (shown && 'fields' in shown && 'collection' in shown) shown.sort = { field: 'due' };
       }),
     );
     expect(codes(detail)).toContain('plan.view.members /pages/note-edit/views/0/sort');

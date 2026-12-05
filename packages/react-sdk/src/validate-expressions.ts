@@ -7,7 +7,7 @@ import {
   LIMITS,
   SLOT_BIND_PATH_PATTERN,
 } from './protocol.ts';
-import type { Condition, Expression, InputValue, Literal } from './protocol.ts';
+import type { Aggregate, Condition, Expression, InputValue, Literal } from './protocol.ts';
 import {
   Invalid,
   array,
@@ -30,6 +30,10 @@ export interface TreeScope {
   readonly recordKeys: ReadonlySet<string>;
   /** Form and button ids seen (one namespace). */
   readonly triggers: Set<string>;
+  /** The measures of the tree's aggregate queries, by data key (`summary` sources). */
+  readonly aggregates: ReadonlyMap<string, Aggregate>;
+  /** `<source>.<measure>` of every measure a `summary` shows (each at most once). */
+  readonly summaries: Set<string>;
   nodes: number;
   forms: number;
   buttons: number;

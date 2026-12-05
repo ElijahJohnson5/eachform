@@ -57,6 +57,7 @@ export type {
   ReferenceSelectProps,
   TextAreaProps,
 } from './kind-props.ts';
+import { DefaultSummary } from './summary.tsx';
 
 export type {
   AlertProps,
@@ -80,9 +81,14 @@ export type {
   StackProps,
   SubmitState,
   SubmitStatusProps,
+  SummaryGroupProps,
+  SummaryProps,
+  SummaryRowProps,
+  SummaryTileProps,
   TextProps,
   ValueKind,
 } from './component-props.ts';
+export { DefaultSummary } from './summary.tsx';
 
 export function DefaultStack({ gap, children }: StackProps): ReactNode {
   return <div className={`eachform-stack eachform-stack--${gap}`}>{children}</div>;
@@ -463,4 +469,5 @@ export const defaultComponents: HostComponents = {
   Button: DefaultButton,
   ConfirmDialog: DefaultConfirmDialog,
   SubmitStatus: DefaultSubmitStatus,
+  Summary: DefaultSummary,
 };

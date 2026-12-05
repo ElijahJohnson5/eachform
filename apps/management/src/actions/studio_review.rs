@@ -222,7 +222,8 @@ fn added_choices(
         .collect()
 }
 
-/// Labels a page shows: key-value labels, texts, field labels and link labels, deduplicated.
+/// Labels a page shows: key-value labels, texts, field labels, link labels and a summary's tile,
+/// tile-link and breakdown labels (ADR-0036), deduplicated.
 fn collect_labels(node: &Value, out: &mut Vec<String>) {
     let mut push = |label: Option<&str>| {
         if let Some(label) = label
@@ -242,6 +243,15 @@ fn collect_labels(node: &Value, out: &mut Vec<String>) {
             "input" | "select" | "checkbox" | "link" | "dateInput" | "dateTimeInput" | "moneyInput" | "textArea"
             | "referenceSelect",
         ) => push(node["label"].as_str()),
+        Some("summary") => {
+            for tile in node["tiles"].as_array().into_iter().flatten() {
+                push(tile["label"].as_str());
+                push(tile["link"]["label"].as_str());
+            }
+            for group in node["groups"].as_array().into_iter().flatten() {
+                push(group["label"].as_str());
+            }
+        }
         _ => {}
     }
     for key in ["children"] {
@@ -408,5 +418,36 @@ mod tests {
         let mut plain = facts(&[]);
         plain.choices.clear();
         assert!(added_choices(&plain, &facts(&["low"]), &labels).is_empty());
+    }
+
+    #[test]
+    fn a_summary_shows_its_tile_link_and_breakdown_labels() {
+        let root = json!({
+            "type": "stack",
+            "children": [
+                { "type": "text", "value": "Open work" },
+                {
+                    "type": "summary",
+                    "source": "glance",
+                    "tiles": [
+                        { "measure": "open", "label": "Open quotes", "link": { "label": "View them", "page": "quotes" } },
+                        { "measure": "quoted", "label": "Total quoted", "format": "money", "currency": "USD" }
+                    ],
+                    "groups": [{ "measure": "bystatus", "label": "Quotes by status" }]
+                }
+            ]
+        });
+        let mut labels = Vec::new();
+        collect_labels(&root, &mut labels);
+        assert_eq!(
+            labels,
+            [
+                "Open work",
+                "Open quotes",
+                "View them",
+                "Total quoted",
+                "Quotes by status"
+            ]
+        );
     }
 }

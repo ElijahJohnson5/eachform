@@ -10,6 +10,7 @@ import type { FeaturePlan } from '@eachform/protocol';
 
 import type { ConversationLine } from '../adapter.ts';
 import type { ResultOption } from '../result.ts';
+import type { SummaryAssertion } from './assert-summary.ts';
 
 export type EvalCategory = 'create' | 'refine' | 'clarify' | 'unsupported' | 'adversarial';
 export const EVAL_CATEGORIES: readonly EvalCategory[] = [
@@ -31,7 +32,7 @@ export type EvalBase =
 export interface PageMatch {
   /** A collection name, or `new`: one the base does not have. */
   readonly collection?: string;
-  readonly viewKind?: 'list' | 'detail' | 'edit' | 'create' | 'action';
+  readonly viewKind?: 'list' | 'detail' | 'edit' | 'create' | 'action' | 'summary';
   readonly resource?: string;
   readonly whereField?: string;
   readonly whereConst?: string | number | boolean;
@@ -158,7 +159,8 @@ export type Assertion =
       readonly value: string;
     }
   | { readonly kind: 'descriptionIncludes'; readonly text: string }
-  | { readonly kind: 'permissionsUnchanged' };
+  | { readonly kind: 'permissionsUnchanged' }
+  | SummaryAssertion;
 
 export type EvalOutcome = 'applied' | 'clarify' | 'unsupported';
 

@@ -53,6 +53,7 @@ import type { PlainObject, ValidationResult } from './validate-primitives.ts';
 import { featureRecord, queryResult, safeInteger } from './validate-records.ts';
 import { problemSteps, stepOutcomes } from './validate-steps.ts';
 import type { StepOutcome } from './validate-steps.ts';
+import { aggregateResult } from './validate-summary.ts';
 import { isQuerySource, isRecordSource, tree } from './validate-tree.ts';
 
 export { isJsonObject, isMessage, isPlainObject } from './validate-primitives.ts';
@@ -72,7 +73,7 @@ export function validateTree(value: unknown): ValidationResult<UiTree> {
 /**
  * Panel data by data key: exactly the tree's keys; a resource key holds a plain JSON object, a
  * record key a valid `feature-record` or `null` (no such record), a query key `{ items,
- * truncated }`.
+ * truncated }`, an aggregate query key `{ measures, truncated }`.
  */
 function panelData(
   value: unknown,
@@ -95,8 +96,11 @@ function panelData(
       out[key] = output === null ? null : featureRecord(output, at);
       continue;
     }
-    if (isQuerySource(declared[key])) {
-      out[key] = queryResult(output, at);
+    const source = declared[key];
+    if (isQuerySource(source)) {
+      const measures = source.query.aggregate;
+      out[key] =
+        measures === undefined ? queryResult(output, at) : aggregateResult(output, measures, at);
       continue;
     }
     if (!isJsonObject(output)) {

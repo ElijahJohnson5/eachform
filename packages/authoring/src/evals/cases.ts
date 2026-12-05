@@ -55,6 +55,8 @@ const ASSERTION_KINDS: ReadonlySet<string> = new Set<Assertion['kind']>([
   'firstField',
   'descriptionIncludes',
   'permissionsUnchanged',
+  'summary',
+  'summaryTile',
 ]);
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>

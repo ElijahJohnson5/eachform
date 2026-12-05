@@ -25,6 +25,7 @@ import type {
 import NextLink from 'next/link';
 
 import { fieldOpsKindComponents } from './eachform-kind-components.tsx';
+import { FieldOpsSummary } from './eachform-summary.tsx';
 
 const GAP = { sm: 'space-y-2', md: 'space-y-3', lg: 'space-y-4' } as const;
 const TEXT = { default: 'text-slate-900', muted: 'text-slate-600', strong: 'font-semibold' };
@@ -271,4 +272,6 @@ export const fieldOpsComponents: Partial<HostComponents> = {
       </div>
     );
   },
+  // Page summaries: a strip of numbers and ranked bars (`eachform-summary.tsx`).
+  Summary: FieldOpsSummary,
 };

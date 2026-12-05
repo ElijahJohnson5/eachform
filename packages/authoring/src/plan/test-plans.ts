@@ -29,7 +29,7 @@ const ID = { type: 'string', minLength: 1, maxLength: 128 } as const;
 
 /** The catalog's `storage` section of the v2 test host. */
 export const TEST_STORAGE: StorageSupport = {
-  viewKinds: ['create', 'detail', 'edit', 'list'],
+  viewKinds: ['create', 'detail', 'edit', 'list', 'summary'],
   fieldTypes: ['boolean', 'enum', 'integer', 'number', 'string'],
   limits: {
     collections: 16,
@@ -42,6 +42,8 @@ export const TEST_STORAGE: StorageSupport = {
     viewsPerPage: 4,
     formsPerPage: 4,
     textLength: 500,
+    summaryTiles: 6,
+    summaryGroups: 2,
   },
   surfaces: {
     'custom.page': {

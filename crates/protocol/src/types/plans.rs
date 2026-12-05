@@ -300,7 +300,7 @@ pub struct PlanView {
     /// Stable view id (required in `views`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// `list`, `detail`, `edit`, `create` or `action`.
+    /// `list`, `detail`, `edit`, `create`, `action` or `summary`.
     pub kind: String,
     /// Heading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -332,7 +332,8 @@ pub struct PlanView {
     /// Fixed record values by field (collection `create`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set: Option<BTreeMap<String, PlanConstant>>,
-    /// Displayed fields or form controls.
+    /// Displayed fields or form controls (none in a `summary` view).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<PlanViewField>,
     /// Links to other pages of the plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -343,6 +344,12 @@ pub struct PlanView {
     /// The sequence of an `action` view (ADR-0018).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<Vec<crate::sequence::PlanStep>>,
+    /// The labelled numbers of a `summary` view (ADR-0036).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tiles: Option<Vec<super::PlanSummaryTile>>,
+    /// The breakdowns of a `summary` view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<super::PlanSummaryGroup>>,
 }
 
 /// A displayed field or a form control.

@@ -21,11 +21,13 @@
  *   holds the view's fixed values (`set`, literals) and the anchor from the route context. Controls come from the field's schema
  *   (`controls.ts`): select for an enum, text input, number input with the schema's bounds,
  *   checkbox, and for field kinds (ADR-0035) date, date-time, amount, text area and reference
- *   controls. `action` views (ADR-0018): `action-lower.ts`.
+ *   controls. `action` views (ADR-0018): `action-lower.ts`. `summary` views (ADR-0036): one
+ *   aggregate query and a `summary` node (`lower-summary.ts`).
  * - Field kinds (ADR-0035): a displayed record field with a `kind` gets a `format` (only those,
- *   so plans without kinds lower to the same bytes as before); a reference field, edited or
- *   shown, makes the page read the resource that lists its entity (`references.ts`) under data
- *   key `ref<Entity>`. A list's `sort` becomes its query's `orderBy`.
+ *   and shown choices with `options`, so plans without either lower to the same bytes as
+ *   before); a reference field, edited or shown, makes the page read the resource that lists
+ *   its entity (`references.ts`) under data key `ref<Entity>`. A list's `sort` becomes its
+ *   query's `orderBy`.
  * - Fields: `text` fields form one `keyValue`; each `badge` field is a muted label and a badge.
  *   Context fields bind to `slot.<path>`, literals stay literals.
  * - Links become `link` nodes to the target page's slug, after the fields (per row in lists).
@@ -56,9 +58,10 @@ import type {
 } from '@eachform/protocol';
 
 import { actionForm, stepActions } from './action-lower.ts';
-import { bindingKind, isResourceView, pageViews } from './binding.ts';
+import { bindingKind, isResourceView, isSummaryView, pageViews } from './binding.ts';
 import { controlFor } from './controls.ts';
 import { choiceFormat, displayFormat, kindControlNode } from './kind-lower.ts';
+import { summaryView } from './lower-summary.ts';
 import { referenceSource } from './references.ts';
 import type { ReferenceSource } from './references.ts';
 
@@ -399,7 +402,9 @@ export function pageTree(page: PlanPage, plan?: FeaturePlan, catalog?: Capabilit
   for (const { view, key } of pageViews(page, '')) {
     const lowered = isResourceView(view)
       ? resourceView(view, key, plan)
-      : collectionView(view, key, plan, catalog, reference);
+      : isSummaryView(view)
+        ? summaryView(view, key, plan)
+        : collectionView(view, key, plan, catalog, reference);
     if (lowered.source !== undefined) data[key] = lowered.source;
     nodes.push(
       view.title === undefined
@@ -440,7 +445,7 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
     for (const { view } of pageViews(page, '')) {
       if (isResourceView(view)) {
         resources[view.source.resource] = range(`resource:${view.source.resource}`);
-      } else {
+      } else if (!isSummaryView(view)) {
         for (const name of stepActions(view)) actions[name] = range(`action:${name}`);
       }
     }

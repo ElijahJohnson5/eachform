@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
   "title": "UiTree",
-  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, or query result), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.",
+  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list. Pre-parse limits: 16 KiB, depth 32.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "data", "root"],
@@ -50,7 +50,7 @@
     },
     "recordQuery": {
       "title": "RecordQuery",
-      "description": "Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id (or by `orderBy`), and whether more matched than were returned.",
+      "description": "Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id (or by `orderBy`), and whether more matched than were returned. With `aggregate` (no `limit`), the data key binds instead to `{ measures, truncated }`: per measure key, the measure over the same records the list would keep (the access class's `list` authorization, then `read` per stored anchor), scanning at most a bounded number of matching records (ADR-0036). `truncated` says the scan stopped early, so every number is a lower bound.",
       "type": "object",
       "additionalProperties": false,
       "required": ["query"],
@@ -92,7 +92,17 @@
                   "enum": ["asc", "desc"]
                 }
               }
+            },
+            "aggregate": {
+              "$ref": "#/$defs/aggregate"
             }
+          },
+          "not": {
+            "properties": {
+              "aggregate": true,
+              "limit": true
+            },
+            "required": ["aggregate", "limit"]
           }
         }
       }
@@ -102,6 +112,75 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 50
+    },
+    "aggregate": {
+      "title": "Aggregate",
+      "description": "Measures of a record query by measure key (1-8).",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 8,
+      "propertyNames": {
+        "$ref": "#/$defs/measureKey"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/measure"
+      }
+    },
+    "measureKey": {
+      "title": "MeasureKey",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+    },
+    "measure": {
+      "title": "Measure",
+      "description": "`count` of the query's records (no `field`) or `sum` of their numeric field `field` (required) (records without a number there add nothing), only of the records whose indexed fields equal `where`'s literals (at most two), optionally per value of indexed field `groupBy`: the largest `top` (1-12, default 6) groups, larger value first, then smaller key. Binds as `{ value }` (the total; `null` when a sum is not a safe number) and, grouped, also `groups` (`[{ key, value }]`, a missing field's key is null), `otherGroups` and `otherValue` (the groups past `top`). Fields must be declared (`check_tree_storage`): `where` and `groupBy` on indexes, `field` an `integer` or `number` property.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op"],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": ["count", "sum"]
+        },
+        "field": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "where": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 2,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/scalarLiteral"
+          }
+        },
+        "groupBy": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "top": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        }
+      }
+    },
+    "scalarLiteral": {
+      "title": "ScalarLiteral",
+      "description": "A string (under the `message` character rules), number or boolean.",
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
     },
     "recordSource": {
       "title": "RecordSource",
@@ -499,6 +578,9 @@
         },
         {
           "$ref": "#/$defs/linkNode"
+        },
+        {
+          "$ref": "#/$defs/summaryNode"
         }
       ]
     },
@@ -651,7 +733,7 @@
               "const": "money"
             },
             "currency": {
-              "$ref": "#/$defs/currencyCode"
+              "$ref": "common.schema.json#/$defs/currencyCode"
             }
           }
         },
@@ -1188,7 +1270,7 @@
           "$ref": "common.schema.json#/$defs/message"
         },
         "currency": {
-          "$ref": "#/$defs/currencyCode"
+          "$ref": "common.schema.json#/$defs/currencyCode"
         },
         "min": {
           "$ref": "#/$defs/minorUnits"
@@ -1320,12 +1402,6 @@
       "maxLength": 64,
       "pattern": "^[a-z][A-Za-z0-9]*$"
     },
-    "currencyCode": {
-      "title": "CurrencyCode",
-      "description": "ISO 4217 currency code, e.g. USD.",
-      "type": "string",
-      "pattern": "^[A-Z]{3}$"
-    },
     "minorUnits": {
       "title": "MinorUnits",
       "description": "An amount in integer minor units (cents for USD).",
@@ -1415,6 +1491,122 @@
           }
         }
       }
+    },
+    "summaryNode": {
+      "title": "SummaryNode",
+      "description": "At-a-glance numbers (page trees only, ADR-0036): `tiles` (labelled numbers) and `groups` (labelled breakdowns) of the measures of aggregate query `source` (a data key). Each names a measure of that query: a tile an ungrouped one, a group a grouped one. `money` shows an integer amount in the minor units of `currency` (a `sum` measure only); `options` labels group keys. A tile `link` is like a `link` node (literal context only). At least one tile or group; every measure at most once (stage `semantic`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "source"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "summary"
+        },
+        "source": {
+          "$ref": "#/$defs/dataKey"
+        },
+        "tiles": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/summaryTile"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/summaryGroup"
+          }
+        }
+      }
+    },
+    "summaryTile": {
+      "title": "SummaryTile",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["measure", "label"],
+      "properties": {
+        "measure": {
+          "$ref": "#/$defs/measureKey"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "format": {
+          "$ref": "#/$defs/numberFormat"
+        },
+        "currency": {
+          "$ref": "common.schema.json#/$defs/currencyCode"
+        },
+        "link": {
+          "$ref": "#/$defs/summaryLink"
+        }
+      }
+    },
+    "summaryGroup": {
+      "title": "SummaryGroup",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["measure", "label"],
+      "properties": {
+        "measure": {
+          "$ref": "#/$defs/measureKey"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "format": {
+          "$ref": "#/$defs/numberFormat"
+        },
+        "currency": {
+          "$ref": "common.schema.json#/$defs/currencyCode"
+        },
+        "options": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "common.schema.json#/$defs/message"
+          }
+        }
+      }
+    },
+    "summaryLink": {
+      "title": "SummaryLink",
+      "description": "A tile's link to another page of the same feature, like a `link` node with literal context values.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "page"],
+      "properties": {
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/pageSlug"
+        },
+        "context": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "$ref": "#/$defs/inputField"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/scalarLiteral"
+          }
+        }
+      }
+    },
+    "numberFormat": {
+      "title": "NumberFormat",
+      "description": "`number` (grouped digits, the default) or `money` (needs `currency`).",
+      "type": "string",
+      "enum": ["number", "money"]
     },
     "buttonInputValue": {
       "title": "ButtonInputValue",

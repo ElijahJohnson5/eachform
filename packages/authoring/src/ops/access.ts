@@ -12,8 +12,10 @@ import type {
   FieldSchema,
   InputField,
   PlanCollection,
+  PlanLink,
   PlanPage,
   PlanView,
+  SummaryView,
 } from '@eachform/protocol';
 
 import type { ViewField } from './types.ts';
@@ -63,8 +65,19 @@ export function viewOf(
   return view === undefined ? undefined : { view, index };
 }
 
+/** A view that lists, shows or edits records (not a summary). */
 export function isCollectionView(view: PlanView): view is CollectionView {
-  return Object.hasOwn(view, 'collection');
+  return Object.hasOwn(view, 'collection') && view.kind !== 'summary';
+}
+
+/** A view of numbers over a collection (ADR-0036). */
+export function isSummaryView(view: PlanView): view is SummaryView {
+  return view.kind === 'summary';
+}
+
+/** The collection a collection or summary view is over. */
+export function viewCollection(view: PlanView): string | undefined {
+  return isCollectionView(view) || isSummaryView(view) ? view.collection : undefined;
 }
 
 export function isDisplayField(field: ViewField): field is DisplayField {
@@ -121,11 +134,40 @@ export function allViews(plan: FeaturePlan): LocatedView[] {
   return out;
 }
 
-/** Views over `collection`, in plan order. */
-export function viewsOver(plan: FeaturePlan, collection: string): LocatedView[] {
+/** A located view that lists, shows or edits records. */
+export type LocatedCollectionView = LocatedView & { readonly view: CollectionView };
+
+/** A located summary view. */
+export type LocatedSummaryView = LocatedView & { readonly view: SummaryView };
+
+/** Record views over `collection` (not summaries), in plan order. */
+export function viewsOver(plan: FeaturePlan, collection: string): LocatedCollectionView[] {
   return allViews(plan).filter(
-    ({ view }) => isCollectionView(view) && view.collection === collection,
+    (located): located is LocatedCollectionView =>
+      isCollectionView(located.view) && located.view.collection === collection,
   );
+}
+
+/** Summary views (over `collection`, if given), in plan order. */
+export function summariesOver(plan: FeaturePlan, collection?: string): LocatedSummaryView[] {
+  return allViews(plan).filter(
+    (located): located is LocatedSummaryView =>
+      isSummaryView(located.view) &&
+      (collection === undefined || located.view.collection === collection),
+  );
+}
+
+/** A view that has entries and links (every kind but `summary`). */
+export type EntryView = Exclude<PlanView, SummaryView>;
+
+/** A view's entries (none for a summary, which shows tiles and groups). */
+export function entriesOf(view: PlanView): readonly ViewField[] {
+  return isSummaryView(view) ? [] : view.fields;
+}
+
+/** A view's links (a summary's are on its tiles). */
+export function linksOf(view: PlanView): readonly PlanLink[] {
+  return isSummaryView(view) ? [] : (view.links ?? []);
 }
 
 /** A non-empty array type for a list the checker validates after the batch. */

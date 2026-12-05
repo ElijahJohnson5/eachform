@@ -90,6 +90,10 @@ export function changeNoun(op: PlanOp, plan: FeaturePlan): string {
     case 'bindStepInput':
     case 'removeActionStep':
       return `change to a step of ${quote(placeName(plan, op.page, op.view))}`;
+    case 'setSummaryTiles':
+      return `change to the numbers on ${quote(placeName(plan, op.page, op.view))}`;
+    case 'setSummaryGroups':
+      return `change to the breakdowns on ${quote(placeName(plan, op.page, op.view))}`;
     case 'replacePlan':
       return 'rewrite of the draft';
     default:

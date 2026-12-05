@@ -1,6 +1,7 @@
 import type { PlanCollection } from '@eachform/protocol';
 import { describe, expect, it } from 'vitest';
 
+import { entriesOf } from './access.ts';
 import { apply, applied, equipment, errors, lines, roundTrip } from './test-support.ts';
 import type { AddFieldOp, PlanOp } from './types.ts';
 
@@ -51,7 +52,10 @@ describe('collection operations', () => {
       'Added field “Asset tag” (optional text) to Equipment, shown on Equipment on this job, Add equipment and Edit equipment',
     ]);
     const add = forward.plan.pages['job-equipment']?.views?.[1];
-    expect(add?.fields.at(-1)).toEqual({ field: 'assetTag', label: 'Asset tag' });
+    expect(add === undefined ? undefined : entriesOf(add).at(-1)).toEqual({
+      field: 'assetTag',
+      label: 'Asset tag',
+    });
   });
 
   it('addField refuses a required field on a published collection', () => {
@@ -218,7 +222,8 @@ describe('collection operations', () => {
     expect(schema).toMatchObject({
       enum: ['ok', 'needs_attention', 'awaiting_parts', 'out_of_service'],
     });
-    const form = forward.plan.pages['equipment-edit']?.views?.[0]?.fields[2];
+    const edit = forward.plan.pages['equipment-edit']?.views?.[0];
+    const form = edit === undefined ? undefined : entriesOf(edit)[2];
     expect(form).toMatchObject({ options: { awaiting_parts: 'Awaiting parts' } });
     expect(errors(apply(equipment, [{ ...op, value: 'ok' }]))).toEqual(['0 ops.exists.choice']);
     expect(errors(apply(equipment, [{ ...op, before: 'lost' }]))).toEqual(['0 ops.missing.choice']);

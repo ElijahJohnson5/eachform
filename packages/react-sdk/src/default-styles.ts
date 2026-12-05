@@ -8,6 +8,7 @@
 //   --eachform-color-success, --eachform-color-warning, --eachform-color-danger,
 //   --eachform-color-info, --eachform-color-marker (draft previews), --eachform-radius
 
+import { summaryStyles } from './default-styles-summary.ts';
 import { kindStyles } from './kind-styles.ts';
 
 /** The default components' CSS, for a host that injects styles itself (a shadow root, say). */
@@ -450,4 +451,6 @@ a.eachform-link:hover {
     animation: none;
   }
 }
-${kindStyles}`;
+${kindStyles}
+
+${summaryStyles}`;

@@ -79,6 +79,11 @@ function changePlan(name: string, version: string): string {
   const feature = prop(plan, 'feature');
   if (typeof feature !== 'object' || feature === null) throw new Error(`${name} has no feature`);
   Reflect.set(feature, 'version', version);
+  // The fixtures pin the catalog they were written against; the changes are additive-safe, so
+  // they are built against the catalog this run registered (it moves as primitives are added).
+  const pins = prop(plan, 'pins');
+  if (typeof pins !== 'object' || pins === null) throw new Error(`${name} has no pins`);
+  Reflect.set(pins, 'catalog', catalog);
   mkdirSync(WORK, { recursive: true });
   const path = `${WORK}/${name}.plan.json`;
   writeFileSync(path, JSON.stringify(plan, null, 2));

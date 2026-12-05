@@ -50,6 +50,8 @@ const KIND_SCHEMAS: Readonly<Record<MemberKind, Json>> = {
   plan: ref('featurePlan'),
   viewRef: ref('viewRef'),
   viewRefs: { type: 'array', minItems: 1, maxItems: 8, items: ref('viewRef') },
+  summaryTiles: ref('summaryView/properties/tiles'),
+  summaryGroups: ref('summaryView/properties/groups'),
 };
 
 function memberSchema(spec: MemberSpec): Json {

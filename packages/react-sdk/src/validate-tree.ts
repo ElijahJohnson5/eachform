@@ -11,6 +11,7 @@ import {
   UI_PROTOCOL_VERSION,
 } from './protocol.ts';
 import type {
+  Aggregate,
   DataRequestTemplate,
   DataSource,
   Expression,
@@ -57,6 +58,7 @@ import {
   unreachable,
 } from './validate-primitives.ts';
 import type { PlainObject } from './validate-primitives.ts';
+import { aggregate, summaryNode } from './validate-summary.ts';
 
 function node(
   value: unknown,
@@ -300,6 +302,8 @@ function node(
     case 'textArea':
     case 'referenceSelect':
       return kindNode(type, raw, path, scope, ctx);
+    case 'summary':
+      return summaryNode(raw, path, scope, ctx);
     default:
       return unreachable(type);
   }
@@ -329,10 +333,16 @@ function dataRequest(entry: PlainObject, path: string): DataRequestTemplate {
   return { resource, input };
 }
 
-/** A record query: `{ collection, where? (at most 2 fields), limit? (1 to 50) }`. */
+/**
+ * A record query: `{ collection, where? (at most 2 fields), limit? (1 to 50) }`, or an aggregate
+ * query (`aggregate`, no `limit`).
+ */
 function queryTemplate(value: unknown, path: string): QueryTemplate {
   const raw = object(value, path, 'query');
-  keys(raw, path, ['collection'], ['where', 'limit', 'orderBy']);
+  keys(raw, path, ['collection'], ['where', 'limit', 'orderBy', 'aggregate']);
+  if (raw['aggregate'] !== undefined && raw['limit'] !== undefined) {
+    throw new Invalid('unknown_key', `${path}/limit`, 'an aggregate query has no limit');
+  }
   const collection = patterned(
     raw['collection'],
     `${path}/collection`,
@@ -361,6 +371,9 @@ function queryTemplate(value: unknown, path: string): QueryTemplate {
   }
   if (raw['orderBy'] !== undefined) {
     query.orderBy = queryOrder(raw['orderBy'], `${path}/orderBy`, FIELD_NAME_PATTERN);
+  }
+  if (raw['aggregate'] !== undefined) {
+    query.aggregate = aggregate(raw['aggregate'], `${path}/aggregate`);
   }
   return query;
 }
@@ -439,10 +452,14 @@ export function tree(value: unknown, path: string): UiTree {
   const data = dataSources(raw['data'], `${path}/data`);
   const records = new Set<string>();
   const recordKeys = new Set<string>();
+  const aggregates = new Map<string, Aggregate>();
   for (const [key, source] of Object.entries(data)) {
     if (source !== undefined && isRecordSource(source)) {
       records.add(locatorKey(source.record));
       recordKeys.add(key);
+    }
+    if (isQuerySource(source) && source.query.aggregate !== undefined) {
+      aggregates.set(key, source.query.aggregate);
     }
   }
   const scope: TreeScope = {
@@ -450,6 +467,8 @@ export function tree(value: unknown, path: string): UiTree {
     records,
     recordKeys,
     triggers: new Set(),
+    aggregates,
+    summaries: new Set(),
     nodes: 0,
     forms: 0,
     buttons: 0,

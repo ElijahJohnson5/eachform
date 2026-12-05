@@ -48,7 +48,7 @@ renderer's inputs and client checks call the same functions, so their answers ca
 **Distinct UI nodes so hosts can map them.** `dateInput`, `dateTimeInput`, `moneyInput`,
 `textArea` and `referenceSelect` render as the host components `DateInput`, `DateTimeInput`,
 `MoneyInput`, `TextArea` and `ReferenceSelect`, with SDK defaults. `keyValue` items take a
-`format` (date, dateTime, money, reference, choice) for display. `eachform doctor` warns (EF0154) when an
+`format` (date, dateTime, money, reference, choice) for display. `eachform doctor` warns (EF0155) when an
 app styles `Input` but leaves these to the defaults.
 
 **References resolve on the server from the catalog.** A reference to `entity` can be authored

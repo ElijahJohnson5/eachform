@@ -43,7 +43,7 @@ describe('edit-mode outline: field kinds (ADR-0035)', () => {
   it('shows a hidden choice field again with its choices as they read', () => {
     const plan = structuredClone(equipment);
     const items = plan.pages['job-equipment']?.views?.find((v) => v.id === 'items');
-    if (items === undefined) throw new Error('no items view');
+    if (items === undefined || !('fields' in items)) throw new Error('no items view');
     const at = items.fields.findIndex(
       (entry) => 'value' in entry && entry.value.field === 'status',
     );

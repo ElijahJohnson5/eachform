@@ -14,6 +14,7 @@ import type {
   FeatureStorage,
   FieldSchema,
   FormNode,
+  Measure,
   NumberInputNode,
   SelectNode,
   TextInputNode,
@@ -267,6 +268,36 @@ function checkTransitions(
 }
 
 /**
+ * One aggregate measure against its collection (ADR-0036): `where` and `groupBy` on indexes
+ * (`not_indexed`), a summed `field` declared (`unknown_field`) and numeric
+ * (`field_type_mismatch`).
+ */
+function checkMeasure(
+  collection: CollectionDefinition,
+  at: string,
+  measure: Measure,
+  issues: Issue[],
+): void {
+  const fields = [...sorted(Object.keys(measure.where ?? {}))];
+  if (measure.groupBy !== undefined) fields.push(measure.groupBy);
+  for (const field of fields) {
+    if (!collection.indexes.includes(field))
+      issues.push({ code: 'not_indexed', at: `${at}.${field}` });
+  }
+  if (measure.field !== undefined) {
+    const properties = collection.record.properties;
+    const property = Object.hasOwn(properties, measure.field)
+      ? properties[measure.field]
+      : undefined;
+    if (property === undefined) {
+      issues.push({ code: 'unknown_field', at: `${at}.${measure.field}` });
+    } else if (property.type !== 'integer' && property.type !== 'number') {
+      issues.push({ code: 'field_type_mismatch', at: `${at}.${measure.field}` });
+    }
+  }
+}
+
+/**
  * Checks a UI tree against the storage of its feature (both documents valid):
  *
  * - every record source names a declared collection (`unknown_collection` at `data.<key>`, in
@@ -318,6 +349,11 @@ export function checkTreeStorage(tree: UiTree, storage: FeatureStorage): Issue[]
       const order = source.query.orderBy;
       const problem = order === undefined ? undefined : orderProblem(collection, order);
       if (problem !== undefined) issues.push({ code: problem, at: `data.${key}.orderBy` });
+      const aggregate = source.query.aggregate ?? {};
+      for (const name of sorted(Object.keys(aggregate))) {
+        const measure = aggregate[name];
+        if (measure) checkMeasure(collection, `data.${key}.aggregate.${name}`, measure, issues);
+      }
     }
   }
   const forms: FormNode[] = [];

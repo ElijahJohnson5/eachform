@@ -216,6 +216,17 @@ pub enum UiNode {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         context: Option<BTreeMap<String, Expression>>,
     },
+    /// At-a-glance numbers of an aggregate query (page trees only, ADR-0036).
+    Summary {
+        /// Data key of the aggregate query.
+        source: String,
+        /// Labelled numbers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tiles: Option<Vec<super::ui_summary::SummaryTile>>,
+        /// Labelled breakdowns.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        groups: Option<Vec<super::ui_summary::SummaryGroup>>,
+    },
 }
 
 /// What submitting a form does: write or create the record, then call the action.

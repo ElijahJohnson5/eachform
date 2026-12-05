@@ -17,7 +17,10 @@ import type { FeaturePlan, PlanLink } from '@eachform/protocol';
 import {
   allViews,
   collectionOf,
+  entriesOf,
   fieldSchemaOf,
+  isSummaryView,
+  linksOf,
   pageOf,
   recordFieldOf,
   viewOf,
@@ -40,7 +43,8 @@ function restoreViewFields(target: FeaturePlan, current: FeaturePlan): PlanOp[] 
   for (const { pageId, viewId, view } of allViews(current)) {
     const page = pageOf(target, pageId);
     const wanted = page === undefined ? undefined : viewOf(page, viewId)?.view;
-    if (wanted !== undefined && !same(wanted.fields, view.fields)) {
+    if (wanted === undefined || isSummaryView(wanted) || isSummaryView(view)) continue;
+    if (!same(wanted.fields, view.fields)) {
       ops.push({
         op: 'setViewFields',
         page: pageId,
@@ -57,6 +61,18 @@ function restoreLinks(before: FeaturePlan, removed: string): PlanOp[] {
   const ops: PlanOp[] = [];
   for (const { pageId, viewId, view } of allViews(before)) {
     if (pageId === removed) continue;
+    if (isSummaryView(view)) {
+      // Tile links to the page went with it: the tiles as they were.
+      if ((view.tiles ?? []).some((tile) => tile.link?.page === removed)) {
+        ops.push({
+          op: 'setSummaryTiles',
+          page: pageId,
+          view: viewId,
+          tiles: structuredClone(view.tiles ?? []),
+        });
+      }
+      continue;
+    }
     const links: readonly PlanLink[] = view.links ?? [];
     for (let index = links.length - 1; index >= 0; index -= 1) {
       const link = links[index];
@@ -194,7 +210,8 @@ function candidate(op: PlanOp, before: FeaturePlan, after: FeaturePlan): PlanOp[
       return [{ op: 'removeLink', page: op.page, view: op.view, to: op.link.page }];
     case 'removeLink': {
       const page = pageOf(before, op.page);
-      const links = (page === undefined ? undefined : viewOf(page, op.view)?.view.links) ?? [];
+      const found = page === undefined ? undefined : viewOf(page, op.view)?.view;
+      const links = found === undefined ? [] : linksOf(found);
       const index = links.findIndex((link) => link.page === op.to);
       const link = links[index];
       if (link === undefined) return [];
@@ -214,6 +231,9 @@ function candidate(op: PlanOp, before: FeaturePlan, after: FeaturePlan): PlanOp[
     case 'bindStepInput':
     case 'removeActionStep':
       return restoreStep(op, before);
+    case 'setSummaryTiles':
+    case 'setSummaryGroups':
+      return restoreSummary(op, before);
     case 'replacePlan':
       return [{ op: 'replacePlan', plan: before }];
     default:
@@ -270,11 +290,24 @@ function restoreView(
   const page = pageOf(before, op.page);
   const view = page === undefined ? undefined : viewOf(page, op.view)?.view;
   if (view === undefined) return [];
-  if (op.op === 'setViewFields') return [{ ...op, fields: structuredClone(view.fields) }];
+  if (op.op === 'setViewFields') return [{ ...op, fields: structuredClone([...entriesOf(view)]) }];
   const where = 'where' in view && view.where !== undefined ? structuredClone(view.where) : null;
   const limit = 'limit' in view && view.limit !== undefined ? view.limit : null;
   const sort = 'sort' in view && view.sort !== undefined ? { ...view.sort } : null;
   return [{ ...op, where, limit, ...(op.sort === undefined ? {} : { sort }) }];
+}
+
+/** The summary's previous tiles or groups (none: an empty list). */
+function restoreSummary(
+  op: Extract<PlanOp, { op: 'setSummaryTiles' | 'setSummaryGroups' }>,
+  before: FeaturePlan,
+): PlanOp[] {
+  const page = pageOf(before, op.page);
+  const view = page === undefined ? undefined : viewOf(page, op.view)?.view;
+  if (view === undefined || !isSummaryView(view)) return [];
+  return op.op === 'setSummaryTiles'
+    ? [{ ...op, tiles: structuredClone(view.tiles ?? []) }]
+    : [{ ...op, groups: structuredClone(view.groups ?? []) }];
 }
 
 /** The previous binding, or the removed step before its old successor. */

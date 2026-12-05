@@ -35,6 +35,7 @@ export const DEFAULT_COMPONENTS: ReadonlySet<string> = new Set([
   'MoneyInput',
   'TextArea',
   'ReferenceSelect',
+  'Summary',
 ]);
 
 /** The installed version of `name` as the app resolves it, or undefined. */
@@ -184,6 +185,22 @@ export function unmappedComponents(root: string, names: readonly string[]): stri
   const needed = names.filter((name) => !DEFAULT_COMPONENTS.has(name));
   if (needed.length === 0) return [];
   const mentioned = new Set<string>();
+  for (const { source } of clientModules(root)) {
+    for (const name of needed) {
+      if (mentions(source, name)) mentioned.add(name);
+    }
+  }
+  return needed.filter((name) => !mentioned.has(name));
+}
+
+/** Whether `source` names `name` as a components-map entry (`Name:`, `Name,` or `Name }`). */
+const mentions = (source: string, name: string): boolean =>
+  new RegExp(`\\b${name}\\s*[:,}]`, 'u').test(source);
+
+/** The app's client modules (`'use client'`, at most 512 KiB each) and their paths. */
+function* clientModules(
+  root: string,
+): Generator<{ readonly file: string; readonly source: string }> {
   for (const file of sourceFiles(root)) {
     let source: string;
     try {
@@ -192,10 +209,20 @@ export function unmappedComponents(root: string, names: readonly string[]): stri
     } catch {
       continue;
     }
-    if (!isClientModule(source)) continue;
-    for (const name of needed) {
-      if (new RegExp(`\\b${name}\\s*[:,}]`, 'u').test(source)) mentioned.add(name);
-    }
+    if (isClientModule(source)) yield { file, source };
   }
-  return needed.filter((name) => !mentioned.has(name));
+}
+
+/**
+ * Client modules with a host components map (they map `List` or `ListItem`) but no `Summary`,
+ * as paths relative to `root`: a page's summary there renders with the eachform default
+ * component, which needs `@eachform/react/styles` to look like the rest of the app.
+ */
+export function mapsWithoutSummary(root: string): string[] {
+  const found: string[] = [];
+  for (const { file, source } of clientModules(root)) {
+    const maps = /\bList(?:Item)?\s*:/u.test(source);
+    if (maps && !mentions(source, 'Summary')) found.push(relative(root, file).split(sep).join('/'));
+  }
+  return found;
 }

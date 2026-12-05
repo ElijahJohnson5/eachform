@@ -11,7 +11,13 @@ import { canonicalize } from '@eachform/protocol';
 import type { FeaturePlan, PlanView } from '@eachform/protocol';
 
 import { choiceLabel, fieldLabel } from './ops/describe.ts';
-import { isCollectionView, isResourceView, pageViews, viewOperations } from './plan/binding.ts';
+import {
+  isCollectionView,
+  isResourceView,
+  isSummaryView,
+  pageViews,
+  viewOperations,
+} from './plan/binding.ts';
 
 export interface DraftReviewPage {
   readonly id: string;
@@ -69,7 +75,15 @@ function labels(page: NonNullable<FeaturePlan['pages'][string]>): string[] {
   const out: string[] = [];
   for (const { view } of pageViews(page, '')) {
     if (view.title) out.push(view.title);
-    for (const field of view.fields ?? []) if (field.label) out.push(field.label);
+    if (isSummaryView(view)) {
+      for (const tile of view.tiles ?? []) {
+        out.push(tile.label);
+        if (tile.link) out.push(tile.link.label);
+      }
+      for (const group of view.groups ?? []) out.push(group.label);
+      continue;
+    }
+    for (const field of view.fields) if (field.label) out.push(field.label);
     for (const link of view.links ?? []) out.push(link.label);
   }
   return sorted(out);
@@ -91,6 +105,12 @@ export function reviewOf(plan: Plan, permissionText: (name: string) => string | 
     });
     for (const { view } of pageViews(page, '')) {
       if (isResourceView(view)) resources.push(view.source.resource);
+      if (isSummaryView(view)) {
+        // A summary reads what a list of the same records may (ADR-0036).
+        const set = operations.get(view.collection) ?? new Set<string>();
+        for (const operation of viewOperations(view.kind)) set.add(operation);
+        operations.set(view.collection, set);
+      }
       if (isCollectionView(view)) {
         const set = operations.get(view.collection) ?? new Set<string>();
         for (const operation of viewOperations(view.kind)) set.add(operation);

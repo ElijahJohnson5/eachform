@@ -11,6 +11,7 @@ import { ViewFields } from './edit-fields.tsx';
 import { InlineName } from './edit-inline.tsx';
 import { audience, renamePage } from './edit-ops.ts';
 import type { Batch } from './edit-ops.ts';
+import { SummaryFields } from './edit-summary.tsx';
 import type { DraftOutline, OutlinePage } from './types.ts';
 import { Icon } from './ui.tsx';
 
@@ -185,17 +186,28 @@ export function EditPanel({
             </h4>
             <AudiencePicker page={page} roles={outline.roles} busy={busy} onEdit={onEdit} />
           </div>
-          {page.views.map((view) => (
-            <ViewFields
-              key={view.id}
-              page={page}
-              view={view}
-              kinds={outline}
-              busy={busy}
-              onEdit={onEdit}
-              announce={announce}
-            />
-          ))}
+          {page.views.map((view) =>
+            view.summary ? (
+              <SummaryFields
+                key={view.id}
+                page={page}
+                view={view}
+                busy={busy}
+                onEdit={onEdit}
+                announce={announce}
+              />
+            ) : (
+              <ViewFields
+                key={view.id}
+                page={page}
+                view={view}
+                kinds={outline}
+                busy={busy}
+                onEdit={onEdit}
+                announce={announce}
+              />
+            ),
+          )}
         </section>
       ))}
       <p className="ef-visually-hidden" aria-live="polite">

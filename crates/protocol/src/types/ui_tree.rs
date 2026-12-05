@@ -117,7 +117,8 @@ impl UiTree {
                 | UiNode::MoneyInput { .. }
                 | UiNode::TextArea { .. }
                 | UiNode::ReferenceSelect { .. }
-                | UiNode::Link { .. } => {}
+                | UiNode::Link { .. }
+                | UiNode::Summary { .. } => {}
             }
         }
         let mut out = Vec::new();
@@ -217,12 +218,16 @@ pub struct QueryTemplate {
     /// Equality on indexed fields: literals or `slot.*` bindings (at most two).
     #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
     pub filter: Option<BTreeMap<String, Expression>>,
-    /// Most records (1-50); [`DEFAULT_QUERY_LIMIT`] when absent.
+    /// Most records (1-50); [`DEFAULT_QUERY_LIMIT`] when absent. Never with `aggregate`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
     /// Order of the records instead of creation time (ADR-0035).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order_by: Option<QueryOrder>,
+    /// Measures by key (ADR-0036): the data key binds to `{ measures, truncated }` instead of
+    /// the records. Literal, so the runtime passes it through unchanged in the tree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aggregate: Option<BTreeMap<String, Measure>>,
 }
 
 /// The order of a query's records: by one top-level scalar field of the record body.
@@ -244,6 +249,37 @@ pub enum SortDirection {
     Asc,
     /// Largest first.
     Desc,
+}
+
+/// One measure of an aggregate query: a count or a sum, optionally of only the records whose
+/// indexed fields equal `where`'s literals, optionally per value of an indexed field.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Measure {
+    /// `count` or `sum`.
+    pub op: MeasureOp,
+    /// The numeric field a `sum` adds up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// Equality on indexed fields (literals, at most two).
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
+    pub filter: Option<BTreeMap<String, Literal>>,
+    /// The indexed field to group by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_by: Option<String>,
+    /// Most groups returned (1-12; 6 when absent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top: Option<u32>,
+}
+
+/// What a [`Measure`] computes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MeasureOp {
+    /// The number of records.
+    Count,
+    /// The sum of a numeric field.
+    Sum,
 }
 
 /// A query's `limit` when its tree sets none.

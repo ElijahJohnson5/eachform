@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
+use super::summary;
 use super::tree::check_ui_tree;
 use super::{
     MAX_UI_TREE_BYTES, array, bind_path, check_semantics, object, same_json, str_of, typed,
@@ -80,7 +81,13 @@ fn check_response_data(
     at: &str,
 ) -> Result<(), String> {
     for (key, value) in data {
-        if let Some(query) = queries.get(key) {
+        if let Some(measures) = queries
+            .get(key)
+            .and_then(|query| query.get("aggregate"))
+            .and_then(Value::as_object)
+        {
+            summary::check_aggregate_result(measures, value, &format!("{at}.data.{key}"))?;
+        } else if let Some(query) = queries.get(key) {
             let result = value.as_object();
             let keys_match = result.is_some_and(|result| {
                 sorted_keys(result)

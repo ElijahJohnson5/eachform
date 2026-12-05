@@ -254,7 +254,7 @@ describe('lowerPlan with collections', () => {
   it('lowers a create view’s set into createRecord.set beside the anchor, in field order', () => {
     const plan = storagePlan(v2);
     const add = plan.pages['job-notes']?.views?.[1];
-    if (!add || !('collection' in add)) throw new Error('no create view');
+    if (add?.kind !== 'create') throw new Error('no create view');
     add.fields = [{ field: 'title', label: 'Title' }];
     // Written out of field order: the lowering sorts them.
     add.set = { state: { const: 'open' }, done: { const: false }, priority: { const: 3 } };
@@ -292,7 +292,8 @@ describe('lowerPlan with collections', () => {
       if (!page) continue;
       page.title = `${page.title} (renamed)`;
       for (const view of page.views ?? (page.view ? [page.view] : [])) {
-        for (const field of view.fields) field.label = `${field.label}!`;
+        if (view.kind !== 'summary')
+          for (const field of view.fields) field.label = `${field.label}!`;
         if ('submitLabel' in view && view.submitLabel !== undefined) view.submitLabel = 'Go';
       }
     }

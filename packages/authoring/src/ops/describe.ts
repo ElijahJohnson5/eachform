@@ -176,6 +176,7 @@ export function placeName(plan: FeaturePlan, pageId: string, viewId: string): st
 /** A view as a noun: `the section “High severity”`, `a list of Issues`, `a form to add Equipment`. */
 export function viewNoun(plan: FeaturePlan, view: PlanView): string {
   if (view.title !== undefined) return `the section ${quote(view.title)}`;
+  if (view.kind === 'summary') return `a summary of ${collectionName(plan, view.collection)}`;
   if (!isCollectionView(view)) return view.kind === 'list' ? 'a list' : 'a details section';
   const records = collectionName(plan, view.collection);
   switch (view.kind) {

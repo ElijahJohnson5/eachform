@@ -6,14 +6,23 @@
  * see in the preview. Pure.
  */
 
-import type { CapabilityCatalog, FeaturePlan, PlanView } from '@eachform/protocol';
+import type {
+  CollectionView,
+  CapabilityCatalog,
+  FeaturePlan,
+  PlanSummaryGroup,
+  PlanSummaryTile,
+  PlanView,
+} from '@eachform/protocol';
 
 import { referableEntities } from './field-kind-docs.ts';
 import {
   collectionOf,
+  entriesOf,
   entryKey,
   isCollectionView,
   isInputField,
+  isSummaryView,
   recordFieldOf,
   viewIdOf,
   viewsOf,
@@ -53,6 +62,14 @@ export interface OutlineView {
    * by creation time) and the fields it may be sorted by, with each direction in words.
    */
   readonly order?: ListOrder | null;
+  /**
+   * A summary view's tiles and groups as they are in the plan (sent back whole, renamed or
+   * reordered, in `setSummaryTiles` / `setSummaryGroups`). Absent for other kinds.
+   */
+  readonly summary?: {
+    readonly tiles: readonly PlanSummaryTile[];
+    readonly groups: readonly PlanSummaryGroup[];
+  };
 }
 
 export interface ListOrder {
@@ -123,9 +140,9 @@ function viewOutline(
   index: number,
   published: FeaturePlan | null,
 ): OutlineView {
-  const collection = isCollectionView(view) ? view.collection : null;
+  const collection = isCollectionView(view) || isSummaryView(view) ? view.collection : null;
   const definition = collection === null ? undefined : collectionOf(plan, collection);
-  const fields = view.fields.map((entry) =>
+  const fields = entriesOf(view).map((entry) =>
     withChoices(plan, collection, definition, fieldOf(entry, view.kind)),
   );
   const shown = new Set(fields.map((field) => field.field).filter((name) => name !== null));
@@ -161,6 +178,9 @@ function viewOutline(
     ...(view.kind === 'list' && isCollectionView(view) && definition && collection !== null
       ? { order: listOrder(plan, view, collection, definition) }
       : {}),
+    ...(isSummaryView(view)
+      ? { summary: { tiles: view.tiles ?? [], groups: view.groups ?? [] } }
+      : {}),
   };
 }
 
@@ -190,7 +210,7 @@ const SORTABLE: ReadonlySet<string> = new Set(['string', 'number', 'integer', 'b
 
 function listOrder(
   plan: FeaturePlan,
-  view: Extract<PlanView, { readonly collection: string }>,
+  view: CollectionView,
   collection: string,
   definition: NonNullable<ReturnType<typeof collectionOf>>,
 ): ListOrder {

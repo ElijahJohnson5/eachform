@@ -97,15 +97,16 @@ describe('field kinds in plan operations', () => {
       value: 'urgent',
     };
     const asGiven: PlanOp = { ...urgent, value: 'asap', label: 'ASAP!' };
-    const views = applied(equipment, [priority, urgent, asGiven]).plan.pages['job-equipment']
-      ?.views;
+    const views = applied(equipment, [priority, urgent, asGiven]).plan.pages[
+      'job-equipment'
+    ]?.views?.map((view) => ('fields' in view ? view.fields : []));
     const labels = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent', asap: 'ASAP!' };
-    expect(views?.[0]?.fields.at(-1)).toEqual({
+    expect(views?.[0]?.at(-1)).toEqual({
       label: 'Priority',
       value: { field: 'priority' },
       options: labels,
     });
-    expect(views?.[1]?.fields.at(-1)).toEqual({
+    expect(views?.[1]?.at(-1)).toEqual({
       field: 'priority',
       label: 'Priority',
       options: labels,
