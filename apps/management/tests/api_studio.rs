@@ -60,6 +60,7 @@ async fn studio_exchanges_hash_secrets_and_deny_nonce_and_session_replay(app: Ap
             "actorId": "operator-1",
             "tenantId": "tenant-a",
             "contractDigest": null,
+            "preview": { "data": "live-read-only" },
         }));
     app.get(CAPABILITIES).token(&session.token).await.assert_unauthorized();
     exchange(&app, &broker.token, claims("tenant-a", nonce))
@@ -149,6 +150,39 @@ async fn studio_checks_expiry_and_revocation_before_each_use(app: Application) -
     exchange(&app, &broker.token, claims("tenant-a", "nonce-broker-revoked"))
         .await
         .assert_unauthorized();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn studio_capabilities_follow_the_environment_preview_policy(app: Application) -> laravel::Result<()> {
+    let fx = fixture().await;
+    let broker = broker(&fx).await?;
+    set_eligibility(&fx, "tenant-a", true).await?;
+    let preview = |token: String| {
+        let app = &app;
+        async move {
+            let response = app.get(CAPABILITIES).token(&token).await;
+            response.assert_ok();
+            response.json()["preview"].clone()
+        }
+    };
+
+    let live = issued(&app, &broker.token, "tenant-a", "nonce-preview-live").await?;
+    assert_eq!(preview(live.token).await, json!({ "data": "live-read-only" }));
+
+    // The provider says previews use sample data: Studio must not read live data.
+    let mut policy = support::policy::preset(&app, &fx, "review-everything").await;
+    policy["preview"] = json!({ "data": "synthetic" });
+    support::policy::set_policy(&app, &fx, &policy).await.assert_created();
+    let synthetic = issued(&app, &broker.token, "tenant-a", "nonce-preview-synthetic").await?;
+    assert_eq!(preview(synthetic.token).await, json!({ "data": "synthetic" }));
+
+    // A policy that leaves `preview` out is stored with the default: live, read only.
+    policy.as_object_mut().map(|members| members.remove("preview"));
+    support::policy::set_policy(&app, &fx, &policy).await.assert_created();
+    let default = issued(&app, &broker.token, "tenant-a", "nonce-preview-default").await?;
+    assert_eq!(preview(default.token).await, json!({ "data": "live-read-only" }));
 
     Ok(())
 }
