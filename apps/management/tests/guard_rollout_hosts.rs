@@ -1,6 +1,7 @@
 //! A host reports its own guard rollouts (ADR-0021 amendment, E7-d): its environment's Studio
 //! broker with `guard-rollouts:report` may POST `…/guard-rollouts` for that environment only,
 //! with a report id that makes a replay record nothing new. Operators keep reporting by hand.
+#![allow(clippy::unwrap_used)]
 
 mod support;
 
