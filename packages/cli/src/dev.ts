@@ -104,8 +104,11 @@ function requirePins(config: DevConfig, file: string): KitPins {
 }
 
 /** The app's dev settings (the deprecation note for `eachform.dev.json` on stderr). */
-async function settingsOf(io: DevIo): Promise<{ settings: DevSettings; appDir: string }> {
-  const settings = await readDevSettings(io.cwd);
+async function settingsOf(
+  io: DevIo,
+  kit?: string,
+): Promise<{ settings: DevSettings; appDir: string }> {
+  const settings = await readDevSettings(io.cwd, process.env, kit);
   if (settings.source === 'legacy') io.stderr(legacyNote(io.cwd));
   return { settings, appDir: settings.project?.root ?? io.cwd };
 }
@@ -120,7 +123,7 @@ export interface DevOptions {
 export async function devUp(io: DevIo, options: DevOptions = {}): Promise<void> {
   const step = stepper(io);
   checkNode(io.nodeVersion);
-  const { settings, appDir } = await settingsOf(io);
+  const { settings, appDir } = await settingsOf(io, options.kit);
   const { config } = settings;
   const pins = requirePins(config, settings.file);
   const kitDir = resolve(appDir, options.kit ?? config.kit);
@@ -292,7 +295,7 @@ export async function devStatus(io: DevIo): Promise<void> {
 
 /** `eachform dev trust`: check a kit and record its pins in `eachform.json` (`dev.pins`). */
 export async function devTrust(io: DevIo, options: DevOptions = {}): Promise<void> {
-  const { settings, appDir } = await settingsOf(io);
+  const { settings, appDir } = await settingsOf(io, options.kit);
   const { config } = settings;
   const kitDir = resolve(appDir, options.kit ?? config.kit);
   const { pins, manifest } = await pinsForKit(kitDir);

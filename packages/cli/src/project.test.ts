@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { run, withProjectDefaults } from './cli.ts';
 import type { CliIo } from './cli.ts';
 import { COMMANDS } from './command-table.ts';
+import { readDevSettings } from './dev-project.ts';
+import { DEVKIT_MANIFEST } from './devkit-manifest.ts';
 import { CliError } from './errors.ts';
 import type { CommandSpec } from './flags.ts';
 import { RESOLVE_USER_TODO } from './init-templates.ts';
@@ -226,5 +228,35 @@ describe('init', () => {
       app: 'linked',
       server: 'src/mine.ts',
     });
+  });
+});
+
+describe('dev settings from eachform.json', () => {
+  it('finds the kit from --kit, dev.kit, $EACHFORM_DEVKIT or ./eachform-devkit (else EF0401)', async () => {
+    writeFileSync(join(dir, 'eachform.json'), '{"app":"shop","environment":"development"}');
+    await expect(readDevSettings(dir, {})).rejects.toMatchObject({ code: 'EF0401' });
+    mkdirSync(join(dir, 'eachform-devkit'));
+    writeFileSync(join(dir, 'eachform-devkit', DEVKIT_MANIFEST), '{}');
+    const found = await readDevSettings(dir, {});
+    expect(found.config.kit).toBe('eachform-devkit');
+    expect(found.generate).toMatchObject({ appId: 'shop', environment: 'development' });
+    expect((await readDevSettings(dir, { EACHFORM_DEVKIT: '/kits/a' }, '/kits/b')).config.kit).toBe(
+      '/kits/b',
+    );
+  });
+
+  it('reads eachform.dev.json when there is no eachform.json', async () => {
+    writeFileSync(
+      join(dir, 'eachform.dev.json'),
+      JSON.stringify({
+        kit: 'k',
+        config: 'eachform.local.json',
+        fixtures: [],
+        runtimePort: 7300,
+        appOrigin: 'http://localhost:3000',
+      }),
+    );
+    const legacy = await readDevSettings(dir, {});
+    expect([legacy.source, legacy.config.runtimePort]).toEqual(['legacy', 7300]);
   });
 });

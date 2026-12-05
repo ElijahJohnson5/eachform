@@ -113,7 +113,7 @@ export async function devCommand(invocation: Invocation): Promise<void> {
     context.stdout(`ok  contract ${synced.contract} active in ${app}/${environment}`);
   }
 
-  const settings = await readDevSettings(project.root, invocation.io.env);
+  const settings = await readDevSettings(project.root, invocation.io.env, kit);
   if (settings.config.pins === undefined) {
     if (
       !(await confirmedQuietly(

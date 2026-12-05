@@ -65,13 +65,14 @@ export function findKit(
 
 /**
  * Reads the dev settings of the app in `appDir`: `eachform.json` (at or above it), else
- * `eachform.dev.json` in it.
+ * `eachform.dev.json` in it. `kit` (the `--kit` flag) wins over `dev.kit` and the search.
  *
  * @throws {CliError} without either, or for invalid settings
  */
 export async function readDevSettings(
   appDir: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
+  kit?: string,
 ): Promise<DevSettings> {
   const project = loadProject(appDir);
   if (project === undefined) {
@@ -88,7 +89,7 @@ export async function readDevSettings(
   const dev = file.dev ?? {};
   const generated = dev.config === undefined;
   const raw = {
-    kit: findKit(root, dev.kit, env),
+    kit: findKit(root, kit ?? dev.kit, env),
     config: dev.config ?? GENERATED_CONFIG,
     fixtures: dev.fixtures ?? [],
     runtimePort: dev.runtimePort ?? DEFAULTS.runtimePort,
