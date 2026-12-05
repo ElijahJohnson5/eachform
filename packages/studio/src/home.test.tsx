@@ -125,7 +125,11 @@ describe('starting something new', () => {
     );
     expect(start?.body).toEqual({ start: 'blank', name: 'Loaner tools' });
     const turn = calls.find((call) => call.path.endsWith('/turns'));
-    expect(turn?.body).toEqual({ message: 'Track loaner tools on each job', expectedVersion: 0 });
+    expect(turn?.body).toEqual({
+      message: 'Track loaner tools on each job',
+      expectedVersion: 0,
+      turnId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
     expect(screen.getByTestId('studio-status').textContent).toBe('Draft');
     // Remembered under the new feature's id, so Home offers to continue it.
     expect(JSON.parse(localStorage.getItem('eachform.studio.conversations') ?? '{}')).toEqual({

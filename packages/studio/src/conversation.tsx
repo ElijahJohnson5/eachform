@@ -1,12 +1,14 @@
 'use client';
 
 // The conversation: what the admin asked, what Studio asked back (with the answers it offers as
-// buttons), what each draft did, and the box to ask for the next change. Turn text is model
-// output: it renders as plain text only.
+// buttons), what each draft and each direct edit changed, what Studio is doing right now (not
+// saved until it says so), and the box to ask for the next change. Turn text is model output: it
+// renders as plain text only.
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 
+import type { TurnOutcome, TurnsState, Working } from './editor-turns.ts';
 import { useStudioSession } from './session.tsx';
 import type { AuthoringTurn, AuthoringView } from './types.ts';
 import { Busy, Icon } from './ui.tsx';
@@ -21,6 +23,86 @@ const KIND_TEXT: Readonly<Record<string, string>> = {
   unsupported: 'Studio can’t do this',
   invalid: 'Studio couldn’t use its answer',
 };
+
+/** A turn's changes, line by line (plain text). */
+function Changes({
+  lines,
+  label,
+  provisional = false,
+}: {
+  readonly lines: readonly string[];
+  readonly label: string;
+  readonly provisional?: boolean;
+}): ReactNode {
+  if (lines.length === 0) return null;
+  return (
+    <ul
+      className={`ef-turn__changes${provisional ? ' ef-turn__changes--provisional' : ''}`}
+      aria-label={label}
+    >
+      {lines.map((line, index) => (
+        <li key={index} dir="auto">
+          {line}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What Studio is doing for the request on its way: provisional until it is saved. */
+function WorkingTurn({ working }: { readonly working: Working }): ReactNode {
+  const lost = working.connection === 'lost';
+  return (
+    <li
+      className="ef-turn ef-turn--studio ef-turn--working"
+      data-testid="authoring-working"
+      data-connection={working.connection}
+      aria-busy="true"
+    >
+      <p className="ef-turn__who">
+        <span className="ef-working__mark" aria-hidden="true" />
+        {working.stopping ? 'Stopping…' : 'Studio is working…'}
+      </p>
+      <p className="ef-turn__status" dir="auto">
+        {lost ? 'The connection dropped. Checking whether Studio saved this…' : working.status}
+      </p>
+      <Changes lines={working.lines} label="Changes so far, not saved yet" provisional />
+    </li>
+  );
+}
+
+function OutcomeNotice({
+  outcome,
+  onRetry,
+  onDismiss,
+}: {
+  readonly outcome: TurnOutcome;
+  readonly onRetry: () => void;
+  readonly onDismiss: () => void;
+}): ReactNode {
+  const tone =
+    outcome.kind === 'unsaved' ? 'danger' : outcome.kind === 'stopped' ? 'quiet' : 'attention';
+  return (
+    <div
+      className={`ef-notice ef-notice--${tone} ef-outcome`}
+      role={outcome.kind === 'unsaved' ? 'alert' : 'status'}
+      data-testid="turn-outcome"
+      data-kind={outcome.kind}
+    >
+      <p>{outcome.message}</p>
+      <div className="ef-outcome__actions">
+        {outcome.kind === 'unsaved' && outcome.text ? (
+          <button type="button" className="ef-button" onClick={onRetry}>
+            Retry
+          </button>
+        ) : null}
+        <button type="button" className="ef-link-button" onClick={onDismiss}>
+          Dismiss
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** An answer picked from Studio's options reads as the option's label, not its value. */
 function answerText(text: string, question: AuthoringTurn | undefined): string {
@@ -46,6 +128,22 @@ function Turn({
   const studio = turn.from === 'studio';
   const text = studio ? turn.text : answerText(turn.text, previous);
   const chosen = next && next.from !== 'studio' ? next.text : null;
+  if (turn.kind === 'edit') {
+    // A direct edit or an undo, in the administrator's own words.
+    return (
+      <li data-testid="authoring-turn" data-kind="edit" className="ef-turn ef-turn--edit">
+        <Icon name="pencil" />
+        <div className="ef-turn__edit">
+          <p className="ef-turn__text" dir="auto">
+            {text}
+          </p>
+          {(turn.changes?.length ?? 0) > 1 ? (
+            <Changes lines={turn.changes ?? []} label="What changed" />
+          ) : null}
+        </div>
+      </li>
+    );
+  }
   return (
     <li
       data-testid="authoring-turn"
@@ -65,6 +163,7 @@ function Turn({
           ))}
         </ul>
       ) : null}
+      {studio ? <Changes lines={turn.changes ?? []} label="What changed" /> : null}
       {turn.options.length > 0 ? (
         <div
           className="ef-turn__options"
@@ -101,29 +200,21 @@ function Turn({
 
 export interface ConversationProps {
   readonly view: AuthoringView | null;
-  /** A message on its way (shown until Studio answers). */
-  readonly pending: string | null;
+  /** Something is under way (a request, an edit): nothing new is sent. */
   readonly busy: boolean;
-  readonly onSend: (text: string) => void;
+  readonly state: TurnsState;
   /** Starts over on the installed revision (a new conversation). */
   readonly onNew: () => void;
   readonly problem: ReactNode;
 }
 
-export function Conversation({
-  view,
-  pending,
-  busy,
-  onSend,
-  onNew,
-  problem,
-}: ConversationProps): ReactNode {
+export function Conversation({ view, busy, state, onNew, problem }: ConversationProps): ReactNode {
   const { words } = useStudioSession();
   const inputId = useId();
-  const [message, setMessage] = useState('');
+  const { working, outcome, composer: message, setComposer: setMessage } = state;
   const log = useRef<HTMLOListElement>(null);
   const turns = view?.turns ?? [];
-  const count = turns.length + (pending ? 1 : 0);
+  const count = turns.length + (working ? 1 + working.lines.length : 0);
   useEffect(() => {
     const element = log.current;
     if (element && count > 0) element.scrollTop = element.scrollHeight;
@@ -134,8 +225,7 @@ export function Conversation({
   const closed = stale || left <= 0;
   const send = (text: string) => {
     if (busy || closed || text.trim() === '') return;
-    onSend(text);
-    setMessage('');
+    state.send(text);
   };
 
   return (
@@ -148,7 +238,7 @@ export function Conversation({
         role="log"
         aria-live="polite"
       >
-        {turns.length === 0 && !pending ? (
+        {turns.length === 0 && !working ? (
           <li className="ef-turn ef-turn--hint">
             <p className="ef-turn__text">
               Describe what your organization needs. Studio asks when something is unclear, then
@@ -167,18 +257,22 @@ export function Conversation({
             onChoose={send}
           />
         ))}
-        {pending ? (
+        {working ? (
           <li className="ef-turn ef-turn--you ef-turn--pending">
             <p className="ef-turn__who">You</p>
             <p className="ef-turn__text" dir="auto">
-              {answerText(pending, turns.at(-1))}
+              {answerText(working.text, turns.at(-1))}
             </p>
           </li>
         ) : null}
+        {working ? <WorkingTurn working={working} /> : null}
       </ol>
 
       <div className="ef-conversation__foot">
-        {busy ? <Busy label="Studio is working…" /> : null}
+        {state.editing ? <Busy label="Saving your change…" /> : null}
+        {outcome ? (
+          <OutcomeNotice outcome={outcome} onRetry={state.retry} onDismiss={state.dismiss} />
+        ) : null}
         {view?.notice ? (
           <div className="ef-notice ef-notice--attention" role="status">
             <p>{view.notice}</p>
@@ -226,14 +320,27 @@ export function Conversation({
               }
             }}
           />
-          <button
-            type="submit"
-            className="ef-button ef-button--primary ef-composer__send"
-            disabled={busy || closed || message.trim() === ''}
-          >
-            <Icon name="send" />
-            Send
-          </button>
+          {working ? (
+            <button
+              type="button"
+              className="ef-button ef-composer__send ef-composer__stop"
+              data-testid="authoring-stop"
+              disabled={working.stopping}
+              onClick={state.stop}
+            >
+              <Icon name="stop" />
+              Stop
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="ef-button ef-button--primary ef-composer__send"
+              disabled={busy || closed || message.trim() === ''}
+            >
+              <Icon name="send" />
+              Send
+            </button>
+          )}
         </form>
         {stale ? null : (
           <button type="button" className="ef-link-button" onClick={onNew}>

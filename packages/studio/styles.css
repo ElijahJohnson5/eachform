@@ -1964,3 +1964,501 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* Turns as they happen (E3-b) ------------------------------------------------------------------- */
+/* Saved changes are inked (marker); what Studio is still doing is drawn in progress blue, with
+   hollow marks, until it is saved. */
+
+.ef-turn__changes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.875rem;
+}
+
+.ef-turn__changes li {
+  position: relative;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.ef-turn__changes li::before {
+  content: '';
+  position: absolute;
+  top: 0.45em;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--ef-color-marker);
+}
+
+.ef-turn__changes--provisional li::before {
+  border: 1.5px solid var(--ef-color-progress);
+  border-radius: 50%;
+  background: transparent;
+}
+
+.ef-turn__changes--provisional li {
+  animation: ef-rise 0.25s ease-out;
+}
+
+.ef-turn--working {
+  position: relative;
+  max-width: none;
+  border-left-color: transparent;
+}
+
+/* The working rule: a band of progress travelling down the turn's edge. */
+.ef-turn--working::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: linear-gradient(
+      var(--ef-color-progress-soft),
+      var(--ef-color-progress) 40%,
+      var(--ef-color-progress-soft) 80%
+    )
+    0 0 / 100% 200%;
+  animation: ef-working 1.6s linear infinite;
+}
+
+.ef-turn--working .ef-turn__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ef-color-progress);
+}
+
+.ef-working__mark {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ef-color-progress);
+  animation: ef-pulse 1.2s ease-in-out infinite;
+}
+
+.ef-turn__status {
+  color: var(--ef-color-muted);
+  font-size: 0.875rem;
+}
+
+.ef-turn--working[data-connection='lost'] .ef-turn__status {
+  color: var(--ef-color-attention);
+}
+
+@keyframes ef-working {
+  from {
+    background-position: 0 100%;
+  }
+  to {
+    background-position: 0 -100%;
+  }
+}
+
+/* A direct edit: the administrator's own change, a line in the margin rather than a message. */
+.ef-turn--edit {
+  flex-direction: row;
+  align-self: flex-end;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 92%;
+  color: var(--ef-color-muted);
+  font-size: 0.875rem;
+}
+
+.ef-turn--edit > .ef-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ef-color-accent);
+}
+
+.ef-turn__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ef-notice--quiet {
+  background: var(--ef-color-sunken);
+  color: var(--ef-color-muted);
+}
+
+.ef-outcome {
+  justify-content: space-between;
+}
+
+.ef-outcome__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ef-composer__stop {
+  border-color: var(--ef-color-progress);
+  color: var(--ef-color-progress);
+}
+
+.ef-pane__actions {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Not saved yet: the draft frame in progress blue, its dashes moving while Studio works. */
+.ef-stage--provisional {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--ef-grid) 1px, transparent 1px) 0 0 / 16px 16px padding-box,
+    linear-gradient(90deg, var(--ef-grid) 1px, transparent 1px) 0 0 / 16px 16px padding-box,
+    linear-gradient(var(--ef-color-sunken), var(--ef-color-sunken)) padding-box,
+    repeating-linear-gradient(-45deg, var(--ef-color-progress) 0 6px, transparent 6px 11px) 0 0 /
+      31px 31px border-box;
+  animation: ef-march 1.2s linear infinite;
+}
+
+.ef-stage--provisional .ef-stage__caption {
+  background: var(--ef-color-progress);
+  color: var(--ef-color-accent-ink);
+}
+
+.ef-stage--provisional .ef-sheet {
+  opacity: 0.88;
+}
+
+@keyframes ef-march {
+  to {
+    background-position:
+      0 0,
+      0 0,
+      0 0,
+      31px 0;
+  }
+}
+
+/* Edit mode ------------------------------------------------------------------------------------- */
+
+.ef-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--ef-color-line);
+  border-radius: var(--ef-radius);
+  background: var(--ef-color-surface);
+}
+
+.ef-edit__intro {
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+}
+
+.ef-edit-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ef-edit-page + .ef-edit-page {
+  padding-top: 14px;
+  border-top: 1px solid var(--ef-color-line);
+}
+
+.ef-edit-page__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.ef-edit-page__title {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.ef-inline-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.ef-inline-name .ef-icon {
+  flex: none;
+  color: var(--ef-color-muted);
+  opacity: 0;
+}
+
+.ef-inline-name:hover,
+.ef-inline-name:focus-visible {
+  background: var(--ef-color-accent-soft);
+}
+
+.ef-inline-name:hover .ef-icon,
+.ef-inline-name:focus-visible .ef-icon {
+  opacity: 1;
+}
+
+.ef-inline-name__text {
+  overflow-wrap: anywhere;
+}
+
+.ef-inline-name__input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1.5px solid var(--ef-color-accent);
+  border-radius: 4px;
+  background: var(--ef-color-surface);
+  color: var(--ef-color-ink);
+  font: inherit;
+}
+
+.ef-audience__toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--ef-color-line);
+  border-radius: 999px;
+  background: var(--ef-color-surface);
+  color: var(--ef-color-ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.ef-audience__question {
+  font-weight: 600;
+}
+
+.ef-audience__answer {
+  color: var(--ef-color-muted);
+}
+
+.ef-audience__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: min(300px, 80vw);
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--ef-color-line-strong);
+  border-radius: var(--ef-radius-small);
+  background: var(--ef-color-surface);
+  box-shadow: var(--ef-shadow-raised);
+  font-size: 0.875rem;
+}
+
+.ef-audience__option,
+.ef-audience__role {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ef-audience__roles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 24px;
+}
+
+.ef-audience__note {
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+}
+
+.ef-audience__actions,
+.ef-add-field__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ef-edit-view {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ef-edit-view__name {
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ef-edit-view__empty {
+  color: var(--ef-color-muted);
+  font-size: 0.875rem;
+}
+
+.ef-edit-fields {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ef-color-line);
+  border-radius: var(--ef-radius-small);
+  background: var(--ef-color-sunken);
+}
+
+.ef-edit-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 6px;
+  background: var(--ef-color-surface);
+}
+
+.ef-edit-field + .ef-edit-field {
+  border-top: 1px solid var(--ef-color-line);
+}
+
+.ef-edit-field:first-child {
+  border-radius: var(--ef-radius-small) var(--ef-radius-small) 0 0;
+}
+
+.ef-edit-field:last-child {
+  border-radius: 0 0 var(--ef-radius-small) var(--ef-radius-small);
+}
+
+.ef-edit-field .ef-inline-name {
+  flex: 1;
+  margin: 0;
+}
+
+.ef-edit-field--lifted {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--ef-color-accent);
+  outline-offset: -1px;
+  box-shadow: var(--ef-shadow-raised);
+}
+
+.ef-edit-field--dragging {
+  opacity: 0.5;
+}
+
+.ef-edit-field__handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 32px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ef-color-muted);
+  cursor: grab;
+}
+
+.ef-edit-field__handle[aria-pressed='true'] {
+  background: var(--ef-color-accent-soft);
+  color: var(--ef-color-accent);
+}
+
+.ef-edit-field__handle .ef-icon {
+  stroke-width: 3;
+}
+
+.ef-edit-field__hide {
+  flex: none;
+}
+
+.ef-edit-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 0.875rem;
+}
+
+.ef-edit-hidden__title {
+  color: var(--ef-color-muted);
+}
+
+.ef-edit-hidden__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.ef-edit-hidden__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ef-color-muted);
+}
+
+.ef-edit-hidden__item .ef-link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ef-edit-view__add {
+  align-self: flex-start;
+}
+
+.ef-add-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px dashed var(--ef-color-accent);
+  border-radius: var(--ef-radius-small);
+  background: var(--ef-color-accent-soft);
+}
+
+.ef-add-field__row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.ef-add-field__label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ef-add-field__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.ef-add-field__hint {
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+}
+
+.ef-edit [aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (forced-colors: active) {
+  .ef-stage--provisional {
+    border: 2px dashed Highlight;
+  }
+
+  .ef-edit-field--lifted {
+    outline: 2px solid Highlight;
+  }
+}

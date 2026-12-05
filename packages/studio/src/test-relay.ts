@@ -14,7 +14,9 @@ export interface RelayCall {
 
 export interface RelayAnswer {
   readonly status?: number;
-  readonly body: unknown;
+  readonly body?: unknown;
+  /** Answers with this response as it is (a stream of turn events, say). */
+  readonly raw?: Response;
 }
 
 export type RelayRoutes = Record<string, RelayAnswer | ((call: RelayCall) => RelayAnswer)>;
@@ -156,6 +158,7 @@ export function stubRelay(routes: RelayRoutes): RelayCall[] {
       calls.push(call);
       const route = routes[`${method} ${path}`];
       const answer = typeof route === 'function' ? route(call) : route;
+      if (answer?.raw) return answer.raw;
       return new Response(JSON.stringify(answer?.body ?? { code: 'not_found' }), {
         status: answer ? (answer.status ?? 200) : 404,
         headers: { 'content-type': 'application/json' },

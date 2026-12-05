@@ -17,6 +17,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   studio_unavailable: 'Studio can’t reach the service right now.',
   [PUBLISHER_REQUIRED]: 'Only someone who can publish for your organization can do that.',
   not_found: 'That is unavailable in your organization.',
+  studio_busy: 'Studio is busy right now. Try again in a moment.',
+  turn_running: 'Studio is still working on a change. Wait for it to finish, or stop it.',
   bad_request: 'Studio could not send that request. Reload Studio and try again.',
   [CONTEXT_CHANGED]: 'Your organization changed in another tab. Reload Studio to continue.',
 };
@@ -48,7 +50,60 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 export interface RequestOptions {
   readonly signal?: AbortSignal;
-  readonly body?: Readonly<Record<string, string | number>>;
+  readonly body?: Readonly<Record<string, unknown>>;
+  /** `text/event-stream` to ask for a turn's events. */
+  readonly accept?: string;
+  /** The last event already seen, when reattaching to a turn's events. */
+  readonly lastEventId?: number;
+}
+
+/**
+ * One raw relay request with Studio's binding headers. A network failure is
+ * `studio_unavailable` (status 0); an abort rethrows.
+ */
+export async function relayFetch(
+  client: StudioClient,
+  path: string,
+  method: 'GET' | 'POST',
+  options: RequestOptions = {},
+): Promise<Response> {
+  const headers: Record<string, string> = { [EACHFORM_REQUEST_HEADER]: '1' };
+  if (client.instance !== null) headers[INSTANCE_HEADER] = client.instance;
+  if (options.body) headers['content-type'] = 'application/json';
+  if (options.accept) headers['accept'] = options.accept;
+  if (options.lastEventId) headers['last-event-id'] = String(options.lastEventId);
+  try {
+    return await fetch(`${client.endpoint}/${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers,
+      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+    });
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new StudioRequestError('studio_unavailable', 0);
+  }
+}
+
+/** The error a refused or failed answer stands for (its body already read). */
+export function errorOf(status: number, body: unknown, ok = false): StudioRequestError {
+  const code =
+    isRecord(body) && typeof body['code'] === 'string'
+      ? body['code']
+      : ok
+        ? 'studio_unavailable'
+        : '';
+  const message =
+    status === 409 && isRecord(body) && typeof body['message'] === 'string'
+      ? body['message']
+      : undefined;
+  return new StudioRequestError(
+    code,
+    status,
+    message,
+    isRecord(body) ? body['details'] : undefined,
+  );
 }
 
 /**
@@ -63,42 +118,10 @@ export async function studioRequest<T>(
   read: (value: unknown) => T | undefined,
   options: RequestOptions = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { [EACHFORM_REQUEST_HEADER]: '1' };
-  if (client.instance !== null) headers[INSTANCE_HEADER] = client.instance;
-  if (options.body) headers['content-type'] = 'application/json';
-  let response: Response;
-  try {
-    response = await fetch(`${client.endpoint}/${path}`, {
-      method,
-      credentials: 'same-origin',
-      headers,
-      ...(options.signal ? { signal: options.signal } : {}),
-      ...(options.body ? { body: JSON.stringify(options.body) } : {}),
-    });
-  } catch (error) {
-    if (options.signal?.aborted) throw error;
-    throw new StudioRequestError('studio_unavailable', 0);
-  }
+  const response = await relayFetch(client, path, method, options);
   const body: unknown = await response.json().catch(() => undefined);
   const result = response.ok ? read(body) : undefined;
-  if (result === undefined) {
-    const code =
-      isRecord(body) && typeof body['code'] === 'string'
-        ? body['code']
-        : response.ok
-          ? 'studio_unavailable'
-          : '';
-    const message =
-      response.status === 409 && isRecord(body) && typeof body['message'] === 'string'
-        ? body['message']
-        : undefined;
-    throw new StudioRequestError(
-      code,
-      response.status,
-      message,
-      isRecord(body) ? body['details'] : undefined,
-    );
-  }
+  if (result === undefined) throw errorOf(response.status, body, response.ok);
   return result;
 }
 

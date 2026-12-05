@@ -10,8 +10,11 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { baseText } from './base-text.ts';
 import { ChangeList } from './changes.tsx';
 import { Conversation } from './conversation.tsx';
+import { EditPanel } from './edit-mode.tsx';
+import type { Batch } from './edit-ops.ts';
 import { useConversation } from './editor-state.ts';
 import type { ConversationState } from './editor-state.ts';
+import type { Working } from './editor-turns.ts';
 import { featureName } from './format.ts';
 import { PreviewCanvas } from './preview-canvas.tsx';
 import { PublishDialog, usePublish } from './publish.tsx';
@@ -35,15 +38,69 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
   { id: 'changes', label: 'Changes' },
 ];
 
+interface EditControls {
+  readonly on: boolean;
+  readonly toggle: () => void;
+  readonly busy: boolean;
+  readonly onEdit: (batch: Batch) => void;
+  readonly onUndo: () => void;
+}
+
+function PreviewActions({
+  view,
+  edit,
+}: {
+  readonly view: AuthoringView;
+  readonly edit: EditControls;
+}): ReactNode {
+  const undo = view.undo;
+  if (!view.draft?.outline && !undo) return null;
+  return (
+    <div className="ef-pane__actions">
+      {undo ? (
+        <button
+          type="button"
+          className="ef-button ef-button--quiet"
+          data-testid="authoring-undo"
+          aria-label={`Undo: ${undo.changes[0] ?? 'the last change'}`}
+          disabled={edit.busy}
+          onClick={edit.onUndo}
+        >
+          <Icon name="undo" />
+          Undo
+        </button>
+      ) : null}
+      {view.draft?.outline ? (
+        <button
+          type="button"
+          className={`ef-button${edit.on ? ' ef-button--primary' : ''}`}
+          data-testid="authoring-edit"
+          aria-pressed={edit.on}
+          disabled={edit.busy && !edit.on}
+          onClick={edit.toggle}
+        >
+          <Icon name="pencil" />
+          {edit.on ? 'Done editing' : 'Edit'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function PreviewPane({
   view,
   name,
+  working,
+  edit,
 }: {
   readonly view: AuthoringView;
   readonly name: string;
+  readonly working: Working | null;
+  readonly edit: EditControls;
 }): ReactNode {
   const { draft, installed, conversation } = view;
-  const preview = draft?.preview ?? installed?.preview;
+  const provisional = working?.preview ?? null;
+  const preview = provisional ?? draft?.preview ?? installed?.preview;
   if (!preview && conversation.base === null) {
     // A new feature has nothing to show before its first draft (an empty plan isn't a feature).
     return (
@@ -57,33 +114,63 @@ function PreviewPane({
       </section>
     );
   }
-  if (!preview || !preview.fixtures) {
+  if (!preview || (!preview.fixtures && !draft)) {
     return <p className="ef-empty">There’s no sample data to preview {name} with.</p>;
   }
   const added = draft?.changes.find((change) => change.kind === 'page_added')?.subject;
   const changedPage = draft?.changes.find((change) => change.subject)?.subject;
   const initialSlug = preview.pages.find((page) => page.id === (added ?? changedPage))?.slug;
+  const outline = draft?.outline;
   return (
-    <section className="ef-pane" aria-label="Preview" data-testid="authoring-preview">
+    <section
+      className={`ef-pane${provisional ? ' ef-pane--provisional' : ''}`}
+      aria-label="Preview"
+      data-testid="authoring-preview"
+    >
       <div className="ef-pane__head">
-        <h3 className="ef-pane__title">{draft ? `Draft ${draft.version}` : 'Live version'}</h3>
+        <h3 className="ef-pane__title">
+          {provisional ? 'Changing the draft' : draft ? `Draft ${draft.version}` : 'Live version'}
+        </h3>
         <p className="ef-pane__note">
-          {draft
-            ? conversation.base === null
-              ? 'With sample data. Your team doesn’t see it until you publish.'
-              : 'With sample data. Your team still sees the live version.'
-            : 'What your team has now, with sample data.'}
+          {provisional
+            ? 'Not saved yet. Studio saves it when it has finished; Stop keeps the draft as it was.'
+            : draft
+              ? conversation.base === null
+                ? 'With sample data. Your team doesn’t see it until you publish.'
+                : 'With sample data. Your team still sees the live version.'
+              : 'What your team has now, with sample data.'}
         </p>
+        {provisional ? null : <PreviewActions view={view} edit={edit} />}
       </div>
-      <PreviewCanvas
-        key={draft ? `draft-${draft.version}` : 'installed'}
-        feature={preview.feature}
-        pages={preview.pages}
-        fixtures={preview.fixtures}
-        initialSlug={initialSlug}
-        draft={draft !== null}
-        caption={draft ? `Draft ${draft.version}, sample data` : 'Live version, sample data'}
-      />
+      {edit.on && outline && !provisional ? (
+        <EditPanel outline={outline} busy={edit.busy} onEdit={edit.onEdit} />
+      ) : null}
+      {preview.fixtures ? (
+        <PreviewCanvas
+          key={
+            provisional
+              ? `working-${working?.turnId}`
+              : draft
+                ? `draft-${draft.version}`
+                : 'installed'
+          }
+          feature={preview.feature}
+          pages={preview.pages}
+          fixtures={preview.fixtures}
+          initialSlug={initialSlug}
+          draft={draft !== null || provisional !== null}
+          provisional={provisional !== null}
+          caption={
+            provisional
+              ? 'Not saved yet, sample data'
+              : draft
+                ? `Draft ${draft.version}, sample data`
+                : 'Live version, sample data'
+          }
+        />
+      ) : (
+        <p className="ef-empty">There’s no sample data to preview {name} with.</p>
+      )}
     </section>
   );
 }
@@ -186,8 +273,16 @@ export function Editor({
   const width = useWidth(root);
   const split = width >= SPLIT_WIDTH;
   const [tab, setTab] = useState<Tab>('chat');
+  const [editing, setEditing] = useState(false);
   const uid = useId();
   const { view, phase } = state;
+  const editControls: EditControls = {
+    on: editing,
+    toggle: () => setEditing(!editing),
+    busy: state.busy,
+    onEdit: (batch) => void state.turns.edit(batch),
+    onUndo: () => void state.turns.undo(),
+  };
   // A new feature's id comes with the conversation's first view.
   const feature = view?.conversation.feature ?? requested;
   const live = knownFeature(session, feature);
@@ -251,16 +346,17 @@ export function Editor({
   const chat = (
     <Conversation
       view={view}
-      pending={state.pending}
       busy={state.busy}
-      onSend={state.send}
+      state={state.turns}
       onNew={startOver}
       problem={problem}
     />
   );
   const panes: Record<Tab, ReactNode> = {
     chat,
-    preview: view ? <PreviewPane view={view} name={name} /> : null,
+    preview: view ? (
+      <PreviewPane view={view} name={name} working={state.turns.working} edit={editControls} />
+    ) : null,
     changes: view ? <ChangesPane view={view} /> : null,
   };
   const changeCount =
@@ -298,7 +394,13 @@ export function Editor({
             </button>
           ) : null}
           {publishable && words.canPublish ? (
-            <button type="button" className="ef-button ef-button--primary" onClick={flow.start}>
+            <button
+              type="button"
+              className="ef-button ef-button--primary"
+              disabled={state.busy}
+              title={state.busy ? 'Publish once Studio has saved your change' : undefined}
+              onClick={flow.start}
+            >
               Publish
             </button>
           ) : null}
