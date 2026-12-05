@@ -113,7 +113,12 @@ describe('guard fleet', () => {
       /^attestation is \d+ s old \(max 30 s\)$/,
     );
     // Another member's key would not matter (same key), but a tampered token does.
-    expect(eachform.openGuardAttestation('b', `${receipt.token.slice(0, -1)}0`)).toBeUndefined();
+    // Flip the last character to a different one: replacing it with a fixed '0' left the token
+    // unchanged (and valid) whenever it already ended in '0'.
+    const last = receipt.token.slice(-1) === '0' ? '1' : '0';
+    expect(
+      eachform.openGuardAttestation('b', `${receipt.token.slice(0, -1)}${last}`),
+    ).toBeUndefined();
     expect(eachform.openGuardAttestation('nope', receipt.token)).toBeUndefined();
   });
 
