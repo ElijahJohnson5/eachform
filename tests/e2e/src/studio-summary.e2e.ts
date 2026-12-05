@@ -228,8 +228,15 @@ describe('E5-3: a summary of the organization’s own records', () => {
     await admin.getByRole('button', { name: 'Customize' }).click();
     const drawer = admin.getByRole('dialog', { name: 'Customize FieldOps' });
     await drawer.getByRole('button', { name: /^(Change|Continue changing) Job quotes$/ }).click();
+    // A narrow drawer puts the preview behind a tab; wait for either before choosing.
     const tab = drawer.getByRole('tab', { name: 'Preview' });
+    await tab.or(drawer.getByTestId('authoring-preview')).first().waitFor(LONG);
     if ((await tab.count()) > 0) await tab.click();
+    // The app's page behind the drawer shows the draft in place too.
+    await admin
+      .getByRole('main')
+      .getByRole('region', { name: /^Previewing draft/ })
+      .waitFor(LONG);
     await drawer
       .getByRole('navigation', { name: 'Preview pages' })
       .getByRole('button', { name: 'Quotes', exact: true })
