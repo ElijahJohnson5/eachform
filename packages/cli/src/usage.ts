@@ -1,4 +1,4 @@
-/** The CLI's version banner and help text. */
+/** The CLI's version banner and help text (`eachform --help`, `eachform help all`). */
 
 import { PROTOCOL_VERSION } from '@eachform/protocol';
 
@@ -9,104 +9,87 @@ export function versionBanner(version: string = CLI_VERSION): string {
   return `eachform ${version} (protocol ${PROTOCOL_VERSION})`;
 }
 
-export const USAGE: string = `${versionBanner()}
+const INTEGRATING = `Usage: eachform <command> [options]
 
-Usage: eachform <command> [options]
+Add Eachform to your app (run these in the app's directory):
+  init [--apply]          Show the files Eachform adds (one route, one server module,
+                          eachform.json); --apply writes them, asking before replacing any
+  link                    Connect this directory to an app and environment (logs in if needed)
+  dev                     Export the contract, sync it to your dev environment, start the
+                          local runtime and print the Studio URL
+  doctor [--json]         Check the integration end to end; each problem has an EF code and a fix
+  check [--candidate]     CI: are the committed contract and catalog exports up to date?
+                          (--candidate: exit 0 compatible, 1 incompatible, 2 needs review)
+  contracts sync          Export from your server module, register and activate the contract
 
-  login --api-url <url> [--token <token> | --token-stdin]
-                                  Check a CLI token and store it (config file, mode 0600)
-  logout                          Delete the stored token
-  contracts push <file> --app <app> --env <env> [--catalog <file>]
-                                  Register a contract bundle (immutable; same digest is a no-op)
-                                  and, with --catalog, the capability catalog derived from it
-  contracts activate <digest> --app <app> --env <env>
-                                  Make a registered contract the environment's active one
-  feature push <dir> --app <app> [--feature <id>]
-                                  Push a feature's source as a draft revision (idempotent)
-  build start --app <app> --feature <id> --revision <n> --env <env> [--wait]
-                                  Build a draft against the environment's active contract
-  build status <build-id> [--wait]
-                                  Show a build: stages, diagnostics, tests, artifact digest
-  release approve <build-id> --digest <sha256:…> [--trust-root <file>] [--evidence <sha256:…>]...
-                                  Approve (sign) exactly that artifact digest; an artifact with
-                                  guards needs passing evidence of the provider's suites
-  install <tenant> <feature> --app <app> --env <env> --artifact <sha256:…>
-          [--grant <permission>]... [--collection <name>]...
-          [--operations <collection>=<op>[,<op>]...]...
-                                  Install an approved artifact for a tenant; --operations grants
-                                  page record operations (read, list, create, update,
-                                  transition) on a
-                                  granted collection (none without it)
-  disable <tenant> <feature> --app <app> --env <env> --reason <text>
-  rollback <tenant> <feature> --app <app> --env <env> --reason <text>
-  installations list --app <app> --env <env>
-                                  Desired vs observed state of every installation
+App and environment come from eachform.json (or --app/--env, $EACHFORM_APP/$EACHFORM_ENVIRONMENT).
+Every command takes --json. Run "eachform help all" for the operating commands.`;
 
-Studio publishing (ADR-0020):
-  studio offer <build-id> --app <app> --env <env> --digest <sha256:…> --fixtures <file>
-          [--catalog-digest <sha256:…>]
-                                  Offer a built revision of a provider feature to the
-                                  environment's Studio tenants, with pinned preview data
-  publication list | approve | refuse
-                                  Deprecated: use eachform reviews (same flags still accepted)
+const OPERATING = `Operating (asks before changing anything; --yes skips, --digest pins for CI):
+  ship [<dir>] [--to <tenant>]... [--grant <permission>]... [--collection <name>]...
+          [--operations <collection>=<op>[,<op>]...]... [--evidence <sha256:…>]... [--digest <sha256:…>]
+                          Push a feature's source, build it, show what was built, then approve
+                          it and install it for the --to tenants
+  features                What is installed in the environment, by feature and tenant
+  status <feature|build-id> [--wait]
+                          A feature's installations, or a build's stages, tests and artifact
+  rollback <feature> [--tenant <id>] [--reason <text>]
+                          Return a tenant's installation to its previous artifact
+  disable <feature> [--tenant <id>] [--reason <text>]
+                          Turn a feature off for a tenant
+  templates offer <feature|build-id> [--fixtures <file>] [--catalog-digest <sha256:…>]
+                          Offer the feature's last shipped build to the environment's Studio
+                          tenants, with its preview data (eachform/previews/<feature>.preview.json)
+  reviews [list] | approve <request-id> | refuse <request-id> --reason <text>
+                          Tenant requests the publish policy sent to review (ADR-0027)
+  policy show | set <policy.json> | preset <name> | simulate <policy.json>
+                          The environment's publish policy
+  suites push <suite.json> --feature <id> | suites list --feature <id>
+                          The provider's behavioural suites for guarded hooks (ADR-0026)
+  evidence <build-id>     What the suites gave on a build's artifact
+  guard-rollout report --tenant <id> --hook <hook> --state staging|open|blocked|suspended
+          --generation <n> [--guard <feature>=<sha256:…>]... [--message <text>]
+                          Report the app's guard rollout by hand
+  plan check <plan.json> [--json]
+  plan build <plan.json> --out <dir> [--acceptance <file>] [--json]
+                          Check a feature plan, or write its bundle (local; catalog and contract
+                          default to the exports in eachform.json)
 
-Publish policy and reviews (ADR-0027):
-  policy show --app <app> --env <env>
-                                  The environment's current publish policy: rules, default,
-                                  limits and the floors no policy can loosen
-  policy set <policy.json> --app <app> --env <env>
-                                  Store a publish-policy document as the next revision
-  policy preset <review-everything|recommended|open> --app <app> --env <env>
-                                  Store a built-in preset as the next revision
-  policy simulate <policy.json> --app <app> --env <env>
-                                  What a draft policy would have decided for the last 50
-                                  requests (nothing is stored)
-  reviews [list] --app <app> --env <env>
-                                  Tenant requests the policy sent to review, oldest first
-  reviews approve <request-id> --app <app> --env <env> [--yes]
-          [--digest <sha256:…>] [--binding <sha256:…>] [--evidence <sha256:…>]...
-                                  Show what the request binds, confirm, then approve exactly
-                                  that: signs the artifact if needed and installs it for the tenant
-  reviews refuse <request-id> --app <app> --env <env> --reason <text> [--yes]
+Local runtime:
+  dev trust [--kit <dir>] Check a dev kit and record its pins in eachform.json
+  dev status | dev down [--purge] | dev pin <eachform.local.json>
 
-Guard evidence and rollouts (ADR-0026):
-  suite push <suite.json> --app <app> --feature <id>
-                                  Record the provider's behavioural suite for a guarded hook
-                                  (guard cases; builds run it on their artifact)
-  suite list --app <app> --feature <id>
-                                  The current suite of each hook
-  evidence show <build-id>        What the suites gave on the build's artifact, and whether
-                                  it can be approved
-  guard-rollout report --app <app> --env <env> --tenant <id> --hook <hook>
-          --state staging|open|blocked|suspended --generation <n>
-          [--guard <feature>=<sha256:…>]... [--message <text>]
-                                  Report the app's guard rollout, so Studio shows a guarded
-                                  revision as active only once the app enforces it
-
-Local development (run in the app directory, next to eachform.dev.json; needs Docker):
-  dev trust [--kit <dir>]         Check a dev kit and record its pins in eachform.dev.json
-  dev up [--kit <dir>]            Check the kit against the pins, start the runtime on
-                                  127.0.0.1 and write the host settings to .eachform/dev.env
-  dev status                      Show the dev runtime's container and health
-  dev down [--purge]              Stop and remove the dev runtime (--purge: delete .eachform/)
-  dev pin <eachform.local.json>   Pin a runtime config to its contract and feature manifests
-
-Feature plans (local, no API):
-  plan check <plan.json> --catalog <file> --contract <file> [--json]
-                                  Check a feature plan against a capability catalog and contract
-  plan build <plan.json> --catalog <file> --contract <file> --out <dir> [--acceptance <file>] [--json]
-                                  Check the plan, then write its feature bundle into <dir>
-                                  (a plan with guards, with or without pages: a source bundle
-                                  for feature push, with the acceptance cases as
-                                  tests/acceptance.json; they never count as provider evidence)
+Session:
+  login --api-url <url> [--token-stdin]   Check a CLI token and store it (mode 0600)
+  logout                                  Delete the stored token
 
 Options for every command that calls the API:
-  --api-url <url>        Management URL (default: $EACHFORM_API_URL, then the config file)
-  --ca-file <file>       PEM CA to trust for https (default: $EACHFORM_CA_FILE)
-  --allow-plain-http     Allow http:// to a host that is not loopback (the token is sent in clear)
-  --timeout <seconds>    Per request (default 30); with --wait, the total wait (default 900)
-  --json                 Print the API's JSON instead of a summary
+  --app <app> --env <env> Override eachform.json
+  --api-url <url>         Management URL (default: $EACHFORM_API_URL, then the stored login)
+  --ca-file <file>        PEM CA to trust for https (default: $EACHFORM_CA_FILE)
+  --allow-plain-http      Allow http:// to a host that is not loopback (the token is sent in clear)
+  --timeout <seconds>     Per request (default 30); with --wait, the total wait (default 900)
+  --json                  Print JSON instead of a summary
 
-The token comes from $EACHFORM_TOKEN, else the config file ($EACHFORM_CONFIG, else
-$XDG_CONFIG_HOME/eachform/config.json, else ~/.config/eachform/config.json). https is TLS 1.3
-with X25519MLKEM768 key exchange only.`;
+Deprecated, still working until the next release (each prints its new form):
+  contracts push|activate → contracts sync     feature push, build start, release approve,
+  install → ship                               build status → status
+  installations list → features                studio offer → templates offer
+  suite push|list → suites push|list           evidence show → evidence
+  dev up → dev                                 disable|rollback <tenant> <feature> →
+                                               disable|rollback <feature> --tenant <tenant>
+
+Errors print "error[EF…]: what happened" and "fix: what to do". Exit codes: 0 ok, 1 failed,
+2 usage (or check --candidate: needs review). The token comes from $EACHFORM_TOKEN, else the
+stored login ($EACHFORM_CONFIG, else $XDG_CONFIG_HOME/eachform/config.json, else
+~/.config/eachform/config.json). https is TLS 1.3 with X25519MLKEM768 key exchange only.`;
+
+/** The first screen: what an integrator needs. */
+export const USAGE: string = `${versionBanner()}
+
+${INTEGRATING}`;
+
+/** Everything: integrating, operating, the old forms. */
+export const USAGE_ALL: string = `${USAGE}
+
+${OPERATING}`;

@@ -7,7 +7,104 @@ import { POLICY_COMMANDS } from './policy-commands.ts';
 import { PUBLICATION_COMMANDS } from './publication-commands.ts';
 import { REVIEW_COMMANDS } from './review-commands.ts';
 
+const CHANGE_INSTALLATION: CommandSpec = {
+  positionals: ['feature'],
+  optional: ['feature'],
+  options: {
+    ...API_OPTIONS,
+    ...APP_ENV,
+    tenant: { type: 'string' },
+    reason: { type: 'string' },
+    yes: { type: 'boolean' },
+  },
+  api: true,
+};
+
+/** The integrator commands and the new operator commands (ADR-0032). */
+const CURRENT: Readonly<Record<string, CommandSpec>> = {
+  init: {
+    positionals: [],
+    options: {
+      apply: { type: 'boolean' },
+      yes: { type: 'boolean' },
+      json: { type: 'boolean' },
+      app: { type: 'string' },
+      env: { type: 'string' },
+      'api-url': { type: 'string' },
+    },
+    api: false,
+  },
+  link: { positionals: [], options: { ...API_OPTIONS, ...APP_ENV }, api: true },
+  doctor: {
+    positionals: [],
+    options: {
+      ...API_OPTIONS,
+      offline: { type: 'boolean' },
+      header: { type: 'string', multiple: true },
+      url: { type: 'string' },
+    },
+    api: false,
+  },
+  check: {
+    positionals: [],
+    options: { candidate: { type: 'boolean' }, json: { type: 'boolean' } },
+    api: false,
+  },
+  'contracts sync': {
+    positionals: [],
+    options: { ...API_OPTIONS, ...APP_ENV, yes: { type: 'boolean' } },
+    api: true,
+  },
+  ship: {
+    positionals: [],
+    optional: ['dir'],
+    options: {
+      ...API_OPTIONS,
+      ...APP_ENV,
+      feature: { type: 'string' },
+      to: { type: 'string', multiple: true },
+      grant: { type: 'string', multiple: true },
+      collection: { type: 'string', multiple: true },
+      operations: { type: 'string', multiple: true },
+      evidence: { type: 'string', multiple: true },
+      digest: { type: 'string' },
+      yes: { type: 'boolean' },
+    },
+    api: true,
+  },
+  features: { positionals: [], options: { ...API_OPTIONS, ...APP_ENV }, api: true },
+  status: {
+    positionals: ['target'],
+    options: { ...API_OPTIONS, ...APP_ENV, wait: { type: 'boolean' } },
+    api: true,
+  },
+  'templates offer': {
+    positionals: ['target'],
+    options: {
+      ...API_OPTIONS,
+      ...APP_ENV,
+      digest: { type: 'string' },
+      fixtures: { type: 'string' },
+      'catalog-digest': { type: 'string' },
+      yes: { type: 'boolean' },
+    },
+    api: true,
+  },
+  'suites push': {
+    positionals: ['file'],
+    options: { ...API_OPTIONS, app: { type: 'string' }, feature: { type: 'string' } },
+    api: true,
+  },
+  'suites list': {
+    positionals: [],
+    options: { ...API_OPTIONS, app: { type: 'string' }, feature: { type: 'string' } },
+    api: true,
+  },
+  evidence: { positionals: ['build-id'], options: { ...API_OPTIONS }, api: true },
+};
+
 export const COMMANDS: Readonly<Record<string, CommandSpec>> = {
+  ...CURRENT,
   login: {
     positionals: [],
     options: {
@@ -74,16 +171,9 @@ export const COMMANDS: Readonly<Record<string, CommandSpec>> = {
     },
     api: true,
   },
-  disable: {
-    positionals: ['tenant', 'feature'],
-    options: { ...API_OPTIONS, ...APP_ENV, reason: { type: 'string' } },
-    api: true,
-  },
-  rollback: {
-    positionals: ['tenant', 'feature'],
-    options: { ...API_OPTIONS, ...APP_ENV, reason: { type: 'string' } },
-    api: true,
-  },
+  // `disable <feature> --tenant <t>`; the old `disable <tenant> <feature>` still works.
+  disable: CHANGE_INSTALLATION,
+  rollback: CHANGE_INSTALLATION,
   'installations list': { positionals: [], options: { ...API_OPTIONS, ...APP_ENV }, api: true },
   ...PUBLICATION_COMMANDS,
   ...REVIEW_COMMANDS,
@@ -91,6 +181,18 @@ export const COMMANDS: Readonly<Record<string, CommandSpec>> = {
   ...EVIDENCE_COMMANDS,
   'dev trust': { positionals: [], options: { kit: { type: 'string' } }, api: false },
   'dev up': { positionals: [], options: { kit: { type: 'string' } }, api: false },
+  dev: {
+    positionals: [],
+    options: {
+      ...API_OPTIONS,
+      ...APP_ENV,
+      kit: { type: 'string' },
+      local: { type: 'boolean' },
+      'no-sync': { type: 'boolean' },
+      yes: { type: 'boolean' },
+    },
+    api: false,
+  },
   'dev status': { positionals: [], options: {}, api: false },
   'dev down': { positionals: [], options: { purge: { type: 'boolean' } }, api: false },
   'dev pin': { positionals: ['config'], options: {}, api: false },
