@@ -83,6 +83,8 @@ interface Credentials {
   readonly cliToken: string;
   /** Whether a token the build worker or runtime reads was replaced (recreate them). */
   readonly replaced: boolean;
+  /** The tokens `seed-dev` minted, or `undefined` when nothing was seeded (warm run). */
+  readonly minted: readonly TokenName[] | undefined;
 }
 
 function stored(stack: LocalStack): Stored {
@@ -130,21 +132,26 @@ async function credentials(
   const url = `http://127.0.0.1:${stack.consolePort}`;
   const before = stored(stack);
   const planned = await plan(fetchFn, url, target, before);
-  let replaced = false;
+  let minted: TokenName[] | undefined;
   if (planned.seed) {
     const seeded = await seed(io, stack, target, planned.tokens);
-    replaced = planned.tokens.some((name) => name === 'runtime' || name === 'buildWorker');
-    if (before.environmentId !== undefined && seeded.environmentId !== before.environmentId) {
+    minted = [...planned.tokens];
+    if (
+      !planned.verified &&
+      before.environmentId !== undefined &&
+      seeded.environmentId !== before.environmentId
+    ) {
       // The stored environment is gone (a reset database): its tokens and the worker's are too.
       const stale = (['runtime', 'studioBroker', 'buildWorker'] as const).filter(
         (name) => !planned.tokens.includes(name),
       );
       if (stale.length > 0) {
         await seed(io, stack, target, stale);
-        replaced = true;
+        minted.push(...stale);
       }
     }
   }
+  const replaced = (minted ?? []).some((name) => name === 'runtime' || name === 'buildWorker');
   const after = stored(stack);
   const environmentId = after.environmentId;
   const { runtime, studioBroker, cli } = after.tokens;
@@ -165,6 +172,7 @@ async function credentials(
     brokerToken: studioBroker,
     cliToken: cli,
     replaced,
+    minted,
   };
 }
 
@@ -345,8 +353,11 @@ export async function devLocal(
 
   const target = { app, environment, tenant: project.file.dev?.tenant };
   const creds = await credentials(io, stack, target, fetchFn);
+  const provisioned = `${app}/${environment}${target.tenant === undefined ? '' : `, tenant ${target.tenant} (Studio on)`}`;
   step(
-    `seeded: ${app}/${environment}${target.tenant === undefined ? '' : `, tenant ${target.tenant} (Studio on)`}, credentials in ${relative(project.root, stack.state)}/`,
+    creds.minted === undefined
+      ? `already provisioned: ${provisioned}; credentials in ${relative(project.root, stack.state)}/ still valid`
+      : `provisioned with eachform:seed-dev: ${provisioned}; ${creds.minted.length === 0 ? 'no new tokens' : `new ${creds.minted.join(', ')} token(s)`} in ${relative(project.root, stack.state)}/`,
   );
 
   writeComposeEnv(stack, { ...composeSettings, environmentId: creds.environmentId });

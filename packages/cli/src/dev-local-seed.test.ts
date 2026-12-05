@@ -107,19 +107,27 @@ describe('plan', () => {
   it('asks for every token on a new stack', async () => {
     const { fetchFn } = fakeApi({});
     expect(await plan(fetchFn, URL_BASE, TARGET, { environmentId: undefined, tokens: {} })).toEqual(
-      { seed: true, tokens: ['runtime', 'studioBroker', 'cli', 'buildWorker'] },
+      { seed: true, tokens: ['runtime', 'studioBroker', 'cli', 'buildWorker'], verified: false },
     );
   });
 
   it('seeds nothing when the stored tokens and the control plane agree (warm run)', async () => {
     const { fetchFn, paths } = fakeApi({ live: allTokens.cli, envId: ENV_ID, tenants: studio });
-    expect(await plan(fetchFn, URL_BASE, TARGET, warm)).toEqual({ seed: false, tokens: [] });
+    expect(await plan(fetchFn, URL_BASE, TARGET, warm)).toEqual({
+      seed: false,
+      tokens: [],
+      verified: true,
+    });
     expect(paths).toEqual(['/me', '/apps/shop', '/apps/shop/environments/development/tenants']);
   });
 
   it('asks only for a new CLI token when the stored one is dead', async () => {
     const { fetchFn } = fakeApi({ live: 'another', envId: ENV_ID, tenants: studio });
-    expect(await plan(fetchFn, URL_BASE, TARGET, warm)).toEqual({ seed: true, tokens: ['cli'] });
+    expect(await plan(fetchFn, URL_BASE, TARGET, warm)).toEqual({
+      seed: true,
+      tokens: ['cli'],
+      verified: false,
+    });
   });
 
   it('replaces the environment tokens when the environment is another one', async () => {
@@ -127,14 +135,23 @@ describe('plan', () => {
     expect(await plan(fetchFn, URL_BASE, TARGET, warm)).toEqual({
       seed: true,
       tokens: ['runtime', 'studioBroker'],
+      verified: true,
     });
   });
 
   it('seeds without new tokens when the dev tenant is not mapped or not in Studio', async () => {
     const off = [{ externalId: 'acme-dev', studioEnabled: false }];
     const { fetchFn } = fakeApi({ live: allTokens.cli, envId: ENV_ID, tenants: off });
-    expect(await plan(fetchFn, URL_BASE, TARGET, warm)).toEqual({ seed: true, tokens: [] });
+    expect(await plan(fetchFn, URL_BASE, TARGET, warm)).toEqual({
+      seed: true,
+      tokens: [],
+      verified: true,
+    });
     const none = fakeApi({ live: allTokens.cli, envId: ENV_ID, tenants: [] });
-    expect(await plan(none.fetchFn, URL_BASE, TARGET, warm)).toEqual({ seed: true, tokens: [] });
+    expect(await plan(none.fetchFn, URL_BASE, TARGET, warm)).toEqual({
+      seed: true,
+      tokens: [],
+      verified: true,
+    });
   });
 });

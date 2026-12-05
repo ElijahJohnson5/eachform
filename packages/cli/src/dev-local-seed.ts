@@ -142,21 +142,38 @@ export interface Stored {
   readonly tokens: Readonly<Partial<Record<TokenName, string>>>;
 }
 
+/** What {@link plan} decided. */
+export interface Plan {
+  /** Whether to run `seed-dev` at all. */
+  readonly seed: boolean;
+  /** The tokens to ask it for. */
+  readonly tokens: TokenName[];
+  /**
+   * Whether the stored CLI token answered, so the plan saw the control plane. When it did not,
+   * the environment may be another one (a reset database): compare its id after seeding.
+   */
+  readonly verified: boolean;
+}
+
 /**
- * The tokens to ask `seed-dev` for, or `[]` with `seed: false` when the control plane already
- * matches the stored state (warm run). `cliLive` tells whether the stored CLI token answers.
+ * The tokens to ask `seed-dev` for, or `seed: false` when the control plane already matches the
+ * stored state (warm run).
  */
 export async function plan(
   fetchFn: Fetch,
   url: string,
   target: SeedTarget,
   stored: Stored,
-): Promise<{ readonly seed: boolean; readonly tokens: TokenName[] }> {
+): Promise<Plan> {
   const missing = TOKEN_NAMES.filter((name) => stored.tokens[name] === undefined);
   const cli = stored.tokens.cli;
   const me = cli === undefined ? undefined : await getJson(fetchFn, url, cli, '/me');
   if (me === undefined) {
-    return { seed: true, tokens: missing.includes('cli') ? missing : [...missing, 'cli'] };
+    return {
+      seed: true,
+      tokens: missing.includes('cli') ? missing : [...missing, 'cli'],
+      verified: false,
+    };
   }
   const segment = encodeURIComponent;
   const app = await getJson(fetchFn, url, cli ?? '', `/apps/${segment(target.app)}`);
@@ -169,7 +186,7 @@ export async function plan(
   if (!sameEnvironment) {
     // A new environment (or a database that was reset): the environment tokens are stale.
     const stale: TokenName[] = ['runtime', 'studioBroker'];
-    return { seed: true, tokens: [...new Set([...missing, ...stale])] };
+    return { seed: true, tokens: [...new Set([...missing, ...stale])], verified: true };
   }
   let tenantReady = true;
   if (target.tenant !== undefined) {
@@ -187,5 +204,5 @@ export async function plan(
           get(tenant, 'externalId') === target.tenant && get(tenant, 'studioEnabled') === true,
       );
   }
-  return { seed: missing.length > 0 || !tenantReady, tokens: missing };
+  return { seed: missing.length > 0 || !tenantReady, tokens: missing, verified: true };
 }
