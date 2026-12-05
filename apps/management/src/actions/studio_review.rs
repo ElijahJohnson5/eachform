@@ -35,6 +35,16 @@ pub struct CollectionFacts {
     pub anchor: Option<String>,
     pub fields: Vec<String>,
     pub operations: Names,
+    /// The values of each choice field (a string `enum`), in declared order (ADR-0035).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub choices: BTreeMap<String, Vec<String>>,
+}
+
+/// How a form shows a choice field: its label and each value's label.
+#[derive(Debug, Default)]
+pub struct ChoiceLabels {
+    pub label: String,
+    pub values: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -57,6 +67,9 @@ pub struct Review {
     /// Who finally sees and edits what is not in the artifact's metadata: the host decides it
     /// on every request (its feature-page rule, roles and record access classes).
     pub host_decides: bool,
+    /// Choice fields as the revision's forms show them, by field name (to phrase new choices).
+    #[serde(skip)]
+    pub choice_labels: BTreeMap<String, ChoiceLabels>,
 }
 
 /// One difference against the active revision.
@@ -90,6 +103,10 @@ pub fn review(contents: &RevisionContents, operations: &CollectionOperations, co
         resources: manifest.requires.resources.keys().cloned().collect(),
         actions: manifest.requires.actions.keys().cloned().collect(),
         host_decides: true,
+        choice_labels: contents.pages.iter().fold(BTreeMap::new(), |mut labels, page| {
+            collect_choice_labels(&page.tree["root"], &mut labels);
+            labels
+        }),
     }
 }
 
@@ -123,7 +140,84 @@ fn collection_facts(contents: &RevisionContents, operations: &CollectionOperatio
                 anchor: access["anchor"].as_str().map(str::to_owned),
                 fields: collection.record.properties.keys().cloned().collect(),
                 operations: operations.0.get(name).cloned().unwrap_or_default(),
+                choices: choices_of(contents.storage_document.as_ref(), name),
             }
+        })
+        .collect()
+}
+
+/// The choice fields of collection `name` in a storage document: field → values in order.
+fn choices_of(storage: Option<&Value>, name: &str) -> BTreeMap<String, Vec<String>> {
+    let Some(properties) = storage.and_then(|doc| doc["collections"][name]["record"]["properties"].as_object()) else {
+        return BTreeMap::new();
+    };
+    properties
+        .iter()
+        .filter_map(|(field, schema)| {
+            let values = schema["enum"].as_array()?;
+            Some((
+                field.clone(),
+                values.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
+            ))
+        })
+        .collect()
+}
+
+/// The select fields of a tree: field name → its label and its options' labels (first wins).
+fn collect_choice_labels(node: &Value, out: &mut BTreeMap<String, ChoiceLabels>) {
+    if node["type"].as_str() == Some("select")
+        && let (Some(name), Some(label)) = (node["name"].as_str(), node["label"].as_str())
+        && !out.contains_key(name)
+    {
+        let values = node["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|option| {
+                Some((
+                    option["value"].as_str()?.to_owned(),
+                    option["label"].as_str()?.to_owned(),
+                ))
+            })
+            .collect();
+        out.insert(
+            name.to_owned(),
+            ChoiceLabels {
+                label: label.to_owned(),
+                values,
+            },
+        );
+    }
+    for child in node["children"].as_array().into_iter().flatten() {
+        collect_choice_labels(child, out);
+    }
+    for key in ["item", "then", "else"] {
+        if node[key].is_object() {
+            collect_choice_labels(&node[key], out);
+        }
+    }
+}
+
+/// The choices `candidate` adds to choice fields `active` already had, as forms name them:
+/// `[{field, values}]` (ADR-0035: additive, so a published field may gain them).
+fn added_choices(
+    active: &CollectionFacts,
+    candidate: &CollectionFacts,
+    labels: &BTreeMap<String, ChoiceLabels>,
+) -> Vec<Value> {
+    candidate
+        .choices
+        .iter()
+        .filter_map(|(field, values)| {
+            let before = active.choices.get(field)?;
+            let shown = labels.get(field);
+            let added: Vec<&str> = values
+                .iter()
+                .filter(|value| !before.contains(value))
+                .map(|value| shown.and_then(|s| s.values.get(value)).unwrap_or(value).as_str())
+                .collect();
+            (!added.is_empty())
+                .then(|| json!({ "field": shown.map_or(field.as_str(), |s| s.label.as_str()), "values": added }))
         })
         .collect()
 }
@@ -144,7 +238,10 @@ fn collect_labels(node: &Value, out: &mut Vec<String>) {
             }
         }
         Some("text") => push(node["value"].as_str()),
-        Some("input" | "select" | "checkbox" | "link") => push(node["label"].as_str()),
+        Some(
+            "input" | "select" | "checkbox" | "link" | "dateInput" | "dateTimeInput" | "moneyInput" | "textArea"
+            | "referenceSelect",
+        ) => push(node["label"].as_str()),
         _ => {}
     }
     for key in ["children"] {
@@ -228,11 +325,17 @@ pub fn changes(active: Option<&Review>, candidate: &Review) -> Vec<Change> {
                 if old.fields != collection.fields || old.version != collection.version {
                     let added: Vec<&String> = collection.fields.iter().filter(|f| !old.fields.contains(f)).collect();
                     let removed: Vec<&String> = old.fields.iter().filter(|f| !collection.fields.contains(f)).collect();
+                    let choices = added_choices(old, collection, &candidate.choice_labels);
+                    let after = if choices.is_empty() {
+                        json!({ "version": collection.version, "added": added })
+                    } else {
+                        json!({ "version": collection.version, "added": added, "choices": choices })
+                    };
                     out.push(change(
                         "collection_fields",
                         &collection.name,
                         json!({ "version": old.version, "removed": removed }),
-                        json!({ "version": collection.version, "added": added }),
+                        after,
                     ));
                 }
                 if old.operations != collection.operations {
@@ -260,4 +363,50 @@ pub fn changes(active: Option<&Review>, candidate: &Review) -> Vec<Change> {
         out.push(change("permission_removed", removed, json!(removed), Value::Null));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn facts(choices: &[&str]) -> CollectionFacts {
+        CollectionFacts {
+            name: "jobTasks".to_owned(),
+            description: None,
+            version: 1,
+            access_class: None,
+            anchor: None,
+            fields: vec!["priority".to_owned()],
+            operations: Names::default(),
+            choices: BTreeMap::from([(
+                "priority".to_owned(),
+                choices.iter().map(|value| (*value).to_owned()).collect(),
+            )]),
+        }
+    }
+
+    #[test]
+    fn new_choices_are_named_as_the_forms_show_them() {
+        let storage = json!({ "collections": { "jobTasks": { "record": { "properties": {
+            "title": { "type": "string" },
+            "priority": { "type": "string", "enum": ["low", "high", "urgent"] },
+        } } } } });
+        let choices = choices_of(Some(&storage), "jobTasks");
+        assert_eq!(choices.keys().collect::<Vec<_>>(), ["priority"]);
+
+        let tree = json!({ "type": "stack", "children": [{ "type": "form", "children": [{
+            "type": "select", "name": "priority", "label": "Priority",
+            "options": [{ "value": "low", "label": "Low" }, { "value": "urgent", "label": "Urgent" }],
+        }] }] });
+        let mut labels = BTreeMap::new();
+        collect_choice_labels(&tree, &mut labels);
+
+        let added = added_choices(&facts(&["low", "high"]), &facts(&["low", "high", "urgent"]), &labels);
+        assert_eq!(added, [json!({ "field": "Priority", "values": ["Urgent"] })]);
+        // Nothing new, or a field that was not a choice before: no choices.
+        assert!(added_choices(&facts(&["low", "high"]), &facts(&["low", "high"]), &labels).is_empty());
+        let mut plain = facts(&[]);
+        plain.choices.clear();
+        assert!(added_choices(&plain, &facts(&["low"]), &labels).is_empty());
+    }
 }
