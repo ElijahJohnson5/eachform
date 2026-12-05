@@ -10,6 +10,7 @@
 import { canonicalize } from '@eachform/protocol';
 import type { FeaturePlan, PlanView } from '@eachform/protocol';
 
+import { choiceLabel, fieldLabel } from './ops/describe.ts';
 import { isCollectionView, isResourceView, pageViews, viewOperations } from './plan/binding.ts';
 
 export interface DraftReviewPage {
@@ -176,7 +177,12 @@ export function changesOf(base: Plan, draft: Plan): DraftChange[] {
       const addedFields = Object.keys(after.record.properties ?? {}).filter(
         (field) => !fieldsBefore.includes(field),
       );
-      add('collection_fields', name, null, { added: addedFields, version: draft.feature.version });
+      const choices = addedChoices(base, draft, name);
+      add('collection_fields', name, null, {
+        added: addedFields,
+        version: draft.feature.version,
+        ...(choices.length === 0 ? {} : { choices }),
+      });
     }
   }
   for (const name of sorted(draft.permissions)) {
@@ -186,4 +192,35 @@ export function changesOf(base: Plan, draft: Plan): DraftChange[] {
     if (!draft.permissions.includes(name)) add('permission_removed', name, name, null);
   }
   return changes;
+}
+
+/**
+ * Choices a draft adds to choice fields of collection `name` the base already has (ADR-0035:
+ * additive), as the draft labels them: `[{ field: "Status", values: ["Awaiting parts"] }]`.
+ */
+function addedChoices(
+  base: Plan,
+  given: Plan,
+  name: string,
+): { readonly field: string; readonly values: readonly string[] }[] {
+  // The label helpers read only pages and collections.
+  const draft: FeaturePlan = { planVersion: 1, pins: { catalog: '', contract: '' }, ...given };
+  const before = base.collections?.[name]?.record.properties ?? {};
+  const after = draft.collections?.[name]?.record.properties ?? {};
+  return Object.entries(after).flatMap(([field, schema]) => {
+    const old = Object.hasOwn(before, field) ? before[field] : undefined;
+    if (schema?.type !== 'string' || old?.type !== 'string' || !schema.enum || !old.enum) {
+      return [];
+    }
+    const previous = old.enum;
+    const values = schema.enum.filter((value) => !previous.includes(value));
+    return values.length === 0
+      ? []
+      : [
+          {
+            field: fieldLabel(draft, name, field),
+            values: values.map((value) => choiceLabel(draft, name, field, value)),
+          },
+        ];
+  });
 }

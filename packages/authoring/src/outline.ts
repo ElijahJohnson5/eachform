@@ -8,6 +8,7 @@
 
 import type { CapabilityCatalog, FeaturePlan, PlanView } from '@eachform/protocol';
 
+import { referableEntities } from './field-kind-docs.ts';
 import {
   collectionOf,
   entryKey,
@@ -17,7 +18,7 @@ import {
   viewIdOf,
   viewsOf,
 } from './ops/access.ts';
-import { fieldLabel, words } from './ops/describe.ts';
+import { fieldLabel, sortWords, words } from './ops/describe.ts';
 import type { ViewField } from './ops/types.ts';
 
 export interface OutlineField {
@@ -45,6 +46,23 @@ export interface OutlineView {
   readonly canAddField: boolean;
   /** Whether a new field may be required (its collection was never published). */
   readonly requiredAllowed: boolean;
+  /**
+   * A list of records: its filter (sent back whole when its order changes), its order (`null`:
+   * by creation time) and the fields it may be sorted by, with each direction in words.
+   */
+  readonly order?: ListOrder | null;
+}
+
+export interface ListOrder {
+  readonly where: Readonly<Record<string, unknown>> | null;
+  readonly sort: { readonly field: string; readonly direction: 'asc' | 'desc' } | null;
+  readonly fields: readonly {
+    readonly field: string;
+    readonly label: string;
+    /** "earliest first", "A to Z", "lowest first" … */
+    readonly asc: string;
+    readonly desc: string;
+  }[];
 }
 
 export interface OutlinePage {
@@ -66,6 +84,10 @@ export interface DraftOutline {
     readonly label: string;
     readonly description: string;
   }[];
+  /** The field types and kinds the host supports (its catalog's `storage.fieldTypes`). */
+  readonly fieldTypes: readonly string[];
+  /** Entities a reference field may name, with what to call them ("Person", "Job"). */
+  readonly references: readonly { readonly entity: string; readonly label: string }[];
 }
 
 const FIELD_VIEW_KINDS: ReadonlySet<string> = new Set(['list', 'detail', 'edit', 'create']);
@@ -115,7 +137,45 @@ function viewOutline(
     hidden,
     canAddField: definition !== undefined && FIELD_VIEW_KINDS.has(view.kind),
     requiredAllowed: collection !== null && published?.collections?.[collection] === undefined,
+    ...(view.kind === 'list' && isCollectionView(view) && definition && collection !== null
+      ? { order: listOrder(plan, view, collection, definition) }
+      : {}),
   };
+}
+
+const SORTABLE: ReadonlySet<string> = new Set(['string', 'number', 'integer', 'boolean']);
+
+function listOrder(
+  plan: FeaturePlan,
+  view: Extract<PlanView, { readonly collection: string }>,
+  collection: string,
+  definition: NonNullable<ReturnType<typeof collectionOf>>,
+): ListOrder {
+  const fields = Object.entries(definition.record.properties).flatMap(([field, schema]) =>
+    schema !== undefined && SORTABLE.has(schema.type) && field !== definition.anchor.field
+      ? [
+          {
+            field,
+            label: fieldLabel(plan, collection, field),
+            asc: sortWords(schema, false),
+            desc: sortWords(schema, true),
+          },
+        ]
+      : [],
+  );
+  return {
+    where: view.where === undefined ? null : { ...view.where },
+    sort:
+      view.sort === undefined
+        ? null
+        : { field: view.sort.field, direction: view.sort.direction ?? 'asc' },
+    fields,
+  };
+}
+
+/** What to call an entity a reference names: "Person" for the host's users. */
+function entityLabel(entity: string): string {
+  return entity === 'user' ? 'Person' : words(entity);
 }
 
 /** The roles a page of `catalog`'s page surfaces may be for (all declared roles if it says none). */
@@ -166,5 +226,13 @@ export function outlineOf(
           },
         ],
   );
-  return { pages, roles: roleChoices(catalog) };
+  return {
+    pages,
+    roles: roleChoices(catalog),
+    fieldTypes: catalog.storage?.fieldTypes ?? [],
+    references: Object.keys(referableEntities(catalog)).map((entity) => ({
+      entity,
+      label: entityLabel(entity),
+    })),
+  };
 }
