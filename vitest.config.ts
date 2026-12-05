@@ -30,7 +30,12 @@ export default defineConfig({
             'apps/reference-field-service/src/**/*.test.ts',
           ],
           // Reference-app database tests need Postgres; they run in `mise run refapp:test`.
-          exclude: [...configDefaults.exclude, 'packages/react-sdk/**', '**/*.db.test.ts'],
+          exclude: [
+            ...configDefaults.exclude,
+            'packages/react-sdk/**',
+            'packages/studio/**',
+            '**/*.db.test.ts',
+          ],
           // SDK deadlines run on a manual clock that only the test advances (test-clock.ts).
           setupFiles: ['packages/server-sdk/src/test-setup.ts'],
         },
@@ -38,9 +43,12 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          name: 'react-sdk',
+          name: 'dom',
           environment: 'jsdom',
-          include: ['packages/react-sdk/src/**/*.test.{ts,tsx}'],
+          include: [
+            'packages/react-sdk/src/**/*.test.{ts,tsx}',
+            'packages/studio/src/**/*.test.{ts,tsx}',
+          ],
         },
       },
       // The management UI (jsdom, `@/` alias): its own config in apps/management.
