@@ -1,178 +1,140 @@
-// `eachform dev --local` seeding: the build-worker token from `seed-dev`, and the Console session
-// (sign-in, app, environment, tenant, credentials and CLI token) against a fake Console.
+// `eachform dev --local` provisioning: the `eachform:seed-dev --app … --json` arguments, reading
+// its result line, and the warm-run plan (which tokens to ask for, or no seed at all) against a
+// fake management API.
 import { describe, expect, it } from 'vitest';
 
-import {
-  ConsoleSession,
-  buildWorkerToken,
-  ensureTarget,
-  issueCliToken,
-  issueEnvironmentCredential,
-} from './dev-local-seed.ts';
+import { parseSeed, plan, seedArgs } from './dev-local-seed.ts';
+import type { Stored } from './dev-local-seed.ts';
 
-const page = (component: string, props: Record<string, unknown> = {}): Response =>
-  new Response(JSON.stringify({ component, props: { errors: {}, ...props }, version: 'v1' }), {
-    status: 200,
-    headers: { 'x-inertia': 'true', 'content-type': 'application/json' },
+const ENV_ID = '0193a5b0-7e1c-7cc2-8b1a-6f0e5d4c3b2a';
+const OTHER_ENV_ID = '0193a5b0-7e1c-7cc2-8b1a-6f0e5d4c3b2b';
+const token = (prefix: string): string => `efm_${prefix}_${'A'.repeat(43)}`;
+const TARGET = { app: 'shop', environment: 'development', tenant: 'acme-dev' };
+const URL_BASE = 'http://127.0.0.1:8790';
+
+describe('seedArgs', () => {
+  it('names the target and only the tokens asked for', () => {
+    expect(seedArgs(TARGET, ['cli', 'buildWorker'])).toEqual([
+      'eachform:seed-dev',
+      '--app',
+      'shop',
+      '--environment',
+      'development',
+      '--tenant',
+      'acme-dev',
+      '--cli-token',
+      '--build-worker',
+      '--json',
+    ]);
+    expect(seedArgs({ ...TARGET, tenant: undefined }, [])).toEqual([
+      'eachform:seed-dev',
+      '--app',
+      'shop',
+      '--environment',
+      'development',
+      '--json',
+    ]);
   });
-const redirect = (location: string): Response =>
-  new Response(null, { status: 302, headers: { location } });
+});
 
-/** A small Console: sessions by cookie, Inertia JSON pages, redirects after POST. */
-function fakeConsole() {
-  const state = {
-    apps: new Set<string>(),
-    envs: new Set<string>(),
-    tenants: [] as { external_id: string; studio: boolean }[],
-    requests: [] as {
-      method: string;
-      path: string;
-      headers: Record<string, string>;
-      body: unknown;
-    }[],
-  };
+describe('parseSeed', () => {
+  const line = JSON.stringify({
+    seed: 'eachform-dev',
+    organization: 'acme',
+    owner: 'owner@acme.test',
+    app: 'shop',
+    environment: { id: ENV_ID, name: 'development' },
+    tenant: { externalId: 'acme-dev', studioEnabled: true },
+    tokens: { runtime: token('r'), cli: token('u') },
+  });
+
+  it('reads the result line among log lines', () => {
+    const seeded = parseSeed(`[info] migrating\n{"level":"info"}\n${line}\n`, ['runtime', 'cli']);
+    expect(seeded).toEqual({
+      environmentId: ENV_ID,
+      tenant: 'acme-dev',
+      tokens: { runtime: token('r'), cli: token('u') },
+    });
+  });
+
+  it('fails closed when a token asked for is missing or the line is absent (EF0406)', () => {
+    expect(() => parseSeed(line, ['studioBroker'])).toThrow(/printed no studioBroker token/u);
+    expect(() => parseSeed('EACHFORM_CLI_TOKEN=x\n', [])).toThrow(/printed no result line/u);
+    const noId = line.replace(ENV_ID, 'not-a-uuid');
+    expect(() => parseSeed(noId, [])).toThrow(/no environment id/u);
+  });
+});
+
+const json = (body: unknown): Promise<Response> =>
+  Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+
+/** A management API that knows one CLI token, one app with one environment, and its tenants. */
+function fakeApi(options: { live?: string; envId?: string; tenants?: unknown[] }) {
+  const paths: string[] = [];
   const fetchFn = (url: string, init: RequestInit): Promise<Response> => {
-    const { pathname } = new URL(url);
-    const method = init.method ?? 'GET';
-    const headers = Object.fromEntries(Object.entries(init.headers ?? {}));
-    const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
-    state.requests.push({ method, path: pathname, headers, body });
-    const field = (key: string): unknown =>
-      typeof body === 'object' && body !== null ? Reflect.get(body, key) : undefined;
-    const signedIn = String(headers['cookie'] ?? '').includes('laravel_session=signed-in');
-    if (pathname === '/login' && method === 'GET') {
-      if (headers['x-inertia'] === 'true') return Promise.resolve(page('auth/Login'));
-      return Promise.resolve(
-        new Response('<script data-page="app" type="application/json">{"version":"v1"}</script>', {
-          headers: { 'set-cookie': 'XSRF-TOKEN=abc%3D; Path=/' },
-        }),
-      );
+    const path = url.slice(`${URL_BASE}/api/v1`.length);
+    paths.push(path);
+    const headers = new Headers(init.headers);
+    if (headers.get('authorization') !== `Bearer ${options.live}`) {
+      return Promise.resolve(new Response('{"message":"Unauthenticated."}', { status: 401 }));
     }
-    if (pathname === '/login') {
-      if (field('password') !== 'password') return Promise.resolve(redirect('/login'));
-      return Promise.resolve(
-        new Response(null, {
-          status: 302,
-          headers: { location: '/dashboard', 'set-cookie': 'laravel_session=signed-in; Path=/' },
-        }),
-      );
+    if (path === '/me') return json({ scopes: [] });
+    if (path === '/apps/shop') {
+      return json({
+        slug: 'shop',
+        environments:
+          options.envId === undefined ? [] : [{ id: options.envId, name: 'development' }],
+      });
     }
-    if (!signedIn) return Promise.resolve(redirect('/login'));
-    if (pathname === '/dashboard') return Promise.resolve(page('dashboard/Show'));
-    const appMatch = /^\/orgs\/acme\/apps\/([^/]+)(\/.*)?$/u.exec(pathname);
-    if (pathname === '/orgs/acme/applications' && method === 'POST') {
-      state.apps.add(String(field('slug')));
-      return Promise.resolve(redirect(`/orgs/acme/apps/${String(field('slug'))}`));
+    if (path === '/apps/shop/environments/development/tenants') {
+      return json({ tenants: options.tenants ?? [] });
     }
-    if (pathname === '/orgs/acme/tokens' && method === 'POST') {
-      return Promise.resolve(page('tokens/Index', { issued: { token: 'efm_u_local' } }));
-    }
-    if (appMatch !== null) {
-      const [, slug = '', rest = ''] = appMatch;
-      if (!state.apps.has(slug)) return Promise.resolve(new Response('', { status: 404 }));
-      if (rest === '') return Promise.resolve(page('applications/Show'));
-      if (rest === '/environments' && method === 'POST') {
-        state.envs.add(String(field('name')));
-        return Promise.resolve(
-          redirect(`/orgs/acme/apps/${slug}/environments/${String(field('name'))}`),
-        );
-      }
-      const envMatch = /^\/environments\/([^/]+)(\/.*)?$/u.exec(rest);
-      const [, env = '', sub = ''] = envMatch ?? [];
-      if (!state.envs.has(env)) return Promise.resolve(new Response('', { status: 404 }));
-      if (sub === '') return Promise.resolve(page('environments/Show', { tenants: state.tenants }));
-      if (sub === '/tenants' && method === 'POST') {
-        state.tenants.push({ external_id: String(field('external_id')), studio: false });
-        return Promise.resolve(redirect(`/orgs/acme/apps/${slug}/environments/${env}`));
-      }
-      if (sub === '/tenants/studio-eligibility' && method === 'PUT') {
-        for (const tenant of state.tenants)
-          if (tenant.external_id === field('external_id')) tenant.studio = true;
-        return Promise.resolve(
-          new Response(null, {
-            status: 303,
-            headers: { location: `/orgs/acme/apps/${slug}/environments/${env}` },
-          }),
-        );
-      }
-      if (sub === '/guide')
-        return Promise.resolve(
-          page('environments/Guide', { environmentId: '01a2471b-fc79-7875-a56f-74a0b365ef5e' }),
-        );
-      if (sub === '/credentials' && method === 'POST') {
-        return Promise.resolve(
-          page('environments/Credentials', {
-            issued: { token: field('studio_broker') === true ? 'efm_sb_x' : 'efm_r_x' },
-          }),
-        );
-      }
-    }
-    return Promise.resolve(new Response('', { status: 404 }));
+    return Promise.resolve(new Response('{}', { status: 404 }));
   };
-  return { state, fetchFn };
+  return { fetchFn, paths };
 }
 
-describe('Console seeding', () => {
-  it('reads the build-worker token from seed-dev output', () => {
-    const token = `efm_bw_${'x'.repeat(40)}`;
-    expect(
-      buildWorkerToken(
-        `Seeded …\nEACHFORM_ENGINEER_TOKEN=efm_u_a\nEACHFORM_BUILD_WORKER_TOKEN=${token}\n`,
-      ),
-    ).toBe(token);
-    expect(() => buildWorkerToken('nothing')).toThrow(/build-worker token/u);
-  });
+const allTokens = {
+  runtime: token('r'),
+  studioBroker: token('sb'),
+  cli: token('u'),
+  buildWorker: token('b'),
+};
+const warm: Stored = { environmentId: ENV_ID, tokens: allTokens };
+const studio = [{ externalId: 'acme-dev', studioEnabled: true }];
 
-  it('signs in as the seeded owner and creates the app, environment and Studio tenant once', async () => {
-    const { state, fetchFn } = fakeConsole();
-    const session = new ConsoleSession(fetchFn, 'http://127.0.0.1:8790');
-    await session.login('owner@acme.test', 'password');
-    const target = { app: 'shop', environment: 'development', tenant: 'acme' };
-    expect(await ensureTarget(session, target)).toEqual({
-      environmentId: '01a2471b-fc79-7875-a56f-74a0b365ef5e',
-    });
-    expect(state.apps).toEqual(new Set(['shop']));
-    expect(state.tenants).toEqual([{ external_id: 'acme', studio: true }]);
-    const creates = state.requests.filter((r) => r.method !== 'GET').length;
-    await ensureTarget(session, target);
-    // The second run creates nothing (only re-asserts the Studio opt-in).
-    expect(state.requests.filter((r) => r.method !== 'GET').length - creates).toBe(1);
-    expect(await issueEnvironmentCredential(session, target, false)).toBe('efm_r_x');
-    expect(await issueEnvironmentCredential(session, target, true)).toBe('efm_sb_x');
-    expect(await issueCliToken(session)).toBe('efm_u_local');
-    const post = state.requests.find((r) => r.method === 'POST' && r.path === '/orgs/acme/tokens');
-    expect(post?.headers).toMatchObject({
-      'x-inertia': 'true',
-      'x-inertia-version': 'v1',
-      'sec-fetch-site': 'same-origin',
-      'x-xsrf-token': 'abc=',
-    });
-    expect(post?.body).toEqual({
-      name: 'eachform dev --local',
-      scopes: [
-        'contracts:write',
-        'drafts:write',
-        'builds:write',
-        'releases:approve',
-        'installations:write',
-      ],
-      days: 365,
-    });
-  });
-
-  it('fails with EF0406 when the sign-in is refused', async () => {
-    const { fetchFn } = fakeConsole();
-    const session = new ConsoleSession(fetchFn, 'http://127.0.0.1:8790');
-    // A refused sign-in redirects back to the sign-in page.
-    await expect(session.login('owner@acme.test', 'wrong')).rejects.toMatchObject({
-      code: 'EF0406',
-    });
-    const offline = new ConsoleSession(
-      () => Promise.reject(new Error('ECONNREFUSED')),
-      'http://127.0.0.1:1',
+describe('plan', () => {
+  it('asks for every token on a new stack', async () => {
+    const { fetchFn } = fakeApi({});
+    expect(await plan(fetchFn, URL_BASE, TARGET, { environmentId: undefined, tokens: {} })).toEqual(
+      { seed: true, tokens: ['runtime', 'studioBroker', 'cli', 'buildWorker'] },
     );
-    await expect(offline.login('owner@acme.test', 'password')).rejects.toMatchObject({
-      code: 'EF0406',
+  });
+
+  it('seeds nothing when the stored tokens and the control plane agree (warm run)', async () => {
+    const { fetchFn, paths } = fakeApi({ live: allTokens.cli, envId: ENV_ID, tenants: studio });
+    expect(await plan(fetchFn, URL_BASE, TARGET, warm)).toEqual({ seed: false, tokens: [] });
+    expect(paths).toEqual(['/me', '/apps/shop', '/apps/shop/environments/development/tenants']);
+  });
+
+  it('asks only for a new CLI token when the stored one is dead', async () => {
+    const { fetchFn } = fakeApi({ live: 'another', envId: ENV_ID, tenants: studio });
+    expect(await plan(fetchFn, URL_BASE, TARGET, warm)).toEqual({ seed: true, tokens: ['cli'] });
+  });
+
+  it('replaces the environment tokens when the environment is another one', async () => {
+    const { fetchFn } = fakeApi({ live: allTokens.cli, envId: OTHER_ENV_ID, tenants: studio });
+    expect(await plan(fetchFn, URL_BASE, TARGET, warm)).toEqual({
+      seed: true,
+      tokens: ['runtime', 'studioBroker'],
     });
+  });
+
+  it('seeds without new tokens when the dev tenant is not mapped or not in Studio', async () => {
+    const off = [{ externalId: 'acme-dev', studioEnabled: false }];
+    const { fetchFn } = fakeApi({ live: allTokens.cli, envId: ENV_ID, tenants: off });
+    expect(await plan(fetchFn, URL_BASE, TARGET, warm)).toEqual({ seed: true, tokens: [] });
+    const none = fakeApi({ live: allTokens.cli, envId: ENV_ID, tenants: [] });
+    expect(await plan(none.fetchFn, URL_BASE, TARGET, warm)).toEqual({ seed: true, tokens: [] });
   });
 });
