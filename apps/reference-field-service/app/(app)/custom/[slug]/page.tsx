@@ -60,7 +60,7 @@ export default async function CustomPage({ params, searchParams }: CustomPagePro
         pageContext={pageContext}
         components={fieldOpsComponents}
         instance={instance}
-        titleClassName="text-2xl font-semibold"
+        titleClassName="mb-6 text-2xl font-semibold"
       />
     );
   }

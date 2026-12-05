@@ -93,7 +93,7 @@ export const fieldOpsComponents: Partial<HostComponents> = {
   ),
   // Label and value side by side; inside a list row, compact columns (label over value).
   KeyValue: ({ items }: KeyValueProps) => (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm [li_&]:flex [li_&]:flex-wrap [li_&]:gap-x-8">
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm [li_&]:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] [li_&]:gap-y-2">
       {items.map((item) => (
         <div key={item.label} className="contents [li_&]:flex [li_&]:flex-col">
           <dt className="text-slate-500 [li_&]:text-xs" dir="auto">
@@ -117,7 +117,7 @@ export const fieldOpsComponents: Partial<HostComponents> = {
     ),
   ListItem: ({ children, actions }: ListItemProps) => (
     <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="min-w-48 flex-1">{children}</div>
       {actions === undefined ? null : (
         <div className="flex shrink-0 flex-wrap items-center gap-3">{actions}</div>
       )}
