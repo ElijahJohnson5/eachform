@@ -1,0 +1,27 @@
+{
+  "candidate": {
+    "manifest": "sha256:8cebb39d8a09051545575909a514b195b13486968420fd3441a36577203a79f4",
+    "version": "1.1.0"
+  },
+  "catalog": "sha256:66790545f1d0515b2053dbcbb83a19a3d61ae4d2e23da5f3f51f669eb9992ddc",
+  "changeFacts": 1,
+  "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869",
+  "facts": [
+    {
+      "description": "Adds an internal (staff-only) note to a job the signed-in user can see, whatever its status.",
+      "fact": "action.use",
+      "name": "jobs.addInternalNote",
+      "pages": ["equipment-edit"]
+    },
+    {
+      "collections": 1,
+      "fact": "limits",
+      "pages": 4
+    }
+  ],
+  "feature": "equipment-management",
+  "installed": {
+    "manifest": "sha256:8dd766649bf079cc761960dfad8a7b0789974230b87ea8e5d5e0e5c6eb7bdffe",
+    "version": "1.0.0"
+  }
+}

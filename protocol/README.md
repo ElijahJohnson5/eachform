@@ -63,6 +63,7 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/installation-request.schema.json`                     | Body that sets an installation's desired state                                     |
 | `schemas/installation-change-request.schema.json`              | Disable or rollback body                                                           |
 | `schemas/installation-state.schema.json`                       | An installation's desired and observed state                                       |
+| `schemas/change-facts.schema.json`                             | What publishing a revision changes for one tenant (ADR-0027)                       |
 | `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name                            |
 | `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one                  |
 | `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture                    |
@@ -71,6 +72,7 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `fixtures/signing/vectors.json`                                | Signed-request vectors (see Runtime private API)                                   |
 | `fixtures/compatibility/collections.json`                      | Collection compatibility cases (see Feature storage)                               |
 | `fixtures/compatibility/ui-tree-storage.json`                  | Tree against storage cases (see UI trees)                                          |
+| `fixtures/change-facts/`                                       | Change facts derivation cases over built bundles                                   |
 | `fixtures/installations/index-for.json`                        | `installation_index_for` / `installationIndexFor` cases (Installations)            |
 | `fixtures/signatures/vectors.json`                             | Signed envelope vectors and their envelopes (`envelopes/`), see Signatures         |
 | `fixtures/signatures/acvp-slh-dsa-sha2-128s.json`              | NIST ACVP SLH-DSA-SHA2-128s subset (keyGen, sigGen, sigVer)                        |
@@ -142,6 +144,7 @@ stage name.
 | `page-response`                  | 1 MiB     | 64        | `page.panel` passes the `slot-response` panel checks                                                                                                                                                     |
 | `capability-catalog`             | 1 MiB     | 64        | Keys are `<kind>:<name>`; schema references and relationship targets exist                                                                                                                               |
 | `feature-plan`                   | 64 KiB    | 16        | None here: `eachform plan check` checks a plan against a catalog (Capability Catalog and feature plans)                                                                                                  |
+| `change-facts`                   | 512 KiB   | 8         | Exactly one `limits` fact; `feature.added` exactly when `installed` is null                                                                                                                              |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 

@@ -1,0 +1,27 @@
+{
+  "candidate": {
+    "manifest": "sha256:4d175ef361b07c18d05964c30c6b70714f18b80440da96305cc888e840acea56",
+    "version": "1.1.0"
+  },
+  "catalog": "sha256:66790545f1d0515b2053dbcbb83a19a3d61ae4d2e23da5f3f51f669eb9992ddc",
+  "changeFacts": 1,
+  "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869",
+  "facts": [
+    {
+      "description": "Records an installation inspection of a job the signed-in user works on. When panels, wiring and labels are all confirmed, the job's inspection checklist becomes complete in the app's own records; it is never withdrawn.",
+      "fact": "action.use",
+      "name": "jobs.recordInspection",
+      "pages": ["equipment-edit"]
+    },
+    {
+      "collections": 1,
+      "fact": "limits",
+      "pages": 4
+    }
+  ],
+  "feature": "equipment-management",
+  "installed": {
+    "manifest": "sha256:8dd766649bf079cc761960dfad8a7b0789974230b87ea8e5d5e0e5c6eb7bdffe",
+    "version": "1.0.0"
+  }
+}

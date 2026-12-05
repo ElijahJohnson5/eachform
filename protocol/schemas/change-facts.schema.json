@@ -1,0 +1,411 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.invalid/protocol/v1/change-facts.schema.json",
+  "title": "ChangeFacts",
+  "description": "Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `automation.added` and `region.replace` are reserved (E5, E6) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); none of the three is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["changeFacts", "feature", "installed", "candidate", "contract", "catalog", "facts"],
+  "properties": {
+    "changeFacts": {
+      "description": "Change facts format version.",
+      "type": "integer",
+      "const": 1
+    },
+    "feature": { "$ref": "common.schema.json#/$defs/featureId" },
+    "installed": {
+      "description": "The tenant's installed revision the facts are derived against; null when nothing is installed.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/revisionRef" }]
+    },
+    "candidate": { "$ref": "#/$defs/revisionRef" },
+    "contract": {
+      "description": "Digest of the environment's active contract the facts were derived with.",
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "catalog": {
+      "description": "Digest of the capability catalog the facts were derived with (page-surface roles, `withinSurface`).",
+      "$ref": "common.schema.json#/$defs/digest"
+    },
+    "facts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": { "$ref": "#/$defs/fact" }
+    }
+  },
+  "$defs": {
+    "revisionRef": {
+      "title": "ChangeFactsRevision",
+      "description": "A built revision: its feature version and the digest of its canonical manifest (which pins every page tree, storage and guard module by digest).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "manifest"],
+      "properties": {
+        "version": { "$ref": "common.schema.json#/$defs/semver" },
+        "manifest": { "$ref": "common.schema.json#/$defs/digest" }
+      }
+    },
+    "fact": {
+      "title": "ChangeFact",
+      "oneOf": [
+        { "$ref": "#/$defs/featureAdded" },
+        { "$ref": "#/$defs/pageAdded" },
+        { "$ref": "#/$defs/pageRemoved" },
+        { "$ref": "#/$defs/audienceInitial" },
+        { "$ref": "#/$defs/audienceChanged" },
+        { "$ref": "#/$defs/presentation" },
+        { "$ref": "#/$defs/collectionAdded" },
+        { "$ref": "#/$defs/schemaAdditive" },
+        { "$ref": "#/$defs/schemaRetained" },
+        { "$ref": "#/$defs/schemaBreaking" },
+        { "$ref": "#/$defs/recordsOperations" },
+        { "$ref": "#/$defs/capabilityUse" },
+        { "$ref": "#/$defs/guardChange" },
+        { "$ref": "#/$defs/reserved" },
+        { "$ref": "#/$defs/unclassified" },
+        { "$ref": "#/$defs/limits" }
+      ]
+    },
+    "roles": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/roleName" }
+    },
+    "audienceRoles": {
+      "description": "A page's audience roles; null when the page has no audience (everyone the host's page-surface rule admits).",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/roleName" }
+        }
+      ]
+    },
+    "surfaceRoles": {
+      "description": "The roles the catalog declares the page surface admits (`capability.roles` of `pageSurface:<surface>`); null when the catalog declares none.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/roleName" }
+        }
+      ]
+    },
+    "pages": {
+      "description": "Ids of the pages a fact concerns, sorted.",
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/pageId" }
+    },
+    "fields": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/fieldName" }
+    },
+    "operations": {
+      "type": "array",
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/recordOperation" }
+    },
+    "labels": {
+      "description": "The labels a page shows (columns, fields, texts, links), in tree order, deduplicated.",
+      "type": "array",
+      "maxItems": 400,
+      "items": { "$ref": "common.schema.json#/$defs/message" }
+    },
+    "featureAdded": {
+      "title": "FeatureAddedFact",
+      "description": "The first publish of the feature for this tenant.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "feature", "version"],
+      "properties": {
+        "fact": { "const": "feature.added" },
+        "feature": { "$ref": "common.schema.json#/$defs/featureId" },
+        "version": { "$ref": "common.schema.json#/$defs/semver" }
+      }
+    },
+    "pageAdded": {
+      "title": "PageAddedFact",
+      "description": "A new page, with its navigation entry if it has one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "page", "slug", "title", "surface"],
+      "properties": {
+        "fact": { "const": "page.added" },
+        "page": { "$ref": "common.schema.json#/$defs/pageId" },
+        "slug": { "$ref": "common.schema.json#/$defs/pageSlug" },
+        "title": { "$ref": "common.schema.json#/$defs/pageTitle" },
+        "surface": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "navigation": { "$ref": "common.schema.json#/$defs/navigationEntry" }
+      }
+    },
+    "pageRemoved": {
+      "title": "PageRemovedFact",
+      "description": "A page the installed revision has and the candidate does not.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "page", "slug", "title"],
+      "properties": {
+        "fact": { "const": "page.removed" },
+        "page": { "$ref": "common.schema.json#/$defs/pageId" },
+        "slug": { "$ref": "common.schema.json#/$defs/pageSlug" },
+        "title": { "$ref": "common.schema.json#/$defs/pageTitle" }
+      }
+    },
+    "audienceInitial": {
+      "title": "AudienceInitialFact",
+      "description": "The audience of a new page. `withinSurface`: every role is one the page surface admits (`surfaceRoles`), or the page has no audience.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "page", "surface", "roles", "surfaceRoles", "withinSurface"],
+      "properties": {
+        "fact": { "const": "audience.initial" },
+        "page": { "$ref": "common.schema.json#/$defs/pageId" },
+        "surface": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "roles": { "$ref": "#/$defs/audienceRoles" },
+        "surfaceRoles": { "$ref": "#/$defs/surfaceRoles" },
+        "withinSurface": { "type": "boolean" }
+      }
+    },
+    "audienceChanged": {
+      "title": "AudienceChangedFact",
+      "description": "Roles added to (`audience.widened`) or removed from (`audience.narrowed`) an existing page's audience: `roles` are those roles (empty when the catalog declares no surface roles to compare with), `before` and `after` the whole audience. `withinSurface`: every role of `after` is one the page surface admits, or the page has no audience after the change.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fact",
+        "page",
+        "surface",
+        "roles",
+        "before",
+        "after",
+        "surfaceRoles",
+        "withinSurface"
+      ],
+      "properties": {
+        "fact": { "enum": ["audience.widened", "audience.narrowed"] },
+        "page": { "$ref": "common.schema.json#/$defs/pageId" },
+        "surface": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "roles": { "$ref": "#/$defs/roles" },
+        "before": { "$ref": "#/$defs/audienceRoles" },
+        "after": { "$ref": "#/$defs/audienceRoles" },
+        "surfaceRoles": { "$ref": "#/$defs/surfaceRoles" },
+        "withinSurface": { "type": "boolean" }
+      }
+    },
+    "presentation": {
+      "title": "PresentationFact",
+      "description": "A change to how the feature looks, not to what it can read or write: the feature description, a page title, a navigation entry (label, order, shown or not, including the entries of new pages), or a page's content when the page reads, writes and triggers exactly what it did (labels, field order, visibility of existing fields, display kinds, filters and order over the feature's own records). `before`/`after`: the description, the title, the navigation entry (null when none) or the page's labels.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "change", "before", "after"],
+      "properties": {
+        "fact": { "const": "presentation" },
+        "change": {
+          "enum": ["feature.description", "page.title", "page.navigation", "page.content"]
+        },
+        "page": { "$ref": "common.schema.json#/$defs/pageId" },
+        "before": { "$ref": "#/$defs/presentationValue" },
+        "after": { "$ref": "#/$defs/presentationValue" }
+      }
+    },
+    "presentationValue": {
+      "anyOf": [
+        { "type": "null" },
+        { "$ref": "common.schema.json#/$defs/description" },
+        { "$ref": "common.schema.json#/$defs/navigationEntry" },
+        { "$ref": "#/$defs/labels" }
+      ]
+    },
+    "collectionAdded": {
+      "title": "CollectionAddedFact",
+      "description": "A new feature-owned collection with its page access class (`access`, null when it has none) and record fields.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "collection", "version", "access", "fields", "required"],
+      "properties": {
+        "fact": { "const": "collection.added" },
+        "collection": { "$ref": "common.schema.json#/$defs/collectionName" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "version": { "$ref": "#/$defs/collectionVersion" },
+        "access": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["class", "anchor"],
+              "properties": {
+                "class": { "$ref": "common.schema.json#/$defs/accessClassName" },
+                "anchor": { "$ref": "common.schema.json#/$defs/fieldName" }
+              }
+            }
+          ]
+        },
+        "fields": { "$ref": "#/$defs/fields" },
+        "required": { "$ref": "#/$defs/fields" }
+      }
+    },
+    "collectionVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "schemaAdditive": {
+      "title": "SchemaAdditiveFact",
+      "description": "An existing collection's schema changes in a way storage accepts for records already saved (the protocol's collection compatibility check passes): new optional `fields`, new `indexes` on them, and other `changes` (`description`, `maxRecordBytes` increased, `maxRecordsPerTenant`). `pages`: the pages that show or edit a new field.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fact",
+        "collection",
+        "fromVersion",
+        "toVersion",
+        "fields",
+        "indexes",
+        "changes",
+        "pages"
+      ],
+      "properties": {
+        "fact": { "const": "schema.additive" },
+        "collection": { "$ref": "common.schema.json#/$defs/collectionName" },
+        "fromVersion": { "$ref": "#/$defs/collectionVersion" },
+        "toVersion": { "$ref": "#/$defs/collectionVersion" },
+        "fields": { "$ref": "#/$defs/fields" },
+        "indexes": { "$ref": "#/$defs/fields" },
+        "changes": {
+          "type": "array",
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": { "enum": ["description", "maxRecordBytes", "maxRecordsPerTenant"] }
+        },
+        "pages": { "$ref": "#/$defs/pages" }
+      }
+    },
+    "schemaRetained": {
+      "title": "SchemaRetainedFact",
+      "description": "Reserved (not emitted by the v1 deriver): a restored schema lacks `fields` that current records have, and storage keeps them untouched when the older form updates a record.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "collection", "fields"],
+      "properties": {
+        "fact": { "const": "schema.retained" },
+        "collection": { "$ref": "common.schema.json#/$defs/collectionName" },
+        "fields": { "$ref": "#/$defs/fields" }
+      }
+    },
+    "schemaBreaking": {
+      "title": "SchemaBreakingFact",
+      "description": "A schema change storage refuses for records already saved: the protocol's collection compatibility issues (`issues`, e.g. `required_added`, `property_removed`, `version_decreased`, `collection_removed`), the fields records may have that the candidate's schema lacks (`fields`) and the pages that showed them (`pages`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "collection", "issues", "fields", "pages"],
+      "properties": {
+        "fact": { "const": "schema.breaking" },
+        "collection": { "$ref": "common.schema.json#/$defs/collectionName" },
+        "issues": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "at"],
+            "properties": {
+              "code": { "type": "string", "maxLength": 64, "pattern": "^[a-z]+(_[a-z]+)*$" },
+              "at": { "type": "string", "maxLength": 80 }
+            }
+          }
+        },
+        "fields": { "$ref": "#/$defs/fields" },
+        "pages": { "$ref": "#/$defs/pages" }
+      }
+    },
+    "recordsOperations": {
+      "title": "RecordsOperationsFact",
+      "description": "The record operations the feature's pages use on one of its collections with a page access class (what an installation grants), before and after, each sorted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "collection", "before", "after"],
+      "properties": {
+        "fact": { "const": "records.operations" },
+        "collection": { "$ref": "common.schema.json#/$defs/collectionName" },
+        "before": { "$ref": "#/$defs/operations" },
+        "after": { "$ref": "#/$defs/operations" }
+      }
+    },
+    "capabilityUse": {
+      "title": "CapabilityUseFact",
+      "description": "A host resource (`resource.read`) or host action (`action.use`) the feature newly requires, with the contract's description and the pages that use it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "name", "description", "pages"],
+      "properties": {
+        "fact": { "enum": ["resource.read", "action.use"] },
+        "name": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "pages": { "$ref": "#/$defs/pages" }
+      }
+    },
+    "guardChange": {
+      "title": "GuardChangeFact",
+      "description": "A guard (a module on a host hook) added, changed or removed: the module digests before and after (null when none).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "hook", "before", "after"],
+      "properties": {
+        "fact": { "enum": ["guard.added", "guard.changed", "guard.removed"] },
+        "hook": { "$ref": "common.schema.json#/$defs/primitiveName" },
+        "before": { "oneOf": [{ "type": "null" }, { "$ref": "common.schema.json#/$defs/digest" }] },
+        "after": { "oneOf": [{ "type": "null" }, { "$ref": "common.schema.json#/$defs/digest" }] }
+      }
+    },
+    "reserved": {
+      "title": "ReservedFact",
+      "description": "Reserved fact kinds: `automation.added` (E5) and `region.replace` (E6). Not emitted by the v1 deriver.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "subject"],
+      "properties": {
+        "fact": { "enum": ["automation.added", "region.replace"] },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 }
+      }
+    },
+    "unclassified": {
+      "title": "UnclassifiedFact",
+      "description": "An artifact difference the deriver does not recognize: `reason` says which kind (e.g. `page.slug`, `page.read`, `action.removed`, `manifest.ui`), `subject` what it is about and `page` the page, if any.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "reason", "subject"],
+      "properties": {
+        "fact": { "const": "unclassified" },
+        "reason": { "type": "string", "maxLength": 64, "pattern": "^[a-z]+(\\.[a-z]+)*$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "page": { "$ref": "common.schema.json#/$defs/pageId" }
+      }
+    },
+    "limits": {
+      "title": "LimitsFact",
+      "description": "The feature's counts after the change: pages and collections (the publish policy adds the tenant's other features before comparing them with its caps). Automations are reserved (E5).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact", "pages", "collections"],
+      "properties": {
+        "fact": { "const": "limits" },
+        "pages": { "type": "integer", "minimum": 0, "maximum": 1024 },
+        "collections": { "type": "integer", "minimum": 0, "maximum": 1024 }
+      }
+    }
+  }
+}

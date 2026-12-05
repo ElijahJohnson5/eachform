@@ -270,6 +270,11 @@
       "schema": "feature-plan.schema.json",
       "maxBytes": 65536,
       "maxDepth": 16
+    },
+    "change-facts": {
+      "schema": "change-facts.schema.json",
+      "maxBytes": 524288,
+      "maxDepth": 8
     }
   }
 }

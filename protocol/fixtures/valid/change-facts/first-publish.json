@@ -1,0 +1,135 @@
+{
+  "candidate": {
+    "manifest": "sha256:8dd766649bf079cc761960dfad8a7b0789974230b87ea8e5d5e0e5c6eb7bdffe",
+    "version": "1.0.0"
+  },
+  "catalog": "sha256:66790545f1d0515b2053dbcbb83a19a3d61ae4d2e23da5f3f51f669eb9992ddc",
+  "changeFacts": 1,
+  "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869",
+  "facts": [
+    {
+      "fact": "feature.added",
+      "feature": "equipment-management",
+      "version": "1.0.0"
+    },
+    {
+      "fact": "page.added",
+      "navigation": {
+        "label": "Equipment",
+        "order": 20
+      },
+      "page": "equipment",
+      "slug": "equipment",
+      "surface": "custom.page",
+      "title": "Equipment"
+    },
+    {
+      "fact": "page.added",
+      "navigation": {
+        "label": "Equipment needing attention",
+        "order": 21
+      },
+      "page": "equipment-attention",
+      "slug": "equipment-attention",
+      "surface": "custom.page",
+      "title": "Equipment needing attention"
+    },
+    {
+      "fact": "page.added",
+      "page": "equipment-edit",
+      "slug": "equipment-edit",
+      "surface": "custom.page",
+      "title": "Edit equipment"
+    },
+    {
+      "fact": "page.added",
+      "page": "job-equipment",
+      "slug": "job-equipment",
+      "surface": "custom.page",
+      "title": "Job equipment"
+    },
+    {
+      "fact": "audience.initial",
+      "page": "equipment",
+      "roles": ["supervisor", "admin"],
+      "surface": "custom.page",
+      "surfaceRoles": ["supervisor", "admin"],
+      "withinSurface": true
+    },
+    {
+      "fact": "audience.initial",
+      "page": "equipment-attention",
+      "roles": ["supervisor", "admin"],
+      "surface": "custom.page",
+      "surfaceRoles": ["supervisor", "admin"],
+      "withinSurface": true
+    },
+    {
+      "fact": "audience.initial",
+      "page": "equipment-edit",
+      "roles": ["supervisor", "admin"],
+      "surface": "custom.page",
+      "surfaceRoles": ["supervisor", "admin"],
+      "withinSurface": true
+    },
+    {
+      "fact": "audience.initial",
+      "page": "job-equipment",
+      "roles": ["supervisor", "admin"],
+      "surface": "custom.page",
+      "surfaceRoles": ["supervisor", "admin"],
+      "withinSurface": true
+    },
+    {
+      "after": {
+        "label": "Equipment",
+        "order": 20
+      },
+      "before": null,
+      "change": "page.navigation",
+      "fact": "presentation",
+      "page": "equipment"
+    },
+    {
+      "after": {
+        "label": "Equipment needing attention",
+        "order": 21
+      },
+      "before": null,
+      "change": "page.navigation",
+      "fact": "presentation",
+      "page": "equipment-attention"
+    },
+    {
+      "access": {
+        "anchor": "jobId",
+        "class": "job-anchored"
+      },
+      "collection": "equipment",
+      "description": "One piece of equipment used on a job.",
+      "fact": "collection.added",
+      "fields": ["jobId", "name", "notes", "serial", "status"],
+      "required": ["jobId", "name", "serial", "status"],
+      "version": 1
+    },
+    {
+      "after": ["create", "list", "read", "update"],
+      "before": [],
+      "collection": "equipment",
+      "fact": "records.operations"
+    },
+    {
+      "description": "Jobs the signed-in user can see, by scheduled date: technicians their assigned jobs, supervisors and admins every job of the organization. Optionally one status; at most 50.",
+      "fact": "resource.read",
+      "name": "jobs.list",
+      "pages": ["equipment"]
+    },
+    {
+      "collections": 1,
+      "fact": "limits",
+      "pages": 4
+    }
+  ],
+  "feature": "equipment-management",
+  "installed": null
+}

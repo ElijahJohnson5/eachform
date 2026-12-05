@@ -19,6 +19,7 @@ import {
 } from './checks.ts';
 import { ProtocolError } from './errors.ts';
 import type { DocumentName } from './generated/schemas.ts';
+import { checkChangeFacts } from './semantic-change-facts.ts';
 import { has, isObject, object } from './semantic-json.ts';
 import {
   checkNavigationResolution,
@@ -334,6 +335,7 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'page-resolution') checkPage(value, 'resolution');
     else if (name === 'page-response') checkPage(value, 'response');
     else if (name === 'capability-catalog') checkCapabilityCatalog(value);
+    else if (name === 'change-facts') checkChangeFacts(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

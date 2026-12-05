@@ -85,6 +85,30 @@
     "valid/capability-catalog/storage-v2.json": {
       "digest": "sha256:6a5cf45f95d72d7c509adeb32ef75348b71126c161cae5d26a18e11e1ec7c8fb"
     },
+    "valid/change-facts/first-publish.json": {
+      "digest": "sha256:2829b239784227e89926cf40e246cd8caacf8aef8d87f421784ffc23a3262266"
+    },
+    "valid/change-facts/internal-note.json": {
+      "digest": "sha256:9de671495284459b215758e198d20e4ff1f6e5af84b97772d58159ad15fb71a6"
+    },
+    "valid/change-facts/purchase-date.json": {
+      "digest": "sha256:e16dace709096fc2d8d1f850f5eb3413aa84cb448d9a1dfee40df9f1819ae75d"
+    },
+    "valid/change-facts/record-inspection.json": {
+      "digest": "sha256:19a3d3d68993991d7b85018bcde36f2259115cc56aac69eececcc9162c60f419"
+    },
+    "valid/change-facts/rename-serial.json": {
+      "digest": "sha256:9d742df26b3706defe1ad3a282cfe6e6238ce75a28ce1a0f4b1ee9293bf60cc5"
+    },
+    "valid/change-facts/required-notes.json": {
+      "digest": "sha256:733fa84fb70efbff1c3b6b2baa386003ed3ade09847cd18978113e45285af5e8"
+    },
+    "valid/change-facts/restore-before-purchase-date.json": {
+      "digest": "sha256:16e477a9c38bca7181c919ab7f27d2f572d6bd102e8db887424311ccdae4b5e2"
+    },
+    "valid/change-facts/technician-audience.json": {
+      "digest": "sha256:55631b91ae0b7201f5eee3e5f57888a913f2be8597a2f4fd3eb992b69de9ab0f"
+    },
     "valid/contract-bundle/empty-sections.json": {
       "digest": "sha256:76f7f1692226e1e0f6a8d3d1a063ac931d4935a9e11612a48ce9068e2f407b62"
     },
@@ -923,6 +947,22 @@
     "invalid/capability-catalog/unknown-relationship-target.json": {
       "stage": "semantic",
       "reason": "a relationship targets a capability the catalog does not have"
+    },
+    "invalid/change-facts/audience-without-within-surface.json": {
+      "stage": "schema",
+      "reason": "an audience fact says whether it stays within the page surface"
+    },
+    "invalid/change-facts/feature-added-with-installed.json": {
+      "stage": "semantic",
+      "reason": "feature.added only when nothing is installed"
+    },
+    "invalid/change-facts/two-limits.json": {
+      "stage": "semantic",
+      "reason": "exactly one limits fact"
+    },
+    "invalid/change-facts/unknown-fact-kind.json": {
+      "stage": "schema",
+      "reason": "fact kinds are closed"
     },
     "invalid/contract-bundle/component-name-kebab.json": {
       "stage": "schema",
