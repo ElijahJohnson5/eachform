@@ -3,7 +3,8 @@
 //! conversation in the tenant's scope, pins it to the installed base revision and the catalog and
 //! contract digests, bounds it, and saves each turn with compare-and-set on the conversation
 //! version and the installed base. A draft is only a proposal: nothing here builds, signs,
-//! installs or publishes it.
+//! installs or publishes it. A base the tenant published from an earlier conversation is
+//! refined from its recorded, checked lineage (ADR-0025, `studio_base.rs`).
 
 use laravel::db;
 use laravel::model::{create, update};
@@ -13,8 +14,8 @@ use serde_json::{Value, json};
 
 use crate::actions::publication_requests::{lock_scope, tenant_actor};
 use crate::actions::studio::Principal;
-use crate::actions::studio_candidate_status;
 use crate::actions::studio_conversation_input::{self as input, TurnReply};
+use crate::actions::{studio_base, studio_candidate_status};
 use crate::models::{
     Artifact, ConversationState, DesiredState, Feature, Installation, StudioConversation, StudioConversationDraft,
     StudioConversationTurn,
@@ -117,6 +118,11 @@ pub async fn start(principal: &Principal, start: Start) -> laravel::Result<Value
             .filter(|text| digest::is_digest(text))
             .or_not_found()?
             .to_owned();
+        // A revision published from Studio is refined from the plan its build was made from.
+        let lineage = studio_base::lineage(&base, &feature, tenant.id).await?;
+        if let Some(lineage) = &lineage {
+            studio_base::require_pins(lineage, &feature, &base, &start.catalog_digest, &start.contract_digest)?;
+        }
         create!(StudioConversation {
             id: laravel::str::uuid7(),
             environment_id: principal.environment_id,
@@ -133,6 +139,8 @@ pub async fn start(principal: &Principal, start: Start) -> laravel::Result<Value
             state: ConversationState::Open,
             author_turns: 0_i64,
             draft_version: 0_i64,
+            base_candidate_id: lineage.as_ref().map(|lineage| lineage.candidate.id),
+            base_plan_digest: lineage.map(|lineage| lineage.draft.plan_digest),
         })
         .await
     }))
@@ -179,12 +187,15 @@ pub async fn record(principal: &Principal, id: Uuid, turn: Turn) -> laravel::Res
             return Err(Refusal::with(
                 "stale_base",
                 format!(
-                    "Your organization's installed {} changed after this conversation started from revision {}. Nothing was changed; start a new conversation from the installed revision.",
-                    feature.slug, conversation.base_version
+                    "Your organization's installed {} changed after this conversation started from revision {}: {}. Nothing was changed; start a new conversation from the installed revision.",
+                    feature.slug,
+                    studio_base::base_label(&conversation).await?,
+                    studio_base::change(principal.environment_id, principal.tenant_id, &feature).await?
                 ),
                 json!({ "current": current.map(|artifact| artifact.digest) }),
             ));
         }
+        studio_base::recorded(&conversation, &feature).await?;
         if turn.expected_version != conversation.version {
             return Err(Refusal::with(
                 "stale_draft",
@@ -249,10 +260,12 @@ pub async fn record(principal: &Principal, id: Uuid, turn: Turn) -> laravel::Res
     view(principal, &conversation).await
 }
 
-/// A conversation as the host relay reads it: pins, the installation now, turns and last draft.
+/// A conversation as the host relay reads it: its base (with the plan of a Studio-published base),
+/// pins, the installation now, turns and last draft.
 async fn view(principal: &Principal, conversation: &StudioConversation) -> laravel::Result<Value> {
     let feature = Feature::find(conversation.feature_id).await?.or_not_found()?;
-    let installed = installed(principal, &feature).await?;
+    let base = studio_base::view(conversation, &feature).await?;
+    let installed = studio_base::installed_view(principal.environment_id, principal.tenant_id, &feature).await?;
     let turns = StudioConversationTurn::query()
         .filter(StudioConversationTurn::conversation_id.eq(conversation.id))
         .order_by(StudioConversationTurn::seq.asc())
@@ -276,12 +289,8 @@ async fn view(principal: &Principal, conversation: &StudioConversation) -> larav
         "feature": feature.slug,
         "version": conversation.version,
         "state": conversation.state,
-        "base": {
-            "version": conversation.base_version,
-            "artifactDigest": conversation.base_artifact_digest,
-            "manifestDigest": conversation.base_manifest_digest,
-        },
-        "installed": installed.map(|artifact| json!({ "artifactDigest": artifact.digest })),
+        "base": base,
+        "installed": installed,
         "pins": { "catalog": conversation.catalog_digest, "contract": conversation.contract_digest },
         "authorTurns": conversation.author_turns,
         "maxAuthorTurns": MAX_AUTHOR_TURNS,

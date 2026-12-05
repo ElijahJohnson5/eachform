@@ -13,6 +13,7 @@ use crate::actions::publication_requests;
 use crate::actions::publication_status;
 use crate::actions::revision_contents;
 use crate::actions::studio::Principal;
+use crate::actions::studio_base;
 use crate::actions::studio_review;
 use crate::actions::{contracts, installation_history};
 use crate::models::{
@@ -100,9 +101,11 @@ async fn feature_view(
     let (active, history) = match &installation {
         Some(installation) => {
             let artifact = Artifact::find(installation.artifact_id).await?.or_not_found()?;
+            let candidate = studio_base::candidate_of(&artifact, tenant.id).await?;
             let active = json!({
                 "version": artifact.version,
                 "artifactDigest": artifact.digest,
+                "origin": candidate.map(|candidate| json!({ "kind": "studio_draft", "draftVersion": candidate.draft_version })),
                 "state": installation.desired_state,
                 "observedGeneration": installation.observed_generation,
                 "observedArtifactDigest": installation.observed_artifact_digest,
@@ -135,7 +138,8 @@ async fn origin_view(offer: &StudioOffer) -> laravel::Result<Value> {
     }))
 }
 
-/// The distinct revisions the installation had, newest first, with whether each is current.
+/// The distinct revisions the installation had, newest first, with whether each is current and,
+/// for one published from Studio, its draft (ADR-0025).
 async fn history_view(installation: &Installation) -> laravel::Result<Vec<Value>> {
     let revisions = installation_history::revisions(installation.id).await?;
     let mut seen = Vec::new();
@@ -146,11 +150,13 @@ async fn history_view(installation: &Installation) -> laravel::Result<Vec<Value>
         }
         seen.push(revision.artifact_id);
         let artifact = Artifact::find(revision.artifact_id).await?.or_not_found()?;
+        let candidate = studio_base::candidate_of(&artifact, installation.tenant_id).await?;
         out.push(json!({
             "version": artifact.version,
             "artifactDigest": artifact.digest,
             "since": revision.created_at,
             "current": revision.artifact_id == installation.artifact_id,
+            "origin": candidate.map(|candidate| json!({ "kind": "studio_draft", "draftVersion": candidate.draft_version })),
         }));
     }
     Ok(out)
@@ -164,7 +170,7 @@ pub async fn preview(principal: &Principal, offer_id: Uuid) -> laravel::Result<V
     let fixtures = blobs::get_json(&offer.fixtures_digest).await?;
     let subject = publication_binding::subject(&environment, &tenant, offer).await?;
     let derived = match publication_binding::derive(&subject).await {
-        Ok(derived) => publication_binding::blockers(&subject).map(|()| derived),
+        Ok(derived) => publication_binding::blockers(&subject).await.map(|()| derived),
         Err(error) => Err(error),
     };
     let (binding, problem) = match derived {

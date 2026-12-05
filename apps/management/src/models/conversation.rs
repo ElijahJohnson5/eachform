@@ -15,7 +15,8 @@ pub enum ConversationState {
 }
 
 /// A tenant admin refining one installed feature with Studio, pinned to the base revision it
-/// started from and the catalog and contract digests its drafts are checked against. `version`
+/// started from (and, for a revision published from Studio, its lineage) and the catalog and
+/// contract digests its drafts are checked against. `version`
 /// counts saved turns (compare-and-set for concurrent windows).
 #[model]
 pub struct StudioConversation {
@@ -35,6 +36,10 @@ pub struct StudioConversation {
     pub state: ConversationState,
     pub author_turns: i64,
     pub draft_version: i64,
+    /// For a base published from an earlier Studio conversation (ADR-0025): the draft build that
+    /// produced the base artifact, and the digest of the saved plan it was built from.
+    pub base_candidate_id: Option<Uuid>,
+    pub base_plan_digest: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

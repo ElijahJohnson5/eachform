@@ -23,6 +23,7 @@ pub mod runtime_sync;
 pub mod signatures;
 pub mod snapshots;
 pub mod studio;
+pub mod studio_base;
 pub mod studio_candidate_status;
 pub mod studio_candidates;
 pub mod studio_catalog;

@@ -111,7 +111,7 @@ pub async fn ask(
                 "This revision is already published for your organization.",
             ));
         }
-        publication_binding::blockers(&subject)?;
+        publication_binding::blockers(&subject).await?;
         if binding_digest != ask.binding_digest {
             return Err(Refusal::with(
                 "stale_revision",
