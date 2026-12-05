@@ -22,11 +22,11 @@ function Figure({ display, exact }: { readonly display: string; readonly exact: 
 
 function Tile({ tile }: { readonly tile: SummaryTileProps }) {
   return (
-    <div className="flex min-w-0 flex-[1_1_10rem] flex-col gap-0.5 bg-white px-4 py-3">
+    <div className="flex min-w-0 flex-[1_1_8rem] flex-col gap-0.5 bg-white px-4 py-3">
       <dt className="text-xs font-medium text-slate-500" dir="auto">
         {tile.label}
       </dt>
-      <dd className="text-2xl font-semibold tracking-tight whitespace-nowrap text-slate-900 tabular-nums">
+      <dd className="text-xl font-semibold tracking-tight whitespace-nowrap sm:text-2xl text-slate-900 tabular-nums">
         <Figure display={tile.display} exact={tile.exact} />
       </dd>
       {tile.link === undefined ? null : <dd className="mt-auto pt-1">{tile.link}</dd>}
