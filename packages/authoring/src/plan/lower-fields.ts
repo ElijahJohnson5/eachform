@@ -40,6 +40,16 @@ export function inputExpression(binding: PlanBinding): unknown {
   return expression(binding, { prefix: 'data', record: false });
 }
 
+/** One displayed field as a key-value row, with its format (field kinds, labelled choices). */
+export function keyValueItem(field: DisplayField, scope: Scope): Record<string, unknown> {
+  const value = expression(field.value, scope);
+  const format =
+    (scope.record && scope.properties !== undefined
+      ? displayFormat(field.value, scope.properties, scope.reference)
+      : undefined) ?? choiceFormat(field.options);
+  return { label: field.label, value, ...(format === undefined ? {} : { format }) };
+}
+
 /** The node showing `fields` with bindings in `scope`. */
 export function fieldsNode(fields: readonly DisplayField[], scope: Scope): unknown {
   const children: unknown[] = [];
@@ -49,8 +59,8 @@ export function fieldsNode(fields: readonly DisplayField[], scope: Scope): unkno
     rows = [];
   };
   for (const field of fields) {
-    const value = expression(field.value, scope);
     if (field.display === 'badge') {
+      const value = expression(field.value, scope);
       flush();
       children.push({
         type: 'stack',
@@ -61,15 +71,32 @@ export function fieldsNode(fields: readonly DisplayField[], scope: Scope): unkno
         ],
       });
     } else {
-      const format =
-        (scope.record && scope.properties !== undefined
-          ? displayFormat(field.value, scope.properties, scope.reference)
-          : undefined) ?? choiceFormat(field.options);
-      rows.push({ label: field.label, value, ...(format === undefined ? {} : { format }) });
+      rows.push(keyValueItem(field, scope));
     }
   }
   flush();
   return children.length === 1 ? children[0] : { type: 'stack', gap: 'sm', children };
+}
+
+/** A `link` node to the page `link` opens, its context bound in `scope`. */
+export function linkNode(
+  link: PlanLink,
+  scope: Scope,
+  plan: FeaturePlan | undefined,
+): { type: 'link'; label: string; page: string; context?: Record<string, unknown> } {
+  const target = plan?.pages[link.page];
+  if (!target) throw new Error(`link to unknown page ${link.page} (check the plan first)`);
+  const context = Object.fromEntries(
+    Object.entries(link.context ?? {}).flatMap(([name, binding]) =>
+      binding === undefined ? [] : [[name, expression(binding, scope)]],
+    ),
+  );
+  return {
+    type: 'link',
+    label: link.label,
+    page: target.slug,
+    ...(Object.keys(context).length > 0 ? { context } : {}),
+  };
 }
 
 /** `node` followed by its links (bindings in `scope`), or `node` alone without links. */
@@ -80,20 +107,6 @@ export function withLinks(
   plan: FeaturePlan | undefined,
 ): unknown {
   if (links === undefined || links.length === 0) return node;
-  const linkNodes = links.map((link) => {
-    const target = plan?.pages[link.page];
-    if (!target) throw new Error(`link to unknown page ${link.page} (check the plan first)`);
-    const context = Object.fromEntries(
-      Object.entries(link.context ?? {}).flatMap(([name, binding]) =>
-        binding === undefined ? [] : [[name, expression(binding, scope)]],
-      ),
-    );
-    return {
-      type: 'link',
-      label: link.label,
-      page: target.slug,
-      ...(Object.keys(context).length > 0 ? { context } : {}),
-    };
-  });
+  const linkNodes = links.map((link) => linkNode(link, scope, plan));
   return { type: 'stack', gap: 'sm', children: [node, ...linkNodes] };
 }

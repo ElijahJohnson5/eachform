@@ -1,4 +1,5 @@
 import type {
+  BoardView,
   CollectionView,
   FeaturePlan,
   PlanBinding,
@@ -30,7 +31,12 @@ export function isResourceView(view: PlanView): view is ResourceView {
 
 /** Whether a view lists, shows or edits records of one of the plan's collections. */
 export function isCollectionView(view: PlanView): view is CollectionView {
-  return Object.hasOwn(view, 'collection') && view.kind !== 'summary';
+  return Object.hasOwn(view, 'collection') && view.kind !== 'summary' && view.kind !== 'board';
+}
+
+/** Whether a view shows records in columns by a choice field (ADR-0037). */
+export function isBoardView(view: PlanView): view is BoardView {
+  return view.kind === 'board';
 }
 
 /** Whether a view shows numbers over one of the plan's collections (ADR-0036). */
@@ -66,9 +72,15 @@ export function pageViews(page: PlanPage, pagePointer: string): PageView[] {
 
 /** The record operations each collection view kind needs. */
 const VIEW_OPERATIONS: Readonly<
-  Record<CollectionView['kind'] | SummaryView['kind'], readonly RecordOperation[]>
+  Record<
+    CollectionView['kind'] | SummaryView['kind'] | BoardView['kind'],
+    readonly RecordOperation[]
+  >
 > = {
   list: ['list'],
+  // A board shows what a list of the same records shows; its moves also need `transition`
+  // (checked by `check-board-views.ts`).
+  board: ['list'],
   // A summary counts exactly what a list of the same records shows (ADR-0036).
   summary: ['list'],
   detail: ['read'],
@@ -80,7 +92,7 @@ const VIEW_OPERATIONS: Readonly<
 
 /** The record operations a collection view needs. */
 export function viewOperations(
-  kind: CollectionView['kind'] | SummaryView['kind'],
+  kind: CollectionView['kind'] | SummaryView['kind'] | BoardView['kind'],
 ): readonly RecordOperation[] {
   return VIEW_OPERATIONS[kind];
 }

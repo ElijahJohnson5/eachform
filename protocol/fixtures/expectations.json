@@ -199,6 +199,9 @@
     "valid/feature-plan/action-view.json": {
       "digest": "sha256:7b7e2eabe98d7b20a929dbd9debe23b87c56e840c4ea3656538d299ffcc990b3"
     },
+    "valid/feature-plan/board-view.json": {
+      "digest": "sha256:f77f4e80de2a3dea740d30ab1fcc46a21d9b426d38bff05d007b75f5445eff63"
+    },
     "valid/feature-plan/collections.json": {
       "digest": "sha256:834f3f9723f8aadff370e9919673050e0efa127975d1b21950ac3f28677e09be"
     },
@@ -4090,6 +4093,18 @@
     "invalid/page-submit-request/board-move-without-to.json": {
       "stage": "schema",
       "reason": "a move names the column it goes to"
+    },
+    "invalid/feature-plan/board-move-empty-from.json": {
+      "stage": "schema",
+      "reason": "a board move comes from at least one column"
+    },
+    "invalid/feature-plan/board-with-steps.json": {
+      "stage": "schema",
+      "reason": "a board view has no submit label"
+    },
+    "invalid/feature-plan/board-column-limit.json": {
+      "stage": "schema",
+      "reason": "a board shows at most 20 cards per column before folding"
     }
   }
 }

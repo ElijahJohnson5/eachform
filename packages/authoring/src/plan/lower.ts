@@ -22,7 +22,8 @@
  *   (`controls.ts`): select for an enum, text input, number input with the schema's bounds,
  *   checkbox, and for field kinds (ADR-0035) date, date-time, amount, text area and reference
  *   controls. `action` views (ADR-0018): `action-lower.ts`. `summary` views (ADR-0036): one
- *   aggregate query and a `summary` node (`lower-summary.ts`).
+ *   aggregate query and a `summary` node (`lower-summary.ts`). `board` views (ADR-0037): a
+ *   list query and a `board` node (`lower-board.ts`).
  * - Field kinds (ADR-0035): a displayed record field with a `kind` gets a `format` (only those,
  *   and shown choices with `options`, so plans without either lower to the same bytes as
  *   before); a reference field, edited or shown, makes the page read the resource that lists
@@ -56,9 +57,10 @@ import type {
 } from '@eachform/protocol';
 
 import { actionForm, stepActions } from './action-lower.ts';
-import { isResourceView, isSummaryView, pageViews } from './binding.ts';
+import { isBoardView, isResourceView, isSummaryView, pageViews } from './binding.ts';
 import { controlFor } from './controls.ts';
 import { kindControlNode } from './kind-lower.ts';
+import { boardView } from './lower-board.ts';
 import { fieldsNode, inputExpression, withLinks } from './lower-fields.ts';
 import type { Scope } from './lower-fields.ts';
 import { summaryView } from './lower-summary.ts';
@@ -320,7 +322,9 @@ export function pageTree(page: PlanPage, plan?: FeaturePlan, catalog?: Capabilit
       ? resourceView(view, key, plan)
       : isSummaryView(view)
         ? summaryView(view, key, plan)
-        : collectionView(view, key, plan, catalog, reference);
+        : isBoardView(view)
+          ? boardView(view, key, plan, reference)
+          : collectionView(view, key, plan, catalog, reference);
     if (lowered.source !== undefined) data[key] = lowered.source;
     nodes.push(
       view.title === undefined
@@ -361,7 +365,7 @@ export function lowerPlan(plan: FeaturePlan, catalog: CapabilityCatalog): Lowere
     for (const { view } of pageViews(page, '')) {
       if (isResourceView(view)) {
         resources[view.source.resource] = range(`resource:${view.source.resource}`);
-      } else if (!isSummaryView(view)) {
+      } else if (!isSummaryView(view) && !isBoardView(view)) {
         for (const name of stepActions(view)) actions[name] = range(`action:${name}`);
       }
     }

@@ -16,7 +16,7 @@ import type { FeaturePlan } from '@eachform/protocol';
 
 import { checkPlan } from '../plan/check.ts';
 import type { PlanDiagnostic } from '../plan/check.ts';
-import { collectionOf, pageOf, viewIdOf, viewsOf, viewsOver } from './access.ts';
+import { collectionOf, fieldViewsOver, pageOf, viewIdOf, viewsOf } from './access.ts';
 import { changeLines } from './changelog.ts';
 import { normalizePlan } from './normalize.ts';
 import { applySequence } from './sequence.ts';
@@ -45,7 +45,7 @@ function fieldScope(collection: string, field?: string): Scope {
 
 /** The views over a collection, as scopes. */
 function viewScopes(plan: FeaturePlan, collection: string): Scope[] {
-  return viewsOver(plan, collection).map(({ pageId, viewId }) => pageScope(pageId, viewId));
+  return fieldViewsOver(plan, collection).map(({ pageId, viewId }) => pageScope(pageId, viewId));
 }
 
 /** What `op`, applied to `before`, touches. */

@@ -1,0 +1,114 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "feature-b",
+    "version": "1.0.0",
+    "description": "Notes kept per job, on a board by state."
+  },
+  "pins": {
+    "catalog": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "contract": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "permissions": ["pages.show"],
+  "collections": {
+    "notes": {
+      "description": "Notes about one job.",
+      "access": "job-anchored",
+      "anchor": {
+        "field": "jobId",
+        "entity": "job"
+      },
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "state": {
+            "type": "string",
+            "enum": ["open", "done"]
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["jobId", "title", "state"]
+      },
+      "indexes": ["jobId", "state"],
+      "maxRecordBytes": 2048,
+      "maxRecordsPerTenant": 1000
+    }
+  },
+  "pages": {
+    "job-board": {
+      "surface": "custom.page",
+      "slug": "job-board",
+      "title": "Job board",
+      "views": [
+        {
+          "id": "flow",
+          "kind": "board",
+          "title": "Notes by state",
+          "collection": "notes",
+          "groupBy": "state",
+          "where": {
+            "jobId": {
+              "context": "jobId"
+            }
+          },
+          "sort": {
+            "field": "priority",
+            "direction": "desc"
+          },
+          "fields": [
+            {
+              "label": "Title",
+              "value": {
+                "field": "title"
+              }
+            },
+            {
+              "label": "Priority",
+              "value": {
+                "field": "priority"
+              }
+            }
+          ],
+          "options": {
+            "open": "Open",
+            "done": "Done"
+          },
+          "moves": [
+            {
+              "from": ["open"],
+              "to": "done"
+            },
+            {
+              "from": ["done"],
+              "to": "open"
+            }
+          ],
+          "columnLimit": 8,
+          "submitLabel": "Move"
+        }
+      ]
+    }
+  }
+}

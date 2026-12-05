@@ -3,13 +3,20 @@
  * surface (whose permissions it needs), navigation only where the surface has it and only when
  * no view reads the route context, view ids where a page has several views, and at most the
  * forms a page holds. Each view is checked by its kind: `check-resource-views.ts`,
- * `check-collection-views.ts` or `check-summary-views.ts`.
+ * `check-collection-views.ts`, `check-summary-views.ts` or `check-board-views.ts`.
  */
 
 import type { FeaturePlan } from '@eachform/protocol';
 
-import { isCollectionView, isResourceView, isSummaryView, pageViews } from './binding.ts';
+import {
+  isBoardView,
+  isCollectionView,
+  isResourceView,
+  isSummaryView,
+  pageViews,
+} from './binding.ts';
 import type { PageView } from './binding.ts';
+import { MAX_BOARDS_PER_PAGE, checkBoardView } from './check-board-views.ts';
 import { checkCollectionView } from './check-collection-views.ts';
 import { checkResourceView } from './check-resource-views.ts';
 import { checkSummaryView } from './check-summary-views.ts';
@@ -72,6 +79,7 @@ export function checkPages(ctx: CheckContext): void {
     const views = pageViews(page, at);
     checkViewIds(ctx, views);
     checkForms(ctx, views, at);
+    checkBoards(ctx, views, at);
 
     const scope: PageScope = {
       pageId,
@@ -89,6 +97,8 @@ export function checkPages(ctx: CheckContext): void {
         checkResourceView(ctx, view, pointer, scope, surface);
       } else if (isSummaryView(view)) {
         checkSummaryView(ctx, view, pointer, scope);
+      } else if (isBoardView(view)) {
+        checkBoardView(ctx, view, pointer, scope);
       } else {
         checkCollectionView(ctx, view, pointer, scope);
       }
@@ -119,6 +129,19 @@ function checkViewIds(ctx: CheckContext, views: readonly PageView[]): void {
     } else {
       ids.add(view.id);
     }
+  }
+}
+
+/** At most two boards on a page (a page's UI tree holds at most two, ADR-0037). */
+function checkBoards(ctx: CheckContext, views: readonly PageView[], at: string): void {
+  const boards = views.filter(({ view }) => isBoardView(view)).length;
+  if (boards > MAX_BOARDS_PER_PAGE) {
+    ctx.report(
+      'plan.board.limit',
+      `${at}/views`,
+      `the page has ${boards} boards; a page shows at most ${MAX_BOARDS_PER_PAGE}`,
+      'Put the other boards on their own pages and link to them.',
+    );
   }
 }
 
