@@ -48,7 +48,12 @@ export interface PageFormSubmission extends PageRequest {
    * The key of an earlier attempt to submit again (an incomplete action sequence, ADR-0018), with
    * that attempt's values and `expectedVersion`; a fresh key when left out.
    */
-  readonly idempotencyKey?: string;
+  readonly idempotencyKey?: string /**
+   * A board move (ADR-0037): `formId` names the board, `values` is empty and `expectedVersion`
+   * is the card's record version. `record` is a hint the server accepts only for a card the board
+   * shows this user now.
+   */;
+  readonly move?: { readonly record: string; readonly to: string };
 }
 
 export interface SlotRequest {

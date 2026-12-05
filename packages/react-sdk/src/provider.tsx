@@ -89,6 +89,7 @@ function mergeComponents(overrides: Partial<HostComponents> | undefined): HostCo
     ConfirmDialog: overrides.ConfirmDialog ?? defaultComponents.ConfirmDialog,
     SubmitStatus: overrides.SubmitStatus ?? defaultComponents.SubmitStatus,
     Summary: overrides.Summary ?? defaultComponents.Summary,
+    Board: overrides.Board ?? defaultComponents.Board,
   };
 }
 

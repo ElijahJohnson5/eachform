@@ -42,6 +42,7 @@ import {
   selectOption,
   triggerId,
 } from './validate-actions.ts';
+import { boardNode } from './validate-board.ts';
 import { TOP_LEVEL, binding, condition, expression, inputValue } from './validate-expressions.ts';
 import type { NodeContext, TreeScope } from './validate-expressions.ts';
 import { kindNode, queryOrder, valueFormat } from './validate-kinds.ts';
@@ -304,6 +305,8 @@ function node(
       return kindNode(type, raw, path, scope, ctx);
     case 'summary':
       return summaryNode(raw, path, scope, ctx);
+    case 'board':
+      return boardNode(raw, path, scope, ctx);
     default:
       return unreachable(type);
   }
@@ -453,6 +456,7 @@ export function tree(value: unknown, path: string): UiTree {
   const records = new Set<string>();
   const recordKeys = new Set<string>();
   const aggregates = new Map<string, Aggregate>();
+  const lists = new Set<string>();
   for (const [key, source] of Object.entries(data)) {
     if (source !== undefined && isRecordSource(source)) {
       records.add(locatorKey(source.record));
@@ -460,6 +464,8 @@ export function tree(value: unknown, path: string): UiTree {
     }
     if (isQuerySource(source) && source.query.aggregate !== undefined) {
       aggregates.set(key, source.query.aggregate);
+    } else if (isQuerySource(source)) {
+      lists.add(key);
     }
   }
   const scope: TreeScope = {
@@ -469,6 +475,8 @@ export function tree(value: unknown, path: string): UiTree {
     triggers: new Set(),
     aggregates,
     summaries: new Set(),
+    lists,
+    boards: 0,
     nodes: 0,
     forms: 0,
     buttons: 0,

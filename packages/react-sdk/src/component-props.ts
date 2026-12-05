@@ -3,6 +3,7 @@
 
 import type { ComponentType, ReactNode } from 'react';
 
+import type { BoardProps } from './board-props.ts';
 import type {
   DateInputProps,
   DateTimeInputProps,
@@ -343,4 +344,11 @@ export interface HostComponents {
    * and show `truncated`. The default uses the `eachform-summary` styles.
    */
   readonly Summary: ComponentType<SummaryProps>;
+  /**
+   * Records in columns by a choice field, moved between columns (ADR-0037). The SDK decides what
+   * shows where and runs every move (`onMove`); the component offers moves only to allowed
+   * targets and says why the others are not. Offer a way to move without dragging (the default
+   * has a keyboard pick-up and a "Move to…" menu). The default uses the `eachform-board` styles.
+   */
+  readonly Board: ComponentType<BoardProps>;
 }

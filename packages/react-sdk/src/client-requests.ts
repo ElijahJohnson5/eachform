@@ -14,18 +14,22 @@ import {
   FEATURE_ID_PATTERN,
   FIELD_NAME_PATTERN,
   LIMITS,
+  MESSAGE_PATTERN,
   PAGE_SLUG_PATTERN,
   PANEL_ID_PATTERN,
   PRIMITIVE_NAME_PATTERN,
+  RECORD_ID_PATTERN,
   TRIGGER_ID_PATTERN,
 } from './protocol.ts';
 import type {
   ButtonPress,
   FormSubmission as FormSubmissionDocument,
+  JsonObject,
   JsonValue,
   PageSubmitRequest,
   ValidPanel,
 } from './protocol.ts';
+import { codePointLength } from './validate-primitives.ts';
 import { isJsonObject, isPlainObject, validatePanel, validateSubmitProblem } from './validate.ts';
 
 export function assertSameOriginPath(endpoint: string, example: string): void {
@@ -259,10 +263,12 @@ export function pageFormBody(
       expectedVersion === undefined ||
       expectedVersion === null ||
       (Number.isSafeInteger(expectedVersion) && expectedVersion >= 1)
-    )
+    ) ||
+    !validMove(submission.move, values)
   ) {
     throw new SubmitRequestError('invalid_request', 'page form submission is malformed');
   }
+  const { move } = submission;
   return {
     surface: submission.surface,
     slug: submission.slug,
@@ -273,7 +279,23 @@ export function pageFormBody(
     values,
     ...(expectedVersion === undefined ? {} : { expectedVersion }),
     idempotencyKey,
+    ...(move === undefined ? {} : { move: { record: move.record, to: move.to } }),
   };
+}
+
+/** A board move names a record id and an option value, and sends no values. */
+function validMove(move: PageFormSubmission['move'], values: JsonObject): boolean {
+  if (move === undefined) return true;
+  return (
+    isPlainObject(move) &&
+    typeof move.record === 'string' &&
+    RECORD_ID_PATTERN.test(move.record) &&
+    typeof move.to === 'string' &&
+    move.to.length > 0 &&
+    codePointLength(move.to) <= LIMITS.maxOptionValueLength &&
+    MESSAGE_PATTERN.test(move.to) &&
+    Object.keys(values).length === 0
+  );
 }
 
 /** The validated panel of a `page-response` body for `slug`, or `undefined`. */

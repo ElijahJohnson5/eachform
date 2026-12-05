@@ -40,6 +40,7 @@ export type {
 export {
   DefaultAlert,
   DefaultBadge,
+  DefaultBoard,
   DefaultButton,
   DefaultCheckbox,
   DefaultConfirmDialog,
@@ -65,10 +66,15 @@ export {
   defaultComponents,
 } from './components.tsx';
 export { SUMMARY_EMPTY, SUMMARY_TRUNCATED_NOTE } from './summary.tsx';
+export { BOARD_TEXT } from './board-model.ts';
 export { humanizeEnum } from './humanize.ts';
 export type {
   AlertProps,
   BadgeProps,
+  BoardCardProps,
+  BoardColumnProps,
+  BoardProps,
+  BoardTargetProps,
   ButtonProps,
   CheckboxProps,
   ConfirmDialogProps,
@@ -142,6 +148,7 @@ export type {
   AlertTone,
   BadgeTone,
   BlockReason,
+  BoardNode,
   ButtonNode,
   CheckboxNode,
   Condition,

@@ -16,6 +16,7 @@
  * stable `code` and a JSON-pointer-like `path`, never data values.
  */
 
+import { collectBoards } from './board-model.ts';
 import {
   DIAGNOSTIC_ID_PATTERN,
   FEATURE_ID_PATTERN,
@@ -37,6 +38,7 @@ import type {
   ValidPanel,
 } from './protocol.ts';
 import { STEP_CHECKS } from './validate-actions.ts';
+import { panelBoards } from './validate-board.ts';
 import {
   Invalid,
   array,
@@ -111,10 +113,10 @@ function panelData(
   return out;
 }
 
-/** A slot-response panel (closed: no `forms`, `collections` or other members). */
+/** A slot-response panel (closed: no `forms`, `collections` or other members; `boards` optional). */
 function panel(value: unknown, path: string): ValidPanel {
   const raw = object(value, path, 'panel');
-  keys(raw, path, ['feature', 'panelId', 'diagnosticId', 'tree', 'data'], []);
+  keys(raw, path, ['feature', 'panelId', 'diagnosticId', 'tree', 'data'], ['boards']);
   const feature = patterned(
     raw['feature'],
     `${path}/feature`,
@@ -135,7 +137,14 @@ function panel(value: unknown, path: string): ValidPanel {
   );
   const validTree = tree(raw['tree'], `${path}/tree`);
   const data = panelData(raw['data'], validTree.data, path);
-  return { feature, panelId, diagnosticId, tree: validTree, data };
+  if (raw['boards'] === undefined) return { feature, panelId, diagnosticId, tree: validTree, data };
+  const movable = new Set(
+    collectBoards(validTree.root)
+      .filter((board) => board.moves !== undefined)
+      .map((board) => board.id),
+  );
+  const boards = panelBoards(raw['boards'], `${path}/boards`, movable);
+  return { feature, panelId, diagnosticId, tree: validTree, data, boards };
 }
 
 /** Validates one panel of a slot response, including its tree and its data. */

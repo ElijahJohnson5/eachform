@@ -8,6 +8,7 @@
 //   --eachform-color-success, --eachform-color-warning, --eachform-color-danger,
 //   --eachform-color-info, --eachform-color-marker (draft previews), --eachform-radius
 
+import { boardStyles } from './default-styles-board.ts';
 import { summaryStyles } from './default-styles-summary.ts';
 import { kindStyles } from './kind-styles.ts';
 
@@ -453,4 +454,6 @@ a.eachform-link:hover {
 }
 ${kindStyles}
 
-${summaryStyles}`;
+${summaryStyles}
+
+${boardStyles}`;

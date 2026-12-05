@@ -34,6 +34,9 @@ export interface TreeScope {
   readonly aggregates: ReadonlyMap<string, Aggregate>;
   /** `<source>.<measure>` of every measure a `summary` shows (each at most once). */
   readonly summaries: Set<string>;
+  /** The data keys of the tree's list queries (not aggregates): `board` sources. */
+  readonly lists: ReadonlySet<string>;
+  boards: number;
   nodes: number;
   forms: number;
   buttons: number;

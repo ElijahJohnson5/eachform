@@ -7,12 +7,13 @@
 
 import type { ReactNode } from 'react';
 
+import { BoardView } from './board-view.tsx';
 import type { HostComponents, KeyValueItemProps } from './components.tsx';
 import { evaluate, test, toScalar } from './expressions.ts';
 import type { Scalar, Scope } from './expressions.ts';
 import { ActionButton, Field, FormView } from './forms.tsx';
 import { LIMITS } from './protocol.ts';
-import type { KeyValueItem, UiNode, UiTree } from './protocol.ts';
+import type { Expression, KeyValueItem, UiNode, UiTree } from './protocol.ts';
 import { summaryProps } from './summary-props.ts';
 import { formatKind } from './value-format.ts';
 import type { EntityHref } from './value-format.ts';
@@ -78,6 +79,29 @@ function rowParts(
   if (links.length === 0 || rest.length === 0) return null;
   const content: UiNode = rest.length === 1 && rest[0] ? rest[0] : { ...item, children: rest };
   return { content, links };
+}
+
+/**
+ * A link's context: only scalar values travel into the host's URL builder; null and structured
+ * values are left out, so a missing binding simply omits that context entry.
+ */
+function linkContext(
+  entries: Readonly<Record<string, Expression | undefined>> | undefined,
+  scope: Scope,
+): Record<string, string | number | boolean> {
+  const context: Record<string, string | number | boolean> = {};
+  for (const [name, expression] of Object.entries(entries ?? {})) {
+    if (expression === undefined) continue;
+    const value = evaluate(expression, scope);
+    if (
+      typeof value === 'string' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))
+    ) {
+      context[name] = value;
+    }
+  }
+  return context;
 }
 
 function renderLinks(links: readonly UiNode[], scope: Scope, options: RenderOptions): ReactNode {
@@ -167,27 +191,38 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
       return <Field key={key} field={node} components={components} scope={scope} />;
     case 'button':
       return <ActionButton key={key} button={node} components={components} />;
-    case 'link': {
-      // Only scalar values travel into the host's URL builder; null and structured values are
-      // left out, so a missing binding simply omits that context entry.
-      const context: Record<string, string | number | boolean> = {};
-      for (const [name, expression] of Object.entries(node.context ?? {})) {
-        if (expression === undefined) continue;
-        const value = evaluate(expression, scope);
-        if (
-          typeof value === 'string' ||
-          typeof value === 'boolean' ||
-          (typeof value === 'number' && Number.isFinite(value))
-        ) {
-          context[name] = value;
-        }
-      }
+    case 'link':
       return (
-        <Link key={key} slug={node.page} context={context}>
+        <Link key={key} slug={node.page} context={linkContext(node.context, scope)}>
           {node.label}
         </Link>
       );
-    }
+    case 'board':
+      return (
+        <BoardView
+          key={key}
+          board={node}
+          scope={scope}
+          components={components}
+          card={(item) => {
+            const card = { ...scope, item };
+            return {
+              title: display(options, toScalar(evaluate(node.title, card)), 'text'),
+              fields: (node.fields ?? []).map((field) => keyValueRow(field, card, options)),
+              links:
+                node.links === undefined
+                  ? null
+                  : node.links.map((link, index) => (
+                      // Links have no identity beyond their position in the tree.
+                      // oxlint-disable-next-line react/no-array-index-key
+                      <Link key={index} slug={link.page} context={linkContext(link.context, card)}>
+                        {link.label}
+                      </Link>
+                    )),
+            };
+          }}
+        />
+      );
     case 'summary': {
       // Numbers and labels only: the host component gets them as numbers and plain strings.
       const { Summary } = components;
