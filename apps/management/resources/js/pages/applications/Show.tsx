@@ -43,9 +43,11 @@ export default function Show({
       <PageHeader
         title={app.name}
         description={
-          needing === 0
-            ? 'Nothing needs you right now. Your tenants’ latest changes and your environments are below.'
-            : `${plural(needing, 'thing')} ${needing === 1 ? 'needs' : 'need'} you. Each one links to where you act.`
+          needing > 0
+            ? `${plural(needing, 'thing')} ${needing === 1 ? 'needs' : 'need'} you. Each one links to where you act.`
+            : setup.length > 0
+              ? `Finish setting up ${setup.map((environment) => environment.environment).join(' and ')} below; nothing else needs you yet.`
+              : 'Nothing needs you right now. Your tenants’ latest changes and your environments are below.'
         }
         meta={
           <span className="text-graphite">

@@ -107,7 +107,7 @@ export function InstallDialog({
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
           <fieldset className="grid gap-1.5">
-            <legend className="mb-1 text-sm font-semibold">Approved artifact</legend>
+            <legend className="mb-1 text-sm font-semibold">Which approved revision</legend>
             {installable.map((artifact) => (
               <label
                 key={artifact.digest}
