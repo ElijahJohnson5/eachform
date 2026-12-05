@@ -2574,3 +2574,46 @@
     animation: none;
   }
 }
+
+/* A draft in place (E4) ------------------------------------------------------------------------- */
+
+/*
+ * `@eachform/react` renders a draft on the host's own page, inside a "Previewing draft" ribbon,
+ * only while Studio's drawer is open on it. Hosts that don't load the SDK's default styles still
+ * get the ribbon from here; `:where()` keeps it easy to restyle.
+ */
+:where(.eachform-draft) {
+  --eachform-draft: var(--eachform-color-marker, #f2c14e);
+  position: relative;
+  border: 1.5px dashed var(--eachform-draft);
+  border-radius: 10px;
+}
+
+:where(.eachform-draft__ribbon) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 6px 12px;
+  border-radius: 8px 8px 0 0;
+  background: var(--eachform-draft);
+  color: #2a2006;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+:where(.eachform-draft__title) {
+  font-weight: 700;
+}
+
+:where(.eachform-draft__label) {
+  font-weight: 600;
+}
+
+:where(.eachform-draft__note) {
+  margin-left: auto;
+}
+
+:where(.eachform-draft__page) {
+  padding: 12px;
+}
