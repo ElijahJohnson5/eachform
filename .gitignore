@@ -25,3 +25,6 @@ infra/data/
 
 # agent worktrees (Claude Code)
 .claude/worktrees/
+
+# eachform dev state (generated runtime config, local builds index)
+.eachform/
