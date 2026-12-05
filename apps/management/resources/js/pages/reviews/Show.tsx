@@ -12,6 +12,7 @@ import {
   Section,
 } from '@/components/common.tsx';
 import { PolicyReadingView } from '@/components/decision/policy-reading.tsx';
+import { NameThisTenant } from '@/components/installations/tenant-name.tsx';
 import { PagePreview, isPreviewFixtures } from '@/components/preview/page-preview.tsx';
 import { ChangeList } from '@/components/review/change-list.tsx';
 import { DecisionPanel } from '@/components/review/decision-panel.tsx';
@@ -70,6 +71,11 @@ export default function Show({ org, app, environment, detail }: Props) {
                   ? 'from their history in Studio'
                   : 'from a revision you offered'}
             </span>
+            {request.tenant.name === null && org.can.install && (
+              <NameThisTenant
+                href={routes.installations(org.slug, app.slug, request.environment)}
+              />
+            )}
             {waiting && (
               <a
                 href="#decision"

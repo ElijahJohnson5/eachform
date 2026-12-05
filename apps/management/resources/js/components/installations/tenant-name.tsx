@@ -1,4 +1,4 @@
-import { Form } from '@inertiajs/react';
+import { Form, Link } from '@inertiajs/react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { FieldError } from '@/components/common.tsx';
@@ -89,5 +89,17 @@ export function TenantName({
         !named && <span className="text-xs text-graphite">Your app sends no name for it.</span>
       )}
     </span>
+  );
+}
+
+/** Where only the host's id names a tenant: a quiet way to the place that names it. */
+export function NameThisTenant({ href }: { href: string }) {
+  return (
+    <Link
+      href={href}
+      className="text-xs whitespace-nowrap text-graphite underline decoration-rule-strong decoration-dashed underline-offset-4 hover:text-ink hover:decoration-ink"
+    >
+      Name this tenant
+    </Link>
   );
 }
