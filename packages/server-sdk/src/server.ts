@@ -55,6 +55,8 @@ import { pageContextFrom, registerPageSurface, registerSlot } from './server-sur
 import { withResolveUser } from './server-user.ts';
 import { handleSlotRequest } from './slot-handler.ts';
 import type { StorageService } from './storage/feature-store.ts';
+import { resolveStudioPreview } from './studio-preview.ts';
+import type { StudioPreviewSource } from './studio-preview.ts';
 import { handleSubmitRequest } from './submit-handler.ts';
 
 export type {
@@ -66,6 +68,18 @@ export type {
   RuntimeState,
   SweepActionResultsReport,
 } from './server-options.ts';
+
+/** Resource names the catalog marks authorable; none when the catalog cannot be exported. */
+function authorableResources(catalog: () => ExportedCatalog): ReadonlySet<string> {
+  try {
+    const names = Object.values(catalog().catalog.capabilities)
+      .filter((entry) => entry?.kind === 'resource' && entry.authorable)
+      .map((entry) => entry?.name ?? '');
+    return new Set(names);
+  } catch {
+    return new Set();
+  }
+}
 
 /** Reads a server's storage service; assigned in the class's static block (declared first: TDZ). */
 let storageOf: (server: EachformServer<never>) => StorageService | undefined;
@@ -97,16 +111,39 @@ export class EachformServer<THost = undefined> {
    */
   readonly handler: (request: Request) => Promise<Response>;
 
+  /**
+   * Live read-only preview of a Studio draft's page (E4, ADR-0030), for the Studio relay
+   * (`createStudioHandlers({ preview })`; the built-in relay has it already): the draft page's
+   * data read as the signed-in admin through this server's own resources, surfaces and access
+   * classes, authorable resources only, nothing written. Bound.
+   */
+  readonly studioPreview: StudioPreviewSource;
+
   constructor(options: EachformServerOptions<THost>) {
     this.appId = options.appId;
     this.environment = options.environment;
     const state = createServerState(this, withResolveUser(options));
     this.#state = state;
+    let authorable: ReadonlySet<string> | undefined;
+    this.studioPreview = (input) =>
+      resolveStudioPreview(
+        {
+          pages: pageDependencies(state),
+          resolveContext: state.resolveContext,
+          // The catalog's verdict, computed once registrations are done (the first preview).
+          authorableResources: () => {
+            authorable ??= authorableResources(() => this.exportCatalog());
+            return authorable;
+          },
+        },
+        input,
+      );
     this.handler = createHandler<THost>({
       basePath: state.basePath,
       allowedOrigins: state.slotRoute.allowedOrigins,
       resolveContext: state.resolveContext,
       studio: options.studio,
+      studioPreview: this.studioPreview,
       env: process.env,
       logger: state.logger,
       routes: new Map([

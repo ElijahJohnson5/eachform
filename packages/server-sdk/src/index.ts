@@ -20,6 +20,7 @@ export { PROJECT_ENV, PROJECT_FILE, projectConfig } from './project-config.ts';
 export type { ProjectConfigOptions, ProjectServerOptions } from './project-config.ts';
 export { DEFAULT_BASE_PATH, STUDIO_ENV } from './server-handler.ts';
 export type { EachformStudioOptions } from './server-handler.ts';
+export type { StudioPreviewSource } from './studio-preview.ts';
 export type { EachformDescription } from './server-describe.ts';
 export type { EachformUser, ResolveUser } from './server-user.ts';
 export type {

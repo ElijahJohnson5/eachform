@@ -9,15 +9,16 @@ import { declaresMoreThan, readLimited } from './streams.ts';
 import { resolvedAuthor, studioInstanceFor } from './studio-author.ts';
 import type { StudioAuthor } from './studio-author.ts';
 import { handleAuthoring } from './studio-authoring-relay.ts';
-import type { StudioSession } from './studio-authoring-relay.ts';
 import { authoringOperation } from './studio-authoring.ts';
 import type { StudioAuthoring } from './studio-authoring.ts';
+import type { StudioPreviewSource } from './studio-preview.ts';
 import {
   publishingOperation,
   readPublishingBody,
   readRefusal,
   type PublishingOperation,
 } from './studio-publishing.ts';
+import type { StudioSession } from './studio-session.ts';
 import { createTurnStreams } from './studio-turn-stream.ts';
 import { secureTlsOptions, type SecureTlsInput } from './tls.ts';
 
@@ -25,6 +26,13 @@ export { STUDIO_INSTANCE_HEADER } from './browser-headers.ts';
 export { studioInstanceFor } from './studio-author.ts';
 export type { StudioAuthor } from './studio-author.ts';
 export type { StudioRefusal } from './studio-publishing.ts';
+export type {
+  StudioPreviewPage,
+  StudioPreviewRefusal,
+  StudioPreviewRequest,
+  StudioPreviewResult,
+  StudioPreviewSource,
+} from './studio-preview.ts';
 export type {
   AuthoringConversation,
   AuthoringDraftRecord,
@@ -83,6 +91,12 @@ export interface StudioBootstrap extends StudioCapabilities {
     readonly features: readonly string[] | null;
     readonly blank: boolean;
   } | null;
+  /**
+   * How Studio previews drafts (E4, ADR-0030): `live-read-only` when the environment's publish
+   * policy says so (`preview.data`), this relay has the host's preview source and authoring is
+   * on; otherwise `synthetic` (sample data). The relay re-checks the policy on every preview.
+   */
+  readonly preview: { readonly data: 'live-read-only' | 'synthetic' };
 }
 
 export interface StudioDraft {
@@ -121,6 +135,11 @@ export interface StudioOptions {
    * offers "Something new". Default: no.
    */
   readonly authoringBlank?: boolean;
+  /**
+   * Live read-only previews of drafts (E4, ADR-0030): the host's preview source, normally
+   * `eachform.studioPreview`. Without it Studio previews with sample data only.
+   */
+  readonly preview?: StudioPreviewSource;
 }
 
 export interface StudioHandlers {
@@ -206,6 +225,14 @@ function readCapabilities(
     return undefined;
   }
   return { appId, environmentId, tenantId, actorId, contractDigest };
+}
+
+/** The control plane's `preview.data` (the environment's publish policy), if it says. */
+function readPreviewData(value: Record<string, unknown>): string | undefined {
+  const preview = value['preview'];
+  if (typeof preview !== 'object' || preview === null) return undefined;
+  const data: unknown = Reflect.get(preview, 'data');
+  return typeof data === 'string' ? data : undefined;
 }
 
 function readDraft(value: Record<string, unknown>): StudioDraft | undefined {
@@ -359,6 +386,7 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
           send,
           respond: studioResponse,
           streams,
+          preview: options.preview,
         });
       }
       const target = operation(request.method, segments);
@@ -396,11 +424,16 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
         if (target.path === 'capabilities') {
           const found = body && readCapabilities(body, context);
           if (!found) return studioResponse(503, { code: 'studio_unavailable' });
+          const live =
+            authoringOn !== null &&
+            options.preview !== undefined &&
+            readPreviewData(body) === 'live-read-only';
           const bootstrap: StudioBootstrap = {
             ...found,
             instance: studioInstanceFor(context),
             canPublish: session.canPublish,
             authoring: authoringOn,
+            preview: { data: live ? 'live-read-only' : 'synthetic' },
           };
           return studioResponse(200, bootstrap);
         }

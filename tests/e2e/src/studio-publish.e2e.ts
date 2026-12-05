@@ -201,9 +201,7 @@ describe('M3 slice 3: Studio preview, exact publication and compatible rollback'
     await preview.getByLabel('Status').selectOption('ok');
     await preview.getByRole('button', { name: 'Add equipment' }).click();
     await preview.getByText('Preview drill', { exact: true }).waitFor();
-    await page
-      .getByText('Would add equipment record “Preview drill”. Only in this preview.')
-      .waitFor();
+    await page.getByText('Would add “Preview drill” to equipment. Only in this preview.').waitFor();
     await page.getByRole('button', { name: 'Equipment to service' }).click();
     await preview.getByText('Sample inverter', { exact: true }).waitFor();
 

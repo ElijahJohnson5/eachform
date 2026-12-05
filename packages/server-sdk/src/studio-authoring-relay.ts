@@ -11,7 +11,10 @@ import type { TrustedContext } from './context.ts';
 import { readLimited } from './streams.ts';
 import { readAuthoringBody, readConversation } from './studio-authoring.ts';
 import type { AuthoringOperation, StudioAuthoring } from './studio-authoring.ts';
+import { previewPage } from './studio-preview-relay.ts';
+import type { StudioPreviewSource } from './studio-preview.ts';
 import { readRefusal } from './studio-publishing.ts';
+import type { StudioSession } from './studio-session.ts';
 import { readEditBody } from './studio-turn-input.ts';
 import {
   CONTROL_PLANE_TIMEOUT_MS,
@@ -26,13 +29,7 @@ import { editTurn, modelTurn, stopTurn, turnEvents, turnStatus } from './studio-
 /** How long one turn without an id may take, model attempts included. */
 const TURN_TIMEOUT_MS = 180_000;
 
-export interface StudioSession {
-  readonly context: TrustedContext;
-  /** Whether the host lets this person publish and restore (`resolveAuthor`). */
-  readonly canPublish: boolean;
-  readonly token: string;
-  readonly signal: AbortSignal;
-}
+export type { StudioSession } from './studio-session.ts';
 
 export interface AuthoringRelayDeps {
   readonly request: Request;
@@ -49,6 +46,8 @@ export interface AuthoringRelayDeps {
   readonly respond: (status: number, body: unknown) => Response;
   /** The events of turns running in this host (one registry per handler set). */
   readonly streams: TurnStreams;
+  /** The host's live draft preview (E4); without it `preview` is not found. */
+  readonly preview?: StudioPreviewSource | undefined;
 }
 
 async function emptyBody(request: Request): Promise<boolean> {
@@ -99,6 +98,7 @@ function relayFor(deps: AuthoringRelayDeps, context: TrustedContext): TurnRelay 
 /** One authoring request through the relay. */
 export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Response> {
   const { request, operation, engine, send, respond, streams } = deps;
+  if (operation.kind === 'preview') return previewPage(deps, operation.id);
   const reads = operation.kind === 'show' || operation.kind === 'turnStatus';
   const bare = reads || operation.kind === 'turnEvents' || operation.kind === 'turnStop';
   const edit = operation.kind === 'edit' ? await readEditBody(request) : undefined;

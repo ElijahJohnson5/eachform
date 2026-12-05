@@ -88,6 +88,7 @@ describe('Studio publisher eligibility (canPublish)', () => {
       instance: studioInstanceFor(author),
       canPublish: false,
       authoring: { features: ['equipment-management'], blank: true },
+      preview: { data: 'synthetic' },
     });
   });
 

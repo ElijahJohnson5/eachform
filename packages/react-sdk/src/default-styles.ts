@@ -6,7 +6,7 @@
 //   --eachform-font, --eachform-color-ink, --eachform-color-muted, --eachform-color-line,
 //   --eachform-color-surface, --eachform-color-accent, --eachform-color-accent-ink,
 //   --eachform-color-success, --eachform-color-warning, --eachform-color-danger,
-//   --eachform-color-info, --eachform-radius
+//   --eachform-color-info, --eachform-color-marker (draft previews), --eachform-radius
 
 /** The default components' CSS, for a host that injects styles itself (a shadow root, say). */
 export const defaultStyles = `/* @eachform/react default components. */
@@ -128,8 +128,9 @@ export const defaultStyles = `/* @eachform/react default components. */
   overflow-wrap: anywhere;
 }
 
-/* Lists: rows, not bullets. */
+/* Lists: rows, not bullets. A row's links are its actions, at the end of the row. */
 .eachform-list {
+  container-type: inline-size;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -143,6 +144,7 @@ export const defaultStyles = `/* @eachform/react default components. */
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 20px;
+  margin: 0;
   padding: 12px 14px;
 }
 
@@ -150,8 +152,36 @@ export const defaultStyles = `/* @eachform/react default components. */
   border-top: 1px solid var(--eachform-color-line, #dde2ea);
 }
 
+.eachform-list__item--actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.eachform-list__content {
+  min-width: 0;
+}
+
+.eachform-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Narrow lists (a drawer, a phone): the actions go under what the row shows. */
+@container (max-width: 420px) {
+  .eachform-list__item--actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .eachform-list__actions {
+    justify-content: flex-start;
+  }
+}
+
 /* Inside a row, a stack lays out across, and pairs read as compact columns. */
-.eachform-list__item > .eachform-stack {
+.eachform-list__item > .eachform-stack,
+.eachform-list__content > .eachform-stack {
   flex: 1 1 auto;
   flex-flow: row wrap;
   align-items: center;
@@ -171,10 +201,6 @@ export const defaultStyles = `/* @eachform/react default components. */
 
 .eachform-list__item .eachform-key-value dt {
   font-size: 0.75em;
-}
-
-.eachform-list__item .eachform-link {
-  margin-left: auto;
 }
 
 .eachform-list-empty {
@@ -347,6 +373,43 @@ a.eachform-link:hover {
   border-radius: var(--eachform-radius, 8px);
   color: var(--eachform-color-muted, #5a6478);
   font-size: 0.875em;
+}
+
+/* A draft shown in place of a page (Studio's preview in place): a marker edge and a ribbon. */
+.eachform-draft {
+  --eachform-draft: var(--eachform-color-marker, #f2c14e);
+  position: relative;
+  border: 1.5px dashed var(--eachform-draft);
+  border-radius: var(--eachform-radius, 8px);
+}
+
+.eachform-draft__ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 6px 12px;
+  border-radius: calc(var(--eachform-radius, 8px) - 2px) calc(var(--eachform-radius, 8px) - 2px) 0 0;
+  background: var(--eachform-draft);
+  color: #2a2006;
+  font-size: 0.8125em;
+  line-height: 1.5;
+}
+
+.eachform-draft__title {
+  font-weight: 700;
+}
+
+.eachform-draft__label {
+  font-weight: 600;
+}
+
+.eachform-draft__note {
+  margin-left: auto;
+}
+
+.eachform-draft__page {
+  padding: 12px;
 }
 
 .eachform-loading {

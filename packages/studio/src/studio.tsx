@@ -37,6 +37,12 @@ export interface StudioOptions {
    * host lets Studio draft changes to.
    */
   readonly authoringFeatures?: readonly string[];
+  /**
+   * Where the host's feature pages live, with `{slug}` for the page (e.g. `/custom/{slug}`): Studio
+   * then offers to open a draft's page there (`?eachform-preview=<conversation>`, rendered by the
+   * host with `StudioDraftPage` for the admin drafting it). Without it, no such link.
+   */
+  readonly draftPagePath?: string;
 }
 
 export interface EachformStudioProps extends StudioOptions {
@@ -51,15 +57,23 @@ export function useStudioFrame(options: StudioOptions): {
   readonly theme: string | undefined;
   readonly title: string;
 } {
-  const { provider, roles, components, showTechnicalDetails = false, theme = 'system' } = options;
+  const {
+    provider,
+    roles,
+    components,
+    showTechnicalDetails = false,
+    theme = 'system',
+    draftPagePath,
+  } = options;
   const config = useMemo<StudioConfig>(
     () => ({
       provider,
       ...(roles === undefined ? {} : { roles }),
       components: components ?? {},
       showTechnicalDetails,
+      ...(draftPagePath === undefined ? {} : { draftPagePath }),
     }),
-    [provider, roles, components, showTechnicalDetails],
+    [provider, roles, components, showTechnicalDetails, draftPagePath],
   );
   return {
     config,

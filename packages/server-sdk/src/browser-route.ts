@@ -90,7 +90,7 @@ export interface SlotHandlerDependencies {
    * The feature store over the server's storage adapter; `undefined` without one (panels that
    * read records are dropped, submits that write one are `unavailable`).
    */
-  readonly storage?: StorageService | undefined;
+  readonly storage?: Pick<StorageService, 'featureStore'> | undefined;
   /** The action path, for the submit route. */
   readonly actionDependencies?: ActionDependencies;
   /** Journal of page form action sequences (ADR-0018); `undefined` without storage. */

@@ -47,7 +47,8 @@ export type EachformStudioDrawerProps = StudioOptions;
 export function EachformStudioDrawer(props: EachformStudioDrawerProps): ReactNode {
   const titleId = useId();
   const { config, theme, title } = useStudioFrame(props);
-  const { open, entry, openings } = useDrawerState();
+  const { open, entry, openings, peeking } = useDrawerState();
+  const back = useRef<HTMLButtonElement>(null);
   const [shown, setShown] = useState(false);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const panel = useRef<HTMLDivElement>(null);
@@ -69,13 +70,15 @@ export function EachformStudioDrawer(props: EachformStudioDrawerProps): ReactNod
 
   // Focus moves to the title once the panel is rendered (the first opening mounts it). A new
   // `open()` while open re-focuses and takes the new entry.
+  // Stepping aside moves focus to "Back to Studio"; coming back, to the title again.
   useEffect(() => {
     if (!open || !shown) return undefined;
     const frame = requestAnimationFrame(() => {
-      (document.getElementById(titleId) ?? panel.current)?.focus();
+      if (peeking) back.current?.focus();
+      else (document.getElementById(titleId) ?? panel.current)?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [open, shown, openings]);
+  }, [open, shown, openings, peeking]);
 
   // Escape closes the drawer wherever focus is on the page. A dialog inside Studio handles its
   // own Escape first and stops it there.
@@ -84,7 +87,8 @@ export function EachformStudioDrawer(props: EachformStudioDrawerProps): ReactNod
     const onEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
-      drawerStore.close();
+      if (drawerStore.get().peeking) drawerStore.unpeek();
+      else drawerStore.close();
     };
     document.addEventListener('keydown', onEscape);
     return () => document.removeEventListener('keydown', onEscape);
@@ -142,7 +146,27 @@ export function EachformStudioDrawer(props: EachformStudioDrawerProps): ReactNod
   if (!shown) return null;
   return (
     <StudioConfigContext value={config}>
-      <div className="ef-root ef-drawer" data-theme={theme} data-open={open} hidden={!open}>
+      {open && peeking ? (
+        <div className="ef-root ef-peek" data-theme={theme} role="region" aria-label="Studio">
+          <p className="ef-peek__text">
+            <strong>Previewing your draft on this page.</strong> Nothing you do here is saved.
+          </p>
+          <button
+            ref={back}
+            type="button"
+            className="ef-button ef-button--primary"
+            onClick={drawerStore.unpeek}
+          >
+            Back to Studio
+          </button>
+        </div>
+      ) : null}
+      <div
+        className="ef-root ef-drawer"
+        data-theme={theme}
+        data-open={open}
+        hidden={!open || peeking}
+      >
         <div className="ef-drawer__scrim" aria-hidden="true" onClick={drawerStore.close} />
         <div
           ref={panel}

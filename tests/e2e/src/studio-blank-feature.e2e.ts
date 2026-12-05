@@ -73,7 +73,7 @@ afterAll(async () => {
 });
 
 describe('E3-c: new features from blank, and templates', () => {
-  it('drafts a new feature from nothing and previews it with sample data', async () => {
+  it('drafts a new feature from nothing and previews it with live and sample data', async () => {
     // Nothing is installed: the prompt starts something new, and the template is on offer.
     await admin.getByTestId(`template-${TEMPLATE}`).waitFor();
     loaners = await startSomethingNew(admin, ASK.loaners, 'Loaner tools');
@@ -85,7 +85,10 @@ describe('E3-c: new features from blank, and templates', () => {
     await editorStatus(admin, 'data-status', 'draft');
     const preview = admin.getByTestId('authoring-preview');
     await preview.getByRole('heading', { name: 'Draft 1', exact: true }).waitFor();
-    // The draft's pages, on the provider's synthetic sample data (never the organization's jobs).
+    // The draft's pages with the organization's own jobs, read only (E4), and as a sample role on
+    // the provider's synthetic sample data (never the organization's jobs).
+    await preview.getByText('Real data · nothing you do here is saved').waitFor();
+    await preview.getByLabel('A supervisor at your organization').check();
     await preview.getByText('Sample rooftop inverter swap').first().waitFor();
     const view = await relayAs(
       USERS.acmeAdmin.email,

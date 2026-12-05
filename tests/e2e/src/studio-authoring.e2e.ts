@@ -138,6 +138,8 @@ describe('M4 slice 1: conversational drafts in Studio', () => {
     const preview = page.getByTestId('authoring-preview');
     await preview.getByRole('heading', { name: 'Draft 1', exact: true }).waitFor();
     await preview.getByRole('button', { name: 'Out-of-service equipment' }).click();
+    // Live data is the first choice (E4); a sample role shows the provider's sample data.
+    await preview.getByLabel('A supervisor at your organization').check();
     const shown = preview.getByTestId('preview-page');
     await shown.getByText('Sample multimeter', { exact: true }).waitFor();
     expect(await shown.getByText('Sample inverter', { exact: true }).count()).toBe(0);

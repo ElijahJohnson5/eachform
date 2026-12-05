@@ -6,6 +6,9 @@ import type { ReactNode } from 'react';
 import { createBrowserClient } from './client.ts';
 import type { EachformBrowserClient } from './client.ts';
 import type { HostComponents } from './components.tsx';
+import { useDraftOverride } from './draft-override.ts';
+import type { DraftOverride } from './draft-override.ts';
+import { DraftPage } from './draft-page.tsx';
 import { Boundary } from './feature-slot.tsx';
 import { PanelRuntimeContext } from './forms.tsx';
 import type { PanelRuntime } from './forms.tsx';
@@ -112,6 +115,10 @@ export function EachformPage({
   onError,
   panelErrors,
 }: EachformPageProps): ReactNode {
+  // Preview in place: while Studio has a draft of this page open in this tab, the draft shows
+  // instead (from Studio's preview client, under a ribbon). Never on the server, never when the
+  // page brings its own client (Studio's own preview canvas).
+  const override = useDraftOverride(givenClient === undefined ? page.slug : undefined);
   // One client per endpoint pair (createBrowserClient checks they are same-origin paths).
   const client = useMemo(
     () =>
@@ -122,6 +129,21 @@ export function EachformPage({
       }),
     [givenClient, submitEndpoint, pageEndpoint],
   );
+  if (override !== null) {
+    return (
+      <EachformDraftPage
+        override={override}
+        slug={page.slug}
+        title={page.title}
+        pageContext={pageContext ?? {}}
+        {...(surface === undefined ? {} : { surface })}
+        {...(components === undefined ? {} : { components })}
+        {...(formatValue === undefined ? {} : { formatValue })}
+        {...(onError === undefined ? {} : { onError })}
+        {...(panelErrors === undefined ? {} : { panelErrors })}
+      />
+    );
+  }
   return (
     <EachformProvider
       client={client}
@@ -131,6 +153,66 @@ export function EachformPage({
       {...(panelErrors === undefined ? {} : { panelErrors })}
     >
       <PageBody page={page} pageContext={pageContext ?? {}} surface={surface} client={client} />
+    </EachformProvider>
+  );
+}
+
+const NO_CONTEXT: JsonObject = {};
+
+export interface EachformDraftPageProps {
+  /** The draft to show (Studio builds it; see `draftOverride`). */
+  readonly override: DraftOverride;
+  readonly slug: string;
+  readonly title?: string;
+  readonly pageContext?: JsonObject;
+  /** Default `custom.page`. */
+  readonly surface?: string;
+  readonly components?: Partial<HostComponents>;
+  readonly formatValue?: ValueFormatter;
+  readonly onError?: (event: EachformErrorEvent) => void;
+  readonly panelErrors?: PanelErrorDisplay;
+}
+
+/**
+ * A page of a draft, under a "Previewing draft" ribbon: loaded and submitted through the
+ * override's preview client (live reads, an in-memory overlay, dry-run actions), rendered with
+ * exactly the page renderer. `EachformPage` shows it while an override covers its slug; a host
+ * route for a page that is not published yet renders it directly.
+ */
+export function EachformDraftPage({
+  override,
+  slug,
+  title = '',
+  pageContext = NO_CONTEXT,
+  surface = 'custom.page',
+  components,
+  formatValue,
+  onError,
+  panelErrors,
+}: EachformDraftPageProps): ReactNode {
+  return (
+    <EachformProvider
+      client={override.client}
+      {...(components === undefined ? {} : { components })}
+      {...(formatValue === undefined ? {} : { formatValue })}
+      {...(onError === undefined ? {} : { onError })}
+      {...(panelErrors === undefined ? {} : { panelErrors })}
+    >
+      <DraftPage
+        override={override}
+        slug={slug}
+        surface={surface}
+        pageContext={pageContext}
+        {...(onError === undefined ? {} : { onError })}
+        render={(panel) => (
+          <PageBody
+            page={{ slug, title, panel }}
+            pageContext={pageContext}
+            surface={surface}
+            client={override.client}
+          />
+        )}
+      />
     </EachformProvider>
   );
 }

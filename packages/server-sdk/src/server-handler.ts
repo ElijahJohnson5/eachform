@@ -24,6 +24,7 @@ import type { TrustedContext } from './context.ts';
 import type { EachformLogger } from './logger.ts';
 import type { EachformUser } from './server-user.ts';
 import { trustedOnly, userOfContext } from './server-user.ts';
+import type { StudioPreviewSource } from './studio-preview.ts';
 import { createStudioHandlers } from './studio.ts';
 import type { StudioAuthoring, StudioHandlers } from './studio.ts';
 
@@ -64,6 +65,8 @@ export interface HandlerDependencies<THost> {
   readonly studio: EachformStudioOptions<THost> | undefined;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly logger: Required<EachformLogger>;
+  /** The server's live draft preview (E4), given to the built-in relay. */
+  readonly studioPreview?: StudioPreviewSource;
   /** The POST routes by path segment: `slots`, `submit`, `pages`, `page-submit`. */
   readonly routes: ReadonlyMap<string, (request: Request) => Promise<Response>>;
 }
@@ -147,6 +150,7 @@ function builtInStudio<THost>(deps: HandlerDependencies<THost>): StudioHandlers 
       ...(studio.authoringFeatures === undefined
         ? {}
         : { authoringFeatures: studio.authoringFeatures }),
+      ...(deps.studioPreview === undefined ? {} : { preview: deps.studioPreview }),
     });
   } catch (error) {
     return error instanceof Error ? error.message : 'invalid Studio settings';
