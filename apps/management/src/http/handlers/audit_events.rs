@@ -8,6 +8,7 @@ use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::actions::audit::{self, Filters};
+use crate::actions::console_audit::{self, AuditLine};
 use crate::actions::environments;
 use crate::http::handlers::console_nav;
 use crate::http::web::{self, OrgContext};
@@ -51,8 +52,8 @@ pub struct IndexProps {
     pub filters: AuditQuery,
     pub scopes: Vec<ScopeOption>,
     pub events: SimplePaginator<AuditEvent>,
-    /// Display names of the users acting on this page, by user id.
-    pub actors: BTreeMap<String, String>,
+    /// Each event of the page as a sentence, by event id.
+    pub lines: BTreeMap<Uuid, AuditLine>,
 }
 
 /// `GET /orgs/{org}/audit`: the organization's audit log, filtered and paginated.
@@ -101,17 +102,11 @@ pub async fn index(
     };
     let events = audit::search(&member, &filters).await?;
 
-    let user_ids: Vec<i64> = events
-        .items()
-        .iter()
-        .filter_map(|event| event.actor_id.split(':').next()?.parse().ok())
-        .collect();
-    let actors = User::query()
-        .filter(User::id.is_in(user_ids))
-        .get()
+    let lines = console_audit::lines(&organization.slug, member.organization_id, events.items())
         .await?
         .into_iter()
-        .map(|user| (user.id.to_string(), user.name))
+        .zip(events.items().iter().map(|event| event.id))
+        .map(|(line, id)| (id, line))
         .collect();
 
     console_nav::share(&member).await?;
@@ -122,7 +117,7 @@ pub async fn index(
             filters: query,
             scopes,
             events,
-            actors,
+            lines,
         },
     ))
 }

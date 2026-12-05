@@ -1,5 +1,6 @@
 import 'server-only';
 import { checkReadiness, guardSetDigest, newChallenge } from '@eachform/server';
+import type { GuardRolloutReport, GuardRolloutReporter } from '@eachform/server';
 import { and, asc, eq } from 'drizzle-orm';
 
 import type { Database, Transaction } from '../db/client.ts';
@@ -14,11 +15,14 @@ import {
 } from '../db/schema.ts';
 import { eachform } from '../eachform.ts';
 import { readEnforcement } from './guard-enforcement.ts';
+import { committedReport, rolloutReporter, send } from './guard-rollout-report.ts';
 
 /**
  * Operator steps of a guard rollout (ADR-0021), each one transaction that locks the organization's
- * enforcement row `FOR UPDATE` and appends an event. Management is never called: the steps talk
- * to the database and, for readiness, to the fleet's runtimes.
+ * enforcement row `FOR UPDATE` and appends an event. Enforcement never waits for management: the
+ * steps talk to the database and, for readiness, to the fleet's runtimes. After a step that
+ * changed the state commits (stage, activate or its refusal, suspend), it is reported to the
+ * control plane, best-effort (see guard-rollout-report.ts).
  *
  * stage → (runtimes sync the published generation) → attest → activate. A refused activation
  * leaves the organization `blocked` with the reasons; `suspend` is the emergency stop and works
@@ -32,6 +36,8 @@ export interface RolloutTarget {
   readonly hook: string;
   /** Recorded on every event. */
   readonly operator: string;
+  /** Where committed steps are reported; by default the app's Studio broker settings. */
+  readonly reporter?: GuardRolloutReporter | undefined;
 }
 
 /** What a step did, for the CLI. */
@@ -39,6 +45,27 @@ export interface RolloutReport {
   readonly ok: boolean;
   readonly state: GuardEnforcement['state'] | 'none';
   readonly lines: readonly string[];
+}
+
+/** A step's outcome and, when it committed a change, what to report. */
+interface Committed extends RolloutReport {
+  readonly report?: GuardRolloutReport | undefined;
+}
+
+async function committed(
+  tx: Transaction,
+  tenantId: string,
+  target: RolloutTarget,
+  result: RolloutReport,
+): Promise<Committed> {
+  return { ...result, report: await committedReport(tx, tenantId, target) };
+}
+
+/** Reports a committed change (after the commit) and says how that went. */
+async function reported(target: RolloutTarget, step: Committed): Promise<RolloutReport> {
+  const { report, ...result } = step;
+  const line = await send(report, target.reporter ?? rolloutReporter());
+  return line === undefined ? result : { ...result, lines: [...result.lines, line] };
 }
 
 /** Defaults of {@link activate}. */
@@ -107,7 +134,7 @@ export async function stage(
     throw new Error('the generation must be a positive integer');
   }
   const guardSet = guardSetDigest(candidate.guards);
-  return db.transaction(async (tx) => {
+  const step = await db.transaction(async (tx): Promise<Committed> => {
     const id = await tenantIdOf(tx, target.tenant);
     const existing = await readEnforcement(tx, id, target.hook, 'update');
     if (existing !== undefined && candidate.generation <= existing.generation) {
@@ -144,12 +171,13 @@ export async function stage(
       { event: 'staged', state: 'staging', generation: candidate.generation, guardSet, detail },
       target.operator,
     );
-    return {
+    return committed(tx, id, target, {
       ok: true,
       state: 'staging',
       lines: [`staged generation ${candidate.generation} guard set ${guardSet} (${detail})`],
-    };
+    });
   });
+  return reported(target, step);
 }
 
 /** What readiness must prove now: the candidate while one is staged, else the active set. */
@@ -302,7 +330,7 @@ export async function activate(
     readonly nowMs?: number;
   } = {},
 ): Promise<RolloutReport> {
-  return db.transaction(async (tx) => {
+  const step = await db.transaction(async (tx): Promise<Committed> => {
     const id = await tenantIdOf(tx, target.tenant);
     const row = await readEnforcement(tx, id, target.hook, 'update');
     if (row === undefined) return { ok: false, state: 'none', lines: ['nothing staged'] };
@@ -344,7 +372,7 @@ export async function activate(
         },
         target.operator,
       );
-      return { ok: false, state: 'blocked', lines: [message] };
+      return committed(tx, id, target, { ok: false, state: 'blocked', lines: [message] });
     }
     await tx
       .update(guardEnforcement)
@@ -373,14 +401,15 @@ export async function activate(
       },
       target.operator,
     );
-    return {
+    return committed(tx, id, target, {
       ok: true,
       state: 'open',
       lines: [
         `activated generation ${row.candidateGeneration} guard set ${row.candidateGuardSet} (${detail})`,
       ],
-    };
+    });
   });
+  return reported(target, step);
 }
 
 /**
@@ -394,7 +423,7 @@ export async function suspend(
   reason: string,
 ): Promise<RolloutReport> {
   if (reason.trim() === '') throw new Error('a reason is required');
-  return db.transaction(async (tx) => {
+  const step = await db.transaction(async (tx): Promise<Committed> => {
     const id = await tenantIdOf(tx, target.tenant);
     const existing = await readEnforcement(tx, id, target.hook, 'update');
     const message = `suspended: ${reason}`;
@@ -423,8 +452,9 @@ export async function suspend(
       },
       target.operator,
     );
-    return { ok: true, state: 'suspended', lines: [message] };
+    return committed(tx, id, target, { ok: true, state: 'suspended', lines: [message] });
   });
+  return reported(target, step);
 }
 
 /** The organization's enforcement row and recorded readiness. */

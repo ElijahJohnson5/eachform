@@ -92,6 +92,46 @@ function text(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
+const PERMISSION_VERBS: Record<string, string> = {
+  read: 'read',
+  list: 'list',
+  write: 'change',
+  create: 'add',
+  update: 'edit',
+  delete: 'delete',
+  manage: 'manage',
+  show: 'show',
+  approve: 'approve',
+  transition: 'move along',
+};
+
+/**
+ * What a permission lets a feature do, from its id: `jobs.read` → `read jobs`,
+ * `inspections.write` → `change inspections`. The host's description says more; the id itself
+ * belongs under Technical details.
+ */
+export function permissionPhrase(id: string): string {
+  const parts = id.split('.').filter((part) => part !== '');
+  const action = parts.length > 1 ? parts.at(-1) : undefined;
+  const subject = (action === undefined ? parts : parts.slice(0, -1))
+    .map((part) => humanize(part).toLowerCase())
+    .join(' ');
+  if (action === undefined) return `use ${subject}`;
+  return `${PERMISSION_VERBS[action] ?? humanize(action).toLowerCase()} ${subject}`;
+}
+
+/** `Can read jobs and change inspections.`, or that it reads nothing of the app. */
+export function grantsSentence(grants: readonly string[]): string {
+  return grants.length === 0
+    ? 'Reads nothing from your app.'
+    : `Can ${list(grants.map(permissionPhrase))}.`;
+}
+
+/** A host description without its closing full stop, to quote it inside a sentence. */
+function quotable(description: string): string {
+  return description.trim().replace(/[.!]$/, '');
+}
+
 /** "a", "a and b", "a, b and c". */
 export function list(items: readonly string[]): string {
   if (items.length <= 1) return items[0] ?? '';
@@ -113,6 +153,7 @@ function audience(value: unknown): string {
 export function describeChange(
   change: ReviewChange,
   pageTitles: Record<string, string>,
+  permissions: Record<string, string> = {},
 ): string | null {
   const page = `“${pageTitles[change.subject] ?? humanize(change.subject)}”`;
   const records = humanize(change.subject).toLowerCase();
@@ -168,10 +209,14 @@ export function describeChange(
         ? `People can no longer change ${records} records`
         : `Lets people ${list(after)} ${records} records`;
     }
-    case 'permission_added':
-      return `Asks for the ${change.subject} permission`;
+    case 'permission_added': {
+      const described = permissions[change.subject];
+      return described === undefined
+        ? `Asks to ${permissionPhrase(change.subject)}`
+        : `Asks to ${permissionPhrase(change.subject)}, which your app describes as “${quotable(described)}”`;
+    }
     case 'permission_removed':
-      return `No longer needs the ${change.subject} permission`;
+      return `No longer needs to ${permissionPhrase(change.subject)}`;
     default:
       return `Changes ${humanize(change.kind).toLowerCase()} of ${humanize(change.subject).toLowerCase()}`;
   }
@@ -182,7 +227,7 @@ export function describeChanges(
   summary: ChangeSummary,
 ): { key: string; sentence: string; sign: 'add' | 'remove' | 'change' }[] {
   return summary.changes.flatMap((change, index) => {
-    const sentence = describeChange(change, summary.pageTitles);
+    const sentence = describeChange(change, summary.pageTitles, summary.permissions);
     if (sentence === null) return [];
     const sign = change.kind.endsWith('_added')
       ? 'add'

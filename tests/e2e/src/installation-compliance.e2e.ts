@@ -158,7 +158,6 @@ async function publish(built: Built, g: number): Promise<string> {
   const asked = await requestPublication(await admin(), await offer(built));
   expect(asked).toMatchObject({ state: 'awaiting_approval', evidence: { state: 'passed' } });
   await step('stage', '--generation', String(g), '--guard', `${FEATURE}=${built.artifact}`);
-  await reportRollout();
   const id = String(asked['id']);
   const approved = await publicationApprove(
     id,
@@ -342,7 +341,6 @@ describe('pre-M5: Installation Compliance, one plan, gated on provider evidence'
     expect(stale).toContain(`b: refused: generation ${g1 - 1} is older than the required ${g1}`);
     refusals['stale runtime'] = stale.trim();
     expect(await refused('activate')).toContain('b has not attested readiness');
-    await reportRollout();
     const blocked = await shown(id, 'blocked');
     expect(blocked).toMatchObject({
       reason: expect.stringContaining('guard rollout is blocked'),
@@ -357,7 +355,6 @@ describe('pre-M5: Installation Compliance, one plan, gated on provider evidence'
     await step('attest');
     expect(await step('activate')).toContain(`activated generation ${g1}`);
     expect(await enforcement()).toMatchObject({ state: 'open', generation: g1 });
-    await reportRollout();
     const active = await shown(id, 'active');
     // The approved digest, end to end: the publication, the installation, the attested set.
     expect(active['artifactDigest']).toBe(approvedC5.artifact);
@@ -444,7 +441,6 @@ describe('pre-M5: Installation Compliance, one plan, gated on provider evidence'
     await served(s.runtimeBUrl, g2);
     await step('attest');
     await step('activate');
-    await reportRollout();
     expect((await shown(id, 'active'))['artifactDigest']).toBe(approvedC2.artifact);
     expect((await shown(requests['c5'] ?? '', 'replaced'))['state']).toBe('replaced');
     const mid = await rest(MID[1] ?? '');
@@ -469,11 +465,12 @@ describe('pre-M5: Installation Compliance, one plan, gated on provider evidence'
     expect(await approveWaiting(eachform, APP_ENV, 'tenant-a')).toBe(restore);
     await served(s.runtimeAUrl, g3);
     await served(s.runtimeBUrl, g3);
+    // Each committed step reports itself (the app's rollout CLI holds the Studio broker); an
+    // operator can still send the state by hand, and management records it the same way.
     await reportRollout();
     await shown(restore, 'deploying', 'job.beforeComplete');
     await step('attest');
     expect(await step('activate')).toContain(`activated generation ${g3}`);
-    await reportRollout();
     const active = await shown(restore, 'active');
     expect(active).toMatchObject({ kind: 'rollback', artifactDigest: approvedC5.artifact });
     await attestedArtifact(approvedC5.artifact);

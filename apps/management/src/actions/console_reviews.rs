@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::actions::access::Member;
 use crate::actions::console_decisions::{self, DecisionRow, PolicyReading};
 use crate::actions::console_freshness;
+use crate::actions::console_vocabulary::{self, Vocabulary};
 use crate::actions::publication_status::{self, PublicationView, StudioState};
 use crate::actions::revision_contents::{self, RevisionContents};
 use crate::actions::studio_review::{self, Change, Review};
@@ -53,6 +54,8 @@ impl From<&ExternalTenant> for TenantRef {
 pub struct ChangeSummary {
     pub changes: Vec<Change>,
     pub page_titles: BTreeMap<String, String>,
+    /// The host's description of each permission the changes name (from the active contract).
+    pub permissions: BTreeMap<String, String>,
     /// The tenant had nothing installed: everything is new.
     pub first_publish: bool,
 }
@@ -249,11 +252,18 @@ async fn summary(
     for page in base.iter().flat_map(|base| &base.pages).chain(&review.pages) {
         page_titles.insert(page.id.clone(), page.title.clone());
     }
+    let permissions = base
+        .iter()
+        .flat_map(|base| &base.permissions)
+        .chain(&review.permissions)
+        .filter_map(|permission| Some((permission.name.clone(), permission.description.clone()?)))
+        .collect();
     let changes = studio_review::changes(base.as_ref(), &review);
     Ok((
         ChangeSummary {
             changes,
             page_titles,
+            permissions,
             first_publish: base.is_none(),
         },
         review,
@@ -329,6 +339,8 @@ pub struct ReviewDetail {
     pub policy: Option<PolicyReading>,
     /// For a restore: the earlier revision's own history with this tenant.
     pub restore: Option<RestoreView>,
+    /// The host's descriptions of the permissions and capabilities the revision uses.
+    pub vocabulary: Vocabulary,
 }
 
 /// What a restore brings back: an earlier revision the tenant ran, and when it was approved.
@@ -441,6 +453,7 @@ pub async fn detail(member: &Member, app: &str, environment_name: &str, id: Uuid
         decided_by,
         policy,
         restore,
+        vocabulary: console_vocabulary::of(&environment).await?,
     })
 }
 

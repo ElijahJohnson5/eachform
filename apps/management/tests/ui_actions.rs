@@ -381,12 +381,15 @@ async fn installs_disables_and_rollbacks_record_their_reasons(app: Application) 
     app.post(format!("{installation}/rollback"))
         .acting_as(&fx.publisher)
         .from(&env(&fx, "/installations"))
-        .form([("reason", "")])
+        .form([("reason", ""), ("expected_artifact", second.as_str())])
         .await
         .assert_redirect_back_with_errors(&["reason"]);
     app.post(format!("{installation}/rollback"))
         .acting_as(&fx.publisher)
-        .form([("reason", "1.1.0 breaks completion")])
+        .form([
+            ("reason", "1.1.0 breaks completion"),
+            ("expected_artifact", second.as_str()),
+        ])
         .await
         .assert_redirect_to(env(&fx, "/installations"));
     let rolled = Installation::find_or_fail(installed.id).await?;
@@ -398,7 +401,7 @@ async fn installs_disables_and_rollbacks_record_their_reasons(app: Application) 
 
     app.post(format!("{installation}/disable"))
         .acting_as(&fx.publisher)
-        .form([("reason", "incident 42")])
+        .form([("reason", "incident 42"), ("expected_artifact", first.as_str())])
         .await
         .assert_redirect();
     assert_eq!(

@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 
 import { Section } from '@/components/common.tsx';
-import { humanize, list } from '@/lib/vocabulary.ts';
+import { TechnicalDetails } from '@/components/status.tsx';
+import { capitalize, humanize, list, permissionPhrase } from '@/lib/vocabulary.ts';
+import type { Vocabulary } from '@/types/index.ts';
 import type { ReviewFacts } from '@/types/review.ts';
 
 const OPERATIONS: Record<string, string> = {
@@ -32,10 +34,21 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
  * and records it uses, and the host data and actions it calls. The host still decides access on
  * every request, which the section says.
  */
-export function WhoItAffects({ review }: { review: ReviewFacts }) {
+export function WhoItAffects({
+  review,
+  vocabulary,
+}: {
+  review: ReviewFacts;
+  vocabulary: Vocabulary;
+}) {
   const uses = [
-    ...review.resources.map((name) => `reads ${name}`),
-    ...review.actions.map((name) => `uses ${name}`),
+    ...review.resources.map((name) => ({ verb: 'Reads', kind: 'resource', name })),
+    ...review.actions.map((name) => ({ verb: 'Runs', kind: 'action', name })),
+  ];
+  const ids = [
+    ...review.permissions.map((permission) => permission.name),
+    ...review.resources,
+    ...review.actions,
   ];
   return (
     <Section
@@ -62,13 +75,15 @@ export function WhoItAffects({ review }: { review: ReviewFacts }) {
             ))
           )}
         </Group>
-        <Group title="Permissions">
+        <Group title="What it may do">
           {review.permissions.length === 0 ? (
-            <li className="text-graphite">None.</li>
+            <li className="text-graphite">Nothing that needs a permission.</li>
           ) : (
             review.permissions.map((permission) => (
               <li key={permission.name}>
-                <code className="text-[0.82rem] font-semibold">{permission.name}</code>
+                <span className="font-semibold">
+                  {capitalize(permissionPhrase(permission.name))}
+                </span>
                 {permission.description !== null && (
                   <span className="block text-graphite">{permission.description}</span>
                 )}
@@ -101,17 +116,30 @@ export function WhoItAffects({ review }: { review: ReviewFacts }) {
           {uses.length === 0 ? (
             <li className="text-graphite">None.</li>
           ) : (
-            uses.map((use) => (
-              <li key={use}>
-                {use.split(' ')[0] === 'reads' ? 'Reads ' : 'Uses '}
-                <code className="text-[0.82rem] font-semibold">
-                  {use.split(' ').slice(1).join(' ')}
-                </code>
-              </li>
-            ))
+            uses.map((use) => {
+              const described = vocabulary.capabilities[`${use.kind}:${use.name}`];
+              return (
+                <li key={`${use.kind}:${use.name}`}>
+                  {use.verb}{' '}
+                  <span className="font-semibold">{humanize(use.name).toLowerCase()}</span>
+                  {described !== undefined && (
+                    <span className="block text-graphite">{described}</span>
+                  )}
+                </li>
+              );
+            })
           )}
         </Group>
       </div>
+      {ids.length > 0 && (
+        <TechnicalDetails label="Ids in your contract">
+          <ul className="grid gap-1 font-mono text-xs">
+            {ids.map((id) => (
+              <li key={id}>{id}</li>
+            ))}
+          </ul>
+        </TechnicalDetails>
+      )}
     </Section>
   );
 }

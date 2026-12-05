@@ -79,6 +79,7 @@ function detail(overrides: Partial<ReviewDetail> = {}): ReviewDetail {
     binding: {},
     policy: null,
     restore: null,
+    vocabulary: { permissions: {}, capabilities: {} },
     ...overrides,
   };
 }
@@ -164,6 +165,7 @@ describe('ChangeList', () => {
       <ChangeList
         summary={{
           pageTitles: {},
+          permissions: {},
           firstPublish: false,
           changes: [{ kind: 'page_added', subject: 'equipment', before: null, after: 'Equipment' }],
         }}

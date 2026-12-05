@@ -133,9 +133,19 @@ export function variantR2(dir: string): string {
   return dir;
 }
 
+/**
+ * The app's settings for its operator CLI and batch command: database, runtime and fleet, and the
+ * Studio broker when the suite connected one, so committed rollout steps report themselves to
+ * the Console like the app's own would.
+ */
 function appEnv(): NodeJS.ProcessEnv {
   const s = stack();
   const key = s.managed.config.runtimeKey;
+  const broker = new Set([
+    'EACHFORM_STUDIO_URL',
+    'EACHFORM_STUDIO_BROKER_TOKEN',
+    'EACHFORM_STUDIO_CA_FILE',
+  ]);
   return {
     PATH: process.env['PATH'] ?? '',
     DATABASE_URL: s.managed.config.appDatabaseUrl,
@@ -143,6 +153,7 @@ function appEnv(): NodeJS.ProcessEnv {
     EACHFORM_RUNTIME_KEY_ID: key.id,
     EACHFORM_RUNTIME_SECRET: key.secret,
     EACHFORM_GUARD_FLEET: s.fleet,
+    ...Object.fromEntries(Object.entries(s.appSettings).filter(([name]) => broker.has(name))),
   };
 }
 

@@ -15,9 +15,9 @@ import {
 } from '@/components/ui/table';
 import { NativeSelect } from '@/components/ui/textarea';
 import { AppLayout } from '@/layouts/app-layout.tsx';
-import { formatTime, shortId } from '@/lib/format.ts';
+import { formatTime } from '@/lib/format.ts';
 import { routes } from '@/lib/routes.ts';
-import type { OrgContext } from '@/types/index.ts';
+import type { AuditLine, OrgContext } from '@/types/index.ts';
 
 interface AuditEvent {
   id: string;
@@ -51,25 +51,15 @@ interface Props {
     next_page_url: string | null;
     prev_page_url: string | null;
   };
-  actors: Record<string, string>;
+  /** Each event as a sentence (src/actions/console_audit.rs), by event id. */
+  lines: Record<string, AuditLine>;
 }
 
-export default function Index({ org, filters, scopes, events, actors }: Props) {
+export default function Index({ org, filters, scopes, events, lines }: Props) {
   const appName = (id: string | null) => scopes.find((scope) => scope.id === id)?.slug;
   const envName = (id: string | null) =>
     scopes.flatMap((scope) => scope.environments).find((environment) => environment.id === id)
       ?.name;
-  const actorName = (event: AuditEvent) => {
-    if (event.actor_type === 'system') return 'control plane';
-    if (event.actor_type === 'credential')
-      return `runtime or worker credential ${shortId(event.actor_id)}`;
-    if (event.actor_type === 'operator') return `operator ${event.actor_id}`;
-    if (event.actor_type === 'tenant_actor')
-      return `Studio tenant admin ${shortId(event.actor_id)}`;
-    const [userId, credential] = event.actor_id.split(':');
-    const name = actors[userId ?? ''] ?? event.actor_id;
-    return credential === undefined ? name : `${name} (CLI token)`;
-  };
 
   return (
     <AppLayout org={org} title="Audit log" crumbs={[{ label: 'Audit log' }]}>
@@ -143,12 +133,10 @@ export default function Index({ org, filters, scopes, events, actors }: Props) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Time</TableHead>
-                <TableHead>Actor</TableHead>
-                <TableHead>Action</TableHead>
-                <TableHead>Scope</TableHead>
-                <TableHead>Change</TableHead>
-                <TableHead>Reason</TableHead>
+                <TableHead>When</TableHead>
+                <TableHead>What happened</TableHead>
+                <TableHead>Where</TableHead>
+                <TableHead>The record</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -162,27 +150,22 @@ export default function Index({ org, filters, scopes, events, actors }: Props) {
                       {formatTime(event.created_at)}
                     </span>
                   </TableCell>
-                  <TableCell className="text-sm">{actorName(event)}</TableCell>
-                  <TableCell>
-                    <code className="text-[0.82rem] font-semibold">{event.action}</code>
-                    <span
-                      className="flex items-center gap-0.5 font-mono text-[0.7rem] text-graphite"
-                      title="Trace id"
-                    >
-                      {event.trace_id}
-                    </span>
+                  <TableCell className="max-w-lg text-sm">
+                    <LineCell line={lines[event.id]} event={event} />
                   </TableCell>
                   <TableCell className="text-sm">
                     {event.application_id === null && event.environment_id === null ? (
                       org.name
                     ) : (
-                      <span className="font-mono">
-                        {[appName(event.application_id), envName(event.environment_id)]
-                          .filter(Boolean)
-                          .join('/')}
-                      </span>
+                      <>
+                        {appName(event.application_id)}
+                        {event.environment_id !== null && (
+                          <span className="block text-xs text-graphite">
+                            {envName(event.environment_id)}
+                          </span>
+                        )}
+                      </>
                     )}
-                    <span className="block text-xs text-graphite">{event.subject_type}</span>
                   </TableCell>
                   <TableCell className="max-w-md">
                     <details className="group">
@@ -191,8 +174,30 @@ export default function Index({ org, filters, scopes, events, actors }: Props) {
                           className="size-3.5 transition-transform group-open:rotate-90"
                           aria-hidden
                         />
-                        Before and after
+                        Technical details
                       </summary>
+                      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+                        <dt className="text-graphite">Action</dt>
+                        <dd>
+                          <code className="font-semibold">{event.action}</code>
+                        </dd>
+                        <dt className="text-graphite">Who</dt>
+                        <dd className="font-mono break-all">
+                          {event.actor_type} {event.actor_id}
+                        </dd>
+                        <dt className="text-graphite">Subject</dt>
+                        <dd className="font-mono break-all">
+                          {event.subject_type} {event.subject_id}
+                        </dd>
+                        <dt className="text-graphite">Trace</dt>
+                        <dd className="font-mono break-all">{event.trace_id}</dd>
+                        {event.reason !== null && (
+                          <>
+                            <dt className="text-graphite">Reason</dt>
+                            <dd className="break-words">{event.reason}</dd>
+                          </>
+                        )}
+                      </dl>
                       <div className="mt-2 grid gap-1.5">
                         <p className="text-xs text-graphite">Before</p>
                         <JsonView value={event.previous} className="max-h-60 overflow-auto" />
@@ -200,9 +205,6 @@ export default function Index({ org, filters, scopes, events, actors }: Props) {
                         <JsonView value={event.current} className="max-h-60 overflow-auto" />
                       </div>
                     </details>
-                  </TableCell>
-                  <TableCell className="max-w-56 text-sm">
-                    {event.reason ?? <span className="text-graphite">—</span>}
                   </TableCell>
                 </TableRow>
               ))}
@@ -229,5 +231,28 @@ export default function Index({ org, filters, scopes, events, actors }: Props) {
         </nav>
       </Section>
     </AppLayout>
+  );
+}
+
+/** The event as a sentence, the page that explains it, and the reason a person gave. */
+function LineCell({ line, event }: { line: AuditLine | undefined; event: AuditEvent }) {
+  if (line === undefined) return <code>{event.action}</code>;
+  return (
+    <div className="grid gap-1">
+      <p className="text-pretty">{line.sentence}.</p>
+      {line.reason !== null && (
+        <p className="text-pretty text-graphite">
+          They said: <q className="text-ink">{line.reason}</q>
+        </p>
+      )}
+      {line.link !== null && (
+        <Link
+          href={line.link.href}
+          className="w-fit text-xs font-semibold underline decoration-rule-strong underline-offset-4 hover:decoration-ink"
+        >
+          {line.link.label}
+        </Link>
+      )}
+    </div>
   );
 }

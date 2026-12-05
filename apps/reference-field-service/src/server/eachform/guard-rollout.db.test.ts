@@ -3,7 +3,7 @@
 // operator CLI, against two signing fake runtimes.
 import { guardSetDigest } from '@eachform/server';
 import { asc, eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { useSeededDatabase } from '../../test/db.ts';
 import { fleet } from '../../test/eachform-env.ts';
@@ -15,6 +15,20 @@ import { runGuardRollout } from './guard-rollout-cli.ts';
 import { activate, attest, stage, status, suspend } from './guard-rollout.ts';
 
 useSeededDatabase();
+
+// A developer's .env may name a Studio broker; these steps report nowhere (reporting has its own
+// tests in guard-rollout-report.db.test.ts).
+const STUDIO = ['EACHFORM_STUDIO_URL', 'EACHFORM_STUDIO_BROKER_TOKEN'] as const;
+const saved = STUDIO.map((name) => process.env[name]);
+beforeAll(() => {
+  for (const name of STUDIO) Reflect.deleteProperty(process.env, name);
+});
+afterAll(() => {
+  STUDIO.forEach((name, index) => {
+    const value = saved[index];
+    if (value !== undefined) process.env[name] = value;
+  });
+});
 
 const R1 = [{ feature: 'installation-compliance', artifact: `sha256:${'11'.repeat(32)}` }];
 const TARGET = { tenant: 'tenant-a', hook: ENFORCED_HOOK, operator: 'test' } as const;

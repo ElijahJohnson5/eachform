@@ -5,6 +5,7 @@ import { InstallDialog } from '@/components/install-dialog.tsx';
 import type { Installable } from '@/components/install-dialog.tsx';
 import { InstallCell, installState } from '@/components/installations/install-cell.tsx';
 import type { Cell } from '@/components/installations/install-cell.tsx';
+import { TenantName } from '@/components/installations/tenant-name.tsx';
 import { AppLayout } from '@/layouts/app-layout.tsx';
 import { plural } from '@/lib/format.ts';
 import { routes } from '@/lib/routes.ts';
@@ -15,6 +16,7 @@ import type {
   ExternalTenant,
   OrgContext,
   TenantRef,
+  Vocabulary,
 } from '@/types/index.ts';
 
 interface Props {
@@ -32,6 +34,7 @@ interface Props {
   installations: Cell[];
   desiredGeneration: number | null;
   pendingPublications: number;
+  vocabulary: Vocabulary;
 }
 
 type Feature = Props['features'][number];
@@ -48,6 +51,7 @@ function Slot({
   tenant,
   feature,
   cell,
+  vocabulary,
 }: {
   org: OrgContext;
   app: AppRef;
@@ -55,6 +59,7 @@ function Slot({
   tenant: ExternalTenant;
   feature: Feature;
   cell: Cell | undefined;
+  vocabulary: Vocabulary;
 }) {
   const action = routes.installation(org.slug, app.slug, env, tenant.external_id, feature.slug);
   if (cell !== undefined) {
@@ -62,9 +67,11 @@ function Slot({
       <InstallCell
         cell={cell}
         tenant={nameOf(tenant)}
+        feature={featureName(feature.slug, feature.name)}
         action={action}
         canInstall={org.can.install}
         installable={feature.installable}
+        vocabulary={vocabulary}
       />
     );
   }
@@ -85,9 +92,10 @@ function Slot({
       {org.can.install && (
         <InstallDialog
           action={action}
-          tenant={tenant.external_id}
-          feature={feature.slug}
+          tenant={nameOf(tenant)}
+          feature={featureName(feature.slug, feature.name)}
           installable={feature.installable}
+          vocabulary={vocabulary}
           label={feature.installable.length === 0 ? 'Nothing approved yet' : 'Install'}
         />
       )}
@@ -111,6 +119,7 @@ export default function Index({
   installations,
   desiredGeneration,
   pendingPublications,
+  vocabulary,
 }: Props) {
   usePoll(15_000, { only: ['installations', 'desiredGeneration', 'pendingPublications'] });
   const env = environment.name;
@@ -206,10 +215,11 @@ export default function Index({
                 {tenants.map((tenant) => (
                   <tr key={tenant.id} className="border-b border-rule last:border-0">
                     <th scope="row" className="px-5 py-4 text-left align-top font-normal">
-                      <span className="block font-semibold">{nameOf(tenant)}</span>
-                      {tenant.name !== null && (
-                        <code className="text-xs text-graphite">{tenant.external_id}</code>
-                      )}
+                      <TenantName
+                        tenant={tenant}
+                        action={routes.tenantName(org.slug, app.slug, env, tenant.external_id)}
+                        canRename={org.can.install}
+                      />
                     </th>
                     {features.map((feature) => (
                       <td
@@ -223,6 +233,7 @@ export default function Index({
                           tenant={tenant}
                           feature={feature}
                           cell={cellOf(tenant.external_id, feature.slug)}
+                          vocabulary={vocabulary}
                         />
                       </td>
                     ))}
@@ -236,12 +247,14 @@ export default function Index({
           <ul className="grid gap-4 md:hidden" aria-label={`Installations in ${env}`}>
             {tenants.map((tenant) => (
               <li key={tenant.id} className="rounded-lg border border-rule bg-surface">
-                <h2 className="border-b border-rule px-4 py-3">
-                  <span className="block font-semibold">{nameOf(tenant)}</span>
-                  {tenant.name !== null && (
-                    <code className="text-xs text-graphite">{tenant.external_id}</code>
-                  )}
-                </h2>
+                <div className="border-b border-rule px-4 py-3">
+                  <h2 className="sr-only">{nameOf(tenant)}</h2>
+                  <TenantName
+                    tenant={tenant}
+                    action={routes.tenantName(org.slug, app.slug, env, tenant.external_id)}
+                    canRename={org.can.install}
+                  />
+                </div>
                 <ul className="grid">
                   {features.map((feature) => (
                     <li
@@ -258,6 +271,7 @@ export default function Index({
                         tenant={tenant}
                         feature={feature}
                         cell={cellOf(tenant.external_id, feature.slug)}
+                        vocabulary={vocabulary}
                       />
                     </li>
                   ))}

@@ -3,9 +3,11 @@ import type { Tone } from '@/components/common.tsx';
 import { InstallDialog } from '@/components/install-dialog.tsx';
 import type { Installable } from '@/components/install-dialog.tsx';
 import { ReasonDialog } from '@/components/reason-dialog.tsx';
+import { TechnicalDetails } from '@/components/status.tsx';
 import { Button } from '@/components/ui/button';
 import { shortDigest } from '@/lib/format.ts';
-import { featureName, humanize, list } from '@/lib/vocabulary.ts';
+import { capitalize, grantsSentence, humanize, list, permissionPhrase } from '@/lib/vocabulary.ts';
+import type { Vocabulary } from '@/types/index.ts';
 
 /** One tenant's installation of one feature (src/http/handlers/installations.rs `Cell`). */
 export interface Cell {
@@ -55,39 +57,33 @@ export function installState(cell: Cell): { label: string; tone: Tone; detail: s
 export function InstallCell({
   cell,
   tenant,
+  feature,
   action,
   canInstall,
   installable,
+  vocabulary,
 }: {
   cell: Cell;
+  /** The tenant's and the feature's names, as the page shows them. */
   tenant: string;
+  feature: string;
   action: string;
   canInstall: boolean;
   installable: Installable[];
+  vocabulary: Vocabulary;
 }) {
   const state = installState(cell);
-  const feature = featureName(cell.feature);
+  const binding = { field: 'expected_artifact', value: cell.artifactDigest };
   return (
     <div className="grid gap-2.5">
       <div className="grid gap-0.5">
         <StateLabel tone={state.tone}>{state.label}</StateLabel>
         <p className="text-sm text-pretty text-graphite">{state.detail}</p>
       </div>
-      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="font-semibold">Version {cell.version}</span>
-        <span className="text-xs text-graphite">
-          <Digest value={cell.artifactDigest} />
-        </span>
-      </p>
+      <p className="font-semibold">Version {cell.version}</p>
       <ul className="grid gap-1 text-[0.85rem] text-pretty">
-        <li>
-          {cell.grants.length === 0 ? (
-            <span className="text-graphite">Reads nothing from your app.</span>
-          ) : (
-            <>
-              Can use <span className="font-medium">{list(cell.grants)}</span>.
-            </>
-          )}
+        <li className={cell.grants.length === 0 ? 'text-graphite' : undefined}>
+          {grantsSentence(cell.grants)}
         </li>
         {cell.collections.length > 0 && (
           <li>
@@ -111,13 +107,25 @@ export function InstallCell({
           )}
         </li>
       </ul>
+      <TechnicalDetails className="text-xs">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-xs">
+          <dt className="text-graphite">Artifact</dt>
+          <dd className="min-w-0">
+            <Digest value={cell.artifactDigest} />
+          </dd>
+          {cell.grants.map((grant) => (
+            <GrantDetail key={grant} grant={grant} description={vocabulary.permissions[grant]} />
+          ))}
+        </dl>
+      </TechnicalDetails>
       {canInstall && (
         <div className="flex flex-wrap gap-1.5 border-t border-rule/70 pt-2.5">
           <InstallDialog
             action={action}
-            tenant={cell.tenant}
-            feature={cell.feature}
+            tenant={tenant}
+            feature={feature}
             installable={installable}
+            vocabulary={vocabulary}
             current={{
               artifactDigest: cell.artifactDigest,
               grants: cell.grants,
@@ -133,9 +141,10 @@ export function InstallCell({
                 </Button>
               }
               title={`Roll ${tenant} back to their previous ${feature}`}
-              description={`Back to ${shortDigest(cell.previousArtifact)}, published as a new, higher generation. Records saved since stay, and a turned-off installation stays off.`}
+              description={`They go back from version ${cell.version} to the revision they ran before it. Records saved since stay, and a turned-off installation stays off.`}
               action={`${action}/rollback`}
               submitLabel="Roll back"
+              binding={binding}
             />
           )}
           {cell.desiredState === 'enabled' && (
@@ -146,14 +155,28 @@ export function InstallCell({
                 </Button>
               }
               title={`Turn ${feature} off for ${tenant}`}
-              description="Its pages and guards leave the next generation. Turning off a required compliance guard changes your policy: say why."
+              description={`Version ${cell.version}’s pages and guards stop for them with the next generation. Turning off a required compliance guard changes your policy: say why.`}
               action={`${action}/disable`}
               submitLabel="Turn off"
               destructive
+              binding={binding}
             />
           )}
         </div>
       )}
     </div>
+  );
+}
+
+/** One granted permission: what it lets the feature do, the host's words, and its id. */
+function GrantDetail({ grant, description }: { grant: string; description: string | undefined }) {
+  return (
+    <>
+      <dt className="text-graphite">{capitalize(permissionPhrase(grant))}</dt>
+      <dd className="min-w-0">
+        {description !== undefined && <span className="block text-ink">{description}</span>}
+        <code className="font-mono text-graphite">{grant}</code>
+      </dd>
+    </>
   );
 }

@@ -56,6 +56,8 @@ export async function connectStudio(
   await owner.goto(`${envPath}/credentials`);
   await owner.getByLabel('Name').fill('fieldops-studio');
   await owner.getByLabel('Issue a Studio broker credential').check();
+  // The app's rollout steps report themselves to the Console with it (E1-c3).
+  await owner.getByLabel(/Let the broker report this app.s guard rollouts/).check();
   await owner.getByRole('button', { name: 'Issue credential' }).click();
   const token = owner.getByLabel('credential', { exact: true });
   await token.waitFor();
@@ -236,7 +238,16 @@ export function refusalOf(result: RunResult): string {
   if (result.code !== 1) {
     throw new Error(`expected a refusal, got ${result.code}:\n${result.stdout}${result.stderr}`);
   }
-  return result.stderr.split('\n')[0]?.replace(/^error: /, '') ?? '';
+  // The CLI may print `note:` lines (a deprecated alias) before the refusal, and with `--json`
+  // the refusal is an error envelope whose message reads `refused: <reason> (<code>)`.
+  const first = result.stderr.split('\n').find((text) => !text.startsWith('note: ')) ?? '';
+  try {
+    const message = prop(prop(JSON.parse(first), 'error'), 'message');
+    if (typeof message === 'string') return message.replace(/^refused: /, '');
+  } catch {
+    // Not JSON: the plain `error: …` line.
+  }
+  return first.replace(/^error: /, '');
 }
 
 /** The capability catalog registered with the contract, which offers pin (ADR-0027). */
@@ -327,9 +338,9 @@ async function enforcementRow(): Promise<{
 }
 
 /**
- * Reports tenant A's guard rollout state to the control plane (`eachform guard-rollout report`),
- * exactly as the app's enforcement row has it after an operator step: the candidate while staging
- * or blocked, the enforced set once open.
+ * The operator's override: reports tenant A's guard rollout state by hand (`eachform guard-rollout
+ * report`), exactly as the app's enforcement row has it: the candidate while staging or blocked,
+ * the enforced set once open. The app's own rollout steps report each committed step themselves.
  */
 export async function reportRollout(): Promise<Record<string, unknown>> {
   const row = await enforcementRow();

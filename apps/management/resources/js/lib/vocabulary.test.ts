@@ -4,9 +4,11 @@ import {
   capitalize,
   describeChanges,
   featureName,
+  grantsSentence,
   humanize,
   list,
   madeBy,
+  permissionPhrase,
   staleMembers,
   staleReasons,
   summarize,
@@ -40,9 +42,27 @@ describe('names', () => {
   });
 });
 
+describe('permissions', () => {
+  it('phrases a permission id as what it lets a feature do', () => {
+    expect(permissionPhrase('jobs.read')).toBe('read jobs');
+    expect(permissionPhrase('inspections.write')).toBe('change inspections');
+    expect(permissionPhrase('pages.show')).toBe('show pages');
+    expect(permissionPhrase('jobs.internalNotes.archive')).toBe('archive jobs internal notes');
+    expect(permissionPhrase('billing')).toBe('use billing');
+  });
+
+  it('says what an installation may do in one sentence', () => {
+    expect(grantsSentence([])).toBe('Reads nothing from your app.');
+    expect(grantsSentence(['jobs.read', 'inspections.write'])).toBe(
+      'Can read jobs and change inspections.',
+    );
+  });
+});
+
 describe('changes', () => {
   const summary = {
     pageTitles: { equipment: 'Equipment' },
+    permissions: { 'inspections.write': 'Record an installation inspection of a job.' },
     firstPublish: false,
     changes: [
       { kind: 'version', subject: 'feature', before: '1.0.0', after: '1.1.0' },
@@ -61,6 +81,13 @@ describe('changes', () => {
       },
       { kind: 'operations', subject: 'equipment', before: ['read'], after: ['read', 'create'] },
       { kind: 'permission_removed', subject: 'jobs.write', before: null, after: null },
+      {
+        kind: 'permission_added',
+        subject: 'inspections.write',
+        before: null,
+        after: 'inspections.write',
+      },
+      { kind: 'permission_added', subject: 'jobs.read', before: null, after: 'jobs.read' },
     ],
   };
 
@@ -85,14 +112,25 @@ describe('changes', () => {
       },
       {
         key: 'permission_removed:jobs.write:5',
-        sentence: 'No longer needs the jobs.write permission',
+        sentence: 'No longer needs to change jobs',
         sign: 'remove',
+      },
+      {
+        key: 'permission_added:inspections.write:6',
+        sentence:
+          'Asks to change inspections, which your app describes as “Record an installation inspection of a job”',
+        sign: 'add',
+      },
+      {
+        key: 'permission_added:jobs.read:7',
+        sentence: 'Asks to read jobs',
+        sign: 'add',
       },
     ]);
   });
 
   it('summarizes a request in one sentence for lists', () => {
-    expect(summarize(summary)).toBe('Adds the page “Equipment”, and 4 more changes.');
+    expect(summarize(summary)).toBe('Adds the page “Equipment”, and 6 more changes.');
     expect(summarize({ ...summary, changes: [] })).toMatch(/^Nothing people see changes/);
     expect(summarize({ ...summary, changes: [], firstPublish: true })).toBe(
       'Turns the feature on for this tenant.',

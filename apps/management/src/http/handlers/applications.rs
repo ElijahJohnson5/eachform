@@ -7,6 +7,7 @@ use serde::Serialize;
 use crate::actions::access::Trace;
 use crate::actions::console_activity::{self, ActivityEntry, Filters};
 use crate::actions::console_overview::{self, AttentionItem};
+use crate::actions::console_setup::{self, Setup};
 use crate::actions::{drafts, environments};
 use crate::http::handlers::console_nav;
 use crate::http::handlers::dashboard::{self, EnvironmentOverview};
@@ -34,6 +35,8 @@ pub struct ShowProps {
     /// Each environment's published generation against what its runtimes acknowledged.
     pub health: Vec<EnvironmentOverview>,
     pub activity: Vec<ActivityEntry>,
+    /// Checklists of the environments not yet set up (none once they all are).
+    pub setup: Vec<Setup>,
 }
 
 /// Recent tenant activity entries on the overview (the activity page has the rest).
@@ -70,6 +73,7 @@ pub async fn show(user: Authenticated<User>, Params((org, app)): Params<(String,
     for environment in &environments {
         health.push(dashboard::environment_overview(environment).await?);
     }
+    let setup = console_setup::unfinished(&environments).await?;
     console_nav::share(&member).await?;
 
     Ok(inertia::render(
@@ -82,6 +86,7 @@ pub async fn show(user: Authenticated<User>, Params((org, app)): Params<(String,
             attention,
             health,
             activity,
+            setup,
         },
     ))
 }
