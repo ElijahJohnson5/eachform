@@ -30,6 +30,7 @@ pub const HOOK_SOURCE: &str =
 pub const FEATURE: &str = "installation-compliance";
 
 pub mod candidates;
+pub mod policy;
 pub mod studio;
 
 pub struct Fixture {

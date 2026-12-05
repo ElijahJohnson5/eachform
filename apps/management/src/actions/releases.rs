@@ -6,7 +6,7 @@ use laravel::model::update;
 use laravel::str::Uuid;
 use serde_json::{Value, json};
 
-use crate::actions::access::{Member, Trace};
+use crate::actions::access::{Actor, Member, Trace};
 use crate::actions::{audit, builds, guard_evidence};
 use crate::models::{Ability, Artifact, ArtifactFile, BuildStatus};
 use crate::services::signer;
@@ -40,14 +40,60 @@ pub async fn approve(
     let artifact = Artifact::first_where(Artifact::digest.eq(artifact_digest))
         .await?
         .or_not_found()?;
+    sign(
+        &Approver::Member(member),
+        trace,
+        &artifact,
+        run.environment_id,
+        run.id,
+        evidence,
+    )
+    .await
+}
+
+/// Who approves an artifact: a provider publisher, or the publish policy (ADR-0027) as the
+/// system actor `policy:<digest>` of the organization.
+#[derive(Debug)]
+pub enum Approver<'a> {
+    Member(&'a Member),
+    Policy { actor: Actor, organization_id: Uuid },
+}
+
+/// Signs an artifact that is not signed yet and records the approval; an approved artifact
+/// returns its envelope unchanged. A guard-bearing artifact needs passing provider evidence for
+/// a publisher (ADR-0026) and is refused outright for the policy, which never approves a guard.
+pub async fn sign(
+    approver: &Approver<'_>,
+    trace: &Trace,
+    artifact: &Artifact,
+    environment_id: Option<Uuid>,
+    build_run_id: Uuid,
+    evidence: &[String],
+) -> laravel::Result<Value> {
     if let Some(envelope) = &artifact.envelope_digest {
         return blobs::get_json(envelope).await;
     }
-    guard_evidence::require(&artifact, run.environment_id, evidence).await?;
+    match approver {
+        Approver::Member(_) => guard_evidence::require(artifact, environment_id, evidence).await?,
+        Approver::Policy { .. } => {
+            let guarded = artifact.manifest["logic"]
+                .as_object()
+                .is_some_and(|logic| !logic.is_empty());
+            if guarded {
+                return Err(RegistryError::conflict(
+                    "The publish policy never approves an artifact with guards.",
+                ));
+            }
+        }
+    }
 
     let descriptor: ArtifactDescriptor = json::from_value(artifact.descriptor.clone())?;
     let envelope = signer::resolve().await?.sign(&descriptor)?;
     let envelope_digest = blobs::put(&digest::canonical(&envelope)?).await?;
+    let (actor, organization_id, approved_by) = match approver {
+        Approver::Member(member) => (member.actor(), member.organization_id, Some(member.user_id)),
+        Approver::Policy { actor, organization_id } => (actor.clone(), *organization_id, None),
+    };
 
     db::transaction(async |_| {
         let id = artifact.id;
@@ -60,26 +106,26 @@ pub async fn approve(
         }
 
         update!(artifact {
-            approved_by: Some(member.user_id),
+            approved_by,
             approved_at: Some(laravel::now().timestamp()),
             envelope_digest: Some(envelope_digest.clone()),
         })
         .await?;
 
         audit::record(
-            &member.actor(),
+            &actor,
             trace,
             audit::Change {
                 action: "artifact.approved",
                 subject_type: "artifact",
                 subject_id: artifact.id.to_string(),
-                organization_id: Some(member.organization_id),
+                organization_id: Some(organization_id),
                 application_id: Some(artifact.application_id),
-                environment_id: run.environment_id,
+                environment_id,
                 current: Some(json!({
                     "digest": artifact.digest,
                     "version": artifact.version,
-                    "buildRunId": run.id.to_string(),
+                    "buildRunId": build_run_id.to_string(),
                     "evidence": evidence,
                 })),
                 ..Default::default()

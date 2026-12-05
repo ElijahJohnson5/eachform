@@ -3,15 +3,20 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
+use crate::actions::publish_policies::MAX_BODY_BYTES as MAX_POLICY_BYTES;
 use crate::actions::studio_candidates::MAX_BODY_BYTES as MAX_CANDIDATE_BYTES;
 use crate::actions::studio_conversations as conversations;
 use crate::http::handlers::api::{
-    build_approvals, build_evidence, build_worker, builds, contract_activations, contracts, drafts, guard_rollouts,
-    guard_suites, installation_disables, installation_rollbacks, installations, me, publication_requests, runtime,
-    studio, studio_candidates, studio_conversations, studio_publishing,
+    build_approvals, build_evidence, build_worker, builds, catalogs, contract_activations, contracts, drafts,
+    guard_rollouts, guard_suites, installation_disables, installation_rollbacks, installations, me,
+    publication_decisions, publication_requests, publish_policies, publish_policy_simulations, review_approvals,
+    review_refusals, reviews, runtime, studio, studio_candidates, studio_conversations, studio_publishing,
 };
 use crate::http::handlers::studio_drafts;
 use crate::support::blobs::MAX_BLOB_BYTES;
+
+/// A capability catalog's size cap: the protocol document's own limit.
+const MAX_CATALOG_BYTES: usize = 1024 * 1024;
 
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
@@ -56,6 +61,48 @@ pub fn routes(route: &mut Router) {
                 "/environments/{environment}/contracts/{digest}/activate",
                 contract_activations::store,
             );
+            route
+                .post("/environments/{environment}/catalogs", catalogs::store)
+                .middleware(LimitBody::bytes(MAX_CATALOG_BYTES));
+            route.get("/environments/{environment}/publish-policy", publish_policies::show);
+            route
+                .put("/environments/{environment}/publish-policy", publish_policies::update)
+                .middleware(LimitBody::bytes(MAX_POLICY_BYTES));
+            route.get(
+                "/environments/{environment}/publish-policy/revisions",
+                publish_policies::revisions,
+            );
+            route.get(
+                "/environments/{environment}/publish-policy/presets",
+                publish_policies::presets,
+            );
+            route
+                .post(
+                    "/environments/{environment}/publish-policy/simulate",
+                    publish_policy_simulations::store,
+                )
+                .middleware(LimitBody::bytes(MAX_POLICY_BYTES));
+            route.get(
+                "/environments/{environment}/publication-decisions",
+                publication_decisions::index,
+            );
+            route.get(
+                "/environments/{environment}/publication-decisions/{id}",
+                publication_decisions::show,
+            );
+            route.get("/environments/{environment}/reviews", reviews::index);
+            route
+                .post(
+                    "/environments/{environment}/reviews/{id}/approve",
+                    review_approvals::store,
+                )
+                .middleware(LimitBody::bytes(4096));
+            route
+                .post(
+                    "/environments/{environment}/reviews/{id}/refuse",
+                    review_refusals::store,
+                )
+                .middleware(LimitBody::bytes(4096));
             route
                 .post("/features/{feature}/drafts", drafts::store)
                 .middleware(LimitBody::bytes(MAX_BUNDLE_BODY_BYTES));

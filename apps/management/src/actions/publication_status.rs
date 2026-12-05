@@ -11,10 +11,10 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::actions::guard_rollouts::{self, Rollout};
-use crate::actions::{guard_evidence, snapshots};
+use crate::actions::{guard_evidence, policy_decisions, snapshots};
 use crate::models::{
-    Artifact, Environment, Feature, Installation, PublicationKind, PublicationRequest, PublicationState,
-    RuntimeInstance, RuntimeState,
+    Artifact, DecisionOutcome, Environment, Feature, Installation, PublicationDecision, PublicationKind,
+    PublicationRequest, PublicationState, RuntimeInstance, RuntimeState,
 };
 use crate::support::errors::OrNotFound;
 
@@ -56,6 +56,9 @@ pub struct PublicationView {
     /// For a revision with guards: the app's latest guard rollout report per hook.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guards: Option<Vec<Value>>,
+    /// The latest decision on it (ADR-0027): `permit`, `review` or `deny`, who decided, the
+    /// matching rules and, for a review, the plain-language reasons.
+    pub decision: Option<Value>,
 }
 
 pub async fn view(request: &PublicationRequest) -> laravel::Result<PublicationView> {
@@ -90,6 +93,12 @@ pub async fn view(request: &PublicationRequest) -> laravel::Result<PublicationVi
         }
         _ => None,
     };
+    let decision = policy_decisions::latest_for_request(request.id).await?;
+    // While it waits, the policy's reasons say what the provider reviews.
+    let waiting_reason = (state == StudioState::AwaitingApproval)
+        .then(|| decision.as_ref().map(review_reason))
+        .flatten()
+        .flatten();
     Ok(PublicationView {
         id: request.id,
         kind: request.kind,
@@ -100,12 +109,23 @@ pub async fn view(request: &PublicationRequest) -> laravel::Result<PublicationVi
         binding_digest: request.binding_digest.clone(),
         requested_at: request.created_at,
         decided_at: request.decided_at,
-        reason: reason.or_else(|| request.decision_reason.clone()),
+        reason: reason.or_else(|| request.decision_reason.clone()).or(waiting_reason),
         next_step,
         observed_generation: generation,
         evidence,
         guards,
+        decision: decision.as_ref().map(policy_decisions::summary_view),
     })
+}
+
+/// "Waiting for your provider's review: …" from a review decision's reasons.
+fn review_reason(decision: &PublicationDecision) -> Option<String> {
+    if decision.outcome != DecisionOutcome::Review {
+        return None;
+    }
+    let reasons = decision.evaluation["reasons"].as_array()?;
+    let messages: Vec<&str> = reasons.iter().filter_map(|reason| reason["message"].as_str()).collect();
+    (!messages.is_empty()).then(|| format!("Waiting for your provider's review. {}", messages.join(" ")))
 }
 
 struct Status {
