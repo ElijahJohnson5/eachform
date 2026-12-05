@@ -1,25 +1,11 @@
 import { Form, Head, Link, router, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
-import {
-  ActivityIcon,
-  BoxesIcon,
-  Building2Icon,
-  ChevronsUpDownIcon,
-  FileClockIcon,
-  KeyRoundIcon,
-  LayoutGridIcon,
-  LogOutIcon,
-  MenuIcon,
-  MonitorIcon,
-  MoonIcon,
-  SunIcon,
-  UsersIcon,
-  XIcon,
-} from 'lucide-react';
+import { LogOutIcon, MenuIcon, MonitorIcon, MoonIcon, SunIcon, XIcon } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
+import { Navigation } from '@/layouts/navigation.tsx';
 import { routes } from '@/lib/routes.ts';
 import { saveTheme, storedTheme } from '@/lib/theme.ts';
 import type { Theme } from '@/lib/theme.ts';
@@ -44,13 +30,6 @@ export interface AppLayoutProps {
 }
 
 const NO_CRUMBS: readonly Crumb[] = [];
-
-interface NavItem {
-  readonly label: string;
-  readonly href: string;
-  readonly icon?: ComponentType<{ className?: string }>;
-  readonly exact?: boolean;
-}
 
 /** Shell of every signed-in page: navigation rail, scope path, flash toasts. */
 export function AppLayout({
@@ -83,7 +62,30 @@ export function AppLayout({
   }
   trail.push(...crumbs);
 
-  const nav = <Navigation org={org} app={app} environment={environment} path={path} />;
+  const nav = (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="min-h-0 flex-1">
+        <Navigation
+          org={org}
+          app={app}
+          environment={environment?.name}
+          path={path}
+          brand={
+            <>
+              <BrandMark />
+              <Link
+                href={routes.dashboard()}
+                className="text-[1.02rem] font-bold tracking-[-0.01em]"
+              >
+                Eachform
+              </Link>
+            </>
+          }
+        />
+      </div>
+      <Account org={org} />
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-paper text-ink lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -189,216 +191,36 @@ export function AppLayout({
   );
 }
 
-function Navigation({
-  org,
-  app,
-  environment,
-  path,
-}: {
-  org: OrgContext | undefined;
-  app: AppRef | undefined;
-  environment: AppLayoutProps['environment'];
-  path: string;
-}) {
-  const { auth, organizations } = usePage<SharedProps>().props;
-  const active = (href: string, exact = false) =>
-    exact ? path === href : path === href || path.startsWith(`${href}/`);
-
-  const orgNav: NavItem[] =
-    org === undefined
-      ? []
-      : [
-          { label: 'Applications', href: routes.org(org.slug), icon: LayoutGridIcon, exact: true },
-          { label: 'Members', href: routes.members(org.slug), icon: UsersIcon },
-          { label: 'CLI tokens', href: routes.tokens(org.slug), icon: KeyRoundIcon },
-          { label: 'Audit log', href: routes.audit(org.slug), icon: FileClockIcon },
-        ];
-  const environmentNav: NavItem[] =
-    org !== undefined && app !== undefined && environment !== undefined
-      ? [
-          {
-            label: 'Status',
-            href: routes.environment(org.slug, app.slug, environment.name),
-            exact: true,
-          },
-          { label: 'Contracts', href: routes.contracts(org.slug, app.slug, environment.name) },
-          {
-            label: 'Installations',
-            href: routes.installations(org.slug, app.slug, environment.name),
-          },
-          {
-            label: 'Runtime credentials',
-            href: routes.runtimeCredentials(org.slug, app.slug, environment.name),
-          },
-          { label: 'Integration guide', href: routes.guide(org.slug, app.slug, environment.name) },
-        ]
-      : [];
-
+/** Who is signed in, the theme and signing out, under the navigation. */
+function Account({ org }: { org: OrgContext | undefined }) {
+  const { auth } = usePage<SharedProps>().props;
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-13 shrink-0 items-center gap-2.5 border-b border-rule px-5">
-        <BrandMark />
-        <Link href={routes.dashboard()} className="text-[1.02rem] font-bold tracking-[-0.01em]">
-          Eachform
-        </Link>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 py-4">
-        <NavLink
-          item={{ label: 'Overview', href: routes.dashboard(), icon: ActivityIcon, exact: true }}
-          current={active(routes.dashboard(), true)}
-        />
-
-        {org === undefined ? (
-          <NavGroup label="Organizations">
-            {organizations.map((organization) => (
-              <NavLink
-                key={organization.slug}
-                item={{
-                  label: organization.name,
-                  href: routes.org(organization.slug),
-                  icon: Building2Icon,
-                }}
-                current={false}
-              />
-            ))}
-          </NavGroup>
-        ) : (
-          <div className="grid gap-2">
-            <OrgSwitcher org={org} />
-            <nav aria-label="Organization" className="grid gap-px">
-              {orgNav.map((item) => (
-                <NavLink key={item.href} item={item} current={active(item.href, item.exact)} />
-              ))}
-            </nav>
-          </div>
-        )}
-
-        {org !== undefined && app !== undefined && (
-          <NavGroup label={app.name} icon={BoxesIcon} aria="Application">
-            <NavLink
-              item={{ label: 'Environments & features', href: routes.app(org.slug, app.slug) }}
-              current={active(routes.app(org.slug, app.slug), true)}
-            />
-            {environment !== undefined && (
-              <div className="mt-2 grid gap-px border-l border-rule pl-2">
-                <p className="flex items-center gap-1.5 px-2 pb-1 font-mono text-[0.8rem] font-semibold text-ink">
-                  {environment.name}
-                  {environment.isTest === true && (
-                    <span className="rounded-sm bg-dormant-soft px-1 font-sans text-[0.68rem] font-medium text-dormant">
-                      test
-                    </span>
-                  )}
-                </p>
-                {environmentNav.map((item) => (
-                  <NavLink key={item.href} item={item} current={active(item.href, item.exact)} />
-                ))}
-              </div>
+    <div className="grid shrink-0 gap-3 border-t border-rule px-4 py-3.5">
+      {auth !== null && (
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <span className="truncate">{auth.name}</span>
+            {org !== undefined && (
+              <span className="rounded-sm border border-rule px-1 text-[0.7rem] font-medium text-graphite">
+                {org.role}
+              </span>
             )}
-          </NavGroup>
-        )}
-      </div>
-
-      <div className="grid shrink-0 gap-3 border-t border-rule px-4 py-3.5">
-        {auth !== null && (
-          <div className="min-w-0">
-            <p className="flex items-center gap-2 text-sm font-semibold">
-              <span className="truncate">{auth.name}</span>
-              {org !== undefined && (
-                <span className="rounded-sm border border-rule px-1 text-[0.7rem] font-medium text-graphite">
-                  {org.role}
-                </span>
-              )}
-            </p>
-            <p className="truncate text-xs text-graphite">{auth.email}</p>
-          </div>
-        )}
-        <div className="flex items-center justify-between gap-2">
-          <ThemeSwitch />
-          <Form action="/logout" method="post">
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-graphite hover:bg-sunken hover:text-ink focus-visible:ring-3 focus-visible:ring-seal/35 focus-visible:outline-none"
-            >
-              <LogOutIcon className="size-3.5" aria-hidden /> Sign out
-            </button>
-          </Form>
+          </p>
+          <p className="truncate text-xs text-graphite">{auth.email}</p>
         </div>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <ThemeSwitch />
+        <Form action="/logout" method="post">
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-graphite hover:bg-sunken hover:text-ink focus-visible:ring-3 focus-visible:ring-seal/35 focus-visible:outline-none"
+          >
+            <LogOutIcon className="size-3.5" aria-hidden /> Sign out
+          </button>
+        </Form>
       </div>
     </div>
-  );
-}
-
-function NavGroup({
-  label,
-  icon: Icon,
-  aria,
-  children,
-}: {
-  label: string;
-  icon?: ComponentType<{ className?: string }>;
-  aria?: string;
-  children: ReactNode;
-}) {
-  return (
-    <nav aria-label={aria ?? label} className="grid gap-px">
-      <p className="flex items-center gap-1.5 px-2 pb-1 text-xs font-semibold text-graphite">
-        {Icon !== undefined && <Icon className="size-3.5" />}
-        <span className="truncate">{label}</span>
-      </p>
-      {children}
-    </nav>
-  );
-}
-
-function NavLink({ item, current }: { item: NavItem; current: boolean }) {
-  const Icon = item.icon;
-  return (
-    <Link
-      href={item.href}
-      aria-current={current ? 'page' : undefined}
-      className={cn(
-        'relative flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-graphite transition-colors hover:bg-sunken hover:text-ink focus-visible:ring-3 focus-visible:ring-seal/35 focus-visible:outline-none',
-        current &&
-          'bg-surface font-semibold text-ink shadow-[inset_0_0_0_1px_var(--rule)] before:absolute before:inset-y-1.5 before:-left-3 before:w-[3px] before:rounded-r-sm before:bg-seal hover:bg-surface',
-      )}
-    >
-      {Icon !== undefined && <Icon className="size-4 shrink-0" />}
-      <span className="truncate">{item.label}</span>
-    </Link>
-  );
-}
-
-function OrgSwitcher({ org }: { org: OrgContext }) {
-  const { organizations } = usePage<SharedProps>().props;
-  return (
-    <label className="relative block">
-      <span className="sr-only">Organization</span>
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5"
-      >
-        <span className="flex size-6 items-center justify-center rounded-md bg-ink text-[0.72rem] font-bold text-surface">
-          {org.name.slice(0, 1).toUpperCase()}
-        </span>
-      </span>
-      <select
-        id="org-switcher"
-        className="h-11 w-full cursor-pointer appearance-none truncate rounded-lg border border-rule bg-surface pr-8 pl-11 text-sm font-semibold text-ink outline-none hover:border-rule-strong focus-visible:border-seal focus-visible:ring-3 focus-visible:ring-seal/20"
-        value={org.slug}
-        onChange={(event) => router.visit(routes.org(event.target.value))}
-      >
-        {organizations.map((candidate) => (
-          <option key={candidate.slug} value={candidate.slug}>
-            {candidate.name}
-          </option>
-        ))}
-      </select>
-      <ChevronsUpDownIcon
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-graphite"
-      />
-    </label>
   );
 }
 

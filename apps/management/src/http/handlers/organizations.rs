@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use crate::actions::access::Member;
 use crate::actions::environments;
+use crate::http::handlers::console_nav;
 use crate::http::web::{self, OrgContext};
 use crate::models::{HostApplication, Organization, OrganizationPolicy, User};
 
@@ -33,6 +34,7 @@ pub async fn show_by_id(user: Authenticated<User>, organization: Organization) -
 
 async fn page(member: &Member, organization: Organization) -> laravel::Result<Page> {
     let applications = environments::applications(member).await?;
+    console_nav::share(member).await?;
     Ok(inertia::render(
         "organizations/Show",
         ShowProps {

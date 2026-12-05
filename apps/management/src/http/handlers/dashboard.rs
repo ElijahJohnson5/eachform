@@ -213,7 +213,7 @@ async fn organization_overview(member: &Member, organization: Organization) -> l
     })
 }
 
-async fn environment_overview(environment: &Environment) -> laravel::Result<EnvironmentOverview> {
+pub async fn environment_overview(environment: &Environment) -> laravel::Result<EnvironmentOverview> {
     let runtimes = environments::runtime_instances(environment).await?;
     Ok(EnvironmentOverview {
         name: environment.name.clone(),

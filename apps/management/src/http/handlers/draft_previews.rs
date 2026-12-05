@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::actions::access::Member;
 use crate::actions::{contracts, drafts, environments};
+use crate::http::handlers::console_nav;
 use crate::http::web::{self, AppRef, OrgContext};
 use crate::models::{Environment, HostApplication, Organization, User};
 use crate::support::errors::OrNotFound;
@@ -165,6 +166,7 @@ pub async fn page(
         None => None,
     };
 
+    console_nav::share(member).await?;
     Ok(inertia::render(
         "previews/Show",
         ShowProps {

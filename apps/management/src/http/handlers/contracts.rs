@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::actions::access::Trace;
 use crate::actions::contracts;
+use crate::http::handlers::console_nav;
 use crate::http::web::{self, AppRef, EnvironmentRef, OrgContext};
 use crate::models::{ContractSnapshot, User};
 use crate::support::errors::OrNotFound;
@@ -64,6 +65,7 @@ pub async fn index(
         .map(|snapshot| summary(&snapshot, environment.active_contract_id))
         .collect();
 
+    console_nav::share(&member).await?;
     Ok(inertia::render(
         "contracts/Index",
         IndexProps {
@@ -109,6 +111,7 @@ pub async fn show(
     let (application, environment) = member.environment(&app, &name).await?;
     let snapshot = contracts::find(&environment, &digest).await?.or_not_found()?;
 
+    console_nav::share(&member).await?;
     Ok(inertia::render(
         "contracts/Show",
         ShowProps {

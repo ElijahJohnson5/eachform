@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::actions::access::Trace;
 use crate::actions::{contracts, environments, snapshots};
+use crate::http::handlers::console_nav;
 use crate::http::web::{self, AppRef, EnvironmentRef, OrgContext};
 use crate::models::{
     DEFAULT_LEASE_SECONDS, ExternalTenant, MAX_LEASE_SECONDS, MIN_LEASE_SECONDS, MIN_TEST_LEASE_SECONDS,
@@ -58,6 +59,30 @@ pub struct ShowProps {
     pub lease: LeaseBounds,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexProps {
+    pub org: OrgContext,
+    pub app: AppRef,
+    pub environments: Vec<EnvironmentRef>,
+}
+
+/// `GET /orgs/{org}/apps/{app}/environments`: the application's environments (settings).
+pub async fn index(user: Authenticated<User>, Params((org, app)): Params<(String, String)>) -> laravel::Result<Page> {
+    let (member, organization) = web::member(&user, &org).await?;
+    let application = member.application(&app).await?;
+    let environments = environments::list(&application).await?;
+    console_nav::share(&member).await?;
+    Ok(inertia::render(
+        "environments/Index",
+        IndexProps {
+            org: web::context(&member, &organization),
+            app: AppRef::from(&application),
+            environments: environments.iter().map(EnvironmentRef::from).collect(),
+        },
+    ))
+}
+
 /// `POST /orgs/{org}/apps/{app}/environments` (owners).
 pub async fn store(
     user: Authenticated<User>,
@@ -102,6 +127,7 @@ pub async fn show(
         MIN_LEASE_SECONDS
     };
 
+    console_nav::share(&member).await?;
     Ok(inertia::render(
         "environments/Show",
         ShowProps {

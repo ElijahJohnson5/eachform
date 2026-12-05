@@ -7,6 +7,7 @@ use crate::actions::access::{Member, Trace};
 use crate::actions::invitations::{self, PendingView};
 use crate::actions::members::{self, MemberView};
 use crate::config::registry::Registry;
+use crate::http::handlers::console_nav;
 use crate::http::web::{self, OrgContext};
 use crate::models::{Organization, Role, User};
 
@@ -111,6 +112,7 @@ async fn page(
     current_user_id: i64,
     invited: Option<Invited>,
 ) -> laravel::Result<Page> {
+    console_nav::share(member).await?;
     Ok(inertia::render(
         "members/Index",
         IndexProps {

@@ -7,6 +7,7 @@ use serde::Serialize;
 use crate::actions::access::Trace;
 use crate::actions::installations::{self, DesiredInstallation};
 use crate::actions::{drafts, environments, releases, snapshots};
+use crate::http::handlers::console_nav;
 use crate::http::web::{self, AppRef, EnvironmentRef, OrgContext};
 use crate::models::{Artifact, DesiredState, ExternalTenant, User};
 use crate::support::names::Names;
@@ -149,6 +150,7 @@ pub async fn index(
         });
     }
 
+    console_nav::share(&member).await?;
     Ok(inertia::render(
         "installations/Index",
         IndexProps {

@@ -5,7 +5,10 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::actions::access::Trace;
+use crate::actions::console_overview::{self, ActivityEntry, AttentionItem};
 use crate::actions::{drafts, environments};
+use crate::http::handlers::console_nav;
+use crate::http::handlers::dashboard::{self, EnvironmentOverview};
 use crate::http::web::{self, AppRef, EnvironmentRef, OrgContext};
 use crate::models::{Feature, User};
 
@@ -26,7 +29,14 @@ pub struct ShowProps {
     pub app: AppRef,
     pub environments: Vec<EnvironmentRef>,
     pub features: Vec<Feature>,
+    pub attention: Vec<AttentionItem>,
+    /// Each environment's published generation against what its runtimes acknowledged.
+    pub health: Vec<EnvironmentOverview>,
+    pub activity: Vec<ActivityEntry>,
 }
+
+/// Recent tenant activity entries on the overview.
+const RECENT_ACTIVITY: usize = 12;
 
 /// `POST /orgs/{org}/applications` (owners).
 pub async fn store(
@@ -46,12 +56,20 @@ pub async fn store(
     Ok(Redirect::to(format!("/orgs/{org}/apps/{}", application.slug)))
 }
 
-/// `GET /orgs/{org}/apps/{app}`: environments and features.
+/// `GET /orgs/{org}/apps/{app}`: the application's overview: what needs the provider's attention
+/// (waiting reviews, blocked rollouts, failing runtimes, failed builds) and recent tenant activity.
 pub async fn show(user: Authenticated<User>, Params((org, app)): Params<(String, String)>) -> laravel::Result<Page> {
     let (member, organization) = web::member(&user, &org).await?;
     let application = member.application(&app).await?;
     let environments = environments::list(&application).await?;
     let features = drafts::features(&application).await?;
+    let attention = console_overview::attention(&member, &application).await?;
+    let activity = console_overview::activity(&member, &application, RECENT_ACTIVITY).await?;
+    let mut health = Vec::new();
+    for environment in &environments {
+        health.push(dashboard::environment_overview(environment).await?);
+    }
+    console_nav::share(&member).await?;
 
     Ok(inertia::render(
         "applications/Show",
@@ -60,6 +78,9 @@ pub async fn show(user: Authenticated<User>, Params((org, app)): Params<(String,
             app: AppRef::from(&application),
             environments: environments.iter().map(EnvironmentRef::from).collect(),
             features,
+            attention,
+            health,
+            activity,
         },
     ))
 }
