@@ -243,6 +243,33 @@ fn inconsistent_phase2_bundles_are_refused() {
             "text input `notes` allows 500 characters, the property at most 200",
         ),
         (
+            "text area on a shorter property",
+            edit(PANEL, |t| {
+                form(t)["children"][2] = json!({
+                    "type": "textArea", "name": "notes", "label": "Notes", "maxLength": 1000
+                });
+            }),
+            "text area `notes` allows 1000 characters, the property at most 500",
+        ),
+        (
+            "text area without maxLength on a shorter property",
+            edit(PANEL, |t| {
+                form(t)["children"][2] = json!({
+                    "type": "textArea", "name": "notes", "label": "Notes"
+                });
+            }),
+            "text area `notes` allows 2000 characters, the property at most 500",
+        ),
+        (
+            "text area within the property",
+            edit(PANEL, |t| {
+                form(t)["children"][2] = json!({
+                    "type": "textArea", "name": "notes", "label": "Notes", "maxLength": 200
+                });
+            }),
+            "",
+        ),
+        (
             "select option outside the enum",
             edit(PANEL, |t| {
                 form(t)["children"][3]["options"][1]["value"] = json!("skipped");
