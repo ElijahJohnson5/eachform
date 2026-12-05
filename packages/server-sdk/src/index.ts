@@ -37,6 +37,18 @@ export type { ResolvedContext, TrustedContext } from './context.ts';
 export { Authorized, authorized } from './authorized.ts';
 export type { GuardCallOptions } from './guard.ts';
 export { GUARD_FLEET_ENV, guardFleetFromEnv } from './guard-fleet.ts';
+export {
+  GUARD_REPORT_ENV,
+  guardRolloutReporter,
+  guardRolloutReporterFromEnv,
+} from './guard-fleet-report.ts';
+export type {
+  GuardReportResult,
+  GuardRolloutReport,
+  GuardRolloutReporter,
+  GuardRolloutReporterOptions,
+  GuardRolloutState,
+} from './guard-fleet-report.ts';
 export type {
   AttestationClaims,
   GuardFleetConfig,
