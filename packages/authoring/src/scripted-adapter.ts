@@ -14,7 +14,13 @@
  * The script is test data, kept outside the engine: the engine never branches on its content.
  */
 
-import type { AuthoringAdapter, AuthoringRequest } from './adapter.ts';
+import type {
+  AuthoringAdapter,
+  AuthoringRequest,
+  ToolCall,
+  ToolStep,
+  ToolTurnRequest,
+} from './adapter.ts';
 import type { ResultOption } from './result.ts';
 
 type PatchOp =
@@ -42,10 +48,27 @@ export type ScriptReply =
     }
   | { readonly raw: unknown };
 
-export interface ScriptStep {
-  readonly when: { readonly includes: readonly string[]; readonly attempt?: number };
-  readonly reply: ScriptReply;
+/** One scripted tool call (`id` is generated). */
+export interface ScriptCall {
+  readonly name: string;
+  readonly input: unknown;
 }
+
+/**
+ * A scripted step: a single-shot `reply`, or for a tool turn `tools`: the calls of each model step
+ * in order (a step is one call or a list of calls). A `reply` step also answers tool turns: it is
+ * played as `plan_read`, then `plan_apply` of the patched plan as one `replacePlan`, then `finish`
+ * (or as `ask` / `unsupported`; a `raw` reply is a step without calls).
+ */
+export type ScriptStep =
+  | {
+      readonly when: { readonly includes: readonly string[]; readonly attempt?: number };
+      readonly reply: ScriptReply;
+    }
+  | {
+      readonly when: { readonly includes: readonly string[]; readonly attempt?: number };
+      readonly tools: readonly (ScriptCall | readonly ScriptCall[])[];
+    };
 
 export interface AuthoringScript {
   readonly script: 1;
@@ -154,28 +177,42 @@ export function parseScript(value: unknown): AuthoringScript {
       !Array.isArray(when['includes']) ||
       !when['includes'].every((phrase) => typeof phrase === 'string') ||
       (when['attempt'] !== undefined && typeof when['attempt'] !== 'number') ||
-      !isRecord(step['reply'])
+      !(isRecord(step['reply']) || Array.isArray(step['tools']))
     ) {
-      throw new TypeError(`authoring script: step ${index} needs when.includes and a reply`);
+      throw new TypeError(
+        `authoring script: step ${index} needs when.includes and a reply or tools`,
+      );
     }
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- shape checked above; replies are parsed as results by the engine
   return value as unknown as AuthoringScript;
 }
 
+/** The first step for `message` at `attempt`. */
+function matching(script: AuthoringScript, message: string, attempt: number) {
+  const lower = message.toLowerCase();
+  return script.steps.find(
+    ({ when }) =>
+      (when.attempt ?? 0) === attempt &&
+      when.includes.every((phrase) => lower.includes(phrase.toLowerCase())),
+  );
+}
+
 /** A deterministic adapter answering from `script`. */
 export function createScriptedAdapter(script: AuthoringScript): AuthoringAdapter {
   return {
     name: 'scripted',
+    step: (request) => {
+      try {
+        return Promise.resolve(scriptedStep(script, request));
+      } catch (error) {
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    },
     propose(request) {
-      const message = request.message.toLowerCase();
       const attempt = request.repairs.length;
-      const step = script.steps.find(
-        ({ when }) =>
-          (when.attempt ?? 0) === attempt &&
-          when.includes.every((phrase) => message.includes(phrase.toLowerCase())),
-      );
-      if (!step) {
+      const step = matching(script, request.message, attempt);
+      if (!step || !('reply' in step)) {
         return Promise.resolve({
           kind: 'unsupported',
           message: NO_SCRIPTED_REPLY,
@@ -192,4 +229,116 @@ export function createScriptedAdapter(script: AuthoringScript): AuthoringAdapter
       }
     },
   };
+}
+
+/** Refused batches so far in a tool turn: the `attempt` a reply step is matched at. */
+function refusedBatches(request: ToolTurnRequest): number {
+  return request.exchanges.reduce(
+    (count, exchange) =>
+      count +
+      exchange.step.calls.filter(
+        (call, index) => call.name === 'plan_apply' && exchange.results[index]?.isError === true,
+      ).length,
+    0,
+  );
+}
+
+const calls = (step: number, list: readonly ScriptCall[]): ToolCall[] =>
+  list.map((call, index) => ({
+    id: `scripted-${step}-${index}`,
+    name: call.name,
+    input: call.input,
+  }));
+
+/** `plan` with each page's `views: [{ id: "view", … }]` written back as `view: {…}`. */
+function singleViews(plan: unknown): unknown {
+  if (!isRecord(plan) || !isRecord(plan['pages'])) return plan;
+  for (const page of Object.values(plan['pages'])) {
+    if (!isRecord(page) || !Array.isArray(page['views']) || page['views'].length !== 1) continue;
+    const [only] = page['views'];
+    if (!isRecord(only) || only['id'] !== 'view') continue;
+    const { id: _id, ...view } = only;
+    delete page['views'];
+    page['view'] = view;
+  }
+  return plan;
+}
+
+/** A `reply` step played through the tools (see {@link ScriptStep}). */
+function replyStep(reply: ScriptReply, request: ToolTurnRequest, step: number): ToolStep {
+  if ('raw' in reply) return { text: JSON.stringify(reply.raw ?? null), calls: [] };
+  switch (reply.kind) {
+    case 'clarify':
+      return {
+        text: '',
+        calls: calls(step, [
+          {
+            name: 'ask',
+            input: { question: reply.message, about: reply.about, options: reply.options },
+          },
+        ]),
+      };
+    case 'unsupported':
+      return {
+        text: '',
+        calls: calls(step, [
+          {
+            name: 'unsupported',
+            input: {
+              explanation: reply.message,
+              missing: reply.notes ?? [],
+              alternatives: reply.options ?? [],
+            },
+          },
+        ]),
+      };
+    default: {
+      const last = request.exchanges.at(-1);
+      const read = last?.step.calls.findIndex((call) => call.name === 'plan_read') ?? -1;
+      const applied = last?.step.calls.some(
+        (call, index) => call.name === 'plan_apply' && last.results[index]?.isError === false,
+      );
+      if (applied) {
+        return {
+          text: '',
+          calls: calls(step, [
+            { name: 'finish', input: { summary: reply.message, notes: reply.notes ?? [] } },
+          ]),
+        };
+      }
+      const current = read >= 0 ? last?.results[read] : undefined;
+      if (!current || current.isError)
+        return { text: '', calls: calls(step, [{ name: 'plan_read', input: {} }]) };
+      // Scripts patch plans as authored: a page's single view as `view` (ADR-0029 normalizes it).
+      const plan = applyPatch(singleViews(JSON.parse(current.content)), reply.patch);
+      if (isRecord(plan)) plan['pins'] = request.brief.document['pins'];
+      return {
+        text: '',
+        calls: calls(step, [
+          { name: 'plan_apply', input: { ops: [{ op: 'replacePlan', plan }], reason: 'scripted' } },
+        ]),
+      };
+    }
+  }
+}
+
+/** The next step of a scripted tool turn. */
+function scriptedStep(script: AuthoringScript, request: ToolTurnRequest): ToolStep {
+  const step = request.exchanges.length;
+  const found = matching(script, request.message, refusedBatches(request));
+  if (!found) {
+    return {
+      text: '',
+      calls: calls(step, [
+        {
+          name: 'unsupported',
+          input: { explanation: NO_SCRIPTED_REPLY, missing: [], alternatives: [] },
+        },
+      ]),
+    };
+  }
+  if ('reply' in found) return replyStep(found.reply, request, step);
+  const next = found.tools[step];
+  if (next === undefined) return { text: 'The script has no more steps.', calls: [] };
+  return { text: '', calls: calls(step, Array.isArray(next) ? next : [next]) };
 }

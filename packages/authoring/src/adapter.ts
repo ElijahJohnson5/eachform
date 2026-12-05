@@ -6,8 +6,11 @@
  * (`result.ts`) and checks any plan with the plan checker. An adapter has no credentials of the
  * host, no network access to the host, no records and no publication authority.
  *
- * Two implementations: `scripted-adapter.ts` (deterministic, for tests and the reference demo)
- * and `anthropic-adapter.ts` (a Claude model, only when explicitly configured).
+ * Since E3-b a turn is normally a bounded tool loop (`tool-loop.ts`): the adapter's `step` is
+ * called once per model step with the tools, the turn so far and the tool results; `propose` is
+ * the single-shot fallback. Implementations: `scripted-adapter.ts` (deterministic, for tests and
+ * the reference demo), `anthropic-adapter.ts` and `openai-adapter.ts` (only when explicitly
+ * configured).
  */
 
 import type { Brief } from './brief.ts';
@@ -46,14 +49,75 @@ export interface AdapterUsage {
   readonly milliseconds: number;
 }
 
+/** A tool the model may call in a tool turn (`tool-defs.ts`): provider-neutral. */
+export interface ToolDefinition {
+  readonly name: string;
+  readonly description: string;
+  /** JSON Schema (2020-12) of the call's input object. */
+  readonly inputSchema: Readonly<Record<string, unknown>>;
+}
+
+/** One tool call the model made (its input is untrusted: the loop validates it). */
+export interface ToolCall {
+  /** The provider's call id, echoed with its result. */
+  readonly id: string;
+  readonly name: string;
+  readonly input: unknown;
+}
+
+/** What one tool call returned to the model. */
+export interface ToolResult {
+  readonly id: string;
+  readonly content: string;
+  readonly isError: boolean;
+}
+
+/** One model step of a tool turn: what it said and the tools it called. */
+export interface ToolStep {
+  /** Text the model wrote besides its calls (not shown to the administrator). */
+  readonly text: string;
+  readonly calls: readonly ToolCall[];
+  /**
+   * The provider's own record of the step (for example Claude's content blocks with thinking),
+   * sent back unchanged on the next step by the same adapter. Opaque to the loop.
+   */
+  readonly replay?: unknown;
+}
+
+/** A step and the results of its calls, as the next step's history. */
+export interface ToolExchange {
+  readonly step: ToolStep;
+  readonly results: readonly ToolResult[];
+  /** When the step called no tool: what the loop tells the model (sent as the next user text). */
+  readonly nudge?: string;
+}
+
+/** One step of a tool turn (experience plan §8.3, ADR-0029). */
+export interface ToolTurnRequest {
+  readonly system: string;
+  /** The tool-mode brief (pins, roles, the capability index and the draft summary). */
+  readonly brief: Brief;
+  readonly conversation: readonly ConversationLine[];
+  readonly message: string;
+  readonly tools: readonly ToolDefinition[];
+  /** This turn's earlier steps, oldest first (empty on the first step). */
+  readonly exchanges: readonly ToolExchange[];
+}
+
 export interface AuthoringAdapter {
   /** `scripted`, or the provider and model (e.g. `anthropic:claude-opus-5-5`). */
   readonly name: string;
   /**
-   * One attempt. Resolves to the raw result (untrusted), or rejects when the provider is
-   * unavailable, times out or refuses; the engine then explains and keeps the last valid draft.
+   * One attempt of the single-shot path (`mode: "single-shot"`). Resolves to the raw result
+   * (untrusted), or rejects when the provider is unavailable, times out or refuses; the engine
+   * then explains and keeps the last valid draft.
    */
   readonly propose: (request: AuthoringRequest, signal: AbortSignal) => Promise<unknown>;
+  /**
+   * One step of a tool turn: the model's next tool calls. Rejects like `propose`. An adapter
+   * without it runs only single-shot turns.
+   */
+  readonly step?: (request: ToolTurnRequest, signal: AbortSignal) => Promise<ToolStep>;
   /** Called after each call with its usage, when the adapter knows it. */
   readonly onUsage?: (usage: AdapterUsage) => void;
 }

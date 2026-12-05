@@ -1,0 +1,165 @@
+/**
+ * `catalog_search` and `catalog_describe` (experience plan §8.3): the scoped catalog as tool
+ * results. Only what a plan may use is searchable: authorable capabilities (with relationships to
+ * authorable targets only), record storage and the declared roles. Never credentials, endpoints,
+ * records or catalog diagnostics. Pure.
+ */
+
+import type { CapabilityCatalog } from '@eachform/protocol';
+
+import { HOST_DECIDES_NOTE } from './brief.ts';
+import type { Capability } from './brief.ts';
+
+/** Most results a search returns. */
+const MAX_RESULTS = 10;
+/** Longest tool result (characters). */
+export const MAX_TOOL_RESULT: number = 24 * 1024;
+
+interface Entry {
+  readonly id: string;
+  readonly line: string;
+  readonly text: string;
+  readonly detail: () => unknown;
+}
+
+const oneLine = (text: string): string => {
+  const flat = text.replaceAll(/\s+/g, ' ').trim();
+  return flat.length > 200 ? `${flat.slice(0, 199)}…` : flat;
+};
+
+/** Bounds a tool result's text. */
+export function bounded(text: string, max: number = MAX_TOOL_RESULT): string {
+  return text.length > max ? `${text.slice(0, max)}\n… (cut at ${max} characters)` : text;
+}
+
+function capabilityDetail(catalog: CapabilityCatalog, id: string, capability: Capability) {
+  const schemas = Object.fromEntries(
+    Object.entries(capability.schemas).flatMap(([role, key]) =>
+      key === undefined ? [] : [[role, { key, schema: catalog.schemas[key] ?? null }]],
+    ),
+  );
+  return {
+    id,
+    kind: capability.kind,
+    name: capability.name,
+    version: capability.version,
+    description: capability.description,
+    ...(capability.meaning === undefined ? {} : { meaning: capability.meaning }),
+    permissions: capability.permissions,
+    ...(capability.roles === undefined
+      ? {}
+      : { declaredRoles: capability.roles, rolesNote: HOST_DECIDES_NOTE }),
+    ...(capability.effect === undefined ? {} : { effect: capability.effect }),
+    relationships: capability.relationships.filter(
+      (edge) => edge.target === undefined || catalog.capabilities[edge.target]?.authorable,
+    ),
+    schemas,
+  };
+}
+
+/** Everything searchable in `catalog`, by id. */
+function entries(catalog: CapabilityCatalog): Map<string, Entry> {
+  const found = new Map<string, Entry>();
+  for (const [id, capability] of Object.entries(catalog.capabilities).toSorted(([a], [b]) =>
+    a < b ? -1 : 1,
+  )) {
+    if (!capability?.authorable) continue;
+    found.set(id, {
+      id,
+      line: `${id} (${capability.kind}): ${oneLine(capability.description)}`,
+      text: [id, capability.name, capability.description, capability.meaning ?? '']
+        .join(' ')
+        .toLowerCase(),
+      detail: () => capabilityDetail(catalog, id, capability),
+    });
+  }
+  const storage = catalog.storage;
+  if (storage) {
+    found.set('storage', {
+      id: 'storage',
+      line: `storage (record storage): field types ${storage.fieldTypes.join(', ')}, view kinds ${storage.viewKinds.join(', ')}, limits`,
+      text: `storage records collection field types view kinds limits ${storage.fieldTypes.join(' ')} ${storage.viewKinds.join(' ')}`,
+      detail: () => ({
+        id: 'storage',
+        fieldTypes: storage.fieldTypes,
+        viewKinds: storage.viewKinds,
+        limits: storage.limits,
+        surfaces: Object.keys(storage.surfaces),
+      }),
+    });
+    for (const [surface, support] of Object.entries(storage.surfaces)) {
+      for (const [name, accessClass] of Object.entries(support?.accessClasses ?? {})) {
+        if (!accessClass) continue;
+        const id = `storage:${surface}/${name}`;
+        found.set(id, {
+          id,
+          line: `${id} (record access class): ${oneLine(accessClass.description)}`,
+          text: `${id} storage records access class collection ${accessClass.description} ${accessClass.anchor.entity}`.toLowerCase(),
+          detail: () => ({
+            id,
+            surface,
+            accessClass: name,
+            ...accessClass,
+            recordContext: support?.recordContext ?? null,
+            rolesNote: HOST_DECIDES_NOTE,
+          }),
+        });
+      }
+    }
+  }
+  for (const [name, role] of Object.entries(catalog.roles ?? {})) {
+    const id = `role:${name}`;
+    found.set(id, {
+      id,
+      line: `${id} (declared role): ${oneLine(role?.description ?? '')}`,
+      text: `${id} role people who ${role?.description ?? ''}`.toLowerCase(),
+      detail: () => ({
+        id,
+        role: name,
+        description: role?.description ?? '',
+        usedBy: Object.entries(catalog.capabilities).flatMap(([capability, value]) =>
+          value?.authorable && value.roles?.includes(name) ? [capability] : [],
+        ),
+        note: HOST_DECIDES_NOTE,
+      }),
+    });
+  }
+  return found;
+}
+
+export interface CatalogTools {
+  readonly search: (query: string) => string;
+  /** The detail as text, or `undefined` for an unknown id. */
+  readonly describe: (id: string) => string | undefined;
+  readonly ids: () => readonly string[];
+}
+
+/** The catalog tools over `catalog`. */
+export function catalogTools(catalog: CapabilityCatalog): CatalogTools {
+  const all = entries(catalog);
+  return {
+    ids: () => [...all.keys()],
+    search(query) {
+      const terms = query
+        .toLowerCase()
+        .split(/[^a-z0-9_.:/-]+/)
+        .filter((term) => term.length >= 2);
+      const scored = [...all.values()]
+        .map((entry) => ({
+          entry,
+          score: terms.filter((term) => entry.text.includes(term)).length,
+        }))
+        .filter(({ score }) => score > 0)
+        .toSorted((a, b) => b.score - a.score)
+        .slice(0, MAX_RESULTS);
+      if (scored.length === 0) {
+        return `Nothing matches “${query.slice(0, 80)}”. Everything a plan may use:\n${[...all.values()].map((entry) => `- ${entry.line}`).join('\n')}`;
+      }
+      return scored.map(({ entry }) => `- ${entry.line}`).join('\n');
+    },
+    describe(id) {
+      const entry = all.get(id);
+      return entry === undefined ? undefined : bounded(JSON.stringify(entry.detail()));
+    },
+  };
+}

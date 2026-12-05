@@ -57,10 +57,13 @@ export interface Brief {
   readonly digest: string;
 }
 
-type Capability = NonNullable<CapabilityCatalog['capabilities'][string]>;
+export type Capability = NonNullable<CapabilityCatalog['capabilities'][string]>;
 
-/** The declared-roles section: vocabulary and who may use what, per kind. */
-function declaredRoles(catalog: CapabilityCatalog, authorable: readonly Capability[]) {
+/** The declared-roles section: vocabulary and who may use what, per kind (also the tool brief). */
+export function declaredRoles(
+  catalog: CapabilityCatalog,
+  authorable: readonly Capability[],
+): Readonly<Record<string, unknown>> {
   const by = (kind: string) =>
     Object.fromEntries(
       authorable
