@@ -1,0 +1,274 @@
+{
+  "description": "UI tree expression and condition evaluation (ADR-0037). Each case evaluates `expression` (expecting `value`) or `condition` (expecting `holds`) against `scope` ({data, slot, item?, form?, now?}). The renderer, the live preview and the host SDK must give exactly these answers.",
+  "cases": [
+    {
+      "name": "a literal is itself",
+      "scope": { "data": {}, "slot": {} },
+      "expression": "Open",
+      "value": "Open"
+    },
+    {
+      "name": "a binding reads own members",
+      "scope": { "data": { "view": { "body": { "quantity": 3 } } }, "slot": {} },
+      "expression": { "bind": "data.view.body.quantity" },
+      "value": 3
+    },
+    {
+      "name": "a missing member is null",
+      "scope": { "data": { "view": { "body": {} } }, "slot": {} },
+      "expression": { "bind": "data.view.body.quantity" },
+      "value": null
+    },
+    {
+      "name": "form values are read inside a form",
+      "scope": { "data": {}, "slot": {}, "form": { "status": "rejected" } },
+      "expression": { "bind": "form.status" },
+      "value": "rejected"
+    },
+    {
+      "name": "form values are null outside a form",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "bind": "form.status" },
+      "value": null
+    },
+    {
+      "name": "now.today is the panel's day",
+      "scope": { "data": {}, "slot": {}, "now": { "today": "2026-12-05", "timeZone": "UTC" } },
+      "expression": { "bind": "now.today" },
+      "value": "2026-12-05"
+    },
+    {
+      "name": "now.today is null without a day",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "bind": "now.today" },
+      "value": null
+    },
+    {
+      "name": "add is exact in decimals",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "add": [0.1, 0.2] },
+      "value": 0.3
+    },
+    {
+      "name": "add takes up to eight operands",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "add": [1, 2, 3, 4, 5, 6, 7, 8] },
+      "value": 36
+    },
+    {
+      "name": "sub is the first minus the second",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "sub": [1, 2.5] },
+      "value": -1.5
+    },
+    {
+      "name": "mul is exact in decimals",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "mul": [0.1, 3] },
+      "value": 0.3
+    },
+    {
+      "name": "quantity times unit price in cents",
+      "scope": { "data": {}, "slot": {}, "form": { "quantity": 3, "unitPrice": 1999 } },
+      "expression": {
+        "round": { "mul": [{ "bind": "form.quantity" }, { "bind": "form.unitPrice" }] }
+      },
+      "value": 5997
+    },
+    {
+      "name": "money by a fraction rounds half away from zero",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "round": { "mul": [1.5, 3333] } },
+      "value": 5000
+    },
+    {
+      "name": "a negative half rounds away from zero",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "round": -2.5 },
+      "value": -3
+    },
+    {
+      "name": "just under a half rounds down",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "round": { "mul": [0.4999999, 1] } },
+      "value": 0
+    },
+    {
+      "name": "a product the double would round up stays exact before rounding",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "round": { "mul": [1.005, 100] } },
+      "value": 101
+    },
+    {
+      "name": "a non-number operand gives null",
+      "scope": { "data": {}, "slot": {}, "form": { "quantity": null, "unitPrice": 1999 } },
+      "expression": { "mul": [{ "bind": "form.quantity" }, { "bind": "form.unitPrice" }] },
+      "value": null
+    },
+    {
+      "name": "text is never a number",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "add": ["1", 2] },
+      "value": null
+    },
+    {
+      "name": "a result beyond 2^53 - 1 gives null",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "mul": [9007199254740991, 2] },
+      "value": null
+    },
+    {
+      "name": "an operand beyond 2^53 - 1 gives null",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "add": [1e300, 1] },
+      "value": null
+    },
+    {
+      "name": "nested computations",
+      "scope": {
+        "data": {},
+        "slot": {},
+        "form": { "quantity": 2, "unitPrice": 1250, "shipping": 500 }
+      },
+      "expression": {
+        "add": [
+          { "round": { "mul": [{ "bind": "form.quantity" }, { "bind": "form.unitPrice" }] } },
+          { "bind": "form.shipping" }
+        ]
+      },
+      "value": 3000
+    },
+    {
+      "name": "days between two dates",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "days": ["2026-11-28", "2026-12-05"] },
+      "value": 7
+    },
+    {
+      "name": "days across a leap day",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "days": ["2028-02-28", "2028-03-01"] },
+      "value": 2
+    },
+    {
+      "name": "days are negative backwards",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "days": ["2026-12-05", "2026-12-01"] },
+      "value": -4
+    },
+    {
+      "name": "days from an instant use its UTC day without a zone",
+      "scope": { "data": {}, "slot": {}, "now": { "today": "2026-12-05", "timeZone": "UTC" } },
+      "expression": { "days": ["2026-12-01T23:30:00.000Z", { "bind": "now.today" }] },
+      "value": 4
+    },
+    {
+      "name": "days from an instant use its day in the panel's time zone",
+      "scope": {
+        "data": {},
+        "slot": {},
+        "now": { "today": "2026-12-05", "timeZone": "Pacific/Auckland" }
+      },
+      "expression": { "days": ["2026-12-01T23:30:00.000Z", { "bind": "now.today" }] },
+      "value": 3
+    },
+    {
+      "name": "days in a time zone behind UTC",
+      "scope": {
+        "data": {},
+        "slot": {},
+        "now": { "today": "2026-12-05", "timeZone": "America/New_York" }
+      },
+      "expression": { "days": ["2026-12-02T03:00:00.000Z", { "bind": "now.today" }] },
+      "value": 4
+    },
+    {
+      "name": "days with something that is not a date gives null",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "days": ["2026-02-30", "2026-03-01"] },
+      "value": null
+    },
+    {
+      "name": "days without a request day gives null",
+      "scope": { "data": {}, "slot": {} },
+      "expression": { "days": ["2026-12-01", { "bind": "now.today" }] },
+      "value": null
+    },
+    {
+      "name": "eq is strict",
+      "scope": { "data": {}, "slot": {}, "form": { "status": "rejected" } },
+      "condition": { "eq": [{ "bind": "form.status" }, "rejected"] },
+      "holds": true
+    },
+    {
+      "name": "eq does not coerce",
+      "scope": { "data": {}, "slot": {}, "form": { "count": 1 } },
+      "condition": { "eq": [{ "bind": "form.count" }, "1"] },
+      "holds": false
+    },
+    {
+      "name": "ne of an empty value against null",
+      "scope": { "data": {}, "slot": {}, "form": { "reason": null } },
+      "condition": { "ne": [{ "bind": "form.reason" }, null] },
+      "holds": false
+    },
+    {
+      "name": "gt over a computation",
+      "scope": {
+        "data": {},
+        "slot": {},
+        "now": { "today": "2026-12-05", "timeZone": "UTC" },
+        "form": { "due": "2026-12-04" }
+      },
+      "condition": { "gt": [{ "days": [{ "bind": "form.due" }, { "bind": "now.today" }] }, 0] },
+      "holds": true
+    },
+    {
+      "name": "gt is false for a due date of today",
+      "scope": {
+        "data": {},
+        "slot": {},
+        "now": { "today": "2026-12-05", "timeZone": "UTC" },
+        "form": { "due": "2026-12-05" }
+      },
+      "condition": { "gt": [{ "days": [{ "bind": "form.due" }, { "bind": "now.today" }] }, 0] },
+      "holds": false
+    },
+    {
+      "name": "gt is false for null",
+      "scope": { "data": {}, "slot": {}, "form": { "due": null } },
+      "condition": { "gt": [{ "days": [{ "bind": "form.due" }, { "bind": "now.today" }] }, 0] },
+      "holds": false
+    },
+    {
+      "name": "lt over money in minor units",
+      "scope": { "data": {}, "slot": {}, "form": { "amount": 99999 } },
+      "condition": { "lt": [{ "bind": "form.amount" }, 100000] },
+      "holds": true
+    },
+    {
+      "name": "truthy is false for zero and empty text",
+      "scope": { "data": {}, "slot": {} },
+      "condition": {
+        "any": [{ "truthy": 0 }, { "truthy": "" }, { "truthy": null }, { "truthy": false }]
+      },
+      "holds": false
+    },
+    {
+      "name": "all, any and not combine",
+      "scope": { "data": {}, "slot": {}, "form": { "kind": "commercial", "amount": 250000 } },
+      "condition": {
+        "all": [
+          {
+            "any": [
+              { "eq": [{ "bind": "form.kind" }, "commercial"] },
+              { "eq": [{ "bind": "form.kind" }, "industrial"] }
+            ]
+          },
+          { "not": { "lt": [{ "bind": "form.amount" }, 100000] } }
+        ]
+      },
+      "holds": true
+    }
+  ]
+}
