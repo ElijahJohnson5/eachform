@@ -22,8 +22,9 @@ function Figure({ display, exact }: { readonly display: string; readonly exact: 
 
 function Tile({ tile }: { readonly tile: SummaryTileProps }) {
   return (
-    <div className="flex min-w-0 flex-[1_1_8rem] flex-col gap-0.5 bg-white px-4 py-3">
-      <dt className="text-xs font-medium text-slate-500" dir="auto">
+    // No min-w-0: a tile never shrinks below its value, so a narrow strip wraps instead of clipping.
+    <div className="flex flex-[1_1_8rem] flex-col gap-0.5 bg-white px-4 py-3">
+      <dt className="text-xs font-medium [overflow-wrap:anywhere] text-slate-500" dir="auto">
         {tile.label}
       </dt>
       <dd className="text-xl font-semibold tracking-tight whitespace-nowrap sm:text-2xl text-slate-900 tabular-nums">
