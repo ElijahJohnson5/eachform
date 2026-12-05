@@ -37,6 +37,8 @@ export class GuardRolloutStack {
   readonly proxyB: ControlPlaneProxy;
   readonly runtimeBUrl: string;
   readonly policyB: string;
+  /** The settings the app got besides the fleet (the pre-M5 suite's Studio broker). */
+  appSettings: Readonly<Record<string, string>> = {};
   private readonly runtimeB: Service;
   private readonly controlPlaneB: string;
   private readonly portB: number;
@@ -187,6 +189,7 @@ export async function startStack(options: StackOptions = SLICE_4): Promise<Guard
   await managed.startRuntime();
   await current.startRuntimeB();
   const extra = options.appEnv ? await options.appEnv(managed) : {};
+  current.appSettings = extra;
   await managed.startApp(
     { EACHFORM_GUARD_FLEET: current.fleet, ...extra },
     { installationIndex: false },

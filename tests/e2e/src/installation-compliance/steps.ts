@@ -56,6 +56,8 @@ export async function connectStudio(
   await owner.goto(`${envPath}/credentials`);
   await owner.getByLabel('Name').fill('fieldops-studio');
   await owner.getByLabel('Issue a Studio broker credential').check();
+  // The app's rollout steps report themselves to the Console with it (E1-c3).
+  await owner.getByLabel(/Let the broker report this app.s guard rollouts/).check();
   await owner.getByRole('button', { name: 'Issue credential' }).click();
   const token = owner.getByLabel('credential', { exact: true });
   await token.waitFor();
@@ -327,9 +329,9 @@ async function enforcementRow(): Promise<{
 }
 
 /**
- * Reports tenant A's guard rollout state to the control plane (`eachform guard-rollout report`),
- * exactly as the app's enforcement row has it after an operator step: the candidate while staging
- * or blocked, the enforced set once open.
+ * The operator's override: reports tenant A's guard rollout state by hand (`eachform guard-rollout
+ * report`), exactly as the app's enforcement row has it: the candidate while staging or blocked,
+ * the enforced set once open. The app's own rollout steps report each committed step themselves.
  */
 export async function reportRollout(): Promise<Record<string, unknown>> {
   const row = await enforcementRow();
