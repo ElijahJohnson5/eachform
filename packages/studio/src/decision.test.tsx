@@ -115,7 +115,7 @@ describe('the publish policy in the publish dialog', () => {
         alternatives: ['Keep deleting to administrators.'],
       }),
     );
-    const dialog = await openPublish();
+    const dialog = await openPublish('This change can’t be published');
     const denied = within(dialog).getByTestId('policy-denied');
     expect(within(denied).getByText('Technicians may not delete records.')).toBeDefined();
     expect(within(denied).getByText('Keep deleting to administrators.')).toBeDefined();

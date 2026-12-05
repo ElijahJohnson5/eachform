@@ -199,7 +199,7 @@ export function PublishDialog({
   return (
     <Dialog
       title={
-        denied
+        denied || (step.kind === 'review' && preview?.decision?.outcome === 'deny')
           ? 'This change can’t be published'
           : step.kind === 'review' && preview
             ? 'Publish to your team?'
