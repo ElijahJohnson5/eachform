@@ -29,6 +29,14 @@ function motionAllowed(): boolean {
   );
 }
 
+/** Whether the host's styles animate the branch (the default stylesheet does). */
+function animates(branch: HTMLElement): boolean {
+  const view = branch.ownerDocument.defaultView;
+  if (view === null) return false;
+  const durations = view.getComputedStyle(branch).transitionDuration.split(',');
+  return durations.some((duration) => Number.parseFloat(duration) > 0);
+}
+
 const FOCUSABLE = 'input, select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])';
 
 /** Moves focus out of `branch` to the nearest control of its form before it, else after it. */
@@ -67,9 +75,9 @@ export function DefaultReveal({ shown, children }: RevealProps): ReactNode {
     if (branch !== null && branch.contains(branch.ownerDocument.activeElement)) {
       moveFocusOut(branch);
     }
-    // Without motion the branch goes now, still before paint, once focus has left it.
-    // oxlint-disable-next-line react/set-state-in-effect -- focus must move before unmounting
-    if (!motionAllowed()) setLeaving(false);
+    // Without motion (reduced, or no stylesheet animating it) the branch goes now, still
+    // before paint, once focus has left it.
+    if (!motionAllowed() || branch === null || !animates(branch)) setLeaving(false);
   }, [leaving]);
 
   useEffect(() => {
