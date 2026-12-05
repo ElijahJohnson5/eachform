@@ -30,6 +30,30 @@ pub async fn build_worker(request: &Request) -> laravel::Result<Credential> {
     Ok(credential)
 }
 
+/// Who may report a guard rollout: an operator's CLI token, or the host's own Studio broker
+/// (its scope and environment are checked by the action).
+#[derive(Debug)]
+pub enum Caller {
+    Member(Member),
+    Host(Box<Credential>),
+}
+
+/// A guard-rollout reporter (ADR-0021 amendment): a CLI token's member or a Studio broker.
+pub async fn rollout_reporter(request: &Request) -> laravel::Result<Caller> {
+    let token = request.bearer_token().ok_or(RegistryError::Unauthenticated)?;
+    let credential = credentials::authenticate(token).await?;
+    match credential.kind {
+        CredentialKind::UserToken => Ok(Caller::Member(credentials::member_of(&credential).await?)),
+        CredentialKind::StudioBroker => {
+            require_scope(&credential, Scope::GuardRolloutsReport)?;
+            Ok(Caller::Host(Box::new(credential)))
+        }
+        CredentialKind::Runtime | CredentialKind::BuildWorker => {
+            Err(RegistryError::Forbidden("This credential cannot use this endpoint.").into())
+        }
+    }
+}
+
 /// A host's credential for exchanging delegated identity in one Studio environment.
 pub async fn studio_broker(request: &Request) -> laravel::Result<Credential> {
     let credential = credential(request, CredentialKind::StudioBroker).await?;
