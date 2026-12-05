@@ -2,6 +2,7 @@
 import type { AuthoringConversation, StudioAuthoring } from '@eachform/server/studio';
 import { describe, expect, it } from 'vitest';
 
+import { AdapterUnavailableError } from './adapter.ts';
 import type { AuthoringAdapter } from './adapter.ts';
 import { createAuthoringEngine } from './engine.ts';
 import { createScriptedAdapter, parseScript } from './scripted-adapter.ts';
@@ -201,6 +202,18 @@ describe('the authoring engine on FieldOps', () => {
     expect(conversation.draft).toBeNull();
     expect(view(engine, conversation).turns.at(-1)?.text).toMatch(
       /authoring model did not answer \(TypeError\)/,
+    );
+  });
+
+  it("shows an adapter's safe description of why the model did not answer", async () => {
+    const engine = engineWith({
+      name: 'test',
+      propose: () => Promise.reject(new AdapterUnavailableError('the provider answered HTTP 404')),
+    });
+    const conversation = await say(engine, conversationFor('equipment-management', 0), 'hello');
+    expect(conversation.draft).toBeNull();
+    expect(view(engine, conversation).turns.at(-1)?.text).toMatch(
+      /authoring model did not answer \(the provider answered HTTP 404\)/,
     );
   });
 });

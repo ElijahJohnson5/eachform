@@ -12,8 +12,9 @@ use laravel::time::{Dates, Timestamp, ToSpan};
 use serde_json::{Value, json};
 
 use crate::actions::access::{Actor, Trace};
-use crate::actions::audit;
 use crate::actions::build_descriptor::{VerifiedArtifact, verify_descriptor};
+use crate::actions::guard_evidence::{self, Prepared};
+use crate::actions::{audit, guard_suites};
 use crate::config::registry::Registry;
 use crate::models::{
     Artifact, ArtifactFile, BuildRun, BuildRunBlob, BuildStatus, ContractSnapshot, Feature, FeatureDraft,
@@ -80,6 +81,7 @@ pub async fn lease(credential_id: Uuid, worker_id: &str) -> laravel::Result<Opti
 
     let source: SourceBundle = json::from_value(blobs::get_json(&source).await?)?;
     let contract: ContractBundle = json::from_value(contract.bundle)?;
+    let suites = guard_suites::for_lease(application.id, &feature.slug).await?;
     Ok(Some(BuildLease {
         build_run_id: run.id.to_string(),
         lease_token: token,
@@ -89,6 +91,7 @@ pub async fn lease(credential_id: Uuid, worker_id: &str) -> laravel::Result<Opti
         feature: feature.slug,
         source,
         contract,
+        suites,
     }))
 }
 
@@ -207,7 +210,8 @@ pub async fn complete(id: Uuid, bytes: &[u8]) -> laravel::Result<()> {
     match (&completion.outcome, &completion.descriptor) {
         (BuildOutcome::Succeeded, Some(descriptor)) => {
             let artifact = verify_descriptor(&run, descriptor, &completion.report).await?;
-            finish(id, &completion, Some(artifact)).await
+            let evidence = guard_evidence::prepare(&run, &artifact, &report, &completion.report).await?;
+            finish(id, &completion, Some((artifact, evidence))).await
         }
         (BuildOutcome::Failed, None) => finish(id, &completion, None).await,
         _ => Err(RegistryError::invalid(
@@ -346,7 +350,7 @@ pub(crate) async fn require_uploaded(run: &BuildRun, blob: &BlobRef) -> laravel:
 async fn finish(
     id: Uuid,
     completion: &BuildCompleteRequest,
-    artifact: Option<VerifiedArtifact>,
+    artifact: Option<(VerifiedArtifact, Vec<Prepared>)>,
 ) -> laravel::Result<()> {
     db::transaction(async |_| {
         let mut run = locked_run(id).await?;
@@ -373,7 +377,7 @@ async fn finish(
                 )
                 .await
             }
-            Some(verified) => {
+            Some((verified, evidence)) => {
                 let descriptor = &verified.descriptor;
                 if Artifact::query()
                     .filter(Artifact::digest.eq(verified.digest.as_str()))
@@ -411,6 +415,7 @@ async fn finish(
                     })
                     .await?;
                 }
+                guard_evidence::insert(&run, created.id, evidence).await?;
 
                 update!(run {
                     status: BuildStatus::Succeeded,

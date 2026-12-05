@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { getPool } from '../../../../apps/reference-field-service/src/server/db/client.ts';
-import { capture, REPO, type RunResult } from '../managed/stack.ts';
+import { capture, REPO, SUITES, type RunResult } from '../managed/stack.ts';
 import { stack } from './stack.ts';
 
 export const FEATURE = 'installation-compliance';
@@ -75,6 +75,17 @@ export async function eachform(
 
 /** Pushes and builds (real isolated build), approves the digest; returns the artifact digest. */
 export async function buildAndApprove(dir: string): Promise<string> {
+  // The provider's behavioural suite (ADR-0026); pushing the same suite again changes nothing.
+  await eachform(
+    'publisher',
+    'suite',
+    'push',
+    SUITES[5000],
+    '--app',
+    'fieldservice',
+    '--feature',
+    FEATURE,
+  );
   const draft = await eachform('engineer', 'feature', 'push', dir, '--app', 'fieldservice');
   const build = await eachform(
     'engineer',

@@ -2,8 +2,10 @@
  * `eachform plan check` and `eachform plan build` (ADR-0015): the FeaturePlanV1 checker and
  * lowering on files. Local only: no API call, no network. A plan with pages lowers into a
  * declarative bundle (`lower.ts`, ADR-0017); a plan with guards into a source bundle that the
- * build worker compiles (`guard-lower.ts`, ADR-0022), optionally with the provider's acceptance
- * cases (`--acceptance`).
+ * build worker compiles (`guard-lower.ts`, ADR-0022), optionally with the author's acceptance
+ * cases (`--acceptance`: drafting help, never release evidence, ADR-0026). A plan with pages and
+ * guards gets one source bundle holding both: the declared pages pass through the build, the
+ * guards are compiled, and one manifest pins them (ADR-0026).
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -118,11 +120,17 @@ export async function planBuild(
         ? undefined
         : await readJson('acceptance cases', files.acceptance);
     const bundle = lowerGuards(result.plan, catalog, acceptance);
+    const pages = Object.entries(bundle.pages?.manifest.pages ?? {}).map(
+      ([id, page]) => `page ${id} ${page?.ui.digest ?? ''}`,
+    );
+    const storage = bundle.pages?.manifest.storage;
     built = {
       files: bundle.files,
       lines: [
         `plan ${bundle.planDigest}`,
         ...Object.entries(bundle.rules).map(([hook, digest]) => `rules ${hook} ${digest}`),
+        ...pages,
+        ...(storage === undefined ? [] : [`storage ${storage.digest}`]),
         `source ${bundle.sourceDigest} (eachform feature push ${files.out}, then build)`,
       ],
     };

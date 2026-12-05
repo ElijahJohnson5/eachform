@@ -37,12 +37,12 @@ pub use api::{
     ApproveRequest, BuildCompleteRequest, BuildCreated, BuildHeartbeatRequest,
     BuildHeartbeatResponse, BuildLease, BuildLeaseRequest, BuildRequest, BuildState, BuildStatus,
     ContractRegistration, DesiredState, DraftCreated, InstallationChangeRequest,
-    InstallationRequest, InstallationState, ObservedInstallation,
+    InstallationRequest, InstallationState, ObservedInstallation, ProviderSuite,
 };
 pub use artifacts::{
     ArtifactDescriptor, BlobRef, BuildOutcome, BuildProvenance, BuildReport, BuildStage,
     Diagnostic, DigestRef, ManifestRef, Severity, SourceBundle, StageName, StageOutcome,
-    TestOutcome, TestResult,
+    SuiteEvidence, TestOutcome, TestResult,
 };
 pub use canonical::{
     CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,

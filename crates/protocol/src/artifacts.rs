@@ -126,6 +126,23 @@ pub struct BuildReport {
     pub tests: Vec<TestResult>,
     /// Whether a rebuild produced identical output; `None` when not checked.
     pub reproducible: Option<bool>,
+    /// Results of the provider suites the lease carried (ADR-0026); absent when none ran.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<SuiteEvidence>,
+}
+
+/// The results of one provider suite in a build report (ADR-0026).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SuiteEvidence {
+    /// The guarded hook.
+    pub hook: String,
+    /// The suite revision the lease named.
+    pub revision: u32,
+    /// The suite digest the lease named.
+    pub digest: String,
+    /// One result per case, in the suite's order.
+    pub tests: Vec<TestResult>,
 }
 
 impl WireDocument for BuildReport {

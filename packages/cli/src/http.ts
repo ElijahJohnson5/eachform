@@ -98,14 +98,26 @@ async function readBody(incoming: IncomingMessage, max: number): Promise<Buffer 
 }
 
 /** The server's `{ "message": … }`, cleaned for printing. */
-function serverMessage(body: Buffer): string | undefined {
+/** A refusal names what to do next (ADR-0026), so its message is kept whole up to this length. */
+const MAX_SERVER_MESSAGE = 1200;
+
+/** The `message` and `code` of an error body, when it has them. */
+function serverError(body: Buffer): { message: string | undefined; code: string | undefined } {
   try {
     const parsed: unknown = JSON.parse(body.toString('utf8'));
-    const message: unknown =
-      typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'message') : undefined;
-    return typeof message === 'string' && message.length > 0 ? printable(message, 300) : undefined;
+    const field = (name: string): unknown =>
+      typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, name) : undefined;
+    const message = field('message');
+    const code = field('code');
+    return {
+      message:
+        typeof message === 'string' && message.length > 0
+          ? printable(message, MAX_SERVER_MESSAGE)
+          : undefined,
+      code: typeof code === 'string' && /^[a-z][a-z0-9_]{0,63}$/u.test(code) ? code : undefined,
+    };
   } catch {
-    return undefined;
+    return { message: undefined, code: undefined };
   }
 }
 
@@ -201,7 +213,8 @@ export class ManagementClient {
       );
     }
     if (!options.expect.includes(status)) {
-      throw new ApiError(status, serverMessage(body), traceId);
+      const error = serverError(body);
+      throw new ApiError(status, error.message, traceId, error.code);
     }
     if (body.length === 0) return { status, body: undefined, traceId };
     try {

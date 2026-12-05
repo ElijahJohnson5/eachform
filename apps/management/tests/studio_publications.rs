@@ -34,6 +34,14 @@ async fn ask(app: &Application, broker: &str, tenant: &str, offer: &str, binding
         .await
 }
 
+/// Tenant A's view of publication request `id`.
+async fn publication(app: &Application, broker: &str, id: &str) -> Value {
+    let token = session(app, broker, "tenant-a").await;
+    let response = app.get(format!("/api/v1/studio/publications/{id}")).token(&token).await;
+    response.assert_ok();
+    response.json()
+}
+
 async fn decide(app: &Application, fx: &Fixture, id: &str, verb: &str, body: Value) -> TestResponse {
     app.post(fx.env_url(&format!("/publication-requests/{id}/{verb}")))
         .token(&fx.publisher_token)
@@ -180,12 +188,106 @@ async fn a_tenant_admin_requests_and_a_publisher_approves_the_exact_artifact(app
         }))
         .await
         .assert_no_content();
-    let token = session(&app, &broker, "tenant-a").await;
-    app.get(format!("/api/v1/studio/publications/{id}"))
-        .token(&token)
+    // The revision guards job completion (ADR-0026): the runtime running it is not enough, the
+    // app's coordinated guard rollout must enforce it at that generation (ADR-0021).
+    let waiting = publication(&app, &broker, &id).await;
+    assert_eq!(waiting["state"], "deploying");
+    assert!(
+        waiting["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Waiting for the app to switch on the job.beforeComplete guard")
+    );
+    let report = |state: &str, generation: i64, artifact: &str, message: Option<&str>| {
+        json!({
+            "tenant": "tenant-a",
+            "hook": "job.beforeComplete",
+            "state": state,
+            "generation": generation,
+            "guards": [{ "feature": FEATURE, "artifact": artifact }],
+            "message": message,
+        })
+    };
+    let rollouts = fx.env_url("/guard-rollouts");
+    // Engineers cannot report rollouts: it is the publisher's (install) ability.
+    app.post(&rollouts)
+        .token(&fx.engineer_token)
+        .json(report("open", latest.generation, &second, None))
         .await
-        .assert_ok()
-        .assert_json(json!({ "state": "active" }));
+        .assert_forbidden();
+    app.post(&rollouts)
+        .token(&fx.publisher_token)
+        .json(report("staging", latest.generation, &second, None))
+        .await
+        .assert_created()
+        .assert_json(json!({ "state": "staging", "tenant": "tenant-a" }));
+    let staging = publication(&app, &broker, &id).await;
+    assert_eq!(staging["state"], "deploying");
+    assert_eq!(staging["guards"][0]["state"], "staging");
+    assert!(
+        staging["reason"]
+            .as_str()
+            .unwrap()
+            .contains("staging this revision's job.beforeComplete guard"),
+        "{staging}"
+    );
+    let refused = "activation of generation 9 refused: b has not attested readiness";
+    app.post(&rollouts)
+        .token(&fx.publisher_token)
+        .json(report("blocked", latest.generation, &second, Some(refused)))
+        .await
+        .assert_created();
+    let blocked = publication(&app, &broker, &id).await;
+    assert_eq!(blocked["state"], "blocked");
+    assert_eq!(
+        blocked["reason"],
+        format!("The app's job.beforeComplete guard rollout is blocked: {refused}")
+    );
+    assert!(
+        blocked["nextStep"]
+            .as_str()
+            .unwrap()
+            .contains("finish the guard rollout")
+    );
+    // Open, but for the earlier artifact or an older generation, is not this revision.
+    app.post(&rollouts)
+        .token(&fx.publisher_token)
+        .json(report("open", latest.generation, &first, None))
+        .await
+        .assert_created();
+    let other = publication(&app, &broker, &id).await;
+    assert_eq!(other["state"], "deploying");
+    assert!(
+        other["reason"]
+            .as_str()
+            .unwrap()
+            .contains("still enforces another job.beforeComplete guard set"),
+        "{other}"
+    );
+    app.post(&rollouts)
+        .token(&fx.publisher_token)
+        .json(report("open", latest.generation - 1, &second, None))
+        .await
+        .assert_created();
+    let older = publication(&app, &broker, &id).await;
+    assert_eq!(older["state"], "deploying");
+    assert!(
+        older["reason"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("from generation {}", latest.generation - 1)),
+        "{older}"
+    );
+    app.post(&rollouts)
+        .token(&fx.publisher_token)
+        .json(report("open", latest.generation, &second, None))
+        .await
+        .assert_created();
+    let active = publication(&app, &broker, &id).await;
+    assert_eq!(active["state"], "active");
+    assert_eq!(active["guards"][0]["generation"], latest.generation);
+    app.assert_database_has("audit_events", json!({ "action": "guard_rollout.reported" }))
+        .await;
 
     Ok(())
 }

@@ -339,11 +339,26 @@ export async function buildStatus(
 
 // --- releases -------------------------------------------------------------------------------
 
+/**
+ * A refused approval (409) as `refused: <message> (<code>)`: the provider evidence gate
+ * (ADR-0026) says what is missing and what to do, and scripts can tell the codes apart.
+ */
+export function approvalRefusal(error: unknown): never {
+  if (error instanceof ApiError && error.status === 409) {
+    const code = error.serverCode === undefined ? '' : ` (${error.serverCode})`;
+    throw new CliError(`refused: ${error.serverMessage ?? 'the approval was refused'}${code}`, {
+      traceId: error.traceId,
+    });
+  }
+  throw error;
+}
+
 export async function releaseApprove(
   context: CommandContext,
   buildId: string,
   digest: string,
   trustRootFile: string | undefined,
+  evidence: readonly string[] = [],
 ): Promise<void> {
   const trust =
     trustRootFile === undefined
@@ -368,10 +383,15 @@ export async function releaseApprove(
       `digest mismatch: build ${buildId} produced ${status.artifactDigest ?? 'no artifact'}, not ${digest}. Nothing was approved`,
     );
   }
-  const response = await context.client.request('POST', `/builds/${segment(buildId)}/approve`, {
-    body: canonicalBytes({ artifactDigest: digest }),
-    expect: [200, 201],
-  });
+  const response = await context.client
+    .request('POST', `/builds/${segment(buildId)}/approve`, {
+      body: canonicalBytes({
+        artifactDigest: digest,
+        ...(evidence.length > 0 ? { evidence } : {}),
+      }),
+      expect: [200, 201],
+    })
+    .catch(approvalRefusal);
   const envelope: SignedEnvelope = expectDocument(
     'signed-envelope',
     response.body,

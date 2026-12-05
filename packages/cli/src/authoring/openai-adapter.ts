@@ -102,7 +102,13 @@ function boundedFetch(transport: typeof fetch): typeof fetch {
   };
 }
 
-/** A safe description of an SDK failure: the kind and HTTP status, never the body. */
+const IDENTIFIER = /^[A-Za-z0-9_.[\]-]{1,64}$/;
+
+function identifier(value: unknown): string | undefined {
+  return typeof value === 'string' && IDENTIFIER.test(value) ? value : undefined;
+}
+
+/** A safe description of an SDK failure: the kind, HTTP status and error code, never the body. */
 function failure(error: unknown): AdapterUnavailableError {
   if (error instanceof AdapterUnavailableError) return error;
   // The SDK reports a transport failure as a connection error; ours (a too-large answer) is its cause.
@@ -114,7 +120,12 @@ function failure(error: unknown): AdapterUnavailableError {
     return new AdapterUnavailableError('the request was cancelled');
   }
   if (error instanceof APIError && typeof error.status === 'number') {
-    return new AdapterUnavailableError(`the provider answered HTTP ${error.status}`);
+    // The error's code and param are short identifiers (e.g. `model_not_found`, `model`) that say
+    // what was rejected; they are kept only if they look like identifiers, never free text.
+    const detail = [identifier(error.code), identifier(error.param)].filter(Boolean).join(', ');
+    return new AdapterUnavailableError(
+      `the provider answered HTTP ${error.status}${detail ? ` (${detail})` : ''}`,
+    );
   }
   if (error instanceof APIConnectionError) {
     return new AdapterUnavailableError('the provider could not be reached');
@@ -169,7 +180,8 @@ export function createOpenAiAdapter(options: OpenAiAdapterOptions): AuthoringAda
             reasoning: { effort: 'medium' },
             max_output_tokens: MAX_OUTPUT_TOKENS,
             store: false,
-            prompt_cache_key: request.brief.digest,
+            // At most 64 characters: the digest's hex, without its `sha256:` prefix.
+            prompt_cache_key: request.brief.digest.replace(/^sha256:/, '').slice(0, 64),
           },
           { signal },
         );

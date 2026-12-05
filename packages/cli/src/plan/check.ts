@@ -62,7 +62,7 @@
  * Page audiences (ADR-0023), `check-audience.ts`: `plan.audience.unknown_role` (not a role the
  * catalog declares), `plan.audience.excluded` (warning: the surface's declared roles leave it out).
  *
- * Guards (ADR-0022), `check-guards.ts`: `plan.empty`, `plan.guard.mixed`,
+ * Guards (ADR-0022, ADR-0026: with or without pages), `check-guards.ts`: `plan.empty`,
  * `plan.guard.unavailable`, `plan.guard.not_a_guard`, `plan.guard.rule_id`,
  * `plan.guard.field_unknown`, `plan.guard.condition_type`, `plan.guard.condition_value`,
  * `plan.guard.condition_depth`, `plan.guard.message_placeholder`.

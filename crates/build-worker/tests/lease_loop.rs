@@ -230,6 +230,7 @@ fn succeeded() -> BuildResult {
         diagnostics: Vec::new(),
         tests: Vec::new(),
         reproducible: Some(true),
+        evidence: Vec::new(),
     };
     let report_json = canonical_json(&report).unwrap();
     let files: BTreeMap<String, Vec<u8>> = [

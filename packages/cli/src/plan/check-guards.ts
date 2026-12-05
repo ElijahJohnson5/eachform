@@ -6,8 +6,6 @@
  * Codes (`error`):
  *
  * - `plan.empty`: the plan has neither pages nor guards
- * - `plan.guard.mixed`: guards together with pages or collections (one bundle recipe per plan
- *   for now: a guard plan is compiled, a page plan passes through declared)
  * - `plan.guard.unavailable`: the hook is not in the catalog or not authorable;
  *   `plan.guard.not_a_guard`: the contract's hook is not a `guard` that fails closed (`deny`)
  * - `plan.guard.rule_id`: two rules of one guard share an id
@@ -64,7 +62,10 @@ function memberPointers(schema: unknown, root: unknown, prefix = '', depth = 4):
   return pointers;
 }
 
-/** Whether the plan has pages, collections and guards: the recipe checks. */
+/**
+ * Whether the plan has guards; reports a plan with neither pages nor guards. Pages, collections
+ * and guards may share one plan (ADR-0026): its guards are compiled and its pages pass through.
+ */
 function checkShape(ctx: CheckContext): boolean {
   const { plan, report } = ctx;
   const pages = Object.keys(plan.pages).length > 0;
@@ -75,14 +76,6 @@ function checkShape(ctx: CheckContext): boolean {
       '/pages',
       'the plan has no pages and no guards, so it would build an empty feature',
       'Add at least one page (`pages`) or one guard (`guards`).',
-    );
-  }
-  if (guards && (pages || plan.collections !== undefined)) {
-    report(
-      'plan.guard.mixed',
-      '/guards',
-      'a plan with guards cannot also have pages or collections yet: guards are compiled, pages pass through as declared',
-      'Put the guards in a plan of their own (its own feature), with `pages: {}` and no `collections`.',
     );
   }
   return guards;

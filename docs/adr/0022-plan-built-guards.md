@@ -3,7 +3,8 @@
 - **Status:** accepted (reference slice: Installation Compliance on `job.beforeComplete`, two
   thresholds, FieldOps), confirmed by the owner on 2026-12-04; the predicate set and the nesting
   and rule limits stay tentative until another hook or feature shows what must change. The
-  one-recipe-per-plan rule is superseded by the owner decision below (pages and guards in one plan)
+  one-recipe-per-plan rule (decision 6, `plan.guard.mixed`) is superseded by ADR-0026, which
+  builds both owner decisions below: pages and guards in one plan, and the provider evidence gate
 - **Date:** 2026-12-04
 - **Spec refs:** self-service plan §9 (M3: "two structurally different trusted plans compile with
   the same emitter. One exercises an action sequence and one a mandatory direct-API guard"),
@@ -105,8 +106,17 @@ identity, authorization and the commit.
 3. **This ADR stays "accepted (reference slice)"**: it describes what was proven. The condition
    set and limits stay provisional as above.
 
-Not built yet: (1) and the release-approval evidence gate in (2) are open work, not part of
-M3 slice 5.
+Not built in M3 slice 5. Both decisions are built by the pre-M5 Installation Compliance slice
+(ADR-0026, `docs/phase0/m5-pre-installation-compliance.md`):
+
+- (1): `plan.guard.mixed` is removed. A plan with pages and guards builds one artifact whose
+  manifest pins the declared pages and the compiled guard. Studio shows a guard-bearing revision
+  `active` only after the app reports the coordinated rollout open at that generation with that
+  artifact; until then it shows `deploying` or `blocked`.
+- (2): approving a guard-bearing artifact needs passing evidence from the provider's suite for
+  each guarded hook, recorded by the build on exactly that artifact, for the current suite
+  revision and the active contract. The author's `--acceptance` cases never count. Approved
+  revisions are grandfathered.
 
 ## Verification
 

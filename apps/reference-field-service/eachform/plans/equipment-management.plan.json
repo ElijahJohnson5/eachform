@@ -6,7 +6,7 @@
     "description": "Equipment management: the equipment used on each job (name, serial number, condition and notes), added and edited from the job, plus a list of equipment needing attention across jobs."
   },
   "pins": {
-    "catalog": "sha256:d2634baa65541cd19da7c9cfe41378f53587ec8d4230ceaa0121adf20b2e8c35",
+    "catalog": "sha256:66790545f1d0515b2053dbcbb83a19a3d61ae4d2e23da5f3f51f669eb9992ddc",
     "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869"
   },
   "permissions": ["jobs.read"],

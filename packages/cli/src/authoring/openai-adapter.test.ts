@@ -66,6 +66,8 @@ describe('createOpenAiAdapter', () => {
       reasoning: { effort: 'medium' },
       store: false,
     });
+    // The API caps prompt_cache_key at 64 characters.
+    expect(body.prompt_cache_key).toMatch(/^[0-9a-f]{64}$/);
     expect(body.input).toHaveLength(3);
     expect(JSON.stringify(body.input[0])).toContain('earlier');
     expect(body.input[1]).toEqual({ role: 'assistant', content: '{"kind":"x"}' });
@@ -90,7 +92,30 @@ describe('createOpenAiAdapter', () => {
     [
       'an HTTP error',
       Response.json({ error: { message: `bad key ${KEY}` } }, { status: 401 }),
-      /HTTP 401/,
+      /HTTP 401$/,
+    ],
+    [
+      'a rejected request, with its code and param',
+      Response.json(
+        {
+          error: {
+            message: `no such model, key ${KEY}`,
+            code: 'model_not_found',
+            param: 'model',
+            type: 'invalid_request_error',
+          },
+        },
+        { status: 400 },
+      ),
+      /HTTP 400 \(model_not_found, model\)$/,
+    ],
+    [
+      'a rejected request whose code is free text',
+      Response.json(
+        { error: { message: 'x', code: `key ${KEY} is bad`, param: null } },
+        { status: 400 },
+      ),
+      /HTTP 400$/,
     ],
     [
       'an incomplete response',

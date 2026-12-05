@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/build-report.schema.json",
   "title": "BuildReport",
-  "description": "What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.",
+  "description": "What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. `evidence` (optional, ADR-0026) holds the results of the provider suites the lease carried, one entry per suite the worker ran, with the same test result shape as `tests`; a failing provider suite never fails the build (drafts build without evidence) and is never counted in `tests`. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "outcome", "stages", "diagnostics", "tests", "reproducible"],
@@ -40,27 +40,42 @@
         }
       }
     },
-    "tests": {
+    "tests": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/testResult" } },
+    "reproducible": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+    "evidence": {
+      "description": "Provider suite results (ADR-0026): the hook, the suite's revision and digest as the lease named them, and each case's result.",
       "type": "array",
-      "maxItems": 128,
+      "maxItems": 4,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "outcome"],
+        "required": ["hook", "revision", "digest", "tests"],
         "properties": {
-          "name": {
-            "description": "Test name as written in the feature's acceptance fixtures (plain text, at most 128 code points).",
-            "type": "string",
-            "$ref": "common.schema.json#/$defs/message",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "outcome": { "type": "string", "enum": ["passed", "failed"] },
-          "expected": { "description": "Expected result (any JSON)." },
-          "actual": { "description": "Actual result (any JSON)." }
+          "hook": { "$ref": "common.schema.json#/$defs/primitiveName" },
+          "revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+          "digest": { "$ref": "common.schema.json#/$defs/digest" },
+          "tests": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/testResult" } }
         }
       }
-    },
-    "reproducible": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
+    }
+  },
+  "$defs": {
+    "testResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "outcome"],
+      "properties": {
+        "name": {
+          "description": "Test name as written in the feature's acceptance fixtures (plain text, at most 128 code points).",
+          "type": "string",
+          "$ref": "common.schema.json#/$defs/message",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "outcome": { "type": "string", "enum": ["passed", "failed"] },
+        "expected": { "description": "Expected result (any JSON)." },
+        "actual": { "description": "Actual result (any JSON)." }
+      }
+    }
   }
 }

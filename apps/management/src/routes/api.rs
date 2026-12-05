@@ -6,9 +6,9 @@ use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::actions::studio_candidates::MAX_BODY_BYTES as MAX_CANDIDATE_BYTES;
 use crate::actions::studio_conversations as conversations;
 use crate::http::handlers::api::{
-    build_approvals, build_worker, builds, contract_activations, contracts, drafts, installation_disables,
-    installation_rollbacks, installations, me, publication_requests, runtime, studio, studio_candidates,
-    studio_conversations, studio_publishing,
+    build_approvals, build_evidence, build_worker, builds, contract_activations, contracts, drafts, guard_rollouts,
+    guard_suites, installation_disables, installation_rollbacks, installations, me, publication_requests, runtime,
+    studio, studio_candidates, studio_conversations, studio_publishing,
 };
 use crate::http::handlers::studio_drafts;
 use crate::support::blobs::MAX_BLOB_BYTES;
@@ -60,6 +60,13 @@ pub fn routes(route: &mut Router) {
                 .post("/features/{feature}/drafts", drafts::store)
                 .middleware(LimitBody::bytes(MAX_BUNDLE_BODY_BYTES));
             route.post("/features/{feature}/drafts/{revision}/builds", builds::store);
+            route
+                .post("/features/{feature}/suites", guard_suites::store)
+                .middleware(LimitBody::bytes(crate::actions::guard_suites::MAX_BODY_BYTES));
+            route.get("/features/{feature}/suites", guard_suites::index);
+            route
+                .post("/environments/{environment}/guard-rollouts", guard_rollouts::store)
+                .middleware(LimitBody::bytes(crate::actions::guard_rollouts::MAX_BODY_BYTES));
             route.put(
                 "/environments/{environment}/installations/{tenant}/{feature}",
                 installations::update,
@@ -91,6 +98,7 @@ pub fn routes(route: &mut Router) {
 
         route.get("/builds/{id}", builds::show);
         route.post("/builds/{id}/approve", build_approvals::store);
+        route.get("/builds/{id}/evidence", build_evidence::show);
 
         route.prefix("/build-worker").group(|route| {
             route.post("/lease", build_worker::lease);

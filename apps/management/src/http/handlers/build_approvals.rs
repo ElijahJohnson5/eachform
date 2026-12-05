@@ -31,7 +31,7 @@ pub async fn store(
         return Err(RegistryError::not_found());
     }
     web::on_field(
-        releases::approve(&member, &Trace::new(), id, &form.artifact_digest).await,
+        releases::approve(&member, &Trace::new(), id, &form.artifact_digest, &[]).await,
         "artifact_digest",
     )?;
     inertia::flash("toast", "Artifact approved and signed.")?;

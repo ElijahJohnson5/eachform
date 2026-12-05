@@ -7,15 +7,24 @@ use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use crate::actions::access::{Member, Trace};
-use crate::actions::{audit, builds};
+use crate::actions::{audit, builds, guard_evidence};
 use crate::models::{Ability, Artifact, ArtifactFile, BuildStatus};
 use crate::services::signer;
 use crate::support::errors::{OrNotFound, RegistryError};
 use crate::support::{blobs, digest, json};
 
 /// Approves a build's artifact and returns its signed envelope. The digest the publisher saw
-/// must equal the build's; approving again returns the same envelope.
-pub async fn approve(member: &Member, trace: &Trace, build_id: Uuid, artifact_digest: &str) -> laravel::Result<Value> {
+/// must equal the build's; approving again returns the same envelope. A guard-bearing artifact
+/// needs passing provider evidence first (ADR-0026, [`guard_evidence::require`]); `evidence` are
+/// the evidence digests the publisher reviewed, if they quote any. An artifact that is already
+/// approved is never re-evaluated, so approvals from before the gate stand.
+pub async fn approve(
+    member: &Member,
+    trace: &Trace,
+    build_id: Uuid,
+    artifact_digest: &str,
+    evidence: &[String],
+) -> laravel::Result<Value> {
     member.authorize(Ability::Approve)?;
     digest::require_digest(artifact_digest)?;
     let run = builds::find(member, build_id).await?;
@@ -34,6 +43,7 @@ pub async fn approve(member: &Member, trace: &Trace, build_id: Uuid, artifact_di
     if let Some(envelope) = &artifact.envelope_digest {
         return blobs::get_json(envelope).await;
     }
+    guard_evidence::require(&artifact, run.environment_id, evidence).await?;
 
     let descriptor: ArtifactDescriptor = json::from_value(artifact.descriptor.clone())?;
     let envelope = signer::resolve().await?.sign(&descriptor)?;
@@ -70,6 +80,7 @@ pub async fn approve(member: &Member, trace: &Trace, build_id: Uuid, artifact_di
                     "digest": artifact.digest,
                     "version": artifact.version,
                     "buildRunId": run.id.to_string(),
+                    "evidence": evidence,
                 })),
                 ..Default::default()
             },

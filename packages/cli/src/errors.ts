@@ -38,14 +38,22 @@ export class ApiError extends CliError {
   readonly status: number;
   declare readonly traceId: string;
   readonly serverMessage: string | undefined;
+  /** The refusal code of the answer (`evidence_missing`, `stale_revision`, …), when it has one. */
+  readonly serverCode: string | undefined;
 
-  constructor(status: number, serverMessage: string | undefined, traceId: string) {
+  constructor(
+    status: number,
+    serverMessage: string | undefined,
+    traceId: string,
+    serverCode?: string,
+  ) {
     const hint = HINTS[status] ?? 'Unexpected answer from the management API.';
     const server = serverMessage ? ` ${serverMessage}` : '';
     super(`HTTP ${status}.${server} ${hint}`.replaceAll(/\s+/g, ' ').trim(), { traceId });
     this.name = 'ApiError';
     this.status = status;
     this.serverMessage = serverMessage;
+    this.serverCode = serverCode;
   }
 }
 

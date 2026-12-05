@@ -1,0 +1,66 @@
+{
+  "fixtures": 1,
+  "feature": "installation-compliance",
+  "description": "Synthetic FieldOps data for previewing Installation Compliance: one sample commercial job and its inspections. No customer data.",
+  "pageContext": {
+    "jobId": "sample-job-1",
+    "recordId": "sample-check-1"
+  },
+  "resources": {
+    "jobs.get": {
+      "id": "sample-job-1",
+      "kind": "commercial",
+      "valueCents": 650000,
+      "status": "in_progress",
+      "photoCount": 3,
+      "verifiedPhotoCount": 3,
+      "checklistComplete": false,
+      "supervisorApproved": false
+    }
+  },
+  "records": {
+    "checklists": [
+      {
+        "id": "sample-check-1",
+        "version": 1,
+        "createdAt": "2026-11-30T08:00:00.000Z",
+        "updatedAt": "2026-11-30T08:00:00.000Z",
+        "updatedBy": "sample-supervisor",
+        "body": {
+          "jobId": "sample-job-1",
+          "status": "outstanding",
+          "note": "Rooftop array, east side."
+        }
+      },
+      {
+        "id": "sample-check-2",
+        "version": 1,
+        "createdAt": "2026-11-30T08:00:00.000Z",
+        "updatedAt": "2026-11-30T08:00:00.000Z",
+        "updatedBy": "sample-supervisor",
+        "body": {
+          "jobId": "sample-job-2",
+          "status": "recorded"
+        }
+      }
+    ]
+  },
+  "samples": [
+    {
+      "id": "supervisor",
+      "label": "A supervisor at your organization",
+      "roles": ["supervisor"]
+    },
+    {
+      "id": "technician",
+      "label": "A technician at your organization",
+      "roles": ["technician"]
+    },
+    {
+      "id": "other-organization",
+      "label": "A supervisor at another organization",
+      "roles": ["supervisor"],
+      "otherOrganization": true
+    }
+  ]
+}

@@ -122,7 +122,7 @@ stage name.
 | `signing-key`                    | 1 KiB     | 2         | `privateKey` ends with `publicKey`                                                                                                                                                                       |
 | `runtime-sync-response`          | 3200 KiB  | 13        | Both envelopes' checks; the index names the snapshot's object digest, generation, app and environment                                                                                                    |
 | `build-lease-request`            | 1 KiB     | 2         |                                                                                                                                                                                                          |
-| `build-lease`                    | 2688 KiB  | 66        | `leaseExpiresAt` exists; `source.feature` = `feature`; embedded source and contract checks                                                                                                               |
+| `build-lease`                    | 2944 KiB  | 66        | `leaseExpiresAt` exists; `source.feature` = `feature`; embedded source and contract checks; optional provider `suites` (ADR-0026)                                                                        |
 | `build-heartbeat-request`        | 1 KiB     | 2         |                                                                                                                                                                                                          |
 | `build-heartbeat-response`       | 1 KiB     | 2         | `leaseExpiresAt` exists                                                                                                                                                                                  |
 | `build-complete-request`         | 320 KiB   | 6         | `descriptor` exactly when `succeeded`; descriptor checks; `descriptor.build.report` = `report`                                                                                                           |
@@ -556,7 +556,7 @@ anchor). A plan that fails the schema gets one `plan.schema` diagnostic per dist
 the offending value, with `oneOf`/`anyOf` failures explained by the closest alternative
 (`explainSchema` in `packages/protocol`).
 
-A plan may instead declare `guards` (ADR-0022): per authorable guard hook, up to 8 deny-only rules
+A plan may also declare `guards` (ADR-0022): per authorable guard hook, up to 8 deny-only rules
 `{ id, when?, require, deny { reasonCode, message } }` over JSON pointers into the hook input,
 with `all`/`any`, `field` with one of `equals`/`atLeast`/`atMost`/`greaterThan`/`lessThan`,
 `count` (array length) and `present`. The first applying rule whose `require` fails denies; a
@@ -564,7 +564,10 @@ missing or mistyped field never satisfies a comparison. `plan check` explains un
 unknown fields and mistyped or impossible comparisons (`plan.guard.*`). `plan build` writes a
 source bundle (`feature.json`, a generated `hooks/<hook>.ts` that calls the guest SDK's
 `defineRuleGuard` with the rules as canonical JSON, optional `tests/acceptance.json`) for the build
-worker to compile like any guard. A plan has pages or guards, not both (`plan.guard.mixed`).
+worker to compile like any guard. A plan with pages and guards (ADR-0026) adds its page trees and
+`storage.json` to that bundle, pinned by the template's `pages` and `storage`, so one artifact
+carries both. Approving an artifact with guards needs passing evidence from the provider's own
+suite (`build-report.evidence`, never the author's acceptance cases).
 
 ## Submitting
 

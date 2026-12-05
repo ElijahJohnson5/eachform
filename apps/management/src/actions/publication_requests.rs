@@ -13,9 +13,9 @@ use crate::actions::access::{Actor, Member, Trace};
 use crate::actions::installations::{self, DesiredInstallation};
 use crate::actions::publication_binding::{self, Subject};
 use crate::actions::studio::Principal;
-use crate::actions::{audit, releases};
+use crate::actions::{audit, guard_evidence, releases};
 use crate::models::{
-    Ability, DesiredState, Environment, ExternalTenant, HostApplication, PublicationKind, PublicationRequest,
+    Ability, Artifact, DesiredState, Environment, ExternalTenant, HostApplication, PublicationKind, PublicationRequest,
     PublicationState, StudioOffer,
 };
 use crate::support::errors::{OrNotFound, Refusal, RegistryError};
@@ -37,6 +37,9 @@ pub struct Ask {
 pub struct Approval {
     pub artifact_digest: String,
     pub binding_digest: String,
+    /// The provider evidence the publisher reviewed (ADR-0026), by digest.
+    #[serde(default)]
+    pub evidence: Vec<String>,
 }
 
 /// `POST …/publication-requests/{id}/refuse`.
@@ -235,7 +238,14 @@ pub async fn approve(
     }
     let subject = current_subject(&environment, &request).await?;
     fresh(&request, &subject).await?;
-    releases::approve(member, trace, subject.run.id, &approval.artifact_digest).await?;
+    releases::approve(
+        member,
+        trace,
+        subject.run.id,
+        &approval.artifact_digest,
+        &approval.evidence,
+    )
+    .await?;
 
     Box::pin(db::transaction(async |_| {
         let request_id = request.id;
@@ -420,6 +430,12 @@ async fn record(
 /// What the provider sees of a request.
 pub async fn view(request: &PublicationRequest) -> laravel::Result<Value> {
     let tenant = ExternalTenant::find(request.tenant_id).await?.or_not_found()?;
+    let evidence = if request.state == PublicationState::AwaitingApproval {
+        let artifact = Artifact::find(request.artifact_id).await?.or_not_found()?;
+        guard_evidence::status(&artifact, Some(request.environment_id)).await?
+    } else {
+        None
+    };
     Ok(json!({
         "id": request.id,
         "kind": request.kind,
@@ -434,5 +450,6 @@ pub async fn view(request: &PublicationRequest) -> laravel::Result<Value> {
         "requestedAt": request.created_at,
         "decidedAt": request.decided_at,
         "reason": request.decision_reason,
+        "evidence": evidence,
     }))
 }

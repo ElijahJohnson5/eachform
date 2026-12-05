@@ -25,6 +25,7 @@ export default defineConfig({
       'src/issues-managed.e2e.ts',
       'src/guard-rollout.e2e.ts',
       'src/plan-guards.e2e.ts',
+      'src/installation-compliance.e2e.ts',
     ],
     globalSetup: ['src/global-setup.ts'],
     // One shared database, runtime and app: test files run one after another.

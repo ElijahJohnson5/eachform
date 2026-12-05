@@ -22,6 +22,11 @@ const APP_DIR = `${REPO}apps/reference-field-service`;
 /** The dev signing keys and trust root (`mise run keys:dev`). */
 export const DEV_KEYS = `${REPO}target/dev-keys/`;
 export const TRUST_ROOT = `${DEV_KEYS}trust-root.json`;
+/** The provider's behavioural suites for the completion guard (ADR-0026), by threshold. */
+export const SUITES = {
+  5000: `${REPO}apps/reference-field-service/eachform/suites/installation-compliance-5000.suite.json`,
+  2500: `${REPO}apps/reference-field-service/eachform/suites/installation-compliance-2500.suite.json`,
+} as const;
 
 /** What `eachform:seed-dev` creates. */
 export const ORG = 'acme';

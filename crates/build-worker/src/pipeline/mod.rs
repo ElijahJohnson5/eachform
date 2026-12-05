@@ -4,7 +4,7 @@
 //! | ---------- | ---------------------------------------------------------------------------------------- |
 //! | `validate` | Source bundle rules ([`crate::source`]); the manifest template ([`crate::template`]) or, for a declarative bundle, its built manifest ([`crate::declared`], passed through unchanged); the contract decodes; every JSON file parses strictly; the fixtures decode; then the provisional artifact (manifest, UI trees, storage) passes the runtime's own bundle verification against the contract, without guards. Nothing has run yet. |
 //! | `compile`  | The guards compile in a fresh build container ([`crate::sandbox`]); the output is collected strictly; the final artifact (with modules) passes the runtime's verification again, now loading every module through `SandboxEngine::load` (shape and compile budget). With the reproducibility check, a second container builds the same source and the module digests are compared. |
-//! | `test`     | The acceptance fixtures run against the verified artifact in the runtime sandbox ([`crate::acceptance`]). |
+//! | `test`     | The acceptance fixtures run against the verified artifact in the runtime sandbox ([`crate::acceptance`]). Then the lease's provider suites run on the same artifact ([`crate::evidence`]): reported as `evidence`, never failing the build. |
 //!
 //! Untrusted source never runs on the host: only the build container executes the guest
 //! toolchain (and the guard's top-level code, which Wizer runs at build time). The host side only
@@ -19,13 +19,14 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use eachform_protocol::ContractBundle;
+use eachform_protocol::{ContractBundle, SuiteEvidence};
 use eachform_runtime::sandbox::{CompileBudget, EngineConfig, SandboxEngine};
 use jsonschema::Validator;
 
 use crate::acceptance::Fixtures;
 use crate::declared::{self, Declared};
 use crate::diag::Diagnostic;
+use crate::evidence::{self, Suite};
 use crate::report::{ArtifactDescriptor, BuildReport, Stage, StageName, StageOutcome, TestResult};
 use crate::sandbox::{BuildSandbox, SandboxConfig, SandboxError};
 use crate::source::SourceBundle;
@@ -61,6 +62,8 @@ pub struct BuildInput<'a> {
     pub build_run_id: &'a str,
     /// Set to stop the build early (its container is killed; the result is retryable).
     pub cancel: Option<&'a AtomicBool>,
+    /// The provider's suites from the lease (ADR-0026); none for a local build without `--suite`.
+    pub suites: &'a [Suite],
 }
 
 /// A built artifact.
@@ -166,6 +169,7 @@ struct Run {
     stages: Vec<Stage>,
     diagnostics: Vec<Diagnostic>,
     tests: Vec<TestResult>,
+    evidence: Vec<SuiteEvidence>,
     reproducible: Option<bool>,
     retryable: bool,
 }
@@ -258,6 +262,22 @@ impl Builder {
 
         let started = Instant::now();
         let tested = test(&validated, &feature, &mut run);
+        if tested {
+            let guarded: Vec<&str> = validated
+                .template
+                .guards()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            run.evidence = evidence::run(
+                input.suites,
+                &guarded,
+                &feature,
+                &validated.contract,
+                &validated.schemas,
+                &mut run.diagnostics,
+            );
+        }
         run.stage(StageName::Test, tested, started);
         let built = tested.then_some((files, validated));
         finish(run, built, input, self)

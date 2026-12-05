@@ -275,6 +275,20 @@ export const recordInspectionAction = eachform.action('jobs.recordInspection', {
     properties: { checklistComplete: { type: 'boolean' } },
   }),
   permissions: ['inspections.write'],
+  // Offered to feature plans (ADR-0026) so a plan's checklist workflow records the real host
+  // checklist the completion guard reads: the app keeps its own writer rule below.
+  catalog: {
+    authorable: true,
+    meaning:
+      "panelsSecured, wiringChecked and labelsApplied are the three items of the installation checklist; only when all three are true does the job's checklist become complete.",
+    relationships: [{ type: 'names', field: '/jobId', entity: 'job', target: 'resource:jobs.get' }],
+    effect: {
+      description:
+        "When all three items are confirmed, marks the job's checklist complete in the app's own records (job_checklists), at most once and never withdrawn; otherwise writes nothing.",
+    },
+    // The job's technician, or a supervisor or admin of the organization (the app checks the job).
+    roles: ['technician', 'supervisor', 'admin'],
+  },
   // The app's writer rule for the checklist: the job's technician, or a supervisor or admin of
   // the organization, on an open job. recordInspection checks again under the job row lock.
   authorize: async ({ host, input }) => canRecordEvidence(host, input.jobId),
@@ -373,8 +387,8 @@ eachform.pageSurface('custom.page', {
   permissions: ['jobs.read'],
   resources: ['jobs.list', 'jobs.get'],
   // Actions a page's action sequence may run (ADR-0018); each installation is granted their
-  // permissions separately.
-  actions: ['jobs.addInternalNote'],
+  // permissions separately. jobs.recordInspection: the checklist workflow of a plan (ADR-0026).
+  actions: ['jobs.addInternalNote', 'jobs.recordInspection'],
   navigation: { placement: 'main', description: 'The main navigation of the signed-in app.' },
   recordContext: 'recordId',
   // Feature records anchored to a job follow the app's own rule for data kept about a job

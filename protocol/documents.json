@@ -168,7 +168,7 @@
     },
     "build-lease": {
       "schema": "build-lease.schema.json",
-      "maxBytes": 2752512,
+      "maxBytes": 3014656,
       "maxDepth": 66
     },
     "build-heartbeat-request": {

@@ -282,7 +282,7 @@ export const DOCUMENTS: Readonly<Record<DocumentName, DocumentSpec>> = {
   "build-lease": {
     "schema": "build-lease.schema.json",
     "schemaId": "https://eachform.invalid/protocol/v1/build-lease.schema.json",
-    "maxBytes": 2752512,
+    "maxBytes": 3014656,
     "maxDepth": 66
   },
   "build-heartbeat-request": {
@@ -531,7 +531,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/approve-request.schema.json",
     "title": "ApproveRequest",
-    "description": "Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `eachform/artifact`); approval is bound to the digest and idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+    "description": "Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `eachform/artifact`); approval is bound to the digest and idempotent. For an artifact with guards, approval requires passing evidence of the provider's current behavioural suite for every guarded hook, recorded for exactly this artifact (ADR-0026); `evidence` optionally names the evidence documents the publisher reviewed, by digest, and the control plane refuses evidence of another artifact, a failed or stale run, or a missing one, with the reason. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -540,6 +540,15 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "properties": {
       "artifactDigest": {
         "$ref": "common.schema.json#/$defs/digest"
+      },
+      "evidence": {
+        "description": "Digests of the provider evidence documents the publisher reviewed (ADR-0026), at most one per guarded hook.",
+        "type": "array",
+        "maxItems": 4,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "common.schema.json#/$defs/digest"
+        }
       }
     }
   },
@@ -767,7 +776,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/build-lease.schema.json",
     "title": "BuildLease",
-    "description": "`200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-eachform-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.",
+    "description": "`200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-eachform-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. `suites` (optional, ADR-0026) are the provider-owned behavioural suites of this feature, the current revision per guarded hook: the worker runs each suite whose hook the built artifact guards against the verified artifact and reports the results as the build report's `evidence`; they are never part of the source, never shown to the build container and never the author's `tests/acceptance.json`. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2944 KiB (the source's 1536 KiB, the contract's 1024 KiB, four suites of at most 64 KiB and headroom), depth 66.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -808,6 +817,37 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "contract": {
         "$ref": "contract-bundle.schema.json"
+      },
+      "suites": {
+        "description": "Provider suites (ADR-0026), at most one per hook. `fixtures` is an acceptance fixture document (`{ protocol: 1, guards: [...] }`, the build worker's `tests/acceptance.json` format, guard cases of `hook` only); `digest` is the sha256 of its RFC 8785 canonical bytes (at most 64 KiB, enforced by the control plane when the suite is pushed) and `revision` the provider's revision number of the suite.",
+        "type": "array",
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hook",
+            "revision",
+            "digest",
+            "fixtures"
+          ],
+          "properties": {
+            "hook": {
+              "$ref": "common.schema.json#/$defs/primitiveName"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "digest": {
+              "$ref": "common.schema.json#/$defs/digest"
+            },
+            "fixtures": {
+              "type": "object"
+            }
+          }
+        }
       }
     }
   },
@@ -815,7 +855,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/build-report.schema.json",
     "title": "BuildReport",
-    "description": "What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.",
+    "description": "What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. `evidence` (optional, ADR-0026) holds the results of the provider suites the lease carried, one entry per suite the worker ran, with the same test result shape as `tests`; a failing provider suite never fails the build (drafts build without evidence) and is never counted in `tests`. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -917,34 +957,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "type": "array",
         "maxItems": 128,
         "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "name",
-            "outcome"
-          ],
-          "properties": {
-            "name": {
-              "description": "Test name as written in the feature's acceptance fixtures (plain text, at most 128 code points).",
-              "type": "string",
-              "$ref": "common.schema.json#/$defs/message",
-              "minLength": 1,
-              "maxLength": 128
-            },
-            "outcome": {
-              "type": "string",
-              "enum": [
-                "passed",
-                "failed"
-              ]
-            },
-            "expected": {
-              "description": "Expected result (any JSON)."
-            },
-            "actual": {
-              "description": "Actual result (any JSON)."
-            }
-          }
+          "$ref": "#/$defs/testResult"
         }
       },
       "reproducible": {
@@ -956,6 +969,73 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "null"
           }
         ]
+      },
+      "evidence": {
+        "description": "Provider suite results (ADR-0026): the hook, the suite's revision and digest as the lease named them, and each case's result.",
+        "type": "array",
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hook",
+            "revision",
+            "digest",
+            "tests"
+          ],
+          "properties": {
+            "hook": {
+              "$ref": "common.schema.json#/$defs/primitiveName"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "digest": {
+              "$ref": "common.schema.json#/$defs/digest"
+            },
+            "tests": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "$ref": "#/$defs/testResult"
+              }
+            }
+          }
+        }
+      }
+    },
+    "$defs": {
+      "testResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "outcome"
+        ],
+        "properties": {
+          "name": {
+            "description": "Test name as written in the feature's acceptance fixtures (plain text, at most 128 code points).",
+            "type": "string",
+            "$ref": "common.schema.json#/$defs/message",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed"
+            ]
+          },
+          "expected": {
+            "description": "Expected result (any JSON)."
+          },
+          "actual": {
+            "description": "Actual result (any JSON)."
+          }
+        }
       }
     }
   },

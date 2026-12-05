@@ -37,6 +37,8 @@ describe('the next step for a Studio draft', () => {
     expect(following(waiting)).toBe(true);
     const active = draftStep(2, [build({ publication: { state: 'active' } })]);
     expect(following(active)).toBe(false);
+    // A guard rollout the app has not finished (ADR-0026) can still become active.
+    expect(following(draftStep(2, [build({ publication: { state: 'blocked' } })]))).toBe(true);
     // A stale or refused request may be reviewed and requested again.
     expect(draftStep(2, [build({ publication: { state: 'stale' } })])).toEqual({
       kind: 'review',

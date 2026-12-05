@@ -45,6 +45,7 @@ import {
   ORG,
   recreateDatabase,
   REPO,
+  SUITES,
   withDatabase,
 } from './managed/stack.ts';
 import { openJob, sidebar, signIn } from './pages.ts';
@@ -463,6 +464,18 @@ describe('Phase 3 exit gate: managed mode', () => {
       );
       const contractOnly = await activeGeneration(1);
 
+      // The provider's own behavioural suite for the guard (ADR-0026): the build runs it on the
+      // artifact, and approval needs it to pass.
+      await eachform(
+        'publisher',
+        'suite',
+        'push',
+        SUITES[5000],
+        '--app',
+        APP,
+        '--feature',
+        FEATURE,
+      );
       const build = await timed('a build', () => pushAndBuild(EXAMPLE));
       artifactV1 = build.artifactDigest;
 

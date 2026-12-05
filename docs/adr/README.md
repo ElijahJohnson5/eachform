@@ -31,5 +31,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0023](0023-conversational-draft-authoring.md)                    | Conversational draft authoring in Studio: declared roles, scoped brief, checked drafts, three adapters | accepted (scripted); providers tentative |
 | [0024](0024-studio-draft-publication.md)                          | Publishing a Studio draft: tenant-scoped build, draft-bound review, provider approval                  | accepted (reference); parts tentative    |
 | [0025](0025-refining-studio-published-revisions.md)               | Refining a Studio-published revision: lineage by installed artifact, verified and re-lowered           | accepted (reference); parts tentative    |
+| [0026](0026-mixed-plans-and-provider-evidence.md)                 | One plan for pages and guards; provider evidence gates guard approval; active means enforced           | accepted (reference); parts tentative    |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).
