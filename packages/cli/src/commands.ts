@@ -18,6 +18,7 @@ import type {
   BuildReport,
   BuildStatus,
   DocumentName,
+  DocumentTypes,
   InstallationState,
   SignedEnvelope,
 } from '@eachform/protocol';
@@ -69,10 +70,14 @@ export const check = {
   name: (value: string, what: string): string => requireMatch(value, NAME, what),
 };
 
-const segment = (value: string): string => encodeURIComponent(value);
+export const segment = (value: string): string => encodeURIComponent(value);
 
 /** Validates an API answer as its protocol document. */
-function expectDocument<N extends DocumentName>(name: N, value: unknown, traceId: string) {
+export function expectDocument<N extends DocumentName>(
+  name: N,
+  value: unknown,
+  traceId: string,
+): DocumentTypes[N] {
   try {
     return parseDocument(name, canonicalBytes(value));
   } catch (error) {
@@ -84,7 +89,7 @@ function expectDocument<N extends DocumentName>(name: N, value: unknown, traceId
   }
 }
 
-function emitJson(context: CommandContext, value: unknown): void {
+export function emitJson(context: CommandContext, value: unknown): void {
   context.stdout(JSON.stringify(value, null, 2));
 }
 
@@ -102,26 +107,39 @@ export function readLocal(path: string, max: number, what: string): Uint8Array {
 
 // --- contracts ------------------------------------------------------------------------------
 
-export async function contractsPush(
+/** What {@link registerContract} registered. */
+export interface ContractRegistered {
+  readonly digest: string;
+  readonly id: string;
+  readonly created: boolean;
+  readonly traceId: string;
+  readonly catalog?: { readonly digest: string; readonly created: boolean };
+  /** The API's registration document (`contract-registration`). */
+  readonly registration: unknown;
+}
+
+/**
+ * Registers a contract bundle (and the catalog derived from it) for `app`/`environment` after
+ * checking both locally; the control plane's digests must equal the local ones.
+ */
+export async function registerContract(
   context: CommandContext,
-  file: string,
+  contractBytes: Uint8Array,
   app: string,
   environment: string,
-  catalog?: string,
-): Promise<void> {
-  // Checked before anything is sent: a bad catalog file registers nothing.
-  const catalogBytes = catalog === undefined ? undefined : readCatalog(catalog, app, environment);
-  const bytes = readLocal(file, DOCUMENTS['contract-bundle'].maxBytes, 'the contract');
+  catalogBytes?: Uint8Array,
+  what = 'the contract',
+): Promise<ContractRegistered> {
   let bundle;
   try {
-    bundle = parseDocument('contract-bundle', bytes);
+    bundle = parseDocument('contract-bundle', contractBytes);
   } catch (error) {
     if (!(error instanceof ProtocolError)) throw error;
-    throw new CliError(`${file} is not a valid contract bundle (${error.stage}): ${error.message}`);
+    throw new CliError(`${what} is not a valid contract bundle (${error.stage}): ${error.message}`);
   }
   if (bundle.appId !== app || bundle.environment !== environment) {
     throw new CliError(
-      `${file} is for app ${bundle.appId}, environment ${bundle.environment}; this pushes to ${app}/${environment}. Export the contract for that environment`,
+      `${what} is for app ${bundle.appId}, environment ${bundle.environment}; this pushes to ${app}/${environment}. Export the contract for that environment`,
     );
   }
   const local = digestJson(bundle);
@@ -133,36 +151,59 @@ export async function contractsPush(
   const registration = expectDocument('contract-registration', response.body, response.traceId);
   if (registration.digest !== local) {
     throw new CliError(
-      `the control plane registered digest ${registration.digest}, but the file's digest is ${local}`,
+      `the control plane registered digest ${registration.digest}, but the local digest is ${local}`,
       { traceId: response.traceId },
     );
   }
-  const registered =
+  const catalog =
     catalogBytes === undefined
       ? undefined
       : await pushCatalog(context, catalogBytes, registration.digest, app, environment);
+  return {
+    digest: registration.digest,
+    id: registration.id,
+    created: response.status === 201,
+    traceId: response.traceId,
+    registration,
+    ...(catalog === undefined ? {} : { catalog }),
+  };
+}
+
+export async function contractsPush(
+  context: CommandContext,
+  file: string,
+  app: string,
+  environment: string,
+  catalog?: string,
+): Promise<void> {
+  // Checked before anything is sent: a bad catalog file registers nothing.
+  const catalogBytes = catalog === undefined ? undefined : readCatalog(catalog, app, environment);
+  const bytes = readLocal(file, DOCUMENTS['contract-bundle'].maxBytes, 'the contract');
+  const registered = await registerContract(context, bytes, app, environment, catalogBytes, file);
   if (context.json) {
     return emitJson(
       context,
-      registered === undefined ? registration : { ...registration, catalog: registered },
+      registered.catalog === undefined
+        ? registered.registration
+        : { ...Object(registered.registration), catalog: registered.catalog },
     );
   }
   context.stdout(
-    `${response.status === 201 ? 'registered' : 'already registered'} contract ${registration.digest}`,
+    `${registered.created ? 'registered' : 'already registered'} contract ${registered.digest}`,
   );
-  if (registered !== undefined) {
+  if (registered.catalog !== undefined) {
     context.stdout(
-      `${registered.created ? 'registered' : 'already registered'} capability catalog ${registered.digest}`,
+      `${registered.catalog.created ? 'registered' : 'already registered'} capability catalog ${registered.catalog.digest}`,
     );
   }
-  context.stdout(`  id: ${registration.id}`);
+  context.stdout(`  id: ${registered.id}`);
   context.stdout(
-    `  activate it with: eachform contracts activate ${registration.digest} --app ${app} --env ${environment}`,
+    `  activate it with: eachform contracts activate ${registered.digest} --app ${app} --env ${environment}`,
   );
 }
 
 /** Reads and checks a capability catalog for `app`/`environment`; returns its canonical bytes. */
-function readCatalog(path: string, app: string, environment: string): Uint8Array {
+export function readCatalog(path: string, app: string, environment: string): Uint8Array {
   const bytes = readLocal(path, DOCUMENTS['capability-catalog'].maxBytes, 'the capability catalog');
   let catalog;
   try {
@@ -302,19 +343,19 @@ function printReport(context: CommandContext, report: BuildReport): void {
   );
 }
 
-function printBuild(context: CommandContext, status: BuildStatus): void {
+export function printBuild(context: CommandContext, status: BuildStatus): void {
   context.stdout(`build ${status.id}: ${status.state} (attempts: ${status.attempts})`);
   if (status.report) printReport(context, status.report);
   if (status.artifactDigest) context.stdout(`  artifact: ${status.artifactDigest}`);
 }
 
-async function fetchBuild(context: CommandContext, id: string): Promise<BuildStatus> {
+export async function fetchBuild(context: CommandContext, id: string): Promise<BuildStatus> {
   const response = await context.client.request('GET', `/builds/${segment(id)}`, { expect: [200] });
   return expectDocument('build-status', response.body, response.traceId);
 }
 
 /** Polls a build until it ends (or the timeout passes), reporting each state change. */
-async function waitForBuild(
+export async function waitForBuild(
   context: CommandContext,
   id: string,
   timeoutSeconds: number,
@@ -332,7 +373,7 @@ async function waitForBuild(
     if (TERMINAL_BUILD_STATES.has(status.state)) return status;
     if (context.now() >= deadline) {
       throw new CliError(
-        `build ${id} is still ${status.state} after ${timeoutSeconds} s; check again with: eachform build status ${id} --wait`,
+        `build ${id} is still ${status.state} after ${timeoutSeconds} s; check again with: eachform status ${id} --wait`,
       );
     }
     // oxlint-disable-next-line no-await-in-loop -- see above
@@ -514,7 +555,7 @@ export async function releaseApprove(
 
 // --- installations --------------------------------------------------------------------------
 
-function printInstallation(context: CommandContext, state: InstallationState): void {
+export function printInstallation(context: CommandContext, state: InstallationState): void {
   context.stdout(`${state.tenant} ${state.feature}: ${state.state}`);
   context.stdout(`  desired: ${state.artifact} (${state.version})`);
   context.stdout(`  grants: ${state.grants.join(', ') || 'none'}`);
@@ -533,11 +574,11 @@ function printInstallation(context: CommandContext, state: InstallationState): v
 }
 
 /** Sorted and without duplicates (the API wants canonical lists). */
-function unique(values: readonly string[]): string[] {
+export function unique(values: readonly string[]): string[] {
   return [...new Set(values)].toSorted();
 }
 
-function installationPath(
+export function installationPath(
   app: string,
   environment: string,
   tenant: string,
@@ -599,11 +640,11 @@ export async function changeInstallation(
  * `GET …/installations`: desired vs observed state for every installation of an environment.
  * The response is `{ installations: installation-state[] }`.
  */
-export async function installationsList(
+export async function fetchInstallations(
   context: CommandContext,
   app: string,
   environment: string,
-): Promise<void> {
+): Promise<InstallationState[]> {
   let response;
   try {
     response = await context.client.request(
@@ -631,7 +672,22 @@ export async function installationsList(
       traceId: response.traceId,
     });
   }
-  const states = items.map((item) => expectDocument('installation-state', item, response.traceId));
+  return items.map((item) => expectDocument('installation-state', item, response.traceId));
+}
+
+/** Whether the runtime has caught up with the desired state. */
+export function inSync(state: InstallationState): boolean {
+  return state.state === 'enabled'
+    ? state.observed.artifact === state.artifact
+    : state.observed.generation !== null && state.observed.artifact === null;
+}
+
+export async function installationsList(
+  context: CommandContext,
+  app: string,
+  environment: string,
+): Promise<void> {
+  const states = await fetchInstallations(context, app, environment);
   if (context.json) return emitJson(context, { installations: states });
   if (states.length === 0) {
     context.stdout(`no installations in ${app}/${environment}`);
@@ -643,10 +699,6 @@ export async function installationsList(
       state.observed.generation === null
         ? 'none'
         : `g${state.observed.generation} ${state.observed.artifact ?? '-'}`;
-    const inSync =
-      state.state === 'enabled'
-        ? state.observed.artifact === state.artifact
-        : state.observed.generation !== null && state.observed.artifact === null;
     context.stdout(
       [
         state.tenant,
@@ -655,7 +707,7 @@ export async function installationsList(
         state.artifact,
         state.version,
         observed,
-        inSync ? 'yes' : 'no',
+        inSync(state) ? 'yes' : 'no',
       ].join('  '),
     );
   }

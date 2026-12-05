@@ -628,7 +628,7 @@ describe('dev up and dev down', () => {
     const image = await inspectImageArchive(join(kitDir, 'runtime/image.tar'));
     const taken = newDocker({ portTaken: true });
     await expect(devUp(fakeIo(taken, image.manifestDigest).io)).rejects.toThrow(
-      /port 7399 on 127\.0\.0\.1 is already in use .*"runtimePort" in eachform\.dev\.json/,
+      /port 7399 on 127\.0\.0\.1 is already in use .*"runtimePort" in \S*eachform\.dev\.json/,
     );
     expect(verbs(taken)).not.toContain('load');
     expect(verbs(taken)).not.toContain('run');

@@ -154,11 +154,18 @@ The problem details never contain the runtime URL, the unavailable `kind` or oth
 keeps your API's own codes; it is host configuration and not part of the contract.
 
 ```ts
-// app/api/eachform/slots/route.ts (Next.js)
-export const POST = (request: Request) => eachform.handleSlotRequest(request);
-// app/api/eachform/submit/route.ts
-export const POST = (request: Request) => eachform.handleSubmitRequest(request);
+// app/api/eachform/[...eachform]/route.ts (Next.js): slots, submit, pages, page-submit and,
+// with the `studio` option, the Studio relay, all under /api/eachform (`basePath`)
+export const GET = eachform.handler;
+export const POST = eachform.handler;
 ```
+
+`eachform.handler(request)` answers `404 {"error":"not_found"}` for anything else and `405` for a
+known route with another method. The four `handle…Request` methods stay for apps that route
+themselves. `projectConfig()` reads `eachform.json` (app, environment, origin; `EACHFORM_APP`,
+`EACHFORM_ENVIRONMENT` and `APP_ORIGIN` override it) and the runtime settings from the
+environment; `resolveUser` (`{ tenantId, id, role }` or `null`) is the short form of
+`resolveContext`; `describe()` is what `eachform doctor` reads.
 
 ```ts
 // scripts/export-contract.ts

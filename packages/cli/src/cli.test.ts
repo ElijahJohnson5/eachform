@@ -386,7 +386,7 @@ describe('contracts', () => {
     });
     const mismatch = await authed(['contracts', 'push', file, '--app', APP, '--env', ENV]);
     expect(mismatch.code).toBe(1);
-    expect(mismatch.stderr).toMatch(/but the file's digest is/);
+    expect(mismatch.stderr).toMatch(/but the local digest is/);
   });
 
   it('refuses a bundle for another app or environment before sending', async () => {

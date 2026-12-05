@@ -1,0 +1,14 @@
+{
+  "$schema": "../../packages/cli/eachform.schema.json",
+  "app": "fieldservice",
+  "environment": "development",
+  "origin": "http://localhost:3000",
+  "server": "src/server/eachform.ts",
+  "conditions": ["@eachform/source"],
+  "exports": {
+    "contract": "eachform/contracts/fieldservice.contract.json",
+    "catalog": "eachform/contracts/fieldservice.catalog.json"
+  },
+  "previews": "eachform/previews",
+  "dev": { "config": "eachform/eachform.local.json" }
+}

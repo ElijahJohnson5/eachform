@@ -73,6 +73,12 @@ export interface ServerState<THost = unknown> {
   readonly installationIndex: InstallationIndexCache | undefined;
   /** The guard fleet (`guardFleet`), by member name; empty without one. */
   readonly fleet: ReadonlyMap<string, ResolvedRuntime>;
+  /** Which option resolves the signed-in user (for `describe()`). */
+  readonly resolver: 'resolveUser' | 'resolveContext' | 'none';
+  /** Where `handler` is mounted. */
+  readonly basePath: string;
+  /** Whether the Studio relay is on (`studio`), and with the host's own relay. */
+  readonly studio: { readonly enabled: boolean; readonly custom: boolean };
 }
 
 export function contractSources(state: ServerState): ContractSources {
