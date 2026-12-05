@@ -29,6 +29,12 @@ export const DEFAULT_COMPONENTS: ReadonlySet<string> = new Set([
   'Button',
   'ConfirmDialog',
   'SubmitStatus',
+  // Field kinds (ADR-0035): defaults exist; `doctor-kinds.ts` advises mapping them.
+  'DateInput',
+  'DateTimeInput',
+  'MoneyInput',
+  'TextArea',
+  'ReferenceSelect',
 ]);
 
 /** The installed version of `name` as the app resolves it, or undefined. */
@@ -74,7 +80,7 @@ const SKIP = new Set([
 ]);
 const MAX_FILES = 5000;
 
-function sourceFiles(root: string): string[] {
+export function sourceFiles(root: string): string[] {
   const found: string[] = [];
   const walk = (dir: string): void => {
     let entries;
@@ -99,7 +105,7 @@ function sourceFiles(root: string): string[] {
 }
 
 /** `'use client'` as the file's directive (before any other statement). */
-function isClientModule(source: string): boolean {
+export function isClientModule(source: string): boolean {
   const head = source.replaceAll(/^\s*(\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)/gu, '').trimStart();
   return /^['"]use client['"]/u.test(head);
 }

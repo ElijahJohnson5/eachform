@@ -20,6 +20,7 @@ import {
   routeFiles,
   unmappedComponents,
 } from './doctor-files.ts';
+import { catalogKinds, unstyledKinds } from './doctor-kinds.ts';
 import { compareExport } from './exports.ts';
 import type { ProbeResult } from './probe.ts';
 import { projectPaths } from './project.ts';
@@ -318,6 +319,18 @@ export function serverChecks(
           `no renderer mapping found for ${unmapped.join(', ')}`,
         ),
   );
+  const unstyled = unstyledKinds(project.root, catalogKinds(loaded.catalog?.document));
+  if (unstyled.length > 0) {
+    findings.push(
+      problem(
+        'warn',
+        'components',
+        1,
+        'EF0154',
+        `field kinds use the SDK's default controls while your inputs are styled: map ${unstyled.join(', ')}`,
+      ),
+    );
+  }
   const diagnostics = loaded.catalog?.diagnostics ?? [];
   const warnings = [...loaded.warnings, ...diagnostics];
   findings.push(

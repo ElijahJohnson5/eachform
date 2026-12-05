@@ -41,6 +41,7 @@ export type Code =
   | 'EF0151'
   | 'EF0152'
   | 'EF0153'
+  | 'EF0154'
   | 'EF0160'
   | 'EF0161'
   | 'EF0162'
@@ -160,6 +161,10 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   EF0153: {
     title: 'schema conversion warnings',
     fix: 'Simplify the named schemas (refinements and transforms do not survive the export), or pass strictSchemas to fail on them.',
+  },
+  EF0154: {
+    title: 'field kinds use default controls',
+    fix: 'Map DateInput, DateTimeInput, MoneyInput, TextArea and ReferenceSelect next to Input in your components, so date, amount, long text and reference fields match your forms.',
   },
   EF0160: {
     title: 'not logged in',
