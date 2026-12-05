@@ -128,8 +128,9 @@ export const defaultStyles = `/* @eachform/react default components. */
   overflow-wrap: anywhere;
 }
 
-/* Lists: rows, not bullets. */
+/* Lists: rows, not bullets. A row's links are its actions, at the end of the row. */
 .eachform-list {
+  container-type: inline-size;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -143,6 +144,7 @@ export const defaultStyles = `/* @eachform/react default components. */
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 20px;
+  margin: 0;
   padding: 12px 14px;
 }
 
@@ -150,8 +152,36 @@ export const defaultStyles = `/* @eachform/react default components. */
   border-top: 1px solid var(--eachform-color-line, #dde2ea);
 }
 
+.eachform-list__item--actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.eachform-list__content {
+  min-width: 0;
+}
+
+.eachform-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Narrow lists (a drawer, a phone): the actions go under what the row shows. */
+@container (max-width: 420px) {
+  .eachform-list__item--actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .eachform-list__actions {
+    justify-content: flex-start;
+  }
+}
+
 /* Inside a row, a stack lays out across, and pairs read as compact columns. */
-.eachform-list__item > .eachform-stack {
+.eachform-list__item > .eachform-stack,
+.eachform-list__content > .eachform-stack {
   flex: 1 1 auto;
   flex-flow: row wrap;
   align-items: center;
@@ -171,10 +201,6 @@ export const defaultStyles = `/* @eachform/react default components. */
 
 .eachform-list__item .eachform-key-value dt {
   font-size: 0.75em;
-}
-
-.eachform-list__item .eachform-link {
-  margin-left: auto;
 }
 
 .eachform-list-empty {

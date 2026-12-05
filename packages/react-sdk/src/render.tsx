@@ -43,6 +43,26 @@ function display(options: RenderOptions, value: Scalar, slot: ValueSlot): string
   return typeof text === 'string' ? text : '';
 }
 
+/**
+ * A list item that is a stack ending in links, split into its content and those links (the
+ * row's actions); `null` for any other item.
+ */
+function rowParts(
+  item: UiNode,
+): { readonly content: UiNode; readonly links: readonly UiNode[] } | null {
+  if (item.type !== 'stack') return null;
+  const first = item.children.findLastIndex((child) => child.type !== 'link') + 1;
+  const links = item.children.slice(first);
+  const rest = item.children.slice(0, first);
+  if (links.length === 0 || rest.length === 0) return null;
+  const content: UiNode = rest.length === 1 && rest[0] ? rest[0] : { ...item, children: rest };
+  return { content, links };
+}
+
+function renderLinks(links: readonly UiNode[], scope: Scope, options: RenderOptions): ReactNode {
+  return links.map((link, index) => renderNode(link, scope, options, index));
+}
+
 /** Renders one node. */
 function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: number): ReactNode {
   const { components } = options;
@@ -95,13 +115,23 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
       // Anything but an array renders as an empty list; long arrays are cut at the limit.
       const value = evaluate(node.items, scope);
       const items = Array.isArray(value) ? value.slice(0, LIMITS.maxListItems) : [];
+      // An item's trailing links are the row's actions (`ListItemProps.actions`), so a row can
+      // show them at its end rather than as one more line under its fields.
+      const row = rowParts(node.item);
       return (
         <List key={key} count={items.length}>
-          {items.map((item, index) => (
-            // Items have no identity beyond their position in the bound array.
-            // oxlint-disable-next-line react/no-array-index-key
-            <ListItem key={index}>{renderNode(node.item, { ...scope, item }, options)}</ListItem>
-          ))}
+          {items.map((item, index) =>
+            row ? (
+              // Items have no identity beyond their position in the bound array.
+              // oxlint-disable-next-line react/no-array-index-key
+              <ListItem key={index} actions={renderLinks(row.links, { ...scope, item }, options)}>
+                {renderNode(row.content, { ...scope, item }, options)}
+              </ListItem>
+            ) : (
+              // oxlint-disable-next-line react/no-array-index-key
+              <ListItem key={index}>{renderNode(node.item, { ...scope, item }, options)}</ListItem>
+            ),
+          )}
         </List>
       );
     }

@@ -139,6 +139,12 @@ export interface ListProps {
 
 export interface ListItemProps {
   readonly children: ReactNode;
+  /**
+   * The row's actions: when an item is a stack that ends in links (e.g. "Open"), those links,
+   * already rendered through `Link`, and `children` is the rest of the item. Render them, at the
+   * row's end on wide rows (the default row does). Absent for any other item.
+   */
+  readonly actions?: ReactNode;
 }
 
 /**

@@ -263,8 +263,15 @@ export function DefaultList({ count, children }: ListProps): ReactNode {
   return <ul className="eachform-list">{children}</ul>;
 }
 
-export function DefaultListItem({ children }: ListItemProps): ReactNode {
-  return <li className="eachform-list__item">{children}</li>;
+/** A row: what the item shows, then its actions (links to other pages) at the end. */
+export function DefaultListItem({ children, actions }: ListItemProps): ReactNode {
+  if (actions === undefined) return <li className="eachform-list__item">{children}</li>;
+  return (
+    <li className="eachform-list__item eachform-list__item--actions">
+      <div className="eachform-list__content">{children}</div>
+      <div className="eachform-list__actions">{actions}</div>
+    </li>
+  );
 }
 
 /** Plain text: without a host adapter the SDK cannot know where the host's pages live. */
