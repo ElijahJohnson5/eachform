@@ -1,6 +1,7 @@
 mod inspire;
 mod registry;
 mod seed_dev;
+mod seed_dev_app;
 mod worker_credentials;
 
 use laravel::schedule::{self, Schedule};
