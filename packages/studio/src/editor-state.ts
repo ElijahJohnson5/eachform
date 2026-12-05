@@ -179,8 +179,11 @@ export function useConversation(
 
   // Follow a build or a request in the background: no busy state, problems only on a change of
   // organization. The organization's features are reloaded with it, so Home and History agree.
+  // A conversation whose base no longer runs is closed; it is followed too, so it opens again
+  // if the organization goes back to that version (a restore, a reinstall).
   const step = view?.draft ? draftStep(view.draft.version, view.candidates ?? []) : null;
-  const follow = step !== null && following(step);
+  const closed = view !== null && !view.conversation.current;
+  const follow = (step !== null && following(step)) || closed;
   useEffect(() => {
     if (!follow || !id) return undefined;
     const poll = async () => {
