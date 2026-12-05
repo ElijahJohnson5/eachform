@@ -58,7 +58,12 @@ describe('Studio host relay', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(await response.json()).toEqual(capabilities);
+    expect(await response.json()).toEqual({
+      ...capabilities,
+      instance: studioInstanceFor(author),
+      canPublish: true,
+      authoring: null,
+    });
     expect(transport.mock.calls.map(([url]) => url)).toEqual([
       'http://127.0.0.1:8000/api/v1/studio/sessions',
       'http://127.0.0.1:8000/api/v1/studio/capabilities',

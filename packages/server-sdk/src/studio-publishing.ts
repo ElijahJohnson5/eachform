@@ -27,6 +27,8 @@ export interface PublishingOperation {
   readonly method: 'GET' | 'POST';
   readonly path: string;
   readonly body?: PublishingBody;
+  /** Makes something live (a publication request or a restore): the author must be a publisher. */
+  readonly publishes?: boolean;
   readonly maxResponseBytes: number;
   /** Whether a 2xx response belongs to this request and the host's tenant. */
   readonly accepts: (value: JsonObject, context: TrustedContext) => boolean;
@@ -70,6 +72,7 @@ export function publishingOperation(
         method,
         path: `offers/${id}/publication`,
         body: 'publication',
+        publishes: true,
         maxResponseBytes: MAX_PUBLICATION_BYTES,
         accepts: isPublication(),
       };
@@ -102,6 +105,7 @@ export function publishingOperation(
       method,
       path: `features/${id}/rollback`,
       body: 'rollback',
+      publishes: true,
       maxResponseBytes: MAX_PUBLICATION_BYTES,
       accepts: isPublication(),
     };

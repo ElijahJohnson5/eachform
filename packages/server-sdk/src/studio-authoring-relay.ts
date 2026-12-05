@@ -19,6 +19,8 @@ const CONTROL_PLANE_TIMEOUT_MS = 5_000;
 
 export interface StudioSession {
   readonly context: TrustedContext;
+  /** Whether the host lets this person publish and restore (`resolveAuthor`). */
+  readonly canPublish: boolean;
   readonly token: string;
   readonly signal: AbortSignal;
 }
