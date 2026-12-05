@@ -193,6 +193,27 @@ describe('direct edits', () => {
     );
   });
 
+  it('words an edit that is not a verb as it is (a list’s new order)', async () => {
+    const engine = engineOf();
+    const conversation = await drafted(engine);
+    const list = view(engine, conversation).draft?.outline.pages.find((item) => item.id === PAGE)
+      ?.views[0];
+    if (!list?.order) throw new Error('no list order');
+    const sorted = saved(
+      edit(engine, conversation, [
+        {
+          op: 'setViewFilter',
+          page: PAGE,
+          view: list.id,
+          where: list.order.where,
+          sort: { field: 'name', direction: 'asc' },
+        },
+      ]),
+    );
+    expect(sorted.reply.body['text']).toMatch(/^[A-Z].* now sorts by “Name”, A to Z$/);
+    expect(sorted.reply.body['text']).not.toMatch(/^You /);
+  });
+
   it('re-applies an edit made on an older version, and refuses one that no longer applies', async () => {
     const engine = engineOf();
     let conversation = await drafted(engine);

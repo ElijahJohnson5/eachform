@@ -69,8 +69,13 @@ describe('field kinds in plan operations', () => {
       sort: { field: 'dueDate', direction: 'desc' },
     };
     const { forward, inverse } = roundTrip(equipment, [dueDate, sort]);
+    // The filter comes back unchanged: only the order is a change.
     expect(lines(forward).slice(1)).toEqual([
-      'Equipment on this job now lists only records where Job is the current job',
+      'Equipment on this job now sorts by “Due date”, latest first',
+    ]);
+    const narrowed: PlanOp = { ...sort, where: { ...sort.where, status: { const: 'ok' } } };
+    expect(lines(apply(equipment, [dueDate, narrowed])).slice(1)).toEqual([
+      'Equipment on this job now lists only records where Job is the current job and Status is “OK”',
       'Equipment on this job now sorts by “Due date”, latest first',
     ]);
     expect(inverse[0]).toMatchObject({ op: 'setViewFilter', sort: null });

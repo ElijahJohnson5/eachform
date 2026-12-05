@@ -167,9 +167,14 @@ export function modelSave(
   };
 }
 
-/** `Renamed “A” to “B”` → `You renamed “A” to “B”`. */
+const PAST = /^(?:[A-Z][a-z]*ed|Hid|Set|Made|Put|Gave|Undid)\b/u;
+
+/**
+ * `Renamed “A” to “B”` → `You renamed “A” to “B”`; a line that is not a past-tense verb
+ * (`Tasks on this job now sorts by …`) stays as it is.
+ */
 function yours(line: string): string {
-  return `You ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
+  return PAST.test(line) ? `You ${line.charAt(0).toLowerCase()}${line.slice(1)}` : line;
 }
 
 /** A checker or storage message for an administrator: ids in backticks read as words. */

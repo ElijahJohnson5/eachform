@@ -189,10 +189,18 @@ export function changeLines(
             ],
       );
       const limit = typeof op.limit === 'number' ? `, at most ${op.limit}` : '';
+      // A new order sends the filter back as it was: only a changed filter is a change.
+      const was = viewIn(before, op.page, op.view);
+      const wasWhere = was !== undefined && 'where' in was ? (was.where ?? null) : null;
+      const wasLimit = was !== undefined && 'limit' in was ? (was.limit ?? null) : null;
+      const sameFilter = canonicalize(wasWhere) === canonicalize(op.where ?? null);
+      const sameLimit = op.limit === undefined || op.limit === wasLimit;
       const lines =
-        conditions.length === 0
-          ? [`${place} now lists all records${limit}`]
-          : [`${place} now lists only records where ${list(conditions)}${limit}`];
+        op.sort !== undefined && sameFilter && sameLimit
+          ? []
+          : conditions.length === 0
+            ? [`${place} now lists all records${limit}`]
+            : [`${place} now lists only records where ${list(conditions)}${limit}`];
       if (op.sort === null) lines.push(`${place} now lists the newest records last`);
       else if (op.sort !== undefined) {
         const definition = collectionOf(after, collection);
