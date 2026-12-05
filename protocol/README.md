@@ -64,6 +64,7 @@ rules are in `docs/adr/0005-protocol-versioning.md`.
 | `schemas/installation-change-request.schema.json`              | Disable or rollback body                                                           |
 | `schemas/installation-state.schema.json`                       | An installation's desired and observed state                                       |
 | `schemas/change-facts.schema.json`                             | What publishing a revision changes for one tenant (ADR-0027)                       |
+| `schemas/publish-policy.schema.json`                           | A provider's publish policy for one environment (ADR-0027)                         |
 | `fixtures/{valid,invalid}/<document>/*.json`                   | Conformance fixtures; `<document>` is the registry name                            |
 | `fixtures/expectations.json`                                   | Digest of each valid fixture; rejecting stage of each invalid one                  |
 | `fixtures/guards/installation-compliance.json`                 | Expected guard result per `job.beforeComplete` envelope fixture                    |
@@ -145,6 +146,7 @@ stage name.
 | `capability-catalog`             | 1 MiB     | 64        | Keys are `<kind>:<name>`; schema references and relationship targets exist                                                                                                                               |
 | `feature-plan`                   | 64 KiB    | 16        | None here: `eachform plan check` checks a plan against a catalog (Capability Catalog and feature plans)                                                                                                  |
 | `change-facts`                   | 512 KiB   | 8         | Exactly one `limits` fact; `feature.added` exactly when `installed` is null                                                                                                                              |
+| `publish-policy`                 | 64 KiB    | 8         | Rule ids unique; matcher fields (`withinSurface`, `surface`, `action`, `resource`, `hook`, `reason`) only on rules whose every fact kind carries them                                                    |
 
 Depth counts nested arrays and objects. A top-level object has depth 1.
 

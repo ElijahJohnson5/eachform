@@ -207,7 +207,10 @@ export function releaseApprove(
   ]);
 }
 
-/** `publication approve` exactly as given; the raw result. */
+/**
+ * A provider's approval of a Studio request exactly as given (`reviews approve` pinned to the
+ * digests, ADR-0027; `--yes`: no terminal); the raw result.
+ */
 export function publicationApprove(
   id: string,
   artifact: string,
@@ -215,10 +218,11 @@ export function publicationApprove(
   ...evidence: string[]
 ): Promise<RunResult> {
   return stack().managed.cli('publisher', [
-    'publication',
+    'reviews',
     'approve',
     id,
     ...APP_ENV,
+    '--yes',
     '--digest',
     artifact,
     '--binding',
@@ -235,6 +239,13 @@ export function refusalOf(result: RunResult): string {
   return result.stderr.split('\n')[0]?.replace(/^error: /, '') ?? '';
 }
 
+/** The capability catalog registered with the contract, which offers pin (ADR-0027). */
+let catalog = '';
+
+export function useCatalog(digest: string): void {
+  catalog = digest;
+}
+
 /** Offers a build to the environment's Studio tenants with the committed preview data. */
 export async function offer(built: Built): Promise<string> {
   const offered = await eachform(
@@ -247,6 +258,7 @@ export async function offer(built: Built): Promise<string> {
     built.artifact,
     '--fixtures',
     PREVIEW,
+    ...(catalog === '' ? [] : ['--catalog-digest', catalog]),
   );
   return String(offered['id']);
 }

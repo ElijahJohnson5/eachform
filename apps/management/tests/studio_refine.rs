@@ -68,12 +68,23 @@ async fn publish(app: &Application, s: &Setup, offer: &str, artifact: &str) -> S
     id
 }
 
+/// The tenant restores `target`; the publish policy (Review everything here) sends it to a
+/// provider, who approves it by id. Returns the tenant's response.
 async fn restore(app: &Application, s: &Setup, target: &str, expected: &str) -> TestResponse {
     let token = session(app, &s.broker, "tenant-a").await;
-    app.post(format!("/api/v1/studio/features/{FEATURE}/rollback"))
+    let asked = app
+        .post(format!("/api/v1/studio/features/{FEATURE}/rollback"))
         .token(&token)
         .json(json!({ "targetArtifactDigest": target, "expectedArtifactDigest": expected }))
-        .await
+        .await;
+    if asked.json()["state"] == "awaiting_approval" {
+        let id = asked.json()["id"].as_str().unwrap().to_owned();
+        app.post(s.fx.env_url(&format!("/reviews/{id}/approve")))
+            .token(&s.fx.publisher_token)
+            .await
+            .assert_ok();
+    }
+    asked
 }
 
 async fn saved_draft(conversation: &str, version: i64) -> StudioConversationDraft {

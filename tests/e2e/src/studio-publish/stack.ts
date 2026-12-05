@@ -25,8 +25,9 @@ import {
   withDatabase,
 } from '../managed/stack.ts';
 
-const STATE = `${REPO}target/e2e-managed-studio-publish`;
-const CONTROL_DATABASE = 'eachform_control_e2e_studio_publish';
+/** The run's state directory and control database; `startStack` names them per spec. */
+let state = `${REPO}target/e2e-managed-studio-publish`;
+let controlDatabase = 'eachform_control_e2e_studio_publish';
 export const FIELDOPS = `${REPO}apps/reference-field-service/eachform`;
 export const FEATURE = 'equipment-management';
 export const APP_ENV = ['--app', APP, '--env', ENVIRONMENT];
@@ -96,7 +97,9 @@ async function connectStudio(browser: Browser, tenants: readonly string[]): Prom
 }
 
 /** Management, build worker, runtime (no kill switch), Studio broker, app (no index). */
-export async function startStack(browser: Browser): Promise<void> {
+export async function startStack(browser: Browser, name = 'studio_publish'): Promise<void> {
+  state = `${REPO}target/e2e-managed-${name.replaceAll('_', '-')}`;
+  controlDatabase = `eachform_control_e2e_${name}`;
   const adminUrl = process.env['E2E_CONTROL_ADMIN_URL'];
   const appDatabaseUrl = process.env['DATABASE_URL'];
   if (!adminUrl || !appDatabaseUrl) {
@@ -104,17 +107,20 @@ export async function startStack(browser: Browser): Promise<void> {
       'E2E_CONTROL_ADMIN_URL and DATABASE_URL are not set: run `mise run e2e:managed`',
     );
   }
-  rmSync(STATE, { recursive: true, force: true });
+  rmSync(state, { recursive: true, force: true });
   await resetAppDatabase();
   await seed(getDb());
-  await recreateDatabase(adminUrl, CONTROL_DATABASE);
+  await recreateDatabase(adminUrl, controlDatabase);
   const [management, runtime, app] = await Promise.all([freePort(), freePort(), freePort()]);
   current = new ManagedStack({
-    dir: STATE,
-    controlDatabaseUrl: withDatabase(adminUrl, CONTROL_DATABASE),
+    dir: state,
+    controlDatabaseUrl: withDatabase(adminUrl, controlDatabase),
     appDatabaseUrl,
     ports: { management, runtime, app },
-    runtimeKey: { id: 'm3-studio-publish-1', secret: randomBytes(32).toString('hex') },
+    runtimeKey: {
+      id: `m3-${name.replaceAll('_', '-')}-1`,
+      secret: randomBytes(32).toString('hex'),
+    },
     pollIntervalSeconds: 1,
     leaseSeconds: 86_400,
     echo: process.env['E2E_VERBOSE'] === '1',
@@ -222,7 +228,7 @@ export async function activateContract(): Promise<void> {
 
 /** One built revision: the digests from plan build to the succeeded build. */
 export interface Revision {
-  readonly version: Version;
+  readonly version: string;
   readonly planManifest: string;
   readonly buildId: string;
   readonly artifact: string;
@@ -230,7 +236,12 @@ export interface Revision {
 
 /** Builds a revision's plan locally, pushes the bundle as built and builds it (not approved). */
 export async function buildRevision(version: Version): Promise<Revision> {
-  const out = `${STATE}/bundles/${version}`;
+  return buildPlanRevision(version, PLANS[version]);
+}
+
+/** Builds `plan` (a feature plan of version `version`) the same way. */
+export async function buildPlanRevision(version: string, plan: string): Promise<Revision> {
+  const out = `${state}/bundles/${version}`;
   const built = await capture(
     process.execPath,
     [
@@ -238,7 +249,7 @@ export async function buildRevision(version: Version): Promise<Revision> {
       `${REPO}packages/cli/src/bin.ts`,
       'plan',
       'build',
-      PLANS[version],
+      plan,
       '--catalog',
       `${FIELDOPS}/contracts/fieldservice.catalog.json`,
       '--contract',

@@ -275,6 +275,11 @@
       "schema": "change-facts.schema.json",
       "maxBytes": 524288,
       "maxDepth": 8
+    },
+    "publish-policy": {
+      "schema": "publish-policy.schema.json",
+      "maxBytes": 65536,
+      "maxDepth": 8
     }
   }
 }

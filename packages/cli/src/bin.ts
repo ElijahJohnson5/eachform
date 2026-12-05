@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { homedir } from 'node:os';
+import { createInterface } from 'node:readline/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { run } from './cli.ts';
@@ -15,6 +16,19 @@ async function readStdin(): Promise<string> {
   }
   return Buffer.concat(chunks).toString('utf8').trim();
 }
+
+/** Asks on the terminal; undefined when standard input is not one (then `--yes` is needed). */
+const confirm = process.stdin.isTTY
+  ? async (question: string): Promise<boolean> => {
+      const terminal = createInterface({ input: process.stdin, output: process.stderr });
+      try {
+        const answer = await terminal.question(`${question} [y/N] `);
+        return /^y(es)?$/iu.test(answer.trim());
+      } finally {
+        terminal.close();
+      }
+    }
+  : undefined;
 
 // A reader that closes the pipe early (`eachform build status <id> | head -1`) is not an error:
 // stop quietly, as a SIGPIPE would, instead of crashing with an unhandled EPIPE.
@@ -33,4 +47,5 @@ process.exitCode = await run(process.argv.slice(2), {
   sleep: (ms) => sleep(ms),
   now: () => Date.now(),
   readStdin,
+  ...(confirm === undefined ? {} : { confirm }),
 });

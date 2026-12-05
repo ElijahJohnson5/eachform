@@ -81,6 +81,7 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::PageResponse => check_page(value, PanelKind::Response),
         Document::CapabilityCatalog => check_capability_catalog(value),
         Document::ChangeFacts => crate::change_facts::check_change_facts(value),
+        Document::PublishPolicy => crate::publish_policy::check_publish_policy(value),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome

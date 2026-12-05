@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eachform.invalid/protocol/v1/publish-policy.schema.json",
+  "title": "PublishPolicy",
+  "description": "A provider's publish policy for one environment, version 1 (ADR-0027): which tenant publications go live without a provider person (`permit`), which wait for a provider review (`review`) and which are refused (`deny`). The control plane evaluates it over the change facts it derived from the built artifact (`change-facts`), never over a plan's or a model's claims. For each fact except `limits`, the first rule whose `when` matches decides the fact's outcome; a fact no rule matches takes `default`; a change with no fact but `limits` takes `default`. The decision is the strictest outcome across the facts (`deny` > `review` > `permit`). The `floors` and `limits` are applied after the rules and can only make a decision stricter: guard facts, and any revision that carries a guard module, take `floors.guard`; `region.replace` and `unclassified` facts take their floors; `schema.breaking` is always `deny`, and so is a change that brings the tenant's pages or collections (all its installed features) past `limits`. A permitted decision becomes `review` when the tenant is outside `tenants.autoPublish` or already had `limits.autoPublishesPerHour` automatic publications in the last hour. A document cannot loosen a floor: the schema only admits floors at least as strict as the ones above. `preview.data` is the provider's preview setting for Studio (E4), `live-read-only` when absent. After schema validation (stage `semantic`): rule ids are unique, and a matcher field (`withinSurface`, `surface`, `action`, `resource`, `hook`, `reason`) only appears on rules whose every fact kind carries that field. Pre-parse limits: 64 KiB, depth 8.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "policyVersion",
+    "preset",
+    "tenants",
+    "publishers",
+    "rules",
+    "default",
+    "limits",
+    "floors"
+  ],
+  "properties": {
+    "policyVersion": {
+      "description": "Publish policy format version.",
+      "type": "integer",
+      "const": 1
+    },
+    "preset": {
+      "description": "The preset the policy started from (`review-everything`, `recommended`, `open`), or `custom`. A label for people: the rules decide.",
+      "type": "string",
+      "enum": ["review-everything", "recommended", "open", "custom"]
+    },
+    "tenants": {
+      "title": "PolicyTenants",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["autoPublish"],
+      "properties": {
+        "autoPublish": {
+          "title": "AutoPublishScope",
+          "description": "Which tenants (by external tenant id) may have publications permitted automatically: `all`, `{\"only\": [...]}` or `{\"except\": [...]}`. Outside it, a permitted decision waits for review.",
+          "oneOf": [
+            { "type": "string", "const": "all" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["only"],
+              "properties": { "only": { "$ref": "#/$defs/tenantList" } }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["except"],
+              "properties": { "except": { "$ref": "#/$defs/tenantList" } }
+            }
+          ]
+        }
+      }
+    },
+    "publishers": {
+      "description": "Who may press Publish in Studio: the host decides (its `canPublish`), the policy does not.",
+      "type": "string",
+      "const": "host-decides"
+    },
+    "rules": {
+      "description": "Ordered rules. Narrow rules first: the first rule that matches a fact decides it.",
+      "type": "array",
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "default": {
+      "description": "The outcome of a fact no rule matches.",
+      "$ref": "#/$defs/outcome"
+    },
+    "limits": {
+      "title": "PolicyLimits",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pagesPerTenant", "collectionsPerTenant", "autoPublishesPerHour"],
+      "properties": {
+        "pagesPerTenant": {
+          "description": "Pages one tenant may have across its installed features after the change; more is `limits.exceeded` (deny).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "collectionsPerTenant": {
+          "description": "Collections one tenant may have across its installed features after the change; more is `limits.exceeded` (deny).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "autoPublishesPerHour": {
+          "description": "Automatic publications one tenant may have in an hour; past it, permitted changes wait for review.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      }
+    },
+    "floors": {
+      "title": "PolicyFloors",
+      "description": "The least strict outcome of each floor. Applied after the rules; a document can make a floor stricter, never looser.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["guard", "region.replace", "unclassified", "schema.breaking", "limits.exceeded"],
+      "properties": {
+        "guard": { "$ref": "#/$defs/reviewFloor" },
+        "region.replace": { "$ref": "#/$defs/reviewFloor" },
+        "unclassified": { "$ref": "#/$defs/reviewFloor" },
+        "schema.breaking": { "$ref": "#/$defs/denyFloor" },
+        "limits.exceeded": { "$ref": "#/$defs/denyFloor" }
+      }
+    },
+    "preview": {
+      "title": "PolicyPreview",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data"],
+      "properties": {
+        "data": {
+          "description": "What Studio previews render: the host's live data read under the admin's own authority (`live-read-only`, the default) or the provider's synthetic fixtures.",
+          "type": "string",
+          "enum": ["live-read-only", "synthetic"]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "outcome": {
+      "title": "PolicyOutcome",
+      "type": "string",
+      "enum": ["permit", "review", "deny"]
+    },
+    "reviewFloor": {
+      "title": "ReviewFloor",
+      "type": "string",
+      "enum": ["review", "deny"]
+    },
+    "denyFloor": {
+      "title": "DenyFloor",
+      "type": "string",
+      "const": "deny"
+    },
+    "tenantList": {
+      "type": "array",
+      "maxItems": 1000,
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/opaqueId" }
+    },
+    "factKind": {
+      "title": "PolicyFactKind",
+      "description": "A change-facts kind a rule can match (every kind but `limits`, which `limits` decides).",
+      "type": "string",
+      "enum": [
+        "feature.added",
+        "page.added",
+        "page.removed",
+        "audience.initial",
+        "audience.widened",
+        "audience.narrowed",
+        "presentation",
+        "collection.added",
+        "schema.additive",
+        "schema.retained",
+        "schema.breaking",
+        "records.operations",
+        "resource.read",
+        "action.use",
+        "guard.added",
+        "guard.changed",
+        "guard.removed",
+        "automation.added",
+        "region.replace",
+        "unclassified"
+      ]
+    },
+    "names": {
+      "type": "array",
+      "maxItems": 500,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+    },
+    "rule": {
+      "title": "PolicyRule",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "when", "then"],
+      "properties": {
+        "id": {
+          "description": "Rule id, unique in the policy; decisions cite it.",
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+        },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "when": { "$ref": "#/$defs/when" },
+        "then": { "$ref": "#/$defs/outcome" }
+      }
+    },
+    "when": {
+      "title": "PolicyMatch",
+      "description": "Matches a fact whose kind is `fact` (one or several) and, for each other member present, whose field has that value: `withinSurface` (audience facts), `surface` (page and audience facts: one of these page surfaces), `action` (`action.use`: one of these action names), `resource` (`resource.read`: one of these resource names), `hook` (guard facts: one of these hooks) and `reason` (`unclassified`: one of these reason codes). An empty list matches nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact"],
+      "properties": {
+        "fact": {
+          "oneOf": [
+            { "$ref": "#/$defs/factKind" },
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/factKind" }
+            }
+          ]
+        },
+        "withinSurface": { "type": "boolean" },
+        "surface": { "$ref": "#/$defs/names" },
+        "action": { "$ref": "#/$defs/names" },
+        "resource": { "$ref": "#/$defs/names" },
+        "hook": { "$ref": "#/$defs/names" },
+        "reason": { "$ref": "#/$defs/names" }
+      }
+    }
+  }
+}

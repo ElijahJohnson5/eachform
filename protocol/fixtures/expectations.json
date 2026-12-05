@@ -448,6 +448,18 @@
     "valid/public-key/root.json": {
       "digest": "sha256:2f87032817202c506632db5918e03cd7aaf38aec0b5e25c0646ae601f10c6e87"
     },
+    "valid/publish-policy/custom-only-tenants.json": {
+      "digest": "sha256:d38c289f19fdbef25f6b1d78f7bbdd717a3189d7c7290fafe3d5a1c069a996ce"
+    },
+    "valid/publish-policy/open-stricter-guard-floor.json": {
+      "digest": "sha256:850b42b5fa2024caa265d06680e0e367d41725b11b3ae3d0076c58b98a8de5b8"
+    },
+    "valid/publish-policy/recommended.json": {
+      "digest": "sha256:a726bbf2bf2f4d06e452a496797a1a00112c1941d63a4bf890523761bdd3d1a7"
+    },
+    "valid/publish-policy/review-everything.json": {
+      "digest": "sha256:4f2135e67a882dfe7257b4e3a31e24439ca9cc7f005f6cc372a7e3deeee1e797"
+    },
     "valid/runtime-ack/active.json": {
       "digest": "sha256:b54b65dc0e13acac8c694529bddbc65c0dd7aac14b419a2c8281a56c5e3ecd08"
     },
@@ -3771,6 +3783,30 @@
     "invalid/capability-catalog/declared-role-grants.json": {
       "stage": "schema",
       "reason": "a declared role is description only: it cannot carry grants or any other member"
+    },
+    "invalid/publish-policy/loosened-guard-floor.json": {
+      "stage": "schema",
+      "reason": "a policy cannot let guard changes go live without review"
+    },
+    "invalid/publish-policy/loosened-breaking-floor.json": {
+      "stage": "schema",
+      "reason": "breaking schema changes are always denied"
+    },
+    "invalid/publish-policy/missing-floor.json": {
+      "stage": "schema",
+      "reason": "every floor is stated"
+    },
+    "invalid/publish-policy/duplicate-rule-id.json": {
+      "stage": "semantic",
+      "reason": "rule ids are unique"
+    },
+    "invalid/publish-policy/matcher-on-wrong-fact.json": {
+      "stage": "semantic",
+      "reason": "withinSurface never matches a presentation fact"
+    },
+    "invalid/publish-policy/rule-on-limits.json": {
+      "stage": "schema",
+      "reason": "rules do not match the limits fact"
     }
   }
 }

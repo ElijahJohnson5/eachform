@@ -16,8 +16,9 @@ Usage: eachform <command> [options]
   login --api-url <url> [--token <token> | --token-stdin]
                                   Check a CLI token and store it (config file, mode 0600)
   logout                          Delete the stored token
-  contracts push <file> --app <app> --env <env>
+  contracts push <file> --app <app> --env <env> [--catalog <file>]
                                   Register a contract bundle (immutable; same digest is a no-op)
+                                  and, with --catalog, the capability catalog derived from it
   contracts activate <digest> --app <app> --env <env>
                                   Make a registered contract the environment's active one
   feature push <dir> --app <app> [--feature <id>]
@@ -46,13 +47,27 @@ Studio publishing (ADR-0020):
           [--catalog-digest <sha256:…>]
                                   Offer a built revision of a provider feature to the
                                   environment's Studio tenants, with pinned preview data
-  publication list --app <app> --env <env>
-                                  Tenant publication requests, newest first
-  publication approve <request-id> --app <app> --env <env> --digest <sha256:…>
-          --binding <sha256:…> [--evidence <sha256:…>]...
-                                  Approve exactly that artifact and binding: signs the artifact
-                                  and installs it for the requesting tenant
-  publication refuse <request-id> --app <app> --env <env> --reason <text>
+  publication list | approve | refuse
+                                  Deprecated: use eachform reviews (same flags still accepted)
+
+Publish policy and reviews (ADR-0027):
+  policy show --app <app> --env <env>
+                                  The environment's current publish policy: rules, default,
+                                  limits and the floors no policy can loosen
+  policy set <policy.json> --app <app> --env <env>
+                                  Store a publish-policy document as the next revision
+  policy preset <review-everything|recommended|open> --app <app> --env <env>
+                                  Store a built-in preset as the next revision
+  policy simulate <policy.json> --app <app> --env <env>
+                                  What a draft policy would have decided for the last 50
+                                  requests (nothing is stored)
+  reviews [list] --app <app> --env <env>
+                                  Tenant requests the policy sent to review, oldest first
+  reviews approve <request-id> --app <app> --env <env> [--yes]
+          [--digest <sha256:…>] [--binding <sha256:…>] [--evidence <sha256:…>]...
+                                  Show what the request binds, confirm, then approve exactly
+                                  that: signs the artifact if needed and installs it for the tenant
+  reviews refuse <request-id> --app <app> --env <env> --reason <text> [--yes]
 
 Guard evidence and rollouts (ADR-0026):
   suite push <suite.json> --app <app> --feature <id>

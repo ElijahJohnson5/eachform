@@ -17,6 +17,7 @@ mod invitation;
 mod membership;
 mod organization;
 mod publication;
+mod publish_policy;
 mod runtime_instance;
 mod user;
 
@@ -42,5 +43,8 @@ pub use invitation::Invitation;
 pub use membership::{Ability, Membership, MembershipFactory, Role};
 pub use organization::{Organization, OrganizationFactory, OrganizationPolicy};
 pub use publication::{InstallationRevision, PublicationKind, PublicationRequest, PublicationState, StudioOffer};
+pub use publish_policy::{
+    DecisionActor, DecisionOutcome, EnvironmentPublishPolicy, PublicationDecision, PublishPolicyRevision,
+};
 pub use runtime_instance::{RuntimeInstance, RuntimeState};
 pub use user::{User, UserFactory};

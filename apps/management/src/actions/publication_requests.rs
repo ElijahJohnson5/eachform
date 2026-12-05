@@ -1,28 +1,40 @@
-//! Publication requests (ADR-0020): a Studio tenant admin asks for one offered revision in the
-//! tenant's own scope; a provider publisher approves exactly the bound artifact and grants in the
-//! control plane, which signs the artifact if needed and installs it (new snapshot generation) in
-//! one decision. Anything the request was bound to that changed since makes the approval stale.
+//! Publication requests (ADR-0020, ADR-0027): a Studio tenant admin asks for one offered revision
+//! in the tenant's own scope, bound to exactly what they reviewed. Under the environment lock the
+//! control plane re-derives the binding, derives the change facts and evaluates the current
+//! publish policy, and records the decision:
+//!
+//! - **permit**: the system actor `policy:<digest>` does in the same transaction exactly what a
+//!   provider approval does: sign the artifact if needed, install the bound grants, queue a new
+//!   snapshot generation;
+//! - **review**: the request waits for a provider (`publication_approvals`);
+//! - **deny**: refused with the reasons; no request is queued.
+//!
+//! "Live" still needs the runtime's acknowledgment (`publication_status`).
 
+use eachform_protocol::Outcome;
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::actions::access::{Actor, Member, Trace};
+use crate::actions::access::{Member, Trace};
 use crate::actions::installations::{self, DesiredInstallation};
+use crate::actions::policy_decisions::{self, Decider, Evaluation};
+pub use crate::actions::publication_approvals::{Approval, Refusing, approve, refuse};
 use crate::actions::publication_binding::{self, Subject};
+use crate::actions::releases::{self, Approver};
 use crate::actions::studio::Principal;
-use crate::actions::{audit, guard_evidence, releases};
+use crate::actions::studio_rollbacks::policy_actor;
+use crate::actions::{audit, change_facts, contracts, guard_evidence};
 use crate::models::{
-    Ability, Artifact, DesiredState, Environment, ExternalTenant, HostApplication, PublicationKind, PublicationRequest,
-    PublicationState, StudioOffer,
+    Ability, Artifact, DesiredState, Environment, ExternalTenant, HostApplication, Installation, PublicationKind,
+    PublicationRequest, PublicationState, StudioOffer,
 };
-use crate::support::errors::{OrNotFound, Refusal, RegistryError};
+use crate::support::errors::{OrNotFound, Refusal};
 use crate::support::{digest, json};
 
 pub const MAX_BODY_BYTES: usize = 4096;
-const MAX_REASON: usize = 1000;
 
 /// `POST /api/v1/studio/offers/{offer}/publication`: the binding the tenant reviewed.
 #[derive(Debug, Deserialize)]
@@ -31,26 +43,8 @@ pub struct Ask {
     pub binding_digest: String,
 }
 
-/// `POST …/publication-requests/{id}/approve`: what the publisher saw.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Approval {
-    pub artifact_digest: String,
-    pub binding_digest: String,
-    /// The provider evidence the publisher reviewed (ADR-0026), by digest.
-    #[serde(default)]
-    pub evidence: Vec<String>,
-}
-
-/// `POST …/publication-requests/{id}/refuse`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Refusing {
-    pub reason: String,
-}
-
-pub fn tenant_actor(principal: &Principal) -> Actor {
-    Actor {
+pub fn tenant_actor(principal: &Principal) -> crate::actions::access::Actor {
+    crate::actions::access::Actor {
         kind: "tenant_actor",
         id: digest::secret_hash(&format!("{}:{}", principal.tenant_id, principal.actor_id)),
     }
@@ -91,8 +85,103 @@ pub async fn offer_in_scope(principal: &Principal, id: Uuid) -> laravel::Result<
         .or_not_found()
 }
 
-/// Records the tenant's request for an offered revision, bound to what the tenant reviewed. Asking
-/// again with the same binding returns the open request; a different one replaces it.
+/// The refusal a denied publication answers with: the plain-language reasons, the supported
+/// alternatives and the decision that recorded it.
+pub fn policy_denied(evaluation: &Evaluation, decision: Option<Uuid>) -> laravel::Error {
+    Refusal::with(
+        "policy_denied",
+        format!("This change cannot be published. {}", evaluation.summary()),
+        json!({
+            "decision": decision,
+            "outcome": "deny",
+            "reasons": evaluation.decision.reasons,
+            "alternatives": evaluation.alternatives(),
+            "rules": evaluation.decision.rules,
+        }),
+    )
+}
+
+/// The installation a request's binding asks for: exactly its artifact and grants.
+pub fn desired_from(binding: &Value) -> laravel::Result<DesiredInstallation> {
+    let grants = &binding["grants"];
+    Ok(DesiredInstallation {
+        artifact_digest: binding["artifact"].as_str().unwrap_or_default().to_owned(),
+        grants: json::from_value(grants["permissions"].clone())?,
+        collections: json::from_value(grants["collections"].clone())?,
+        collection_operations: Some(json::from_value(grants["collectionOperations"].clone())?),
+    })
+}
+
+/// Links the installation revision a request produced to the request.
+pub async fn link_revision(installation: &Installation, request_id: Uuid) -> laravel::Result<()> {
+    db::query!(
+        "UPDATE installation_revisions SET publication_request_id = {request_id}
+          WHERE id = (SELECT max(id) FROM installation_revisions WHERE installation_id = {installation.id})
+            AND artifact_id = {installation.artifact_id}"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
+enum Asked {
+    Request(Box<PublicationRequest>),
+    Denied(Box<Evaluation>, Uuid),
+}
+
+fn decision_subject<'a>(
+    subject: &'a Subject,
+    request_id: Option<Uuid>,
+    binding_digest: Option<&'a str>,
+) -> policy_decisions::Subject<'a> {
+    policy_decisions::Subject {
+        environment: &subject.environment,
+        tenant: &subject.tenant,
+        feature_id: subject.feature.id,
+        artifact_id: subject.artifact.id,
+        kind: PublicationKind::Publish,
+        request_id,
+        binding_digest,
+    }
+}
+
+async fn evaluate(subject: &Subject) -> laravel::Result<Evaluation> {
+    let facts = policy_decisions::facts_or_unavailable(change_facts::for_subject(subject).await)?;
+    policy_decisions::evaluate(
+        &subject.environment,
+        &subject.tenant,
+        subject.feature.id,
+        &subject.artifact,
+        facts,
+    )
+    .await
+}
+
+/// A request this tenant already made with this binding that the policy already decided
+/// (a retried publish answers with it instead of deciding twice).
+async fn retried(
+    environment: &Environment,
+    tenant: &ExternalTenant,
+    offer: &StudioOffer,
+    binding_digest: &str,
+) -> laravel::Result<Option<PublicationRequest>> {
+    PublicationRequest::query()
+        .filter(
+            PublicationRequest::environment_id.eq(environment.id)
+                & PublicationRequest::tenant_id.eq(tenant.id)
+                & PublicationRequest::feature_id.eq(offer.feature_id)
+                & PublicationRequest::offer_id.eq(offer.id)
+                & PublicationRequest::binding_digest.eq(binding_digest)
+                & PublicationRequest::state.eq(PublicationState::Approved),
+        )
+        .first()
+        .await
+}
+
+/// Decides the tenant's request for an offered revision, bound to what the tenant reviewed (see
+/// the module docs). Asking again with the same binding returns the open or permitted request;
+/// a different one replaces an open request. A denial is recorded and answered with
+/// `policy_denied`.
 pub async fn ask(
     principal: &Principal,
     trace: &Trace,
@@ -100,11 +189,34 @@ pub async fn ask(
     ask: Ask,
 ) -> laravel::Result<PublicationRequest> {
     digest::require_digest(&ask.binding_digest)?;
-    Box::pin(db::transaction(async |_| {
+    let asked = Box::pin(db::transaction(async |_| {
         let (environment, tenant) = lock_scope(principal).await?;
+        let environment = contracts::lock_environment(&environment).await?;
         let offer = offer_in_scope(principal, offer_id).await?;
+        if let Some(done) = retried(&environment, &tenant, &offer, &ask.binding_digest).await? {
+            return Ok(Asked::Request(Box::new(done)));
+        }
         let subject = publication_binding::subject(&environment, &tenant, offer).await?;
-        let (binding, binding_digest) = publication_binding::derive(&subject).await?;
+        let (binding, binding_digest) = match publication_binding::derive(&subject).await {
+            Ok(derived) => derived,
+            Err(error) => {
+                // Storage the records cannot follow: say why in the policy's words when its
+                // facts deny the change (schema.breaking), with the alternative it offers.
+                let storage = error
+                    .downcast_ref::<Refusal>()
+                    .is_some_and(|refusal| refusal.code == "incompatible_storage");
+                if storage {
+                    let evaluation = evaluate(&subject).await?;
+                    if evaluation.outcome() == Outcome::Deny {
+                        let decision =
+                            policy_decisions::record_denial(&decision_subject(&subject, None, None), &evaluation)
+                                .await?;
+                        return Ok(Asked::Denied(Box::new(evaluation), decision.id));
+                    }
+                }
+                return Err(error);
+            }
+        };
         if let Some(installation) = &subject.installation
             && installation.artifact_id == subject.artifact.id
             && installation.desired_state == DesiredState::Enabled
@@ -132,10 +244,21 @@ pub async fn ask(
             )
             .first()
             .await?;
+        if let Some(waiting) = &waiting
+            && waiting.binding_digest == binding_digest
+        {
+            return Ok(Asked::Request(Box::new(waiting.clone())));
+        }
+
+        let evaluation = evaluate(&subject).await?;
+        let outcome = evaluation.outcome();
+        if outcome == Outcome::Deny {
+            let decision =
+                policy_decisions::record_denial(&decision_subject(&subject, None, Some(&binding_digest)), &evaluation)
+                    .await?;
+            return Ok(Asked::Denied(Box::new(evaluation), decision.id));
+        }
         if let Some(mut waiting) = waiting {
-            if waiting.binding_digest == binding_digest {
-                return Ok(waiting);
-            }
             update!(waiting {
                 state: PublicationState::Superseded,
                 decided_at: Some(laravel::now().timestamp()),
@@ -143,7 +266,8 @@ pub async fn ask(
             })
             .await?;
         }
-
+        let permitted = outcome == Outcome::Permit;
+        let now = laravel::now().timestamp();
         let request = create!(PublicationRequest {
             id: laravel::str::uuid7(),
             environment_id: environment.id,
@@ -155,9 +279,23 @@ pub async fn ask(
             base_artifact_id: subject.installation.as_ref().map(|i| i.artifact_id),
             binding: binding.clone(),
             binding_digest: binding_digest.as_str(),
-            state: PublicationState::AwaitingApproval,
+            state: if permitted {
+                PublicationState::Approved
+            } else {
+                PublicationState::AwaitingApproval
+            },
             tenant_actor_id: principal.actor_id.as_str(),
+            decided_at: permitted.then_some(now),
+            decision_reason: permitted.then(|| "Published under your provider's publish policy.".to_owned()),
         })
+        .await?;
+        policy_decisions::record(
+            &decision_subject(&subject, Some(request.id), Some(&binding_digest)),
+            &evaluation,
+            Decider::Policy,
+            outcome,
+            None,
+        )
         .await?;
         audit::record(
             &tenant_actor(principal),
@@ -169,14 +307,84 @@ pub async fn ask(
                 organization_id: Some(principal.organization_id),
                 application_id: Some(principal.application_id),
                 environment_id: Some(environment.id),
-                current: Some(json!({ "bindingDigest": binding_digest, "binding": binding })),
+                current: Some(json!({
+                    "bindingDigest": binding_digest,
+                    "binding": binding,
+                    "decision": outcome.as_str(),
+                    "rules": evaluation.decision.rules,
+                })),
                 ..Default::default()
             },
         )
         .await?;
-        Ok(request)
+        if permitted {
+            publish_permitted(principal, trace, &subject, &request, &evaluation).await?;
+        }
+        Ok(Asked::Request(Box::new(request)))
     }))
-    .await
+    .await?;
+    match asked {
+        Asked::Request(request) => Ok(*request),
+        Asked::Denied(evaluation, decision) => Err(policy_denied(&evaluation, Some(decision))),
+    }
+}
+
+/// What a provider approval does, for the policy's system actor: sign if needed, install exactly
+/// the bound grants, link the revision, audit with the rule ids. Never for a guard-bearing
+/// artifact (the evaluator's floor, and `releases::sign` refuses it for the policy as well).
+async fn publish_permitted(
+    principal: &Principal,
+    trace: &Trace,
+    subject: &Subject,
+    request: &PublicationRequest,
+    evaluation: &Evaluation,
+) -> laravel::Result<()> {
+    policy_decisions::require_unguarded(evaluation)?;
+    let actor = policy_actor(evaluation);
+    releases::sign(
+        &Approver::Policy {
+            actor: actor.clone(),
+            organization_id: principal.organization_id,
+        },
+        trace,
+        &subject.artifact,
+        Some(subject.environment.id),
+        subject.run.id,
+        &[],
+    )
+    .await?;
+    let reason = format!("Studio publication request {} (publish policy)", request.id);
+    let installation = installations::put_as(
+        &actor,
+        trace,
+        (&subject.environment, &subject.tenant, &subject.feature),
+        desired_from(&request.binding)?,
+        Some(&reason),
+    )
+    .await?;
+    link_revision(&installation, request.id).await?;
+    audit::record(
+        &actor,
+        trace,
+        audit::Change {
+            action: "publication.approved",
+            subject_type: "publication_request",
+            subject_id: request.id.to_string(),
+            organization_id: Some(principal.organization_id),
+            application_id: Some(principal.application_id),
+            environment_id: Some(subject.environment.id),
+            current: Some(json!({
+                "bindingDigest": request.binding_digest,
+                "state": request.state,
+                "policy": evaluation.policy.digest,
+                "rules": evaluation.decision.rules,
+            })),
+            reason: Some("Permitted by the publish policy.".to_owned()),
+            ..Default::default()
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 /// A request of one of the member's applications in `environment`; 404 otherwise.
@@ -208,226 +416,23 @@ pub async fn list(member: &Member, app: &str, environment: &str) -> laravel::Res
         .await
 }
 
-/// Approves a waiting request: the quoted artifact and binding digests must be the request's, and
-/// the binding derived now must equal the bound one. Signs the artifact (if it is not yet) and
-/// installs it for the request's tenant with exactly the bound grants.
-pub async fn approve(
-    member: &Member,
-    trace: &Trace,
-    app: &str,
-    environment_name: &str,
-    id: Uuid,
-    approval: Approval,
-) -> laravel::Result<PublicationRequest> {
-    member.authorize(Ability::Approve)?;
-    member.authorize(Ability::Install)?;
-    digest::require_digest(&approval.artifact_digest)?;
-    digest::require_digest(&approval.binding_digest)?;
-    let (_, environment, request) = find(member, app, environment_name, id).await?;
-    if request.state == PublicationState::Approved && request.binding_digest == approval.binding_digest {
-        return Ok(request);
-    }
-    require_waiting(&request)?;
-    if request.binding_digest != approval.binding_digest
-        || request.binding["artifact"] != json!(approval.artifact_digest)
-    {
-        return Err(Refusal::plain(
-            "binding_mismatch",
-            "The digests do not match this request. Approve exactly the artifact and binding it names.",
-        ));
-    }
-    let subject = current_subject(&environment, &request).await?;
-    fresh(&request, &subject).await?;
-    releases::approve(
-        member,
-        trace,
-        subject.run.id,
-        &approval.artifact_digest,
-        &approval.evidence,
-    )
-    .await?;
-
-    Box::pin(db::transaction(async |_| {
-        let request_id = request.id;
-        db::query!("SELECT id FROM publication_requests WHERE id = {request_id} FOR UPDATE")
-            .select_one()
-            .await?;
-        let mut request = PublicationRequest::find(request_id).await?.or_not_found()?;
-        require_waiting(&request)?;
-        let subject = current_subject(&environment, &request).await?;
-        fresh(&request, &subject).await?;
-        let grants = &request.binding["grants"];
-        let desired = DesiredInstallation {
-            artifact_digest: approval.artifact_digest.clone(),
-            grants: json::from_value(grants["permissions"].clone())?,
-            collections: json::from_value(grants["collections"].clone())?,
-            collection_operations: Some(json::from_value(grants["collectionOperations"].clone())?),
-        };
-        let reason = format!("Studio publication request {request_id}");
-        let installation = installations::put_with_reason(
-            member,
-            trace,
-            (
-                app,
-                environment_name,
-                &subject.tenant.external_id,
-                &subject.feature.slug,
-            ),
-            desired,
-            Some(&reason),
+/// An environment's requests waiting for a provider review, oldest first.
+pub async fn waiting(member: &Member, app: &str, environment: &str) -> laravel::Result<Vec<PublicationRequest>> {
+    member.authorize(Ability::View)?;
+    let (_, environment) = member.environment(app, environment).await?;
+    PublicationRequest::query()
+        .filter(
+            PublicationRequest::environment_id.eq(environment.id)
+                & PublicationRequest::state.eq(PublicationState::AwaitingApproval),
         )
-        .await?;
-        db::query!(
-            "UPDATE installation_revisions SET publication_request_id = {request_id}
-              WHERE id = (SELECT max(id) FROM installation_revisions WHERE installation_id = {installation.id})
-                AND artifact_id = {installation.artifact_id}"
-        )
-        .update()
-        .await?;
-        update!(request {
-            state: PublicationState::Approved,
-            decided_by: Some(member.user_id),
-            decided_at: Some(laravel::now().timestamp()),
-        })
-        .await?;
-        record(member, trace, &request, "publication.approved", None).await?;
-        Ok(request)
-    }))
-    .await
+        .order_by(PublicationRequest::created_at.asc())
+        .limit(100)
+        .get()
+        .await
 }
 
-/// Refuses a waiting request with a reason the tenant sees.
-pub async fn refuse(
-    member: &Member,
-    trace: &Trace,
-    app: &str,
-    environment: &str,
-    id: Uuid,
-    refusing: Refusing,
-) -> laravel::Result<PublicationRequest> {
-    member.authorize(Ability::Approve)?;
-    let reason = refusing.reason.trim().to_owned();
-    if reason.is_empty() || reason.len() > MAX_REASON {
-        return Err(RegistryError::invalid(format!(
-            "A reason of 1 to {MAX_REASON} characters is required."
-        )));
-    }
-    let (_, _, request) = find(member, app, environment, id).await?;
-    db::transaction(async |_| {
-        let request_id = request.id;
-        db::query!("SELECT id FROM publication_requests WHERE id = {request_id} FOR UPDATE")
-            .select_one()
-            .await?;
-        let mut request = PublicationRequest::find(request_id).await?.or_not_found()?;
-        require_waiting(&request)?;
-        update!(request {
-            state: PublicationState::Refused,
-            decided_by: Some(member.user_id),
-            decided_at: Some(laravel::now().timestamp()),
-            decision_reason: Some(reason.clone()),
-        })
-        .await?;
-        record(member, trace, &request, "publication.refused", Some(reason.clone())).await?;
-        Ok(request)
-    })
-    .await
-}
-
-fn require_waiting(request: &PublicationRequest) -> laravel::Result<()> {
-    let message = match request.state {
-        PublicationState::AwaitingApproval => return Ok(()),
-        PublicationState::Superseded => "The tenant replaced this request with a newer one.",
-        PublicationState::Stale => "Something this request was bound to has changed. The tenant must request it again.",
-        PublicationState::Refused => "This request was refused.",
-        PublicationState::Approved => "This request was already approved.",
-    };
-    Err(Refusal::with(
-        "stale_approval",
-        message,
-        json!({ "state": request.state }),
-    ))
-}
-
-async fn current_subject(environment: &Environment, request: &PublicationRequest) -> laravel::Result<Subject> {
-    let tenant = ExternalTenant::find(request.tenant_id).await?.or_not_found()?;
-    let offer = StudioOffer::find(request.offer_id.or_not_found()?)
-        .await?
-        .or_not_found()?;
-    publication_binding::subject(environment, &tenant, offer).await
-}
-
-/// Refuses (and marks stale) a request whose binding no longer derives from the current state.
-async fn fresh(request: &PublicationRequest, subject: &Subject) -> laravel::Result<()> {
-    let derived = publication_binding::derive(subject).await;
-    let changed = match &derived {
-        Ok((_, digest)) if *digest == request.binding_digest => return Ok(()),
-        Ok((binding, _)) => publication_binding::differences(&request.binding, binding),
-        Err(error) => vec![changed_check(error)],
-    };
-    let now = laravel::now().timestamp();
-    let id = request.id;
-    let reason = format!("Changed since the request: {}.", changed.join(", "));
-    // Outside a transaction (the first check of an approval) the mark persists; inside one it
-    // rolls back with the refused approval, and the next attempt marks it again.
-    db::query!(
-        "UPDATE publication_requests SET state = 'stale', decided_at = {now}, decision_reason = {reason},
-                updated_at = {now}
-          WHERE id = {id} AND state = 'awaiting_approval'"
-    )
-    .update()
-    .await?;
-    derived?;
-    Err(Refusal::with(
-        "stale_approval",
-        format!(
-            "This request is out of date and cannot be approved. {reason} The tenant must review and request it again."
-        ),
-        json!({ "changed": changed }),
-    ))
-}
-
-/// The member a failed check stands for (a newer build, contract or storage), or `checks`.
-fn changed_check(error: &laravel::Error) -> String {
-    let code = error.downcast_ref::<Refusal>().map(|refusal| refusal.code);
-    match code {
-        Some("stale_build") => "build",
-        Some("stale_contract") => "contract",
-        Some("incompatible_storage") => "storage",
-        _ => "checks",
-    }
-    .to_owned()
-}
-
-async fn record(
-    member: &Member,
-    trace: &Trace,
-    request: &PublicationRequest,
-    action: &str,
-    reason: Option<String>,
-) -> laravel::Result<()> {
-    let application =
-        crate::actions::contracts::application_of(&Environment::find(request.environment_id).await?.or_not_found()?)
-            .await?;
-    audit::record(
-        &member.actor(),
-        trace,
-        audit::Change {
-            action,
-            subject_type: "publication_request",
-            subject_id: request.id.to_string(),
-            organization_id: Some(member.organization_id),
-            application_id: Some(application.id),
-            environment_id: Some(request.environment_id),
-            current: Some(json!({ "bindingDigest": request.binding_digest, "state": request.state })),
-            reason,
-            ..Default::default()
-        },
-    )
-    .await?;
-    Ok(())
-}
-
-/// What the provider sees of a request.
+/// What the provider sees of a request, with the latest decision on it (the policy's reasons
+/// for a review).
 pub async fn view(request: &PublicationRequest) -> laravel::Result<Value> {
     let tenant = ExternalTenant::find(request.tenant_id).await?.or_not_found()?;
     let evidence = if request.state == PublicationState::AwaitingApproval {
@@ -436,6 +441,9 @@ pub async fn view(request: &PublicationRequest) -> laravel::Result<Value> {
     } else {
         None
     };
+    let decision = policy_decisions::latest_for_request(request.id)
+        .await?
+        .map(|decision| policy_decisions::summary_view(&decision));
     Ok(json!({
         "id": request.id,
         "kind": request.kind,
@@ -451,5 +459,6 @@ pub async fn view(request: &PublicationRequest) -> laravel::Result<Value> {
         "decidedAt": request.decided_at,
         "reason": request.decision_reason,
         "evidence": evidence,
+        "decision": decision,
     }))
 }
