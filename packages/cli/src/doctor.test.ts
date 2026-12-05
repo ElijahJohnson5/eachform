@@ -119,6 +119,10 @@ async function doctor(
   };
 }
 
+/** A client module with a host components map of `entries`. */
+const components = (entries: string): string =>
+  `'use client';\nexport const components = { ${entries} };\n`;
+
 const codes = (checks: readonly Finding[]): string[] =>
   checks
     .filter((check) => check.status === 'fail' || check.status === 'warn')
@@ -207,6 +211,23 @@ describe('doctor', () => {
       }),
     );
     expect(codes(result.checks)).toEqual(expect.arrayContaining(['EF0130', 'EF0122', 'EF0180']));
+  });
+
+  it('warns about a components map without Summary (EF0154) until it maps one', async () => {
+    const map = join(dir, 'src', 'ui', 'components.tsx');
+    mkdirSync(dirname(map), { recursive: true });
+    writeFileSync(map, components('List: MyList, ListItem: MyRow'));
+    const without = await doctor(async () => loaded());
+    expect(codes(without.checks)).toContain('EF0154');
+    expect(without.checks.find((check) => check.id === 'summary')?.detail).toContain(
+      'src/ui/components.tsx',
+    );
+    writeFileSync(map, components('List: MyList, ListItem: MyRow, Summary: MySummary'));
+    const mapped = await doctor(async () => loaded());
+    expect(codes(mapped.checks)).not.toContain('EF0154');
+    // Summary is built in: it is never an unmapped catalog component (EF0152).
+    const catalogUsesIt = await doctor(async () => loaded({}, { components: ['Summary'] }));
+    expect(codes(catalogUsesIt.checks)).not.toContain('EF0152');
   });
 });
 
