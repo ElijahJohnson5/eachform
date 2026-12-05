@@ -64,6 +64,8 @@ pub struct Context {
     pub org: String,
     pub apps: BTreeMap<Uuid, String>,
     pub environments: BTreeMap<Uuid, String>,
+    /// Each environment's application (credential events name only the environment).
+    pub environment_apps: BTreeMap<Uuid, Uuid>,
     pub users: BTreeMap<i64, String>,
     pub credentials: BTreeMap<Uuid, CredentialKind>,
     pub tenants: BTreeMap<Uuid, TenantWords>,
@@ -191,13 +193,16 @@ impl Context {
             .map(|application| (application.id, application.slug))
             .collect();
         if !application_ids.is_empty() {
-            context.environments = Environment::query()
+            for environment in Environment::query()
                 .filter(Environment::application_id.is_in(application_ids.clone()))
                 .get()
                 .await?
-                .into_iter()
-                .map(|environment| (environment.id, environment.name))
-                .collect();
+            {
+                context
+                    .environment_apps
+                    .insert(environment.id, environment.application_id);
+                context.environments.insert(environment.id, environment.name);
+            }
         }
 
         let users: BTreeSet<i64> = events.iter().flat_map(user_ids).collect();
@@ -418,7 +423,10 @@ impl Context {
 
     /// `/orgs/{org}/apps/{app}{rest}` for the event's application.
     pub fn app_href(&self, event: &AuditEvent, rest: &str) -> Option<String> {
-        let app = self.apps.get(&event.application_id?)?;
+        let application = event
+            .application_id
+            .or_else(|| self.environment_apps.get(&event.environment_id?).copied())?;
+        let app = self.apps.get(&application)?;
         Some(format!("/orgs/{}/apps/{app}{rest}", self.org))
     }
 
