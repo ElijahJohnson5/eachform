@@ -99,6 +99,10 @@ pub(super) fn check_references(
             }
         }
     }
+    // A board's moves (ADR-0037) are the `transition` operation on its query's collection.
+    for collection in tree.board_transitions() {
+        operation(collection, RecordOperation::Transition);
+    }
     let mut collections = BTreeMap::new();
     for name in operations.keys() {
         if let Some(collection) = declared.collections.get(name) {
