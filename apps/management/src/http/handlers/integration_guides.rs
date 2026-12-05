@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::actions::{contracts, credentials};
+use crate::http::handlers::console_nav;
 use crate::http::web::{self, AppRef, EnvironmentRef, OrgContext};
 use crate::models::User;
 
@@ -38,6 +39,7 @@ pub async fn show(
         .map(|credential| credential.prefix)
         .collect();
 
+    console_nav::share(&member).await?;
     Ok(inertia::render(
         "environments/Guide",
         ShowProps {

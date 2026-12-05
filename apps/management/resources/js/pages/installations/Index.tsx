@@ -78,11 +78,11 @@ export default function Index({
       org={org}
       app={app}
       environment={environment}
-      title="Installations"
-      crumbs={[{ label: 'Installations' }]}
+      title="Tenants & installs"
+      crumbs={[{ label: 'Tenants & installs' }]}
     >
       <PageHeader
-        title="Installations"
+        title="Tenants & installs"
         description={
           <>
             Tenant by feature: what each tenant should run, and what the runtimes acknowledged.

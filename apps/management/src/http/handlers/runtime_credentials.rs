@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use crate::actions::access::{Member, Trace};
 use crate::actions::credentials;
+use crate::http::handlers::console_nav;
 use crate::http::handlers::tokens::IssuedToken;
 use crate::http::web::{self, AppRef, EnvironmentRef, OrgContext};
 use crate::models::{Credential, Environment, HostApplication, Organization, User};
@@ -73,6 +74,7 @@ async fn page(
     environment: &Environment,
     issued: Option<IssuedToken>,
 ) -> laravel::Result<Page> {
+    console_nav::share(member).await?;
     Ok(inertia::render(
         "environments/Credentials",
         IndexProps {
