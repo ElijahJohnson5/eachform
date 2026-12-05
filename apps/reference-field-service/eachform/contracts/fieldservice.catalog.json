@@ -630,6 +630,7 @@
     }
   },
   "storage": {
+    "expressions": ["conditions", "computed"],
     "fieldTypes": [
       "boolean",
       "enum",
