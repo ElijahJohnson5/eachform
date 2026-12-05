@@ -45,9 +45,14 @@ export function ReasonDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(binding?.value);
+  // What the dialog said when it opened: the page behind it may reload with what changed.
+  const [said, setSaid] = useState<ReactNode>(description);
   const id = useId();
   const change = (next: boolean) => {
-    if (next) setSeen(binding?.value);
+    if (next) {
+      setSeen(binding?.value);
+      setSaid(description);
+    }
     setOpen(next);
   };
   return (
@@ -56,7 +61,7 @@ export function ReasonDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogDescription>{binding === undefined ? description : said}</DialogDescription>
         </DialogHeader>
         <Form action={action} method="post" onSuccess={() => setOpen(false)} className="grid gap-3">
           {({ errors, processing }) => {
