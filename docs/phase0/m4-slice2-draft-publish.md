@@ -170,6 +170,29 @@ e2e:managed 52.
 | `mise run onboarding:smoke`                                   | 0    | passed                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `mise run --continue-on-error check`                          | 1    | `ts:fmt` fails only on the two untracked plan documents (left untouched). `rust:deny` fails on 15 new RustSec advisories against `wasmtime` 49.0.7 and the other wasmtime/cranelift copy in the lockfile (RUSTSEC-2026-0633 to 0648, not 0644), published after the baseline; `Cargo.lock` is unchanged by this slice. TS tests 3907 passed, 109 skipped; Rust 383 passed, 12 skipped; protocol features 70; lint, typecheck, bans, licenses, sources, repo lint clean |
 
+### Lead gate (2026-12-04)
+
+The first lead run on `5249884` (clean clone) failed four ways, none caused by this slice:
+`rust:deny` (the advisories above), `management:test` (`out of shared memory`: concurrent test
+processes refreshing a stale schema exhausted the default Postgres lock table), and two timing
+flakes (`runtime_reload::a_reload_that_overruns_its_watchdog_makes_the_state_unknown`,
+`guard-fleet.test.ts` receipt check). All three non-flake causes were fixed on `main` in separate
+branches: Wasmtime `=51.0.1` with the Extism comparison removed (owner decision, ADR-0004
+addendum), Postgres `max_locks_per_transaction=256`, and a reload that finishes past its watchdog
+counted as an overrun. The slice was then gated merged with that `main` (`08f2dfa`), in a
+throwaway commit that was deleted afterwards:
+
+| Gate                           | Exit | Result                                             |
+| ------------------------------ | ---- | -------------------------------------------------- |
+| `mise run check` (clean clone) | 0    | TS 3907 passed, 109 skipped; Rust 383; protocol 70 |
+| `mise run onboarding:smoke`    | 0    | passed                                             |
+| `mise run refapp:test`         | 0    | 136/136                                            |
+| `mise run management:test`     | 0    | 161/161                                            |
+| `mise run e2e`                 | 0    | 77/77                                              |
+| `mise run e2e:managed`         | 0    | 60/60, first run                                   |
+
+`main` alone at `08f2dfa`: clean check 0 (TS 3806, Rust 383, protocol 70).
+
 ## One-time changes
 
 - New control-plane migration (forward-only): `build_runs.scope_tenant_id`/`source_digest`,
