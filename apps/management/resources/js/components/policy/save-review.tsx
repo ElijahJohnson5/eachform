@@ -64,9 +64,9 @@ export function SaveReview({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-xl">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
         <div aria-hidden className="h-1 bg-seal" />
-        <div className="grid gap-5 p-6">
+        <div className="grid min-h-0 gap-5 overflow-y-auto p-6">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-[1.1rem] font-bold">
               <ShieldCheckIcon aria-hidden className="size-4.5 text-seal" />

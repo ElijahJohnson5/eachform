@@ -31,9 +31,20 @@ export function ReadinessNotice({
       <Alert>
         <InfoIcon aria-hidden />
         <AlertTitle>Your app hasn’t uploaded a contract to {environment} yet</AlertTitle>
-        <AlertDescription className="text-graphite">
-          Tenants can’t build or publish anything here until it does, so this policy has nothing to
-          decide yet.
+        <AlertDescription className="grid gap-2.5 text-graphite">
+          <p className="text-pretty">
+            Tenants can’t build or publish anything here until it does, so this policy has nothing
+            to decide yet.
+          </p>
+          {permits && (
+            <>
+              <p className="text-pretty">
+                To publish anything automatically, push the contract with the capability catalog
+                your app exported next to it:
+              </p>
+              <CodeBlock code={catalogCommand(app, environment)} />
+            </>
+          )}
         </AlertDescription>
       </Alert>
     );

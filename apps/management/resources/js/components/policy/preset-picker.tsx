@@ -69,7 +69,10 @@ export function PresetPicker({
               {!chosen && changes.length > 0 && (
                 <span className="mt-1 text-xs text-pretty text-graphite">
                   Switching changes {plural(changes.length, 'thing')}:{' '}
-                  {changes[0]?.replace(/\.$/, '')}
+                  {/* Lead with what starts going live on its own: that's what a preset is for. */}
+                  {(
+                    changes.find((line) => line.includes('published automatically')) ?? changes[0]
+                  )?.replace(/\.$/, '')}
                   {changes.length > 1 ? '…' : '.'}
                 </span>
               )}
