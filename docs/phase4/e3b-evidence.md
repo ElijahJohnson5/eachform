@@ -24,3 +24,26 @@ check` gate.
 **Not run: real models.** The run with `--author env` makes paid model calls, and nobody approved
 that spend for this work package. ADR-0029 already places it outside the gate (manual or
 nightly). Its latency, token and cost columns are therefore still open.
+
+## Tests
+
+On the branch after merging `main` at `93e73a8`:
+
+| What                                                          | Result                                                                       |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `mise run check`                                              | passes: TS 166 files, 4318 tests passed (109 skipped); Rust 418 tests passed |
+| Management (`cargo nextest run -p management`, own databases) | 219 tests run: 219 passed, 0 skipped                                         |
+| `mise run e2e:managed -- src/studio` (8 Studio specs)         | 8 files, 50 tests passed                                                     |
+
+The Studio specs include the new `studio-edit.e2e.ts`. It goes from blank, renames a field, hides
+one, adds one, undoes the addition and publishes; a supervisor then sees exactly the edited list.
+`studio-draft-publish` runs the single-shot fallback, and the other Studio specs run the tool
+loop.
+
+## Screenshots
+
+Light, dark and 390 px; page and drawer. They were reviewed against the Studio design guidance,
+and the review led to two fixes:
+
+- The audience picker's roles are short names, and each role's description is a hint.
+- "Studio's last change wasn't saved" quotes the request that Retry sends.
