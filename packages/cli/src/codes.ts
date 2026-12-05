@@ -45,6 +45,7 @@ export type Code =
   | 'EF0161'
   | 'EF0162'
   | 'EF0163'
+  | 'EF0164'
   | 'EF0170'
   | 'EF0171'
   | 'EF0172'
@@ -77,7 +78,8 @@ export type Code =
   | 'EF0602'
   | 'EF0603'
   | 'EF0604'
-  | 'EF0605';
+  | 'EF0605'
+  | 'EF0606';
 
 export const CODES: Readonly<Record<Code, CodeInfo>> = {
   EF0001: {
@@ -174,6 +176,10 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   EF0163: {
     title: 'linked app or environment not found',
     fix: 'Check the names in eachform.json, or run `eachform link` and pick them again.',
+  },
+  EF0164: {
+    title: 'dev tenant not mapped',
+    fix: 'Run `eachform dev` (it maps "dev.tenant" in a test environment), or map the tenant in the Console, Tenants.',
   },
   EF0170: {
     title: 'runtime not configured',
@@ -305,7 +311,11 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   },
   EF0605: {
     title: 'no build to use',
-    fix: 'Pass a build id, or run `eachform ship <dir>` from this checkout first (it remembers the build).',
+    fix: 'Ship the feature first (`eachform ship <dir>`) or pass a build id; `eachform status <feature>` shows its latest build.',
+  },
+  EF0606: {
+    title: 'installation moved',
+    fix: 'Someone changed the installation after it was shown; run the command again to review the current state.',
   },
 };
 

@@ -1,7 +1,7 @@
 // The new operator commands and the project file against an in-test fake of the management API:
 // target resolution from eachform.json, the summary and confirmation before a change, the old
 // command forms with their deprecation notes, and the login/project URL check.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -323,8 +323,8 @@ describe('ship', () => {
       grants: ['jobs.read'],
       collections: [],
     });
-    const log: unknown = JSON.parse(readFileSync(join(app, '.eachform', 'builds.json'), 'utf8'));
-    expect(log).toMatchObject({ builds: [{ feature: 'demo-feature', buildId: BUILD_ID }] });
+    // The control plane lists builds now (E7-d): ship keeps no local log.
+    expect(existsSync(join(app, '.eachform', 'builds.json'))).toBe(false);
   });
 
   it('approves nothing without a terminal and without --yes (exit 2)', async () => {

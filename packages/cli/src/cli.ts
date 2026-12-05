@@ -62,8 +62,11 @@ export function withProjectDefaults(
       filled[flag] = value;
     }
   };
-  fill('app', env['EACHFORM_APP'] || project?.file.app);
-  fill('env', env['EACHFORM_ENVIRONMENT'] || project?.file.environment);
+  // `link` chooses the app and environment; the project's current ones are only its default.
+  if (name !== 'link') {
+    fill('app', env['EACHFORM_APP'] || project?.file.app);
+    fill('env', env['EACHFORM_ENVIRONMENT'] || project?.file.environment);
+  }
   if (project !== undefined && (name === 'plan check' || name === 'plan build')) {
     const paths = projectPaths(project);
     fill('catalog', paths.catalog);

@@ -7,12 +7,15 @@
  * `resolveUser` (an anonymous request, and a signed-in one built from `--header`), runtime health
  * and the installation index; reads the app's files; calls the running app (`--url`, else the
  * project's origin) and, unless `--offline`, the control plane. Only the checks for the levels the
- * server's registrations enable run. The dev tenant mapping cannot be checked (no management API).
+ * server's registrations enable run. The dev tenant (`dev.tenant`) must be mapped in the linked
+ * environment.
  */
 
 import { relative } from 'node:path';
 
 import type { Invocation } from './cli-io.ts';
+import { listTenants } from './control-plane.ts';
+import type { TenantRef } from './control-plane.ts';
 import { detectApp } from './detect.ts';
 import type { AppShape } from './detect.ts';
 import {
@@ -175,12 +178,9 @@ async function controlPlaneChecks(invocation: Invocation, project: Project): Pro
     );
     return findings;
   }
+  let tenants: readonly TenantRef[];
   try {
-    await client.request(
-      'GET',
-      `/apps/${encodeURIComponent(app)}/environments/${encodeURIComponent(environment)}/installations`,
-      { expect: [200] },
-    );
+    tenants = await listTenants(client, app, environment);
     findings.push(ok('linked', 1, `${app}/${environment} exists`));
   } catch (error) {
     if (!(error instanceof CliError)) throw error;
@@ -197,16 +197,51 @@ async function controlPlaneChecks(invocation: Invocation, project: Project): Pro
           )
         : problem('fail', 'linked', 1, error.code, error.message, error.fix, true),
     );
+    return findings;
   }
-  findings.push(
-    skip(
+  findings.push(devTenantFinding(project, tenants, `${app}/${environment}`));
+  return findings;
+}
+
+/** The project's `dev.tenant` is mapped in the linked environment (and opted in to Studio). */
+export function devTenantFinding(
+  project: Project,
+  tenants: readonly TenantRef[],
+  target: string,
+): Finding {
+  const wanted = project.file.dev?.tenant;
+  if (wanted === undefined) {
+    return skip(
       'dev tenant',
       1,
-      'cannot be checked yet (no tenant mapping API): see the Console, Tenants',
+      `no "dev.tenant" in eachform.json (${tenants.length} tenant(s) mapped in ${target})`,
       true,
-    ),
-  );
-  return findings;
+    );
+  }
+  const mapped = tenants.find((tenant) => tenant.externalId === wanted);
+  if (mapped === undefined) {
+    return problem(
+      'fail',
+      'dev tenant',
+      1,
+      'EF0164',
+      `${wanted} is not mapped in ${target}`,
+      undefined,
+      true,
+    );
+  }
+  if (!mapped.studioEnabled) {
+    return problem(
+      'warn',
+      'dev tenant',
+      1,
+      'EF0181',
+      `${wanted} is mapped in ${target} but not opted in to Studio`,
+      'Opt it in to Studio in the Console (Tenants), or run `eachform dev` with an owner token that has apps:write.',
+      true,
+    );
+  }
+  return ok('dev tenant', 1, `${wanted} is mapped in ${target} (Studio on)`);
 }
 
 /** `eachform doctor`. */

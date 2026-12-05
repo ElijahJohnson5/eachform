@@ -14,7 +14,8 @@ const INTEGRATING = `Usage: eachform <command> [options]
 Add Eachform to your app (run these in the app's directory):
   init [--apply]          Show the files Eachform adds (one route, one server module,
                           eachform.json); --apply writes them, asking before replacing any
-  link                    Connect this directory to an app and environment (logs in if needed)
+  link [--create]         Pick the app and environment from the control plane's list (logs in
+                          if needed); owners may create them (--create without a terminal)
   dev                     Export the contract, sync it to your dev environment, start the
                           local runtime and print the Studio URL (--local: the whole stack,
                           control plane included, on this machine from the kit's images)
