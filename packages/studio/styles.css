@@ -2434,6 +2434,200 @@
   color: var(--ef-color-accent);
 }
 
+/*
+ * Rules and computed values (ADR-0037). A rule is written as the sentence it is, its blanks
+ * (native selects and boxes) set inline as fill-ins on a soft accent wash, so the whole line reads
+ * as one statement; saved rules hang under the field they belong to with the same branch glyph
+ * the live form uses for a revealed field.
+ */
+.ef-edit-field {
+  flex-wrap: wrap;
+}
+
+.ef-edit-field__choice--on {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--ef-color-accent) 45%, transparent);
+  color: var(--ef-color-accent);
+}
+
+.ef-edit-field__rules {
+  display: flex;
+  flex-basis: 100%;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0 0 4px 36px;
+  list-style: none;
+}
+
+.ef-edit-field__rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.ef-edit-field__rule .ef-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ef-color-accent);
+}
+
+.ef-edit-field__rule--computed {
+  color: var(--ef-color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.ef-rule {
+  display: flex;
+  flex-basis: 100%;
+  flex-direction: column;
+  gap: 10px;
+  margin: 2px 0 6px 36px;
+  padding: 10px 12px;
+  border-left: 2px solid color-mix(in srgb, var(--ef-color-accent) 40%, transparent);
+  background: var(--ef-color-sunken);
+  border-radius: 0 var(--ef-radius-small) var(--ef-radius-small) 0;
+}
+
+.ef-rule__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ef-rule__sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 4px;
+  margin: 0;
+  color: var(--ef-color-ink);
+  font-size: 0.9375rem;
+  line-height: 2;
+}
+
+.ef-rule__lead {
+  color: var(--ef-color-ink);
+}
+
+.ef-rule__blank {
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 2px solid color-mix(in srgb, var(--ef-color-accent) 55%, transparent);
+  border-radius: 4px 4px 0 0;
+  background: var(--ef-color-accent-soft);
+  color: var(--ef-color-ink);
+  font: inherit;
+  font-weight: 600;
+}
+
+.ef-rule__blank:hover {
+  border-bottom-color: var(--ef-color-accent);
+}
+
+.ef-rule__blank:focus-visible {
+  border-bottom-color: var(--ef-color-accent);
+  outline: none;
+  box-shadow: var(--ef-focus);
+}
+
+.ef-rule__blank[aria-invalid='true'] {
+  border-bottom-color: var(--ef-color-danger);
+}
+
+.ef-rule__blank--box {
+  width: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.ef-rule__box,
+.ef-rule__date {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.ef-rule__unit {
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+}
+
+.ef-rule__choices {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ef-rule__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.ef-rule__actions,
+.ef-rule__saved-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ef-rule__saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.ef-rule__text,
+.ef-rule__none {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.ef-rule__none {
+  color: var(--ef-color-muted);
+}
+
+.ef-rule__add {
+  align-self: flex-start;
+}
+
+.ef-computed__equation {
+  font-size: 1rem;
+}
+
+.ef-computed__name {
+  font-weight: 700;
+}
+
+.ef-computed__equals {
+  padding: 0 4px;
+  color: var(--ef-color-accent);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ef-rule__blank--operator {
+  font-weight: 700;
+}
+
+@media (forced-colors: active) {
+  .ef-rule__blank {
+    border-bottom-color: CanvasText;
+  }
+}
+
 /* A summary's tiles and breakdowns (ADR-0036): a name to rename, and what it counts below it. */
 .ef-edit-summary__part {
   display: flex;
