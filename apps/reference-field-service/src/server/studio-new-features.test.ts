@@ -188,12 +188,30 @@ describe('a new feature from blank', () => {
     });
     expect(answer).toMatchObject({ kind: 'refuse', refusal: { code: 'stale_base' } });
     expect(view(authoring, published).notice).toContain(
-      'Loaner tools was published (revision 1.0.0)',
+      'Loaner tools was published (version 1.0.0)',
     );
     expect(authoring.prepareCandidate({ conversation: published, draftVersion: 1 })).toMatchObject({
       kind: 'refuse',
       refusal: { code: 'stale_base' },
     });
+    // Published from this very conversation: said as such, not as something that happened to it.
+    const built = {
+      id: 'candidate-1',
+      draftVersion: 1,
+      planDigest: next.draft?.planDigest ?? '',
+      manifestDigest: next.draft?.manifestDigest ?? '',
+      state: 'ready' as const,
+      build: { id: 'build-1', state: 'succeeded' },
+      artifactDigest: `sha256:${'b'.repeat(64)}`,
+      reportDigest: null,
+      offer: 'offer-1',
+      code: null,
+      reason: null,
+      publication: null,
+    };
+    expect(view(authoring, { ...published, candidates: [built] }).notice).toBe(
+      'Loaner tools is published from this conversation (version 1.0.0). To change it further, start a new conversation from the published version.',
+    );
   });
 
   it('admits a turn only on the version the browser saw, and builds nothing without a draft', async () => {

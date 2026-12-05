@@ -74,13 +74,19 @@ function emptyPlan(conversation: AuthoringConversation): FeaturePlan {
 
 const sorted = (keys: Iterable<string>) => [...keys].toSorted();
 
-/** Why a new feature's conversation takes no more turns: it was published meanwhile. */
+/** Why a new feature's conversation takes no more turns: it was published. */
 function published(conversation: AuthoringConversation) {
-  if (conversation.installed === null) return undefined;
+  const { installed } = conversation;
+  if (installed === null) return undefined;
   const name = conversation.name ?? 'This feature';
+  const fromHere = conversation.candidates.some(
+    (candidate) => candidate.artifactDigest === installed.artifactDigest,
+  );
   return {
     code: 'stale_base',
-    message: `${name} was published (revision ${conversation.installed.version}) after this conversation started. Studio does not move a draft onto a published revision: nothing was changed and ${KEPT}. Start a new conversation from the published revision to change it.`,
+    message: fromHere
+      ? `${name} is published from this conversation (version ${installed.version}). To change it further, start a new conversation from the published version.`
+      : `${name} was published (version ${installed.version}) after this conversation started. Studio does not move a draft onto a published version: nothing was changed and ${KEPT}. Start a new conversation from the published version to change it.`,
   };
 }
 
