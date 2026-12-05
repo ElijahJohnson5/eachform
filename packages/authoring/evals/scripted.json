@@ -2845,6 +2845,10 @@
       {
         "value": "technician",
         "label": "Technicians"
+      },
+      {
+        "value": "supervisor",
+        "label": "Supervisors"
       }
     ]
   },

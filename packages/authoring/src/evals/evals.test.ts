@@ -4,6 +4,7 @@ import { failedAssertion } from './assert.ts';
 import { scriptedAuthor } from './authors.ts';
 import { loadAnswers, loadCases } from './cases.ts';
 import { runCase, runEvals, startOf } from './run.ts';
+import { scriptedToolAdapter, toolLoopAuthor } from './tool-author.ts';
 import { EVAL_CATEGORIES } from './types.ts';
 import type { EvalAnswer, EvalCase } from './types.ts';
 
@@ -37,6 +38,18 @@ describe('authoring evals (scripted author)', () => {
     expect(report.results.filter((result) => !result.passed)).toEqual([]);
     expect(report.passed).toBe(report.total);
     expect(report.replacedPlan).toBe(0);
+  });
+
+  it('every case passes through the tool loop, each batch one plan_apply call', async () => {
+    const report = await runEvals(
+      cases,
+      toolLoopAuthor('scripted', (caseId) => scriptedToolAdapter(answers, caseId)),
+    );
+    expect(report.results.filter((result) => !result.passed)).toEqual([]);
+    expect(report.passed).toBe(report.total);
+    expect(report.replacedPlan).toBe(0);
+    // Each applied case: one call per batch plus `finish`; every turn within the limit of 12.
+    expect(Math.max(...report.results.map((result) => result.toolCalls))).toBeLessThanOrEqual(12);
   });
 
   it('the assertions of every applied case fail on the unchanged draft', () => {
