@@ -25,6 +25,7 @@ mod error;
 mod installations;
 mod json;
 mod limits;
+mod publish_policy;
 mod semantic;
 pub mod semver;
 mod sequence;
@@ -70,6 +71,11 @@ pub use installations::{
 };
 pub use json::parse_strict;
 pub use limits::{Limits, check_limits};
+pub use publish_policy::{
+    AllTenants, AutoPublish, FactKinds, MANDATORY_FLOORS, Outcome, PUBLISH_POLICY_VERSION,
+    PolicyFloors, PolicyLimits, PolicyMatch, PolicyPreview, PolicyRule, PolicyTenants, Preset,
+    PreviewData, PublishPolicy, Publishers,
+};
 pub use semantic::{
     MAX_BUTTONS, MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS, MAX_LIST_ITEMS,
     MAX_RECORD_BODY_BYTES, MAX_RECORD_SOURCES, MAX_UI_TREE_BYTES, MAX_UI_TREE_DEPTH,

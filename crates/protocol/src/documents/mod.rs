@@ -123,11 +123,13 @@ pub enum Document {
     FeaturePlan,
     /// What publishing a revision changes for one tenant (`change-facts`, ADR-0027).
     ChangeFacts,
+    /// A provider's publish policy for one environment (`publish-policy`, ADR-0027).
+    PublishPolicy,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 55] = [
+    pub const ALL: [Self; 56] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -183,6 +185,7 @@ impl Document {
         Self::CapabilityCatalog,
         Self::FeaturePlan,
         Self::ChangeFacts,
+        Self::PublishPolicy,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -244,6 +247,7 @@ impl Document {
             Self::CapabilityCatalog => "capability-catalog",
             Self::FeaturePlan => "feature-plan",
             Self::ChangeFacts => "change-facts",
+            Self::PublishPolicy => "publish-policy",
         }
     }
 
@@ -314,6 +318,7 @@ impl Document {
             Self::CapabilityCatalog => "capability-catalog.schema.json",
             Self::FeaturePlan => "feature-plan.schema.json",
             Self::ChangeFacts => "change-facts.schema.json",
+            Self::PublishPolicy => "publish-policy.schema.json",
         }
     }
 
@@ -383,6 +388,7 @@ impl Document {
             Self::CapabilityCatalog => (1024 * KIB, 64),
             Self::FeaturePlan => (64 * KIB, 16),
             Self::ChangeFacts => (512 * KIB, 8),
+            Self::PublishPolicy => (64 * KIB, 8),
         };
         Limits {
             max_bytes,
