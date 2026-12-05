@@ -6,7 +6,7 @@
 //   --eachform-font, --eachform-color-ink, --eachform-color-muted, --eachform-color-line,
 //   --eachform-color-surface, --eachform-color-accent, --eachform-color-accent-ink,
 //   --eachform-color-success, --eachform-color-warning, --eachform-color-danger,
-//   --eachform-color-info, --eachform-radius
+//   --eachform-color-info, --eachform-color-marker (draft previews), --eachform-radius
 
 /** The default components' CSS, for a host that injects styles itself (a shadow root, say). */
 export const defaultStyles = `/* @eachform/react default components. */
@@ -373,6 +373,43 @@ a.eachform-link:hover {
   border-radius: var(--eachform-radius, 8px);
   color: var(--eachform-color-muted, #5a6478);
   font-size: 0.875em;
+}
+
+/* A draft shown in place of a page (Studio's preview in place): a marker edge and a ribbon. */
+.eachform-draft {
+  --eachform-draft: var(--eachform-color-marker, #f2c14e);
+  position: relative;
+  border: 1.5px dashed var(--eachform-draft);
+  border-radius: var(--eachform-radius, 8px);
+}
+
+.eachform-draft__ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 6px 12px;
+  border-radius: calc(var(--eachform-radius, 8px) - 2px) calc(var(--eachform-radius, 8px) - 2px) 0 0;
+  background: var(--eachform-draft);
+  color: #2a2006;
+  font-size: 0.8125em;
+  line-height: 1.5;
+}
+
+.eachform-draft__title {
+  font-weight: 700;
+}
+
+.eachform-draft__label {
+  font-weight: 600;
+}
+
+.eachform-draft__note {
+  margin-left: auto;
+}
+
+.eachform-draft__page {
+  padding: 12px;
 }
 
 .eachform-loading {

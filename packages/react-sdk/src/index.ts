@@ -88,8 +88,14 @@ export { FeatureSlot } from './feature-slot.tsx';
 export type { FeatureSlotProps } from './feature-slot.tsx';
 export { EachformProvider } from './provider.tsx';
 export { EachformSlot } from './eachform-slot.tsx';
-export { EachformPage } from './eachform-page.tsx';
-export type { EachformPageData, EachformPageProps } from './eachform-page.tsx';
+export { EachformDraftPage, EachformPage } from './eachform-page.tsx';
+export type {
+  EachformDraftPageProps,
+  EachformPageData,
+  EachformPageProps,
+} from './eachform-page.tsx';
+export { draftOverride, useDraftOverride } from './draft-override.ts';
+export type { DraftOverride } from './draft-override.ts';
 export type { EachformSlotProps } from './eachform-slot.tsx';
 export type {
   EachformErrorEvent,

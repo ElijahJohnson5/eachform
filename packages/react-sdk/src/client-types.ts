@@ -132,6 +132,8 @@ export type SubmitOutcome =
       readonly kind: 'ok';
       readonly panel: ValidPanel | null | undefined;
       readonly idempotencyKey: string;
+      /** What the form says instead of "Saved." (a preview client: nothing was saved). */
+      readonly message?: string;
     }
   /**
    * `version_conflict` (409): the record changed since it was loaded. `current` is the stored

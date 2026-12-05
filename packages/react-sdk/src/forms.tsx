@@ -110,7 +110,7 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
     switch (outcome.kind) {
       case 'ok':
         applyRefreshed(active, outcome.panel);
-        setStatus({ state: 'success', message: TEXT.saved });
+        setStatus({ state: 'success', message: outcome.message ?? TEXT.saved });
         requestFocus(returnFocus);
         return;
       case 'conflict': {
@@ -279,7 +279,7 @@ export function ActionButton({ button, components }: ActionButtonProps): ReactNo
       switch (outcome.kind) {
         case 'ok':
           applyRefreshed(active, outcome.panel);
-          setStatus({ state: 'success', message: TEXT.done });
+          setStatus({ state: 'success', message: outcome.message ?? TEXT.done });
           break;
         case 'conflict':
           setStatus({ state: 'conflict', message: TEXT.conflict });

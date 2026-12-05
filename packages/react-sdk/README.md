@@ -211,7 +211,21 @@ package). Fields get `{ id, name, label, disabled, required, error?, errorId }` 
 enforces the collection's required properties with a 422). Put each `id` on the focusable element: the SDK moves
 focus by id. Render `error` with `id={errorId}` and reference it from `aria-describedby`. `Form`
 must call `onSubmit` and prevent the native submit; `Button` must ignore presses while
-`pending` (the SDK does too).
+`pending` (the SDK does too). When a list item is a stack that ends in links, `ListItem` gets
+those links, rendered, as `actions` and the rest of the item as `children`: render both (the
+default row puts the actions at its end, and under the row's content in a narrow list).
+
+## Draft previews (Studio)
+
+`@eachform/react/preview` has the clients Studio previews a draft's pages with:
+`createPreviewPageClient` (synthetic fixtures) and `createLivePreviewPageClient` (the host's live
+data, read only, through Studio's relay). Both keep every form write in an in-memory copy and
+report host actions as dry runs (`describePreviewAction`: "Would run Add internal note with …");
+neither sends a write or runs an action. While Studio's drawer has a draft open, it sets this
+tab's `draftOverride`: an `EachformPage` whose slug the draft has then renders the draft (from
+that client) under a "Previewing draft" ribbon (`eachform-draft*` classes), and the installed
+page again once the drawer closes. The override is browser module state only; servers never see
+it. `EachformDraftPage` renders a draft page directly (a page that is not published yet).
 
 ## Failure behaviour
 
