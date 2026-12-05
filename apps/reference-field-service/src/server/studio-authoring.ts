@@ -1,5 +1,5 @@
 import 'server-only';
-import { adapterFromEnv, createAuthoringEngine } from '@eachform/cli/authoring';
+import { adapterFromEnv, createAuthoringEngine } from '@eachform/authoring';
 import type { StudioAuthoring } from '@eachform/server/studio';
 
 import customerIssueTracking from '../../eachform/plans/customer-issue-tracking.plan.json';

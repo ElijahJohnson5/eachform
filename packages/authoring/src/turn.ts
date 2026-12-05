@@ -4,10 +4,10 @@
  * outcome; an invalid or unavailable answer never replaces the last valid draft.
  */
 
-import type { PlanDiagnostic } from '../plan/check.ts';
 import { AdapterUnavailableError } from './adapter.ts';
 import type { AuthoringAdapter, ConversationLine, RepairAttempt } from './adapter.ts';
 import type { Brief } from './brief.ts';
+import type { PlanDiagnostic } from './plan/check.ts';
 import { parseAuthoringResult } from './result.ts';
 import type { ResultOption } from './result.ts';
 

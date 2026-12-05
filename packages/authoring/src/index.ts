@@ -1,5 +1,6 @@
 /**
- * `@eachform/cli/authoring`: Studio conversational draft authoring (ADR-0023). Server-side only.
+ * `@eachform/authoring`: Studio conversational draft authoring (ADR-0023). Server-side only. The
+ * plan checker and lowering are `@eachform/authoring/plan`.
  *
  * - {@link createAuthoringEngine}: the host relay's engine (`StudioAuthoring` of
  *   `@eachform/server/studio`).

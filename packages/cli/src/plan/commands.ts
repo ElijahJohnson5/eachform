@@ -11,17 +11,14 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
+import { checkPlan, lowerGuards, lowerPlan } from '@eachform/authoring/plan';
+import type { LoweredFile, PlanCheck, PlanDiagnostic } from '@eachform/authoring/plan';
 import { ProtocolError, parseJson, validateValue } from '@eachform/protocol';
 
 import type { CommandIo } from '../commands.ts';
 import { CliError, printable } from '../errors.ts';
 import { requiredFlag, stringFlag } from '../flags.ts';
 import type { Values } from '../flags.ts';
-import { checkPlan } from './check.ts';
-import type { PlanCheck, PlanDiagnostic } from './check.ts';
-import { lowerGuards } from './guard-lower.ts';
-import { lowerPlan } from './lower.ts';
-import type { LoweredFile } from './lower.ts';
 
 /** Files a plan command reads. */
 export interface PlanFiles {

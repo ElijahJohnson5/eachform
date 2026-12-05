@@ -1,18 +1,12 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { digestJson, parseDocument } from '@eachform/protocol';
 import type { FeaturePlan, UiTree } from '@eachform/protocol';
 import { createEachformServer, jsonSchema } from '@eachform/server';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { run } from '../cli.ts';
-import type { CliIo } from '../cli.ts';
 import { checkPlan } from './check.ts';
 import { lowerPlan } from './lower.ts';
 import type { LoweredBundle } from './lower.ts';
-import { resourceView, storageHost, storagePlan } from './test-plans.ts';
+import { storageHost, storagePlan } from './test-plans.ts';
 
 function host() {
   const server = createEachformServer({
@@ -313,116 +307,5 @@ describe('lowerPlan with collections', () => {
       expect(after.data).toEqual(before.data);
       expect(formIds(after.root)).toEqual(formIds(before.root));
     }
-  });
-
-  it('writes storage.json with the bundle', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'eachform-plan-storage-'));
-    try {
-      const plan = storagePlan(v2);
-      await writeFile(join(dir, 'catalog.json'), JSON.stringify(v2.catalog));
-      await writeFile(join(dir, 'contract.json'), JSON.stringify(v2.contract));
-      await writeFile(join(dir, 'plan.json'), JSON.stringify(plan));
-      const lines: string[] = [];
-      const io: CliIo = {
-        stdout: (line: string) => lines.push(line),
-        stderr: (line: string) => lines.push(line),
-        sleep: async () => undefined,
-        now: () => 0,
-        env: {},
-        home: '/nonexistent',
-        readStdin: async () => '',
-      };
-      const target = join(dir, 'bundle');
-      const args = [
-        '--catalog',
-        join(dir, 'catalog.json'),
-        '--contract',
-        join(dir, 'contract.json'),
-      ];
-      expect(
-        await run(['plan', 'build', join(dir, 'plan.json'), ...args, '--out', target], io),
-      ).toBe(0);
-      expect((await readdir(target)).toSorted()).toEqual([
-        'manifest.json',
-        'pages',
-        'storage.json',
-      ]);
-      const manifest = parseDocument(
-        'feature-manifest',
-        await readFile(join(target, 'manifest.json')),
-      );
-      const storage = JSON.parse(await readFile(join(target, 'storage.json'), 'utf8'));
-      expect(manifest.storage?.digest).toBe(digestJson(storage));
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-});
-
-describe('eachform plan', () => {
-  let dir: string;
-  let out: string[];
-  let err: string[];
-  const io: CliIo = {
-    stdout: (line: string) => out.push(line),
-    stderr: (line: string) => err.push(line),
-    sleep: async () => undefined,
-    now: () => 0,
-    env: {},
-    home: '/nonexistent',
-    readStdin: async () => '',
-  };
-
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'eachform-plan-'));
-    out = [];
-    err = [];
-    await writeFile(join(dir, 'catalog.json'), HOST.catalog.canonicalJson);
-    await writeFile(join(dir, 'contract.json'), HOST.contract.canonicalJson);
-    await writeFile(join(dir, 'plan.json'), JSON.stringify(PLAN));
-  });
-  afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  const files = (): string[] => [
-    '--catalog',
-    join(dir, 'catalog.json'),
-    '--contract',
-    join(dir, 'contract.json'),
-  ];
-
-  it('checks and builds a plan into a bundle directory', async () => {
-    expect(await run(['plan', 'check', join(dir, 'plan.json'), ...files()], io)).toBe(0);
-    expect(out.at(-1)).toBe(`plan ok (catalog ${HOST.catalog.digest})`);
-    const target = join(dir, 'bundle');
-    expect(
-      await run(['plan', 'build', join(dir, 'plan.json'), ...files(), '--out', target], io),
-    ).toBe(0);
-    expect((await readdir(target)).toSorted()).toEqual(['manifest.json', 'pages']);
-    const manifest = await readFile(join(target, 'manifest.json'), 'utf8');
-    expect(out.at(-1)).toBe(`manifest ${digestJson(JSON.parse(manifest))}`);
-  });
-
-  it('prints each diagnostic with its pointer and alternative and exits 1', async () => {
-    const plan = structuredClone(PLAN);
-    const page = plan.pages['list'];
-    if (page) resourceView(page).source.resource = 'jobs.export';
-    await writeFile(join(dir, 'plan.json'), JSON.stringify(plan));
-    const target = join(dir, 'bundle');
-    expect(
-      await run(['plan', 'build', join(dir, 'plan.json'), ...files(), '--out', target], io),
-    ).toBe(1);
-    expect(out).toEqual([
-      'error plan.capability.unavailable at /pages/list/view/source/resource: resource `jobs.export` is not in the catalog',
-      '  instead: Read one of the resources this surface offers: `jobs.list`.',
-    ]);
-    expect(err).toEqual(['error: the plan has errors (see above); nothing written']);
-    await expect(readdir(target)).rejects.toThrow(/ENOENT/);
-  });
-
-  it('needs --catalog and --contract', async () => {
-    expect(await run(['plan', 'check', join(dir, 'plan.json')], io)).toBe(2);
-    expect(err).toEqual(['error: --catalog is required']);
   });
 });

@@ -1,17 +1,8 @@
 // The build input of a saved Studio draft (ADR-0024), on the reference app with the scripted adapter.
-import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-
 import { digestJson } from '@eachform/protocol';
-import type { CapabilityCatalog, FeaturePlan } from '@eachform/protocol';
 import type { AuthoringConversation, StudioAuthoring } from '@eachform/server/studio';
 import { describe, expect, it } from 'vitest';
 
-import { checkPlan } from '../plan/check.ts';
-import { lowerPlan } from '../plan/lower.ts';
-import { loweredSource } from '../plan/lowered-bundle.ts';
-import { buildSourceBundle } from '../source-bundle.ts';
 import { createAuthoringEngine } from './engine.ts';
 import { createScriptedAdapter, parseScript } from './scripted-adapter.ts';
 import {
@@ -62,29 +53,6 @@ const engineOf = () =>
     fixtures,
     adapter: createScriptedAdapter(parseScript(demoScript)),
   });
-
-describe('a lowered plan as a source bundle', () => {
-  it('is byte for byte what feature push packs from the plan build output', async () => {
-    const check = checkPlan({ plan: plans[0], catalog, contract });
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checkPlan validated it
-    const lowered = lowerPlan(check.plan as FeaturePlan, catalog as CapabilityCatalog);
-    const dir = await mkdtemp(join(tmpdir(), 'eachform-lowered-'));
-    try {
-      await Promise.all(
-        lowered.files.map((file) => mkdir(dirname(join(dir, file.path)), { recursive: true })),
-      );
-      await Promise.all(
-        lowered.files.map((file) => writeFile(join(dir, file.path), file.text, 'utf8')),
-      );
-      const pushed = buildSourceBundle(dir);
-      const source = loweredSource(lowered);
-      expect(source.bundle).toEqual(pushed.bundle);
-      expect(source.sourceDigest).toBe(digestJson(pushed.bundle));
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-});
 
 describe('preparing a draft build', () => {
   it('re-checks and lowers the exact saved draft with every digest pinned', async () => {
