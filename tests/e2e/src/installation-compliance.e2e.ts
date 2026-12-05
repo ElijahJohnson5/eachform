@@ -12,6 +12,9 @@
 // d: the refined rule C2 (3.1.0, $2,500) goes live; tenant A restores C5 in Studio, at a higher
 //    generation, without new evidence (approved revisions are never re-evaluated).
 //
+// The environment runs the Open publish policy (ADR-0027) throughout: a guard is still reviewed by
+// a provider with passing evidence, and a restore of one waits for a provider too.
+//
 // Everything is real: management, the build worker (Docker), two managed runtimes (b behind a
 // proxy that can hold it on its generation), the built reference app with its Studio relay and
 // guard fleet, its operator CLI, Postgres, S3 and Chromium. Own control database.
@@ -66,8 +69,10 @@ import {
   releaseApprove,
   reportRollout,
   requestPublication,
+  useCatalog,
 } from './installation-compliance/steps.ts';
 import { REPO, SUITES } from './managed/stack.ts';
+import { approveWaiting } from './reviews.ts';
 
 /** The approval boundary, with photos and a checklist and no approval (tech1's jobs). */
 const AT = {
@@ -218,9 +223,20 @@ afterAll(async () => {
 describe('pre-M5: Installation Compliance, one plan, gated on provider evidence', () => {
   it('a: approval refuses missing, failed, stale and wrong-artifact evidence, with the reason', async () => {
     const s = stack();
-    const contract = `${REPO}apps/reference-field-service/eachform/contracts/fieldservice.contract.json`;
-    const registered = await eachform('engineer', 'contracts', 'push', contract, ...APP_ENV);
+    const contracts = `${REPO}apps/reference-field-service/eachform/contracts`;
+    const registered = await eachform(
+      'engineer',
+      'contracts',
+      'push',
+      `${contracts}/fieldservice.contract.json`,
+      ...APP_ENV,
+      '--catalog',
+      `${contracts}/fieldservice.catalog.json`,
+    );
     await eachform('publisher', 'contracts', 'activate', String(registered['digest']), ...APP_ENV);
+    // The most permissive preset (ADR-0027): a guard still needs passing evidence and a review.
+    useCatalog(String(prop(prop(registered, 'catalog'), 'digest')));
+    await eachform('publisher', 'policy', 'preset', 'open', ...APP_ENV);
     generations['g0'] = Math.min(await served(s.runtimeAUrl, 1), await served(s.runtimeBUrl, 1));
 
     // One plan, one bundle: three pages, the storage and the guard's rules.
@@ -267,7 +283,12 @@ describe('pre-M5: Installation Compliance, one plan, gated on provider evidence'
       state: 'awaiting_approval',
       evidence: { state: 'failed', code: 'evidence_failed' },
       nextStep: expect.stringContaining('runs its own tests'),
+      decision: { outcome: 'review', decidedBy: 'policy' },
     });
+    const reasons = prop(prop(waiting, 'decision'), 'reasons');
+    expect(reasons).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'floor.guard' })]),
+    );
     const viaPublication = refusalOf(
       await publicationApprove(
         String(waiting['id']),
@@ -442,6 +463,10 @@ describe('pre-M5: Installation Compliance, one plan, gated on provider evidence'
     expect([restored.status, restored.text]).toEqual([201, expect.anything()]);
     const restore = String(prop(restored.body, 'id'));
     requests['restore'] = restore;
+    // No exception from the publish policy (ADR-0027): the guarded restore waits for a provider,
+    // who approves it by id; the prior approval and evidence are not re-run.
+    expect(prop(restored.body, 'state')).toBe('awaiting_approval');
+    expect(await approveWaiting(eachform, APP_ENV, 'tenant-a')).toBe(restore);
     await served(s.runtimeAUrl, g3);
     await served(s.runtimeBUrl, g3);
     await reportRollout();

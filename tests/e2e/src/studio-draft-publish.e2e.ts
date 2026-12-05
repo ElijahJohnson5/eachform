@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { call, sessionCookie, storedRecords, USERS } from './harness.ts';
 import { signIn } from './pages.ts';
+import { approveWaiting } from './reviews.ts';
 import {
   activateContract,
   type Base,
@@ -376,6 +377,8 @@ describe('M4 slice 2: publishing a Studio draft', () => {
   it('restores 1.0.0 as a new deployment; the record stays readable and editable', async () => {
     const publishing = admin.getByTestId(`feature-${FEATURE}`);
     await publishing.getByRole('button', { name: 'Restore 1.0.0' }).click();
+    // A restore has no exception from the publish policy (Review everything here, ADR-0027).
+    await approveWaiting(eachform, APP_ENV, 'tenant-a');
     await admin.getByText('Your organization runs revision 1.0.0.').waitFor(LONG);
     expect(await installedArtifact()).toBe(base.artifact);
     const cookie = await sessionCookie(USERS.acmeSupervisor.email);
