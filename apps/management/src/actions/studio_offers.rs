@@ -104,7 +104,10 @@ pub async fn offer(
         digest::require_digest(catalog)?;
     }
     let run = builds::find(member, request.build_id).await?;
-    if run.application_id != application.id || run.environment_id != Some(environment.id) {
+    if run.application_id != application.id
+        || run.environment_id != Some(environment.id)
+        || run.scope_tenant_id.is_some()
+    {
         return Err(RegistryError::Missing("build").into());
     }
     if run.status != BuildStatus::Succeeded || run.artifact_digest.as_deref() != Some(request.artifact_digest.as_str())
@@ -140,7 +143,7 @@ pub async fn offer(
         db::query!(
             "UPDATE studio_offers SET superseded_at = {now}, updated_at = {now}
               WHERE environment_id = {environment.id} AND feature_id = {feature.id}
-                AND version = {artifact.version} AND superseded_at IS NULL"
+                AND version = {artifact.version} AND superseded_at IS NULL AND tenant_id IS NULL"
         )
         .update()
         .await?;

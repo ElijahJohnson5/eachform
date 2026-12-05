@@ -12,13 +12,17 @@
  * - `POST authoring/conversations` `{ feature }`: start refining an installed feature;
  * - `GET authoring/conversations/{id}`: the conversation, its turns and the last valid draft's
  *   preview;
- * - `POST authoring/conversations/{id}/turns` `{ message, expectedVersion }`: one turn.
+ * - `POST authoring/conversations/{id}/turns` `{ message, expectedVersion }`: one turn;
+ * - `POST authoring/conversations/{id}/candidates` `{ draftVersion }`: build the saved draft for
+ *   review (ADR-0024, `studio-candidates.ts`).
  *
  * Another tenant's conversation id is a uniform 404 (the control plane scopes every lookup).
  */
 import type { TrustedContext } from './context.ts';
 import { isJsonObject, type JsonObject } from './json-data.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
+import { readCandidates } from './studio-candidates.ts';
+import type { AuthoringCandidateRecord, AuthoringCandidateResponse } from './studio-candidates.ts';
 import type { StudioRefusal } from './studio-publishing.ts';
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
@@ -71,6 +75,8 @@ export interface AuthoringConversation {
   readonly maxAuthorTurns: number;
   readonly turns: readonly AuthoringTurnRecord[];
   readonly draft: AuthoringDraftRecord | null;
+  /** Builds of its drafts, newest first (ADR-0024). */
+  readonly candidates: readonly AuthoringCandidateRecord[];
 }
 
 /** One turn to save (compare-and-set on `expectedVersion` and the base). */
@@ -103,12 +109,22 @@ export interface StudioAuthoring {
     readonly expectedVersion: number;
     readonly signal: AbortSignal;
   }) => Promise<AuthoringResponse>;
+  /**
+   * The build input of the conversation's saved draft `draftVersion` (ADR-0024): re-checked
+   * against the current catalog and contract and lowered, or a refusal (stale draft or base,
+   * changed catalog, failed checks) before anything is sent.
+   */
+  readonly prepareCandidate: (input: {
+    readonly conversation: AuthoringConversation;
+    readonly draftVersion: number;
+  }) => AuthoringCandidateResponse;
 }
 
 export type AuthoringOperation =
   | { readonly kind: 'start' }
   | { readonly kind: 'show'; readonly id: string }
-  | { readonly kind: 'turn'; readonly id: string };
+  | { readonly kind: 'turn'; readonly id: string }
+  | { readonly kind: 'candidate'; readonly id: string };
 
 /** The authoring operation of a browser request, or `undefined`. */
 export function authoringOperation(
@@ -121,6 +137,9 @@ export function authoringOperation(
   if (!id || !UUID.test(id)) return undefined;
   if (method === 'GET' && segments.length === 3) return { kind: 'show', id };
   if (method === 'POST' && segments.length === 4 && action === 'turns') return { kind: 'turn', id };
+  if (method === 'POST' && segments.length === 4 && action === 'candidates') {
+    return { kind: 'candidate', id };
+  }
   return undefined;
 }
 
@@ -131,6 +150,7 @@ export async function readAuthoringBody(
 ): Promise<
   | { readonly feature: string }
   | { readonly message: string; readonly expectedVersion: number }
+  | { readonly draftVersion: number }
   | undefined
 > {
   if (declaresMoreThan(request.headers.get('content-length'), MAX_REQUEST_BYTES)) return undefined;
@@ -149,6 +169,15 @@ export async function readAuthoringBody(
         feature.length <= 80 &&
         SLUG.test(feature)
         ? { feature }
+        : undefined;
+    }
+    if (operation.kind === 'candidate') {
+      const draftVersion = value['draftVersion'];
+      return keys === 'draftVersion' &&
+        typeof draftVersion === 'number' &&
+        Number.isSafeInteger(draftVersion) &&
+        draftVersion >= 1
+        ? { draftVersion }
         : undefined;
     }
     const { message, expectedVersion } = value;
@@ -215,6 +244,7 @@ export function readConversation(
     value;
   const turns = Array.isArray(value['turns']) ? value['turns'].map(readTurn) : [];
   const draft = readDraft(value['draft']);
+  const candidates = readCandidates(value['candidates']);
   const conversationId = value['id'];
   if (
     typeof conversationId !== 'string' ||
@@ -237,7 +267,8 @@ export function readConversation(
     !count(maxAuthorTurns) ||
     !Array.isArray(value['turns']) ||
     turns.length > MAX_TURNS ||
-    draft === undefined
+    draft === undefined ||
+    candidates === undefined
   ) {
     return undefined;
   }
@@ -263,5 +294,6 @@ export function readConversation(
     maxAuthorTurns,
     turns: checkedTurns,
     draft,
+    candidates,
   };
 }

@@ -3,8 +3,9 @@
  * host relay. It holds the host's catalog and contract, the provider plans Studio may refine
  * (matched to an installation by the manifest digest their lowering produces) and the synthetic
  * preview fixtures, and runs each admitted turn through the adapter, the result parser and the
- * plan checker. It decides nothing about identity or scope (the relay and the control plane do)
- * and never publishes.
+ * plan checker. It also prepares the build input of a saved draft (`candidate.ts`, ADR-0024). It
+ * decides nothing about identity or scope (the relay and the control plane do) and never
+ * publishes or approves.
  */
 
 import { digestJson, validateValue } from '@eachform/protocol';
@@ -23,6 +24,7 @@ import type { LoweredBundle } from '../plan/lower.ts';
 import type { AuthoringAdapter, ConversationLine } from './adapter.ts';
 import { buildBrief } from './brief.ts';
 import type { BriefBase } from './brief.ts';
+import { prepareCandidate } from './candidate.ts';
 import { parsePreviewFixtures } from './fixtures.ts';
 import type { PreviewFixtures } from './fixtures.ts';
 import { nextPhase, refusal } from './loop.ts';
@@ -200,8 +202,25 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
               }
             : null,
           draft,
+          candidates: conversation.candidates,
         }),
       );
+    },
+
+    prepareCandidate({ conversation, draftVersion }) {
+      const result = prepareCandidate({
+        conversation,
+        draftVersion,
+        pins,
+        baseKnown: installed.has(conversation.base.manifestDigest),
+        evaluate: evaluator(catalog, contract, pins, conversation.feature),
+        fixtures: fixtures.get(conversation.feature),
+      });
+      options.log?.('studio.authoring.candidate', {
+        outcome: result.kind === 'build' ? 'build' : result.refusal.code,
+        draft: draftVersion,
+      });
+      return result;
     },
 
     async respond({ conversation, message, expectedVersion, signal }): Promise<AuthoringResponse> {

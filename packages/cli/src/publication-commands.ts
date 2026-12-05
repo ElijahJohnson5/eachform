@@ -143,10 +143,20 @@ export async function publicationDispatch(
         context.stdout(`no publication requests in ${app}/${environment}`);
         return;
       }
-      context.stdout('REQUEST  STATE  TENANT  FEATURE  VERSION  ARTIFACT  BINDING');
+      // ORIGIN: `offer` (a provider build) or `studio_draft` (a tenant's own draft, ADR-0024).
+      context.stdout('REQUEST  STATE  TENANT  FEATURE  VERSION  ORIGIN  ARTIFACT  BINDING');
       for (const item of items) {
         context.stdout(
-          ['id', 'state', 'tenant', 'feature', 'version', 'artifactDigest', 'bindingDigest']
+          [
+            'id',
+            'state',
+            'tenant',
+            'feature',
+            'version',
+            'origin',
+            'artifactDigest',
+            'bindingDigest',
+          ]
             .map((key) => text(item, key))
             .join('  '),
         );

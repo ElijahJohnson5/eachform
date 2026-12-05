@@ -14,5 +14,6 @@ pub mod me;
 pub mod publication_requests;
 pub mod runtime;
 pub mod studio;
+pub mod studio_candidates;
 pub mod studio_conversations;
 pub mod studio_publishing;

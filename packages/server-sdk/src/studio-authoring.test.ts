@@ -65,6 +65,10 @@ function engine(): StudioAuthoring & { seen: AuthoringConversation[] } {
         },
       });
     },
+    prepareCandidate: () => ({
+      kind: 'refuse',
+      refusal: { code: 'no_draft', message: 'This conversation has no draft to build yet.' },
+    }),
   };
 }
 

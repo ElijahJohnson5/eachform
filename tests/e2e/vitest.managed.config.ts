@@ -17,7 +17,9 @@ import { defineConfig } from 'vitest/config';
 // M3 slice 5 (src/plan-guards.e2e.ts, steps in src/plan-guards/) does the same with completion
 // guards built from feature plans (ADR-0022), on slice 4's stack with its own control database.
 // M4 slice 1 (src/studio-authoring.e2e.ts, stack in src/studio-authoring/) runs conversational
-// Studio drafts (ADR-0023) with the scripted adapter on its own control database; matched by
+// Studio drafts (ADR-0023) with the scripted adapter on its own control database. M4 slice 2
+// (src/studio-draft-publish.e2e.ts, stack in src/studio-draft-publish/) builds, reviews, publishes
+// and restores those drafts (ADR-0024) on its own control database. Both matched by
 // src/studio*.e2e.ts.
 export default defineConfig({
   resolve: {

@@ -1,6 +1,7 @@
 pub mod access;
 pub mod artifact_signatures;
 pub mod audit;
+pub mod build_descriptor;
 pub mod build_worker;
 pub mod builds;
 pub mod contracts;
@@ -22,6 +23,8 @@ pub mod runtime_sync;
 pub mod signatures;
 pub mod snapshots;
 pub mod studio;
+pub mod studio_candidate_status;
+pub mod studio_candidates;
 pub mod studio_catalog;
 pub mod studio_conversation_input;
 pub mod studio_conversations;

@@ -82,6 +82,7 @@ pub async fn put_with_reason(
         )
         .first()
         .await?
+        .filter(|artifact| artifact.scope_tenant_id.is_none_or(|tenant| tenant == target.tenant.id))
         .ok_or_else(|| RegistryError::invalid("No artifact of this feature has that digest."))?;
     if !artifact.is_approved() {
         return Err(RegistryError::conflict("The artifact is not approved."));

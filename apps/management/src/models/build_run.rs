@@ -61,6 +61,9 @@ pub struct BuildRun {
     /// Their bytes.
     #[default]
     pub upload_bytes: i64,
+    /// A Studio draft build (ADR-0024): the tenant it is for, and its source (no feature draft).
+    pub scope_tenant_id: Option<Uuid>,
+    pub source_digest: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

@@ -56,6 +56,8 @@ pub struct Artifact {
     pub approved_by: Option<i64>,
     pub approved_at: Option<Timestamp>,
     pub envelope_digest: Option<String>,
+    /// The one tenant a Studio draft build is for (ADR-0024); `None` for provider builds.
+    pub scope_tenant_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

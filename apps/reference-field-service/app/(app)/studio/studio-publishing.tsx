@@ -28,6 +28,8 @@ interface FeatureState {
     readonly id: string;
     readonly version: string;
     readonly artifactDigest: string;
+    /** A build of this organization's own Studio draft (ADR-0024), or `null`. */
+    readonly origin?: { readonly kind: string; readonly draftVersion: number } | null;
   }[];
   readonly requests: readonly Publication[];
   readonly history: readonly {
@@ -37,7 +39,7 @@ interface FeatureState {
   }[];
 }
 
-const STATE_TEXT: Readonly<Record<string, string>> = {
+export const STATE_TEXT: Readonly<Record<string, string>> = {
   awaiting_approval: 'Awaiting approval by your provider',
   deploying: 'Approved, deploying',
   active: 'Active',
@@ -71,9 +73,9 @@ function isPreview(value: unknown): value is PreviewPackage {
     Array.isArray(value['changes'])
   );
 }
-const readPublication = (value: unknown): Publication | undefined =>
+export const readPublication = (value: unknown): Publication | undefined =>
   isPublication(value) ? value : undefined;
-const readPreview = (value: unknown): PreviewPackage | undefined =>
+export const readPreview = (value: unknown): PreviewPackage | undefined =>
   isPreview(value) ? value : undefined;
 
 function title(slug: string): string {
@@ -215,6 +217,11 @@ export function StudioPublishing({
               {feature.offers.map((offer) => (
                 <li key={offer.id} className="flex items-center gap-3 text-sm">
                   <span>{offer.version}</span>
+                  {offer.origin ? (
+                    <span className="text-slate-500">
+                      your Studio draft {offer.origin.draftVersion}
+                    </span>
+                  ) : null}
                   {offer.artifactDigest === feature.active?.artifactDigest ? (
                     <span className="text-slate-500">current</span>
                   ) : (

@@ -4,6 +4,12 @@
 //! the revision installed when it was asked for) and the proposed grants. The request stores it
 //! with its digest; an approval must quote the digest, and is refused when the document derived
 //! from the current state differs in anything.
+//!
+//! A Studio draft build (ADR-0024) binds three more members: `origin` (the conversation, draft
+//! version, plan and plan-manifest digests and the base the draft was written from, fixed),
+//! `draft` (the conversation's latest draft now) and `policy` (whether the tenant may still use
+//! Studio). A refined draft, a changed installation or a policy change after the request makes
+//! the approval stale, naming the member.
 
 use serde_json::{Value, json};
 
@@ -11,7 +17,7 @@ use crate::actions::revision_contents::{self, RevisionContents};
 use crate::actions::{contracts, installation_history, installation_rules};
 use crate::models::{
     Artifact, BuildRun, DesiredState, Environment, ExternalTenant, Feature, Installation, InstallationRevision,
-    StudioOffer,
+    StudioCandidate, StudioConversation, StudioConversationDraft, StudioOffer,
 };
 use crate::support::digest;
 use crate::support::errors::{OrNotFound, Refusal};
@@ -31,6 +37,39 @@ pub struct Subject {
     pub contents: RevisionContents,
     pub installation: Option<Installation>,
     pub history: Vec<InstallationRevision>,
+    /// For a Studio draft build: where it came from and where its conversation is now.
+    pub origin: Option<DraftOrigin>,
+}
+
+#[derive(Debug)]
+pub struct DraftOrigin {
+    pub candidate: StudioCandidate,
+    pub conversation: StudioConversation,
+    /// The plan digest of the conversation's latest draft now.
+    pub current_plan: Option<String>,
+}
+
+async fn origin_of(offer: &StudioOffer) -> laravel::Result<Option<DraftOrigin>> {
+    let Some(id) = offer.candidate_id else {
+        return Ok(None);
+    };
+    let candidate = StudioCandidate::find(id).await?.or_not_found()?;
+    let conversation = StudioConversation::find(candidate.conversation_id)
+        .await?
+        .or_not_found()?;
+    let current_plan = StudioConversationDraft::query()
+        .filter(
+            StudioConversationDraft::conversation_id.eq(conversation.id)
+                & StudioConversationDraft::version.eq(conversation.draft_version),
+        )
+        .first()
+        .await?
+        .map(|draft| draft.plan_digest);
+    Ok(Some(DraftOrigin {
+        candidate,
+        conversation,
+        current_plan,
+    }))
 }
 
 pub async fn subject(
@@ -54,6 +93,7 @@ pub async fn subject(
         Some(installation) => installation_history::revisions(installation.id).await?,
         None => Vec::new(),
     };
+    let origin = origin_of(&offer).await?;
     Ok(Subject {
         environment: environment.clone(),
         tenant: tenant.clone(),
@@ -64,6 +104,7 @@ pub async fn subject(
         contents,
         installation,
         history,
+        origin,
     })
 }
 
@@ -117,7 +158,7 @@ pub async fn derive(subject: &Subject) -> laravel::Result<(Value, String)> {
         }
         None => Value::Null,
     };
-    let binding = json!({
+    let mut binding = json!({
         "binding": BINDING_VERSION,
         "kind": "publish",
         "environment": subject.environment.id,
@@ -140,8 +181,64 @@ pub async fn derive(subject: &Subject) -> laravel::Result<(Value, String)> {
         },
         "base": base,
     });
+    if let Some(origin) = &subject.origin {
+        binding["origin"] = json!({
+            "kind": "studio_draft",
+            "conversation": origin.conversation.id,
+            "draft": origin.candidate.draft_version,
+            "plan": origin.candidate.plan_digest,
+            "planManifest": origin.candidate.manifest_digest,
+            "base": origin.conversation.base_artifact_digest,
+        });
+        binding["draft"] = json!({
+            "version": origin.conversation.draft_version,
+            "plan": origin.current_plan,
+        });
+        binding["policy"] = json!({
+            "studio": if subject.tenant.studio_enabled { "enabled" } else { "disabled" },
+        });
+    }
     let binding_digest = digest::of_json(&binding)?;
     Ok((binding, binding_digest))
+}
+
+/// Why a Studio draft build cannot be requested now (it can still be shown): its conversation
+/// moved to another draft, the installation is no longer the one the draft was written from, or
+/// the tenant may no longer use Studio. Provider offers have none.
+pub fn blockers(subject: &Subject) -> laravel::Result<()> {
+    let Some(origin) = &subject.origin else {
+        return Ok(());
+    };
+    if origin.conversation.draft_version != origin.candidate.draft_version {
+        return Err(Refusal::with(
+            "stale_draft",
+            format!(
+                "This build is of draft {}, and the conversation has moved on to draft {}. Build the latest draft and review it again.",
+                origin.candidate.draft_version, origin.conversation.draft_version
+            ),
+            json!({ "draftVersion": origin.conversation.draft_version }),
+        ));
+    }
+    let on_base = subject.installation.as_ref().is_some_and(|installation| {
+        installation.artifact_id == origin.candidate.base_artifact_id
+            && installation.desired_state == DesiredState::Enabled
+    });
+    if !on_base {
+        return Err(Refusal::plain(
+            "stale_base",
+            format!(
+                "Your organization's installed {} changed after this draft was written from revision {}. Start a new conversation from the installed revision.",
+                subject.feature.slug, origin.conversation.base_version
+            ),
+        ));
+    }
+    if !subject.tenant.studio_enabled {
+        return Err(Refusal::plain(
+            "studio_disabled",
+            "Your provider has turned Studio off for your organization.",
+        ));
+    }
+    Ok(())
 }
 
 /// The top-level members of two bindings that differ (what made an approval stale).

@@ -22,6 +22,9 @@ pub struct StudioOffer {
     pub offered_by: Option<i64>,
     /// A newer build of the same feature version was offered; requests on this one go stale.
     pub superseded_at: Option<Timestamp>,
+    /// A Studio draft build offered to its own tenant only (ADR-0024); `None` for provider offers.
+    pub tenant_id: Option<Uuid>,
+    pub candidate_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

@@ -2,6 +2,7 @@ mod application;
 mod artifact;
 mod audit_event;
 mod build_run;
+mod candidate;
 mod contract_snapshot;
 mod conversation;
 mod credential;
@@ -21,6 +22,7 @@ pub use application::{ApplicationPolicy, HostApplication, HostApplicationFactory
 pub use artifact::{Artifact, ArtifactFile, ArtifactSignature, Blob, BuildRunBlob};
 pub use audit_event::{AuditEvent, OutboxMessage};
 pub use build_run::{BuildRun, BuildRunFactory, BuildStatus};
+pub use candidate::{CandidateState, StudioCandidate};
 pub use contract_snapshot::ContractSnapshot;
 pub use conversation::{ConversationState, StudioConversation, StudioConversationDraft, StudioConversationTurn};
 pub use credential::{Credential, CredentialKind, Scope, TokenAccess};

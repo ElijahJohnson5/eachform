@@ -12,8 +12,9 @@ import { PreviewCanvas } from './studio-preview-canvas.tsx';
 
 /**
  * The last valid draft of a conversation (or the installed revision before there is one), on
- * synthetic data, with what it changes. A model-authored draft is a proposal only: there is no
- * way to publish it from here.
+ * synthetic data, with what it changes. A model-authored draft is a proposal only: publishing it
+ * takes a tested build, the admin's review of that build and the provider's approval
+ * (`studio-authoring-build.tsx`).
  */
 export function AuthoringDraft({ view }: { readonly view: AuthoringView }) {
   const { draft, installed, conversation } = view;
@@ -103,9 +104,6 @@ export function AuthoringDraft({ view }: { readonly view: AuthoringView }) {
             </p>
           ))}
           <p className="text-sm font-medium">{HOST_DECIDES}</p>
-          <p className="text-xs text-slate-500">
-            Drafts written with Studio cannot be published from here yet.
-          </p>
         </section>
       ) : null}
     </section>
