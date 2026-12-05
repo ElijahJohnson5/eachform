@@ -54,8 +54,27 @@ pub struct BuildLease {
     pub source: SourceBundle,
     /// The environment's active contract.
     pub contract: ContractBundle,
+    /// The provider's behavioural suites for this feature (ADR-0026), current revision per
+    /// guarded hook; absent when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suites: Vec<ProviderSuite>,
 }
 wire!(BuildLease, BuildLease);
+
+/// One provider suite of a lease (ADR-0026): acceptance fixtures of one hook, owned by the
+/// provider, never part of the source.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderSuite {
+    /// The guarded hook the cases call.
+    pub hook: String,
+    /// The provider's revision number of the suite, from 1.
+    pub revision: u32,
+    /// sha256 of the canonical fixture document.
+    pub digest: String,
+    /// The fixture document (`{ protocol: 1, guards: [...] }`).
+    pub fixtures: serde_json::Map<String, serde_json::Value>,
+}
 
 /// `POST /api/v1/build-worker/builds/{id}/heartbeat` body (`build-heartbeat-request`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,6 +205,10 @@ wire!(BuildStatus, BuildStatus);
 pub struct ApproveRequest {
     /// Must equal the build's artifact digest.
     pub artifact_digest: String,
+    /// Digests of the provider evidence the publisher reviewed (ADR-0026); empty: the control
+    /// plane uses the evidence recorded for the artifact.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<String>,
 }
 wire!(ApproveRequest, ApproveRequest);
 

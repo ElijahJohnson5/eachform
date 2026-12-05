@@ -2,13 +2,20 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/approve-request.schema.json",
   "title": "ApproveRequest",
-  "description": "Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `eachform/artifact`); approval is bound to the digest and idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
+  "description": "Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `eachform/artifact`); approval is bound to the digest and idempotent. For an artifact with guards, approval requires passing evidence of the provider's current behavioural suite for every guarded hook, recorded for exactly this artifact (ADR-0026); `evidence` optionally names the evidence documents the publisher reviewed, by digest, and the control plane refuses evidence of another artifact, a failed or stale run, or a missing one, with the reason. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.",
   "type": "object",
   "additionalProperties": false,
   "required": ["artifactDigest"],
   "properties": {
     "artifactDigest": {
       "$ref": "common.schema.json#/$defs/digest"
+    },
+    "evidence": {
+      "description": "Digests of the provider evidence documents the publisher reviewed (ADR-0026), at most one per guarded hook.",
+      "type": "array",
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/digest" }
     }
   }
 }

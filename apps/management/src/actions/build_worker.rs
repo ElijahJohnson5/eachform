@@ -89,6 +89,7 @@ pub async fn lease(credential_id: Uuid, worker_id: &str) -> laravel::Result<Opti
         feature: feature.slug,
         source,
         contract,
+        suites: Vec::new(),
     }))
 }
 

@@ -8,6 +8,8 @@
 //! - [`pipeline`]: validate → compile (in the container) → verify → acceptance tests → artifact
 //!   files, descriptor and report.
 //! - [`acceptance`]: the `tests/acceptance.json` fixture format and runner (runtime sandbox).
+//! - [`evidence`]: the provider's behavioural suites from the lease, run on the artifact for
+//!   release evidence (ADR-0026).
 //! - [`report`]: the build report and artifact descriptor.
 //! - [`control`]: the control-plane client and the lease loop (build-worker API).
 //! - [`diag`]: bounded, sanitized diagnostics.
@@ -21,6 +23,7 @@ pub mod acceptance;
 pub mod control;
 pub mod declared;
 pub mod diag;
+pub mod evidence;
 pub mod ids;
 pub mod pipeline;
 pub mod report;

@@ -356,7 +356,7 @@ impl Document {
             Self::SigningKey => (KIB, 2),
             Self::RuntimeSyncResponse => (3200 * KIB, 13),
             Self::BuildLeaseRequest => (KIB, 2),
-            Self::BuildLease => (2688 * KIB, 66),
+            Self::BuildLease => (2944 * KIB, 66),
             Self::BuildHeartbeatRequest => (KIB, 2),
             Self::BuildHeartbeatResponse => (KIB, 2),
             Self::BuildCompleteRequest => (320 * KIB, 6),

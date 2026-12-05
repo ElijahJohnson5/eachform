@@ -46,6 +46,7 @@ use std::time::Duration;
 use eachform_protocol::BuildLease;
 
 use crate::diag::Diagnostic;
+use crate::evidence::Suite;
 use crate::pipeline::{self, BuildInput, BuildResult, Builder};
 use crate::source::SourceBundle;
 
@@ -234,6 +235,8 @@ pub struct Job {
     pub source: Result<SourceBundle, Diagnostic>,
     /// The contract bundle document.
     pub contract: Vec<u8>,
+    /// The provider suites of the lease (ADR-0026).
+    pub suites: Vec<Suite>,
 }
 
 /// Runs one build. Implemented by [`Builder`]; tests substitute their own.
@@ -251,6 +254,7 @@ impl Runner for Builder {
                 app: Some(&job.app),
                 build_run_id: &job.build_run_id,
                 cancel: Some(cancel),
+                suites: &job.suites,
             }),
             Err(diagnostic) => pipeline::rejected(vec![diagnostic.clone()]),
         }
@@ -279,6 +283,7 @@ impl Job {
             app: lease.app.clone(),
             source,
             contract: serde_json::to_vec(&lease.contract).unwrap_or_default(),
+            suites: lease.suites.iter().map(Suite::from_lease).collect(),
         }
     }
 }
@@ -314,5 +319,23 @@ mod tests {
         }
         assert!(is_loopback("127.0.0.1") && is_loopback("::1") && is_loopback("localhost"));
         assert!(!is_loopback("example.com"));
+    }
+
+    #[test]
+    fn a_lease_carries_its_provider_suites_into_the_job() {
+        let fixture =
+            include_str!("../../../../protocol/fixtures/valid/build-lease/provider-suites.json");
+        let lease: Lease = serde_json::from_str(fixture).unwrap();
+        let job = Job::from_lease(&lease);
+        assert_eq!(job.suites.len(), 1);
+        assert_eq!(
+            (job.suites[0].hook.as_str(), job.suites[0].revision),
+            ("job.beforeComplete", 1)
+        );
+        let plain: Lease = serde_json::from_str(include_str!(
+            "../../../../protocol/fixtures/valid/build-lease/first-attempt.json"
+        ))
+        .unwrap();
+        assert!(Job::from_lease(&plain).suites.is_empty());
     }
 }

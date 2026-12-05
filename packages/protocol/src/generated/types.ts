@@ -1872,7 +1872,7 @@ export interface BlobRef1 {
   size: number;
 }
 /**
- * What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.
+ * What one build run did: its stages, diagnostics and acceptance tests. Stored as a blob of its RFC 8785 canonical bytes and referenced by the artifact descriptor; not signed on its own. Messages are plain text under the `message` rules (bounded, no control or invisible characters), so the build worker sanitizes compiler output before it reports it. `reproducible` is true or false when the worker rebuilt and compared, null when it did not. `evidence` (optional, ADR-0026) holds the results of the provider suites the lease carried, one entry per suite the worker ran, with the same test result shape as `tests`; a failing provider suite never fails the build (drafts build without evidence) and is never counted in `tests`. After schema validation (stage `semantic`): a `succeeded` report has no failed stage, no failed test and no error diagnostic. Pre-parse limits: 1 MiB, depth 16.
  */
 export interface BuildReport {
   protocol: ProtocolMajor;
@@ -1899,23 +1899,38 @@ export interface BuildReport {
   /**
    * @maxItems 128
    */
-  tests: {
-    name: Message2;
-    outcome: 'passed' | 'failed';
-    /**
-     * Expected result (any JSON).
-     */
-    expected?: {
-      [k: string]: unknown | undefined;
-    };
-    /**
-     * Actual result (any JSON).
-     */
-    actual?: {
-      [k: string]: unknown | undefined;
-    };
-  }[];
+  tests: TestResult[];
   reproducible: boolean | null;
+  /**
+   * Provider suite results (ADR-0026): the hook, the suite's revision and digest as the lease named them, and each case's result.
+   *
+   * @maxItems 4
+   */
+  evidence?: {
+    hook: PrimitiveName;
+    revision: number;
+    digest: Digest;
+    /**
+     * @maxItems 100
+     */
+    tests: TestResult[];
+  }[];
+}
+export interface TestResult {
+  name: Message2;
+  outcome: 'passed' | 'failed';
+  /**
+   * Expected result (any JSON).
+   */
+  expected?: {
+    [k: string]: unknown | undefined;
+  };
+  /**
+   * Actual result (any JSON).
+   */
+  actual?: {
+    [k: string]: unknown | undefined;
+  };
 }
 /**
  * Desired installations of one environment at one generation (payload type `eachform/installation-snapshot`), signed by the control plane and pulled by the runtime. Each installation is the managed equivalent of an `eachform.local.json` installation with an artifact digest instead of a bundle path. `contract` is the digest of the environment's active contract snapshot (a `contract-bundle`). A tenant or feature that is not listed has nothing installed, and that state is known. After schema validation (stage `semantic`): `issuedAt` and `notAfter` are real instants and `notAfter` is later; installations are sorted by (tenant, feature) with no pair twice; `grants` and `collections` are sorted and unique; every `collectionOperations` key is a granted collection and its list is sorted and unique; `artifacts` is sorted, unique and exactly the set of artifact digests the installations reference. Pre-parse limits: 2 MiB, depth 6.
@@ -2147,7 +2162,7 @@ export interface BuildLeaseRequest {
   workerId: OpaqueId;
 }
 /**
- * `200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-eachform-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2688 KiB, depth 66.
+ * `200` answer to a lease request: one build run to execute (`204` when there is none). `source` is the draft's `source-bundle` and `contract` the environment's active `contract-bundle`. The worker sends `leaseToken` with every heartbeat, blob upload (`x-eachform-lease-token` header) and completion; the lease ends at `leaseExpiresAt` unless a heartbeat extends it. `suites` (optional, ADR-0026) are the provider-owned behavioural suites of this feature, the current revision per guarded hook: the worker runs each suite whose hook the built artifact guards against the verified artifact and reports the results as the build report's `evidence`; they are never part of the source, never shown to the build container and never the author's `tests/acceptance.json`. Like every `/api/v1` body it has no `protocol` member: the path is versioned. After schema validation (stage `semantic`): `leaseExpiresAt` exists, `source.feature` equals `feature`, and both embedded documents pass their own semantic checks. Pre-parse limits: 2944 KiB (the source's 1536 KiB, the contract's 1024 KiB, four suites of at most 64 KiB and headroom), depth 66.
  */
 export interface BuildLease {
   buildRunId: Uuid;
@@ -2161,6 +2176,17 @@ export interface BuildLease {
   feature: FeatureId;
   source: SourceBundle;
   contract: ContractBundle;
+  /**
+   * Provider suites (ADR-0026), at most one per hook. `fixtures` is an acceptance fixture document (`{ protocol: 1, guards: [...] }`, the build worker's `tests/acceptance.json` format, guard cases of `hook` only); `digest` is the sha256 of its RFC 8785 canonical bytes (at most 64 KiB, enforced by the control plane when the suite is pushed) and `revision` the provider's revision number of the suite.
+   *
+   * @maxItems 4
+   */
+  suites?: {
+    hook: PrimitiveName;
+    revision: number;
+    digest: Digest;
+    fixtures: {};
+  }[];
 }
 /**
  * Body of `POST /api/v1/build-worker/builds/{id}/heartbeat`. `409` when the lease is lost. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
@@ -2227,10 +2253,16 @@ export interface BuildStatus {
   report?: BuildReport | null;
 }
 /**
- * Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `eachform/artifact`); approval is bound to the digest and idempotent. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
+ * Body of `POST /api/v1/builds/{id}/approve` (publisher role): the artifact digest being approved, which must equal the build's. The answer is the signed artifact envelope (`signed-envelope`, payload type `eachform/artifact`); approval is bound to the digest and idempotent. For an artifact with guards, approval requires passing evidence of the provider's current behavioural suite for every guarded hook, recorded for exactly this artifact (ADR-0026); `evidence` optionally names the evidence documents the publisher reviewed, by digest, and the control plane refuses evidence of another artifact, a failed or stale run, or a missing one, with the reason. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 1 KiB, depth 2.
  */
 export interface ApproveRequest {
   artifactDigest: Digest;
+  /**
+   * Digests of the provider evidence documents the publisher reviewed (ADR-0026), at most one per guarded hook.
+   *
+   * @maxItems 4
+   */
+  evidence?: Digest[];
 }
 /**
  * Body of `PUT /api/v1/apps/{app}/environments/{env}/installations/{tenant}/{feature}` (publisher role): the approved artifact and the permissions and collections granted to it. The control plane checks the artifact is approved and built for this app, its `requires` against the active contract, the grants and collections against what it requests (and `collectionOperations` keys against `collections`), and the tenant mapping. Like every `/api/v1` body it has no `protocol` member: the path is versioned. Pre-parse limits: 8 KiB, depth 3.

@@ -77,6 +77,7 @@ pub(super) fn report_of(mut run: Run, succeeded: bool) -> (BuildReport, Vec<u8>)
         diagnostics: run.diagnostics.iter().cloned().map(Into::into).collect(),
         tests: run.tests.clone(),
         reproducible: run.reproducible,
+        evidence: run.evidence.clone(),
     };
     let report_json = canonical_json(&report).unwrap_or_default();
     match report::check_report(&report_json) {
@@ -95,6 +96,7 @@ pub(super) fn report_of(mut run: Run, succeeded: bool) -> (BuildReport, Vec<u8>)
                 ],
                 tests: Vec::new(),
                 reproducible: None,
+                evidence: Vec::new(),
             };
             let report_json = canonical_json(&report).unwrap_or_default();
             (report, report_json)

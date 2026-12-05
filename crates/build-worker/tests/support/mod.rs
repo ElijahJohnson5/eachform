@@ -109,6 +109,16 @@ pub fn builder(config: SandboxConfig, check_reproducibility: bool) -> Builder {
 /// Builds `source` against the reference contract.
 #[must_use]
 pub fn build(builder: &Builder, source: &SourceBundle) -> BuildResult {
+    build_with_suites(builder, source, &[])
+}
+
+/// Builds `source` against the reference contract, running `suites` as provider suites.
+#[must_use]
+pub fn build_with_suites(
+    builder: &Builder,
+    source: &SourceBundle,
+    suites: &[eachform_build_worker::evidence::Suite],
+) -> BuildResult {
     let contract = contract();
     builder.build(&BuildInput {
         source,
@@ -116,6 +126,7 @@ pub fn build(builder: &Builder, source: &SourceBundle) -> BuildResult {
         app: Some("fieldservice"),
         build_run_id: "019ae3f0-0000-7000-8000-000000000001",
         cancel: None,
+        suites,
     })
 }
 

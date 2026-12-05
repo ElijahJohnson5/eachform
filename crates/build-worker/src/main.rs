@@ -4,12 +4,15 @@
 //! ```text
 //! eachform-build-worker build --src <dir|source-bundle.json> --contract <contract.json> --out <dir>
 //!                             [--app <slug>] [--image <ref>] [--timeout-secs <n>] [--no-reproducibility-check]
+//!                             [--suite <fixtures.json> [--suite-revision <n>]]
 //! eachform-build-worker run --control-plane <url> --credential-file <path> [--ca-file <pem>]
 //!                           [--worker-id <id>] [--image <ref>] [--timeout-secs <n>] [--drain-secs <n>]
 //!                           [--no-reproducibility-check] [--allow-plain-http]
 //! ```
 //!
-//! `build` writes `<out>/report.json` and, on success, `<out>/descriptor.json` and the artifact
+//! `--suite` runs a provider suite (ADR-0026) on the built artifact like the control plane's lease
+//! would (its hook is its cases' hook, its revision `--suite-revision`, default 1) and reports it
+//! as the report's `evidence`. `build` writes `<out>/report.json` and, on success, `<out>/descriptor.json` and the artifact
 //! files under `<out>/artifact/`; it exits 0 when the build succeeded, 1 when it failed, 2 on a
 //! usage error and 3 when the build environment (Docker, the image) is broken. `run` leases builds
 //! from the control plane until SIGINT/SIGTERM. It labels its containers with its worker id and
@@ -28,7 +31,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use eachform_build_worker::acceptance;
 use eachform_build_worker::control::{self, LoopConfig};
+use eachform_build_worker::evidence::Suite;
 use eachform_build_worker::ids;
 use eachform_build_worker::pipeline::{BuildInput, Builder, BuilderConfig};
 use eachform_build_worker::report::Outcome;
@@ -40,6 +45,7 @@ use eachform_runtime::sandbox::{PROBE_SUBCOMMAND, compile_probe_main};
 const USAGE: &str = "usage:
   eachform-build-worker build --src <dir|source-bundle.json> --contract <file> --out <dir>
                               [--app <slug>] [--image <ref>] [--timeout-secs <n>] [--no-reproducibility-check]
+                              [--suite <fixtures.json> [--suite-revision <n>]]
   eachform-build-worker run --control-plane <url> --credential-file <path> [--ca-file <pem>]
                             [--worker-id <id>] [--image <ref>] [--timeout-secs <n>] [--drain-secs <n>]
                             [--no-reproducibility-check] [--allow-plain-http]";
@@ -175,10 +181,46 @@ impl Options {
     }
 }
 
+/// The `--suite` of a local build: its hook is its first case's, its revision `--suite-revision`.
+fn local_suite(options: &Options) -> Result<Vec<Suite>, Failure> {
+    let Some(path) = options.values.get("suite") else {
+        return Ok(Vec::new());
+    };
+    let revision = match options.values.get("suite-revision") {
+        None => 1,
+        Some(text) => text
+            .parse::<u32>()
+            .ok()
+            .filter(|n| *n >= 1)
+            .ok_or_else(|| Failure::Usage("--suite-revision must be a positive integer".into()))?,
+    };
+    let bytes = read_capped(Path::new(path), acceptance::MAX_FIXTURE_BYTES)?;
+    let hook = serde_json::from_slice::<serde_json::Value>(&bytes)
+        .ok()
+        .and_then(|v| {
+            v.pointer("/guards/0/hook")
+                .and_then(|h| h.as_str())
+                .map(str::to_owned)
+        })
+        .ok_or_else(|| Failure::Usage(format!("{path}: a suite needs at least one guard case")))?;
+    let suite = Suite::from_bytes(&hook, revision, &bytes)
+        .map_err(|why| Failure::Usage(format!("{path}: {why}")))?;
+    Ok(vec![suite])
+}
+
 fn build(args: Vec<OsString>) -> Result<(), Failure> {
     let options = Options::parse(
         args,
-        &["src", "contract", "out", "app", "image", "timeout-secs"],
+        &[
+            "src",
+            "contract",
+            "out",
+            "app",
+            "image",
+            "timeout-secs",
+            "suite",
+            "suite-revision",
+        ],
         &["no-reproducibility-check"],
     )?;
     let src = PathBuf::from(options.required("src")?);
@@ -208,6 +250,7 @@ fn build(args: Vec<OsString>) -> Result<(), Failure> {
             .map_err(|d| Failure::Usage(format!("{}: {}", src.display(), d.message)))?
     };
     let contract = read_capped(&contract_path, Document::ContractBundle.limits().max_bytes)?;
+    let suites = local_suite(&options)?;
     // A one-off build: its own container label, nothing of an earlier run to sweep.
     let label = format!(
         "build-{}",
@@ -222,6 +265,7 @@ fn build(args: Vec<OsString>) -> Result<(), Failure> {
         app: options.values.get("app").map(String::as_str),
         build_run_id: &build_run_id,
         cancel: None,
+        suites: &suites,
     });
 
     let write = |path: &Path, bytes: &[u8]| {
@@ -257,6 +301,20 @@ fn build(args: Vec<OsString>) -> Result<(), Failure> {
     }
     for test in &report.tests {
         say(&format!("  test {:?}: {}", test.outcome, test.name));
+    }
+    for suite in &report.evidence {
+        let passed = suite
+            .tests
+            .iter()
+            .filter(|t| t.outcome == eachform_protocol::TestOutcome::Passed)
+            .count();
+        say(&format!(
+            "  evidence {} revision {} {}: {passed} of {} passed",
+            suite.hook,
+            suite.revision,
+            suite.digest,
+            suite.tests.len()
+        ));
     }
     for diagnostic in &report.diagnostics {
         let at = match (&diagnostic.file, diagnostic.line) {

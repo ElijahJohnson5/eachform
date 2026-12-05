@@ -10,6 +10,11 @@
 //! | `logic`   | hook → `hooks/<name>.ts` (directly in hooks/) | hook → `{ path: "hooks/<name>.wasm", digest }` |
 //! | `storage` | `"storage.json"` (optional)                   | `{ path: "storage.json", digest }`           |
 //! | `tests`   | `"tests/acceptance.json"` (optional)          | `{ path: "tests/acceptance.json", digest }`  |
+//! | `pages`   | id → page, `ui` pinned `{ path: "pages/<name>.json", digest }` (optional) | unchanged |
+//!
+//! `pages` (ADR-0026) are the declared pages of a plan with pages and guards, exactly as the plan's
+//! page lowering wrote them: already pinned by digest, passed through like a declarative bundle's
+//! (ADR-0017), and checked by the runtime's verification against the page files the bundle ships.
 //!
 //! `tests` is filled in whenever the bundle has `tests/acceptance.json`, whether or not the
 //! template names it. Everything else is checked by the protocol's `feature-manifest` schema and
@@ -23,7 +28,9 @@ use eachform_protocol::{Document, check_limits, parse_strict, validate_value};
 use serde_json::{Map, Value, json};
 
 use crate::diag::Diagnostic;
-use crate::source::{ACCEPTANCE_FILE, FEATURE_FILE, HOOKS_DIR, STORAGE_FILE, SourceBundle, UI_DIR};
+use crate::source::{
+    ACCEPTANCE_FILE, FEATURE_FILE, HOOKS_DIR, PAGES_DIR, STORAGE_FILE, SourceBundle, UI_DIR,
+};
 
 /// A digest that pins nothing, for checking a manifest before its files exist.
 pub const PLACEHOLDER_DIGEST: &str =
@@ -51,6 +58,8 @@ pub struct Template {
     storage: bool,
     /// Whether the bundle has `tests/acceptance.json`.
     tests: bool,
+    /// The page trees the template's `pages` pin (same path in the source and the artifact).
+    pages: Vec<String>,
 }
 
 /// The digests of the artifact files a manifest pins, by artifact path.
@@ -159,6 +168,7 @@ impl Template {
             Some(_) => problem("`tests` must be \"tests/acceptance.json\"".into()),
         }
         let tests = source.file(ACCEPTANCE_FILE).is_some();
+        let pages = page_files(base.get("pages"), source, &mut problem);
 
         let template = Self {
             base,
@@ -166,6 +176,7 @@ impl Template {
             logic,
             storage,
             tests,
+            pages,
         };
         // Everything else: the protocol's own manifest rules, on the manifest it would become.
         let provisional = template.manifest(&FileDigests::new());
@@ -199,6 +210,7 @@ impl Template {
     #[must_use]
     pub fn json_files(&self) -> Vec<String> {
         let mut files: Vec<String> = self.ui.values().cloned().collect();
+        files.extend(self.pages.iter().cloned());
         if self.storage {
             files.push(STORAGE_FILE.to_owned());
         }
@@ -247,6 +259,37 @@ impl Template {
         }
         Value::Object(manifest)
     }
+}
+
+/// The page trees a template's `pages` pin: each must be a `pages/<name>.json` file of the
+/// bundle. The rest of the member's shape is the manifest schema's to check.
+fn page_files(
+    pages: Option<&Value>,
+    source: &SourceBundle,
+    problem: &mut impl FnMut(String),
+) -> Vec<String> {
+    let Some(Value::Object(pages)) = pages else {
+        return Vec::new();
+    };
+    let mut files = Vec::new();
+    for (id, page) in pages {
+        let Some(path) = page.pointer("/ui/path").and_then(Value::as_str) else {
+            continue;
+        };
+        let in_pages_dir = path
+            .strip_prefix(&format!("{PAGES_DIR}/"))
+            .is_some_and(|name| !name.contains('/') && name.ends_with(".json"));
+        if !in_pages_dir {
+            problem(format!(
+                "page `{id}`: the tree must be a pages/<name>.json file"
+            ));
+        } else if source.file(path).is_none() {
+            problem(format!("page `{id}`: `{path}` is not in the bundle"));
+        } else {
+            files.push(path.to_owned());
+        }
+    }
+    files
 }
 
 /// A `{ string: string }` member, reporting anything else.
@@ -337,6 +380,41 @@ mod tests {
         );
         assert_eq!(manifest["tests"]["path"], "tests/acceptance.json");
         validate_value(Document::FeatureManifest, &manifest).unwrap();
+    }
+
+    #[test]
+    fn pinned_pages_pass_through() {
+        let mut value = template();
+        value["requires"]["pageSurfaces"] = json!({ "custom.page": "^1.0.0" });
+        value["pages"] = json!({
+            "outstanding": {
+                "surface": "custom.page", "slug": "outstanding", "title": "Outstanding",
+                "ui": { "path": "pages/outstanding.json", "digest": PLACEHOLDER_DIGEST }
+            }
+        });
+        let files = [
+            "ui/panel.json",
+            "hooks/guard.ts",
+            "storage.json",
+            "pages/outstanding.json",
+        ];
+        let parsed = Template::parse(&source(&value, &files)).unwrap();
+        assert_eq!(
+            parsed.json_files(),
+            ["pages/outstanding.json", "storage.json", "ui/panel.json"]
+        );
+        let manifest = parsed.manifest(&FileDigests::new());
+        assert_eq!(manifest["pages"], value["pages"]);
+        assert_eq!(
+            manifest["logic"]["job.beforeComplete"]["path"],
+            "hooks/guard.wasm"
+        );
+
+        let missing = Template::parse(&source(&value, &files[..3])).unwrap_err();
+        assert!(missing[0].message.contains("is not in the bundle"));
+        value["pages"]["outstanding"]["ui"]["path"] = json!("ui/panel.json");
+        let elsewhere = Template::parse(&source(&value, &files)).unwrap_err();
+        assert!(elsewhere[0].message.contains("pages/<name>.json"));
     }
 
     #[test]

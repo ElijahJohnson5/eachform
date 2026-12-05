@@ -16,6 +16,9 @@
     "valid/approve-request/digest.json": {
       "digest": "sha256:c4dbd5626b2445e6efab274c119a6ee92c03e09d2dfe17727a38d947b0dc06cb"
     },
+    "valid/approve-request/with-evidence.json": {
+      "digest": "sha256:bc95b33ed3b5979de8ade142c5bf5a48bc4a6fb14eadf9b8a495c98ca41d7fc3"
+    },
     "valid/artifact-descriptor/installation-compliance.json": {
       "digest": "sha256:311b649c5b629ee6a7ee5fa68f347bde0154a6a2b50210de9064ed029c0e2d2c"
     },
@@ -40,6 +43,9 @@
     "valid/build-lease/first-attempt.json": {
       "digest": "sha256:8d44affd3cb860685b8069bfd8c60d5eb95c8939a1816042402abd0ce45cb89f"
     },
+    "valid/build-lease/provider-suites.json": {
+      "digest": "sha256:7b938e085d21f18cb66be92be0d25aae8de469e5d7d9745b2c50ba91fc139120"
+    },
     "valid/build-lease/whole-seconds.json": {
       "digest": "sha256:527d92b6fbd3d3f8c2136433b77adea263430d60fb271cbc98e6fd4dfae9f330"
     },
@@ -48,6 +54,9 @@
     },
     "valid/build-report/failed.json": {
       "digest": "sha256:f766425733066fa3031af1116ef6ee65c2ec0f8f35ba92ef88f5426a565fd207"
+    },
+    "valid/build-report/provider-evidence.json": {
+      "digest": "sha256:de02c84d784d2cb15044ce29ca4592a7a493ab7803d4316021a03b2b7f502f90"
     },
     "valid/build-report/succeeded.json": {
       "digest": "sha256:863b230f4e29c311e3d936da93a3139080a08250e5424f87611a6f3ca5f79731"
@@ -679,6 +688,10 @@
       "stage": "schema",
       "reason": "approval binds a digest"
     },
+    "invalid/approve-request/evidence-not-digest.json": {
+      "stage": "schema",
+      "reason": "evidence is named by digest"
+    },
     "invalid/artifact-descriptor/app-uppercase.json": {
       "stage": "schema",
       "reason": "app slug pattern"
@@ -822,6 +835,10 @@
     "invalid/build-lease/source-without-feature-json.json": {
       "stage": "semantic",
       "reason": "embedded source bundle checks"
+    },
+    "invalid/build-report/evidence-revision-zero.json": {
+      "stage": "schema",
+      "reason": "suite revisions start at 1"
     },
     "invalid/build-report/line-zero.json": {
       "stage": "schema",
