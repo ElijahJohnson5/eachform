@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::reasons::{alternative, describe};
+use super::reasons::{alternative, describe, totals};
 use super::types::{Outcome, PolicyFloors, PolicyMatch, PolicyRule, PublishPolicy};
 use crate::change_facts::{AudienceChange, CapabilityUse, ChangeFacts, Fact, GuardChange};
 
@@ -242,8 +242,12 @@ pub fn evaluate_policy(
                     "limits.exceeded",
                     fact_outcome,
                     format!(
-                        "Your organization would have {pages} pages and {collections} collections, over the limits of {} pages and {} collections.",
-                        policy.limits.pages_per_tenant, policy.limits.collections_per_tenant
+                        "Your organization would have {}, over the limits of {}.",
+                        totals(pages, collections),
+                        totals(
+                            policy.limits.pages_per_tenant,
+                            policy.limits.collections_per_tenant
+                        )
                     ),
                 );
                 limit.alternative = Some(
@@ -256,7 +260,7 @@ pub fn evaluate_policy(
             decided.push(FactDecision {
                 fact: fact.kind().to_owned(),
                 subject: fact.subject(),
-                summary: format!("{pages} pages and {collections} collections in all"),
+                summary: format!("{} in all", totals(pages, collections)),
                 outcome: fact_outcome,
                 rule: None,
                 floor: over.then(|| "limits.exceeded".to_owned()),

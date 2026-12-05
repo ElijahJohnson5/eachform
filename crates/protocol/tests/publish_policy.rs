@@ -160,7 +160,7 @@ fn danas_blank_equipment_feature_is_permitted_by_the_recommended_preset() {
         ]
     );
     let limits = decision.facts.last().unwrap();
-    assert_eq!(limits.summary, "4 pages and 1 collections in all");
+    assert_eq!(limits.summary, "4 pages and 1 collection in all");
 }
 
 #[test]
@@ -395,7 +395,7 @@ fn caps_count_the_tenants_other_features() {
     assert_eq!(reason.code, "limits.exceeded");
     assert_eq!(
         reason.message,
-        "Your organization would have 31 pages and 1 collections, over the limits of 30 pages and 20 collections."
+        "Your organization would have 31 pages and 1 collection, over the limits of 30 pages and 20 collections."
     );
     assert!(reason.alternative.is_some());
     let mut collections = inputs();

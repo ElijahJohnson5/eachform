@@ -12,6 +12,39 @@ fn list(items: &[String]) -> String {
     }
 }
 
+/// "1 page", "4 pages".
+pub(super) fn count(n: u32, one: &str, many: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {many}")
+    }
+}
+
+/// The page and collection totals, as "4 pages and 1 collection".
+pub(super) fn totals(pages: u32, collections: u32) -> String {
+    format!(
+        "{} and {}",
+        count(pages, "page", "pages"),
+        count(collections, "collection", "collections")
+    )
+}
+
+/// What an unclassified change does, by the deriver's reason; the reason code itself is never
+/// shown. Unknown reasons fall back to naming the subject.
+fn unclassified(reason: &str, subject: &str) -> String {
+    match reason {
+        "action.removed" => format!("stops using the action {subject}"),
+        "resource.removed" => format!("stops reading {subject}"),
+        "page.slug" => format!("moves a page to the address {subject}"),
+        "page.records" => format!("lets a page use {subject} records it did not use before"),
+        "manifest.ui" => format!("changes the custom component {subject}"),
+        "manifest.tests" => "changes the feature's tests".to_owned(),
+        "manifest.protocol" => format!("moves the feature to protocol version {subject}"),
+        _ => format!("changes something Eachform can't classify ({subject})"),
+    }
+}
+
 /// What the fact changes, as a short clause ("uses the action jobs.recordInspection").
 pub(super) fn describe(fact: &Fact) -> String {
     match fact {
@@ -69,12 +102,8 @@ pub(super) fn describe(fact: &Fact) -> String {
         }
         Fact::Unclassified {
             reason, subject, ..
-        } => {
-            format!("changes something that is not classified automatically ({reason}: {subject})")
-        }
-        Fact::Limits { pages, collections } => {
-            format!("has {pages} pages and {collections} collections")
-        }
+        } => unclassified(reason, subject),
+        Fact::Limits { pages, collections } => format!("has {}", totals(*pages, *collections)),
     }
 }
 
@@ -173,5 +202,39 @@ pub(super) fn alternative(fact: &Fact) -> Option<String> {
             list(roles)
         )),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unclassified_fact(reason: &str, subject: &str) -> Fact {
+        Fact::Unclassified {
+            reason: reason.to_owned(),
+            subject: subject.to_owned(),
+            page: None,
+        }
+    }
+
+    #[test]
+    fn unclassified_changes_read_without_reason_codes() {
+        assert_eq!(
+            describe(&unclassified_fact(
+                "action.removed",
+                "jobs.recordInspection"
+            )),
+            "stops using the action jobs.recordInspection"
+        );
+        assert_eq!(
+            describe(&unclassified_fact("something.new", "x")),
+            "changes something Eachform can't classify (x)"
+        );
+    }
+
+    #[test]
+    fn totals_use_singular_for_one() {
+        assert_eq!(totals(4, 1), "4 pages and 1 collection");
+        assert_eq!(totals(1, 0), "1 page and 0 collections");
     }
 }
