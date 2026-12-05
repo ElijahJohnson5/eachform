@@ -1,9 +1,11 @@
 // Walking validated UI trees and evaluating their expressions.
 
+import { isKindField } from '@eachform/protocol';
 import type {
   ButtonNode,
   CheckboxNode,
   FormNode,
+  KindFieldNode,
   NumberInputNode,
   SelectNode,
   TextInputNode,
@@ -14,7 +16,7 @@ import { toJsonData } from './json-data.ts';
 import type { JsonValue } from './json-data.ts';
 
 /** A form field node. */
-export type FieldNode = CheckboxNode | TextInputNode | NumberInputNode | SelectNode;
+export type FieldNode = CheckboxNode | TextInputNode | NumberInputNode | SelectNode | KindFieldNode;
 
 /** The child nodes of a node, in document order. */
 function childNodes(node: UiNode): readonly UiNode[] {
@@ -62,7 +64,12 @@ export function findButton(root: UiNode, id: string): ButtonNode | undefined {
 export function formFields(form: FormNode): FieldNode[] {
   const fields: FieldNode[] = [];
   walkTree(form, (node) => {
-    if (node.type === 'checkbox' || node.type === 'input' || node.type === 'select') {
+    if (
+      node.type === 'checkbox' ||
+      node.type === 'input' ||
+      node.type === 'select' ||
+      isKindField(node)
+    ) {
       fields.push(node);
     }
   });

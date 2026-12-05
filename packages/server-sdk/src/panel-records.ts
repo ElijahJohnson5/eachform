@@ -8,6 +8,8 @@ import { anchorOf, authorizeAccess, authorizeRecord, pageAccess } from './panel-
 import type { CheckedPanel } from './panel-checks.ts';
 import { PanelDrop } from './panel-scope.ts';
 import type { PanelScope } from './panel-scope.ts';
+import { recordComparator } from './query-order.ts';
+import type { RecordOrder } from './query-order.ts';
 import { StorageError } from './storage/errors.ts';
 import { protocolRecord } from './storage/record.ts';
 import type { FeatureRecord as StoredRecord } from './storage/record.ts';
@@ -68,16 +70,11 @@ export interface QueryResult {
   readonly truncated: boolean;
 }
 
-function byCreation(a: StoredRecord, b: StoredRecord): number {
-  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
-
 /**
  * Runs a page query: the class's `list` authorization (anchored when the query filters on the
  * anchor field), then at most {@link QUERY_SCAN_LIMIT} matching records through the store's
- * index on the first `where` field (the others checked on each record), ordered by (createdAt,
- * id), each kept only if the class allows `read` with its stored anchor (one decision per
+ * index on the first `where` field (the others checked on each record), ordered by the tree's
+ * `orderBy` (ADR-0035; only the scanned records are ordered) or else (createdAt, id), each kept only if the class allows `read` with its stored anchor (one decision per
  * anchor per query), cut to the query's limit. `truncated` says more records may match.
  */
 export async function runQuery(
@@ -85,6 +82,7 @@ export async function runQuery(
   checked: CheckedPanel,
   feature: string,
   query: ResolvedQuery,
+  order?: RecordOrder,
 ): Promise<QueryResult> {
   const { collection, where, limit } = query;
   const { store } = checked;
@@ -123,7 +121,7 @@ export async function runQuery(
 
   const decisions = new Map<string, boolean>();
   const items: FeatureRecord[] = [];
-  for (const record of scanned.toSorted(byCreation)) {
+  for (const record of scanned.toSorted(recordComparator(order))) {
     const anchor = anchorOf(record, access.anchor);
     if (anchor === null) continue;
     let allowed = decisions.get(anchor);

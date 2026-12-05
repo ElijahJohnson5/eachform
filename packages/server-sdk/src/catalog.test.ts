@@ -285,6 +285,38 @@ describe('exportCatalog', () => {
     ).toEqual(['catalog.relationship_invalid', 'catalog.relationship_invalid']);
   });
 
+  it('keeps a name label beside the named id, and drops one elsewhere (ADR-0035)', () => {
+    server.resource('users.list', {
+      version: '1.0.0',
+      description: 'People of the tenant.',
+      input: z.strictObject({}),
+      output: z.strictObject({
+        items: z.array(z.strictObject({ id: z.string(), name: z.string() })),
+        total: z.int(),
+      }),
+      permissions: ['jobs.read'],
+      catalog: {
+        authorable: true,
+        meaning: 'Everyone a job can be assigned to.',
+        relationships: [
+          { type: 'names', field: '/items/id', entity: 'user', label: '/items/name' },
+          { type: 'names', field: '/items/id', entity: 'person', label: '/total' },
+          { type: 'names', field: '/items/id', entity: 'member', label: '/items/missing' },
+        ],
+      },
+      authorize: () => true,
+      resolve: () => ({ items: [], total: 0 }),
+    });
+    const { catalog } = server.exportCatalog();
+    validateValue('capability-catalog', catalog);
+    expect(catalog.capabilities['resource:users.list']?.relationships).toEqual([
+      { type: 'names', field: '/items/id', entity: 'user', label: '/items/name' },
+    ]);
+    expect(catalog.storage?.fieldTypes).toEqual(
+      expect.arrayContaining(['date', 'dateTime', 'longText', 'money', 'reference']),
+    );
+  });
+
   it('never contains resolvers, secrets or the runtime', () => {
     const { canonicalJson } = server.exportCatalog();
     expect(canonicalJson).not.toContain(SECRET);

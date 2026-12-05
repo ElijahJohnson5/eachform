@@ -10,6 +10,7 @@ import { SchemaError, compileSchema } from '../schema.ts';
 import type { CompiledSchema } from '../schema.ts';
 import { StorageError } from './errors.ts';
 import { PATTERNS } from './keys.ts';
+import { kindProblems } from './kind-check.ts';
 
 /** Deepest record body nesting. */
 const MAX_BODY_DEPTH = 32;
@@ -174,7 +175,8 @@ export function validateBody(collection: ResolvedCollection, data: unknown): Jso
   if (canonicalBytes(body).byteLength > maxRecordBytes) {
     throw new StorageError('record_too_large', `record is larger than ${maxRecordBytes} bytes`);
   }
-  const errors = collection.schema.check(body);
+  // The record schema, then the field kinds' value rules (ADR-0035) it cannot state.
+  const errors = collection.schema.check(body) ?? kindProblems(collection.schema.json, body);
   if (errors) {
     throw new StorageError(
       'invalid_record',

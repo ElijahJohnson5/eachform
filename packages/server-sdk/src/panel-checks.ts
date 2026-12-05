@@ -7,6 +7,8 @@ import { withTimeout } from './async.ts';
 import type { JsonObject } from './json-data.ts';
 import { PanelDrop } from './panel-scope.ts';
 import type { PanelScope } from './panel-scope.ts';
+import { queryOrder } from './query-order.ts';
+import type { RecordOrder } from './query-order.ts';
 import type { RecordOperation, RegisteredAccessClass, RegisteredSlot } from './registry.ts';
 import { StorageError } from './storage/errors.ts';
 import type { FeatureStore } from './storage/feature-store.ts';
@@ -27,6 +29,8 @@ interface QueryEntry {
   readonly kind: 'query';
   readonly key: string;
   readonly query: ResolvedQuery;
+  /** The tree's `orderBy` for this key (ADR-0035); creation order without one. */
+  readonly order: RecordOrder | undefined;
 }
 
 /** How a page reaches one collection: the access class and the anchor field. */
@@ -74,7 +78,7 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
     if ('query' in request) {
       // Queries exist on pages only (the runtime refuses them in slot trees).
       if (!scope.page) throw new PanelDrop('queries_not_allowed_in_slot');
-      entries.push({ kind: 'query', key, query: request.query });
+      entries.push({ kind: 'query', key, query: request.query, order: queryOrder(panel, key) });
       continue;
     }
     if (!slot.resources.has(request.resource)) {

@@ -200,8 +200,8 @@ async function submitForm(
   // The render gate first (WP-P2R finding 7): a user who may not see the panel gets the same 404
   // whatever they send, learns nothing about the form or its record schema, and none of their
   // values reaches a validator.
-  await rendersNow(submission);
-  const values = checkValues(form, body.values);
+  const rendered = await rendersNow(submission);
+  const values = checkValues(form, body.values, rendered.data);
   const { thenAction } = form.submit;
   // The record the runtime resolved for this form (its id substituted), never the browser's.
   const target: ResolvedRecord | undefined = panel.forms?.[form.id]?.saveRecord;

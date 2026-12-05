@@ -59,7 +59,19 @@ const NON_PAGE_NODES: ReadonlySet<string> = new Set(['button']);
 /** What the plan compiler supports for feature-owned collections (catalog `storage`). */
 export const STORAGE_SUPPORT = {
   viewKinds: ['action', 'create', 'detail', 'edit', 'list'],
-  fieldTypes: ['boolean', 'enum', 'integer', 'number', 'string'],
+  // The field kinds of ADR-0035 after the plain JSON types.
+  fieldTypes: [
+    'boolean',
+    'enum',
+    'integer',
+    'number',
+    'string',
+    'date',
+    'dateTime',
+    'longText',
+    'money',
+    'reference',
+  ],
   limits: {
     collections: 16,
     fieldsPerCollection: 64,
@@ -452,6 +464,11 @@ function catalogAccessClass(accessClass: RegisteredAccessClass): AccessClass {
   };
 }
 
+/** The pointer to the object holding the member `pointer` names. */
+function parentPointer(pointer: string): string {
+  return pointer.slice(0, pointer.lastIndexOf('/'));
+}
+
 /** A provider relationship as a catalog relationship, or why it is left out. */
 function checkRelationship(
   relationship: CatalogRelationship,
@@ -472,11 +489,20 @@ function checkRelationship(
   if (typeof field !== 'string' || !pattern.test(field) || !inSchema) {
     return `field ${field} is not a property of its ${Object.keys(entry.schemas).join(' or ')} schema`;
   }
+  const label = relationship.label;
+  if (label !== undefined) {
+    // A sibling of `field` in the same element: `/items/name` beside `/items/id`.
+    const named = Object.values(entry.schemas).some((key) => pointsInto(schemas[key], label));
+    if (!pattern.test(label) || !named || parentPointer(label) !== parentPointer(field)) {
+      return `label ${label} is not a property beside ${field}`;
+    }
+  }
   return {
     type: 'names',
     field,
     entity: relationship.entity,
     ...(relationship.target === undefined ? {} : { target: relationship.target }),
+    ...(label === undefined ? {} : { label }),
     ...(relationship.description === undefined ? {} : { description: relationship.description }),
   };
 }

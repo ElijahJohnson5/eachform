@@ -250,7 +250,9 @@ export async function runPanel(
           return [entry.key, output] as const;
         }
         if (entry.kind === 'query') {
-          const result = await limited(() => runQuery(scope, checked, panel.feature, entry.query));
+          const result = await limited(() =>
+            runQuery(scope, checked, panel.feature, entry.query, entry.order),
+          );
           return [entry.key, result] as const;
         }
         const record = await limited(() => readRecord(scope, checked, panel.feature, entry.record));

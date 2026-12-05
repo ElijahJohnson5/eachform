@@ -205,10 +205,9 @@ async function submit(submission: PageSubmission): Promise<SlotPanel | undefined
   const { checked, deps, panel, body, form, trail, scope } = submission;
   // The render gate first: a user who may not see the page gets the same 404 whatever they
   // send, and none of their values reaches a validator.
-  if (!(await refresh(submission))) {
-    throw new RouteError('not_found', 'the page does not render for this user');
-  }
-  const values = checkValues(form, body.values);
+  const rendered = await refresh(submission);
+  if (!rendered) throw new RouteError('not_found', 'the page does not render for this user');
+  const values = checkValues(form, body.values, rendered.data);
   const resolved = panel.forms?.[form.id];
   const store = checked.store;
   if (!store) throw new RouteError('unavailable', 'storage is not configured', 'error');
