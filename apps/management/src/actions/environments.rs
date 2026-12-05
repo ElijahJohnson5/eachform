@@ -71,6 +71,7 @@ pub async fn create(
             is_test,
         })
         .await?;
+        crate::actions::publish_policies::seed(&environment).await?;
         audit::record(
             &member.actor(),
             trace,

@@ -3,9 +3,8 @@
 //! (the roles each page surface admits). A catalog must name this application and environment
 //! and be derived from one of the environment's registered contracts.
 //!
-//! No route registers a catalog yet: the CLI's contract push and the Studio relay send only the
-//! digest today. `register` is the action that route calls, authorized like a contract
-//! registration.
+//! `POST …/environments/{env}/catalogs` registers one (`eachform contracts push --catalog`),
+//! authorized like a contract registration.
 
 use eachform_protocol::{CapabilityCatalog, Document};
 use laravel::db;
@@ -82,6 +81,21 @@ pub async fn register(
         }
         Err(error) => Err(error),
     }
+}
+
+/// The environment's newest catalog derived from `contract_digest`, if any.
+pub async fn latest_for_contract(
+    environment: &Environment,
+    contract_digest: &str,
+) -> laravel::Result<Option<CatalogSnapshot>> {
+    CatalogSnapshot::query()
+        .filter(
+            CatalogSnapshot::environment_id.eq(environment.id) & CatalogSnapshot::contract_digest.eq(contract_digest),
+        )
+        .order_by(CatalogSnapshot::created_at.desc())
+        .order_by(CatalogSnapshot::id.desc())
+        .first()
+        .await
 }
 
 /// The environment's catalog with this digest, if registered.

@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { actionAudit, call, JOBS, sessionCookie, storedRecords, USERS } from './harness.ts';
 import { signIn } from './pages.ts';
+import { approveWaiting } from './reviews.ts';
 import {
   activateContract,
   APP_ENV,
@@ -304,6 +305,9 @@ describe('M3 slice 3: Studio preview, exact publication and compatible rollback'
     const page = await openStudio();
     const dialog = await restore(page, FEATURE, '1.0.0');
     await dialog.waitFor({ state: 'hidden' });
+    // A restore has no exception from the publish policy (Review everything here, ADR-0027).
+    await newestPublication(page, 'awaiting_approval');
+    await approveWaiting(eachform, APP_ENV, 'tenant-a');
     await newestPublication(page, 'active');
     await runsVersion(page, FEATURE, /^Version 1\.0\.0, from FieldOps/);
     await page.context().close();

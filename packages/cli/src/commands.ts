@@ -34,6 +34,8 @@ export interface CommandIo {
   readonly sleep: (ms: number) => Promise<void>;
   /** Milliseconds, for `--wait` timeouts. */
   readonly now: () => number;
+  /** Asks a yes/no question on a terminal; absent when not interactive (then `--yes` is needed). */
+  readonly confirm?: (question: string) => Promise<boolean>;
 }
 
 export interface CommandContext extends CommandIo {
@@ -87,7 +89,7 @@ function emitJson(context: CommandContext, value: unknown): void {
 }
 
 /** Reads a local file of at most `max` bytes. */
-function readLocal(path: string, max: number, what: string): Uint8Array {
+export function readLocal(path: string, max: number, what: string): Uint8Array {
   let bytes: Buffer;
   try {
     bytes = readFileSync(path);
@@ -105,7 +107,10 @@ export async function contractsPush(
   file: string,
   app: string,
   environment: string,
+  catalog?: string,
 ): Promise<void> {
+  // Checked before anything is sent: a bad catalog file registers nothing.
+  const catalogBytes = catalog === undefined ? undefined : readCatalog(catalog, app, environment);
   const bytes = readLocal(file, DOCUMENTS['contract-bundle'].maxBytes, 'the contract');
   let bundle;
   try {
@@ -132,14 +137,81 @@ export async function contractsPush(
       { traceId: response.traceId },
     );
   }
-  if (context.json) return emitJson(context, registration);
+  const registered =
+    catalogBytes === undefined
+      ? undefined
+      : await pushCatalog(context, catalogBytes, registration.digest, app, environment);
+  if (context.json) {
+    return emitJson(
+      context,
+      registered === undefined ? registration : { ...registration, catalog: registered },
+    );
+  }
   context.stdout(
     `${response.status === 201 ? 'registered' : 'already registered'} contract ${registration.digest}`,
   );
+  if (registered !== undefined) {
+    context.stdout(
+      `${registered.created ? 'registered' : 'already registered'} capability catalog ${registered.digest}`,
+    );
+  }
   context.stdout(`  id: ${registration.id}`);
   context.stdout(
     `  activate it with: eachform contracts activate ${registration.digest} --app ${app} --env ${environment}`,
   );
+}
+
+/** Reads and checks a capability catalog for `app`/`environment`; returns its canonical bytes. */
+function readCatalog(path: string, app: string, environment: string): Uint8Array {
+  const bytes = readLocal(path, DOCUMENTS['capability-catalog'].maxBytes, 'the capability catalog');
+  let catalog;
+  try {
+    catalog = parseDocument('capability-catalog', bytes);
+  } catch (error) {
+    if (!(error instanceof ProtocolError)) throw error;
+    throw new CliError(
+      `${path} is not a valid capability catalog (${error.stage}): ${error.message}`,
+    );
+  }
+  if (catalog.appId !== app || catalog.environment !== environment) {
+    throw new CliError(
+      `${path} is for app ${catalog.appId}, environment ${catalog.environment}; this pushes to ${app}/${environment}`,
+    );
+  }
+  return canonicalBytes(catalog);
+}
+
+/** Registers a capability catalog derived from the contract just registered (ADR-0027). */
+async function pushCatalog(
+  context: CommandContext,
+  bytes: Uint8Array,
+  contract: string,
+  app: string,
+  environment: string,
+): Promise<{ digest: string; created: boolean }> {
+  const catalog = parseDocument('capability-catalog', bytes);
+  if (catalog.contract !== contract) {
+    throw new CliError(
+      `the catalog was derived from contract ${catalog.contract}, not the pushed ${contract}; export both again`,
+    );
+  }
+  const local = digestJson(catalog);
+  const response = await context.client.request(
+    'POST',
+    `/apps/${segment(app)}/environments/${segment(environment)}/catalogs`,
+    { body: bytes, expect: [200, 201] },
+  );
+  const digest: unknown =
+    typeof response.body === 'object' && response.body !== null
+      ? Reflect.get(response.body, 'digest')
+      : undefined;
+  if (digest !== local) {
+    throw new CliError(
+      `the control plane registered catalog digest ${String(digest)}, but the file's digest is ${local}`,
+      { traceId: response.traceId },
+    );
+  }
+  return { digest: local, created: response.status === 201 };
 }
 
 export async function contractsActivate(

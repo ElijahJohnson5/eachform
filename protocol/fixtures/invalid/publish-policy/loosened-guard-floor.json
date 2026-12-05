@@ -1,0 +1,74 @@
+{
+  "policyVersion": 1,
+  "preset": "recommended",
+  "tenants": {
+    "autoPublish": "all"
+  },
+  "publishers": "host-decides",
+  "rules": [
+    {
+      "id": "audience-outside-surface",
+      "when": {
+        "fact": ["audience.initial", "audience.widened"],
+        "withinSurface": false
+      },
+      "then": "review"
+    },
+    {
+      "id": "new-features-and-pages",
+      "when": {
+        "fact": ["feature.added", "page.added", "page.removed"]
+      },
+      "then": "permit"
+    },
+    {
+      "id": "audience-within-surface",
+      "when": {
+        "fact": ["audience.initial", "audience.widened", "audience.narrowed"]
+      },
+      "then": "permit"
+    },
+    {
+      "id": "presentation",
+      "when": {
+        "fact": "presentation"
+      },
+      "then": "permit"
+    },
+    {
+      "id": "own-data",
+      "when": {
+        "fact": ["collection.added", "schema.additive", "schema.retained", "records.operations"]
+      },
+      "then": "permit"
+    },
+    {
+      "id": "authorable-reads",
+      "when": {
+        "fact": "resource.read"
+      },
+      "then": "permit"
+    },
+    {
+      "id": "no-review-actions",
+      "when": {
+        "fact": "action.use",
+        "action": ["jobs.addInternalNote"]
+      },
+      "then": "permit"
+    }
+  ],
+  "default": "review",
+  "limits": {
+    "pagesPerTenant": 30,
+    "collectionsPerTenant": 20,
+    "autoPublishesPerHour": 20
+  },
+  "floors": {
+    "guard": "permit",
+    "region.replace": "review",
+    "unclassified": "review",
+    "schema.breaking": "deny",
+    "limits.exceeded": "deny"
+  }
+}

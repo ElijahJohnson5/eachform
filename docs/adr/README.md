@@ -32,7 +32,7 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0024](0024-studio-draft-publication.md)                          | Publishing a Studio draft: tenant-scoped build, draft-bound review, provider approval                  | accepted (reference); parts tentative    |
 | [0025](0025-refining-studio-published-revisions.md)               | Refining a Studio-published revision: lineage by installed artifact, verified and re-lowered           | accepted (reference); parts tentative    |
 | [0026](0026-mixed-plans-and-provider-evidence.md)                 | One plan for pages and guards; provider evidence gates guard approval; active means enforced           | accepted (reference); parts tentative    |
-| [0027](0027-publish-policy-and-auto-publish.md)                   | Publish policy and auto-publish: change facts derived from built artifacts (policy: E1-b)              | proposed; change facts implemented       |
+| [0027](0027-publish-policy-and-auto-publish.md)                   | Publish policy and auto-publish: change facts, a pure evaluator, permit/review/deny under the env lock | proposed; implemented (E1-a, E1-b)       |
 | [0028](0028-studio-package-and-placement-modes.md)                | `@eachform/studio`: one Studio app as a page or a drawer, one status model, host-decided publishing    | proposed                                 |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).

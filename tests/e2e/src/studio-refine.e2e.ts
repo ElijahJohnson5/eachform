@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { call, sessionCookie, storedRecords, USERS } from './harness.ts';
 import { signIn } from './pages.ts';
+import { approveWaiting } from './reviews.ts';
 import {
   activateContract,
   type Base,
@@ -27,6 +28,8 @@ import {
   cached,
   cachedBlob,
   controlSql,
+  eachform,
+  APP_ENV,
   FEATURE,
   generation,
   installBase,
@@ -288,6 +291,8 @@ describe('M4 slice 3: refining a feature published from Studio chat', () => {
     const before = await generation();
     const dialog = await restore(page, FEATURE, '1.1.0');
     await dialog.waitFor({ state: 'hidden' });
+    // A restore has no exception from the publish policy (Review everything here, ADR-0027).
+    await approveWaiting(eachform, APP_ENV, 'tenant-a');
     await runsVersion(page, FEATURE, /^Version 1\.1\.0, from your Studio draft 2/);
     expect(await installedArtifact()).toBe(first.artifact);
     await nextGeneration(before);

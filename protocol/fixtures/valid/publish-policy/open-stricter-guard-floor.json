@@ -1,0 +1,27 @@
+{
+  "policyVersion": 1,
+  "preset": "open",
+  "tenants": {
+    "autoPublish": {
+      "except": ["tenant-b"]
+    }
+  },
+  "publishers": "host-decides",
+  "rules": [],
+  "default": "permit",
+  "limits": {
+    "pagesPerTenant": 30,
+    "collectionsPerTenant": 20,
+    "autoPublishesPerHour": 20
+  },
+  "floors": {
+    "guard": "deny",
+    "region.replace": "review",
+    "unclassified": "review",
+    "schema.breaking": "deny",
+    "limits.exceeded": "deny"
+  },
+  "preview": {
+    "data": "synthetic"
+  }
+}

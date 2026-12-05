@@ -201,7 +201,8 @@ describe('approvals with --evidence', () => {
       bindingDigest: BINDING,
       evidence: [EVIDENCE],
     });
-    expect([result.code, result.stderr.split('\n')[0]]).toEqual([
+    // The first line is the deprecation note (eachform reviews replaces publication).
+    expect([result.code, result.stderr.split('\n')[1]]).toEqual([
       1,
       'error: refused: Evidence x was recorded for artifact y. (evidence_wrong_artifact)',
     ]);

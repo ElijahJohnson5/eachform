@@ -15,7 +15,7 @@ use crate::actions::revision_contents;
 use crate::actions::studio::Principal;
 use crate::actions::studio_base;
 use crate::actions::studio_review;
-use crate::actions::{contracts, installation_history};
+use crate::actions::{change_facts, contracts, installation_history, policy_decisions};
 use crate::models::{
     Artifact, Environment, ExternalTenant, Feature, Installation, PublicationRequest, StudioCandidate, StudioOffer,
 };
@@ -227,6 +227,29 @@ pub async fn preview(principal: &Principal, offer_id: Uuid) -> laravel::Result<V
         "changes": changes,
         "binding": binding,
         "problem": problem,
+        "decision": predicted_decision(&subject).await?,
+    }))
+}
+
+/// What the current publish policy would decide if the tenant published now (ADR-0027): the
+/// outcome, plain-language reasons and alternatives. A prediction only: publishing decides again
+/// under the environment lock.
+async fn predicted_decision(subject: &Subject) -> laravel::Result<Value> {
+    let facts = policy_decisions::facts_or_unavailable(change_facts::for_subject(subject).await)?;
+    let evaluation = policy_decisions::evaluate(
+        &subject.environment,
+        &subject.tenant,
+        subject.feature.id,
+        &subject.artifact,
+        facts,
+    )
+    .await?;
+    Ok(json!({
+        "outcome": evaluation.outcome().as_str(),
+        "reasons": evaluation.decision.reasons,
+        "alternatives": evaluation.alternatives(),
+        "rules": evaluation.decision.rules,
+        "policy": evaluation.policy.digest,
     }))
 }
 

@@ -28,6 +28,7 @@ import {
   checkSinglePanel,
   optionalObject,
 } from './semantic-panels.ts';
+import { checkPublishPolicy } from './semantic-publish-policy.ts';
 import { checkFeatureRecord, checkUiTree, list } from './semantic-tree.ts';
 import { checkProblemSteps, checkResponseSteps } from './sequence.ts';
 
@@ -336,6 +337,7 @@ export function checkSemantics(name: DocumentName, value: unknown): void {
     else if (name === 'page-response') checkPage(value, 'response');
     else if (name === 'capability-catalog') checkCapabilityCatalog(value);
     else if (name === 'change-facts') checkChangeFacts(value);
+    else if (name === 'publish-policy') checkPublishPolicy(value);
   } catch (error) {
     throw new ProtocolError('semantic', error instanceof Error ? error.message : String(error));
   }

@@ -8,7 +8,7 @@ use laravel::model::{create, update};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::actions::access::{Member, Trace};
+use crate::actions::access::{Actor, Member, Trace};
 pub use crate::actions::installation_rules::require_compatible;
 use crate::actions::installation_rules::{names, operations, optional_reason, require_reason};
 use crate::actions::{audit, contracts, drafts, installation_history, snapshots};
@@ -45,6 +45,7 @@ pub struct Reason {
 
 /// The scope an installation lives in, resolved from the member's organization.
 struct Target {
+    organization_id: laravel::str::Uuid,
     application: HostApplication,
     environment: Environment,
     tenant: ExternalTenant,
@@ -72,6 +73,41 @@ pub async fn put_with_reason(
 ) -> laravel::Result<Installation> {
     member.authorize(Ability::Install)?;
     let target = target(member, app, environment, tenant, feature).await?;
+    apply(&member.actor(), member.organization_id, trace, target, desired, reason).await
+}
+
+/// Installs an artifact as `actor` (the publish policy's system actor `policy:<digest>`, or a
+/// publisher already authorized to install), with exactly the checks and effects of [`put_with_reason`].
+pub async fn put_as(
+    actor: &Actor,
+    trace: &Trace,
+    (environment, tenant, feature): (&Environment, &ExternalTenant, &Feature),
+    desired: DesiredInstallation,
+    reason: Option<&str>,
+) -> laravel::Result<Installation> {
+    let application = contracts::application_of(environment).await?;
+    let target = Target {
+        organization_id: application.organization_id,
+        application,
+        environment: environment.clone(),
+        tenant: tenant.clone(),
+        feature: feature.clone(),
+    };
+    apply(actor, target.organization_id, trace, target, desired, reason).await
+}
+
+async fn apply(
+    actor: &Actor,
+    organization_id: laravel::str::Uuid,
+    trace: &Trace,
+    target: Target,
+    desired: DesiredInstallation,
+    reason: Option<&str>,
+) -> laravel::Result<Installation> {
+    let audit_as = Recorder {
+        actor: actor.clone(),
+        organization_id,
+    };
     digest::require_digest(&desired.artifact_digest)?;
 
     let artifact = Artifact::query()
@@ -157,7 +193,7 @@ pub async fn put_with_reason(
                 })
                 .await?;
                 record(
-                    member,
+                    &audit_as,
                     trace,
                     &target,
                     &installation,
@@ -172,7 +208,7 @@ pub async fn put_with_reason(
         };
 
         record(
-            member,
+            &audit_as,
             trace,
             &target,
             &installation,
@@ -210,7 +246,7 @@ pub async fn disable(
         })
         .await?;
         record(
-            member,
+            &Recorder::of(member),
             trace,
             &target,
             &installation,
@@ -278,7 +314,7 @@ pub async fn rollback(
         })
         .await?;
         record(
-            member,
+            &Recorder::of(member),
             trace,
             &target,
             &installation,
@@ -339,6 +375,7 @@ async fn target(member: &Member, app: &str, environment: &str, tenant: &str, fea
         .ok_or_else(|| RegistryError::invalid("The tenant is not mapped in this environment."))?;
 
     Ok(Target {
+        organization_id: member.organization_id,
         application,
         environment,
         tenant,
@@ -357,8 +394,23 @@ async fn find(target: &Target) -> laravel::Result<Option<Installation>> {
         .await
 }
 
+/// Who an installation change is audited as.
+struct Recorder {
+    actor: Actor,
+    organization_id: laravel::str::Uuid,
+}
+
+impl Recorder {
+    fn of(member: &Member) -> Self {
+        Self {
+            actor: member.actor(),
+            organization_id: member.organization_id,
+        }
+    }
+}
+
 async fn record(
-    member: &Member,
+    recorder: &Recorder,
     trace: &Trace,
     target: &Target,
     installation: &Installation,
@@ -371,13 +423,13 @@ async fn record(
     current["tenant"] = json!(target.tenant.external_id);
     current["feature"] = json!(target.feature.slug);
     audit::record(
-        &member.actor(),
+        &recorder.actor,
         trace,
         audit::Change {
             action,
             subject_type: "installation",
             subject_id: installation.id.to_string(),
-            organization_id: Some(member.organization_id),
+            organization_id: Some(recorder.organization_id),
             application_id: Some(target.application.id),
             environment_id: Some(target.environment.id),
             previous,

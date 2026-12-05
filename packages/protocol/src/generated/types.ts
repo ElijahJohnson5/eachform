@@ -559,6 +559,56 @@ export type Pages = PageId[];
  * @maxItems 5
  */
 export type Operations = RecordOperation[];
+/**
+ * Which tenants (by external tenant id) may have publications permitted automatically: `all`, `{"only": [...]}` or `{"except": [...]}`. Outside it, a permitted decision waits for review.
+ */
+export type AutoPublishScope =
+  | 'all'
+  | {
+      only: TenantList;
+    }
+  | {
+      except: TenantList;
+    };
+/**
+ * @maxItems 1000
+ */
+export type TenantList = OpaqueId[];
+/**
+ * A change-facts kind a rule can match (every kind but `limits`, which `limits` decides).
+ */
+export type PolicyFactKind =
+  | 'feature.added'
+  | 'page.added'
+  | 'page.removed'
+  | 'audience.initial'
+  | 'audience.widened'
+  | 'audience.narrowed'
+  | 'presentation'
+  | 'collection.added'
+  | 'schema.additive'
+  | 'schema.retained'
+  | 'schema.breaking'
+  | 'records.operations'
+  | 'resource.read'
+  | 'action.use'
+  | 'guard.added'
+  | 'guard.changed'
+  | 'guard.removed'
+  | 'automation.added'
+  | 'region.replace'
+  | 'unclassified';
+/**
+ * @maxItems 500
+ */
+export type Names = string[];
+export type PolicyOutcome = 'permit' | 'review' | 'deny';
+/**
+ * The outcome of a fact no rule matches.
+ */
+export type PolicyOutcome1 = 'permit' | 'review' | 'deny';
+export type ReviewFloor = 'review' | 'deny';
+export type DenyFloor = 'deny';
 
 /**
  * Maps each document name to its TypeScript type.
@@ -619,6 +669,7 @@ export interface DocumentTypes {
   'capability-catalog': CapabilityCatalog;
   'feature-plan': FeaturePlan;
   'change-facts': ChangeFacts;
+  'publish-policy': PublishPolicy;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -3103,4 +3154,86 @@ export interface LimitsFact {
   fact: 'limits';
   pages: number;
   collections: number;
+}
+/**
+ * A provider's publish policy for one environment, version 1 (ADR-0027): which tenant publications go live without a provider person (`permit`), which wait for a provider review (`review`) and which are refused (`deny`). The control plane evaluates it over the change facts it derived from the built artifact (`change-facts`), never over a plan's or a model's claims. For each fact except `limits`, the first rule whose `when` matches decides the fact's outcome; a fact no rule matches takes `default`; a change with no fact but `limits` takes `default`. The decision is the strictest outcome across the facts (`deny` > `review` > `permit`). The `floors` and `limits` are applied after the rules and can only make a decision stricter: guard facts, and any revision that carries a guard module, take `floors.guard`; `region.replace` and `unclassified` facts take their floors; `schema.breaking` is always `deny`, and so is a change that brings the tenant's pages or collections (all its installed features) past `limits`. A permitted decision becomes `review` when the tenant is outside `tenants.autoPublish` or already had `limits.autoPublishesPerHour` automatic publications in the last hour. A document cannot loosen a floor: the schema only admits floors at least as strict as the ones above. `preview.data` is the provider's preview setting for Studio (E4), `live-read-only` when absent. After schema validation (stage `semantic`): rule ids are unique, and a matcher field (`withinSurface`, `surface`, `action`, `resource`, `hook`, `reason`) only appears on rules whose every fact kind carries that field. Pre-parse limits: 64 KiB, depth 8.
+ */
+export interface PublishPolicy {
+  /**
+   * Publish policy format version.
+   */
+  policyVersion: 1;
+  /**
+   * The preset the policy started from (`review-everything`, `recommended`, `open`), or `custom`. A label for people: the rules decide.
+   */
+  preset: 'review-everything' | 'recommended' | 'open' | 'custom';
+  tenants: PolicyTenants;
+  /**
+   * Who may press Publish in Studio: the host decides (its `canPublish`), the policy does not.
+   */
+  publishers: 'host-decides';
+  /**
+   * Ordered rules. Narrow rules first: the first rule that matches a fact decides it.
+   *
+   * @maxItems 100
+   */
+  rules: PolicyRule[];
+  default: PolicyOutcome1;
+  limits: PolicyLimits;
+  floors: PolicyFloors;
+  preview?: PolicyPreview;
+}
+export interface PolicyTenants {
+  autoPublish: AutoPublishScope;
+}
+export interface PolicyRule {
+  /**
+   * Rule id, unique in the policy; decisions cite it.
+   */
+  id: string;
+  description?: Description;
+  when: PolicyMatch;
+  then: PolicyOutcome;
+}
+/**
+ * Matches a fact whose kind is `fact` (one or several) and, for each other member present, whose field has that value: `withinSurface` (audience facts), `surface` (page and audience facts: one of these page surfaces), `action` (`action.use`: one of these action names), `resource` (`resource.read`: one of these resource names), `hook` (guard facts: one of these hooks) and `reason` (`unclassified`: one of these reason codes). An empty list matches nothing.
+ */
+export interface PolicyMatch {
+  fact: PolicyFactKind | [PolicyFactKind, ...PolicyFactKind[]];
+  withinSurface?: boolean;
+  surface?: Names;
+  action?: Names;
+  resource?: Names;
+  hook?: Names;
+  reason?: Names;
+}
+export interface PolicyLimits {
+  /**
+   * Pages one tenant may have across its installed features after the change; more is `limits.exceeded` (deny).
+   */
+  pagesPerTenant: number;
+  /**
+   * Collections one tenant may have across its installed features after the change; more is `limits.exceeded` (deny).
+   */
+  collectionsPerTenant: number;
+  /**
+   * Automatic publications one tenant may have in an hour; past it, permitted changes wait for review.
+   */
+  autoPublishesPerHour: number;
+}
+/**
+ * The least strict outcome of each floor. Applied after the rules; a document can make a floor stricter, never looser.
+ */
+export interface PolicyFloors {
+  guard: ReviewFloor;
+  'region.replace': ReviewFloor;
+  unclassified: ReviewFloor;
+  'schema.breaking': DenyFloor;
+  'limits.exceeded': DenyFloor;
+}
+export interface PolicyPreview {
+  /**
+   * What Studio previews render: the host's live data read under the admin's own authority (`live-read-only`, the default) or the provider's synthetic fixtures.
+   */
+  data: 'live-read-only' | 'synthetic';
 }
