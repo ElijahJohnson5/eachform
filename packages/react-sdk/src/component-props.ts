@@ -13,7 +13,7 @@ import type {
 import type { AlertTone, BadgeTone, InputType, StackGap, TextTone } from './protocol.ts';
 
 /** What a formatted value is (ADR-0035), so a host can align amounts or keep line breaks. */
-export type ValueKind = 'date' | 'dateTime' | 'money' | 'longText' | 'reference';
+export type ValueKind = 'date' | 'dateTime' | 'money' | 'longText' | 'reference' | 'choice';
 
 export interface StackProps {
   readonly gap: StackGap;

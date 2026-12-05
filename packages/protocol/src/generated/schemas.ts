@@ -3766,8 +3766,12 @@ export const SCHEMAS: readonly SchemaDocument[] = [
               "text",
               "badge"
             ]
+          },
+          "options": {
+            "$ref": "#/$defs/editField/properties/options"
           }
-        }
+        },
+        "description": "A shown value. For a record field that is a choice (an `enum`), `options` says how each value reads (ADR-0035): lists and details show the label, not the stored value."
       },
       "binding": {
         "title": "PlanBinding",
@@ -8477,7 +8481,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "valueFormat": {
         "title": "ValueFormat",
-        "description": "How a key-value row presents its value (ADR-0035), in the viewer's locale: `date` a calendar date `YYYY-MM-DD` as a day (no time-zone shift); `dateTime` a UTC instant in the viewer's time zone; `money` integer minor units of `currency`; `longText` text keeping its line breaks; `reference` the `label` of the element of `options.items` whose `value` equals the id (the entity `entity`). A value that does not fit its format is shown as nothing.",
+        "description": "How a key-value row presents its value (ADR-0035), in the viewer's locale: `date` a calendar date `YYYY-MM-DD` as a day (no time-zone shift); `dateTime` a UTC instant in the viewer's time zone; `money` integer minor units of `currency`; `longText` text keeping its line breaks; `reference` the `label` of the element of `options.items` whose `value` equals the id (the entity `entity`). `choice` the label `labels` gives the value of a choice field (a value it does not name is shown as it is). A value that does not fit its format is shown as nothing.",
         "oneOf": [
           {
             "type": "object",
@@ -8531,6 +8535,34 @@ export const SCHEMAS: readonly SchemaDocument[] = [
               },
               "options": {
                 "$ref": "#/$defs/referenceOptions"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "labels"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "choice"
+              },
+              "labels": {
+                "description": "Each value of the choice field and how it reads (`high` → `High`).",
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 64,
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "additionalProperties": {
+                  "$ref": "common.schema.json#/$defs/message"
+                }
               }
             }
           }

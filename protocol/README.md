@@ -273,8 +273,9 @@ nodes are `form`, `checkbox`, `input` (`inputType` `text` or `number`), `select`
 `moneyInput` (with `currency` and integer `min`/`max` in minor units), `textArea` (`maxLength`
 up to 10,000, 2,000 when absent) and `referenceSelect` (`entity`, and `options` naming `items`
 bound to a resource data key and the `value`/`label` member of each item). A `keyValue` item may
-carry `format` (`date`, `dateTime`, `longText`, `money` with `currency`, or `reference` with
-`entity` and the same `options` as a reference select), and a record query may carry
+carry `format` (`date`, `dateTime`, `longText`, `money` with `currency`, `reference` with
+`entity` and the same `options` as a reference select, or `choice` with `labels` mapping each
+value of a choice field to how it reads), and a record query may carry
 `orderBy: {field, direction}`. The root is node depth 1, and the children of a `stack` or
 `form`, the `then`/`else` of a `when` and the `item` of a `list` are one deeper.
 
@@ -367,7 +368,8 @@ the same thing everywhere:
   rounded); a reference select offers the first 100 items of its resource and sends the chosen
   id, which the host SDK checks against the resource it reads itself. Empty kind fields are not
   sent. `format`ted values display as a calendar date without time-zone shift, an instant in the
-  viewer's time zone, money in the viewer's locale, or the referenced item's label.
+  viewer's time zone, money in the viewer's locale, the referenced item's label, or a choice's
+  label (a value the labels do not name, such as one added later, shows as it is stored).
 - **Order.** A query with `orderBy` lists records by that field: values of the field's type first
   (text by code unit, so dates and instants by time; numbers; `false` before `true`; a choice by
   its position in the property's `enum`), anything else last in either direction, ties by

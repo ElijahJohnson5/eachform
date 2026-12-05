@@ -192,8 +192,12 @@
         "display": {
           "type": "string",
           "enum": ["text", "badge"]
+        },
+        "options": {
+          "$ref": "#/$defs/editField/properties/options"
         }
-      }
+      },
+      "description": "A shown value. For a record field that is a choice (an `enum`), `options` says how each value reads (ADR-0035): lists and details show the label, not the stored value."
     },
     "binding": {
       "title": "PlanBinding",

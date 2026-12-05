@@ -323,6 +323,11 @@ pub enum ValueFormat {
         /// ISO 4217 currency code.
         currency: String,
     },
+    /// The label of a choice field's value (ADR-0035).
+    Choice {
+        /// Each value and how it reads.
+        labels: BTreeMap<String, String>,
+    },
     /// The name of the referenced entity.
     Reference {
         /// The entity the ids name.

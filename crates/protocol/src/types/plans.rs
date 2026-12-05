@@ -404,6 +404,9 @@ pub struct PlanDisplayField {
     /// `text` or `badge`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<String>,
+    /// How each value of a choice field reads (ADR-0035).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<BTreeMap<String, String>>,
 }
 
 /// A plan binding: exactly one of `const`, `context` and `field`.

@@ -193,6 +193,14 @@ describe('field kind displays', () => {
     expect(formatKind('u1', reference, scope, throwing).href).toBeUndefined();
   });
 
+  it('show a choice by its label, and a value it does not name as it is', () => {
+    const choice = { kind: 'choice', labels: { high: 'High', low: 'Low' } } as const;
+    expect(formatKind('high', choice, scope)).toEqual({ kind: 'choice', value: 'High' });
+    expect(formatKind('urgent', choice, scope).value).toBe('urgent');
+    expect(formatKind('constructor', choice, scope).value).toBe('constructor');
+    expect(formatKind(3, choice, scope).value).toBe('');
+  });
+
   it('link a reference only to the host URL, as text', async () => {
     const { render } = await import('@testing-library/react');
     render(
@@ -253,6 +261,22 @@ describe('field kind validation in the browser', () => {
       { type: 'dateInput', name: 'a', label: 'A', min: '2026-01-01' },
       'unknown_key',
     ],
+    [
+      'a choice format without labels',
+      {
+        type: 'keyValue',
+        items: [{ label: 'A', value: 'x', format: { kind: 'choice', labels: {} } }],
+      },
+      'too_many_items',
+    ],
+    [
+      'a choice label that is not a message',
+      {
+        type: 'keyValue',
+        items: [{ label: 'A', value: 'x', format: { kind: 'choice', labels: { x: 3 } } }],
+      },
+      'bad_type',
+    ],
   ])('refuse %s', (_name, node, code) => {
     expect(validateTree(tree(node))).toMatchObject({ ok: false, code });
   });
@@ -265,6 +289,15 @@ describe('field kind validation in the browser', () => {
           { type: 'referenceSelect', name: 'a', label: 'A', entity: 'user', options: OPTIONS },
           data,
         ),
+      ).ok,
+    ).toBe(true);
+    const labels = { high: 'High', 'two words': 'Two words' };
+    expect(
+      validateTree(
+        tree({
+          type: 'keyValue',
+          items: [{ label: 'A', value: 'x', format: { kind: 'choice', labels } }],
+        }),
       ).ok,
     ).toBe(true);
   });

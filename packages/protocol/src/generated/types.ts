@@ -172,7 +172,7 @@ export type UiNode =
  */
 export type Expression = Literal | Binding | ItemBinding;
 /**
- * How a key-value row presents its value (ADR-0035), in the viewer's locale: `date` a calendar date `YYYY-MM-DD` as a day (no time-zone shift); `dateTime` a UTC instant in the viewer's time zone; `money` integer minor units of `currency`; `longText` text keeping its line breaks; `reference` the `label` of the element of `options.items` whose `value` equals the id (the entity `entity`). A value that does not fit its format is shown as nothing.
+ * How a key-value row presents its value (ADR-0035), in the viewer's locale: `date` a calendar date `YYYY-MM-DD` as a day (no time-zone shift); `dateTime` a UTC instant in the viewer's time zone; `money` integer minor units of `currency`; `longText` text keeping its line breaks; `reference` the `label` of the element of `options.items` whose `value` equals the id (the entity `entity`). `choice` the label `labels` gives the value of a choice field (a value it does not name is shown as it is). A value that does not fit its format is shown as nothing.
  */
 export type ValueFormat =
   | {
@@ -186,6 +186,15 @@ export type ValueFormat =
       kind: 'reference';
       entity: EntityName;
       options: ReferenceOptions;
+    }
+  | {
+      kind: 'choice';
+      /**
+       * Each value of the choice field and how it reads (`high` → `High`).
+       */
+      labels: {
+        [k: string]: Message1 | undefined;
+      };
     };
 /**
  * ISO 4217 currency code, e.g. USD.
@@ -2879,10 +2888,17 @@ export interface PlanBinding {
   field?: FieldPath;
   record?: 'id' | 'createdAt' | 'updatedAt';
 }
+/**
+ * A shown value. For a record field that is a choice (an `enum`), `options` says how each value reads (ADR-0035): lists and details show the label, not the stored value.
+ */
 export interface DisplayField {
   label: Message6;
   value: PlanBinding;
   display?: 'text' | 'badge';
+  options?: Options;
+}
+export interface Options {
+  [k: string]: Message5 | undefined;
 }
 /**
  * A link to another page of this plan (`page`, a page id) with its route context bound from literals, the route context, the shown record or row (`field`, `record`).
@@ -2950,9 +2966,6 @@ export interface EditField {
   field: FieldName;
   label: Message5;
   options?: Options;
-}
-export interface Options {
-  [k: string]: Message5 | undefined;
 }
 /**
  * `action` views: a form control that is not a record field but an input of the view's steps (`{ "input": <name> }` in a step's `input`), typed like the action input property it feeds (text, number, checkbox, or select for an `enum` with `options` labelling its values).

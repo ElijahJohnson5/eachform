@@ -670,6 +670,9 @@
     "valid/ui-tree/json-depth-31.json": {
       "digest": "sha256:f2fc28222fb47ce6eab0e1a5ecc2d05ca65425ba1dc02282ebc7d35a54c8e107"
     },
+    "valid/ui-tree/key-value-choice.json": {
+      "digest": "sha256:0d830112746df6009766cfbf0afe52b12a3c3b96506b490ad591b36ba034043a"
+    },
     "valid/ui-tree/list-items.json": {
       "digest": "sha256:245237d390d2dcf4cc3582fe810605572fe21a9cb4d11b065d89bdcd4f1ebe5a"
     },
@@ -3916,6 +3919,10 @@
     "invalid/ui-tree/key-value-format-unknown.json": {
       "stage": "schema",
       "reason": "known value formats only"
+    },
+    "invalid/ui-tree/key-value-choice-no-labels.json": {
+      "stage": "schema",
+      "reason": "a choice format labels at least one value"
     }
   }
 }

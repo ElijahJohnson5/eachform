@@ -15,6 +15,7 @@ import { bindPath } from './validate-expressions.ts';
 import type { NodeContext, TreeScope } from './validate-expressions.ts';
 import {
   Invalid,
+  codePointLength,
   enumValue,
   keys,
   messageString,
@@ -62,6 +63,28 @@ function referenceOptions(value: unknown, path: string, scope: TreeScope): Refer
   return { items: { bind }, value: member('value'), label: member('label') };
 }
 
+/** Most values a choice field has (the storage schema's `enum` limit). */
+const MAX_CHOICE_LABELS = 64;
+const MAX_CHOICE_VALUE = 500;
+
+/** A choice format's labels: 1-64 values (any text up to 500 characters), each a message. */
+function choiceLabels(value: unknown, path: string): Readonly<Record<string, string>> {
+  const raw = object(value, path, 'labels');
+  const entries = Object.entries(raw);
+  if (entries.length === 0 || entries.length > MAX_CHOICE_LABELS) {
+    throw new Invalid('too_many_items', path, `1 to ${MAX_CHOICE_LABELS} labels`);
+  }
+  return Object.fromEntries(
+    entries.map(([choice, label]) => {
+      // The value may be hostile text: report the map, not the value.
+      if (choice === '' || codePointLength(choice) > MAX_CHOICE_VALUE) {
+        throw new Invalid('bad_string', path, 'invalid choice value');
+      }
+      return [choice, messageString(label, path)];
+    }),
+  );
+}
+
 /** A key-value item's `format`. */
 export function valueFormat(value: unknown, path: string, scope: TreeScope): ValueFormat {
   const raw = object(value, path, 'format');
@@ -71,8 +94,12 @@ export function valueFormat(value: unknown, path: string, scope: TreeScope): Val
     'longText',
     'money',
     'reference',
+    'choice',
   ] as const);
   switch (kind) {
+    case 'choice':
+      keys(raw, path, ['kind', 'labels'], []);
+      return { kind, labels: choiceLabels(raw['labels'], `${path}/labels`) };
     case 'money':
       keys(raw, path, ['kind', 'currency'], []);
       return {
