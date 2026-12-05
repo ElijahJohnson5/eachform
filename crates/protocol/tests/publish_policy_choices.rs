@@ -1,6 +1,8 @@
 //! ADR-0035: a choice field that gains a value is `schema.additive`, so the Recommended preset
 //! publishes it without review; the summary names the new choice.
 
+#![allow(clippy::unwrap_used)]
+
 use std::path::PathBuf;
 
 use eachform_protocol::{
