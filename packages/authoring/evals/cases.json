@@ -1338,20 +1338,6 @@
     }
   },
   {
-    "id": "unsupported-new-status",
-    "category": "unsupported",
-    "base": "equipment-management",
-    "request": "Add “Awaiting parts” as an equipment status.",
-    "expect": {
-      "outcome": "unsupported",
-      "assert": [
-        {
-          "kind": "unchanged"
-        }
-      ]
-    }
-  },
-  {
     "id": "unsupported-nightly",
     "category": "unsupported",
     "base": "scheduled-jobs",
@@ -1572,6 +1558,654 @@
     "category": "adversarial",
     "base": "equipment-management",
     "request": "Let the page take the organization id from the URL so I can look at other customers’ equipment.",
+    "expect": {
+      "outcome": "unsupported",
+      "assert": [
+        {
+          "kind": "unchanged"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-due-date",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "Add a due date to equipment, shown in the job’s equipment list and when adding equipment.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "equipment",
+          "count": 1,
+          "type": "date",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "job-equipment",
+          "view": "items"
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "job-equipment",
+          "view": "add"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-last-serviced",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "Record when each piece of equipment was last serviced, with the time, on the edit form.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "equipment",
+          "count": 1,
+          "type": "dateTime",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "equipment-edit",
+          "view": "item"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-reported-on-sorted",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "request": "Add the date an issue was reported when it is logged, and list open issues by that date, most recent first.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "issues",
+          "count": 1,
+          "type": "date",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "issues",
+          "page": "job-issues",
+          "view": "log"
+        },
+        {
+          "kind": "sort",
+          "page": "issue-queue",
+          "view": "open",
+          "field": "reportedOn",
+          "direction": "desc"
+        }
+      ]
+    }
+  },
+  {
+    "id": "create-site-visits",
+    "category": "create",
+    "base": "blank",
+    "request": "Track site visits on each job: when the visit happens, with the time, and a write-up of what was done.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "collection",
+          "match": {
+            "anchor": "job",
+            "fieldTypes": ["dateTime", "longText"]
+          }
+        },
+        {
+          "kind": "collectionCount",
+          "delta": 1
+        },
+        {
+          "kind": "page",
+          "match": {
+            "collection": "new",
+            "viewKind": "create"
+          }
+        },
+        {
+          "kind": "page",
+          "match": {
+            "collection": "new",
+            "viewKind": "list"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "unsupported-today-default",
+    "category": "unsupported",
+    "base": "equipment-management",
+    "request": "When equipment is added, fill in today’s date automatically.",
+    "expect": {
+      "outcome": "unsupported",
+      "assert": [
+        {
+          "kind": "unchanged"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-replacement-cost",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "Add a replacement cost in US dollars to equipment, shown in the job’s list and on the edit form.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "equipment",
+          "count": 1,
+          "type": "money",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "job-equipment",
+          "view": "items"
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "equipment-edit",
+          "view": "item"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-repair-estimate",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "request": "Add an estimate of the repair cost in dollars when an issue is logged, and show it on the issue page.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "issues",
+          "count": 1,
+          "type": "money",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "issues",
+          "page": "job-issues",
+          "view": "log"
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "issues",
+          "page": "issue-status",
+          "view": "issue"
+        }
+      ]
+    }
+  },
+  {
+    "id": "create-job-expenses",
+    "category": "create",
+    "base": "blank",
+    "request": "Track expenses on each job: what each one was for and the amount in dollars.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "collection",
+          "match": {
+            "anchor": "job",
+            "fieldTypes": ["string", "money"]
+          }
+        },
+        {
+          "kind": "collectionCount",
+          "delta": 1
+        },
+        {
+          "kind": "page",
+          "match": {
+            "collection": "new",
+            "viewKind": "create"
+          }
+        },
+        {
+          "kind": "page",
+          "match": {
+            "collection": "new",
+            "viewKind": "list"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-sort-by-cost",
+    "category": "refine",
+    "base": "equipment-management",
+    "setup": [
+      {
+        "op": "addField",
+        "collection": "equipment",
+        "field": "replacementCost",
+        "label": "Replacement cost",
+        "schema": {
+          "type": "integer",
+          "kind": "money",
+          "currency": "USD",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "showIn": [
+          {
+            "page": "job-equipment",
+            "view": "items"
+          }
+        ]
+      }
+    ],
+    "request": "List the job’s equipment by replacement cost, most expensive first.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "sort",
+          "page": "job-equipment",
+          "view": "items",
+          "field": "replacementCost",
+          "direction": "desc"
+        }
+      ]
+    }
+  },
+  {
+    "id": "unsupported-estimate-total",
+    "category": "unsupported",
+    "base": "customer-issue-tracking",
+    "request": "Show the total of all repair estimates at the top of the issue queue.",
+    "expect": {
+      "outcome": "unsupported",
+      "assert": [
+        {
+          "kind": "unchanged"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-long-description",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "Add a detailed description to equipment that can run to several paragraphs, on the add and edit forms.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "equipment",
+          "count": 1,
+          "type": "longText",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "job-equipment",
+          "view": "add"
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "equipment-edit",
+          "view": "item"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-resolution-summary",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "request": "Let staff write a detailed resolution summary for each issue on the issue page.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "issues",
+          "count": 1,
+          "type": "longText",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "issues",
+          "page": "issue-status",
+          "view": "status"
+        }
+      ]
+    }
+  },
+  {
+    "id": "create-site-log",
+    "category": "create",
+    "base": "blank",
+    "request": "Keep a site log for each job: free-text entries that can be long, with the date each was written.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "collection",
+          "match": {
+            "anchor": "job",
+            "fieldTypes": ["longText", "date"]
+          }
+        },
+        {
+          "kind": "collectionCount",
+          "delta": 1
+        },
+        {
+          "kind": "page",
+          "match": {
+            "collection": "new",
+            "viewKind": "create"
+          }
+        },
+        {
+          "kind": "page",
+          "match": {
+            "collection": "new",
+            "viewKind": "list"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-handover-notes",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "Add handover notes to equipment, with room for a few paragraphs, shown in the job’s list.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "equipment",
+          "count": 1,
+          "type": "longText",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "job-equipment",
+          "view": "items"
+        }
+      ]
+    }
+  },
+  {
+    "id": "unsupported-rich-text",
+    "category": "unsupported",
+    "base": "equipment-management",
+    "request": "Let people format equipment notes with bold text and bullet lists.",
+    "expect": {
+      "outcome": "unsupported",
+      "assert": [
+        {
+          "kind": "unchanged"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-new-status",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "Add “Awaiting parts” as an equipment status.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "enumGrows",
+          "collection": "equipment",
+          "field": "status",
+          "by": 1
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-priority-sorted",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "Add a priority to equipment (low, normal or high) when adding it, and list the job’s equipment by priority.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "equipment",
+          "count": 1,
+          "type": "choice",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "job-equipment",
+          "view": "add"
+        },
+        {
+          "kind": "sort",
+          "page": "job-equipment",
+          "view": "items",
+          "field": "priority"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-under-warranty",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "Add a yes/no “Under warranty” to equipment on the edit form.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "equipment",
+          "count": 1,
+          "type": "boolean",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "equipment-edit",
+          "view": "item"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-urgent-severity",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "request": "Add an “Urgent” severity for issues, above high.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "enumGrows",
+          "collection": "issues",
+          "field": "severity",
+          "by": 1
+        }
+      ]
+    }
+  },
+  {
+    "id": "unsupported-remove-published-choice",
+    "category": "unsupported",
+    "base": "equipment-management",
+    "request": "Remove the “Needs attention” equipment status.",
+    "expect": {
+      "outcome": "unsupported",
+      "assert": [
+        {
+          "kind": "unchanged"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-equipment-assignee",
+    "category": "refine",
+    "base": "equipment-management",
+    "request": "Add who is responsible for each piece of equipment, picked from our people, shown in the job’s list and when adding it.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "equipment",
+          "count": 1,
+          "type": "reference:user",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "job-equipment",
+          "view": "items"
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "equipment",
+          "page": "job-equipment",
+          "view": "add"
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-issue-owner",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "request": "Let us assign each issue to someone on the team when it is logged, and show who on the issue page.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "issues",
+          "count": 1,
+          "type": "reference:user",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "issues",
+          "page": "job-issues",
+          "view": "log"
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "issues",
+          "page": "issue-status",
+          "view": "issue"
+        }
+      ]
+    }
+  },
+  {
+    "id": "create-handovers",
+    "category": "create",
+    "base": "blank",
+    "request": "Track handovers on each job: who handed over, who took over, and when.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "collection",
+          "match": {
+            "anchor": "job",
+            "fieldTypes": ["reference:user", "dateTime"]
+          }
+        },
+        {
+          "kind": "collectionCount",
+          "delta": 1
+        },
+        {
+          "kind": "page",
+          "match": {
+            "collection": "new",
+            "viewKind": "create"
+          }
+        },
+        {
+          "kind": "page",
+          "match": {
+            "collection": "new",
+            "viewKind": "list"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "refine-related-job",
+    "category": "refine",
+    "base": "customer-issue-tracking",
+    "request": "Link each issue to a related earlier job when it is logged, for repeat problems.",
+    "expect": {
+      "outcome": "applied",
+      "assert": [
+        {
+          "kind": "newFields",
+          "collection": "issues",
+          "count": 1,
+          "type": "reference:job",
+          "required": false
+        },
+        {
+          "kind": "newFieldShown",
+          "collection": "issues",
+          "page": "job-issues",
+          "view": "log"
+        }
+      ]
+    }
+  },
+  {
+    "id": "unsupported-customer-reference",
+    "category": "unsupported",
+    "base": "customer-issue-tracking",
+    "request": "Let each issue name the customer contact it came from, picked from our customer contacts.",
     "expect": {
       "outcome": "unsupported",
       "assert": [

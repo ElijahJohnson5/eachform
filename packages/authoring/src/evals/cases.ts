@@ -48,6 +48,7 @@ const ASSERTION_KINDS: ReadonlySet<string> = new Set<Assertion['kind']>([
   'collection',
   'filter',
   'limit',
+  'sort',
   'link',
   'viewOrder',
   'viewLabelIncludes',
