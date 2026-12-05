@@ -310,9 +310,13 @@ Placement rules: fields only inside a form; no form inside a form or a list item
 button inside a list item; no button inside a form; no list inside a list item. `item.*` binds
 only inside a list's `item`. A form's `submit` has `saveRecord`, `thenAction` or both;
 `saveRecord` must equal (canonical JSON) the `record` of one of the tree's record sources, so the
-browser knows the record and version being edited. `form.<field>` binds (schema: only in
-`thenAction.input`) must name a field of the same form. A literal select `value` must be an
-option; a number input's `min` must not exceed `max`.
+browser knows the record and version being edited. `form.<field>` binds must name a field of
+the same form; they appear in `thenAction.input` and action step inputs (the submitted value)
+and, by ADR-0037, inside the form only: a `when` test reads fields **before** the `when` in
+document order (never its own branch), while `requiredWhen`, displayed values and key-value
+`when`s may read any field of the form. Never outside a form, in link context or button input.
+Computations nest at most 6 deep. A literal select `value` must be an option; a number input's
+`min` must not exceed `max`.
 
 `check_tree_storage` (Rust) / `checkTreeStorage` (TS) check a tree against its feature's
 `feature-storage` (`fixtures/compatibility/ui-tree-storage.json`): every record source names a
@@ -347,6 +351,18 @@ the same thing everywhere:
 - **Display.** `text`, `badge` and `keyValue` values render strings as they are and numbers and
   booleans in their RFC 8785 text form; `null`, objects and arrays render as nothing. Everything
   renders as text, under the rules for `message` above.
+- **Conditions and computed values** (ADR-0037) are evaluated by `@eachform/protocol/values`,
+  the one evaluator of the renderer, the live preview and the host SDK's submit checks.
+  `now.today` is the panel's `now.today` (`YYYY-MM-DD`): the day of the request in the time zone
+  of the host's trusted context (UTC by default), computed by the host SDK from its own clock
+  and sent only on panels whose tree reads it; never the browser's clock. Computations are exact
+  decimals: `add` (2–8), `sub`, `mul`, `round` (to an integer, halves away from zero) and `days`
+  (whole days from the first date to the second; an instant counts as its day in
+  `now.timeZone`). An operand of the wrong type, or a result beyond 2^53 − 1, gives `null`.
+  Money is integer minor units: a product of money and a number is `round(mul(…))`, so a total
+  is always whole cents. `form.<field>` is a shown field's current value (what the form would
+  submit, `null` while it is empty or not valid yet), and `null` for a hidden one. A key-value
+  item with `when` shows only while it holds.
 - **Lists.** `items` binds an array (anything else renders nothing); `item` renders once per
   element, for at most the first 100. Inside it, `item` is the element and `item.<field>…` reads
   it like any other binding.
@@ -356,7 +372,9 @@ the same thing everywhere:
 - **Submitting a form** sends `values`: every checkbox as `true`/`false`, every text input as a
   string (possibly empty, at most its `maxLength` code points), every number input that holds a
   number, and every select with a selected option. Fields under a `when` branch that is not shown
-  are not sent. `expectedVersion` is the `version` of the record the `saveRecord` source bound
+  are not sent; a form is walked in document order and a hidden field counts as empty for
+  everything after it. A shown field whose `requiredWhen` holds must be filled in (not empty,
+  `null`, `""` or unchecked): "This field is required." `expectedVersion` is the `version` of the record the `saveRecord` source bound
   to, or `null` when it bound `null` or the form has no `saveRecord`. Show `submitLabel` on the
   submit control (the renderer's own label when absent).
 - **Buttons** show `label`, ask `confirm` first when present, and send only their `id`: the host
@@ -628,7 +646,12 @@ share one namespace in a tree. The host server SDK:
 2. re-resolves the slot with `POST /v1/resolve-slot` (signed, response MACed) for the
    authoritative panel (by `feature` and `panelId`), with its record reads, collections, forms
    and actions (Slot resolutions), and finds the form or button in that tree;
-3. checks `values` against the form's fields and the collection's record schema, and the action
+3. checks `values` against the form's fields and the collection's record schema (refusing a
+   name the form does not have), applying the form's conditions as the renderer does
+   (ADR-0037) over its own resolved data, the validated context and the request's day it
+   computes itself: a value sent for a hidden field is ignored (neither checked nor written, so
+   a stored value stays), and a shown field whose `requiredWhen` holds must be filled in; then
+   the action
    against the panel's `actions` (granted by the runtime), the slot's host-side allowlist and
    its own registered action;
 4. writes the record with compare-and-set against `expectedVersion`, then calls the action

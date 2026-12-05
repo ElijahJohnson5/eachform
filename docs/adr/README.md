@@ -41,5 +41,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0034](0034-local-stack-images.md)                                | Local stack from pinned images: one management image, compose driven by `eachform dev --local`, seeding  | proposed; implemented (E7-c); seeding tentative    |
 | [0035](0035-field-kinds.md)                                       | Field kinds (dates, money, long text, references) without `format`, list order, additive choices         | proposed; implemented (E5-1); references tentative |
 | [0036](0036-bounded-summary-aggregates.md)                        | Summary views: bounded count/sum aggregates under exactly the list access filter, lower bounds past caps | proposed; implemented (E5-3); caps tentative       |
+| [0037](0037-computed-values-and-conditional-ui.md)                | Computed values and conditional fields: one exact evaluator, request day from the host, hidden ignored   | proposed; implemented (E5-4); day zone tentative   |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).
