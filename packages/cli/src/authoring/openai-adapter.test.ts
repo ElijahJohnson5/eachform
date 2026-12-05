@@ -66,6 +66,8 @@ describe('createOpenAiAdapter', () => {
       reasoning: { effort: 'medium' },
       store: false,
     });
+    // The API caps prompt_cache_key at 64 characters.
+    expect(body.prompt_cache_key).toMatch(/^[0-9a-f]{64}$/);
     expect(body.input).toHaveLength(3);
     expect(JSON.stringify(body.input[0])).toContain('earlier');
     expect(body.input[1]).toEqual({ role: 'assistant', content: '{"kind":"x"}' });

@@ -180,7 +180,8 @@ export function createOpenAiAdapter(options: OpenAiAdapterOptions): AuthoringAda
             reasoning: { effort: 'medium' },
             max_output_tokens: MAX_OUTPUT_TOKENS,
             store: false,
-            prompt_cache_key: request.brief.digest,
+            // At most 64 characters: the digest's hex, without its `sha256:` prefix.
+            prompt_cache_key: request.brief.digest.replace(/^sha256:/, '').slice(0, 64),
           },
           { signal },
         );
