@@ -141,7 +141,7 @@ export function InstallCell({
                 </Button>
               }
               title={`Roll ${tenant} back to their previous ${feature}`}
-              description={`They go back from version ${cell.version} to the revision they ran before (${shortDigest(cell.previousArtifact)}). Records saved since stay, and a turned-off installation stays off.`}
+              description={`They go back from version ${cell.version} to the revision they ran before it. Records saved since stay, and a turned-off installation stays off.`}
               action={`${action}/rollback`}
               submitLabel="Roll back"
               binding={binding}
