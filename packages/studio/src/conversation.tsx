@@ -90,6 +90,13 @@ function OutcomeNotice({
       data-kind={outcome.kind}
     >
       <p>{outcome.message}</p>
+      {outcome.kind === 'unsaved' && outcome.text ? (
+        // What Retry sends again: the request itself is not in the conversation, since it was
+        // never saved.
+        <p className="ef-outcome__request">
+          You asked: <q>{outcome.text}</q>
+        </p>
+      ) : null}
       <div className="ef-outcome__actions">
         {outcome.kind === 'unsaved' && outcome.text ? (
           <button type="button" className="ef-button" onClick={onRetry}>

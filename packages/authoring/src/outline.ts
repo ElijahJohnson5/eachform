@@ -57,8 +57,15 @@ export interface OutlinePage {
 
 export interface DraftOutline {
   readonly pages: readonly OutlinePage[];
-  /** Declared roles a page's audience may name: value (the role) and what it means. */
-  readonly roles: readonly { readonly value: string; readonly label: string }[];
+  /**
+   * Declared roles a page's audience may name: value (the role), a short name for it, and what it
+   * means (the catalog's description).
+   */
+  readonly roles: readonly {
+    readonly value: string;
+    readonly label: string;
+    readonly description: string;
+  }[];
 }
 
 const FIELD_VIEW_KINDS: ReadonlySet<string> = new Set(['list', 'detail', 'edit', 'create']);
@@ -122,7 +129,20 @@ function roleChoices(catalog: CapabilityCatalog) {
   }
   return Object.entries(declared)
     .filter(([name]) => admitted.size === 0 || admitted.has(name))
-    .map(([name, role]) => ({ value: name, label: role?.description || words(name) }));
+    .map(([name, role]) => {
+      const description = role?.description ?? '';
+      return { value: name, label: roleName(name, description), description };
+    });
+}
+
+/**
+ * A role's short name: the head of a "Name: what it may do" description, else the role's words
+ * ("Supervisor: sees every job…" → "Supervisor"; `admin` → "Admin").
+ */
+function roleName(name: string, description: string): string {
+  const colon = description.indexOf(':');
+  const head = colon > 0 ? description.slice(0, colon).trim() : '';
+  return head.length > 0 && head.length <= 40 ? head : words(name);
 }
 
 /** The edit-mode outline of `plan`. */

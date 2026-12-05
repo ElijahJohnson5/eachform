@@ -2091,6 +2091,16 @@
   justify-content: space-between;
 }
 
+.ef-outcome__request {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ef-color-muted);
+  font-size: 0.875rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
 .ef-outcome__actions {
   display: inline-flex;
   align-items: center;
@@ -2267,8 +2277,23 @@
 .ef-audience__option,
 .ef-audience__role {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
+}
+
+.ef-audience__role input {
+  margin-top: 0.2em;
+}
+
+.ef-audience__role-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ef-audience__role-hint {
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
 }
 
 .ef-audience__roles {

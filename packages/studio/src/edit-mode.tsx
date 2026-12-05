@@ -113,7 +113,12 @@ function AudiencePicker({
                     )
                   }
                 />
-                {role.label}
+                <span className="ef-audience__role-text">
+                  <span>{role.label}</span>
+                  {role.description && role.description !== role.label ? (
+                    <span className="ef-audience__role-hint">{role.description}</span>
+                  ) : null}
+                </span>
               </label>
             ))}
           </div>

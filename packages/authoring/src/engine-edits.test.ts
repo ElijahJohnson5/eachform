@@ -115,6 +115,13 @@ describe('direct edits', () => {
     expect(outline?.roles.map((role) => role.value)).toEqual(
       expect.arrayContaining(['supervisor', 'admin']),
     );
+    // A role reads as its short name; what it may do is its description.
+    expect(outline?.roles.find((role) => role.value === 'admin')).toEqual({
+      value: 'admin',
+      label: 'Organization administrator',
+      description:
+        'Organization administrator: everything a supervisor can do, plus Studio and settings.',
+    });
 
     const renamed = saved(
       edit(engine, conversation, [{ op: 'setPageTitle', page: PAGE, title: 'Broken equipment' }]),

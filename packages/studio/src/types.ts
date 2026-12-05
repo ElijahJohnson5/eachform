@@ -226,7 +226,12 @@ export interface OutlinePage {
 /** The draft as edit mode changes it: pages, views, fields, and the roles a page may name. */
 export interface DraftOutline {
   readonly pages: readonly OutlinePage[];
-  readonly roles: readonly { readonly value: string; readonly label: string }[];
+  readonly roles: readonly {
+    readonly value: string;
+    readonly label: string;
+    /** What the role means (the host's description); optional for older relays. */
+    readonly description?: string;
+  }[];
 }
 
 export interface AuthoringPreview {

@@ -241,6 +241,7 @@ describe('a request while Studio works', () => {
     });
     const outcome = await screen.findByTestId('turn-outcome');
     expect(outcome.textContent).toContain('Studio’s last change wasn’t saved.');
+    expect(outcome.textContent).toContain('You asked: Add an asset tag');
 
     await userEvent.click(within(outcome).getByRole('button', { name: 'Retry' }));
     await vi.waitFor(() => expect(posts).toBe(2));
