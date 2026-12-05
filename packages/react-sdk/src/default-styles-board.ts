@@ -24,7 +24,10 @@ export const boardStyles = `/* Boards: lanes of cards; moves by grip, keyboard o
   white-space: nowrap;
 }
 
+/* Positioned, so the visually hidden text in a lane scrolled out of view stays clipped by the
+   lanes instead of widening the page. */
 .eachform-board__lanes {
+  position: relative;
   display: flex;
   gap: 12px;
   align-items: flex-start;
@@ -309,6 +312,7 @@ export const boardStyles = `/* Boards: lanes of cards; moves by grip, keyboard o
 
 .eachform-board__status {
   margin: 0;
+  color: var(--eachform-color-ink, #1d2433);
   font-size: 0.875em;
 }
 
