@@ -4,18 +4,27 @@
  * build), the control plane's tenant-scoped conversation, the engine's turn or draft build input
  * (ADR-0024), and a compare-and-set save. Refusals (409 with a code and a product-language
  * message) pass through; anything malformed from the control plane is `studio_unavailable`.
+ * Turns with browser-made ids (E3-b: leased, streamed, stoppable) and direct edits are in
+ * `studio-turns-relay.ts`.
  */
 import type { TrustedContext } from './context.ts';
-import { isJsonObject, type JsonObject } from './json-data.ts';
 import { readLimited } from './streams.ts';
-import { MAX_CONVERSATION_BYTES, readAuthoringBody, readConversation } from './studio-authoring.ts';
+import { readAuthoringBody, readConversation } from './studio-authoring.ts';
 import type { AuthoringOperation, StudioAuthoring } from './studio-authoring.ts';
 import { readRefusal } from './studio-publishing.ts';
+import { readEditBody } from './studio-turn-input.ts';
+import {
+  CONTROL_PLANE_TIMEOUT_MS,
+  failure,
+  isFailure,
+  readObject,
+  type TurnRelay,
+} from './studio-turn-save.ts';
+import type { TurnStreams } from './studio-turn-stream.ts';
+import { editTurn, modelTurn, stopTurn, turnEvents, turnStatus } from './studio-turns-relay.ts';
 
-/** How long one turn may take, model attempts included. */
+/** How long one turn without an id may take, model attempts included. */
 const TURN_TIMEOUT_MS = 180_000;
-/** Each control-plane call of a turn. */
-const CONTROL_PLANE_TIMEOUT_MS = 5_000;
 
 export interface StudioSession {
   readonly context: TrustedContext;
@@ -38,13 +47,8 @@ export interface AuthoringRelayDeps {
     payload?: unknown,
   ) => Promise<Response>;
   readonly respond: (status: number, body: unknown) => Response;
-}
-
-async function readObject(response: Response): Promise<JsonObject | undefined> {
-  const bytes = await readLimited(response.body, MAX_CONVERSATION_BYTES);
-  if (!bytes) return undefined;
-  const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  return isJsonObject(value) ? value : undefined;
+  /** The events of turns running in this host (one registry per handler set). */
+  readonly streams: TurnStreams;
 }
 
 async function emptyBody(request: Request): Promise<boolean> {
@@ -55,18 +59,59 @@ async function emptyBody(request: Request): Promise<boolean> {
   }
 }
 
+/** `Last-Event-ID` of a browser reattaching to a turn's events (0: from the start). */
+function lastEventId(request: Request): number {
+  const value = Number(request.headers.get('last-event-id') ?? '0');
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+const wantsEvents = (request: Request): boolean =>
+  (request.headers.get('accept') ?? '').toLowerCase().includes('text/event-stream');
+
+/**
+ * The relay's calls for one request: a fresh session per write for the same tenant and actor as
+ * the first (the host session may have changed meanwhile), `detached` from the browser request
+ * when the work outlives it.
+ */
+function relayFor(deps: AuthoringRelayDeps, context: TrustedContext): TurnRelay {
+  const { request } = deps;
+  return {
+    engine: deps.engine,
+    context,
+    send: deps.send,
+    async session(detached) {
+      const source = detached
+        ? new Request(request.url, { method: 'GET', headers: request.headers })
+        : request;
+      const opened = await deps.open(source);
+      if (opened instanceof Response) {
+        const body = await readObject(opened).catch(() => undefined);
+        return failure(opened.status, body ?? { code: 'studio_unavailable' });
+      }
+      return opened.context.tenantId === context.tenantId &&
+        opened.context.actor.id === context.actor.id
+        ? opened.token
+        : failure(409, { code: 'studio_context_changed' });
+    },
+  };
+}
+
 /** One authoring request through the relay. */
 export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Response> {
-  const { request, operation, engine, send, respond } = deps;
-  const body = operation.kind === 'show' ? undefined : await readAuthoringBody(request, operation);
-  if (operation.kind === 'show' ? !(await emptyBody(request)) : !body) {
-    return respond(400, { code: 'bad_request' });
-  }
+  const { request, operation, engine, send, respond, streams } = deps;
+  const reads = operation.kind === 'show' || operation.kind === 'turnStatus';
+  const bare = reads || operation.kind === 'turnEvents' || operation.kind === 'turnStop';
+  const edit = operation.kind === 'edit' ? await readEditBody(request) : undefined;
+  const body =
+    bare || operation.kind === 'edit' ? undefined : await readAuthoringBody(request, operation);
+  const valid = bare ? await emptyBody(request) : operation.kind === 'edit' ? !!edit : !!body;
+  if (!valid) return respond(400, { code: 'bad_request' });
   const unavailable = () => respond(503, { code: 'studio_unavailable' });
   try {
     const session = await deps.open(request);
     if (session instanceof Response) return session;
     const { context } = session;
+    const relay = relayFor(deps, context);
     const call = (method: 'GET' | 'POST', path: string, payload?: unknown, token = session.token) =>
       send(
         method,
@@ -88,6 +133,23 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
       }
       return readConversation(await readObject(response), context, id) ?? unavailable();
     };
+
+    if (operation.kind === 'turnEvents') {
+      return turnEvents(
+        relay,
+        streams,
+        respond,
+        operation.id,
+        operation.turnId,
+        lastEventId(request),
+      );
+    }
+    if (operation.kind === 'turnStatus') {
+      return await turnStatus(relay, streams, respond, operation.id, operation.turnId);
+    }
+    if (operation.kind === 'turnStop') {
+      return await stopTurn(relay, streams, respond, operation.id, operation.turnId);
+    }
 
     if (operation.kind === 'start' && body && ('feature' in body || 'start' in body)) {
       // Something new (ADR-0033): the control plane allocates the feature for the session's
@@ -111,19 +173,13 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
     const loaded = await conversationOf(await call('GET', path), operation.id);
     if (loaded instanceof Response) return loaded;
     if (operation.kind === 'show') return respond(200, engine.view(loaded));
+    if (operation.kind === 'edit') {
+      return edit
+        ? await editTurn(relay, respond, loaded, edit)
+        : respond(400, { code: 'bad_request' });
+    }
     // A new feature's saves and builds name no base: the control plane checks it still has none.
     const blank = loaded.start === 'blank';
-
-    // A Studio session is single-use: a write takes a fresh one, for the same tenant and actor
-    // (the host session may have changed meanwhile).
-    const reopen = async () => {
-      const saving = await deps.open(request);
-      if (saving instanceof Response) return saving;
-      return saving.context.tenantId === context.tenantId &&
-        saving.context.actor.id === context.actor.id
-        ? saving
-        : respond(409, { code: 'studio_context_changed' });
-    };
 
     if (operation.kind === 'candidate') {
       if (!body || !('draftVersion' in body)) return respond(400, { code: 'bad_request' });
@@ -132,16 +188,28 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
         draftVersion: body.draftVersion,
       });
       if (prepared.kind === 'refuse') return respond(409, prepared.refusal);
-      const building = await reopen();
-      if (building instanceof Response) return building;
+      const building = await relay.session(false);
+      if (isFailure(building)) return respond(building.status, building.body);
       const build = blank ? { ...prepared.build, baseArtifactDigest: null } : prepared.build;
-      const answered = await call('POST', `${path}/candidates`, build, building.token);
+      const answered = await call('POST', `${path}/candidates`, build, building);
       const status = answered.status === 201 ? 201 : 200;
       const built = await conversationOf(answered, operation.id);
       return built instanceof Response ? built : respond(status, engine.view(built));
     }
     if (!body || !('message' in body)) return respond(400, { code: 'bad_request' });
 
+    if (body.turnId !== undefined) {
+      return await modelTurn(relay, streams, respond, {
+        conversation: loaded,
+        message: body.message,
+        expectedVersion: body.expectedVersion,
+        turnId: body.turnId,
+        streamed: wantsEvents(request),
+        after: lastEventId(request),
+      });
+    }
+
+    // A turn without an id (an older browser): answered once, not leased or streamed.
     const answer = await engine.respond({
       conversation: loaded,
       message: body.message,
@@ -149,11 +217,11 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]),
     });
     if (answer.kind === 'refuse') return respond(409, answer.refusal);
-    const saving = await reopen();
-    if (saving instanceof Response) return saving;
+    const saving = await relay.session(false);
+    if (isFailure(saving)) return respond(saving.status, saving.body);
     const save = blank ? { ...answer.save, baseArtifactDigest: null } : answer.save;
     const saved = await conversationOf(
-      await call('POST', `${path}/turns`, save, saving.token),
+      await call('POST', `${path}/turns`, save, saving),
       operation.id,
     );
     return saved instanceof Response ? saved : respond(201, engine.view(saved));

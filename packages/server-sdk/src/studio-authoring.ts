@@ -14,7 +14,13 @@
  *   something new (ADR-0033; the control plane allocates a feature the tenant owns);
  * - `GET authoring/conversations/{id}`: the conversation, its turns and the last valid draft's
  *   preview;
- * - `POST authoring/conversations/{id}/turns` `{ message, expectedVersion }`: one turn;
+ * - `POST authoring/conversations/{id}/turns` `{ message, expectedVersion, turnId? }`: one turn;
+ *   with a browser-made `turnId` (E3-b) it is leased, idempotent, and with `Accept:
+ *   text/event-stream` streamed (`studio-turns-relay.ts`);
+ * - `GET authoring/conversations/{id}/turns/{turnId}`: where a turn is (saved, running, failed,
+ *   missing); `GET …/turns/{turnId}/events`: reattach to its events; `POST …/turns/{turnId}/stop`;
+ * - `POST authoring/conversations/{id}/ops` `{ turnId, expectedVersion, ops | undo }`: a direct
+ *   edit or an undo, without a model call;
  * - `POST authoring/conversations/{id}/candidates` `{ draftVersion }`: build the saved draft for
  *   review (ADR-0024, `studio-candidates.ts`).
  *
@@ -29,7 +35,8 @@ import { readCandidates } from './studio-candidates.ts';
 import type { AuthoringCandidateRecord, AuthoringCandidateResponse } from './studio-candidates.ts';
 import type { StudioRefusal } from './studio-publishing.ts';
 
-const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+/** Conversation and turn ids (a turn id is the browser's 128-bit random UUID). */
+export const UUID: RegExp = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const SLUG = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const CODE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -236,17 +243,31 @@ export type AuthoringOperation =
   | { readonly kind: 'start' }
   | { readonly kind: 'show'; readonly id: string }
   | { readonly kind: 'turn'; readonly id: string }
-  | { readonly kind: 'candidate'; readonly id: string };
+  | { readonly kind: 'candidate'; readonly id: string }
+  | { readonly kind: 'edit'; readonly id: string }
+  | {
+      readonly kind: 'turnStatus' | 'turnEvents' | 'turnStop';
+      readonly id: string;
+      readonly turnId: string;
+    };
 
 /** The authoring operation of a browser request, or `undefined`. */
 export function authoringOperation(
   method: string,
   segments: readonly string[],
 ): AuthoringOperation | undefined {
-  const [surface, collection, id, action] = segments;
+  const [surface, collection, id, action, turnId, more] = segments;
   if (surface !== 'authoring' || collection !== 'conversations') return undefined;
   if (method === 'POST' && segments.length === 2) return { kind: 'start' };
   if (!id || !UUID.test(id)) return undefined;
+  if (action === 'turns' && turnId !== undefined) {
+    if (!UUID.test(turnId) || segments.length > 6) return undefined;
+    if (method === 'GET' && more === undefined) return { kind: 'turnStatus', id, turnId };
+    if (method === 'GET' && more === 'events') return { kind: 'turnEvents', id, turnId };
+    if (method === 'POST' && more === 'stop') return { kind: 'turnStop', id, turnId };
+    return undefined;
+  }
+  if (method === 'POST' && segments.length === 4 && action === 'ops') return { kind: 'edit', id };
   if (method === 'GET' && segments.length === 3) return { kind: 'show', id };
   if (method === 'POST' && segments.length === 4 && action === 'turns') return { kind: 'turn', id };
   if (method === 'POST' && segments.length === 4 && action === 'candidates') {
@@ -262,7 +283,7 @@ export async function readAuthoringBody(
 ): Promise<
   | { readonly feature: string }
   | { readonly start: 'blank'; readonly name?: string }
-  | { readonly message: string; readonly expectedVersion: number }
+  | { readonly message: string; readonly expectedVersion: number; readonly turnId?: string }
   | { readonly draftVersion: number }
   | undefined
 > {
@@ -304,15 +325,21 @@ export async function readAuthoringBody(
         ? { draftVersion }
         : undefined;
     }
-    const { message, expectedVersion } = value;
-    return keys === 'expectedVersion,message' &&
+    const { message, expectedVersion, turnId } = value;
+    const identified = keys === 'expectedVersion,message,turnId';
+    if (identified && !(typeof turnId === 'string' && UUID.test(turnId))) return undefined;
+    return (keys === 'expectedVersion,message' || identified) &&
       typeof message === 'string' &&
       message.trim().length > 0 &&
       message.length <= MAX_AUTHOR_MESSAGE &&
       typeof expectedVersion === 'number' &&
       Number.isSafeInteger(expectedVersion) &&
       expectedVersion >= 0
-      ? { message, expectedVersion }
+      ? {
+          message,
+          expectedVersion,
+          ...(identified && typeof turnId === 'string' ? { turnId } : {}),
+        }
       : undefined;
   } catch {
     return undefined;
