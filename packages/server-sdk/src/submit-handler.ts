@@ -201,7 +201,10 @@ async function submitForm(
   // whatever they send, learns nothing about the form or its record schema, and none of their
   // values reaches a validator.
   const rendered = await rendersNow(submission);
-  const values = checkValues(form, body.values, rendered.data);
+  const values = checkValues(form, body.values, rendered.data, {
+    slot: scope.slotContext,
+    now: rendered.now,
+  });
   const { thenAction } = form.submit;
   // The record the runtime resolved for this form (its id substituted), never the browser's.
   const target: ResolvedRecord | undefined = panel.forms?.[form.id]?.saveRecord;

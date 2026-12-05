@@ -18,11 +18,13 @@ import type { Decimal } from './exact-decimal.ts';
 import { isCalendarDate, isUtcInstant } from './field-values-dates.ts';
 import type { Computation, Condition, Expression } from './generated/types.ts';
 
-/** A JSON value as the evaluator sees it. */
-export type EvalValue = string | number | boolean | null | readonly EvalValue[] | EvalObject;
-export interface EvalObject {
-  readonly [key: string]: EvalValue | undefined;
-}
+/**
+ * A value as the evaluator sees it: a scalar, or an object or array (which display as nothing and
+ * are never equal to anything).
+ */
+export type EvalValue = string | number | boolean | null | object;
+/** A JSON object of values by member name. */
+export type EvalObject = Readonly<Record<string, unknown>>;
 
 /** The request's day (a panel's `now`, ADR-0037). */
 export interface RequestDay {
@@ -41,7 +43,7 @@ export interface EvalScope {
   readonly data: EvalObject;
   readonly slot: EvalObject;
   /** The current list element; absent outside lists. */
-  readonly item?: EvalValue;
+  readonly item?: unknown;
   /** The enclosing form's field values by name; absent outside forms. */
   readonly form?: EvalObject;
   /** The request's day; absent when the panel has none (then `now.today` is `null`). */
@@ -52,7 +54,15 @@ function isObject(value: unknown): value is EvalObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function rootOf(name: string | undefined, scope: EvalScope): EvalValue {
+/** A value read from data: `undefined` and anything that is not JSON-like is `null`. */
+function valueOf(value: unknown): EvalValue {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return value;
+  }
+  return typeof value === 'object' && value !== null ? value : null;
+}
+
+function rootOf(name: string | undefined, scope: EvalScope): unknown {
   switch (name) {
     case 'data':
       return scope.data;
@@ -76,12 +86,12 @@ function rootOf(name: string | undefined, scope: EvalScope): EvalValue {
  */
 export function resolveBinding(path: string, scope: EvalScope): EvalValue {
   const [root, ...segments] = path.split('.');
-  let current: EvalValue = rootOf(root, scope);
+  let current: unknown = rootOf(root, scope);
   for (const segment of segments) {
     if (!isObject(current) || !Object.hasOwn(current, segment)) return null;
-    current = current[segment] ?? null;
+    current = current[segment];
   }
-  return current;
+  return valueOf(current);
 }
 
 // --- Computations --------------------------------------------------------------------------------
@@ -206,6 +216,6 @@ export function test(condition: Condition, scope: EvalScope): boolean {
 }
 
 /** Whether a field value counts as filled in for `requiredWhen` (ADR-0037). */
-export function isFilled(value: EvalValue | undefined): boolean {
+export function isFilled(value: unknown): boolean {
   return value !== undefined && value !== null && value !== '' && value !== false;
 }

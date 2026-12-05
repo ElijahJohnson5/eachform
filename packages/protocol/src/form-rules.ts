@@ -11,26 +11,30 @@
 
 import { test } from './expression-eval.ts';
 import type { EvalObject, EvalScope, EvalValue } from './expression-eval.ts';
-import type { Condition, UiNode } from './generated/types.ts';
+import type {
+  CheckboxNode,
+  DateInputNode,
+  DateTimeInputNode,
+  MoneyInputNode,
+  NumberInputNode,
+  ReferenceSelectNode,
+  SelectNode,
+  TextAreaNode,
+  TextInputNode,
+  UiNode,
+} from './generated/types.ts';
 
-/** Node types that are form fields. */
-const FIELD_TYPES: ReadonlySet<string> = new Set([
-  'checkbox',
-  'input',
-  'select',
-  'dateInput',
-  'dateTimeInput',
-  'moneyInput',
-  'textArea',
-  'referenceSelect',
-]);
-
-/** A form field node, as far as the rules need it. */
-export interface RuleField {
-  readonly type: string;
-  readonly name: string;
-  readonly requiredWhen?: Condition;
-}
+/** A form field node. */
+export type RuleField =
+  | CheckboxNode
+  | TextInputNode
+  | NumberInputNode
+  | SelectNode
+  | DateInputNode
+  | DateTimeInputNode
+  | MoneyInputNode
+  | TextAreaNode
+  | ReferenceSelectNode;
 
 /** The result of {@link walkFormRules}. */
 export interface FormRules {
@@ -44,8 +48,20 @@ export interface FormRules {
   readonly values: EvalObject;
 }
 
-function isField(node: UiNode): node is UiNode & RuleField {
-  return FIELD_TYPES.has(node.type);
+function asField(node: UiNode): RuleField | undefined {
+  switch (node.type) {
+    case 'checkbox':
+    case 'input':
+    case 'select':
+    case 'dateInput':
+    case 'dateTimeInput':
+    case 'moneyInput':
+    case 'textArea':
+    case 'referenceSelect':
+      return node;
+    default:
+      return undefined;
+  }
 }
 
 /**
@@ -62,14 +78,15 @@ export function walkFormRules(
   const values: Record<string, EvalValue> = {};
   const fields: RuleField[] = [];
   const walk = (node: UiNode, visible: boolean): void => {
-    if (isField(node)) {
+    const field = asField(node);
+    if (field !== undefined) {
       if (visible) {
-        shown.push(node.name);
-        fields.push(node);
-        values[node.name] = valueOf(node);
+        shown.push(field.name);
+        fields.push(field);
+        values[field.name] = valueOf(field);
       } else {
-        hidden.add(node.name);
-        values[node.name] = null;
+        hidden.add(field.name);
+        values[field.name] = null;
       }
       return;
     }

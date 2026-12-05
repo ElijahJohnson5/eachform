@@ -63,6 +63,7 @@ export const VALUE_TEXT = {
   atMost: (text: string): string => `Enter ${text} or less.`,
   tooLong: (max: number): string => `Use at most ${String(max)} characters.`,
   choose: 'Choose one of the options.',
+  required: 'This field is required.',
 } as const;
 
 /** Digits after the decimal separator of `currency` (2 for USD, 0 for JPY; 2 if unknown). */

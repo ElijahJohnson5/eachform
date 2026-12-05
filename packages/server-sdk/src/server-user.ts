@@ -19,6 +19,8 @@ export type EachformUser<THost = undefined> = {
   readonly role?: string;
   /** Several roles, instead of `role`. */
   readonly roles?: readonly string[];
+  /** The IANA time zone "today" is in for this user (ADR-0037); UTC when absent. */
+  readonly timeZone?: string;
 } & ([THost] extends [undefined] ? { readonly host?: undefined } : { readonly host: THost });
 
 /** `resolveUser` as the server options declare it. */
@@ -41,9 +43,11 @@ function rolesOf(user: object): unknown {
 export function contextOfUser(user: unknown): unknown {
   if (typeof user !== 'object' || user === null) return user;
   const host: unknown = Reflect.get(user, 'host');
+  const timeZone: unknown = Reflect.get(user, 'timeZone');
   return {
     tenantId: Reflect.get(user, 'tenantId'),
     actor: { id: Reflect.get(user, 'id'), roles: rolesOf(user) },
+    ...(typeof timeZone === 'string' ? { timeZone } : {}),
     ...(host === undefined ? {} : { host }),
   };
 }
