@@ -116,7 +116,7 @@ describe('guard plans', () => {
     );
   });
 
-  it('refuses duplicate rule ids, deep nesting, an unavailable hook and mixed or empty plans', () => {
+  it('refuses duplicate rule ids, deep nesting, an unavailable hook and empty plans', () => {
     const deep = edited((p) => {
       const [photos, checklist] = rulesOf(p);
       if (!photos || !checklist) throw new Error('fixture changed');
@@ -139,12 +139,14 @@ describe('guard plans', () => {
       'Use an authorable hook: `job.beforeComplete`.',
     );
 
+    // Pages and guards share a plan since ADR-0026 (mixed-plans.test.ts).
     const mixed = check(
       edited((p) => {
         p.pages = { ...guardPlanPages() };
+        p.permissions = ['jobs.read'];
       }),
     );
-    expect(codes(mixed)).toContain('plan.guard.mixed /guards');
+    expect(codes(mixed).filter((code) => code.startsWith('plan.guard'))).toEqual([]);
 
     const empty = check(
       edited((p) => {

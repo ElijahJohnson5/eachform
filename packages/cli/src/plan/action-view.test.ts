@@ -141,11 +141,16 @@ describe('action views', () => {
   });
 
   it('an action step runs an authorable action the surface offers, with typed inputs', () => {
+    // jobs.recordInspection is offered since ADR-0026; a provider that has not opted it in:
+    const closed = structuredClone(catalog);
+    const inspection = closed.capabilities['action:jobs.recordInspection'];
+    if (!inspection) throw new Error('the catalog has jobs.recordInspection');
+    inspection.authorable = false;
     expect(
       variant((view) => {
         const [, call] = view.steps ?? [];
         if (call && 'action' in call) call.action = 'jobs.recordInspection';
-      }),
+      }, closed),
     ).toContain(`plan.capability.unavailable ${at}/steps/1/action`);
     expect(
       variant((view) => {

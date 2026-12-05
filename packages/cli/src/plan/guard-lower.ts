@@ -12,6 +12,13 @@
  *   code: every plan-built guard is this program with other data.
  * - `tests/acceptance.json`: the provider's acceptance cases, when given (pretty canonical JSON).
  *   The build worker runs them against the compiled module.
+ * - A plan that also has pages or collections (ADR-0026) adds what its page lowering
+ *   (`lower.ts`) produces, unchanged: the template carries the declared manifest's `pages` (each
+ *   page tree pinned by path and digest), its `requires` (resources, actions, page surfaces) and
+ *   permissions, and names `storage.json`; the page trees and the storage document are files of
+ *   the bundle. The build worker passes those through with the same checks as a declarative
+ *   bundle and emits one manifest that pins the pages and the compiled guard together. A plan
+ *   with guards only writes exactly what it wrote before.
  *
  * Nothing is compiled here and no trust is added: the worker validates, compiles in its isolated
  * container, verifies and tests the result, and the reviewed artifact digest covers the module
@@ -21,13 +28,18 @@
 import { canonicalize, digestJson, base64Encode } from '@eachform/protocol';
 import type { CapabilityCatalog, FeaturePlan } from '@eachform/protocol';
 
-import type { LoweredFile } from './lower.ts';
-import { stableJson } from './lower.ts';
+import type { LoweredBundle, LoweredFile } from './lower.ts';
+import { STORAGE_PATH, lowerPlan, stableJson } from './lower.ts';
 
 /** Result of {@link lowerGuards}. */
 export interface LoweredGuardBundle {
-  /** `feature.json`, the generated guard sources in hook order, then `tests/acceptance.json`. */
+  /**
+   * `feature.json`, the page trees and `storage.json` (with pages or collections), the generated
+   * guard sources in hook order, then `tests/acceptance.json`.
+   */
   readonly files: readonly LoweredFile[];
+  /** The declarative part of a plan with pages or collections: the page lowering's result. */
+  readonly pages?: LoweredBundle;
   /** Canonical digest of the plan (embedded in every guard's rule data). */
   readonly planDigest: string;
   /** Canonical digest of each hook's rule data, by hook. */
@@ -93,17 +105,25 @@ export function lowerGuards(
     rules[hook] = digestJson(data);
     sources.push({ path, text: guardSource(data, provenance) });
   }
-  const template = {
-    protocol: 1,
-    id: plan.feature.id,
-    version: plan.feature.version,
-    description: plan.feature.description ?? `Guards: ${Object.keys(logic).join(', ')}.`,
-    requires: { slots: {}, resources: {}, actions: {}, hooks: requires, components: {} },
-    permissions: [...plan.permissions].toSorted(),
-    ui: {},
-    logic,
-  };
-  const files: LoweredFile[] = [{ path: TEMPLATE_PATH, text: stableJson(template) }, ...sources];
+  const declared = hasDeclaredPart(plan) ? lowerPlan(plan, catalog) : undefined;
+  const template =
+    declared === undefined
+      ? {
+          protocol: 1,
+          id: plan.feature.id,
+          version: plan.feature.version,
+          description: plan.feature.description ?? `Guards: ${Object.keys(logic).join(', ')}.`,
+          requires: { slots: {}, resources: {}, actions: {}, hooks: requires, components: {} },
+          permissions: [...plan.permissions].toSorted(),
+          ui: {},
+          logic,
+        }
+      : mixedTemplate(declared, requires, logic);
+  const files: LoweredFile[] = [
+    { path: TEMPLATE_PATH, text: stableJson(template) },
+    ...(declared?.files.filter((file) => file.path !== 'manifest.json') ?? []),
+    ...sources,
+  ];
   if (acceptance !== undefined) files.push({ path: ACCEPTANCE_PATH, text: stableJson(acceptance) });
   const encoder = new TextEncoder();
   const sourceDigest = digestJson({
@@ -113,5 +133,35 @@ export function lowerGuards(
       files.map((file) => [file.path, base64Encode(encoder.encode(file.text))]),
     ),
   });
-  return { files, planDigest, rules, sourceDigest };
+  return { files, planDigest, rules, sourceDigest, ...(declared ? { pages: declared } : {}) };
+}
+
+/** Whether the plan has a declarative part (pages or collections) besides its guards. */
+function hasDeclaredPart(plan: FeaturePlan): boolean {
+  return Object.keys(plan.pages).length > 0 || plan.collections !== undefined;
+}
+
+/**
+ * The template of a plan with pages and guards: the declared manifest as the page lowering wrote
+ * it (pages pinned by digest, `requires`, permissions), with the guarded hooks and their sources
+ * added and `storage` naming the storage file the worker pins.
+ */
+function mixedTemplate(
+  declared: LoweredBundle,
+  hooks: Readonly<Record<string, string>>,
+  logic: Readonly<Record<string, string>>,
+): Record<string, unknown> {
+  const { manifest } = declared;
+  return {
+    protocol: 1,
+    id: manifest.id,
+    version: manifest.version,
+    description: manifest.description,
+    requires: { ...manifest.requires, hooks },
+    permissions: manifest.permissions,
+    ui: {},
+    logic,
+    pages: manifest.pages,
+    ...(manifest.storage === undefined ? {} : { storage: STORAGE_PATH }),
+  };
 }
