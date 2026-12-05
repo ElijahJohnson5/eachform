@@ -7,6 +7,7 @@ import {
   SYSTEM_PROMPT,
 } from '@eachform/authoring';
 import type { AuthoringAdapter } from '@eachform/authoring';
+import { blankPlan } from '@eachform/authoring/ops';
 import { checkPlan, lowerPlan } from '@eachform/authoring/plan';
 import { digestJson } from '@eachform/protocol';
 import type { CapabilityCatalog, FeaturePlan } from '@eachform/protocol';
@@ -61,16 +62,14 @@ function suppliedFixtures(conversation: AuthoringConversation): Json | undefined
   return typeof fixtures['description'] === 'string' ? fixtures : { ...fixtures, description: '' };
 }
 
-/** The empty plan of a new feature: what its first draft is written against. */
+/**
+ * The blank plan of a new feature (E3-a's `blankPlan`), which its first draft is written against.
+ * It is not a valid plan by itself, so it is shown to the model, never checked or previewed.
+ */
 function emptyPlan(conversation: AuthoringConversation): FeaturePlan {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the shape the brief shows; never checked or lowered
-  return {
-    planVersion: 1,
-    feature: { id: conversation.feature, version: '0.0.0', description: conversation.name ?? '' },
-    pins: { catalog: conversation.pins.catalog, contract: conversation.pins.contract },
-    permissions: [],
-    pages: {},
-  } as unknown as FeaturePlan;
+  const plan = blankPlan(conversation.feature, conversation.pins);
+  const description = conversation.name?.trim();
+  return description ? { ...plan, feature: { ...plan.feature, description } } : plan;
 }
 
 const sorted = (keys: Iterable<string>) => [...keys].toSorted();
@@ -237,7 +236,7 @@ export function withNewFeatures(options: NewFeatureOptions): StudioAuthoring {
       base: {
         kind: 'installed',
         feature: conversation.feature,
-        version: '0.0.0',
+        version: '0.1.0',
         artifactDigest: PLACEHOLDER,
         manifestDigest: PLACEHOLDER,
         plan: emptyPlan(conversation),
