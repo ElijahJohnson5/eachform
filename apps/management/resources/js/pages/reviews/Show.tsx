@@ -143,7 +143,7 @@ export default function Show({ org, app, environment, detail }: Props) {
             </Section>
           )}
 
-          <WhoItAffects review={review} />
+          <WhoItAffects review={review} vocabulary={detail.vocabulary} />
 
           <PreviewSection detail={detail} org={org.slug} app={app.slug} />
 

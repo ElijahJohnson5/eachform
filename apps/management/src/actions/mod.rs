@@ -16,6 +16,7 @@ pub mod console_overview;
 pub mod console_policy;
 pub mod console_reasons;
 pub mod console_reviews;
+pub mod console_vocabulary;
 pub mod contracts;
 pub mod credentials;
 pub mod decision_log;

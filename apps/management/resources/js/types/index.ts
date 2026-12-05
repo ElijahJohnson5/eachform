@@ -156,6 +156,12 @@ export type StudioState =
 /** A tenant's installation of a feature (src/actions/feature_status.rs). */
 export type InstallState = 'live' | 'deploying' | 'blocked' | 'turned_off' | 'not_installed';
 
+/** The host's descriptions of permissions and capabilities (src/actions/console_vocabulary.rs). */
+export interface Vocabulary {
+  permissions: Record<string, string>;
+  capabilities: Record<string, string>;
+}
+
 /** One difference against the tenant's installed revision (src/actions/studio_review.rs). */
 export interface ReviewChange {
   kind: string;
@@ -167,6 +173,8 @@ export interface ReviewChange {
 export interface ChangeSummary {
   changes: ReviewChange[];
   pageTitles: Record<string, string>;
+  /** The host's description of each permission the changes name (src/actions/console_reviews.rs). */
+  permissions: Record<string, string>;
   firstPublish: boolean;
 }
 
