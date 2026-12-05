@@ -2944,7 +2944,7 @@ export interface SummaryView {
   groups?: PlanSummaryGroup[];
 }
 /**
- * One labelled number. `where` keeps only records whose indexed fields equal its literals (at most two). `link` leads to another page of the plan (usually a list filtered the same way); its context is literals or the route context.
+ * One labelled number. `where` keeps only records whose indexed fields equal its literals (at most two). `link` leads to another page of the plan (usually a list filtered the same way); its context values are literals (`const`), checked by the plan checker.
  */
 export interface PlanSummaryTile {
   id: SummaryItemId;

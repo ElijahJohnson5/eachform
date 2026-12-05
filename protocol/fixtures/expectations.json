@@ -106,6 +106,9 @@
     "valid/change-facts/restore-before-purchase-date.json": {
       "digest": "sha256:16e477a9c38bca7181c919ab7f27d2f572d6bd102e8db887424311ccdae4b5e2"
     },
+    "valid/change-facts/summary-glance.json": {
+      "digest": "sha256:b746fdb45048dd3221445684f5c087d2e42d8b9ae0c772d62272cfb307031c28"
+    },
     "valid/change-facts/technician-audience.json": {
       "digest": "sha256:55631b91ae0b7201f5eee3e5f57888a913f2be8597a2f4fd3eb992b69de9ab0f"
     },
@@ -206,7 +209,7 @@
       "digest": "sha256:c1cf5d91163e787639d86e1feb3ed6ea2b831b6f8abdbb8a5a80d7f26d667bbd"
     },
     "valid/feature-plan/summary-view.json": {
-      "digest": "sha256:b07ef202d27a28abeca10deb08f4052365c34e19e40a921dac7fdb4c0af17d30"
+      "digest": "sha256:ed5fb564c27f1144cdb39d2b1c212cf304c6344a55f8f3fc946114110e1cdbe1"
     },
     "valid/feature-record/empty-body-version-1.json": {
       "digest": "sha256:5015144c1b7c4b9d59bf3005fbdf041a9f2b13fa69ad694d6caba5a239593b7d"

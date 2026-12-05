@@ -195,6 +195,19 @@ fn renaming_and_moving_a_field_is_presentation() {
     assert_eq!(edit["after"][0], "Serial / asset tag");
 }
 
+/// A summary (ADR-0036) over a collection the feature already lists counts only what those lists
+/// show the same viewer: its tiles and labels are presentation. (A summary that made the feature
+/// list a collection it did not list before changes `records.operations`, like a new list would.)
+#[test]
+fn a_summary_over_a_listed_collection_is_presentation() {
+    let facts = without_limits(change("base", "summary-glance"));
+    assert_eq!(facts.len(), 1, "{facts:#?}");
+    assert_eq!(facts[0]["fact"], "presentation");
+    assert_eq!(facts[0]["change"], "page.content");
+    assert_eq!(facts[0]["page"], "equipment");
+    assert_eq!(facts[0]["after"][1], "Needing attention");
+}
+
 #[test]
 fn an_optional_field_is_schema_additive() {
     assert_eq!(

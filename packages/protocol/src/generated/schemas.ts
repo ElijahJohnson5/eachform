@@ -4021,7 +4021,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "summaryTile": {
         "title": "PlanSummaryTile",
-        "description": "One labelled number. `where` keeps only records whose indexed fields equal its literals (at most two). `link` leads to another page of the plan (usually a list filtered the same way); its context is literals or the route context.",
+        "description": "One labelled number. `where` keeps only records whose indexed fields equal its literals (at most two). `link` leads to another page of the plan (usually a list filtered the same way); its context values are literals (`const`), checked by the plan checker.",
         "type": "object",
         "additionalProperties": false,
         "required": [
