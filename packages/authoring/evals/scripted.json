@@ -4673,5 +4673,434 @@
   },
   "unsupported-customer-reference": {
     "outcome": "unsupported"
+  },
+  "refine-notes-when-out-of-service": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setFieldCondition",
+            "page": "equipment-edit",
+            "view": "item",
+            "field": "notes",
+            "rule": "visibleWhen",
+            "condition": {
+              "field": "status",
+              "equals": "out_of_service"
+            }
+          },
+          {
+            "op": "setFieldCondition",
+            "page": "equipment-edit",
+            "view": "item",
+            "field": "notes",
+            "rule": "requiredWhen",
+            "condition": {
+              "field": "status",
+              "equals": "out_of_service"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-details-required-when-high": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setFieldCondition",
+            "page": "job-issues",
+            "view": "log",
+            "field": "details",
+            "rule": "requiredWhen",
+            "condition": {
+              "field": "severity",
+              "equals": "high"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-days-open": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addComputedField",
+            "page": "issue-status",
+            "view": "issue",
+            "label": "Days open",
+            "compute": {
+              "daysBetween": [
+                {
+                  "record": "createdAt"
+                },
+                {
+                  "today": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-line-total": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "addComputedField",
+            "page": "job-equipment",
+            "view": "add",
+            "label": "Total",
+            "compute": {
+              "multiply": [
+                {
+                  "field": "quantity"
+                },
+                {
+                  "field": "unitPrice"
+                }
+              ]
+            }
+          },
+          {
+            "op": "addComputedField",
+            "page": "job-equipment",
+            "view": "items",
+            "label": "Total",
+            "compute": {
+              "multiply": [
+                {
+                  "field": "quantity"
+                },
+                {
+                  "field": "unitPrice"
+                }
+              ]
+            },
+            "before": "notes"
+          }
+        ]
+      }
+    ]
+  },
+  "refine-overdue-badge": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setViewFields",
+            "page": "job-equipment",
+            "view": "items",
+            "fields": [
+              {
+                "label": "Name",
+                "value": {
+                  "field": "name"
+                }
+              },
+              {
+                "label": "Serial",
+                "value": {
+                  "field": "serial"
+                }
+              },
+              {
+                "label": "Status",
+                "value": {
+                  "field": "status"
+                },
+                "display": "badge"
+              },
+              {
+                "label": "Notes",
+                "value": {
+                  "field": "notes"
+                }
+              },
+              {
+                "label": "Due date",
+                "value": {
+                  "field": "dueDate"
+                }
+              },
+              {
+                "label": "Overdue",
+                "value": {
+                  "const": "Overdue"
+                },
+                "display": "badge"
+              }
+            ]
+          },
+          {
+            "op": "setFieldCondition",
+            "page": "job-equipment",
+            "view": "items",
+            "label": "Overdue",
+            "rule": "visibleWhen",
+            "condition": {
+              "field": "dueDate",
+              "before": "today"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "refine-stop-requiring-notes": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setFieldCondition",
+            "page": "equipment-edit",
+            "view": "item",
+            "field": "notes",
+            "rule": "requiredWhen",
+            "condition": null
+          }
+        ]
+      }
+    ]
+  },
+  "create-quotes-rejection-reason": {
+    "outcome": "applied",
+    "batches": [
+      {
+        "opsVersion": 1,
+        "ops": [
+          {
+            "op": "setFeatureInfo",
+            "description": "Quotes on each job, with why a quote was rejected."
+          },
+          {
+            "op": "setPermissions",
+            "permissions": ["jobs.read"]
+          },
+          {
+            "op": "addCollection",
+            "collection": "quotes",
+            "definition": {
+              "description": "A quote on a job.",
+              "access": "job-anchored",
+              "anchor": {
+                "field": "jobId",
+                "entity": "job"
+              },
+              "record": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["jobId", "title", "amount", "status"],
+                "properties": {
+                  "jobId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "kind": "money",
+                    "currency": "USD",
+                    "minimum": 0
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["open", "accepted", "rejected"]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              },
+              "indexes": ["jobId"],
+              "maxRecordBytes": 4096,
+              "maxRecordsPerTenant": 100000
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "job-quotes",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "job-quotes",
+              "title": "Job quotes",
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "items",
+                  "kind": "list",
+                  "title": "Quotes",
+                  "collection": "quotes",
+                  "where": {
+                    "jobId": {
+                      "context": "jobId"
+                    }
+                  },
+                  "fields": [
+                    {
+                      "label": "Title",
+                      "value": {
+                        "field": "title"
+                      }
+                    },
+                    {
+                      "label": "Amount",
+                      "value": {
+                        "field": "amount"
+                      }
+                    },
+                    {
+                      "label": "Status",
+                      "value": {
+                        "field": "status"
+                      },
+                      "display": "badge"
+                    },
+                    {
+                      "label": "Reason",
+                      "value": {
+                        "field": "reason"
+                      },
+                      "visibleWhen": {
+                        "field": "status",
+                        "equals": "rejected"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "add",
+                  "kind": "create",
+                  "title": "Add a quote",
+                  "collection": "quotes",
+                  "anchor": {
+                    "context": "jobId"
+                  },
+                  "fields": [
+                    {
+                      "field": "title",
+                      "label": "Title"
+                    },
+                    {
+                      "field": "amount",
+                      "label": "Amount"
+                    },
+                    {
+                      "field": "status",
+                      "label": "Status",
+                      "options": {
+                        "open": "Open",
+                        "accepted": "Accepted",
+                        "rejected": "Rejected"
+                      }
+                    },
+                    {
+                      "field": "reason",
+                      "label": "Reason for rejection",
+                      "visibleWhen": {
+                        "field": "status",
+                        "equals": "rejected"
+                      },
+                      "requiredWhen": {
+                        "field": "status",
+                        "equals": "rejected"
+                      }
+                    }
+                  ],
+                  "submitLabel": "Add quote"
+                }
+              ]
+            }
+          },
+          {
+            "op": "addPage",
+            "page": "quotes",
+            "definition": {
+              "surface": "custom.page",
+              "slug": "quotes",
+              "title": "Quotes",
+              "navigation": {
+                "label": "Quotes",
+                "order": 40
+              },
+              "audience": {
+                "roles": ["supervisor", "admin"]
+              },
+              "views": [
+                {
+                  "id": "jobs",
+                  "kind": "list",
+                  "source": {
+                    "resource": "jobs.list",
+                    "input": {}
+                  },
+                  "items": "items",
+                  "fields": [
+                    {
+                      "label": "Job",
+                      "value": {
+                        "field": "title"
+                      }
+                    },
+                    {
+                      "label": "Customer",
+                      "value": {
+                        "field": "customerName"
+                      }
+                    },
+                    {
+                      "label": "Status",
+                      "value": {
+                        "field": "status"
+                      },
+                      "display": "badge"
+                    }
+                  ],
+                  "links": [
+                    {
+                      "label": "Quotes",
+                      "page": "job-quotes",
+                      "context": {
+                        "jobId": {
+                          "field": "id"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "unsupported-condition-on-job": {
+    "outcome": "unsupported"
   }
 }
