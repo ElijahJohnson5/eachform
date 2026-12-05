@@ -360,9 +360,9 @@ pub struct PlanView {
 #[serde(untagged)]
 pub enum PlanViewField {
     /// A displayed value.
-    Display(PlanDisplayField),
+    Display(Box<PlanDisplayField>),
     /// A form control for a record field.
-    Edit(PlanEditField),
+    Edit(Box<PlanEditField>),
     /// A form input of an `action` view's steps.
     Input(crate::sequence::PlanInputField),
 }

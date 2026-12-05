@@ -95,7 +95,7 @@ pub enum PlanRecordCondition {
     /// At least one condition holds.
     Any(PlanAnyConditions),
     /// One comparison of one field.
-    Field(PlanFieldComparison),
+    Field(Box<PlanFieldComparison>),
 }
 
 /// `{"all": […]}`.
