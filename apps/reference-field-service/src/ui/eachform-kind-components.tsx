@@ -25,9 +25,26 @@ function described({ error, errorId }: FieldProps, hintId?: string) {
   };
 }
 
-const Label = ({ id, label }: { id: string; label: string }) => (
+/**
+ * A field's label, with a quiet "Required" while the field must be filled in (a conditional
+ * rule, ADR-0037); hidden from screen readers, which hear the control's own `required`.
+ */
+export const Label = ({
+  id,
+  label,
+  required,
+}: {
+  id: string;
+  label: string;
+  required: boolean;
+}) => (
   <label htmlFor={id} className="block text-sm font-medium text-slate-700" dir="auto">
     {label}
+    {required ? (
+      <span aria-hidden="true" className="ml-2 text-xs font-normal text-slate-500">
+        Required
+      </span>
+    ) : null}
   </label>
 );
 
@@ -47,7 +64,7 @@ const Hint = ({ id, children }: { id: string; children: string }) => (
 export const fieldOpsKindComponents: Partial<HostComponents> = {
   DateInput: (props: DateInputProps) => (
     <div>
-      <Label id={props.id} label={props.label} />
+      <Label id={props.id} label={props.label} required={props.required} />
       <input
         id={props.id}
         name={props.name}
@@ -55,6 +72,7 @@ export const fieldOpsKindComponents: Partial<HostComponents> = {
         className={`${CONTROL} max-w-48 tabular-nums`}
         value={props.value}
         disabled={props.disabled}
+        required={props.required}
         onChange={(event) => props.onChange(event.currentTarget.value)}
         {...described(props)}
       />
@@ -63,7 +81,7 @@ export const fieldOpsKindComponents: Partial<HostComponents> = {
   ),
   DateTimeInput: (props: DateTimeInputProps) => (
     <div>
-      <Label id={props.id} label={props.label} />
+      <Label id={props.id} label={props.label} required={props.required} />
       <input
         id={props.id}
         name={props.name}
@@ -71,6 +89,7 @@ export const fieldOpsKindComponents: Partial<HostComponents> = {
         className={`${CONTROL} max-w-64 tabular-nums`}
         value={props.value}
         disabled={props.disabled}
+        required={props.required}
         onChange={(event) => props.onChange(event.currentTarget.value)}
         {...described(props, props.hintId)}
       />
@@ -81,7 +100,7 @@ export const fieldOpsKindComponents: Partial<HostComponents> = {
   // The symbol in front and the code after are decorative: the hint names the currency.
   MoneyInput: (props: MoneyInputProps) => (
     <div>
-      <Label id={props.id} label={props.label} />
+      <Label id={props.id} label={props.label} required={props.required} />
       <div className="mt-1 flex max-w-64 items-stretch rounded-md border border-slate-300 shadow-sm focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/30 has-aria-invalid:border-red-600">
         {props.symbol === props.currency ? null : (
           <span aria-hidden="true" className="flex items-center pl-3 text-sm text-slate-500">
@@ -98,6 +117,7 @@ export const fieldOpsKindComponents: Partial<HostComponents> = {
           className="min-w-0 flex-1 rounded-md border-0 px-2 py-1.5 text-right text-sm tabular-nums focus:ring-0 focus:outline-none"
           value={props.value}
           disabled={props.disabled}
+          required={props.required}
           onChange={(event) => props.onChange(event.currentTarget.value)}
           {...described(props, props.hintId)}
         />
@@ -122,7 +142,7 @@ export const fieldOpsKindComponents: Partial<HostComponents> = {
     const showCount = used >= props.maxLength * 0.8;
     return (
       <div>
-        <Label id={props.id} label={props.label} />
+        <Label id={props.id} label={props.label} required={props.required} />
         <textarea
           id={props.id}
           name={props.name}
@@ -132,6 +152,7 @@ export const fieldOpsKindComponents: Partial<HostComponents> = {
           value={props.value}
           maxLength={props.maxLength}
           disabled={props.disabled}
+          required={props.required}
           onChange={(event) => props.onChange(event.currentTarget.value)}
           {...described(props, showCount ? counterId : undefined)}
         />
@@ -146,13 +167,14 @@ export const fieldOpsKindComponents: Partial<HostComponents> = {
   },
   ReferenceSelect: (props: ReferenceSelectProps) => (
     <div>
-      <Label id={props.id} label={props.label} />
+      <Label id={props.id} label={props.label} required={props.required} />
       <select
         id={props.id}
         name={props.name}
         className={`${CONTROL} max-w-80`}
         value={props.value}
         disabled={props.disabled}
+        required={props.required}
         onChange={(event) => props.onChange(event.currentTarget.value)}
         {...described(props)}
       >
