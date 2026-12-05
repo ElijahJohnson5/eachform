@@ -148,7 +148,7 @@ export function FormView({ form, scope, components, children }: FormViewProps): 
 
   const submit = async (): Promise<void> => {
     if (inFlight.current) return;
-    const checked = checkValues(fields, values);
+    const checked = checkValues(fields, values, scope);
     if (Object.keys(checked.errors).length > 0) {
       setErrors(checked.errors);
       setStatus({ state: 'error', message: TEXT.checkFields });

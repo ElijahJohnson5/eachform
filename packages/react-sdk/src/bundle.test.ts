@@ -23,10 +23,17 @@ interface Bundle {
   readonly inputs: readonly string[];
 }
 
+/** The pure value rules an app bundles with the client (ADR-0035). */
+const VALUES = '@eachform/protocol/values';
+const VALUES_SOURCE = join(root, '../../protocol/src/field-values.ts');
+/** Its source files, relative to `src`. */
+const VALUES_INPUTS = ['../../protocol/src/field-values.ts', '../../protocol/src/record-order.ts'];
+
 /**
  * Leaves every bare import (`react`, `@eachform/protocol`, `node:fs`, ...) external and records
  * it, so the test sees exactly which packages the client pulls in, independently of how (or
- * whether) they resolve on this machine.
+ * whether) they resolve on this machine. `@eachform/protocol/values` is recorded too, but
+ * bundled from its source, so the checks below cover it as well.
  */
 function recordPackages(packages: Set<string>): Plugin {
   return {
@@ -34,6 +41,7 @@ function recordPackages(packages: Set<string>): Plugin {
     setup(pluginBuild) {
       pluginBuild.onResolve({ filter: /^[^./]/ }, (args) => {
         packages.add(args.path);
+        if (args.path === VALUES) return { path: VALUES_SOURCE };
         return { path: args.path, external: true };
       });
     },
@@ -75,14 +83,17 @@ describe('client bundle', () => {
     [readable, minified] = await Promise.all([bundle(false), bundle(true)]);
   });
 
-  it('imports nothing at runtime but React', () => {
-    // `@eachform/protocol` is type-only: its runtime entry carries Ajv and hashing code.
-    expect(readable.packages).toEqual(['react', 'react/jsx-runtime']);
+  it('imports nothing at runtime but React and the pure value rules', () => {
+    // `@eachform/protocol` is type-only: its runtime entry carries Ajv and hashing code. Its
+    // `values` subpath (field kinds, ADR-0035) is pure functions over Intl, shared with the host
+    // SDK so client and server checks are the same code; checked below for what it must not hold.
+    expect(readable.packages).toEqual(['@eachform/protocol/values', 'react', 'react/jsx-runtime']);
   });
 
   it('bundles only library sources, no tests or test helpers', () => {
     expect(readable.inputs.length).toBeGreaterThan(0);
-    for (const input of readable.inputs) {
+    expect(readable.inputs.filter((name) => name.startsWith('../'))).toEqual(VALUES_INPUTS);
+    for (const input of readable.inputs.filter((name) => !VALUES_INPUTS.includes(name))) {
       expect(input).toMatch(/^[a-z-]+\.tsx?$/);
       expect(input).not.toMatch(/\.test\.|^test-/);
     }
@@ -106,10 +117,11 @@ describe('client bundle', () => {
   });
 
   it('stays small', () => {
-    // About 62 KB minified with draft pages in place (E4), 58 KB with action sequences (M3
-    // slice 2), 53 KB with page forms, links and record queries (slice 4), 42 KB with the
-    // Phase 2 form runtime, 19 KB before it. The bound catches a pulled-in dependency (Ajv
-    // alone is several times this size).
-    expect(minified.minifiedBytes).toBeLessThan(64 * 1024);
+    // About 76 KB minified with the field kinds' inputs, displays, checks and their pure value
+    // rules (ADR-0035, `@eachform/protocol/values`), 62 KB with draft pages in place (E4), 58 KB
+    // with action sequences (M3 slice 2), 53 KB with page forms, links and record queries
+    // (slice 4), 42 KB with the Phase 2 form runtime, 19 KB before it. The bound catches a
+    // pulled-in dependency (Ajv alone is several times this size).
+    expect(minified.minifiedBytes).toBeLessThan(84 * 1024);
   });
 });

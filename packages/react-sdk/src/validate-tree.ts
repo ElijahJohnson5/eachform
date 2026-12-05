@@ -3,6 +3,7 @@
 import {
   COLLECTION_NAME_PATTERN,
   DATA_KEY_PATTERN,
+  FIELD_NAME_PATTERN,
   INPUT_FIELD_PATTERN,
   LIMITS,
   PAGE_SLUG_PATTERN,
@@ -42,6 +43,7 @@ import {
 } from './validate-actions.ts';
 import { TOP_LEVEL, binding, condition, expression, inputValue } from './validate-expressions.ts';
 import type { NodeContext, TreeScope } from './validate-expressions.ts';
+import { kindNode, queryOrder, valueFormat } from './validate-kinds.ts';
 import {
   Invalid,
   bounded,
@@ -112,7 +114,7 @@ function node(
       keys(raw, path, ['type', 'items'], []);
       const at = `${path}/items`;
       const items = bounded(raw['items'], at, 'items', LIMITS.maxKeyValueItems).map((item, i) =>
-        keyValueItem(item, `${at}/${i}`, scope, ctx),
+        keyValueItem(item, `${at}/${i}`, scope, ctx, valueFormat),
       );
       return { type, items };
     }
@@ -292,6 +294,12 @@ function node(
       }
       return { type, label, page, context };
     }
+    case 'dateInput':
+    case 'dateTimeInput':
+    case 'moneyInput':
+    case 'textArea':
+    case 'referenceSelect':
+      return kindNode(type, raw, path, scope, ctx);
     default:
       return unreachable(type);
   }
@@ -324,7 +332,7 @@ function dataRequest(entry: PlainObject, path: string): DataRequestTemplate {
 /** A record query: `{ collection, where? (at most 2 fields), limit? (1 to 50) }`. */
 function queryTemplate(value: unknown, path: string): QueryTemplate {
   const raw = object(value, path, 'query');
-  keys(raw, path, ['collection'], ['where', 'limit']);
+  keys(raw, path, ['collection'], ['where', 'limit', 'orderBy']);
   const collection = patterned(
     raw['collection'],
     `${path}/collection`,
@@ -350,6 +358,9 @@ function queryTemplate(value: unknown, path: string): QueryTemplate {
       );
     }
     query.limit = limit;
+  }
+  if (raw['orderBy'] !== undefined) {
+    query.orderBy = queryOrder(raw['orderBy'], `${path}/orderBy`, FIELD_NAME_PATTERN);
   }
   return query;
 }

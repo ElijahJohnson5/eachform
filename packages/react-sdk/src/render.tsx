@@ -7,12 +7,16 @@
 
 import type { ReactNode } from 'react';
 
-import type { HostComponents } from './components.tsx';
+import type { HostComponents, KeyValueItemProps } from './components.tsx';
 import { evaluate, test, toScalar } from './expressions.ts';
 import type { Scalar, Scope } from './expressions.ts';
 import { ActionButton, Field, FormView } from './forms.tsx';
 import { LIMITS } from './protocol.ts';
-import type { UiNode, UiTree } from './protocol.ts';
+import type { KeyValueItem, UiNode, UiTree } from './protocol.ts';
+import { formatKind } from './value-format.ts';
+import type { EntityHref } from './value-format.ts';
+
+export type { EntityHref } from './value-format.ts';
 
 /** Where a value is displayed, so a formatter can, e.g., show a placeholder in key-value rows. */
 export type ValueSlot = 'text' | 'badge' | 'keyValue';
@@ -35,12 +39,28 @@ export const defaultFormatValue: ValueFormatter = (value) => (value === null ? '
 export interface RenderOptions {
   readonly components: HostComponents;
   readonly formatValue: ValueFormatter;
+  /** Host URLs of referenced entities (provider `entityHref`). */
+  readonly entityHref?: EntityHref;
 }
 
 /** Calls the formatter and guarantees a string even if a host formatter misbehaves. */
 function display(options: RenderOptions, value: Scalar, slot: ValueSlot): string {
   const text: unknown = options.formatValue(value, slot);
   return typeof text === 'string' ? text : '';
+}
+
+/** One key-value row: a `format`ted value (ADR-0035) by the SDK, any other by the formatter. */
+function keyValueRow(item: KeyValueItem, scope: Scope, options: RenderOptions): KeyValueItemProps {
+  if (item.format === undefined) {
+    return {
+      label: item.label,
+      value: display(options, toScalar(evaluate(item.value, scope)), 'keyValue'),
+    };
+  }
+  return {
+    label: item.label,
+    ...formatKind(evaluate(item.value, scope), item.format, scope, options.entityHref),
+  };
 }
 
 /**
@@ -99,13 +119,7 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
       );
     case 'keyValue':
       return (
-        <KeyValue
-          key={key}
-          items={node.items.map((item) => ({
-            label: item.label,
-            value: display(options, toScalar(evaluate(item.value, scope)), 'keyValue'),
-          }))}
-        />
+        <KeyValue key={key} items={node.items.map((item) => keyValueRow(item, scope, options))} />
       );
     case 'when': {
       const branch = test(node.test, scope) ? node.then : node.else;
@@ -144,7 +158,12 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
     case 'checkbox':
     case 'input':
     case 'select':
-      return <Field key={key} field={node} components={components} />;
+    case 'dateInput':
+    case 'dateTimeInput':
+    case 'moneyInput':
+    case 'textArea':
+    case 'referenceSelect':
+      return <Field key={key} field={node} components={components} scope={scope} />;
     case 'button':
       return <ActionButton key={key} button={node} components={components} />;
     case 'link': {

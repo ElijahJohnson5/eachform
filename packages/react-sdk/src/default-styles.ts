@@ -8,8 +8,10 @@
 //   --eachform-color-success, --eachform-color-warning, --eachform-color-danger,
 //   --eachform-color-info, --eachform-color-marker (draft previews), --eachform-radius
 
+import { kindStyles } from './kind-styles.ts';
+
 /** The default components' CSS, for a host that injects styles itself (a shadow root, say). */
-export const defaultStyles = `/* @eachform/react default components. */
+export const defaultStyles: string = `/* @eachform/react default components. */
 
 .eachform-stack {
   display: flex;
@@ -260,7 +262,10 @@ a.eachform-link:hover {
 }
 
 .eachform-field input:not([type='checkbox']),
-.eachform-field select {
+.eachform-field select,
+.eachform-field textarea {
+  box-sizing: border-box;
+  max-width: 100%;
   min-height: 36px;
   padding: 6px 10px;
   border: 1px solid color-mix(in srgb, var(--eachform-color-muted, #5a6478) 45%, transparent);
@@ -445,4 +450,4 @@ a.eachform-link:hover {
     animation: none;
   }
 }
-`;
+${kindStyles}`;

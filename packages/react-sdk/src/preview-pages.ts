@@ -26,6 +26,8 @@ import {
   resolveValue,
 } from './preview-bind.ts';
 import type { PreviewAction, PreviewRecord, PreviewScope, PreviewWrite } from './preview-bind.ts';
+import { ordered, previewOrder } from './preview-order.ts';
+import type { PreviewChoices } from './preview-order.ts';
 import type { ValidPanel } from './protocol.ts';
 import { validatePanel } from './validate.ts';
 
@@ -38,6 +40,7 @@ export {
 } from './preview-bind.ts';
 export type { PreviewAction, PreviewRecord, PreviewWrite } from './preview-bind.ts';
 export { createLivePreviewPageClient } from './preview-live.ts';
+export type { PreviewChoices } from './preview-order.ts';
 export type { LivePreviewPageClientOptions } from './preview-live.ts';
 
 /** One page of the revision, as the control plane's preview package lists it. */
@@ -127,6 +130,7 @@ export function previewPagePanel(
   store: PreviewRecordStore,
   resources: Readonly<Record<string, JsonValue>>,
   pageContext: JsonObject,
+  choices?: PreviewChoices,
 ): unknown {
   const tree = isObject(page.tree) ? page.tree : {};
   const sources = isObject(tree['data']) ? tree['data'] : {};
@@ -144,11 +148,14 @@ export function previewPagePanel(
     } else if (isObject(query) && typeof query['collection'] === 'string') {
       const where = resolveObject(query['where'], scope);
       const limit = typeof query['limit'] === 'number' ? query['limit'] : 50;
-      const matching = store
-        .list(query['collection'])
-        .filter((item) =>
-          Object.entries(where).every(([field, value]) => item.body[field] === value),
-        );
+      const matching = ordered(
+        store
+          .list(query['collection'])
+          .filter((item) =>
+            Object.entries(where).every(([field, value]) => item.body[field] === value),
+          ),
+        previewOrder(query, choices),
+      );
       data[key] = {
         items: matching.slice(0, limit).map(recordData),
         truncated: matching.length > limit,
@@ -165,6 +172,8 @@ export interface PreviewPageClientOptions {
   readonly pages: readonly PreviewPageSpec[];
   readonly store: PreviewRecordStore;
   readonly resources: Readonly<Record<string, JsonValue>>;
+  /** Choice fields' values in declared order, for lists ordered by one (ADR-0035). */
+  readonly choices?: PreviewChoices;
   /** Called with each write a form would have made (after the preview copy changed). */
   readonly onWrite?: (write: PreviewWrite) => void;
   /** Called with each host action a form would have run (never run in a preview). */
@@ -185,6 +194,7 @@ export function createPreviewPageClient(options: PreviewPageClientOptions): Each
       options.store,
       options.resources,
       pageContext,
+      options.choices,
     );
     if (panel === null) return null;
     const result = validatePanel(panel);

@@ -60,6 +60,11 @@ export const TEXT = {
   atLeast: (min: number): string => `Enter ${String(min)} or more.`,
   atMost: (max: number): string => `Enter ${String(max)} or less.`,
   tooLong: (max: number): string => `Use at most ${String(max)} characters.`,
+  timeZone: (zone: string): string => `Your time zone: ${zone.replaceAll('_', ' ')}`,
+  amountIn: (name: string, code: string, places: number): string =>
+    `Currency: ${name === code ? code : `${name} (${code})`}, ${
+      places === 0 ? 'whole amounts' : `up to ${String(places)} decimal places`
+    }`,
 } as const;
 
 export interface Status {

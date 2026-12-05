@@ -35,6 +35,28 @@ import type {
   TextProps,
 } from './component-props.ts';
 import { humanizeEnum } from './humanize.ts';
+import {
+  DefaultDateInput,
+  DefaultDateTimeInput,
+  DefaultMoneyInput,
+  DefaultReferenceSelect,
+  DefaultTextArea,
+} from './kind-components.tsx';
+
+export {
+  DefaultDateInput,
+  DefaultDateTimeInput,
+  DefaultMoneyInput,
+  DefaultReferenceSelect,
+  DefaultTextArea,
+} from './kind-components.tsx';
+export type {
+  DateInputProps,
+  DateTimeInputProps,
+  MoneyInputProps,
+  ReferenceSelectProps,
+  TextAreaProps,
+} from './kind-props.ts';
 
 export type {
   AlertProps,
@@ -59,6 +81,7 @@ export type {
   SubmitState,
   SubmitStatusProps,
   TextProps,
+  ValueKind,
 } from './component-props.ts';
 
 export function DefaultStack({ gap, children }: StackProps): ReactNode {
@@ -112,7 +135,15 @@ export function DefaultKeyValue({ items }: KeyValueProps): ReactNode {
         // oxlint-disable-next-line react/no-array-index-key
         <div className="eachform-key-value__item" key={index}>
           <dt dir="auto">{item.label}</dt>
-          <dd dir="auto">{item.value}</dd>
+          <dd dir="auto" {...(item.kind === undefined ? {} : { 'data-kind': item.kind })}>
+            {item.href === undefined || item.value === '' ? (
+              item.value
+            ) : (
+              <a className="eachform-key-value__link" href={item.href}>
+                {item.value}
+              </a>
+            )}
+          </dd>
         </div>
       ))}
     </dl>
@@ -421,6 +452,11 @@ export const defaultComponents: HostComponents = {
   Checkbox: DefaultCheckbox,
   Input: DefaultInput,
   Select: DefaultSelect,
+  DateInput: DefaultDateInput,
+  DateTimeInput: DefaultDateTimeInput,
+  MoneyInput: DefaultMoneyInput,
+  TextArea: DefaultTextArea,
+  ReferenceSelect: DefaultReferenceSelect,
   List: DefaultList,
   ListItem: DefaultListItem,
   Link: DefaultLink,

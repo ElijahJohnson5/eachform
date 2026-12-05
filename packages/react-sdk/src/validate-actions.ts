@@ -62,6 +62,12 @@ export const NODE_TYPES = [
   'list',
   'button',
   'link',
+  // Field kinds (ADR-0035, `validate-kinds.ts`).
+  'dateInput',
+  'dateTimeInput',
+  'moneyInput',
+  'textArea',
+  'referenceSelect',
 ] as const;
 export const GAPS = ['sm', 'md', 'lg'] as const;
 export const TEXT_TONES = ['default', 'muted', 'strong'] as const;
@@ -74,13 +80,22 @@ export function keyValueItem(
   path: string,
   scope: TreeScope,
   ctx: NodeContext,
+  /** The `format` parser (`validate-kinds.ts`, ADR-0035). */
+  valueFormat: (
+    value: unknown,
+    path: string,
+    scope: TreeScope,
+  ) => NonNullable<KeyValueItem['format']>,
 ): KeyValueItem {
   const entry = object(value, path, 'item');
-  keys(entry, path, ['label', 'value'], []);
-  return {
+  keys(entry, path, ['label', 'value'], ['format']);
+  const item = {
     label: messageString(entry['label'], `${path}/label`),
     value: expression(entry['value'], `${path}/value`, scope, ctx),
   };
+  return entry['format'] === undefined
+    ? item
+    : { ...item, format: valueFormat(entry['format'], `${path}/format`, scope) };
 }
 
 /** A record id: a literal record id or a `slot.*` binding. */
