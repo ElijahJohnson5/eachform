@@ -162,13 +162,19 @@ export class ManagementClient {
   async request(
     method: 'GET' | 'POST' | 'PUT',
     path: string,
-    options: { readonly body?: Uint8Array; readonly expect: readonly number[] },
+    options: {
+      readonly body?: Uint8Array;
+      readonly expect: readonly number[];
+      /** Extra request headers (`if-match`); they cannot replace the ones set here. */
+      readonly headers?: Readonly<Record<string, string>>;
+    },
   ): Promise<ApiResponse> {
     const traceId = newTraceId();
     // The base may carry a path prefix (a reverse proxy); never a "//" (protocol-relative).
     const prefix = this.#base.pathname.replace(/\/+$/u, '');
     const url = new URL(`${this.#base.origin}${prefix}/api/v1${path}`);
     const headers: Record<string, string> = {
+      ...options.headers,
       accept: 'application/json',
       authorization: `Bearer ${this.#token}`,
       'user-agent': 'eachform-cli/0.0.0',

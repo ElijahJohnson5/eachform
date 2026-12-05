@@ -389,7 +389,7 @@ describe('dev trust and the pins', () => {
     bytes[600] = (bytes[600] ?? 0) ^ 1;
     writeFileSync(archive, bytes);
     await expect(verifyKit(kitDir, pins, [FIXTURE])).rejects.toThrow(
-      /refusing the runtime image archive .*its sha256 is sha256:[0-9a-f]{64}, but eachform\.dev\.json pins .*Nothing was loaded into Docker/,
+      /refusing the runtime image archive .*its sha256 is sha256:[0-9a-f]{64}, but the app pins .*Nothing was loaded into Docker/,
     );
   });
 
@@ -400,7 +400,7 @@ describe('dev trust and the pins', () => {
       runtimeImage: { ...pins.runtimeImage, id: `sha256:${'0'.repeat(64)}` },
     };
     await expect(verifyKit(kitDir, other, [FIXTURE])).rejects.toThrow(
-      /holds image sha256:[0-9a-f]{64}, but eachform\.dev\.json pins sha256:0{64}/,
+      /holds image sha256:[0-9a-f]{64}, but the app pins sha256:0{64}/,
     );
   });
 

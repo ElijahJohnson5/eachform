@@ -34,7 +34,11 @@ const CURRENT: Readonly<Record<string, CommandSpec>> = {
     },
     api: false,
   },
-  link: { positionals: [], options: { ...API_OPTIONS, ...APP_ENV }, api: true },
+  link: {
+    positionals: [],
+    options: { ...API_OPTIONS, ...APP_ENV, create: { type: 'boolean' } },
+    api: true,
+  },
   doctor: {
     positionals: [],
     options: {
@@ -198,7 +202,11 @@ export const COMMANDS: Readonly<Record<string, CommandSpec>> = {
     api: false,
   },
   'dev status': { positionals: [], options: {}, api: false },
-  'dev down': { positionals: [], options: { purge: { type: 'boolean' } }, api: false },
+  'dev down': {
+    positionals: [],
+    options: { purge: { type: 'boolean' }, local: { type: 'boolean' } },
+    api: false,
+  },
   'dev pin': { positionals: ['config'], options: {}, api: false },
   'plan check': {
     positionals: ['plan'],

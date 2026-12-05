@@ -4,6 +4,7 @@ use laravel::model::{create, update};
 use crate::actions::access::{Member, Trace};
 use crate::actions::credentials::{self, Issued};
 use crate::actions::environments;
+use crate::console::seed_dev_app;
 use crate::models::{Credential, Membership, Organization, Role, User};
 
 const ORGANIZATION: &str = "acme";
@@ -15,11 +16,40 @@ const PASSWORD: &str = "password";
 /// Seed a local development organization, users, app, environment and tenants, and print
 /// fresh CLI, runtime and build-worker tokens. Safe to run again: data is reused, and the
 /// tokens it minted before are revoked and replaced.
+///
+/// With `--app`, it provisions that app instead of the sample `fieldservice` (for `eachform dev
+/// --local`): the environment (a test one), the tenant (mapped, Studio on) and only the tokens
+/// asked for, printed as one JSON line with `--json`.
+#[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
 #[command("eachform:seed-dev")]
 pub async fn seed_dev(
     /// Lease of the development environment, in seconds (test environments allow >= 60).
     #[arg(long, default_value_t = 86_400)]
     lease_seconds: i64,
+    /// Provision this app (its slug) instead of the sample `fieldservice`.
+    #[arg(long)]
+    app: Option<String>,
+    /// The app's environment (with --app); created as a test environment.
+    #[arg(long, default_value = "development")]
+    environment: String,
+    /// A host tenant id to map into the environment and opt in to Studio (with --app).
+    #[arg(long)]
+    tenant: Option<String>,
+    /// Mint a runtime credential for the environment (with --app).
+    #[arg(long)]
+    runtime_credential: bool,
+    /// Mint a Studio broker for the environment that may also report guard rollouts (with --app).
+    #[arg(long)]
+    studio_broker: bool,
+    /// Mint a CLI token for the owner with every user scope (with --app).
+    #[arg(long)]
+    cli_token: bool,
+    /// Mint a platform build-worker token (with --app).
+    #[arg(long)]
+    build_worker: bool,
+    /// Print ids and tokens as one JSON line (with --app).
+    #[arg(long)]
+    json: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     if laravel::config().app.env.is_production() {
@@ -34,6 +64,21 @@ pub async fn seed_dev(
     }
     let owner = members[0].1.clone();
     let trace = Trace::new();
+
+    if let Some(app) = app {
+        let target = seed_dev_app::Target {
+            app,
+            environment,
+            tenant,
+            lease_seconds,
+            runtime_credential,
+            studio_broker,
+            cli_token,
+            build_worker,
+            json,
+        };
+        return seed_dev_app::seed(console, &organization, &owner, "owner@acme.test", &target).await;
+    }
 
     if owner.application(APP).await.is_err() {
         environments::create_application(&owner, &trace, "Field Service", APP).await?;

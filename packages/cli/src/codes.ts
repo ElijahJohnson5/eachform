@@ -45,6 +45,7 @@ export type Code =
   | 'EF0161'
   | 'EF0162'
   | 'EF0163'
+  | 'EF0164'
   | 'EF0170'
   | 'EF0171'
   | 'EF0172'
@@ -67,6 +68,9 @@ export type Code =
   | 'EF0401'
   | 'EF0402'
   | 'EF0403'
+  | 'EF0404'
+  | 'EF0405'
+  | 'EF0406'
   | 'EF0501'
   | 'EF0502'
   | 'EF0503'
@@ -74,7 +78,8 @@ export type Code =
   | 'EF0602'
   | 'EF0603'
   | 'EF0604'
-  | 'EF0605';
+  | 'EF0605'
+  | 'EF0606';
 
 export const CODES: Readonly<Record<Code, CodeInfo>> = {
   EF0001: {
@@ -172,6 +177,10 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
     title: 'linked app or environment not found',
     fix: 'Check the names in eachform.json, or run `eachform link` and pick them again.',
   },
+  EF0164: {
+    title: 'dev tenant not mapped',
+    fix: 'Run `eachform dev` (it maps "dev.tenant" in a test environment), or map the tenant in the Console, Tenants.',
+  },
   EF0170: {
     title: 'runtime not configured',
     fix: 'Run `eachform dev` (it starts a local runtime and writes .eachform/dev.env), or set EACHFORM_RUNTIME_URL, _KEY_ID and _SECRET.',
@@ -253,9 +262,22 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
     title: 'dev kit not trusted',
     fix: 'Run `eachform dev trust`, review what it pins, and commit eachform.json.',
   },
+  // Retired with E7-c (`eachform dev --local` exists now); kept reserved.
   EF0403: {
     title: 'local control plane not available yet',
     fix: 'Use `eachform dev` (runtime only, linked to a hosted dev environment); --local needs the pinned control-plane images (E7-c).',
+  },
+  EF0404: {
+    title: 'dev kit stale or changed',
+    fix: 'Rebuild the kit from the Eachform checkout your SDK came from (`mise run devkit:pack`), run `eachform dev trust --kit <dir>`, install the SDK from that kit (`npm install <kit>/sdk/*.tgz`) and commit eachform.json.',
+  },
+  EF0405: {
+    title: 'dev kit has no local stack',
+    fix: 'Use a kit built with the local stack images (`mise run devkit:pack` builds them), then run `eachform dev trust`.',
+  },
+  EF0406: {
+    title: 'local stack failed',
+    fix: 'Read the log lines above (`docker compose -p <project> logs <service>` shows more), fix the cause and run `eachform dev --local` again; `eachform dev down --local --purge` starts from scratch.',
   },
 
   EF0501: {
@@ -289,7 +311,11 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   },
   EF0605: {
     title: 'no build to use',
-    fix: 'Pass a build id, or run `eachform ship <dir>` from this checkout first (it remembers the build).',
+    fix: 'Ship the feature first (`eachform ship <dir>`) or pass a build id; `eachform status <feature>` shows its latest build.',
+  },
+  EF0606: {
+    title: 'installation moved',
+    fix: 'Someone changed the installation after it was shown; run the command again to review the current state.',
   },
 };
 

@@ -104,6 +104,10 @@ export default function Credentials({
                       <input name="studio_broker" type="checkbox" value="1" />
                       Issue a Studio broker credential
                     </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input name="guard_reports" type="checkbox" value="1" />
+                      Let the broker report this app&apos;s guard rollouts
+                    </label>
                     <FieldError message={errors['name']} />
                     <Button type="submit" className="w-fit" disabled={processing}>
                       Issue credential

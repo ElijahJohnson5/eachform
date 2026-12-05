@@ -7,7 +7,7 @@ use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
 use crate::services::signer;
-use crate::support::errors::{Refusal, RegistryError, not_found_body};
+use crate::support::errors::{PreconditionFailed, Refusal, RegistryError, not_found_body};
 
 pub fn configure() -> ApplicationBuilder {
     crate::tls::install_crypto_provider();
@@ -47,6 +47,17 @@ pub fn configure() -> ApplicationBuilder {
                 Some((status, Json(body)).into_response())
             });
             errors.render(|error: &Refusal, request, status| {
+                if !request.path().starts_with("/api/") {
+                    return None;
+                }
+                let body = serde_json::json!({
+                    "message": error.message,
+                    "code": error.code,
+                    "details": error.details,
+                });
+                Some((status, Json(body)).into_response())
+            });
+            errors.render(|error: &PreconditionFailed, request, status| {
                 if !request.path().starts_with("/api/") {
                     return None;
                 }

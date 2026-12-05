@@ -21,7 +21,6 @@ import {
   digestJson,
 } from '@eachform/protocol';
 
-import { logBuild } from './builds-log.ts';
 import type { Invocation } from './cli-io.ts';
 import {
   approvalRefusal,
@@ -146,18 +145,6 @@ export async function shipCommand(invocation: Invocation): Promise<void> {
       code: 'EF0602',
     });
   }
-  if (project !== undefined) {
-    logBuild(project.root, {
-      feature,
-      app,
-      environment,
-      buildId: status.id,
-      artifactDigest: digest,
-      version: manifest.version,
-      at: new Date(context.now()).toISOString(),
-    });
-  }
-
   const summary = [
     `${feature} ${manifest.version} for ${app}/${environment}`,
     `  build:       ${status.id}`,

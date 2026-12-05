@@ -27,6 +27,7 @@ const SCOPE_ROLE: Record<string, keyof OrgContext['can']> = {
   'builds:write': 'startBuilds',
   'releases:approve': 'approve',
   'installations:write': 'install',
+  'apps:write': 'manageEnvironments',
 };
 
 export default function Index({

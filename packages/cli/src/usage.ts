@@ -14,9 +14,11 @@ const INTEGRATING = `Usage: eachform <command> [options]
 Add Eachform to your app (run these in the app's directory):
   init [--apply]          Show the files Eachform adds (one route, one server module,
                           eachform.json); --apply writes them, asking before replacing any
-  link                    Connect this directory to an app and environment (logs in if needed)
+  link [--create]         Pick the app and environment from the control plane's list (logs in
+                          if needed); owners may create them (--create without a terminal)
   dev                     Export the contract, sync it to your dev environment, start the
-                          local runtime and print the Studio URL
+                          local runtime and print the Studio URL (--local: the whole stack,
+                          control plane included, on this machine from the kit's images)
   doctor [--json]         Check the integration end to end; each problem has an EF code and a fix
   check [--candidate]     CI: are the committed contract and catalog exports up to date?
                           (--candidate: exit 0 compatible, 1 incompatible, 2 needs review;
@@ -58,7 +60,7 @@ const OPERATING = `Operating (asks before changing anything; --yes skips, --dige
 
 Local runtime:
   dev trust [--kit <dir>] Check a dev kit and record its pins in eachform.json
-  dev status | dev down [--purge] | dev pin <eachform.local.json>
+  dev status | dev down [--local] [--purge] | dev pin <eachform.local.json>
 
 Session:
   login --api-url <url> [--token-stdin]   Check a CLI token and store it (mode 0600)

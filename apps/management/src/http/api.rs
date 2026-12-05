@@ -30,6 +30,30 @@ pub async fn build_worker(request: &Request) -> laravel::Result<Credential> {
     Ok(credential)
 }
 
+/// Who may report a guard rollout: an operator's CLI token, or the host's own Studio broker
+/// (its scope and environment are checked by the action).
+#[derive(Debug)]
+pub enum Caller {
+    Member(Member),
+    Host(Box<Credential>),
+}
+
+/// A guard-rollout reporter (ADR-0021 amendment): a CLI token's member or a Studio broker.
+pub async fn rollout_reporter(request: &Request) -> laravel::Result<Caller> {
+    let token = request.bearer_token().ok_or(RegistryError::Unauthenticated)?;
+    let credential = credentials::authenticate(token).await?;
+    match credential.kind {
+        CredentialKind::UserToken => Ok(Caller::Member(credentials::member_of(&credential).await?)),
+        CredentialKind::StudioBroker => {
+            require_scope(&credential, Scope::GuardRolloutsReport)?;
+            Ok(Caller::Host(Box::new(credential)))
+        }
+        CredentialKind::Runtime | CredentialKind::BuildWorker => {
+            Err(RegistryError::Forbidden("This credential cannot use this endpoint.").into())
+        }
+    }
+}
+
 /// A host's credential for exchanging delegated identity in one Studio environment.
 pub async fn studio_broker(request: &Request) -> laravel::Result<Credential> {
     let credential = credential(request, CredentialKind::StudioBroker).await?;
@@ -52,6 +76,28 @@ pub async fn any_credential(request: &Request) -> laravel::Result<Credential> {
 /// The raw request body (the bytes digests are computed over).
 pub fn body(request: &Request) -> &[u8] {
     request.content().map_or(&[], |bytes| bytes.as_ref())
+}
+
+/// The artifact digest of an `If-Match: "sha256:…"` header (quotes optional), `None` without
+/// the header or for `*`; anything else is 422.
+pub fn expected_artifact(request: &Request) -> laravel::Result<Option<String>> {
+    let Some(header) = request.header("if-match").map(str::trim) else {
+        return Ok(None);
+    };
+    if header == "*" {
+        return Ok(None);
+    }
+    let digest = header
+        .strip_prefix('"')
+        .and_then(|h| h.strip_suffix('"'))
+        .unwrap_or(header);
+    if crate::support::digest::is_digest(digest) {
+        Ok(Some(digest.to_owned()))
+    } else {
+        Err(RegistryError::invalid(
+            "If-Match names one artifact digest: \"sha256:<hex>\".",
+        ))
+    }
 }
 
 pub fn trace(request: &Request) -> Trace {

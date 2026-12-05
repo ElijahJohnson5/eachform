@@ -21,7 +21,7 @@ pub async fn store(
             &member,
             &Trace::new(),
             (&app, &name, &tenant, &feature),
-            Reason { reason: form.reason },
+            Reason::new(form.reason),
         )
         .await,
         "reason",

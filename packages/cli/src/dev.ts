@@ -313,6 +313,13 @@ export async function devTrust(io: DevIo, options: DevOptions = {}): Promise<voi
   for (const base of manifest.runtime.image.baseImages) io.stdout(`    built from ${base}`);
   for (const [name, digest] of Object.entries(pins.sdk)) io.stdout(`  ${name} ${digest}`);
   for (const [id, digest] of Object.entries(pins.fixtures)) io.stdout(`  fixture ${id} ${digest}`);
+  if (pins.local === undefined) {
+    io.stdout('  no local stack (eachform dev --local needs a kit built with it)');
+  } else {
+    io.stdout(`  local stack bundle ${pins.local.bundle}`);
+    for (const [name, image] of Object.entries(pins.local.images))
+      io.stdout(`    ${name} image ${image.id}, archive ${image.archive}`);
+  }
   if (config.pins !== undefined && JSON.stringify(config.pins) === JSON.stringify(pins)) {
     io.stdout(`${settings.file} already pins this kit`);
     return;

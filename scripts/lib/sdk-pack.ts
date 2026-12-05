@@ -57,6 +57,57 @@ async function pruneOrphans(pkg: string): Promise<string[]> {
   return orphans.flat().map((file) => relative(repo, file));
 }
 
+/** Specifiers of the `import`/`export … from` statements of a module. */
+function importsOf(source: string): string[] {
+  return [...source.matchAll(/^\s*(?:import|export)\b[^'"]*?from\s*['"]([^'"]+)['"]/gm)].flatMap(
+    ([, specifier = '']) => (specifier.includes('${') ? [] : [specifier]),
+  );
+}
+
+/**
+ * Deletes the build outputs of test-only helper modules: a module that imports `vitest` without
+ * the package declaring it (a shared test fixture such as authoring's `ops/test-support.ts`), and
+ * every module that imports one of those. A `files` exclusion like `!dist/test-*` covers the top
+ * level only, so nested helpers would ship and fail to load. Returns what it removed.
+ */
+async function pruneTestOnly(pkg: string): Promise<string[]> {
+  const dist = join(repo, 'packages', pkg, 'dist');
+  const manifest: PackedManifest = JSON.parse(
+    await readFile(join(repo, 'packages', pkg, 'package.json'), 'utf8'),
+  );
+  const declared = [
+    manifest.dependencies,
+    manifest.peerDependencies,
+    manifest.optionalDependencies,
+  ];
+  if (declared.some((deps) => deps?.['vitest'] !== undefined)) return [];
+  const modules = new Map<string, string[]>();
+  for (const file of await filesUnder(dist)) {
+    if (!file.endsWith('.js') || file.endsWith('.test.js')) continue;
+    // oxlint-disable-next-line no-await-in-loop -- a few hundred small files
+    modules.set(file, importsOf(await readFile(file, 'utf8')));
+  }
+  const testOnly = new Set(
+    [...modules].filter(([, imports]) => imports.includes('vitest')).map(([file]) => file),
+  );
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [file, imports] of modules) {
+      if (testOnly.has(file)) continue;
+      if (imports.some((s) => s.startsWith('.') && testOnly.has(resolve(dirname(file), s)))) {
+        testOnly.add(file);
+        grew = true;
+      }
+    }
+  }
+  const removed = [...testOnly].flatMap((file) => {
+    const base = file.slice(0, -'.js'.length);
+    return [`${base}.js`, `${base}.js.map`, `${base}.d.ts`, `${base}.d.ts.map`];
+  });
+  await Promise.all(removed.map((file) => rm(file, { force: true })));
+  return [...testOnly].map((file) => relative(repo, file));
+}
+
 interface PackedManifest {
   readonly name: string;
   readonly exports?: Record<string, Record<string, string>>;
@@ -115,10 +166,9 @@ async function verifyTarball(tarball: string, scratch: string): Promise<string[]
       .map(async (file) => [file, await readFile(join(root, file), 'utf8')] as const),
   );
   for (const [file, source] of modules) {
-    const specifiers = [
-      ...source.matchAll(/^\s*(?:import|export)\b[^'"]*?from\s*['"]([^'"]+)['"]/gm),
-    ];
-    for (const [, specifier = ''] of specifiers) {
+    // importsOf skips lines of generated source inside template literals (the CLI's `init`
+    // templates write `import { eachform } from '${serverImport}'`).
+    for (const specifier of importsOf(source)) {
       if (specifier.startsWith('.')) {
         let target = relative(root, resolve(dirname(join(root, file)), specifier));
         // Declarations keep the source specifier (`./x.ts`); TypeScript resolves it to `./x.d.ts`.
@@ -152,9 +202,11 @@ export async function packSdks(dest: string, log: (line: string) => void): Promi
     ],
     { cwd: repo, stdio: ['ignore', 'inherit', 'inherit'] },
   );
-  const pruned = (await Promise.all(SDK_PACKAGES.map(({ dir }) => pruneOrphans(dir)))).flat();
+  const pruned = (
+    await Promise.all(SDK_PACKAGES.flatMap(({ dir }) => [pruneOrphans(dir), pruneTestOnly(dir)]))
+  ).flat();
   if (pruned.length > 0)
-    log(`pruned ${pruned.length} orphaned build outputs:\n  ${pruned.join('\n  ')}`);
+    log(`pruned ${pruned.length} orphaned or test-only build outputs:\n  ${pruned.join('\n  ')}`);
   await mkdir(dest, { recursive: true });
   for (const { dir } of SDK_PACKAGES) {
     execFileSync('pnpm', ['-C', `packages/${dir}`, 'pack', '--pack-destination', dest], {

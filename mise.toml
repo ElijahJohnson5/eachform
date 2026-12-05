@@ -534,10 +534,12 @@ env.STORAGE_TEST_REDIS_URL = "redis://127.0.0.1:{{env.REDIS_PORT | default(value
 
 # --- M2 onboarding (docs/phase0/m2-sdk-onboarding-trial.md, m2-slice2-onboarding.md) ---------
 [tasks."devkit:pack"]
-description = "Build the Eachform dev kit (target/eachform-devkit): runtime image archive (Rust compiled inside Docker), SDK tarballs, demo fixture and a sha256 manifest, for developers outside the repo"
+description = "Build the Eachform dev kit (target/eachform-devkit): runtime image archive (Rust compiled inside Docker), the local stack for eachform dev --local (management, build-worker service and toolchain images, compose bundle; EACHFORM_DEVKIT_LOCAL=0 to skip), SDK tarballs, demo fixture and a sha256 manifest, for developers outside the repo"
 # Imports the CLI's archive and fixture checks from source (@eachform/source).
 run = "node --conditions=@eachform/source scripts/devkit-pack.ts"
 
 [tasks."onboarding:smoke"]
 description = "Level 1 onboarding smoke: build the dev kit, copy examples/independent-host and the kit outside the repo, follow its README (npm install, eachform:trust, eachform:up, npm start) on 127.0.0.1:3310/7310 and assert in Chromium, plus the dev command's refusals (needs Docker and e2e:browsers; ONBOARDING_COLD=1: empty npm cache and the runtime image removed from Docker)"
 run = "node --conditions=@eachform/source scripts/onboarding-smoke.ts"
+# Level 1 needs only the runtime image, so skip the local-stack images in the kit it builds.
+env.EACHFORM_DEVKIT_LOCAL = "0"

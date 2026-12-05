@@ -106,16 +106,33 @@ pub async fn issue_studio_broker(
     environment: &Environment,
     name: &str,
 ) -> laravel::Result<Issued> {
+    issue_host_broker(member, trace, environment, name, false).await
+}
+
+/// Mints a Studio broker for one environment that, with `guard_reports`, may also report the
+/// host's guard rollouts for that environment (ADR-0021 amendment; owners only).
+pub async fn issue_host_broker(
+    member: &Member,
+    trace: &Trace,
+    environment: &Environment,
+    name: &str,
+    guard_reports: bool,
+) -> laravel::Result<Issued> {
     member.authorize(Ability::ManageCredentials)?;
     member
         .application_by_id(environment.application_id)
         .await?
         .or_not_found()?;
+    let scopes = if guard_reports {
+        Names::new([Scope::StudioExchange.as_str(), Scope::GuardRolloutsReport.as_str()])
+    } else {
+        Names::new([Scope::StudioExchange.as_str()])
+    };
 
     mint(
         CredentialKind::StudioBroker,
         name,
-        Names::new([Scope::StudioExchange.as_str()]),
+        scopes,
         None,
         Scoped {
             organization_id: Some(member.organization_id),
