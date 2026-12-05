@@ -320,6 +320,8 @@ fn expression_value(expression: &Expression, slot_context: &Map<String, Value>) 
     match expression {
         Expression::Bind(Binding { bind }) => slot_value(bind, slot_context),
         Expression::Literal(literal) => literal_value(literal),
+        // The schema admits no computation in inputs, ids or query values.
+        Expression::Compute(_) => Value::Null,
     }
 }
 
@@ -338,6 +340,8 @@ fn substitute_slot_bindings(
             let value = match expression {
                 Expression::Bind(Binding { bind }) => slot_value(bind, slot_context),
                 Expression::Literal(literal) => literal_value(literal),
+                // The schema admits no computation in resource inputs.
+                Expression::Compute(_) => Value::Null,
             };
             (field.clone(), value)
         })
