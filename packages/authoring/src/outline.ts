@@ -18,7 +18,7 @@ import {
   viewIdOf,
   viewsOf,
 } from './ops/access.ts';
-import { fieldLabel, sortWords, words } from './ops/describe.ts';
+import { choiceLabel, fieldLabel, sortWords, words } from './ops/describe.ts';
 import type { ViewField } from './ops/types.ts';
 
 export interface OutlineField {
@@ -31,6 +31,8 @@ export interface OutlineField {
   readonly field: string | null;
   /** The entry as it is in the plan (sent back whole in `setViewFields`). */
   readonly entry: ViewField;
+  /** A choice field's choices in declared order, with how they read (ADR-0035: more may be added). */
+  readonly choices?: readonly { readonly value: string; readonly label: string }[];
 }
 
 export interface OutlineView {
@@ -115,9 +117,11 @@ function viewOutline(
   index: number,
   published: FeaturePlan | null,
 ): OutlineView {
-  const fields = view.fields.map((entry) => fieldOf(entry, view.kind));
   const collection = isCollectionView(view) ? view.collection : null;
   const definition = collection === null ? undefined : collectionOf(plan, collection);
+  const fields = view.fields.map((entry) =>
+    withChoices(plan, collection, definition, fieldOf(entry, view.kind)),
+  );
   const shown = new Set(fields.map((field) => field.field).filter((name) => name !== null));
   const hidden =
     definition && collection !== null && FIELD_VIEW_KINDS.has(view.kind)
@@ -140,6 +144,28 @@ function viewOutline(
     ...(view.kind === 'list' && isCollectionView(view) && definition && collection !== null
       ? { order: listOrder(plan, view, collection, definition) }
       : {}),
+  };
+}
+
+/** `field` with its choices when it shows a choice field of `collection`. */
+function withChoices(
+  plan: FeaturePlan,
+  collection: string | null,
+  definition: ReturnType<typeof collectionOf>,
+  field: OutlineField,
+): OutlineField {
+  if (collection === null || definition === undefined || field.field === null) return field;
+  const schema = Object.hasOwn(definition.record.properties, field.field)
+    ? definition.record.properties[field.field]
+    : undefined;
+  if (schema?.type !== 'string' || schema.enum === undefined) return field;
+  const name = field.field;
+  return {
+    ...field,
+    choices: schema.enum.map((value) => ({
+      value,
+      label: choiceLabel(plan, collection, name, value),
+    })),
   };
 }
 
