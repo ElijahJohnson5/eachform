@@ -43,6 +43,7 @@ import { NotJsonError, isJsonObject, toJsonData } from './json-data.ts';
 import type { JsonObject, JsonValue } from './json-data.ts';
 import { describeError } from './logger.ts';
 import type { LogFields } from './logger.ts';
+import { runAggregate } from './panel-aggregates.ts';
 import { checkPanel } from './panel-checks.ts';
 import type { CheckedPanel } from './panel-checks.ts';
 import { readRecord, runQuery } from './panel-records.ts';
@@ -250,7 +251,12 @@ export async function runPanel(
           return [entry.key, output] as const;
         }
         if (entry.kind === 'query') {
-          const result = await limited(() => runQuery(scope, checked, panel.feature, entry.query));
+          const { aggregate } = entry;
+          const result = await limited(async () =>
+            aggregate === undefined
+              ? runQuery(scope, checked, panel.feature, entry.query)
+              : runAggregate(scope, checked, panel.feature, entry.query, aggregate),
+          );
           return [entry.key, result] as const;
         }
         const record = await limited(() => readRecord(scope, checked, panel.feature, entry.record));

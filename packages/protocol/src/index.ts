@@ -45,6 +45,8 @@ export type { Stage } from './errors.ts';
 export { indexHasGuard, installationIndexFor } from './installations.ts';
 export { formatUtcSeconds, nowUnixSeconds, parseUtcSeconds } from './utc.ts';
 export { ProtocolError } from './errors.ts';
+export type { AggregateGroup, AggregateResult, MeasureResult } from './aggregate.ts';
+export { aggregateRecords } from './aggregate.ts';
 export type { SchemaProblem } from './explain.ts';
 export { explainSchema } from './explain.ts';
 export type { Limits } from './json.ts';

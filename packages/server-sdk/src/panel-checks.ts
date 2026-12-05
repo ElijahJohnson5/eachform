@@ -1,7 +1,13 @@
 // Panel checks before any host code runs, and record authorization (slot records and page
 // access classes).
 
-import type { DataRequest, ResolvedPanel, ResolvedQuery, ResolvedRecord } from '@eachform/protocol';
+import type {
+  Aggregate,
+  DataRequest,
+  ResolvedPanel,
+  ResolvedQuery,
+  ResolvedRecord,
+} from '@eachform/protocol';
 
 import { withTimeout } from './async.ts';
 import type { JsonObject } from './json-data.ts';
@@ -27,6 +33,11 @@ interface QueryEntry {
   readonly kind: 'query';
   readonly key: string;
   readonly query: ResolvedQuery;
+  /**
+   * An aggregate query's measures (ADR-0036), from the panel's tree: literal, so the runtime
+   * passes them in the tree, not in the resolved query.
+   */
+  readonly aggregate?: Aggregate;
 }
 
 /** How a page reaches one collection: the access class and the anchor field. */
@@ -74,7 +85,14 @@ export function checkPanel(scope: PanelScope, panel: ResolvedPanel): CheckedPane
     if ('query' in request) {
       // Queries exist on pages only (the runtime refuses them in slot trees).
       if (!scope.page) throw new PanelDrop('queries_not_allowed_in_slot');
-      entries.push({ kind: 'query', key, query: request.query });
+      const source = Object.hasOwn(panel.tree.data, key) ? panel.tree.data[key] : undefined;
+      const aggregate = source && 'query' in source ? source.query.aggregate : undefined;
+      entries.push({
+        kind: 'query',
+        key,
+        query: request.query,
+        ...(aggregate === undefined ? {} : { aggregate }),
+      });
       continue;
     }
     if (!slot.resources.has(request.resource)) {
