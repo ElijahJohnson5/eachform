@@ -86,6 +86,11 @@ says "Waiting for FieldOps review. Your team gets it once FieldOps approves it."
 tenants' own features as "Made by <tenant>", and a tenant's feature only in its owner's
 environment.
 
+**Update (E3-b, 2026-12-05):** the engine in `@eachform/authoring` now starts new features from
+`blankPlan` and takes provider plans and fixtures as optional inputs (ADR-0029, E3-b section). The
+shim below and its test are deleted; hosts need nothing extra to offer "Something new". The
+paragraphs below record the interim design.
+
 **Engine: a tentative host shim until E3-b.** `packages/authoring` is not changed here. The
 reference app wraps the engine (`withNewFeatures`, `studio-new-features.ts`):
 
