@@ -23,9 +23,20 @@ export {
 export type { ArchiveImage, DevkitManifest, KitImage, KitPins } from './devkit.ts';
 export { pinLocalConfig, pinnedLocalConfig } from './local-config.ts';
 export type { BuiltBundle } from './source-bundle.ts';
-export { checkPlan, pointerSegment } from './plan/check.ts';
-export type { PlanCheck, PlanDiagnostic, PlanInputs } from './plan/check.ts';
-export { lowerPlan, pageTree, stableJson } from './plan/lower.ts';
-export type { LoweredBundle, LoweredFile } from './plan/lower.ts';
+// The plan checker and lowering live in @eachform/authoring/plan; re-exported unchanged.
+export {
+  checkPlan,
+  lowerPlan,
+  pageTree,
+  pointerSegment,
+  stableJson,
+} from '@eachform/authoring/plan';
+export type {
+  LoweredBundle,
+  LoweredFile,
+  PlanCheck,
+  PlanDiagnostic,
+  PlanInputs,
+} from '@eachform/authoring/plan';
 export { diagnosticLines, planBuild, planCheck } from './plan/commands.ts';
 export type { PlanFiles } from './plan/commands.ts';

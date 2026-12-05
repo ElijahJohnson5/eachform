@@ -23,9 +23,9 @@ import type {
   StudioRefusal,
 } from '@eachform/server/studio';
 
-import { checkPlan } from '../plan/check.ts';
-import { lowerPlan } from '../plan/lower.ts';
-import type { LoweredBundle } from '../plan/lower.ts';
+import { checkPlan } from './plan/check.ts';
+import { lowerPlan } from './plan/lower.ts';
+import type { LoweredBundle } from './plan/lower.ts';
 
 /** A base plan the engine may refine, with its lowering. */
 export interface KnownBase {

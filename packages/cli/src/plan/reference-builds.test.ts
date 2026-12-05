@@ -6,16 +6,14 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { checkPlan, lowerPlan, loweredSource } from '@eachform/authoring/plan';
 import { digestJson, validateValue } from '@eachform/protocol';
 import type { CapabilityCatalog, FeaturePlan } from '@eachform/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { CommandIo } from '../commands.ts';
 import { buildSourceBundle } from '../source-bundle.ts';
-import { checkPlan } from './check.ts';
 import { planBuild } from './commands.ts';
-import { lowerPlan } from './lower.ts';
-import { loweredSource } from './lowered-bundle.ts';
 
 const eachform = new URL('../../../../apps/reference-field-service/eachform/', import.meta.url);
 const path = (relative: string): string => new URL(relative, eachform).pathname;

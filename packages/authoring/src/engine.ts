@@ -19,10 +19,6 @@ import type {
   StudioAuthoring,
 } from '@eachform/server/studio';
 
-import { checkPlan } from '../plan/check.ts';
-import type { PlanDiagnostic } from '../plan/check.ts';
-import { lowerPlan } from '../plan/lower.ts';
-import type { LoweredBundle } from '../plan/lower.ts';
 import type { AuthoringAdapter, ConversationLine } from './adapter.ts';
 import { createBaseResolver } from './base.ts';
 import type { KnownBase } from './base.ts';
@@ -32,6 +28,10 @@ import { prepareCandidate } from './candidate.ts';
 import { parsePreviewFixtures } from './fixtures.ts';
 import type { PreviewFixtures } from './fixtures.ts';
 import { nextPhase, refusal } from './loop.ts';
+import { checkPlan } from './plan/check.ts';
+import type { PlanDiagnostic } from './plan/check.ts';
+import { lowerPlan } from './plan/lower.ts';
+import type { LoweredBundle } from './plan/lower.ts';
 import { previewOf } from './preview.ts';
 import { SYSTEM_PROMPT } from './prompt.ts';
 import { changesOf, reviewOf } from './review.ts';

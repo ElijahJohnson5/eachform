@@ -10,7 +10,7 @@
 import { canonicalize } from '@eachform/protocol';
 import type { FeaturePlan, PlanView } from '@eachform/protocol';
 
-import { isCollectionView, isResourceView, pageViews, viewOperations } from '../plan/binding.ts';
+import { isCollectionView, isResourceView, pageViews, viewOperations } from './plan/binding.ts';
 
 export interface DraftReviewPage {
   readonly id: string;
