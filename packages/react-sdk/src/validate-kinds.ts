@@ -99,7 +99,10 @@ export function queryOrder(value: unknown, path: string, fieldPattern: RegExp): 
   const field = patterned(raw['field'], `${path}/field`, fieldPattern, LIMITS.maxNameLength);
   return raw['direction'] === undefined
     ? { field }
-    : { field, direction: enumValue(raw['direction'], `${path}/direction`, ['asc', 'desc']) };
+    : {
+        field,
+        direction: enumValue(raw['direction'], `${path}/direction`, ['asc', 'desc'] as const),
+      };
 }
 
 /** One field kind node. */
