@@ -18,7 +18,6 @@ import { join, resolve } from 'node:path';
 import { digestJson } from '@eachform/protocol';
 
 import type { CommandIo } from './commands.ts';
-import { DEV_CONFIG, readDevConfig, writeDevConfigPins } from './dev-config.ts';
 import type { DevConfig } from './dev-config.ts';
 import {
   LABEL_APP,
@@ -37,6 +36,8 @@ import {
   waitHealthy,
 } from './dev-docker.ts';
 import type { DevIo } from './dev-io.ts';
+import { legacyNote, readDevSettings, writeDevPins, writeGeneratedConfig } from './dev-project.ts';
+import type { DevSettings } from './dev-project.ts';
 import {
   STATE_DIR,
   assembleRuntimeConfig,
@@ -92,13 +93,21 @@ function stepper(io: DevIo): (label: string) => void {
   };
 }
 
-function requirePins(config: DevConfig): KitPins {
+function requirePins(config: DevConfig, file: string): KitPins {
   if (config.pins === undefined) {
     throw new CliError(
-      `${DEV_CONFIG} pins no dev kit yet. Put the kit from your Eachform provider at "${config.kit}", review it and record its pins with: npx eachform dev trust (then commit ${DEV_CONFIG}).`,
+      `${file} pins no dev kit yet. Put the kit from your Eachform provider at "${config.kit}", review it and record its pins with: npx eachform dev trust (then commit ${file}).`,
+      { code: 'EF0402' },
     );
   }
   return config.pins;
+}
+
+/** The app's dev settings (the deprecation note for `eachform.dev.json` on stderr). */
+async function settingsOf(io: DevIo): Promise<{ settings: DevSettings; appDir: string }> {
+  const settings = await readDevSettings(io.cwd);
+  if (settings.source === 'legacy') io.stderr(legacyNote(io.cwd));
+  return { settings, appDir: settings.project?.root ?? io.cwd };
 }
 
 // --- Commands -----------------------------------------------------------------------------------
@@ -111,9 +120,9 @@ export interface DevOptions {
 export async function devUp(io: DevIo, options: DevOptions = {}): Promise<void> {
   const step = stepper(io);
   checkNode(io.nodeVersion);
-  const appDir = io.cwd;
-  const config = await readDevConfig(appDir);
-  const pins = requirePins(config);
+  const { settings, appDir } = await settingsOf(io);
+  const { config } = settings;
+  const pins = requirePins(config, settings.file);
   const kitDir = resolve(appDir, options.kit ?? config.kit);
   const platform = await dockerPreflight(io);
   step(`Node ${io.nodeVersion}, Docker daemon ${platform}`);
@@ -125,7 +134,7 @@ export async function devUp(io: DevIo, options: DevOptions = {}): Promise<void> 
     );
   }
   await verifyInstalledSdk(appDir, kit);
-  step(`kit matches the pins in ${DEV_CONFIG} (kit ${pins.kit})`);
+  step(`kit matches the pins in ${settings.file} (kit ${pins.kit})`);
 
   if (/[,"]/u.test(appDir)) {
     throw new CliError(
@@ -136,6 +145,7 @@ export async function devUp(io: DevIo, options: DevOptions = {}): Promise<void> 
   const secret = ensureKey(state);
   const next = join(state, 'runtime.next');
   const current = join(state, 'runtime');
+  await writeGeneratedConfig(appDir, settings);
   const pinned = await assembleRuntimeConfig(appDir, config, kit, next);
   for (const [id, digest] of Object.entries(pins.fixtures)) {
     const feature = pinned.features[id];
@@ -182,7 +192,7 @@ export async function devUp(io: DevIo, options: DevOptions = {}): Promise<void> 
   // Before a possibly slow image load: fail fast on a taken port.
   if (await io.portInUse(port)) {
     throw new CliError(
-      `port ${port} on 127.0.0.1 is already in use by another program, so the runtime cannot be published there. Stop that program, or choose another port with "runtimePort" in ${DEV_CONFIG}, then run this again.`,
+      `port ${port} on 127.0.0.1 is already in use by another program, so the runtime cannot be published there. Stop that program, or choose another port with "runtimePort" in ${settings.file}, then run this again.`,
     );
   }
   const imageId = await ensureImage(io, kit, step);
@@ -223,7 +233,7 @@ export async function devUp(io: DevIo, options: DevOptions = {}): Promise<void> 
       /port is already allocated|address already in use|bind for [^ ]+ failed/iu.test(run.stderr)
     ) {
       throw new CliError(
-        `port ${port} on 127.0.0.1 is already in use, so Docker could not publish the runtime there (${firstLine(run.stderr)}). Stop the program using it, or choose another port with "runtimePort" in ${DEV_CONFIG}, then run this again.`,
+        `port ${port} on 127.0.0.1 is already in use, so Docker could not publish the runtime there (${firstLine(run.stderr)}). Stop the program using it, or choose another port with "runtimePort" in ${settings.file}, then run this again.`,
       );
     }
     throw new CliError(`docker run failed: ${firstLine(run.stderr || run.stdout)}`);
@@ -263,8 +273,8 @@ export async function devDown(io: DevIo, options: { purge?: boolean } = {}): Pro
 
 /** `eachform dev status`. Exit code 1 when the runtime is not running and healthy. */
 export async function devStatus(io: DevIo): Promise<void> {
-  const appDir = io.cwd;
-  const config = await readDevConfig(appDir);
+  const { settings, appDir } = await settingsOf(io);
+  const { config } = settings;
   await dockerPreflight(io);
   const name = containerName(appDir, config.runtimePort);
   const state = await inspectContainer(io, name);
@@ -277,19 +287,18 @@ export async function devStatus(io: DevIo): Promise<void> {
   );
   const health = state?.running === true ? await io.getJson(`${url}/v1/health`, 2000) : undefined;
   io.stdout(`runtime:   ${url} ${isHealthy(health) ? 'healthy' : 'not healthy'}`);
-  if (!isHealthy(health))
-    throw new CliError('the dev runtime is not running; start it with eachform dev up');
+  if (!isHealthy(health)) throw new CliError('the dev runtime is not running', { code: 'EF0171' });
 }
 
-/** `eachform dev trust`: check a kit and record its pins in `eachform.dev.json`. */
+/** `eachform dev trust`: check a kit and record its pins in `eachform.json` (`dev.pins`). */
 export async function devTrust(io: DevIo, options: DevOptions = {}): Promise<void> {
-  const appDir = io.cwd;
-  const config = await readDevConfig(appDir);
+  const { settings, appDir } = await settingsOf(io);
+  const { config } = settings;
   const kitDir = resolve(appDir, options.kit ?? config.kit);
   const { pins, manifest } = await pinsForKit(kitDir);
   for (const id of config.fixtures) {
     if (pins.fixtures[id] === undefined)
-      throw new CliError(`the kit has no fixture ${id}, which ${DEV_CONFIG} uses`);
+      throw new CliError(`the kit has no fixture ${id}, which ${settings.file} uses`);
   }
   io.stdout(`kit ${kitDir}`);
   io.stdout(
@@ -302,10 +311,10 @@ export async function devTrust(io: DevIo, options: DevOptions = {}): Promise<voi
   for (const [name, digest] of Object.entries(pins.sdk)) io.stdout(`  ${name} ${digest}`);
   for (const [id, digest] of Object.entries(pins.fixtures)) io.stdout(`  fixture ${id} ${digest}`);
   if (config.pins !== undefined && JSON.stringify(config.pins) === JSON.stringify(pins)) {
-    io.stdout(`${DEV_CONFIG} already pins this kit`);
+    io.stdout(`${settings.file} already pins this kit`);
     return;
   }
-  const path = await writeDevConfigPins(appDir, pins);
+  const path = await writeDevPins(settings, appDir, pins);
   io.stdout(
     `${config.pins === undefined ? 'pinned' : 'replaced the pins with'} this kit in ${path}. Review the change and commit it.`,
   );
