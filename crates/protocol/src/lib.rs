@@ -72,9 +72,12 @@ pub use installations::{
 pub use json::parse_strict;
 pub use limits::{Limits, check_limits};
 pub use publish_policy::{
-    AllTenants, AutoPublish, FactKinds, MANDATORY_FLOORS, Outcome, PUBLISH_POLICY_VERSION,
-    PolicyFloors, PolicyLimits, PolicyMatch, PolicyPreview, PolicyRule, PolicyTenants, Preset,
-    PreviewData, PublishPolicy, Publishers,
+    AllTenants, AutoPublish, DEFAULT_LIMITS, DecisionReason, FactDecision, FactKinds,
+    MANDATORY_FLOORS, NO_REVIEW_ACTIONS_RULE, Outcome, PUBLISH_POLICY_VERSION, PolicyDecision,
+    PolicyFloors, PolicyInputs, PolicyLimits, PolicyMatch, PolicyPreview, PolicyRule,
+    PolicyTenants, Preset, PreviewData, PublishPolicy, Publishers, evaluate_policy, matches,
+    open as open_policy, preset as policy_preset, publish_policy_digest,
+    recommended as recommended_policy, review_everything as review_everything_policy,
 };
 pub use semantic::{
     MAX_BUTTONS, MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS, MAX_LIST_ITEMS,
