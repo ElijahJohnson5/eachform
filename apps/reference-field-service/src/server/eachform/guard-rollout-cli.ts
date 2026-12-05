@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { getDb } from '../db/client.ts';
 import type { GuardRef } from '../db/schema.ts';
 import { ENFORCED_HOOK, checkCompletionReceipt, readEnforcement } from './guard-enforcement.ts';
+import { resend } from './guard-rollout-report.ts';
 import {
   ACTIVATION_DEFAULTS,
   activate,
@@ -33,6 +34,9 @@ Commands (ADR-0021; each locks the organization's enforcement row and records an
       Database only (works with management and the runtimes down).
   status
       Print the enforcement state and recorded readiness as JSON.
+  report
+      Send the Console the state the latest step left (each step that changes the state sends
+      it on its own; this re-sends after a restart or a failed report, recorded once).
   check-receipt --member <name> --receipt <token> --request <sha256 hex> --trace <trace id>
       Check whether a receipt could authorize a completion now (it never completes anything).
 
@@ -149,6 +153,12 @@ export async function runGuardRollout(argv: readonly string[], out: Output): Pro
       case 'status':
         out.log(JSON.stringify(await status(db, target), null, 2));
         return 0;
+      case 'report': {
+        const id = await db.transaction(async (tx) => tenantIdOf(tx, target.tenant));
+        const sent = await resend(db, id, target);
+        out.log(sent.line);
+        return sent.ok ? 0 : 1;
+      }
       case 'check-receipt':
         return await checkReceiptCommand(out, target, values);
       default:
