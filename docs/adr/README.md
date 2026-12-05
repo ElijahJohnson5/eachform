@@ -34,5 +34,6 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0026](0026-mixed-plans-and-provider-evidence.md)                 | One plan for pages and guards; provider evidence gates guard approval; active means enforced           | accepted (reference); parts tentative    |
 | [0027](0027-publish-policy-and-auto-publish.md)                   | Publish policy and auto-publish: change facts, a pure evaluator, permit/review/deny under the env lock | proposed; implemented (E1-a, E1-b)       |
 | [0028](0028-studio-package-and-placement-modes.md)                | `@eachform/studio`: one Studio app as a page or a drawer, one status model, host-decided publishing    | proposed                                 |
+| [0029](0029-plan-operations-and-tool-based-authoring.md)          | PlanOp v1: typed edits by stable ID, atomic checked batches, changelog, undo, rebase; evals            | proposed; implemented (E3-a)             |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).

@@ -436,8 +436,9 @@ run = "pnpm -C tests/e2e exec vitest run --config vitest.managed.config.ts"
 # eachform_control_e2e_plan_guards, eachform_control_e2e_studio_authoring,
 # eachform_control_e2e_studio_draft_publish, eachform_control_e2e_studio_refine,
 # eachform_control_e2e_installation_compliance and eachform_control_e2e_studio_auto_publish,
-# all recreated).
-env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/fieldservice_test?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
+# all recreated). E2E_APP_DATABASE names another app database the fieldservice_test role owns, so
+# parallel worktrees can run managed specs without resetting each other's.
+env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/{{env.E2E_APP_DATABASE | default(value='fieldservice_test')}}?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 env.E2E_CONTROL_ADMIN_URL = "postgres://eachform_control_test:{{env.EACHFORM_CONTROL_TEST_DB_PASSWORD | default(value='eachform_control_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/postgres?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 env.NEXT_TELEMETRY_DISABLED = "1"
 
