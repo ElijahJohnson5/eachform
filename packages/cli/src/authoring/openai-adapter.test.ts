@@ -90,7 +90,30 @@ describe('createOpenAiAdapter', () => {
     [
       'an HTTP error',
       Response.json({ error: { message: `bad key ${KEY}` } }, { status: 401 }),
-      /HTTP 401/,
+      /HTTP 401$/,
+    ],
+    [
+      'a rejected request, with its code and param',
+      Response.json(
+        {
+          error: {
+            message: `no such model, key ${KEY}`,
+            code: 'model_not_found',
+            param: 'model',
+            type: 'invalid_request_error',
+          },
+        },
+        { status: 400 },
+      ),
+      /HTTP 400 \(model_not_found, model\)$/,
+    ],
+    [
+      'a rejected request whose code is free text',
+      Response.json(
+        { error: { message: 'x', code: `key ${KEY} is bad`, param: null } },
+        { status: 400 },
+      ),
+      /HTTP 400$/,
     ],
     [
       'an incomplete response',
