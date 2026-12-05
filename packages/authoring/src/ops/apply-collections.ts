@@ -8,15 +8,8 @@
 
 import type { FeaturePlan, FieldSchema, PlanCollection } from '@eachform/protocol';
 
-import {
-  collectionOf,
-  fieldSchemaOf,
-  isEditField,
-  pageOf,
-  recordFieldOf,
-  viewOf,
-  viewsOver,
-} from './access.ts';
+import { collectionOf, fieldSchemaOf, pageOf, recordFieldOf, viewOf, viewsOver } from './access.ts';
+import { choiceWords, choiceWordsFor } from './describe.ts';
 import {
   choices,
   exists,
@@ -177,10 +170,15 @@ export function addField(plan: FeaturePlan, op: AddFieldOp, context: ApplyContex
         'Leave it out of showIn.',
       );
     }
+    // A choice reads in words wherever it shows ("High", not `high`) until labelled otherwise.
+    const options =
+      op.schema.type === 'string' && op.schema.enum !== undefined
+        ? { options: choiceWordsFor(op.schema.enum) }
+        : {};
     const entry: ViewField =
       view.kind === 'list' || view.kind === 'detail'
-        ? { label: op.label, value: { field: op.field } }
-        : { field: op.field, label: op.label };
+        ? { label: op.label, value: { field: op.field }, ...options }
+        : { field: op.field, label: op.label, ...options };
     view.fields.push(entry);
   }
   const properties = Object.entries(collection.record.properties);
@@ -289,11 +287,11 @@ function choiceField(
   return { values: schema.enum };
 }
 
-/** Form entries (edit and action controls) of `field` that label its choices. */
+/** Entries (form controls and shown values) of `field` that label its choices. */
 function optionEntries(plan: FeaturePlan, collection: string, name: string) {
   return viewsOver(plan, collection).flatMap(({ view }) =>
     view.fields.filter(
-      (entry) => isEditField(entry) && entry.field === name && entry.options !== undefined,
+      (entry) => recordFieldOf(entry) === name && 'options' in entry && entry.options !== undefined,
     ),
   );
 }
@@ -310,7 +308,7 @@ export function addEnumValue(plan: FeaturePlan, op: AddEnumValueOp): Result {
     return exists(
       'choice',
       `field \`${op.field}\` already has the choice \`${op.value}\``,
-      'Choose another value; to change how a choice reads, change the options of the form fields with setViewFields.',
+      'Choose another value; to change how a choice reads, change the options of the fields showing it with setViewFields.',
     );
   }
   const position = op.before === undefined ? values.length : values.indexOf(op.before);
@@ -322,9 +320,10 @@ export function addEnumValue(plan: FeaturePlan, op: AddEnumValueOp): Result {
     );
   }
   values.splice(position, 0, op.value);
-  if (op.label !== undefined) {
-    for (const entry of optionEntries(plan, op.collection, op.field)) {
-      if ('options' in entry && entry.options) entry.options[op.value] = op.label;
+  // Where the other choices read as labels, the new one does too: as given, or in words.
+  for (const entry of optionEntries(plan, op.collection, op.field)) {
+    if ('options' in entry && entry.options) {
+      entry.options[op.value] = op.label ?? choiceWords(op.value);
     }
   }
   return undefined;

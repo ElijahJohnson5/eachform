@@ -48,7 +48,7 @@ renderer's inputs and client checks call the same functions, so their answers ca
 **Distinct UI nodes so hosts can map them.** `dateInput`, `dateTimeInput`, `moneyInput`,
 `textArea` and `referenceSelect` render as the host components `DateInput`, `DateTimeInput`,
 `MoneyInput`, `TextArea` and `ReferenceSelect`, with SDK defaults. `keyValue` items take a
-`format` (date, dateTime, money, reference) for display. `eachform doctor` warns (EF0154) when an
+`format` (date, dateTime, money, reference, choice) for display. `eachform doctor` warns (EF0154) when an
 app styles `Input` but leaves these to the defaults.
 
 **References resolve on the server from the catalog.** A reference to `entity` can be authored
@@ -73,9 +73,18 @@ says "adds the choice “urgent” to priority on tasks". `addEnumValue` therefo
 fields. Removing or renaming a value stays `property_changed` (breaking): `removeEnumValue` refuses
 a published value and still removes one added in the draft.
 
-**Determinism.** Lowering adds `format` and the new nodes only for kinded fields, and action inputs
-ignore kinds, so plans without kinds lower to byte-identical revisions and existing digests are
-unchanged.
+**Choices read as labels everywhere.** A plan's shown value may carry `options` (value → label)
+like a form control; lowering turns it into a `choice` format, so lists and details show
+"High" rather than the stored `high`. The checker accepts labels only for values of a record
+field's `enum`. Studio's "+ Field" keeps the choices as written; `addField` with `showIn`, and a
+hidden choice field shown again, label each value as other entries do or in words (`high` →
+"High", `in_progress` → "In progress"; a value that is not all lower case reads as written);
+`addEnumValue` labels the new value in every entry that labels the others, as given or in
+words. Badges already show enum-like values in words.
+
+**Determinism.** Lowering adds `format` and the new nodes only for kinded fields and for shown
+values with `options`, and action inputs ignore kinds, so plans without either lower to
+byte-identical revisions and existing digests are unchanged.
 
 **Plain words.** Studio's "+ Field" offers only what the catalog's `storage.fieldTypes` lists:
 Short text, Long text, Number, Whole number, Amount of money (with a currency), Yes or no, Choice

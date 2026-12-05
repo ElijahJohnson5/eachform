@@ -59,6 +59,17 @@ export function kindControlNode(
   }
 }
 
+/**
+ * The `format` of a shown choice whose entry labels its values, or `undefined` without labels:
+ * plans without `options` lower as before, so their digests stay the same.
+ */
+export function choiceFormat(
+  options: Readonly<Record<string, string | undefined>> | undefined,
+): unknown {
+  if (options === undefined || Object.keys(options).length === 0) return undefined;
+  return { kind: 'choice', labels: options };
+}
+
 /** The `format` of a displayed record field with a kind, if `binding` is one. */
 export function displayFormat(
   binding: PlanBinding,

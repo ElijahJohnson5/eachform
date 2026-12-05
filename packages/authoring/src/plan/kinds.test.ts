@@ -247,3 +247,48 @@ describe('lowerPlan with field kinds', () => {
     expect(json).not.toContain('refJob');
   });
 });
+
+/** The kind plan whose list also shows `urgency`, labelled by `options` when given. */
+function choicePlan(host: StorageHost, options?: Record<string, string>): FeaturePlan {
+  return kindPlan(host, (plan) => {
+    const list = plan.pages['job-notes']?.views?.[0];
+    if (list?.kind !== 'list' || !('collection' in list)) throw new Error('no list');
+    const shown = { label: 'Urgency', value: { field: 'urgency' } };
+    list.fields.push(options === undefined ? shown : { ...shown, options });
+  });
+}
+
+describe('choice labels in lists and details', () => {
+  it('show the label of a labelled choice, and an unlabelled one as before', () => {
+    const host = kindHost();
+    const labelled = choicePlan(host, { low: 'Low', high: 'Needs it today' });
+    expect(run(host, labelled).ok).toBe(true);
+    expect(nodes(tree(host, labelled, 'job-notes').root)).toContainEqual({
+      label: 'Urgency',
+      value: { bind: 'item.body.urgency' },
+      format: { kind: 'choice', labels: { low: 'Low', high: 'Needs it today' } },
+    });
+    expect(nodes(tree(host, choicePlan(host), 'job-notes').root)).toContainEqual({
+      label: 'Urgency',
+      value: { bind: 'item.body.urgency' },
+    });
+  });
+
+  it('refuse labels for values the field lacks, or for a field that is no choice', () => {
+    const host = kindHost();
+    const unknown = run(host, choicePlan(host, { urgent: 'Urgent' }));
+    expect(codes(unknown)).toContain(
+      'plan.field.options /pages/job-notes/views/0/fields/5/options',
+    );
+    const plain = kindPlan(host, (plan) => {
+      const list = plan.pages['job-notes']?.views?.[0];
+      if (list?.kind !== 'list' || !('collection' in list)) throw new Error('no list');
+      list.fields.push({ label: 'Due', value: { field: 'due' }, options: { x: 'X' } });
+      list.fields.push({ label: 'Note', value: { const: 'x' }, options: { x: 'X' } });
+    });
+    expect(codes(run(host, plain))).toEqual([
+      'plan.field.options /pages/job-notes/views/0/fields/5/options',
+      'plan.field.options /pages/job-notes/views/0/fields/6/options',
+    ]);
+  });
+});

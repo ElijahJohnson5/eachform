@@ -11,7 +11,6 @@ import {
   collectionOf,
   fieldSchemaOf,
   isCollectionView,
-  isEditField,
   pageOf,
   recordFieldOf,
   viewOf,
@@ -52,21 +51,62 @@ export function fieldLabel(plan: FeaturePlan, collection: string, field: string)
   return schema?.title ?? words(field);
 }
 
-/** How a choice reads: its option label in a form, or the value in words. */
+/**
+ * How a new choice reads when nobody said (ADR-0035): a value in lower case in words with a
+ * capital (`high` → "High", `in_progress` → "In progress"); any other value as it was written.
+ */
+export function choiceWords(value: string): string {
+  if (value !== value.toLowerCase()) return value;
+  const spaced = value.replaceAll(/[_-]+/g, ' ').trim();
+  if (spaced === '') return value;
+  return `${spaced.charAt(0).toUpperCase()}${spaced.slice(1)}`;
+}
+
+/** Labels for each of `values` as they read when nobody said ({@link choiceWords}). */
+export function choiceWordsFor(values: readonly string[]): Record<string, string> {
+  return Object.fromEntries(values.map((value) => [value, choiceWords(value)]));
+}
+
+/** A choice's option label in a form or a list, if any entry of the field gives one. */
+function labelledChoice(
+  plan: FeaturePlan,
+  collection: string,
+  field: string,
+  value: string,
+): string | undefined {
+  for (const { view } of viewsOver(plan, collection)) {
+    for (const entry of view.fields) {
+      if (recordFieldOf(entry) !== field || !('options' in entry) || !entry.options) continue;
+      const label = Object.hasOwn(entry.options, value) ? entry.options[value] : undefined;
+      if (label !== undefined) return label;
+    }
+  }
+  return undefined;
+}
+
+/** How a choice reads: its option label in a form or a list, or the value in words. */
 export function choiceLabel(
   plan: FeaturePlan,
   collection: string,
   field: string,
   value: string,
 ): string {
-  for (const { view } of viewsOver(plan, collection)) {
-    for (const entry of view.fields) {
-      if (!isEditField(entry) || entry.field !== field || entry.options === undefined) continue;
-      const label = Object.hasOwn(entry.options, value) ? entry.options[value] : undefined;
-      if (label !== undefined) return label;
-    }
-  }
-  return words(value);
+  return labelledChoice(plan, collection, field, value) ?? words(value);
+}
+
+/** Options for a new entry of a choice field: each value's label elsewhere, or in words. */
+export function choiceOptions(
+  plan: FeaturePlan,
+  collection: string,
+  field: string,
+  values: readonly string[],
+): Record<string, string> {
+  return Object.fromEntries(
+    values.map((value) => [
+      value,
+      labelledChoice(plan, collection, field, value) ?? choiceWords(value),
+    ]),
+  );
 }
 
 /** The kind of value a field holds, in words. */

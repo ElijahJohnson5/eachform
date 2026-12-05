@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { apply, equipment, errors, lines, roundTrip } from './test-support.ts';
+import { applied, apply, equipment, errors, lines, roundTrip } from './test-support.ts';
 import type { AddFieldOp, PlanOp } from './types.ts';
 
 // --- Field kinds and list order (ADR-0035) -------------------------------------------------------
@@ -87,5 +87,28 @@ describe('field kinds in plan operations', () => {
     expect(lines(cleared).at(-1)).toBe('Equipment on this job now lists the newest records last');
     const bad: PlanOp = { ...sort, sort: { field: 'nothing' } };
     expect(errors(apply(equipment, [bad]))).toEqual(['0 plan.sort.field']);
+  });
+
+  it('labels a new choice field where it shows, and a new choice in words or as given', () => {
+    const urgent: PlanOp = {
+      op: 'addEnumValue',
+      collection: 'equipment',
+      field: 'priority',
+      value: 'urgent',
+    };
+    const asGiven: PlanOp = { ...urgent, value: 'asap', label: 'ASAP!' };
+    const views = applied(equipment, [priority, urgent, asGiven]).plan.pages['job-equipment']
+      ?.views;
+    const labels = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent', asap: 'ASAP!' };
+    expect(views?.[0]?.fields.at(-1)).toEqual({
+      label: 'Priority',
+      value: { field: 'priority' },
+      options: labels,
+    });
+    expect(views?.[1]?.fields.at(-1)).toEqual({
+      field: 'priority',
+      label: 'Priority',
+      options: labels,
+    });
   });
 });

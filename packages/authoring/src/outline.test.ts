@@ -40,6 +40,25 @@ describe('edit-mode outline: field kinds (ADR-0035)', () => {
     );
   });
 
+  it('shows a hidden choice field again with its choices as they read', () => {
+    const plan = structuredClone(equipment);
+    const items = plan.pages['job-equipment']?.views?.find((v) => v.id === 'items');
+    if (items === undefined) throw new Error('no items view');
+    const at = items.fields.findIndex(
+      (entry) => 'value' in entry && entry.value.field === 'status',
+    );
+    items.fields.splice(at, 1);
+    const outline = outlineOf(plan, host, plan);
+    const list = outline.pages
+      .find((p) => p.id === 'job-equipment')
+      ?.views.find((v) => v.id === 'items');
+    expect(list?.hidden.find((field) => field.field === 'status')?.entry).toEqual({
+      label: 'Status',
+      value: { field: 'status' },
+      options: { ok: 'OK', needs_attention: 'Needs attention', out_of_service: 'Out of service' },
+    });
+  });
+
   it('gives a list of records its filter, its order and what it may be sorted by', () => {
     const order = view('job-equipment', 'items').order;
     expect(order?.where).toEqual({ jobId: { context: 'jobId' } });

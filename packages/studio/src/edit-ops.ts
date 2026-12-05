@@ -98,8 +98,8 @@ export function fieldName(label: string, view: OutlineView): string {
 }
 
 /**
- * "+ Field" (field kinds: `edit-kinds.ts`). A choice field on a form also keeps the choices as
- * they were written, as the form's option labels.
+ * "+ Field" (field kinds: `edit-kinds.ts`). A choice field keeps the choices as they were
+ * written, as the labels its form or list shows.
  */
 export function addField(
   page: OutlinePage,
@@ -120,15 +120,16 @@ export function addField(
     ...(input.required && view.requiredAllowed ? { required: true } : {}),
   };
   const form = view.kind === 'edit' || view.kind === 'create';
-  if (input.type === 'choice' && form) {
+  if (input.type === 'choice') {
     const options = Object.fromEntries(
       (input.choices ?? []).map((choice) => [choiceValue(choice), choice]),
     );
+    const entry = form ? { field, label, options } : { label, value: { field }, options };
     return batch(add, {
       op: 'setViewFields',
       page: page.id,
       view: view.id,
-      fields: [...view.fields.map((shown) => shown.entry), { field, label, options }],
+      fields: [...view.fields.map((shown) => shown.entry), entry],
     });
   }
   return batch({ ...add, showIn: [{ page: page.id, view: view.id }] });

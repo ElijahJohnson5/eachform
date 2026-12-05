@@ -192,6 +192,32 @@ describe('"+ Field" field kinds', () => {
     });
   });
 
+  it('adds a choice field to a list reading as its choices were written', async () => {
+    const { onEdit, edit } = panel();
+    const list = within(edit).getByRole('region', { name: 'List' });
+    await userEvent.click(within(list).getByRole('button', { name: /Add a field/ }));
+    await userEvent.type(within(list).getByLabelText('Name'), 'Stage');
+    await userEvent.selectOptions(within(list).getByLabelText('Type'), 'Choice from a list');
+    await userEvent.type(within(list).getByLabelText('Choices'), 'To do, In review');
+    await userEvent.click(within(list).getByRole('button', { name: 'Add field' }));
+    expect(onEdit.mock.calls[0]?.[0]).toMatchObject({
+      ops: [
+        { op: 'addField' },
+        {
+          op: 'setViewFields',
+          view: 'items',
+          fields: expect.arrayContaining([
+            {
+              label: 'Stage',
+              value: { field: 'stage' },
+              options: { to_do: 'To do', in_review: 'In review' },
+            },
+          ]),
+        },
+      ],
+    });
+  });
+
   it('sorts a list from a labelled control, keeping its filter', async () => {
     const { onEdit, edit } = panel();
     const order = within(edit).getByLabelText('Order');

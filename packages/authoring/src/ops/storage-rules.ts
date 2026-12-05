@@ -123,7 +123,7 @@ export function choiceRefusal(collection: string, field: string): OpFailure {
   return failure(
     'ops.storage.property_changed',
     `field \`${field}\` of \`${collection}\` is published: records may hold this choice, so it cannot be removed or renamed`,
-    'Keep the choice; add new choices with addEnumValue, and change how a choice reads with the options of the form fields (setViewFields).',
+    'Keep the choice; add new choices with addEnumValue, and change how a choice reads with the options of the fields showing it (setViewFields).',
   );
 }
 

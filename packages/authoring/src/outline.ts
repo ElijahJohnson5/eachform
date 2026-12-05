@@ -18,7 +18,7 @@ import {
   viewIdOf,
   viewsOf,
 } from './ops/access.ts';
-import { choiceLabel, fieldLabel, sortWords, words } from './ops/describe.ts';
+import { choiceLabel, choiceOptions, fieldLabel, sortWords, words } from './ops/describe.ts';
 import type { ViewField } from './ops/types.ts';
 
 export interface OutlineField {
@@ -106,8 +106,14 @@ function fieldOf(entry: ViewField, kind: PlanView['kind']): OutlineField {
 }
 
 /** The entry a hidden record field gets when it is shown again in a view of `kind`. */
-function shownEntry(field: string, label: string, kind: PlanView['kind']): ViewField {
-  return isForm(kind) ? { field, label } : { label, value: { field } };
+function shownEntry(
+  field: string,
+  label: string,
+  kind: PlanView['kind'],
+  options: Readonly<Record<string, string>> | undefined,
+): ViewField {
+  const labels = options === undefined ? {} : { options };
+  return isForm(kind) ? { field, label, ...labels } : { label, value: { field }, ...labels };
 }
 
 function viewOutline(
@@ -129,7 +135,18 @@ function viewOutline(
           .filter((name) => !shown.has(name) && name !== definition.anchor.field)
           .map((name) => {
             const label = fieldLabel(plan, collection, name);
-            return fieldOf(shownEntry(name, label, view.kind), view.kind);
+            const schema = definition.record.properties[name];
+            // Shown again, a choice reads as it does elsewhere (or in words), not as stored.
+            const options =
+              schema?.type === 'string' && schema.enum !== undefined
+                ? choiceOptions(plan, collection, name, schema.enum)
+                : undefined;
+            return withChoices(
+              plan,
+              collection,
+              definition,
+              fieldOf(shownEntry(name, label, view.kind, options), view.kind),
+            );
           })
       : [];
   return {

@@ -58,7 +58,7 @@ import type {
 import { actionForm, stepActions } from './action-lower.ts';
 import { bindingKind, isResourceView, pageViews } from './binding.ts';
 import { controlFor } from './controls.ts';
-import { displayFormat, kindControlNode } from './kind-lower.ts';
+import { choiceFormat, displayFormat, kindControlNode } from './kind-lower.ts';
 import { referenceSource } from './references.ts';
 import type { ReferenceSource } from './references.ts';
 
@@ -162,9 +162,9 @@ function fieldsNode(fields: readonly DisplayField[], scope: Scope): unknown {
       });
     } else {
       const format =
-        scope.record && scope.properties !== undefined
+        (scope.record && scope.properties !== undefined
           ? displayFormat(field.value, scope.properties, scope.reference)
-          : undefined;
+          : undefined) ?? choiceFormat(field.options);
       rows.push({ label: field.label, value, ...(format === undefined ? {} : { format }) });
     }
   }

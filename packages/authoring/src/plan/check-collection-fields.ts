@@ -66,6 +66,10 @@ export function checkCollectionFields(scope: CollectionViewScope): void {
       displayed(field.value, `${at}/value`);
       const shown = bindingKind(field.value);
       if (shown.kind === 'field') checkReferenceField(scope, shown.path, `${at}/value`);
+      if (field.options !== undefined) {
+        const property = shown.kind === 'field' ? record.properties[shown.path] : undefined;
+        checkOptions(scope, field.options, property, shown.kind === 'field' ? shown.path : '', at);
+      }
       continue;
     }
     const property = record.properties[field.field];
@@ -112,24 +116,41 @@ export function checkCollectionFields(scope: CollectionViewScope): void {
         `Edit fields of the supported types (${list(page.storage?.fieldTypes ?? ['string', 'enum', 'integer', 'number', 'boolean'])}): ${list(editable)}.`,
       );
     } else if (field.options !== undefined) {
-      const values = control.kind === 'select' ? control.values : [];
-      const unknown = Object.keys(field.options).filter((value) => !values.includes(value));
-      if (control.kind !== 'select' || unknown.length > 0) {
-        report(
-          'plan.field.options',
-          `${at}/options`,
-          control.kind === 'select'
-            ? `options label values field \`${field.field}\` does not have: ${list(unknown)}`
-            : `field \`${field.field}\` is not an enum, so it has no options to label`,
-          control.kind === 'select'
-            ? `Label only its enum values: ${list([...values])}.`
-            : 'Remove options.',
-        );
-      }
+      checkOptions(scope, field.options, property, field.field, at);
     }
   }
   if (view.kind === 'create') checkCreateSet(scope, edited);
   checkLinks(ctx, view.links, vat, (binding, at) => displayed(binding, at));
+}
+
+/**
+ * `options` of a form control or a shown value: labels for values of `field`, a record field
+ * that is an enum (a shown value's field is `''` when it binds no record field).
+ */
+function checkOptions(
+  scope: CollectionViewScope,
+  options: Readonly<Record<string, string | undefined>>,
+  property: PlanCollection['record']['properties'][string] | undefined,
+  field: string,
+  at: string,
+): void {
+  const found = property === undefined ? undefined : controlFor(property);
+  const control = found === undefined || 'problem' in found ? undefined : found;
+  const values = control?.kind === 'select' ? control.values : [];
+  const unknown = Object.keys(options).filter((value) => !values.includes(value));
+  if (control?.kind === 'select' && unknown.length === 0) return;
+  scope.ctx.report(
+    'plan.field.options',
+    `${at}/options`,
+    control?.kind === 'select'
+      ? `options label values field \`${field}\` does not have: ${list(unknown)}`
+      : field === ''
+        ? 'only a record field that is an enum has options to label'
+        : `field \`${field}\` is not an enum, so it has no options to label`,
+    control?.kind === 'select'
+      ? `Label only its enum values: ${list([...values])}.`
+      : 'Remove options.',
+  );
 }
 
 /** A displayed value of a collection view: a literal, the route context or a scalar record field. */
