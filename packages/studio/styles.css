@@ -2487,3 +2487,90 @@
     outline: 2px solid Highlight;
   }
 }
+
+/* Live preview (E4) ----------------------------------------------------------------------------- */
+
+/* Which data the stage shows: the organization's own (live, read only) or a simulated role's. */
+.ef-preview__data {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--ef-radius-small);
+  background: var(--ef-color-sunken);
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ef-preview__data::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentcolor;
+  border-radius: 50%;
+}
+
+.ef-preview__data--live {
+  background: var(--ef-color-success-soft);
+  color: var(--ef-color-success);
+}
+
+.ef-preview__data--live::before {
+  background: currentcolor;
+}
+
+/* The host's link, drawn as itself; its click moves the preview instead. */
+.ef-preview-link {
+  display: contents;
+}
+
+/* The draft also shows on the page behind the drawer. */
+.ef-inplace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px dashed var(--ef-color-marker);
+  border-radius: var(--ef-radius-small);
+  background: var(--ef-color-marker-soft);
+}
+
+.ef-inplace__text {
+  flex: 1 1 14rem;
+  font-size: 0.8125rem;
+}
+
+/* Studio stepped aside: one bar to come back, over the page and out of its way. */
+.ef-peek {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483000;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  max-width: min(34rem, calc(100vw - 32px));
+  padding: 10px 10px 10px 16px;
+  border: 1px solid var(--ef-color-line-strong);
+  border-left: 4px solid var(--ef-color-marker);
+  border-radius: var(--ef-radius);
+  background: var(--ef-color-surface);
+  color: var(--ef-color-ink);
+  box-shadow: var(--ef-shadow-raised);
+  font-size: 0.875rem;
+  animation: ef-rise 160ms ease-out;
+}
+
+.ef-peek__text {
+  flex: 1 1 14rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-peek {
+    animation: none;
+  }
+}

@@ -3,12 +3,20 @@
 // The Editor's preview pane: the draft (or what a running turn is changing, or the live version)
 // on the preview canvas, with its edit and undo actions.
 
+import { useDraftShown } from '@eachform/react';
+import type { JsonObject } from '@eachform/react';
 import type { ReactNode } from 'react';
 
+import { useStudioConfig } from './config.tsx';
+import { useDraftInPlace } from './draft-in-place.ts';
+import { DRAFT_PREVIEW_PARAM } from './draft-page.tsx';
 import { EditPanel } from './edit-mode.tsx';
 import type { Batch } from './edit-ops.ts';
 import type { Working } from './editor-turns.ts';
 import { PreviewCanvas } from './preview-canvas.tsx';
+import type { LivePreview } from './preview-canvas.tsx';
+import { useStudioSession } from './session.tsx';
+import { drawerStore, useDrawerState } from './store.ts';
 import type { AuthoringView } from './types.ts';
 import { Icon } from './ui.tsx';
 
@@ -73,8 +81,47 @@ export function PreviewPane({
   readonly edit: EditControls;
 }): ReactNode {
   const { draft, installed, conversation } = view;
+  const session = useStudioSession();
+  const { draftPagePath } = useStudioConfig();
+  const drawer = useDrawerState();
+  const shownInPlace = useDraftShown();
   const provisional = working?.preview ?? null;
   const preview = provisional ?? draft?.preview ?? installed?.preview;
+  // Live data only for a draft (saved, or what a running turn is changing): the relay reads
+  // nothing else. The live version and offers keep sample data.
+  const source =
+    provisional && working
+      ? ({ kind: 'working', turnId: working.turnId } as const)
+      : draft
+        ? ({ kind: 'draft' } as const)
+        : null;
+  const liveData = session.bootstrap.preview === 'live-read-only' && source !== null;
+  const live: LivePreview | null =
+    liveData && source
+      ? {
+          client: session.client,
+          conversation: conversation.id,
+          source,
+          context: entryContext(session.entry.context),
+        }
+      : null;
+  const label = provisional ? 'Not saved yet' : draft ? `Draft ${draft.version}` : 'Live version';
+  // Preview in place: the drawer is open on a draft, so the host's pages it has show it.
+  useDraftInPlace(
+    session.placement === 'drawer' && drawer.open && preview && source
+      ? {
+          conversation: conversation.id,
+          feature: preview.feature,
+          pages: preview.pages,
+          fixtures: preview.fixtures,
+          mode: liveData ? 'live-read-only' : 'synthetic',
+          source,
+          client: session.client,
+          label,
+          revision: provisional ? `working-${working?.turnId}` : `draft-${draft?.version}`,
+        }
+      : null,
+  );
   if (!preview && conversation.base === null) {
     // A new feature has nothing to show before its first draft (an empty plan isn't a feature).
     return (
@@ -82,7 +129,10 @@ export function PreviewPane({
         <div className="ef-blank" data-testid="authoring-preview-empty">
           <p className="ef-blank__title">Nothing to preview yet</p>
           <p className="ef-blank__text">
-            Describe what {name} should do. Studio shows its first draft here, with sample data.
+            Describe what {name} should do. Studio shows its first draft here
+            {session.bootstrap.preview === 'live-read-only'
+              ? ', with your organization’s data, read only.'
+              : ', with sample data.'}
           </p>
         </div>
       </section>
@@ -95,6 +145,11 @@ export function PreviewPane({
   const changedPage = draft?.changes.find((change) => change.subject)?.subject;
   const initialSlug = preview.pages.find((page) => page.id === (added ?? changedPage))?.slug;
   const outline = draft?.outline;
+  const pageSlug = initialSlug ?? preview.pages[0]?.slug;
+  const draftPage =
+    draftPagePath !== undefined && pageSlug !== undefined
+      ? `${draftPagePath.replace('{slug}', encodeURIComponent(pageSlug))}?${DRAFT_PREVIEW_PARAM}=${encodeURIComponent(conversation.id)}`
+      : null;
   return (
     <section
       className={`ef-pane${provisional ? ' ef-pane--provisional' : ''}`}
@@ -109,17 +164,44 @@ export function PreviewPane({
           {provisional
             ? 'Not saved yet. Studio saves it when it has finished; Stop keeps the draft as it was.'
             : draft
-              ? conversation.base === null
-                ? 'With sample data. Your team doesn’t see it until you publish.'
-                : 'With sample data. Your team still sees the live version.'
+              ? `${liveData ? 'With your organization’s data, read only.' : 'With sample data.'} ${
+                  conversation.base === null
+                    ? 'Your team doesn’t see it until you publish.'
+                    : 'Your team still sees the live version.'
+                }`
               : 'What your team has now, with sample data.'}
         </p>
         {provisional ? null : <PreviewActions view={view} edit={edit} />}
       </div>
+      {session.placement === 'drawer' && shownInPlace ? (
+        <div className="ef-inplace" data-testid="draft-in-place">
+          <p className="ef-inplace__text">
+            The page behind Studio shows {provisional ? 'this change' : 'the draft'} too, only to
+            you.
+          </p>
+          <button type="button" className="ef-button" onClick={drawerStore.peek}>
+            <Icon name="eye" />
+            See it on the page
+          </button>
+        </div>
+      ) : null}
+      {draftPage && draft && !provisional ? (
+        <p className="ef-pane__open">
+          <a
+            className="ef-link-button"
+            href={draftPage}
+            target="_blank"
+            rel="noopener"
+            data-testid="open-draft-page"
+          >
+            Open the draft’s page in a new tab
+          </a>
+        </p>
+      ) : null}
       {edit.on && outline && !provisional ? (
         <EditPanel outline={outline} busy={edit.busy} onEdit={edit.onEdit} />
       ) : null}
-      {preview.fixtures ? (
+      {preview.fixtures || live ? (
         <PreviewCanvas
           key={
             provisional
@@ -134,17 +216,19 @@ export function PreviewPane({
           initialSlug={initialSlug}
           draft={draft !== null || provisional !== null}
           provisional={provisional !== null}
-          caption={
-            provisional
-              ? 'Not saved yet, sample data'
-              : draft
-                ? `Draft ${draft.version}, sample data`
-                : 'Live version, sample data'
-          }
+          caption={label}
+          live={live}
         />
       ) : (
         <p className="ef-empty">There’s no sample data to preview {name} with.</p>
       )}
     </section>
   );
+}
+
+/** The drawer's entry context (e.g. `{ jobId }` on a job page) as a route context. */
+function entryContext(
+  context: Readonly<Record<string, string | number | boolean>> | undefined,
+): JsonObject {
+  return context ? { ...context } : {};
 }

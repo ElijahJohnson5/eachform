@@ -177,7 +177,7 @@ export function OfferView({
                 )?.slug
               }
               draft
-              caption={`Version ${preview.offer.version}, sample data`}
+              caption={`Version ${preview.offer.version}`}
             />
           </section>
         </div>

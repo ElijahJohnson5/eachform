@@ -19,9 +19,20 @@ export interface DrawerState {
   readonly entry: StudioEntry;
   /** Increments on every `open()`, so the drawer can react to a new request while open. */
   readonly openings: number;
+  /**
+   * Studio is open but stepped aside so the person can use the page behind it, where a draft
+   * shows in place (E4): a small bar brings Studio back.
+   */
+  readonly peeking: boolean;
 }
 
-const CLOSED: DrawerState = { open: false, mounted: false, entry: {}, openings: 0 };
+const CLOSED: DrawerState = {
+  open: false,
+  mounted: false,
+  entry: {},
+  openings: 0,
+  peeking: false,
+};
 
 let state: DrawerState = CLOSED;
 const listeners = new Set<() => void>();
@@ -39,10 +50,18 @@ function subscribe(listener: () => void): () => void {
 export const drawerStore = {
   get: (): DrawerState => state,
   open: (entry: StudioEntry = {}): void => {
-    set({ ...state, open: true, entry, openings: state.openings + 1 });
+    set({ ...state, open: true, entry, openings: state.openings + 1, peeking: false });
   },
   close: (): void => {
-    if (state.open) set({ ...state, open: false });
+    if (state.open) set({ ...state, open: false, peeking: false });
+  },
+  /** Steps aside to show the page (only while open). */
+  peek: (): void => {
+    if (state.open && !state.peeking) set({ ...state, peeking: true });
+  },
+  /** Comes back from `peek`. */
+  unpeek: (): void => {
+    if (state.peeking) set({ ...state, peeking: false });
   },
   mount: (): (() => void) => {
     set({ ...state, mounted: true });

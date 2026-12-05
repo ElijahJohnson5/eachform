@@ -138,4 +138,21 @@ describe('the Studio drawer', () => {
     expect(dialog.closest('.ef-root')?.getAttribute('data-theme')).toBe('dark');
     expect(drawerStore.get().entry).toEqual({ surface: 'settings' });
   });
+
+  it('steps aside to show the page behind it, and comes back on Escape', async () => {
+    render(<Host />);
+    await userEvent.click(screen.getByRole('button', { name: 'Customize' }));
+    await screen.findByRole('dialog', { name: 'Customize FieldOps' });
+    act(() => drawerStore.peek());
+    // Not modal now: the page is usable, one bar says what is shown and brings Studio back.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const back = screen.getByRole('button', { name: 'Back to Studio' });
+    expect(screen.getByRole('region', { name: 'Studio' }).textContent).toContain(
+      'Nothing you do here is saved.',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    await userEvent.keyboard('{Escape}');
+    await screen.findByRole('dialog', { name: 'Customize FieldOps' });
+    expect(drawerStore.get()).toMatchObject({ open: true, peeking: false });
+  });
 });

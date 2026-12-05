@@ -9,6 +9,8 @@ export { EachformStudio } from './studio.tsx';
 export type { EachformStudioProps, StudioOptions } from './studio.tsx';
 export { EachformStudioDrawer, StudioLauncher } from './drawer.tsx';
 export type { EachformStudioDrawerProps, StudioLauncherProps } from './drawer.tsx';
+export { DRAFT_PREVIEW_PARAM, StudioDraftPage } from './draft-page.tsx';
+export type { StudioDraftPageProps } from './draft-page.tsx';
 export { useStudio } from './store.ts';
 export type { StudioControls, StudioEntry } from './store.ts';
 export { draftStatus, featureStatus, publicationStatus } from './status.ts';

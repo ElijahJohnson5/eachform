@@ -54,6 +54,11 @@ export function readBootstrap(value: unknown): Bootstrap | undefined {
     ...(typeof instance === 'string' ? { instance } : {}),
     canPublish: canPublish !== false,
     authoring,
+    // Live only when the relay says so; anything else (or nothing) keeps sample data.
+    preview:
+      isRecord(value['preview']) && value['preview']['data'] === 'live-read-only'
+        ? 'live-read-only'
+        : 'synthetic',
   };
 }
 

@@ -27,7 +27,14 @@ export interface Bootstrap {
     readonly features: readonly string[] | null;
     readonly blank: boolean;
   } | null;
+  /**
+   * How drafts are previewed (E4): `live-read-only` (the organization's real data, read only,
+   * through the relay) or `synthetic` (sample data). An older relay says nothing: synthetic.
+   */
+  readonly preview: PreviewMode;
 }
+
+export type PreviewMode = 'live-read-only' | 'synthetic';
 
 /** Where a draft or a revision came from. */
 export interface Origin {
