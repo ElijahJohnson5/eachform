@@ -329,7 +329,7 @@ export type SubmitRequest = FormSubmission | ButtonPress;
  */
 export type IdempotencyKey = string;
 /**
- * A checkbox's boolean, a text input's string (at most 500 code points) or a number input's number; a select submits its option's string.
+ * A checkbox's boolean, a text input's string (at most 500 code points), a text area's string (at most 10,000) or a number input's number; a select submits its option's string.
  */
 export type SubmittedValue = string | number | boolean;
 /**

@@ -7641,11 +7641,11 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "fieldValue": {
         "title": "SubmittedValue",
-        "description": "A checkbox's boolean, a text input's string (at most 500 code points) or a number input's number; a select submits its option's string.",
+        "description": "A checkbox's boolean, a text input's string (at most 500 code points), a text area's string (at most 10,000) or a number input's number; a select submits its option's string.",
         "anyOf": [
           {
             "type": "string",
-            "maxLength": 500
+            "maxLength": 10000
           },
           {
             "type": "number"
