@@ -2,7 +2,7 @@
   "name": "@eachform/authoring",
   "version": "0.0.0",
   "private": true,
-  "description": "Server-only Studio authoring: the conversational authoring engine and its model adapters, and the FeaturePlanV1 checker and lowering.",
+  "description": "Server-only Studio authoring: the conversational authoring engine and its model adapters, the FeaturePlanV1 checker and lowering, and plan operations.",
   "files": [
     "dist",
     "!dist/**/*.test.*",
@@ -19,6 +19,11 @@
       "@eachform/source": "./src/plan/index.ts",
       "types": "./dist/plan/index.d.ts",
       "default": "./dist/plan/index.js"
+    },
+    "./ops": {
+      "@eachform/source": "./src/ops/index.ts",
+      "types": "./dist/ops/index.d.ts",
+      "default": "./dist/ops/index.js"
     }
   },
   "publishConfig": {
@@ -30,6 +35,10 @@
       "./plan": {
         "types": "./dist/plan/index.d.ts",
         "default": "./dist/plan/index.js"
+      },
+      "./ops": {
+        "types": "./dist/ops/index.d.ts",
+        "default": "./dist/ops/index.js"
       }
     }
   },
