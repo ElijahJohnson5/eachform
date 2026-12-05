@@ -150,6 +150,23 @@ const VALID: readonly PlanOp[] = [
     view: 'glance',
     groups: [{ id: 'bystatus', label: 'By status', op: 'count', by: 'status', top: 4 }],
   },
+  {
+    op: 'setFieldCondition',
+    page: 'issues',
+    view: 'edit',
+    field: 'resolution',
+    rule: 'visibleWhen',
+    condition: { field: 'status', oneOf: ['resolved', 'closed'] },
+  },
+  {
+    op: 'addComputedField',
+    page: 'issues',
+    view: 'shown',
+    label: 'Days open',
+    compute: { daysBetween: [{ record: 'createdAt' }, { today: true }] },
+    before: 'status',
+  },
+  { op: 'removeComputedField', page: 'issues', view: 'shown', label: 'Days open' },
   { op: 'replacePlan', plan: equipment },
 ];
 

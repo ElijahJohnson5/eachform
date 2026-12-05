@@ -28,6 +28,7 @@ import {
   viewsOver,
 } from './access.ts';
 import { fieldLabel } from './describe.ts';
+import { expressionInverse } from './invert-expressions.ts';
 import { applyOne, applySequence } from './sequence.ts';
 import type { ApplyContext } from './sequence.ts';
 import type { PlanOp } from './types.ts';
@@ -234,6 +235,10 @@ function candidate(op: PlanOp, before: FeaturePlan, after: FeaturePlan): PlanOp[
     case 'setSummaryTiles':
     case 'setSummaryGroups':
       return restoreSummary(op, before);
+    case 'setFieldCondition':
+    case 'addComputedField':
+    case 'removeComputedField':
+      return expressionInverse(op, before);
     case 'replacePlan':
       return [{ op: 'replacePlan', plan: before }];
     default:

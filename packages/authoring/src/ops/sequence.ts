@@ -21,6 +21,7 @@ import {
   setPermissions,
 } from './apply-collections.ts';
 import type { ApplyContext } from './apply-collections.ts';
+import { addComputedField, removeComputedField, setFieldCondition } from './apply-expressions.ts';
 import {
   addLink,
   addPage,
@@ -98,6 +99,12 @@ function mutate(plan: FeaturePlan, op: PlanOp, context: ApplyContext): OpFailure
       return setSummaryTiles(plan, op);
     case 'setSummaryGroups':
       return setSummaryGroups(plan, op);
+    case 'setFieldCondition':
+      return setFieldCondition(plan, op);
+    case 'addComputedField':
+      return addComputedField(plan, op);
+    case 'removeComputedField':
+      return removeComputedField(plan, op);
     case 'replacePlan':
       // Handled by applyOne (the plan is replaced, not mutated).
       return undefined;
