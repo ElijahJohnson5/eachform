@@ -116,6 +116,7 @@ job page) without giving it their router. Who may publish is the host's decision
 - `packages/studio` tests:
   - Status mapping (`status.test.ts`).
   - The publish policy in the publish dialog (`decision.test.tsx`).
+  - Following a conversation in the background (`editor-state.test.tsx`).
   - Page mode (`studio.test.tsx`): connect, connection states, prompt, publish states,
     canPublish, technical details gating, history and restore.
   - Drawer (`drawer.test.tsx`): launcher, dialog semantics, Escape and focus return, focus trap,
