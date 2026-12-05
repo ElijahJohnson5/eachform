@@ -14,10 +14,10 @@ import type {
   StudioRefusal,
 } from '@eachform/server/studio';
 
-import type { LoweredBundle } from '../plan/lower.ts';
-import { loweredSource } from '../plan/lowered-bundle.ts';
 import { baseLabel, describeChange } from './base.ts';
 import type { PreviewFixtures } from './fixtures.ts';
+import type { LoweredBundle } from './plan/lower.ts';
+import { loweredSource } from './plan/lowered-bundle.ts';
 import type { Evaluation } from './turn.ts';
 
 export interface CandidateInput {

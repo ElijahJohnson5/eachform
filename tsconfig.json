@@ -5,6 +5,7 @@
     { "path": "packages/server-sdk" },
     { "path": "packages/react-sdk" },
     { "path": "packages/guest-sdk" },
+    { "path": "packages/authoring" },
     { "path": "packages/cli" },
     { "path": "examples/features/installation-compliance" },
     { "path": "examples/features/installation-compliance/hooks" },

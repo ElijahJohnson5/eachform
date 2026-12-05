@@ -220,10 +220,10 @@ export async function verifyInstalledSdk(appDir: string, kit: VerifiedKit): Prom
   const reinstall =
     'Reinstall the SDK from the pinned kit: npm ci (or delete node_modules and run npm install).';
   for (const [name, tarball] of kit.sdk) {
-    // oxlint-disable-next-line no-await-in-loop -- four small tarballs
+    // oxlint-disable-next-line no-await-in-loop -- a few small tarballs
     const files = await tarFiles(gunzipSync(await readFile(tarball)), tarball);
     const installed = join(appDir, 'node_modules', ...name.split('/'));
-    // oxlint-disable-next-line no-await-in-loop -- four small tarballs
+    // oxlint-disable-next-line no-await-in-loop -- a few small tarballs
     const present = await filesUnder(installed).catch(() => undefined);
     if (present === undefined)
       throw new CliError(`${name} is not installed in ${appDir}/node_modules. Run npm install.`);

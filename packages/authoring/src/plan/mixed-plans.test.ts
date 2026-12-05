@@ -3,18 +3,12 @@
 // are exactly what the page lowering writes and whose guard is exactly the guard lowering's
 // program. Nothing here branches on the feature.
 import { readFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 import { validateValue } from '@eachform/protocol';
 import type { CapabilityCatalog, FeaturePlan } from '@eachform/protocol';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import type { CommandIo } from '../commands.ts';
-import { buildSourceBundle } from '../source-bundle.ts';
 import { checkPlan } from './check.ts';
-import { planBuild } from './commands.ts';
 import { lowerGuards } from './guard-lower.ts';
 import { lowerPlan } from './lower.ts';
 
@@ -49,15 +43,6 @@ function pagesOnly(plan: FeaturePlan): FeaturePlan {
 function guardsOnly(plan: FeaturePlan): FeaturePlan {
   const { collections: _collections, ...rest } = structuredClone(plan);
   return { ...rest, pages: {}, permissions: [] };
-}
-
-function collect(lines: string[] = []): CommandIo {
-  return {
-    stdout: (line) => lines.push(line),
-    stderr: () => undefined,
-    sleep: async () => undefined,
-    now: () => 0,
-  };
 }
 
 const program = (text: string): string => text.slice(text.indexOf('import'), text.indexOf('('));
@@ -134,35 +119,5 @@ describe('plans with pages and guards', () => {
       bundle?.files.filter((f) => f.path.startsWith('pages/') || f.path === 'storage.json');
     expect(pageFiles(a)).toEqual(pageFiles(b));
     expect(a?.rules['job.beforeComplete']).not.toBe(b?.rules['job.beforeComplete']);
-  });
-});
-
-describe('eachform plan build with pages and guards', () => {
-  let dir: string;
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'eachform-mixed-plan-'));
-  });
-  afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it('prints the page and storage digests and the source digest feature push records', async () => {
-    const lines: string[] = [];
-    await planBuild(collect(lines), {
-      plan: path('plans/compliance/installation-compliance.plan.json'),
-      catalog: path(CATALOG),
-      contract: path(CONTRACT),
-      out: dir,
-    });
-    const declared = lowerPlan(pagesOnly(mixedPlan()), catalog);
-    for (const [id, page] of Object.entries(declared.manifest.pages ?? {})) {
-      expect(lines).toContain(`page ${id} ${page?.ui.digest ?? ''}`);
-    }
-    expect(lines).toContain(`storage ${declared.manifest.storage?.digest ?? ''}`);
-    const packed = buildSourceBundle(dir);
-    expect(packed.skipped).toEqual([]);
-    expect(lines).toContain(
-      `source ${packed.sourceDigest} (eachform feature push ${dir}, then build)`,
-    );
   });
 });

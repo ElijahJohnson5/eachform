@@ -521,9 +521,9 @@ importers:
 
   apps/reference-field-service:
     dependencies:
-      '@eachform/cli':
+      '@eachform/authoring':
         specifier: workspace:*
-        version: link:../../packages/cli
+        version: link:../../packages/authoring
       '@eachform/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -596,7 +596,7 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/guest-sdk
 
-  packages/cli:
+  packages/authoring:
     dependencies:
       '@anthropic-ai/sdk':
         specifier: 'catalog:'
@@ -614,6 +614,18 @@ importers:
       ajv:
         specifier: 'catalog:'
         version: 8.20.0
+
+  packages/cli:
+    dependencies:
+      '@eachform/authoring':
+        specifier: workspace:*
+        version: link:../authoring
+      '@eachform/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@eachform/server':
+        specifier: workspace:*
+        version: link:../server-sdk
 
   packages/guest-sdk:
     dependencies:

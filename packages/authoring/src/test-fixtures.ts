@@ -9,10 +9,10 @@ import type {
   AuthoringTurnRecord,
 } from '@eachform/server/studio';
 
-import { checkPlan } from '../plan/check.ts';
-import { lowerPlan } from '../plan/lower.ts';
+import { checkPlan } from './plan/check.ts';
+import { lowerPlan } from './plan/lower.ts';
 
-const eachform = new URL('../../../../apps/reference-field-service/eachform/', import.meta.url);
+const eachform = new URL('../../../apps/reference-field-service/eachform/', import.meta.url);
 
 /** A reference-app file as JSON. */
 export const readJson = (path: string): unknown =>

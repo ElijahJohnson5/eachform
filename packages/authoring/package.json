@@ -1,0 +1,45 @@
+{
+  "name": "@eachform/authoring",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Server-only Studio authoring: the conversational authoring engine and its model adapters, and the FeaturePlanV1 checker and lowering.",
+  "files": [
+    "dist",
+    "!dist/**/*.test.*",
+    "!dist/**/.tsbuildinfo"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "@eachform/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./plan": {
+      "@eachform/source": "./src/plan/index.ts",
+      "types": "./dist/plan/index.d.ts",
+      "default": "./dist/plan/index.js"
+    }
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./plan": {
+        "types": "./dist/plan/index.d.ts",
+        "default": "./dist/plan/index.js"
+      }
+    }
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "catalog:",
+    "@eachform/protocol": "workspace:*",
+    "@eachform/server": "workspace:*",
+    "openai": "catalog:"
+  },
+  "devDependencies": {
+    "ajv": "catalog:"
+  }
+}

@@ -2,19 +2,13 @@
 // reference app's committed catalog, contract and guard plans (eachform/plans/guards). Nothing in
 // the checker or the lowering branches on these features.
 import { readFileSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 import { digestJson, validateValue } from '@eachform/protocol';
 import type { CapabilityCatalog, FeaturePlan } from '@eachform/protocol';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import type { CommandIo } from '../commands.ts';
-import { buildSourceBundle } from '../source-bundle.ts';
 import { checkPlan } from './check.ts';
 import type { PlanCheck } from './check.ts';
-import { planBuild } from './commands.ts';
 import { guardStem, lowerGuards } from './guard-lower.ts';
 
 const eachform = new URL('../../../../apps/reference-field-service/eachform/', import.meta.url);
@@ -53,16 +47,6 @@ function guardPlanPages(): FeaturePlan['pages'] {
   const pages = Reflect.get(Object(readJson('plans/scheduled-jobs.plan.json')), 'pages');
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a committed, checked plan
   return pages as FeaturePlan['pages'];
-}
-
-/** A command's output, collected. */
-function collect(lines: string[] = []): CommandIo {
-  return {
-    stdout: (line) => lines.push(line),
-    stderr: () => undefined,
-    sleep: async () => undefined,
-    now: () => 0,
-  };
 }
 
 /** A generated guard's program: its import and call, without the rule data. */
@@ -223,51 +207,5 @@ describe('lowerGuards', () => {
   it('names generated sources after the hook', () => {
     expect(guardStem('job.beforeComplete')).toBe('job-before-complete');
     expect(guardStem('invoice.beforeSendV2')).toBe('invoice-before-send-v2');
-  });
-});
-
-describe('eachform plan build with guards', () => {
-  let dir: string;
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'eachform-guard-plan-'));
-  });
-  afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it('prints the source digest that feature push records for the written directory', async () => {
-    const lines: string[] = [];
-    await planBuild(collect(lines), {
-      plan: path('plans/guards/installation-compliance.plan.json'),
-      catalog: path(CATALOG),
-      contract: path(CONTRACT),
-      out: dir,
-      acceptance: path('plans/guards/installation-compliance.acceptance.json'),
-    });
-    const packed = buildSourceBundle(dir);
-    expect(lines).toContain(
-      `source ${packed.sourceDigest} (eachform feature push ${dir}, then build)`,
-    );
-    expect(packed.skipped).toEqual([]);
-    expect(Object.keys(packed.bundle.files).toSorted()).toEqual([
-      'feature.json',
-      'hooks/job-before-complete.ts',
-      'tests/acceptance.json',
-    ]);
-    expect(await readFile(join(dir, 'hooks/job-before-complete.ts'), 'utf8')).toContain(
-      'defineRuleGuard(',
-    );
-  });
-
-  it('refuses acceptance cases for a page plan', async () => {
-    await expect(
-      planBuild(collect(), {
-        plan: path('plans/scheduled-jobs.plan.json'),
-        catalog: path(CATALOG),
-        contract: path(CONTRACT),
-        out: dir,
-        acceptance: path('plans/guards/installation-compliance.acceptance.json'),
-      }),
-    ).rejects.toThrow('--acceptance is for plans with guards');
   });
 });

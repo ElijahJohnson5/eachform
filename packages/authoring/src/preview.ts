@@ -6,9 +6,9 @@
  * declare are left out.
  */
 
-import type { LoweredBundle } from '../plan/lower.ts';
-import { STORAGE_PATH } from '../plan/lower.ts';
 import type { PreviewFixtures } from './fixtures.ts';
+import type { LoweredBundle } from './plan/lower.ts';
+import { STORAGE_PATH } from './plan/lower.ts';
 
 export interface DraftPreviewPage {
   readonly id: string;

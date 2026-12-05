@@ -7,7 +7,7 @@
 //                                             and the sha256 of every file below
 //     runtime/eachform-runtime-image.tar      the runtime image (infra/runtime/Dockerfile) as a
 //                                             docker-loadable archive
-//     sdk/eachform-{protocol,server,react,cli}-0.0.0.tgz
+//     sdk/eachform-{protocol,server,react,authoring,cli}-0.0.0.tgz
 //     fixtures/inspection-panel-demo/         the verified UI-only demo bundle
 //
 // The image is built with `docker buildx` straight to an archive (`--output type=docker,dest=`,
