@@ -4,6 +4,7 @@
 import { canonicalBytes, canonicalize } from './canonical.ts';
 import { has, isObject, object } from './semantic-json.ts';
 import type { JsonObject } from './semantic-json.ts';
+import { checkAggregates, checkSummaryNode } from './semantic-summary.ts';
 import { checkFormSteps } from './sequence.ts';
 
 /** Most nodes in one UI tree. */
@@ -53,6 +54,8 @@ class TreeWalk {
   readonly triggers = new Set<string>();
   form: FormScope | undefined = undefined;
   inListItem = false;
+  /** Aggregate measures (`<key>.<measure>`) a summary node already shows. */
+  readonly summaries = new Set<string>();
 
   readonly data: JsonObject;
 
@@ -121,6 +124,11 @@ class TreeWalk {
       this.visit(node['item'], depth + 1);
       this.inListItem = false;
       return;
+    } else if (type === 'summary') {
+      if (this.form !== undefined || this.inListItem) {
+        throw new Error('a summary cannot be inside a form or a list item');
+      }
+      checkSummaryNode(this.data, node, this.summaries);
     } else if (type === 'link') {
       const context = node['context'];
       for (const value of Object.values(isObject(context) ? context : {})) {
@@ -236,6 +244,7 @@ export function checkUiTree(tree: unknown): void {
   if (records.length > MAX_RECORD_SOURCES) {
     throw new Error(`more than ${MAX_RECORD_SOURCES} record sources and queries`);
   }
+  checkAggregates(data);
   new TreeWalk(data).visit(isObject(tree) ? tree['root'] : undefined, 1);
 }
 

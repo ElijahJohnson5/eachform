@@ -50,6 +50,7 @@ export { explainSchema } from './explain.ts';
 export type { Limits } from './json.ts';
 export { checkLimits, parseJson } from './json.ts';
 export {
+  DEFAULT_GROUP_TOP,
   DEFAULT_QUERY_LIMIT,
   MAX_BUTTONS,
   MAX_CONDITION_DEPTH,

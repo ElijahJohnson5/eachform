@@ -141,6 +141,14 @@ export type RecordIdValue = RecordId | SlotBinding;
 export type RecordId = string;
 export type QueryLimit = number;
 /**
+ * Name of a record field, and of the form field that edits it (lowerCamelCase, 1-32 characters), e.g. photosTaken.
+ */
+export type FieldName = string;
+/**
+ * A string (under the `message` character rules), number or boolean.
+ */
+export type ScalarLiteral = Message1 | number | boolean;
+/**
  * One UI node, discriminated by `type`. At most 200 per tree and 12 deep (stage `semantic`).
  */
 export type UiNode =
@@ -157,7 +165,8 @@ export type UiNode =
   | SelectNode
   | ListNode
   | ButtonNode
-  | LinkNode;
+  | LinkNode
+  | SummaryNode;
 /**
  * A literal or a binding (`data.*`, `slot.*`, or `item.*` inside a list item). Nothing is evaluated as code.
  */
@@ -195,10 +204,6 @@ export type StepId = string;
  */
 export type DataKey = string;
 /**
- * Name of a record field, and of the form field that edits it (lowerCamelCase, 1-32 characters), e.g. photosTaken.
- */
-export type FieldName = string;
-/**
  * Value a select option submits (1-64 code points, `message` character rules).
  */
 export type OptionValue = string;
@@ -210,6 +215,15 @@ export type StepValue = Literal | Binding | FormBinding;
  * A literal or a `data.*`/`slot.*` binding.
  */
 export type ButtonInputValue = Literal | Binding;
+export type MeasureKey = string;
+/**
+ * `number` (grouped digits, the default) or `money` (needs `currency`).
+ */
+export type NumberFormat = 'number' | 'money';
+/**
+ * An ISO 4217 alphabetic currency code, e.g. `USD`.
+ */
+export type CurrencyCode = string;
 /**
  * Identifier of one UI panel within a feature (kebab-case slug), e.g. inspection-panel.
  */
@@ -446,9 +460,9 @@ export type PlanPage = (
   views?: [PlanView, ...PlanView[]];
 };
 /**
- * What a page (part) shows: over a host resource (`source`) or one of the plan's collections (`collection`).
+ * What a page (part) shows: over a host resource (`source`), one of the plan's collections (`collection`), or at-a-glance numbers over one of its collections (`kind: summary`).
  */
-export type PlanView = ResourceView | CollectionView;
+export type PlanView = ResourceView | CollectionView | SummaryView;
 /**
  * Stable id of a view within its page (lower-case letters and digits): the view's data key and, for edit and create views, its form id. Required in `views`.
  */
@@ -497,6 +511,18 @@ export type PlanStep =
       };
     };
 export type PlanStepId = string;
+/**
+ * Stable id of a tile or group within its summary view (lower-case letters and digits): its measure key in the lowered aggregate query.
+ */
+export type SummaryItemId = string;
+/**
+ * `count`: the number of records. `sum`: the sum of numeric record field `field` (an `integer` or `number` property; records without it add nothing).
+ */
+export type SummaryOp = 'count' | 'sum';
+/**
+ * How a number shows: `number` (grouped digits, the default) or `money` (the value is an integer amount in the minor units of `currency`, e.g. cents; `sum` of an `integer` field only).
+ */
+export type SummaryFormat = 'number' | 'money';
 /**
  * A deterministic predicate over the hook's input. `all`/`any`: 1 to 8 conditions that must all / at least one hold. `field` with exactly one of `equals` (a string, integer or boolean: strict equality), `atLeast`, `atMost`, `greaterThan`, `lessThan` (integers: the field must be a number). `count` (an array field) with exactly one of the same comparators on its number of elements. `present`: the field exists and is not null. A field that is missing or has another type never satisfies a comparison.
  */
@@ -987,7 +1013,7 @@ export interface SupervisorApproval {
   approverId: OpaqueId;
 }
 /**
- * Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, or query result), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, and number input `min` <= `max`. Pre-parse limits: 16 KiB, depth 32.
+ * Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list. Pre-parse limits: 16 KiB, depth 32.
  */
 export interface UiTree {
   protocol: ProtocolMajor;
@@ -1028,7 +1054,7 @@ export interface RecordLocator {
   id: RecordIdValue;
 }
 /**
- * Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id, and whether more matched than were returned.
+ * Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id, and whether more matched than were returned. With `aggregate` (no `limit`), the data key binds instead to `{ measures, truncated }`: per measure key, the measure over the same records the list would keep (the access class's `list` authorization, then `read` per stored anchor), scanning at most a bounded number of matching records (ADR-0036). `truncated` says the scan stopped early, so every number is a lower bound.
  */
 export interface RecordQuery {
   query: QueryTemplate;
@@ -1039,6 +1065,25 @@ export interface QueryTemplate {
     [k: string]: InputValue | undefined;
   };
   limit?: QueryLimit;
+  aggregate?: Aggregate;
+}
+/**
+ * Measures of a record query by measure key (1-8).
+ */
+export interface Aggregate {
+  [k: string]: Measure | undefined;
+}
+/**
+ * `count` of the query's records (no `field`) or `sum` of their numeric field `field` (required) (records without a number there add nothing), only of the records whose indexed fields equal `where`'s literals (at most two), optionally per value of indexed field `groupBy`: the largest `top` (1-12, default 6) groups, larger value first, then smaller key. Binds as `{ value }` (the total; `null` when a sum is not a safe number) and, grouped, also `groups` (`[{ key, value }]`, a missing field's key is null), `otherGroups` and `otherValue` (the groups past `top`). Fields must be declared (`check_tree_storage`): `where` and `groupBy` on indexes, `field` an `integer` or `number` property.
+ */
+export interface Measure {
+  op: 'count' | 'sum';
+  field?: FieldName;
+  where?: {
+    [k: string]: ScalarLiteral | undefined;
+  };
+  groupBy?: FieldName;
+  top?: number;
 }
 /**
  * Vertical stack of child nodes.
@@ -1324,6 +1369,47 @@ export interface LinkNode {
   };
 }
 /**
+ * At-a-glance numbers (page trees only, ADR-0036): `tiles` (labelled numbers) and `groups` (labelled breakdowns) of the measures of aggregate query `source` (a data key). Each names a measure of that query: a tile an ungrouped one, a group a grouped one. `money` shows an integer amount in the minor units of `currency` (a `sum` measure only); `options` labels group keys. A tile `link` is like a `link` node (literal context only). At least one tile or group; every measure at most once (stage `semantic`).
+ */
+export interface SummaryNode {
+  type: 'summary';
+  source: DataKey;
+  /**
+   * @maxItems 6
+   */
+  tiles?: SummaryTile[];
+  /**
+   * @maxItems 2
+   */
+  groups?: SummaryGroup[];
+}
+export interface SummaryTile {
+  measure: MeasureKey;
+  label: Message1;
+  format?: NumberFormat;
+  currency?: CurrencyCode;
+  link?: SummaryLink;
+}
+/**
+ * A tile's link to another page of the same feature, like a `link` node with literal context values.
+ */
+export interface SummaryLink {
+  label: Message1;
+  page: PageSlug;
+  context?: {
+    [k: string]: ScalarLiteral | undefined;
+  };
+}
+export interface SummaryGroup {
+  measure: MeasureKey;
+  label: Message1;
+  format?: NumberFormat;
+  currency?: CurrencyCode;
+  options?: {
+    [k: string]: Message1 | undefined;
+  };
+}
+/**
  * Slot resolution request (host server SDK -> runtime, `POST /v1/resolve-slot`). The host SDK builds `context` from its verified session, never from browser input. `slotContext` is a hint, not a credential; the runtime validates it against the slot's `context` schema from the contract bundle. Pre-parse limits: 64 KiB, depth 32.
  */
 export interface SlotRequest {
@@ -1401,7 +1487,7 @@ export interface ResolvedRecord {
   id: RecordId;
 }
 /**
- * One bounded query for the host SDK to run on the feature's storage for the current tenant (page panels only), with its `where` values substituted.
+ * One bounded query for the host SDK to run on the feature's storage for the current tenant (page panels only), with its `where` values substituted. An aggregate query's measures are literal and stay in the panel's tree (`tree.data.<key>.query.aggregate`), where the host SDK reads them.
  */
 export interface QueryRequest {
   query: ResolvedQuery;
@@ -1565,7 +1651,7 @@ export interface ResolvedAction {
   version: Semver1;
 }
 /**
- * Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit). The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), and every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean). Pre-parse limits: 1 MiB, depth 64.
+ * Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit), or for an aggregate query (ADR-0036) to `{ measures, truncated }`. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean), and every aggregate query key an object with exactly `measures` (exactly the query's measure keys, each `{ value }` with a number or null, grouped ones also `groups` (at most `top` `{ key, value }`, keys unique scalars or null, values numbers), `otherGroups` (a non-negative integer) and `otherValue` (a number)) and `truncated` (a boolean). Pre-parse limits: 1 MiB, depth 64.
  */
 export interface SlotResponse {
   /**
@@ -2675,7 +2761,7 @@ export interface CatalogDiagnostic {
   fix?: Description;
 }
 /**
- * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.
+ * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, or `summary`: counts and sums under a list's access filter, ADR-0036), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.
  */
 export interface FeaturePlan {
   planVersion: 1;
@@ -2836,6 +2922,57 @@ export interface PlanStepBinding {
   field?: FieldPath;
   record?: 'id' | 'createdAt' | 'updatedAt';
   input?: FieldName;
+}
+/**
+ * At-a-glance numbers over one of the plan's collections (ADR-0036): `tiles` (each the number of records, or the sum of a numeric field, optionally of only the records whose indexed fields equal `where`'s literals, with an optional link to a list) and `groups` (the number of records or a sum per value of an indexed field `by`, largest first, at most `top`, default 6). A view-level `where` (equality on at most two indexed fields, literals or the route context) narrows every tile and group. Every number covers only the records the viewer may see (exactly the access filter of a `list` view) among at most a bounded number of matching records; past that bound the numbers say "at least". Lowered into one aggregate query and a `summary` node. Tile and group ids are unique within the view; a view has at least one tile or group, at most 6 tiles and 2 groups (checked by the plan checker).
+ */
+export interface SummaryView {
+  id?: ViewId;
+  kind: 'summary';
+  title?: Message5;
+  collection: CollectionRef;
+  where?: {
+    [k: string]: PlanBinding | undefined;
+  };
+  /**
+   * @maxItems 6
+   */
+  tiles?: PlanSummaryTile[];
+  /**
+   * @maxItems 2
+   */
+  groups?: PlanSummaryGroup[];
+}
+/**
+ * One labelled number. `where` keeps only records whose indexed fields equal its literals (at most two). `link` leads to another page of the plan (usually a list filtered the same way); its context is literals or the route context.
+ */
+export interface PlanSummaryTile {
+  id: SummaryItemId;
+  label: Message5;
+  op: SummaryOp;
+  field?: FieldName;
+  where?: {
+    [k: string]: PlanConstant | undefined;
+  };
+  format?: SummaryFormat;
+  currency?: CurrencyCode;
+  link?: PlanLink;
+}
+/**
+ * A breakdown: the number of records (or a sum) per value of indexed field `by`, largest first, at most `top` (1-12, default 6) values and the rest together. `options` labels values (else the value itself, in words).
+ */
+export interface PlanSummaryGroup {
+  id: SummaryItemId;
+  label: Message5;
+  op: SummaryOp;
+  field?: FieldName;
+  by: FieldName;
+  top?: number;
+  format?: SummaryFormat;
+  currency?: CurrencyCode;
+  options?: {
+    [k: string]: Message5 | undefined;
+  };
 }
 /**
  * A feature-owned collection: lowered into the bundle's `feature-storage` with `access: { class: access, anchor: anchor.field }`. `anchor.entity` must be the entity the access class anchors to.

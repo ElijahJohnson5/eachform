@@ -205,6 +205,9 @@
     "valid/feature-plan/open-jobs.json": {
       "digest": "sha256:c1cf5d91163e787639d86e1feb3ed6ea2b831b6f8abdbb8a5a80d7f26d667bbd"
     },
+    "valid/feature-plan/summary-view.json": {
+      "digest": "sha256:b07ef202d27a28abeca10deb08f4052365c34e19e40a921dac7fdb4c0af17d30"
+    },
     "valid/feature-record/empty-body-version-1.json": {
       "digest": "sha256:5015144c1b7c4b9d59bf3005fbdf041a9f2b13fa69ad694d6caba5a239593b7d"
     },
@@ -432,6 +435,9 @@
     },
     "valid/page-resolution/open-jobs.json": {
       "digest": "sha256:585c8d9ec21233d0fe455669936bddfda1c1d3b7b71b6b742b2d54a65536730b"
+    },
+    "valid/page-response/aggregate-result.json": {
+      "digest": "sha256:8945224274e1fe688b48b3f230c801c58592b56e83c1b6bf6de1981fa973179a"
     },
     "valid/page-response/open-jobs.json": {
       "digest": "sha256:9633ea075eae85a69cdc7eeb86232ce41e3037fbb5b024bbf2b2246d0fe8dde2"
@@ -681,6 +687,9 @@
     },
     "valid/ui-tree/sixteen-buttons.json": {
       "digest": "sha256:2f414ccfac91e0dd83c5f5b8c5d71e0d278c9ce9b9a24fa395cd38d9a5ef7495"
+    },
+    "valid/ui-tree/summary.json": {
+      "digest": "sha256:14270c4fab1ee5cbb640acf8b5e7ea99032a046a0c9655aea2987f2db973375d"
     }
   },
   "invalid": {
@@ -3807,6 +3816,74 @@
     "invalid/publish-policy/rule-on-limits.json": {
       "stage": "schema",
       "reason": "rules do not match the limits fact"
+    },
+    "invalid/ui-tree/summary-source-not-aggregate.json": {
+      "stage": "semantic",
+      "reason": "a summary source must be an aggregate query"
+    },
+    "invalid/ui-tree/summary-measure-twice.json": {
+      "stage": "semantic",
+      "reason": "a summary shows each measure once"
+    },
+    "invalid/ui-tree/summary-tile-grouped-measure.json": {
+      "stage": "semantic",
+      "reason": "a tile shows an ungrouped measure"
+    },
+    "invalid/ui-tree/summary-money-on-count.json": {
+      "stage": "semantic",
+      "reason": "money format is only for a sum"
+    },
+    "invalid/ui-tree/summary-money-without-currency.json": {
+      "stage": "semantic",
+      "reason": "money format needs a currency"
+    },
+    "invalid/ui-tree/summary-empty.json": {
+      "stage": "semantic",
+      "reason": "a summary shows at least one tile or group"
+    },
+    "invalid/ui-tree/summary-in-list-item.json": {
+      "stage": "semantic",
+      "reason": "a summary cannot be inside a list item"
+    },
+    "invalid/ui-tree/aggregate-with-limit.json": {
+      "stage": "schema",
+      "reason": "an aggregate query has no limit"
+    },
+    "invalid/ui-tree/aggregate-sum-without-field.json": {
+      "stage": "semantic",
+      "reason": "a sum names its field"
+    },
+    "invalid/ui-tree/aggregate-top-without-group.json": {
+      "stage": "semantic",
+      "reason": "top needs groupBy"
+    },
+    "invalid/ui-tree/aggregate-nine-measures.json": {
+      "stage": "schema",
+      "reason": "at most 8 measures"
+    },
+    "invalid/page-response/aggregate-missing-measure.json": {
+      "stage": "semantic",
+      "reason": "aggregate result keys are the query measures"
+    },
+    "invalid/page-response/aggregate-groups-over-top.json": {
+      "stage": "semantic",
+      "reason": "at most top groups"
+    },
+    "invalid/page-response/aggregate-result-with-items.json": {
+      "stage": "semantic",
+      "reason": "aggregate result is exactly { measures, truncated }"
+    },
+    "invalid/feature-plan/summary-tile-op-average.json": {
+      "stage": "schema",
+      "reason": "summary op is count or sum"
+    },
+    "invalid/feature-plan/summary-seven-tiles.json": {
+      "stage": "schema",
+      "reason": "at most 6 tiles"
+    },
+    "invalid/feature-plan/summary-with-fields.json": {
+      "stage": "schema",
+      "reason": "a summary view has no fields"
     }
   }
 }

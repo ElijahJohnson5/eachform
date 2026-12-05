@@ -3,6 +3,7 @@
 
 mod documents;
 mod panels;
+mod summary;
 mod tree;
 
 use serde::de::DeserializeOwned;
@@ -18,6 +19,7 @@ use documents::{
     check_submit_problem, check_submit_response,
 };
 use panels::{PanelKind, check_page, check_panels};
+pub use summary::DEFAULT_GROUP_TOP;
 pub(crate) use tree::check_form_binding;
 use tree::check_ui_tree;
 

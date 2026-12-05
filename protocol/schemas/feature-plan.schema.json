@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
   "title": "FeaturePlan",
-  "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.",
+  "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, or `summary`: counts and sums under a list's access filter, ADR-0036), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.",
   "type": "object",
   "additionalProperties": false,
   "required": ["planVersion", "feature", "pins", "permissions", "pages"],
@@ -140,13 +140,16 @@
     },
     "view": {
       "title": "PlanView",
-      "description": "What a page (part) shows: over a host resource (`source`) or one of the plan's collections (`collection`).",
+      "description": "What a page (part) shows: over a host resource (`source`), one of the plan's collections (`collection`), or at-a-glance numbers over one of its collections (`kind: summary`).",
       "oneOf": [
         {
           "$ref": "#/$defs/resourceView"
         },
         {
           "$ref": "#/$defs/collectionView"
+        },
+        {
+          "$ref": "#/$defs/summaryView"
         }
       ]
     },
@@ -370,6 +373,159 @@
           "maxItems": 4,
           "items": {
             "$ref": "#/$defs/step"
+          }
+        }
+      }
+    },
+    "summaryView": {
+      "title": "SummaryView",
+      "description": "At-a-glance numbers over one of the plan's collections (ADR-0036): `tiles` (each the number of records, or the sum of a numeric field, optionally of only the records whose indexed fields equal `where`'s literals, with an optional link to a list) and `groups` (the number of records or a sum per value of an indexed field `by`, largest first, at most `top`, default 6). A view-level `where` (equality on at most two indexed fields, literals or the route context) narrows every tile and group. Every number covers only the records the viewer may see (exactly the access filter of a `list` view) among at most a bounded number of matching records; past that bound the numbers say \"at least\". Lowered into one aggregate query and a `summary` node. Tile and group ids are unique within the view; a view has at least one tile or group, at most 6 tiles and 2 groups (checked by the plan checker).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "collection"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/viewId"
+        },
+        "kind": {
+          "type": "string",
+          "const": "summary"
+        },
+        "title": {
+          "$ref": "#/$defs/label"
+        },
+        "collection": {
+          "$ref": "#/$defs/collectionRef"
+        },
+        "where": {
+          "type": "object",
+          "maxProperties": 2,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/binding"
+          }
+        },
+        "tiles": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/summaryTile"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/summaryGroup"
+          }
+        }
+      }
+    },
+    "summaryItemId": {
+      "title": "SummaryItemId",
+      "description": "Stable id of a tile or group within its summary view (lower-case letters and digits): its measure key in the lowered aggregate query.",
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z][a-z0-9]{0,31}$"
+    },
+    "summaryOp": {
+      "title": "SummaryOp",
+      "description": "`count`: the number of records. `sum`: the sum of numeric record field `field` (an `integer` or `number` property; records without it add nothing).",
+      "type": "string",
+      "enum": ["count", "sum"]
+    },
+    "summaryFormat": {
+      "title": "SummaryFormat",
+      "description": "How a number shows: `number` (grouped digits, the default) or `money` (the value is an integer amount in the minor units of `currency`, e.g. cents; `sum` of an `integer` field only).",
+      "type": "string",
+      "enum": ["number", "money"]
+    },
+    "summaryTile": {
+      "title": "PlanSummaryTile",
+      "description": "One labelled number. `where` keeps only records whose indexed fields equal its literals (at most two). `link` leads to another page of the plan (usually a list filtered the same way); its context is literals or the route context.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "op"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/summaryItemId"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "op": {
+          "$ref": "#/$defs/summaryOp"
+        },
+        "field": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "where": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 2,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/planConstant"
+          }
+        },
+        "format": {
+          "$ref": "#/$defs/summaryFormat"
+        },
+        "currency": {
+          "$ref": "common.schema.json#/$defs/currencyCode"
+        },
+        "link": {
+          "$ref": "#/$defs/link"
+        }
+      }
+    },
+    "summaryGroup": {
+      "title": "PlanSummaryGroup",
+      "description": "A breakdown: the number of records (or a sum) per value of indexed field `by`, largest first, at most `top` (1-12, default 6) values and the rest together. `options` labels values (else the value itself, in words).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "op", "by"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/summaryItemId"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "op": {
+          "$ref": "#/$defs/summaryOp"
+        },
+        "field": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "by": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "top": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "format": {
+          "$ref": "#/$defs/summaryFormat"
+        },
+        "currency": {
+          "$ref": "common.schema.json#/$defs/currencyCode"
+        },
+        "options": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/label"
           }
         }
       }

@@ -125,6 +125,12 @@
       "maxLength": 64,
       "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
     },
+    "currencyCode": {
+      "title": "CurrencyCode",
+      "description": "An ISO 4217 alphabetic currency code, e.g. `USD`.",
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
     "pageSlug": {
       "title": "PageSlug",
       "description": "URL segment of a feature page in the host's page namespace (e.g. `/custom/<slug>`): lower-case letters and digits in hyphen-separated runs, 1-64 characters. Unique among the pages installed for one tenant.",
