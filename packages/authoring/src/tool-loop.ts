@@ -21,6 +21,7 @@ import type {
   ToolResult,
 } from './adapter.ts';
 import type { Brief } from './brief.ts';
+import type { PlanDiagnostic } from './plan/check.ts';
 import { toolDefinitions } from './tool-defs.ts';
 import { NUDGE } from './tool-prompt.ts';
 import { runCall } from './tool-run.ts';
@@ -126,6 +127,8 @@ export async function runToolLoop(inputs: ToolLoopInputs): Promise<TurnOutcome> 
   const exchanges: ToolExchange[] = [];
   const tools = toolDefinitions();
   let calls = 0;
+  /** The problems of the last refused batch, until a later batch applies. */
+  let refused: readonly PlanDiagnostic[] = [];
   const unavailable = (reason: string): TurnOutcome => ({
     kind: 'invalid',
     reason: 'unavailable',
@@ -174,17 +177,25 @@ export async function runToolLoop(inputs: ToolLoopInputs): Promise<TurnOutcome> 
       if (status) inputs.onStatus?.(status);
       const outcome = runCall(safeCall(call), state, inputs.context);
       if (outcome.kind === 'end') return ended(outcome.ending, state, calls, inputs.evaluate);
-      if (outcome.applied) inputs.onApplied?.({ lines: outcome.applied, plan: state.plan });
+      if (outcome.applied) {
+        refused = [];
+        inputs.onApplied?.({ lines: outcome.applied, plan: state.plan });
+      }
+      if (outcome.kind === 'result' && outcome.refused) refused = outcome.refused;
       results.push({ id: call.id, content: outcome.content, isError: outcome.isError });
     }
     exchanges.push({ step: next, results });
   }
+  // A change that kept failing the checks says why, so the administrator can rephrase it.
   return {
     kind: 'invalid',
     reason: 'limit',
-    explanation: `Studio needed more than the ${maxCalls} steps a request may take. ${NOTHING_CHANGED} Try asking for a smaller change, or one part at a time.`,
+    explanation:
+      refused.length > 0
+        ? `Studio's change kept failing the checks, and it ran out of the ${maxCalls} steps a request may take. ${NOTHING_CHANGED} What was wrong is listed below.`
+        : `Studio needed more than the ${maxCalls} steps a request may take. ${NOTHING_CHANGED} Try asking for a smaller change, or one part at a time.`,
     problems: [],
-    diagnostics: [],
+    diagnostics: refused,
     attempts: calls,
   };
 }

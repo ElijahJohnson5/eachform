@@ -172,6 +172,27 @@ describe('the tool loop', () => {
     );
   });
 
+  it('says what was wrong when the turn runs out of calls on a batch the checks refuse', async () => {
+    const refused: ScriptCall = {
+      name: 'plan_apply',
+      input: {
+        ops: [{ op: 'setAudience', page: 'equipment-attention', roles: ['shop_lead'] }],
+        reason: 'shop leads only',
+      },
+    };
+    const { adapter } = recording(() =>
+      Promise.resolve({ text: '', calls: [Object.assign({ id: 'r' }, refused)] }),
+    );
+    const { outcome, applied } = await run(adapter);
+    expect(applied).toEqual([]);
+    expect(outcome).toMatchObject({ kind: 'invalid', reason: 'limit', attempts: 12 });
+    if (outcome.kind !== 'invalid') throw new Error('expected an invalid turn');
+    expect(outcome.explanation).toMatch(/kept failing the checks.*What was wrong is listed below/);
+    expect(outcome.diagnostics).toEqual([
+      expect.objectContaining({ severity: 'error', message: expect.stringContaining('shop_lead') }),
+    ]);
+  });
+
   it('counts a step without a tool call, and nudges the model to use one', async () => {
     const { adapter, requests } = recording((request) =>
       Promise.resolve(

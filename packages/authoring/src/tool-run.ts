@@ -13,6 +13,7 @@ import { parsePlanOps } from './ops/parse.ts';
 import { OPS_VERSION } from './ops/types.ts';
 import type { PlanOpBatch } from './ops/types.ts';
 import { planSummary } from './plan-summary.ts';
+import type { PlanDiagnostic } from './plan/check.ts';
 import { parseAuthoringResult } from './result.ts';
 import type { ResultOption } from './result.ts';
 import { bounded } from './tool-catalog.ts';
@@ -49,6 +50,8 @@ export type CallOutcome =
       readonly isError: boolean;
       /** Set when the call applied a batch: its changelog lines. */
       readonly applied?: readonly string[];
+      /** Set when a batch was refused: its problems, as the turn's diagnostics. */
+      readonly refused?: readonly PlanDiagnostic[];
     }
   | { readonly kind: 'end'; readonly ending: Ending; readonly content: string };
 
@@ -115,10 +118,20 @@ function applyBatch(call: ToolCall, state: RunState, context: RunContext): CallO
     published: state.published,
   });
   if (!result.ok) {
-    const lines = result.problems
-      .filter((item) => item.severity === 'error')
-      .map((item) => `- ${opProblemLine(item, ops)}`);
-    return error(`Not applied: nothing changed. Problems:\n${lines.join('\n')}`);
+    const errors = result.problems.filter((item) => item.severity === 'error');
+    const lines = errors.map((item) => `- ${opProblemLine(item, ops)}`);
+    return {
+      kind: 'result',
+      isError: true,
+      content: `Not applied: nothing changed. Problems:\n${lines.join('\n')}`,
+      refused: errors.map(({ code, severity, message, alternative, pointer }) => ({
+        code,
+        severity,
+        message,
+        alternative,
+        pointer: pointer ?? '',
+      })),
+    };
   }
   state.plan = result.plan;
   state.batches.push(parsed.batch);
