@@ -17,6 +17,7 @@ import type {
   ListItemProps,
   ListProps,
   PanelProps,
+  SelectProps,
   StackProps,
   SubmitStatusProps,
   TextProps,
@@ -194,6 +195,32 @@ export const fieldOpsComponents: Partial<HostComponents> = {
         onChange={(event) => props.onChange(event.currentTarget.value)}
         {...invalid(props)}
       />
+      <FieldError {...props} />
+    </div>
+  ),
+  // A choice (a priority, a status): the same field look as an input, never the bare default.
+  Select: (props: SelectProps) => (
+    <div>
+      <label htmlFor={props.id} className="block text-sm font-medium text-slate-700" dir="auto">
+        {props.label}
+      </label>
+      <select
+        id={props.id}
+        name={props.name}
+        className="mt-1 block w-full max-w-80 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm shadow-sm focus:border-blue-600 focus:ring-2 focus:ring-blue-600/30 focus:outline-none aria-invalid:border-red-600"
+        value={props.value}
+        disabled={props.disabled}
+        required={props.required}
+        onChange={(event) => props.onChange(event.currentTarget.value)}
+        {...invalid(props)}
+      >
+        <option value="">{props.placeholder}</option>
+        {props.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
       <FieldError {...props} />
     </div>
   ),
