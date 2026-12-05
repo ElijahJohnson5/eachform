@@ -296,9 +296,16 @@ export default function Show({
           )}
         </Section>
 
-        <Section title="Drafts" description="Each push of different source is a new revision.">
+        <Section
+          title="Drafts"
+          description={
+            maker === null
+              ? 'Each push of different source is a new revision.'
+              : `${tenantName(maker)} drafts this feature in Studio; you see the builds it publishes.`
+          }
+        >
           {drafts.length === 0 ? (
-            <EmptyState title="No drafts" />
+            <EmptyState title={maker === null ? 'No drafts' : 'No drafts here'} />
           ) : (
             <Table>
               <TableHeader>
@@ -358,7 +365,8 @@ export default function Show({
         </Section>
       </div>
 
-      {org.can.pushDrafts && (
+      {/* Only its tenant changes a feature it made (pushes to a Studio id are refused). */}
+      {org.can.pushDrafts && maker === null && (
         <Section
           title="Upload a new revision"
           description="Choose the feature's source directory; unchanged source is not a new revision."
