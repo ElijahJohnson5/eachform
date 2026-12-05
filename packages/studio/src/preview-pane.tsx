@@ -1,0 +1,150 @@
+'use client';
+
+// The Editor's preview pane: the draft (or what a running turn is changing, or the live version)
+// on the preview canvas, with its edit and undo actions.
+
+import type { ReactNode } from 'react';
+
+import { EditPanel } from './edit-mode.tsx';
+import type { Batch } from './edit-ops.ts';
+import type { Working } from './editor-turns.ts';
+import { PreviewCanvas } from './preview-canvas.tsx';
+import type { AuthoringView } from './types.ts';
+import { Icon } from './ui.tsx';
+
+export interface EditControls {
+  readonly on: boolean;
+  readonly toggle: () => void;
+  readonly busy: boolean;
+  readonly onEdit: (batch: Batch) => void;
+  readonly onUndo: () => void;
+}
+
+function PreviewActions({
+  view,
+  edit,
+}: {
+  readonly view: AuthoringView;
+  readonly edit: EditControls;
+}): ReactNode {
+  const undo = view.undo;
+  if (!view.draft?.outline && !undo) return null;
+  return (
+    <div className="ef-pane__actions">
+      {undo ? (
+        <button
+          type="button"
+          className="ef-button ef-button--quiet"
+          data-testid="authoring-undo"
+          aria-label={`Undo: ${undo.changes[0] ?? 'the last change'}`}
+          disabled={edit.busy}
+          onClick={edit.onUndo}
+        >
+          <Icon name="undo" />
+          Undo
+        </button>
+      ) : null}
+      {view.draft?.outline ? (
+        <button
+          type="button"
+          className={`ef-button${edit.on ? ' ef-button--primary' : ''}`}
+          data-testid="authoring-edit"
+          aria-pressed={edit.on}
+          disabled={edit.busy && !edit.on}
+          onClick={edit.toggle}
+        >
+          <Icon name="pencil" />
+          {edit.on ? 'Done editing' : 'Edit'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function PreviewPane({
+  view,
+  name,
+  working,
+  edit,
+}: {
+  readonly view: AuthoringView;
+  readonly name: string;
+  readonly working: Working | null;
+  readonly edit: EditControls;
+}): ReactNode {
+  const { draft, installed, conversation } = view;
+  const provisional = working?.preview ?? null;
+  const preview = provisional ?? draft?.preview ?? installed?.preview;
+  if (!preview && conversation.base === null) {
+    // A new feature has nothing to show before its first draft (an empty plan isn't a feature).
+    return (
+      <section className="ef-pane" aria-label="Preview" data-testid="authoring-preview">
+        <div className="ef-blank" data-testid="authoring-preview-empty">
+          <p className="ef-blank__title">Nothing to preview yet</p>
+          <p className="ef-blank__text">
+            Describe what {name} should do. Studio shows its first draft here, with sample data.
+          </p>
+        </div>
+      </section>
+    );
+  }
+  if (!preview || (!preview.fixtures && !draft)) {
+    return <p className="ef-empty">There’s no sample data to preview {name} with.</p>;
+  }
+  const added = draft?.changes.find((change) => change.kind === 'page_added')?.subject;
+  const changedPage = draft?.changes.find((change) => change.subject)?.subject;
+  const initialSlug = preview.pages.find((page) => page.id === (added ?? changedPage))?.slug;
+  const outline = draft?.outline;
+  return (
+    <section
+      className={`ef-pane${provisional ? ' ef-pane--provisional' : ''}`}
+      aria-label="Preview"
+      data-testid="authoring-preview"
+    >
+      <div className="ef-pane__head">
+        <h3 className="ef-pane__title">
+          {provisional ? 'Changing the draft' : draft ? `Draft ${draft.version}` : 'Live version'}
+        </h3>
+        <p className="ef-pane__note">
+          {provisional
+            ? 'Not saved yet. Studio saves it when it has finished; Stop keeps the draft as it was.'
+            : draft
+              ? conversation.base === null
+                ? 'With sample data. Your team doesn’t see it until you publish.'
+                : 'With sample data. Your team still sees the live version.'
+              : 'What your team has now, with sample data.'}
+        </p>
+        {provisional ? null : <PreviewActions view={view} edit={edit} />}
+      </div>
+      {edit.on && outline && !provisional ? (
+        <EditPanel outline={outline} busy={edit.busy} onEdit={edit.onEdit} />
+      ) : null}
+      {preview.fixtures ? (
+        <PreviewCanvas
+          key={
+            provisional
+              ? `working-${working?.turnId}`
+              : draft
+                ? `draft-${draft.version}`
+                : 'installed'
+          }
+          feature={preview.feature}
+          pages={preview.pages}
+          fixtures={preview.fixtures}
+          initialSlug={initialSlug}
+          draft={draft !== null || provisional !== null}
+          provisional={provisional !== null}
+          caption={
+            provisional
+              ? 'Not saved yet, sample data'
+              : draft
+                ? `Draft ${draft.version}, sample data`
+                : 'Live version, sample data'
+          }
+        />
+      ) : (
+        <p className="ef-empty">There’s no sample data to preview {name} with.</p>
+      )}
+    </section>
+  );
+}
