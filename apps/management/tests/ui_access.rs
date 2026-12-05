@@ -193,6 +193,14 @@ async fn actions(w: &World) -> laravel::Result<Vec<(Call, &'static [&'static str
             NOT_PUBLISHER,
         ),
         (
+            Call::new(
+                "PUT",
+                env(fx, "/tenants/tenant-a/name"),
+                form(&[("name", "Northwind Plumbing")]),
+            ),
+            NOT_PUBLISHER,
+        ),
+        (
             Call::new("POST", env(fx, "/contracts"), Body::Form(vec![("bundle", contract)])),
             NOT_ENGINEER,
         ),
@@ -219,7 +227,7 @@ async fn actions(w: &World) -> laravel::Result<Vec<(Call, &'static [&'static str
             Call::new(
                 "POST",
                 format!("{installation}/disable"),
-                form(&[("reason", "incident")]),
+                form(&[("reason", "incident"), ("expected_artifact", &w.artifact)]),
             ),
             NOT_PUBLISHER,
         ),
@@ -227,7 +235,7 @@ async fn actions(w: &World) -> laravel::Result<Vec<(Call, &'static [&'static str
             Call::new(
                 "POST",
                 format!("{installation}/rollback"),
-                form(&[("reason", "incident")]),
+                form(&[("reason", "incident"), ("expected_artifact", &w.artifact)]),
             ),
             NOT_PUBLISHER,
         ),

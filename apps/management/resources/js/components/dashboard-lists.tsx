@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Digest, RelativeTime, StateDot } from '@/components/common.tsx';
 import type { Tone } from '@/components/common.tsx';
 import { routes } from '@/lib/routes.ts';
-import { capitalize, featureName, humanize } from '@/lib/vocabulary.ts';
+import { featureName } from '@/lib/vocabulary.ts';
 import type { OrganizationOverview } from '@/types/dashboard.ts';
 import type { BuildState } from '@/types/index.ts';
 
@@ -132,16 +132,6 @@ export function RecentBuilds({ org }: { org: OrganizationOverview }) {
   );
 }
 
-/** "installation.rolled_back" as "Installation rolled back". */
-export function actionWords(action: string): string {
-  return capitalize(
-    action
-      .split('.')
-      .map((part) => humanize(part).toLowerCase())
-      .join(' '),
-  );
-}
-
 export function RecentChanges({ org }: { org: OrganizationOverview }) {
   return (
     <Panel
@@ -165,9 +155,22 @@ export function RecentChanges({ org }: { org: OrganizationOverview }) {
               className="grid gap-0.5 border-b border-rule/70 py-2 text-sm last:border-b-0"
             >
               <p className="text-pretty">
-                <span className="font-semibold">{actionWords(event.action)}</span>{' '}
-                <span className="text-graphite">by {event.actor}</span>
+                {event.link === null ? (
+                  event.sentence
+                ) : (
+                  <Link
+                    href={event.link.href}
+                    className="underline decoration-rule-strong underline-offset-4 hover:decoration-ink"
+                  >
+                    {event.sentence}
+                  </Link>
+                )}
               </p>
+              {event.reason !== null && (
+                <p className="text-xs text-pretty text-graphite">
+                  They said: <q className="text-ink">{event.reason}</q>
+                </p>
+              )}
               <p className="text-xs text-graphite">
                 {event.app !== null && (
                   <>
@@ -177,7 +180,6 @@ export function RecentChanges({ org }: { org: OrganizationOverview }) {
                   </>
                 )}
                 <RelativeTime value={event.createdAt} />
-                {event.reason !== null && <>: “{event.reason}”</>}
               </p>
             </li>
           ))}

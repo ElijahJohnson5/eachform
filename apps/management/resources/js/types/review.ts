@@ -3,7 +3,7 @@
  * review facts of src/actions/studio_review.rs and the status of publication_status.rs).
  * tests/ui_reviews.rs asserts the wire shape these rely on.
  */
-import type { ReviewRow, StudioState } from '@/types/index.ts';
+import type { ReviewRow, StudioState, Vocabulary } from '@/types/index.ts';
 import type { PolicyReading } from '@/types/policy.ts';
 
 export interface ReviewFacts {
@@ -83,6 +83,8 @@ export interface ReviewDetail {
   policy: PolicyReading | null;
   /** For a restore: the earlier revision it brings back and when it was approved and running. */
   restore: { version: string; approvedAt: string | null; installedAt: string | null } | null;
+  /** The host's descriptions of the permissions and capabilities it uses. */
+  vocabulary: Vocabulary;
 }
 
 /** A refused decision, flashed back to the request page (src/http/handlers/review_approvals.rs). */

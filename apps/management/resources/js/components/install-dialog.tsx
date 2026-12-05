@@ -18,6 +18,8 @@ import {
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { formatTime } from '@/lib/format.ts';
+import { capitalize, humanize, permissionPhrase } from '@/lib/vocabulary.ts';
+import type { Vocabulary } from '@/types/index.ts';
 
 export interface Installable {
   digest: string;
@@ -31,6 +33,8 @@ export interface Installable {
 /**
  * Installs (or moves) a feature for one tenant: an approved artifact, and the subset of its
  * requested permissions and collections to grant. Nothing is pre-granted on a first install.
+ * `tenant` and `feature` are the names the page shows; permissions are phrased with the host's
+ * descriptions from `vocabulary`.
  */
 export function InstallDialog({
   action,
@@ -39,6 +43,7 @@ export function InstallDialog({
   installable,
   current,
   label,
+  vocabulary,
 }: {
   action: string;
   tenant: string;
@@ -46,6 +51,7 @@ export function InstallDialog({
   installable: Installable[];
   current?: { artifactDigest: string; grants: string[]; collections: string[] };
   label: string;
+  vocabulary: Vocabulary;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -95,12 +101,13 @@ export function InstallDialog({
             {current === undefined ? 'Install' : 'Change'} {feature} for {tenant}
           </DialogTitle>
           <DialogDescription>
-            Publishes a new generation. Grants must be a subset of what the artifact requests.
+            Pick an approved revision and what it may use; grant only what {tenant} needs. They get
+            it with the next generation your runtimes pick up.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
           <fieldset className="grid gap-1.5">
-            <legend className="mb-1 text-sm font-semibold">Approved artifact</legend>
+            <legend className="mb-1 text-sm font-semibold">Which approved revision</legend>
             {installable.map((artifact) => (
               <label
                 key={artifact.digest}
@@ -134,16 +141,21 @@ export function InstallDialog({
           {selected !== undefined && (
             <>
               <Choices
-                legend="Grant permissions"
+                legend="What it may do in your app"
                 names={selected.permissions}
                 chosen={form.data.grants}
                 onToggle={(name) => toggle('grants', name)}
+                describe={(name) => ({
+                  label: capitalize(permissionPhrase(name)),
+                  detail: vocabulary.permissions[name],
+                })}
               />
               <Choices
-                legend="Grant storage collections"
+                legend="Records it may keep"
                 names={selected.collections}
                 chosen={form.data.collections}
                 onToggle={(name) => toggle('collections', name)}
+                describe={(name) => ({ label: humanize(name) })}
               />
             </>
           )}
@@ -183,29 +195,39 @@ function Choices({
   names,
   chosen,
   onToggle,
+  describe,
 }: {
   legend: string;
   names: string[];
   chosen: string[];
   onToggle: (name: string) => void;
+  describe: (name: string) => { label: string; detail?: string | undefined };
 }) {
   return (
     <fieldset className="grid gap-1.5">
       <legend className="mb-1 text-sm font-semibold">{legend}</legend>
       {names.length === 0 ? (
-        <p className="text-sm text-graphite">The artifact requests none.</p>
+        <p className="text-sm text-graphite">This revision asks for none.</p>
       ) : (
-        names.map((name) => (
-          <label key={name} className="flex w-fit items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-4 accent-seal"
-              checked={chosen.includes(name)}
-              onChange={() => onToggle(name)}
-            />
-            <code>{name}</code>
-          </label>
-        ))
+        names.map((name) => {
+          const { label, detail } = describe(name);
+          return (
+            <label key={name} className="flex w-fit items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 shrink-0 accent-seal"
+                checked={chosen.includes(name)}
+                onChange={() => onToggle(name)}
+              />
+              <span className="grid gap-0.5">
+                <span>{label}</span>
+                {detail !== undefined && (
+                  <span className="text-xs text-pretty text-graphite">{detail}</span>
+                )}
+              </span>
+            </label>
+          );
+        })
       )}
     </fieldset>
   );

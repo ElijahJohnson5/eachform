@@ -8,6 +8,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::actions::access::Member;
+use crate::actions::console_audit::{self, AuditLink};
 use crate::actions::{console_nav, contracts, environments, snapshots};
 use crate::models::{
     Ability, Artifact, AuditEvent, BuildRun, BuildStatus, DesiredState, Environment, ExternalTenant, Feature,
@@ -114,16 +115,20 @@ pub struct RecentBuild {
     pub finished_at: Option<Timestamp>,
 }
 
-/// An audit event as a line of activity: who did what where, never its before/after payloads.
+/// An audit event as a line of activity: a sentence about who did what where, never its
+/// before/after payloads.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Activity {
     pub id: Uuid,
     pub action: String,
+    pub sentence: String,
+    pub link: Option<AuditLink>,
     pub actor: String,
     pub app: Option<String>,
     pub environment: Option<String>,
     pub subject_type: String,
+    /// Only reasons a person wrote.
     pub reason: Option<String>,
     pub created_at: Timestamp,
 }
@@ -205,14 +210,14 @@ async fn organization_overview(member: &Member, organization: Organization) -> l
     };
 
     Ok(OrganizationOverview {
-        slug: organization.slug,
         name: organization.name,
         role: member.role,
         can_approve: member.can(Ability::Approve),
         applications: application_rows,
         awaiting_approval,
         recent_builds,
-        activity: activity(member, &application_slugs, &environment_names).await?,
+        activity: activity(member, &organization.slug, &application_slugs, &environment_names).await?,
+        slug: organization.slug,
     })
 }
 
@@ -344,9 +349,10 @@ async fn releases_in_flight(
     Ok((builds, awaiting))
 }
 
-/// The organization's newest audit events, named for display.
+/// The organization's newest audit events, phrased for people.
 async fn activity(
     member: &Member,
+    org: &str,
     application_slugs: &BTreeMap<Uuid, String>,
     environment_names: &BTreeMap<Uuid, String>,
 ) -> laravel::Result<Vec<Activity>> {
@@ -360,54 +366,22 @@ async fn activity(
         .limit(ACTIVITY)
         .get()
         .await?;
-
-    let user_ids: Vec<i64> = events
-        .iter()
-        .filter(|event| event.actor_type == "user" || event.actor_type == "user_token")
-        .filter_map(|event| event.actor_id.split(':').next()?.parse().ok())
-        .collect();
-    let names: BTreeMap<i64, String> = if user_ids.is_empty() {
-        BTreeMap::new()
-    } else {
-        User::query()
-            .filter(User::id.is_in(user_ids))
-            .get()
-            .await?
-            .into_iter()
-            .map(|user| (user.id, user.name))
-            .collect()
-    };
+    let lines = console_audit::lines(org, member.organization_id, &events).await?;
 
     Ok(events
         .into_iter()
-        .map(|event| Activity {
-            actor: actor_name(&event, &names),
+        .zip(lines)
+        .map(|(event, line)| Activity {
+            sentence: line.sentence,
+            link: line.link,
+            actor: line.actor,
+            reason: line.reason,
             app: event.application_id.and_then(|id| application_slugs.get(&id).cloned()),
             environment: event.environment_id.and_then(|id| environment_names.get(&id).cloned()),
             id: event.id,
             action: event.action,
             subject_type: event.subject_type,
-            reason: event.reason,
             created_at: event.created_at,
         })
         .collect())
-}
-
-fn actor_name(event: &AuditEvent, names: &BTreeMap<i64, String>) -> String {
-    let user = || {
-        event
-            .actor_id
-            .split(':')
-            .next()
-            .and_then(|id| id.parse::<i64>().ok())
-            .and_then(|id| names.get(&id).cloned())
-            .unwrap_or_else(|| event.actor_id.clone())
-    };
-    match event.actor_type.as_str() {
-        "system" => "control plane".to_owned(),
-        "user" => user(),
-        "user_token" => format!("{} (CLI token)", user()),
-        "operator" => format!("operator {}", event.actor_id),
-        other => other.replace('_', " "),
-    }
 }

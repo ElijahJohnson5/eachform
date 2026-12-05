@@ -13,6 +13,7 @@ import {
   StateLabel,
 } from '@/components/common.tsx';
 import type { Tone } from '@/components/common.tsx';
+import { NameThisTenant } from '@/components/installations/tenant-name.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -266,7 +267,7 @@ export default function Show({
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Section
           title="Tenants"
-          description="Explicit mappings of the host's tenant ids. Nothing is installed for a tenant until someone installs it."
+          description="The tenants your app has mapped here, by the id your app knows them by. Nothing reaches a tenant until someone installs it for them."
           actions={
             <Link
               href={routes.installations(org.slug, app.slug, env)}
@@ -283,7 +284,13 @@ export default function Show({
               {tenants.map((tenant) => (
                 <li key={tenant.id} className="flex items-center gap-3 py-2">
                   <code className="font-semibold">{tenant.external_id}</code>
-                  {tenant.name !== null && <span className="text-graphite">{tenant.name}</span>}
+                  {tenant.name !== null ? (
+                    <span className="text-graphite">{tenant.name}</span>
+                  ) : (
+                    org.can.install && (
+                      <NameThisTenant href={routes.installations(org.slug, app.slug, env)} />
+                    )
+                  )}
                   {org.can.manageEnvironments && (
                     <Form
                       action={routes.studioEligibility(org.slug, app.slug, env)}

@@ -77,6 +77,7 @@ async function connectStudio(browser: Browser, tenants: readonly string[]): Prom
   await owner.goto(`${ENV_PATH}/credentials`);
   await owner.getByLabel('Name').fill('fieldops-studio');
   await owner.getByLabel('Issue a Studio broker credential').check();
+  await owner.getByLabel(/Let the broker report this app.s guard rollouts/).check();
   await owner.getByRole('button', { name: 'Issue credential' }).click();
   const token = owner.getByLabel('credential', { exact: true });
   await token.waitFor();
