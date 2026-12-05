@@ -236,7 +236,8 @@
       "list",
       "button",
       "link",
-      "summary"
+      "summary",
+      "board"
     ],
     "pageNodes": [
       "stack",
@@ -256,7 +257,8 @@
       "referenceSelect",
       "list",
       "link",
-      "summary"
+      "summary",
+      "board"
     ],
     "uiTree": 1
   },
@@ -643,6 +645,9 @@
       "reference"
     ],
     "limits": {
+      "boardCardFields": 5,
+      "boardColumns": 12,
+      "boardMoves": 12,
       "collections": 16,
       "fieldsPerCollection": 64,
       "formsPerPage": 4,
@@ -675,6 +680,6 @@
         "recordContext": "recordId"
       }
     },
-    "viewKinds": ["action", "create", "detail", "edit", "list", "summary"]
+    "viewKinds": ["action", "board", "create", "detail", "edit", "list", "summary"]
   }
 }

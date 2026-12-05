@@ -6,7 +6,7 @@
     "description": "Customer issue tracking: issues a customer raised about a job (summary, details, category, severity and status), logged from the job and worked through from an issue queue; a supervisor resolves an issue with an internal note on the job, also after the job is completed."
   },
   "pins": {
-    "catalog": "sha256:7c647ee62b2899d04fdb2b08d88a43dbb75a9817701a742516d95c7eb73423d2",
+    "catalog": "sha256:5709e8a25e02de09780bc4ce7ce43403ce9ad462c88f461bd432d37f7749132e",
     "contract": "sha256:c3e85da1458f7a8330fcc57300064d02a2133de9cc9393b3e96f94f50ca55093"
   },
   "permissions": ["jobs.notes.write", "jobs.read"],
