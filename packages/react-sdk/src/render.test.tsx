@@ -67,8 +67,9 @@ describe('default adapters', () => {
     expect(container.querySelector('.eachform-stack--sm')).not.toBeNull();
     expect(screen.getByText('muted').className).toBe('eachform-text eachform-text--muted');
     expect(screen.getByText('plain').className).toBe('eachform-text eachform-text--default');
-    expect(screen.getByText('ok').className).toBe('eachform-badge eachform-badge--success');
-    expect(screen.getByText('n').className).toBe('eachform-badge eachform-badge--neutral');
+    // Badge values are humanized (`ok` reads "Ok").
+    expect(screen.getByText('Ok').className).toBe('eachform-badge eachform-badge--success');
+    expect(screen.getByText('N').className).toBe('eachform-badge eachform-badge--neutral');
     expect(screen.getByText('plain').getAttribute('dir')).toBe('auto');
   });
 

@@ -5,12 +5,15 @@
   "description": "React adapter: FeatureSlot, provider and host component renderer.",
   "files": [
     "dist",
+    "styles.css",
     "!dist/**/*.test.*",
     "!dist/**/.tsbuildinfo",
     "!dist/test"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "*.css"
+  ],
   "exports": {
     ".": {
       "@eachform/source": "./src/index.ts",
@@ -21,7 +24,13 @@
       "@eachform/source": "./src/preview-pages.ts",
       "types": "./dist/preview-pages.d.ts",
       "default": "./dist/preview-pages.js"
-    }
+    },
+    "./styles": {
+      "@eachform/source": "./src/default-styles.ts",
+      "types": "./dist/default-styles.d.ts",
+      "default": "./dist/default-styles.js"
+    },
+    "./styles.css": "./styles.css"
   },
   "publishConfig": {
     "exports": {
@@ -32,7 +41,12 @@
       "./preview": {
         "types": "./dist/preview-pages.d.ts",
         "default": "./dist/preview-pages.js"
-      }
+      },
+      "./styles": {
+        "types": "./dist/default-styles.d.ts",
+        "default": "./dist/default-styles.js"
+      },
+      "./styles.css": "./styles.css"
     }
   },
   "dependencies": {

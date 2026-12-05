@@ -1,8 +1,9 @@
 /**
  * Host component mapping (ADR-0007 §3). Feature trees never name DOM elements: each catalog node
  * renders through one of these semantic components, which the host can replace with its own
- * design-system components. The defaults are plain semantic HTML with `eachform-*` class names
- * and no styles, so the host's CSS decides how they look.
+ * design-system components. The defaults are semantic HTML with `eachform-*` class names; their
+ * optional stylesheet (`@eachform/react/styles.css`, or `defaultStyles`) lays lists out as rows,
+ * key-value pairs side by side and badges as pills, and the host's CSS can restyle any of it.
  *
  * Contract for host adapters: every string prop is untrusted plain text. Render it as a React
  * text child (never through `dangerouslySetInnerHTML`, `href`, `src` or `style`), and isolate its
@@ -33,6 +34,7 @@ import type {
   SubmitStatusProps,
   TextProps,
 } from './component-props.ts';
+import { humanizeEnum } from './humanize.ts';
 
 export type {
   AlertProps,
@@ -71,10 +73,11 @@ export function DefaultText({ tone, children }: TextProps): ReactNode {
   );
 }
 
+/** A status pill. Enum-like values read as words (`in_progress` reads "In progress"). */
 export function DefaultBadge({ tone, children }: BadgeProps): ReactNode {
   return (
     <span className={`eachform-badge eachform-badge--${tone}`} dir="auto">
-      {children}
+      {humanizeEnum(children)}
     </span>
   );
 }
@@ -254,7 +257,9 @@ export function DefaultSelect(props: SelectProps): ReactNode {
   );
 }
 
-export function DefaultList({ children }: ListProps): ReactNode {
+/** Rows (styled by the default stylesheet); an empty list says so instead of showing nothing. */
+export function DefaultList({ count, children }: ListProps): ReactNode {
+  if (count === 0) return <p className="eachform-list-empty">Nothing to show yet.</p>;
   return <ul className="eachform-list">{children}</ul>;
 }
 
@@ -268,6 +273,20 @@ export function DefaultLink({ children }: LinkProps): ReactNode {
     <span className="eachform-link" dir="auto">
       {children}
     </span>
+  );
+}
+
+/**
+ * A placeholder while a slot loads, for `<FeatureSlot loading={<DefaultLoading />}>` (a slot
+ * shows nothing while loading unless given one). Announced once, politely.
+ */
+export function DefaultLoading({ label = 'Loading…' }: { readonly label?: string }): ReactNode {
+  return (
+    <output className="eachform-loading" aria-label={label}>
+      <span />
+      <span />
+      <span />
+    </output>
   );
 }
 
