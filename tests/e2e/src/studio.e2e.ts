@@ -31,7 +31,7 @@ import {
 } from '../../../apps/reference-field-service/src/server/db/client.ts';
 import { seed } from '../../../apps/reference-field-service/src/server/db/seed.ts';
 import { setup as resetAppDatabase } from '../../../apps/reference-field-service/src/test/global-setup.ts';
-import { call, sessionCookie, TENANTS, USERS } from './harness.ts';
+import { call, JOBS, sessionCookie, TENANTS, USERS } from './harness.ts';
 import {
   APP,
   ENVIRONMENT,
@@ -50,6 +50,9 @@ const CONTROL_DATABASE = 'eachform_control_e2e_studio';
 const ENV_PATH = `/orgs/${ORG}/apps/${APP}/environments/${ENVIRONMENT}`;
 const RELAY = '/api/eachform/studio';
 const CSRF = 'x-eachform-request';
+const INSTANCE = 'x-eachform-studio-instance';
+/** Studio's page-mode settings page in the reference app. */
+const STUDIO_PAGE = '/settings/customize';
 /** Studio sessions live 60 s (apps/management/src/actions/studio.rs). */
 const SESSION_SECONDS = 60;
 
@@ -233,25 +236,37 @@ async function answer(response: Promise<PlaywrightResponse>): Promise<Answer> {
   return { status: settled.status(), body: await settled.json() };
 }
 
-/** Loads `/studio` and returns the workspace's own capabilities request's answer. */
+/** Loads Studio's page and returns Studio's own capabilities request's answer. */
 async function openStudio(page: Page): Promise<Answer> {
   const capabilities = page.waitForResponse((r) => r.url().endsWith(`${RELAY}/capabilities`));
-  await page.goto('/studio');
+  await page.goto(STUDIO_PAGE);
   return answer(capabilities);
 }
 
-/** Clicks "Save sample draft" and returns the workspace's save and read-back answers. */
-async function saveInStudio(page: Page): Promise<{ saved: Answer; read: Answer }> {
-  const saved = page.waitForResponse(
-    (r) => r.url().endsWith(`${RELAY}/drafts`) && r.request().method() === 'POST',
-  );
-  const read = page.waitForResponse((r) =>
-    /\/drafts\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname),
-  );
-  await page.getByRole('button', { name: 'Save sample draft' }).click();
-  const result = { saved: await answer(saved), read: await answer(read) };
-  await page.getByText(/^Saved and verified revision \d+\.$/).waitFor();
-  return result;
+/** The relay binding Studio got with its capabilities answer (and sends on every request). */
+function instanceOf(opened: Answer): string {
+  const instance = field(opened.body, 'instance');
+  if (typeof instance !== 'string') throw new Error(`no instance in ${JSON.stringify(opened)}`);
+  return instance;
+}
+
+/**
+ * Saves the M1 fixture draft from the page, the way Studio's own requests go (CSRF header and
+ * Studio's instance binding), and reads it back. Studio no longer shows a button for this test
+ * fixture; the API and its tenant scoping are what this suite proves.
+ */
+async function saveInStudio(
+  page: Page,
+  instance: string,
+): Promise<{ saved: Answer; read: Answer }> {
+  const bound = { [INSTANCE]: instance };
+  const saved = await fromPage(page, 'POST', 'drafts', bound);
+  const savedBody: unknown = JSON.parse(saved.text);
+  const read = await fromPage(page, 'GET', `drafts/${String(field(savedBody, 'draftId'))}`, bound);
+  return {
+    saved: { status: saved.status, body: savedBody },
+    read: { status: read.status, body: JSON.parse(read.text) },
+  };
 }
 
 /**
@@ -346,12 +361,27 @@ afterAll(async () => {
 describe('M1 Studio: delegated identity and tenant-owned fixture drafts', () => {
   it('a mapped host admin opens Studio without another login, saves and reads back a fixture draft', async () => {
     const { page, requests } = await signIn(browser, USERS.acmeAdmin.email, stack.appUrl);
-    await page.goto('/studio');
-    await page
-      .getByText('Connected. This environment has no active application contract.')
-      .waitFor();
-    await page.getByRole('button', { name: 'Save sample draft' }).click();
-    await page.getByText('Saved and verified revision 1.').waitFor();
+    const opened = await openStudio(page);
+    expect(opened).toMatchObject({ status: 200, body: { tenantId: 'tenant-a', canPublish: true } });
+    await page.getByRole('heading', { name: 'Customize FieldOps', level: 1 }).waitFor();
+    await page.getByRole('heading', { name: 'Your customizations' }).waitFor();
+    // No connection card: tenant, app and environment ids stay out of the admin's way.
+    expect(await page.getByText('tenant-a', { exact: true }).count()).toBe(0);
+    const { saved, read } = await saveInStudio(page, instanceOf(opened));
+    expect(saved).toMatchObject({ status: 201, body: { revision: 1 } });
+    expect(read).toEqual({ status: 200, body: saved.body });
+
+    // Drawer mode: the job page's Customize button opens the same Studio over the page.
+    await page.goto(`/jobs/${JOBS.acmeCommercialHigh.id}`);
+    const launcher = page.getByRole('button', { name: 'Customize' });
+    await launcher.click();
+    const drawer = page.getByRole('dialog', { name: 'Customize FieldOps' });
+    await drawer.getByRole('heading', { name: 'Your customizations' }).waitFor();
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'hidden' });
+    expect(await page.evaluate("document.activeElement?.getAttribute('data-testid')")).toBe(
+      'studio-launcher',
+    );
     // The browser only ever talks to the host; the broker and session tokens stay server-side.
     const management = new URL(stack.managementUrl).host;
     expect(requests.filter((url) => new URL(url).host === management)).toEqual([]);
@@ -556,17 +586,20 @@ describe('M1 Studio: delegated identity and tenant-owned fixture drafts', () => 
     const unknownId = randomUUID();
 
     // Acme: the workspace connects as Acme and saves and reads Acme's (idempotent) fixture draft.
-    expect(await openStudio(page)).toMatchObject({
+    const atAcme = await openStudio(page);
+    expect(atAcme).toMatchObject({
       status: 200,
       body: { tenantId: 'tenant-a', actorId: consultant.id },
     });
-    expect(await saveInStudio(page)).toEqual({
+    expect(await saveInStudio(page, instanceOf(atAcme))).toEqual({
       saved: { status: 200, body: acmeDraft },
       read: { status: 200, body: acmeDraft },
     });
     // A second tab of the same browser session, left open on Studio under Acme.
     const stale = await page.context().newPage();
-    expect(await openStudio(stale)).toMatchObject({ status: 200, body: { tenantId: 'tenant-a' } });
+    const staleOpened = await openStudio(stale);
+    expect(staleOpened).toMatchObject({ status: 200, body: { tenantId: 'tenant-a' } });
+    await stale.getByRole('heading', { name: 'Your customizations' }).waitFor();
 
     // Switch the session to Birch in the first tab.
     await switchOrganization(page, TENANTS.birch.name);
@@ -587,20 +620,25 @@ describe('M1 Studio: delegated identity and tenant-owned fixture drafts', () => 
       actorId: consultant.id,
     });
 
-    // The tab still showing Acme's workspace: its next save must not land in Birch, and the draft
-    // ID it had is gone like an unknown one.
-    const staleSave = stale.waitForResponse(
-      (r) => r.url().endsWith(`${RELAY}/drafts`) && r.request().method() === 'POST',
-    );
-    await stale.getByRole('button', { name: 'Save sample draft' }).click();
-    expect(await answer(staleSave)).toEqual({
+    // The tab still showing Acme's Studio: coming back to it, Studio looks again and is refused,
+    // and replaces everything with one state; a save bound to Acme must not land in Birch; and
+    // the draft ID it had is gone like an unknown one.
+    const refreshed = stale.waitForResponse((r) => r.url().endsWith(`${RELAY}/features`));
+    // What the browser does when the person comes back to the tab.
+    await stale.evaluate("window.dispatchEvent(new Event('focus'))");
+    expect(await answer(refreshed)).toEqual({
       status: 409,
       body: { code: 'studio_context_changed' },
     });
-    await stale
-      .getByText('Your organization changed in another tab. Reload Studio to continue.')
-      .waitFor();
-    expect(await stale.getByText(/^Saved and verified/).count()).toBe(0);
+    await stale.getByRole('heading', { name: 'Your organization changed' }).waitFor();
+    expect(await stale.getByRole('heading', { name: 'Your customizations' }).count()).toBe(0);
+    const staleSave = await fromPage(stale, 'POST', 'drafts', {
+      [INSTANCE]: instanceOf(staleOpened),
+    });
+    expect({ status: staleSave.status, body: JSON.parse(staleSave.text) }).toEqual({
+      status: 409,
+      body: { code: 'studio_context_changed' },
+    });
     expect(await fromPage(stale, 'GET', `drafts/${acmeDraft.draftId}`)).toEqual(unknown);
     // Reloading follows the session: that tab is now Birch's workspace.
     const reloaded = stale.waitForResponse((r) => r.url().endsWith(`${RELAY}/capabilities`));
@@ -609,11 +647,12 @@ describe('M1 Studio: delegated identity and tenant-owned fixture drafts', () => 
     await stale.close();
 
     // Birch: Birch's own draft, not Acme's.
-    expect(await openStudio(page)).toMatchObject({
+    const atBirch = await openStudio(page);
+    expect(atBirch).toMatchObject({
       status: 200,
       body: { tenantId: 'tenant-b', actorId: consultant.id },
     });
-    expect(await saveInStudio(page)).toEqual({
+    expect(await saveInStudio(page, instanceOf(atBirch))).toEqual({
       saved: { status: 200, body: birchDraft },
       read: { status: 200, body: birchDraft },
     });
@@ -631,11 +670,12 @@ describe('M1 Studio: delegated identity and tenant-owned fixture drafts', () => 
       expect(await fromPage(page, 'GET', `drafts/${id}`)).toEqual(unknown);
     }
 
-    // Cedar, where Cass is a supervisor: no Studio link or page, and the relay refuses before any
-    // lookup, for a known draft ID too.
+    // Cedar, where Cass is a supervisor: no Studio link, launcher or page, and the relay refuses
+    // before any lookup, for a known draft ID too.
     await switchOrganization(page, TENANTS.cedar.name);
-    expect(await page.getByRole('link', { name: 'Eachform Studio' }).count()).toBe(0);
-    expect((await page.goto('/studio'))?.status()).toBe(404);
+    expect(await page.getByRole('link', { name: 'Customize' }).count()).toBe(0);
+    expect(await page.getByRole('button', { name: 'Customize' }).count()).toBe(0);
+    expect((await page.goto(STUDIO_PAGE))?.status()).toBe(404);
     const authorRequired = {
       status: 403,
       text: JSON.stringify({ code: 'studio_author_required' }),
@@ -654,7 +694,7 @@ describe('M1 Studio: delegated identity and tenant-owned fixture drafts', () => 
         status: 403,
         body: { code: 'studio_not_enabled' },
       });
-      await page.getByText('Your organization has not been enabled for Studio.').waitFor();
+      await page.getByRole('heading', { name: 'Studio isn’t on for your organization' }).waitFor();
       expect(await fromPage(page, 'GET', `drafts/${birchDraft.draftId}`)).toEqual(notEnabled);
       expect(await fromPage(page, 'POST', 'drafts')).toEqual(notEnabled);
     } finally {

@@ -6,7 +6,8 @@ import { expect } from 'vitest';
 
 import { sessionCookie, USERS } from '../harness.ts';
 import { cached, eventually, FEATURE, prop } from '../studio-draft-publish/stack.ts';
-import { LONG, RELAY, relay, shown } from '../studio-draft-publish/steps.ts';
+import { LONG, relay, shown } from '../studio-draft-publish/steps.ts';
+import { startConversation } from '../studio-ui.ts';
 
 /** One published revision's chain, as the suite records it. */
 export interface Revision {
@@ -86,21 +87,14 @@ export function runtimeRuns(artifact: string): Promise<number> {
 
 /** Starts a conversation in the browser that the control plane refuses; returns the reason shown. */
 export async function startRefused(page: Page): Promise<string> {
-  const panel = page.getByTestId('authoring-panel');
-  const over = panel.getByRole('button', { name: 'Start over' });
-  if (await over.isVisible()) await over.click();
-  await panel.getByLabel('Feature', { exact: true }).selectOption(FEATURE);
-  const answered = page.waitForResponse(
-    (response) =>
-      response.url().endsWith(`${RELAY}/authoring/conversations`) &&
-      response.request().method() === 'POST',
-  );
-  await panel.getByRole('button', { name: 'Start a conversation' }).click();
-  const response = await answered;
-  expect(response.status()).toBe(409);
-  const message = String(prop(await response.json(), 'message'));
-  // The panel shows exactly the relay's reason (not an earlier one still on screen).
-  const problem = panel.getByTestId('authoring-problem').filter({ hasText: message });
+  const response = await startConversation(page, FEATURE);
+  expect(response.status).toBe(409);
+  const message = String(prop(response.body, 'message'));
+  // The Editor shows exactly the relay's reason (not an earlier one still on screen).
+  const problem = page
+    .getByTestId('authoring-panel')
+    .getByTestId('authoring-problem')
+    .filter({ hasText: message });
   await problem.waitFor(LONG);
   return (await problem.textContent())?.trim() ?? '';
 }

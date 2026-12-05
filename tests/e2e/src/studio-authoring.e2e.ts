@@ -11,7 +11,7 @@
 // Real stack: management (own control database), build worker, runtime in managed mode, the
 // built reference app with its Studio relay and the scripted (deterministic) authoring adapter,
 // Postgres, S3 and Chromium.
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { call, JOBS, sessionCookie, storedRecords, USERS } from './harness.ts';
@@ -24,12 +24,14 @@ import {
   install,
   installations,
   nextGeneration,
+  offer,
   prop,
   publishPlan,
   stack,
   startStack,
   stopStack,
 } from './studio-authoring/stack.ts';
+import { answer, editor, editorStatus, openStudio, send, startConversation } from './studio-ui.ts';
 
 const RELAY = '/api/eachform/studio';
 const EQUIPMENT = 'equipment-management';
@@ -71,18 +73,6 @@ function lastTurn(view: unknown): unknown {
   return Array.isArray(turns) ? turns.at(-1) : undefined;
 }
 
-async function send(page: Page, message: string, kind: string): Promise<void> {
-  const panel = page.getByTestId('authoring-panel');
-  const before = await panel.getByTestId('authoring-turn').count();
-  await panel.getByLabel('Your request').fill(message);
-  await panel.getByRole('button', { name: 'Send' }).click();
-  await panel
-    .getByTestId('authoring-turn')
-    .nth(before + 1)
-    .and(page.locator(`[data-kind="${kind}"]`))
-    .waitFor();
-}
-
 beforeAll(async () => {
   browser = await chromium.launch();
   await startStack(browser);
@@ -99,6 +89,7 @@ beforeAll(async () => {
     'issues=create,list,read,update,transition',
   );
   await nextGeneration(before);
+  await offer(equipment);
   // A live record, to show nothing in authoring touches it.
   const supervisor = await sessionCookie(USERS.acmeSupervisor.email);
   const created = await call('POST', '/api/eachform/page-submit', {
@@ -127,11 +118,9 @@ afterAll(async () => {
 describe('M4 slice 1: conversational drafts in Studio', () => {
   it('clarifies the role, previews the draft as an allowed and a blocked role, refines it and keeps it on an unsupported request', async () => {
     const { page } = await signIn(browser, USERS.acmeAdmin.email, stack().appUrl);
-    await page.goto('/studio');
-    const panel = page.getByTestId('authoring-panel');
-    await panel.getByLabel('Feature', { exact: true }).selectOption(EQUIPMENT);
-    await panel.getByRole('button', { name: 'Start a conversation' }).click();
-    await panel.getByLabel('Your request').waitFor();
+    await openStudio(page);
+    expect((await startConversation(page, EQUIPMENT)).status).toBe(201);
+    const panel = editor(page);
 
     await send(
       page,
@@ -144,17 +133,10 @@ describe('M4 slice 1: conversational drafts in Studio', () => {
       'Supervisors: plan and oversee jobs and their crews',
       "Admins: administer the organization's FieldOps account",
     ]);
-    await question.getByRole('button', { name: /^Supervisors/ }).click();
-    await panel
-      .getByTestId('authoring-turn')
-      .last()
-      .and(page.locator('[data-kind="draft"]'))
-      .waitFor();
+    await answer(page, /^Supervisors/);
 
     const preview = page.getByTestId('authoring-preview');
-    await preview
-      .getByRole('heading', { name: /^Draft 1: Equipment management 1\.1\.0$/ })
-      .waitFor();
+    await preview.getByRole('heading', { name: 'Draft 1', exact: true }).waitFor();
     await preview.getByRole('button', { name: 'Out-of-service equipment' }).click();
     const shown = preview.getByTestId('preview-page');
     await shown.getByText('Sample multimeter', { exact: true }).waitFor();
@@ -164,7 +146,7 @@ describe('M4 slice 1: conversational drafts in Studio', () => {
     await preview.getByTestId('preview-blocked').waitFor();
     await preview.getByLabel('A supervisor at another organization').check();
     await preview.getByTestId('preview-blocked').waitFor();
-    await preview
+    await page
       .getByTestId('authoring-changes')
       .getByText('Adds the page “Out-of-service equipment”.')
       .waitFor();
@@ -174,9 +156,9 @@ describe('M4 slice 1: conversational drafts in Studio', () => {
       'Change the navigation label to Shop: out of service and show the serial number first.',
       'draft',
     );
-    await preview.getByRole('heading', { name: /^Draft 2:/ }).waitFor();
-    await preview.getByText('Who can use it, and what it touches').click();
-    await preview
+    await preview.getByRole('heading', { name: 'Draft 2', exact: true }).waitFor();
+    await panel.getByText('Who can use it, and what it touches').click();
+    await panel
       .getByText(
         /“Out-of-service equipment” \(menu: Shop: out of service\)\. Meant for supervisors\./,
       )
@@ -188,8 +170,10 @@ describe('M4 slice 1: conversational drafts in Studio', () => {
       .last()
       .getByText(/does not offer features a way to send text messages \(SMS\)/)
       .waitFor();
-    await preview.getByRole('heading', { name: /^Draft 2:/ }).waitFor();
-    expect(await page.getByRole('button', { name: /Request publication/ }).count()).toBe(0);
+    await preview.getByRole('heading', { name: 'Draft 2', exact: true }).waitFor();
+    // Still a draft only this admin sees: nothing was checked or requested.
+    await editorStatus(page, 'data-status', 'draft');
+    await panel.getByText('Draft: only you can see this.').waitFor();
     await page.context().close();
   });
 
