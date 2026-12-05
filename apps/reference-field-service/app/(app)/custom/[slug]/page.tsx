@@ -1,5 +1,5 @@
 import { EachformPage } from '@eachform/react';
-import { DRAFT_PREVIEW_PARAM, StudioDraftPage } from '@eachform/studio';
+import { DRAFT_PREVIEW_PARAM, StudioDraftPage, StudioLauncher } from '@eachform/studio';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
@@ -25,6 +25,18 @@ interface CustomPageProps {
 }
 
 export const metadata: Metadata = { title: 'Feature page' };
+
+/** The page's route context as Studio's entry context (scalars only). */
+function launcherContext(context: Readonly<Record<string, unknown>>) {
+  return Object.fromEntries(
+    Object.entries(context).filter(
+      (entry): entry is [string, string | number | boolean] =>
+        typeof entry[1] === 'string' ||
+        typeof entry[1] === 'number' ||
+        typeof entry[1] === 'boolean',
+    ),
+  );
+}
 
 const CONVERSATION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -67,7 +79,15 @@ export default async function CustomPage({ params, searchParams }: CustomPagePro
   }
   return (
     <>
-      <h1 className="text-2xl font-semibold">{result.page.title}</h1>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <h1 className="text-2xl font-semibold">{result.page.title}</h1>
+        {/* Renders only where the Studio drawer is mounted (admins). */}
+        <StudioLauncher
+          surface="custom.page"
+          context={launcherContext(pageContext)}
+          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+        />
+      </div>
       <div className="mt-6">
         <EachformPage
           page={result.page}
