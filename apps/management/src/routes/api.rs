@@ -91,6 +91,7 @@ pub fn routes(route: &mut Router) {
                 publication_decisions::show,
             );
             route.get("/environments/{environment}/reviews", reviews::index);
+            route.get("/environments/{environment}/reviews/{id}", reviews::show);
             route
                 .post(
                     "/environments/{environment}/reviews/{id}/approve",

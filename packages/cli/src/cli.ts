@@ -46,11 +46,13 @@ import {
 import type { CommandSpec, Values } from './flags.ts';
 import { DEFAULT_TIMEOUT_MS, ManagementClient, parseApiUrl } from './http.ts';
 import { planCommand } from './plan/commands.ts';
+import { POLICY_COMMANDS, isPolicyCommand, policyDispatch } from './policy-commands.ts';
 import {
   PUBLICATION_COMMANDS,
   isPublicationCommand,
   publicationDispatch,
 } from './publication-commands.ts';
+import { REVIEW_COMMANDS, isReviewCommand, reviewDispatch } from './review-commands.ts';
 import { USAGE, versionBanner } from './usage.ts';
 
 export { CLI_VERSION, USAGE, versionBanner } from './usage.ts';
@@ -77,7 +79,11 @@ const COMMANDS = {
     api: false,
   },
   logout: { positionals: [], options: {}, api: false },
-  'contracts push': { positionals: ['file'], options: { ...API_OPTIONS, ...APP_ENV }, api: true },
+  'contracts push': {
+    positionals: ['file'],
+    options: { ...API_OPTIONS, ...APP_ENV, catalog: { type: 'string' } },
+    api: true,
+  },
   'contracts activate': {
     positionals: ['digest'],
     options: { ...API_OPTIONS, ...APP_ENV },
@@ -138,6 +144,8 @@ const COMMANDS = {
   },
   'installations list': { positionals: [], options: { ...API_OPTIONS, ...APP_ENV }, api: true },
   ...PUBLICATION_COMMANDS,
+  ...REVIEW_COMMANDS,
+  ...POLICY_COMMANDS,
   ...EVIDENCE_COMMANDS,
   'dev trust': { positionals: [], options: { kit: { type: 'string' } }, api: false },
   'dev up': { positionals: [], options: { kit: { type: 'string' } }, api: false },
@@ -337,6 +345,8 @@ async function dispatch(
     json: values['json'] === true,
   };
   if (isPublicationCommand(name)) return publicationDispatch(context, name, positionals, values);
+  if (isReviewCommand(name)) return reviewDispatch(context, name, positionals, values);
+  if (isPolicyCommand(name)) return policyDispatch(context, name, positionals, values);
   if (isEvidenceCommand(name)) return evidenceDispatch(context, name, positionals, values);
   const [first = '', second = ''] = positionals;
   const target = () => ({
@@ -352,6 +362,7 @@ async function dispatch(
         first,
         check.app(requiredFlag(values, 'app')),
         check.environment(requiredFlag(values, 'env')),
+        stringFlag(values, 'catalog'),
       );
     case 'contracts activate':
       return contractsActivate(

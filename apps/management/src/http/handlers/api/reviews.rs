@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use crate::actions::publication_requests;
 use crate::http::api;
 use crate::http::handlers::api::installations::EnvironmentPath;
+use crate::http::handlers::api::publication_requests::RequestPath;
 
 /// `GET …/environments/{env}/reviews`: requests waiting for a provider, oldest first.
 pub async fn index(Params(path): Params<EnvironmentPath>, request: Request) -> laravel::Result<Json<Value>> {
@@ -16,4 +17,11 @@ pub async fn index(Params(path): Params<EnvironmentPath>, request: Request) -> l
         views.push(publication_requests::view(&request).await?);
     }
     Ok(Json(json!({ "reviews": views })))
+}
+
+/// `GET …/environments/{env}/reviews/{id}`: one request as a review shows it (any state).
+pub async fn show(Params(path): Params<RequestPath>, request: Request) -> laravel::Result<Json<Value>> {
+    let (member, _) = api::member(&request).await?;
+    let (_, _, found) = publication_requests::find(&member, &path.app, &path.environment, path.id).await?;
+    Ok(Json(publication_requests::view(&found).await?))
 }

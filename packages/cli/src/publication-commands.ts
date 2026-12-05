@@ -3,6 +3,9 @@
  * environment's Studio tenants with pinned preview data, and decide the tenants' publication
  * requests. An approval names the exact artifact and binding digests the publisher reviewed; the
  * control plane refuses it when anything bound changed since.
+ *
+ * `publication list|approve|refuse` are deprecated aliases kept for scripts: `eachform reviews`
+ * decides by request id and shows what it decides first (ADR-0027).
  */
 
 import { readFileSync } from 'node:fs';
@@ -107,6 +110,10 @@ export async function publicationDispatch(
   const base = `/apps/${segment(app)}/environments/${segment(environment)}`;
   const [first = ''] = positionals;
   const emit = (value: unknown): void => context.stdout(JSON.stringify(value, null, 2));
+  if (name !== 'studio offer') {
+    const replacement = name.replace('publication', 'reviews');
+    context.stderr(`note: eachform ${name} is deprecated; use eachform ${replacement}`);
+  }
 
   switch (name) {
     case 'studio offer': {

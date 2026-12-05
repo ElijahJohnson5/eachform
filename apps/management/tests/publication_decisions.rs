@@ -77,6 +77,11 @@ async fn a_review_is_approved_by_id_with_the_binding_the_request_stores(app: App
     assert_eq!(reviews[0]["id"], json!(w.id));
     assert_eq!(reviews[0]["decision"]["outcome"], "review", "{reviews}");
     assert!(!reviews[0]["decision"]["reasons"].as_array().unwrap().is_empty());
+    app.get(fx.env_url(&format!("/reviews/{}", w.id)))
+        .token(&fx.viewer_token)
+        .await
+        .assert_ok()
+        .assert_json(json!({ "id": w.id, "bindingDigest": reviews[0]["bindingDigest"] }));
 
     for token in [&fx.viewer_token, &fx.engineer_token] {
         app.post(review_url(fx, &w.id, "approve"))
@@ -265,6 +270,10 @@ async fn another_organization_finds_no_policy_review_or_decision(app: Applicatio
     let token = &theirs.publisher_token;
     app.get(ours("/publish-policy")).token(token).await.assert_not_found();
     app.get(ours("/reviews")).token(token).await.assert_not_found();
+    app.get(ours(&format!("/reviews/{}", w.id)))
+        .token(token)
+        .await
+        .assert_not_found();
     app.get(ours("/publication-decisions"))
         .token(token)
         .await
