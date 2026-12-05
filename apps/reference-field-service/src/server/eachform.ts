@@ -10,6 +10,7 @@ import {
   type InferValue,
 } from '@eachform/server';
 import { postgresStore } from '@eachform/server/storage/postgres';
+import type { StudioHandlers } from '@eachform/server/studio';
 
 import { recordActionAudit } from './audit/action-audit.ts';
 import { authenticateRequest } from './auth/request-auth.ts';
@@ -23,8 +24,8 @@ import { getJobForActor, listJobsForActor } from './jobs/queries.ts';
 // The app's Eachform integration (server only): one slot, one page surface with a navigation
 // placement, two read resources, two actions, one guard hook, and feature storage. Tenant and actor always come from the app's own session or
 // API token, never from a request body. The runtime sidecar is reached over a private network;
-// browsers only talk to /api/eachform/slots, /api/eachform/submit, /api/eachform/pages and
-// /api/eachform/page-submit.
+// browsers only talk to /api/eachform/* (one route: app/api/eachform/[...eachform]/route.ts,
+// served by eachform.handler).
 
 const ID = { type: 'string', minLength: 1, maxLength: 128 } as const;
 const COUNT = { type: 'integer', minimum: 0, maximum: 9_007_199_254_740_991 } as const;
@@ -124,6 +125,17 @@ const JOB_LIST_LIMIT = 50;
 
 export { trustedContextFor } from './eachform-context.ts';
 
+let studioSource: (() => StudioHandlers | undefined) | undefined;
+
+/**
+ * Registers the Studio relay (`app/api/eachform/[...eachform]/route.ts` does). Not imported here:
+ * its authoring imports JSON plans, which the plain-Node scripts that load this module (contract
+ * export, complete-jobs) cannot import.
+ */
+export function useStudio(source: () => StudioHandlers | undefined): void {
+  studioSource = source;
+}
+
 export const eachform = createEachformServer({
   appId: 'fieldservice',
   environment: 'development',
@@ -170,6 +182,10 @@ export const eachform = createEachformServer({
   // The browser slot route only accepts this exact origin (no Host-header guessing, so DNS
   // rebinding can't pass). Set APP_ORIGIN to the app's public origin in every environment.
   slotRoute: { allowedOrigins: [appOrigin()] },
+  // /api/eachform/studio/*: our own relay (src/server/studio.ts: admins only, the app's
+  // authoring), which the route registers; 503 studio_not_configured without it or without
+  // EACHFORM_STUDIO_URL and _BROKER_TOKEN.
+  studio: { handlers: () => studioSource?.() },
   // Feature records (the inspection checklist's answers) and action results, in the app's own
   // Postgres: table eachform.feature_storage (migration 0005), through the app's pool, created
   // on first use (a build or the contract export has no database).

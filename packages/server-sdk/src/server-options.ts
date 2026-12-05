@@ -9,6 +9,8 @@ import type { InstallationIndexOptions, InstallationIndexStatus } from './instal
 import type { EachformLogger } from './logger.ts';
 import type { ComponentOptions } from './registry.ts';
 import type { RuntimeCallFailureKind, RuntimeConfig } from './runtime-client.ts';
+import type { EachformStudioOptions } from './server-handler.ts';
+import type { ResolveUser } from './server-user.ts';
 import type { SlotRouteOptions } from './slot-handler.ts';
 import type { StorageAdapter } from './storage/adapter.ts';
 import type { SubmitAuditSink } from './submit-audit.ts';
@@ -36,6 +38,25 @@ export interface EachformServerOptions<THost = undefined> {
     | ResolvedContext<THost>
     | null
     | undefined;
+  /**
+   * The short form of {@link resolveContext}: return the signed-in user's `{ tenantId, id, role }`
+   * (or `roles`), optionally with your own user object as `host`, or `null` without a session.
+   * Read it from your verified session (cookie, token) on the request; never from ids the browser
+   * sends. Pass this or `resolveContext`, not both.
+   */
+  readonly resolveUser?: ResolveUser<THost>;
+  /**
+   * Turns on the Studio relay under `eachform.handler` (`<basePath>/studio/...`): tenant
+   * administrators (users with the `admin` role) change the app for their organization. It reads
+   * `EACHFORM_STUDIO_URL` and `EACHFORM_STUDIO_BROKER_TOKEN` (and `EACHFORM_STUDIO_CA_FILE`) and
+   * answers 503 `studio_not_configured` without them. Without this option Studio paths are 404.
+   */
+  readonly studio?: EachformStudioOptions<THost>;
+  /**
+   * Where `eachform.handler` is mounted: the path its route segments start below. Default
+   * `/api/eachform` (the React SDK's and Studio's default endpoints).
+   */
+  readonly basePath?: string;
   /** Permission catalog: scopes features can be granted, with plain-text descriptions. */
   readonly permissions?: Readonly<Record<string, { readonly description: string }>>;
   /**

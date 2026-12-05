@@ -162,13 +162,13 @@ describe('eachform plan', () => {
       'error plan.capability.unavailable at /pages/list/view/source/resource: resource `jobs.export` is not in the catalog',
       '  instead: Read one of the resources this surface offers: `jobs.list`.',
     ]);
-    expect(err).toEqual(['error: the plan has errors (see above); nothing written']);
+    expect(err[0]).toBe('error[EF0001]: the plan has errors (see above); nothing written');
     await expect(readdir(target)).rejects.toThrow(/ENOENT/);
   });
 
   it('needs --catalog and --contract', async () => {
     expect(await run(['plan', 'check', join(dir, 'plan.json')], io)).toBe(2);
-    expect(err).toEqual(['error: --catalog is required']);
+    expect(err[0]).toMatch(/^error\[EF0002\]: --catalog is required/u);
   });
 
   it('writes storage.json with the bundle', async () => {

@@ -19,6 +19,13 @@ interface Manifest {
 
 const SOURCE_CONDITION = '@eachform/source';
 const PACKAGES = ['protocol', 'server-sdk', 'react-sdk', 'cli'] as const;
+/** Files a package ships besides dist: the CLI's project-file schema (eachform.json `$schema`). */
+const EXTRA_FILES: Readonly<Record<(typeof PACKAGES)[number], readonly string[]>> = {
+  protocol: [],
+  'server-sdk': [],
+  'react-sdk': [],
+  cli: ['eachform.schema.json'],
+};
 
 async function manifest(dir: string): Promise<Manifest> {
   const url = new URL(`../../${dir}/package.json`, import.meta.url);
@@ -49,13 +56,13 @@ describe.each(PACKAGES)('packages/%s packs as an installable package', (dir) => 
     for (const target of Object.values(pkg.bin ?? {})) expect(target).toMatch(/^\.\/dist\//);
   });
 
-  it('ships dist without tests or build info', async () => {
+  it('ships dist without tests or build info, and only the named extra files', async () => {
     const { files } = await manifest(dir);
     expect(files).toContain('dist');
     expect(files).toContain('!dist/**/*.test.*');
     expect(files).toContain('!dist/**/.tsbuildinfo');
     expect(
       files.filter((entry) => !entry.startsWith('dist') && !entry.startsWith('!dist')),
-    ).toEqual([]);
+    ).toEqual(EXTRA_FILES[dir]);
   });
 });

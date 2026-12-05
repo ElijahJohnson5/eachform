@@ -9,7 +9,7 @@ import type { FeatureStorage, UiNode, UiTree } from '@eachform/protocol';
 import { ActionError } from '@eachform/server';
 import { describe, expect, it } from 'vitest';
 
-import { POST as submitRoute } from '../../../app/api/eachform/submit/route.ts';
+import { POST as submitRoute } from '../../../app/api/eachform/[...eachform]/route.ts';
 import { actorFor, useSeededDatabase } from '../../test/db.ts';
 import { fakeRuntime } from '../../test/eachform-env.ts';
 import { listActionAudit } from '../audit/action-audit.ts';

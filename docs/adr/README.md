@@ -35,6 +35,7 @@ ADR-XXXX`. Each record has a **Verification** section that names what will confi
 | [0027](0027-publish-policy-and-auto-publish.md)                   | Publish policy and auto-publish: change facts, a pure evaluator, permit/review/deny under the env lock | proposed; implemented (E1-a, E1-b)           |
 | [0028](0028-studio-package-and-placement-modes.md)                | `@eachform/studio`: one Studio app as a page or a drawer, one status model, host-decided publishing    | proposed                                     |
 | [0029](0029-plan-operations-and-tool-based-authoring.md)          | PlanOp v1: typed edits by stable ID, atomic checked batches, changelog, undo, rebase; evals            | proposed; implemented (E3-a)                 |
+| [0032](0032-cli-project-file-and-command-model.md)                | `eachform.json`, commands by intent, confirm-then-send without copied digests, `EF` codes, one route   | proposed; implemented (E7-b)                 |
 | [0033](0033-tenant-owned-features-and-templates.md)               | Tenant-owned features from blank (no base until the first publish) and templates as offers, no forks   | proposed; implemented (E3-c); shim tentative |
 
 Related: [threat model](../threat-model.md), [proposed quickstart](../quickstart.md).

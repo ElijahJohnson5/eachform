@@ -9,6 +9,8 @@ export type Options = NonNullable<ParseArgsConfig['options']>;
 
 export interface CommandSpec {
   readonly positionals: readonly string[];
+  /** Positionals that may follow the required ones. */
+  readonly optional?: readonly string[];
   readonly options: Options;
   /** Whether it calls the API (and so needs settings). */
   readonly api: boolean;
@@ -39,9 +41,20 @@ export function stringFlag(values: Values, name: string): string | undefined {
 
 export function requiredFlag(values: Values, name: string): string {
   const value = stringFlag(values, name);
-  if (value === undefined || value === '') throw new UsageError(`--${name} is required`);
+  if (value === undefined || value === '') {
+    if (name === 'app' || name === 'env') {
+      throw new UsageError(`--${name} is required: this directory is not linked to an app`, {
+        code: 'EF0161',
+        fix: `Run \`eachform link\` (it writes app and environment into eachform.json), or pass --${name}.`,
+      });
+    }
+    throw new UsageError(`--${name} is required`);
+  }
   return value;
 }
+
+/** Common flags of commands that ask before they change something. */
+export const CONFIRM_OPTIONS: Options = { yes: { type: 'boolean' } };
 
 export function listFlag(values: Values, name: string): readonly string[] {
   const value = values[name];

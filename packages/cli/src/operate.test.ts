@@ -1,0 +1,354 @@
+// The new operator commands and the project file against an in-test fake of the management API:
+// target resolution from eachform.json, the summary and confirmation before a change, the old
+// command forms with their deprecation notes, and the login/project URL check.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { digestJson } from '@eachform/protocol';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { run } from './cli.ts';
+import type { CliIo } from './cli.ts';
+import { buildSourceBundle } from './source-bundle.ts';
+
+const TOKEN = 'efm_u_' + 'T'.repeat(44);
+const APP = 'fieldservice';
+const ENV = 'development';
+const BUILD_ID = '0193a5b0-7e1c-7cc2-8b1a-6f0e5d4c3b2a';
+const fixtures = new URL('../../../protocol/fixtures/', import.meta.url);
+const fixture = (path: string): Record<string, unknown> =>
+  Object(JSON.parse(readFileSync(new URL(path, fixtures), 'utf8')));
+
+interface Recorded {
+  readonly method: string;
+  readonly path: string;
+  readonly body: string;
+}
+const requests: Recorded[] = [];
+const routes = new Map<string, { status: number; body?: unknown }>();
+let server: Server;
+let apiUrl: string;
+
+beforeAll(async () => {
+  server = createServer((incoming, response) => {
+    const chunks: Buffer[] = [];
+    incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
+    incoming.on('end', () => {
+      const recorded = {
+        method: incoming.method ?? '',
+        path: (incoming.url ?? '').replace(/^\/api\/v1/u, ''),
+        body: Buffer.concat(chunks).toString('utf8'),
+      };
+      requests.push(recorded);
+      const answer = routes.get(`${recorded.method} ${recorded.path}`) ?? {
+        status: 404,
+        body: { message: 'Not Found' },
+      };
+      const bytes = answer.body === undefined ? '' : JSON.stringify(answer.body);
+      response.writeHead(answer.status, bytes ? { 'content-type': 'application/json' } : {});
+      response.end(bytes);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address: AddressInfo | string | null = server.address();
+  if (address === null || typeof address === 'string') throw new Error('no TCP address');
+  apiUrl = `http://127.0.0.1:${address.port}`;
+});
+afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+let home: string;
+let app: string;
+beforeEach(() => {
+  requests.length = 0;
+  routes.clear();
+  home = mkdtempSync(join(tmpdir(), 'e7b-cli-'));
+  app = join(home, 'app');
+  mkdirSync(join(app, 'src'), { recursive: true });
+  writeFileSync(
+    join(app, 'eachform.json'),
+    JSON.stringify({ app: APP, environment: ENV, server: 'src/eachform.ts' }),
+  );
+});
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+interface Result {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+async function cli(
+  argv: readonly string[],
+  options: { env?: Record<string, string>; cwd?: string; confirm?: boolean } = {},
+): Promise<Result & { readonly asked: readonly string[] }> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const asked: string[] = [];
+  const io: CliIo = {
+    env: {
+      XDG_CONFIG_HOME: join(home, 'config'),
+      EACHFORM_API_URL: apiUrl,
+      EACHFORM_TOKEN: TOKEN,
+      ...options.env,
+    },
+    home,
+    cwd: options.cwd ?? join(app, 'src'),
+    stdout: (line) => out.push(line),
+    stderr: (line) => err.push(line),
+    sleep: async () => {},
+    now: () => 1_800_000_000_000,
+    readStdin: async () => '',
+    ...(options.confirm === undefined
+      ? {}
+      : {
+          confirm: async (question: string) => {
+            asked.push(question);
+            return options.confirm === true;
+          },
+        }),
+  };
+  const code = await run(argv, io);
+  return { code, stdout: out.join('\n'), stderr: err.join('\n'), asked };
+}
+
+const observed = fixture('valid/installation-state/observed.json');
+const installations = `/apps/${APP}/environments/${ENV}/installations`;
+const tenantPath = `${installations}/tenant-a/installation-compliance`;
+
+describe('target resolution', () => {
+  it('takes the app and environment from eachform.json above the working directory', async () => {
+    routes.set(`GET ${installations}`, { status: 200, body: { installations: [observed] } });
+    const result = await cli(['features']);
+    expect(result.code).toBe(0);
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      `GET ${installations}`,
+    ]);
+    expect(result.stdout).toContain('installation-compliance  1.1.0  1 tenant(s)');
+  });
+
+  it('lets flags and EACHFORM_APP/EACHFORM_ENVIRONMENT override the file', async () => {
+    routes.set(`GET /apps/other/environments/staging/installations`, {
+      status: 200,
+      body: { installations: [] },
+    });
+    const flagged = await cli(['features', '--app', 'other', '--env', 'staging']);
+    expect(flagged.code).toBe(0);
+    const environment = await cli(['features'], {
+      env: { EACHFORM_APP: 'other', EACHFORM_ENVIRONMENT: 'staging' },
+    });
+    expect(environment.code).toBe(0);
+    expect(requests.map((request) => request.path)).toEqual([
+      '/apps/other/environments/staging/installations',
+      '/apps/other/environments/staging/installations',
+    ]);
+  });
+
+  it('says to link when nothing names the app (EF0161)', async () => {
+    const result = await cli(['features'], { cwd: home });
+    expect(result.code).toBe(2);
+    expect(result.stderr).toMatch(/^error\[EF0161\]: --app is required/u);
+    expect(result.stderr).toContain('fix: Run `eachform link`');
+    expect(requests).toEqual([]);
+  });
+
+  it('refuses to send the token to a control plane other than the linked one (EF0162)', async () => {
+    writeFileSync(
+      join(app, 'eachform.json'),
+      JSON.stringify({ app: APP, environment: ENV, apiUrl: 'https://other.example' }),
+    );
+    mkdirSync(join(home, 'config', 'eachform'), { recursive: true });
+    writeFileSync(
+      join(home, 'config', 'eachform', 'config.json'),
+      JSON.stringify({ apiUrl, token: TOKEN }),
+      { mode: 0o600 },
+    );
+    const result = await cli(['features'], {
+      env: { EACHFORM_API_URL: '', EACHFORM_TOKEN: '' },
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/^error\[EF0162\]: .*linked to https:\/\/other\.example/u);
+    expect(requests).toEqual([]);
+  });
+
+  it('reports a broken eachform.json with EF0202', async () => {
+    writeFileSync(join(app, 'eachform.json'), JSON.stringify({ app: APP, colour: 'blue' }));
+    const result = await cli(['features']);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/^error\[EF0202\]: .*unknown setting "colour"/u);
+  });
+});
+
+describe('rollback and disable', () => {
+  beforeEach(() => {
+    routes.set(`GET ${installations}`, { status: 200, body: { installations: [observed] } });
+    routes.set(`POST ${tenantPath}/rollback`, { status: 200, body: observed });
+    routes.set(`POST ${tenantPath}/disable`, { status: 200, body: observed });
+  });
+
+  it('shows the change and stops without a terminal or --yes (exit 2, EF0003)', async () => {
+    const result = await cli(['rollback', 'installation-compliance', '--reason', 'bad release']);
+    expect(result.code).toBe(2);
+    expect(result.stdout).toContain(
+      'Roll back installation-compliance for tenant-a in fieldservice/development: from 1.1.0',
+    );
+    expect(result.stderr).toMatch(/^error\[EF0003\]/u);
+    expect(requests.map((request) => request.method)).toEqual(['GET']);
+  });
+
+  it('asks on a terminal and sends nothing on no (EF0004)', async () => {
+    const result = await cli(['disable', 'installation-compliance', '--reason', 'x'], {
+      confirm: false,
+    });
+    expect(result.code).toBe(1);
+    expect(result.asked).toEqual(['Disable now?']);
+    expect(result.stderr).toMatch(/^error\[EF0004\]/u);
+    expect(requests.map((request) => request.method)).toEqual(['GET']);
+  });
+
+  it('sends the change after yes, or with --yes', async () => {
+    const asked = await cli(['rollback', 'installation-compliance', '--reason', 'r1'], {
+      confirm: true,
+    });
+    expect(asked.code).toBe(0);
+    const yes = await cli(['rollback', 'installation-compliance', '--reason', 'r2', '--yes']);
+    expect(yes.code).toBe(0);
+    const posts = requests.filter((request) => request.method === 'POST');
+    expect(posts.map((request) => [request.path, JSON.parse(request.body)])).toEqual([
+      [`${tenantPath}/rollback`, { reason: 'r1' }],
+      [`${tenantPath}/rollback`, { reason: 'r2' }],
+    ]);
+  });
+
+  it('names the problem when the feature is not installed (EF0604)', async () => {
+    const result = await cli(['disable', 'other-feature', '--reason', 'x', '--yes']);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/^error\[EF0604\]/u);
+  });
+
+  it('keeps the old tenant-first form working, with a note naming the new one', async () => {
+    const result = await cli(['disable', 'tenant-a', 'installation-compliance', '--reason', 'x']);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain(
+      'note: `eachform disable <tenant> <feature>` is deprecated and goes away in the next release; use: eachform disable installation-compliance --tenant tenant-a',
+    );
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      `POST ${tenantPath}/disable`,
+    ]);
+  });
+});
+
+describe('aliases', () => {
+  it('runs installations list as before and prints the new form', async () => {
+    routes.set(`GET ${installations}`, { status: 200, body: { installations: [observed] } });
+    const result = await cli(['installations', 'list']);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain('use: eachform features');
+    expect(result.stdout).toContain('TENANT  FEATURE  DESIRED');
+  });
+
+  it('runs a renamed command (suites list) without a note, and the old name with one', async () => {
+    routes.set(`GET /apps/${APP}/features/demo/suites`, { status: 200, body: { suites: [] } });
+    const renamed = await cli(['suites', 'list', '--feature', 'demo']);
+    const old = await cli(['suite', 'list', '--feature', 'demo']);
+    expect(renamed.stderr).not.toContain('deprecated');
+    expect(old.stderr).toContain('use: eachform suites list --feature demo');
+    expect(requests.map((request) => request.path)).toEqual([
+      `/apps/${APP}/features/demo/suites`,
+      `/apps/${APP}/features/demo/suites`,
+    ]);
+  });
+
+  it('prints JSON errors with --json', async () => {
+    const result = await cli(['rollback', 'x', '--json', '--reason', 'r'], { cwd: home });
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      error: { code: 'EF0161', fix: expect.stringContaining('eachform link') },
+    });
+  });
+});
+
+describe('ship', () => {
+  const envelope = fixture('signatures/envelopes/artifact.json');
+  const digest = digestJson(envelope['payload']);
+
+  function feature(): string {
+    const dir = join(home, 'feature');
+    mkdirSync(join(dir, 'hooks'), { recursive: true });
+    writeFileSync(
+      join(dir, 'feature.json'),
+      JSON.stringify({
+        protocol: 1,
+        id: 'demo-feature',
+        version: '2.0.0',
+        permissions: ['jobs.read'],
+      }),
+    );
+    writeFileSync(join(dir, 'hooks/before-complete.ts'), 'export {};\n');
+    const built = buildSourceBundle(dir);
+    routes.set(`POST /apps/${APP}/features/demo-feature/drafts`, {
+      status: 201,
+      body: { revision: 3, sourceDigest: built.sourceDigest },
+    });
+    routes.set(`POST /apps/${APP}/features/demo-feature/drafts/3/builds`, {
+      status: 201,
+      body: { buildRunId: BUILD_ID, state: 'queued' },
+    });
+    routes.set(`GET /builds/${BUILD_ID}`, {
+      status: 200,
+      body: { id: BUILD_ID, state: 'succeeded', attempts: 1, artifactDigest: digest },
+    });
+    routes.set(`POST /builds/${BUILD_ID}/approve`, { status: 200, body: envelope });
+    routes.set(`PUT ${installations}/tenant-a/demo-feature`, { status: 200, body: observed });
+    return dir;
+  }
+
+  it('builds, shows what it built, asks, then approves that digest and installs it', async () => {
+    const dir = feature();
+    const result = await cli(['ship', dir, '--to', 'tenant-a', '--grant', 'jobs.read'], {
+      confirm: true,
+    });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('demo-feature 2.0.0 for fieldservice/development');
+    expect(result.stdout).toContain(`  artifact:    ${digest}`);
+    expect(result.stdout).toContain('  permissions: jobs.read');
+    expect(result.asked).toEqual(['Approve demo-feature 2.0.0 and install it for 1 tenant(s)?']);
+    const approve = requests.find((request) => request.path === `/builds/${BUILD_ID}/approve`);
+    expect(JSON.parse(approve?.body ?? '{}')).toEqual({ artifactDigest: digest });
+    const install = requests.find((request) => request.method === 'PUT');
+    expect(JSON.parse(install?.body ?? '{}')).toEqual({
+      artifactDigest: digest,
+      grants: ['jobs.read'],
+      collections: [],
+    });
+    const log: unknown = JSON.parse(readFileSync(join(app, '.eachform', 'builds.json'), 'utf8'));
+    expect(log).toMatchObject({ builds: [{ feature: 'demo-feature', buildId: BUILD_ID }] });
+  });
+
+  it('approves nothing without a terminal and without --yes (exit 2)', async () => {
+    const result = await cli(['ship', feature(), '--to', 'tenant-a']);
+    expect(result.code).toBe(2);
+    expect(requests.some((request) => request.path.endsWith('/approve'))).toBe(false);
+  });
+
+  it('stops when the build produced another digest than --digest pins (EF0602)', async () => {
+    const other = `sha256:${'a'.repeat(64)}`;
+    const result = await cli(['ship', feature(), '--digest', other, '--yes']);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/^error\[EF0602\]/mu);
+    expect(requests.some((request) => request.path.endsWith('/approve'))).toBe(false);
+  });
+});
+
+describe('help', () => {
+  it('shows the integrator commands first and the rest under help all', async () => {
+    const first = await cli(['--help']);
+    expect(first.stdout).toContain('Add Eachform to your app');
+    expect(first.stdout).not.toContain('Operating');
+    const all = await cli(['help', 'all']);
+    expect(all.stdout).toContain('Operating (asks before changing anything');
+    expect(all.stdout).toContain('installations list → features');
+  });
+});

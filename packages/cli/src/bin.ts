@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { run } from './cli.ts';
@@ -30,6 +31,31 @@ const confirm = process.stdin.isTTY
     }
   : undefined;
 
+/**
+ * Asks for a line on the terminal; with `secret`, nothing typed is echoed (for tokens). Undefined
+ * when standard input is not a terminal (then commands need the value as a flag).
+ */
+const prompt = process.stdin.isTTY
+  ? async (question: string, options: { readonly secret?: boolean } = {}): Promise<string> => {
+      let muted = false;
+      const output = new Writable({
+        write(chunk: Buffer, _encoding, callback) {
+          if (!muted) process.stderr.write(chunk);
+          callback();
+        },
+      });
+      const terminal = createInterface({ input: process.stdin, output, terminal: true });
+      try {
+        const answer = terminal.question(question);
+        muted = options.secret === true;
+        return await answer;
+      } finally {
+        terminal.close();
+        if (muted) process.stderr.write('\n');
+      }
+    }
+  : undefined;
+
 // A reader that closes the pipe early (`eachform build status <id> | head -1`) is not an error:
 // stop quietly, as a SIGPIPE would, instead of crashing with an unhandled EPIPE.
 for (const stream of [process.stdout, process.stderr]) {
@@ -47,5 +73,7 @@ process.exitCode = await run(process.argv.slice(2), {
   sleep: (ms) => sleep(ms),
   now: () => Date.now(),
   readStdin,
+  cwd: process.cwd(),
   ...(confirm === undefined ? {} : { confirm }),
+  ...(prompt === undefined ? {} : { prompt }),
 });

@@ -48,7 +48,11 @@ fn unclassified(reason: &str, subject: &str) -> String {
 /// What the fact changes, as a short clause ("uses the action jobs.recordInspection").
 pub(super) fn describe(fact: &Fact) -> String {
     match fact {
-        Fact::FeatureAdded { feature, version } => format!("adds the feature {feature} {version}"),
+        // The feature is named by the surrounding screen (a tenant's own feature has a generated id
+        // and a display name only the control plane knows), so the clause doesn't repeat its id.
+        Fact::FeatureAdded { version, .. } => {
+            format!("adds it as a new feature, version {version}")
+        }
         Fact::PageAdded { title, .. } => format!("adds the page \u{201c}{title}\u{201d}"),
         Fact::PageRemoved { title, .. } => format!("removes the page \u{201c}{title}\u{201d}"),
         Fact::AudienceInitial { page, roles, .. } => match roles {
@@ -230,6 +234,15 @@ mod tests {
             describe(&unclassified_fact("something.new", "x")),
             "changes something Eachform can't classify (x)"
         );
+    }
+
+    #[test]
+    fn a_new_feature_is_not_named_by_its_id() {
+        let fact = Fact::FeatureAdded {
+            feature: "studio-tenant-0190".to_owned(),
+            version: "1.0.0".to_owned(),
+        };
+        assert_eq!(describe(&fact), "adds it as a new feature, version 1.0.0");
     }
 
     #[test]

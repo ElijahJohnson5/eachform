@@ -1,23 +1,48 @@
-/** Errors the CLI reports to the user. Messages never contain tokens. */
+/**
+ * Errors the CLI reports to the user. Messages never contain tokens. Every error carries a stable
+ * `EF` code and one line that says what to do (`codes.ts`), printed as:
+ *
+ * ```text
+ * error[EF0303]: HTTP 404. Not Found
+ *   fix: Check the app, environment, feature, tenant or id (and that it is in your organization).
+ *   trace id: 0af7651916cd43dd8448eb211c80319c
+ * ```
+ */
+
+import { codeForStatus, fixFor } from './codes.ts';
+import type { Code } from './codes.ts';
+
+export interface CliErrorOptions {
+  readonly exitCode?: number;
+  readonly traceId?: string;
+  /** Default `EF0001` (`EF0002` for usage errors). */
+  readonly code?: Code;
+  /** The one line that says what to do; default: the code's own. */
+  readonly fix?: string;
+}
 
 /** A failure with a message for the user and a process exit code. */
 export class CliError extends Error {
   readonly exitCode: number;
   /** The `x-trace-id` of the request this concerns, printed on its own line. */
   readonly traceId: string | undefined;
+  readonly code: Code;
+  readonly fix: string;
 
-  constructor(message: string, options: { exitCode?: number; traceId?: string } = {}) {
+  constructor(message: string, options: CliErrorOptions = {}) {
     super(message);
     this.name = 'CliError';
     this.exitCode = options.exitCode ?? 1;
     this.traceId = options.traceId;
+    this.code = options.code ?? 'EF0001';
+    this.fix = options.fix ?? fixFor(this.code);
   }
 }
 
 /** Bad command line: unknown command or flag, missing argument, malformed value. Exit code 2. */
 export class UsageError extends CliError {
-  constructor(message: string) {
-    super(message, { exitCode: 2 });
+  constructor(message: string, options: { code?: Code; fix?: string } = {}) {
+    super(message, { exitCode: 2, code: options.code ?? 'EF0002', ...options });
     this.name = 'UsageError';
   }
 }
@@ -49,7 +74,10 @@ export class ApiError extends CliError {
   ) {
     const hint = HINTS[status] ?? 'Unexpected answer from the management API.';
     const server = serverMessage ? ` ${serverMessage}` : '';
-    super(`HTTP ${status}.${server} ${hint}`.replaceAll(/\s+/g, ' ').trim(), { traceId });
+    super(`HTTP ${status}.${server} ${hint}`.replaceAll(/\s+/g, ' ').trim(), {
+      traceId,
+      code: codeForStatus(status),
+    });
     this.name = 'ApiError';
     this.status = status;
     this.serverMessage = serverMessage;
@@ -62,7 +90,7 @@ export class TransportError extends CliError {
   declare readonly traceId: string;
 
   constructor(message: string, traceId: string) {
-    super(message, { traceId });
+    super(message, { traceId, code: 'EF0310' });
     this.name = 'TransportError';
   }
 }

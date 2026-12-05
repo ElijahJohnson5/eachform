@@ -1,7 +1,9 @@
+import { splitResolvedContext } from './browser-route.ts';
 import { checkCatalogFile, writeCatalogFile } from './catalog-file.ts';
 import type { CatalogCheck } from './catalog-file.ts';
 import { exportCatalog } from './catalog.ts';
 import type { ExportedCatalog } from './catalog.ts';
+import type { TrustedContext } from './context.ts';
 import { checkContractFile, exportBundle, writeContractFile } from './contract.ts';
 import type { ContractCheck, ExportedContract, WriteContractOptions } from './contract.ts';
 import { GuardDeniedError, GuardUnavailableError } from './errors.ts';
@@ -29,6 +31,9 @@ import type {
   SlotOptions,
 } from './registry.ts';
 import type { InferValue, SchemaSource } from './schema.ts';
+import { describeServer } from './server-describe.ts';
+import type { EachformDescription } from './server-describe.ts';
+import { createHandler } from './server-handler.ts';
 import type {
   ActionHandle,
   EachformServerOptions,
@@ -47,6 +52,7 @@ import {
 } from './server-state.ts';
 import type { ServerState } from './server-state.ts';
 import { pageContextFrom, registerPageSurface, registerSlot } from './server-surfaces.ts';
+import { withResolveUser } from './server-user.ts';
 import { handleSlotRequest } from './slot-handler.ts';
 import type { StorageService } from './storage/feature-store.ts';
 import { handleSubmitRequest } from './submit-handler.ts';
@@ -82,10 +88,57 @@ export class EachformServer<THost = undefined> {
     storageOf = (server) => server.#state.storageService;
   }
 
+  /**
+   * One route handler for every same-origin Eachform route (slots, submit, pages, page-submit
+   * and, with `studio`, the Studio relay), dispatched on the path below `basePath`. Mount it on
+   * one catch-all route, e.g. in Next.js (`app/api/eachform/[...eachform]/route.ts`):
+   * `export const GET = eachform.handler; export const POST = eachform.handler;`
+   * Bound: pass it around as it is. The per-route `handle…Request` methods stay available.
+   */
+  readonly handler: (request: Request) => Promise<Response>;
+
   constructor(options: EachformServerOptions<THost>) {
     this.appId = options.appId;
     this.environment = options.environment;
-    this.#state = createServerState(this, options);
+    const state = createServerState(this, withResolveUser(options));
+    this.#state = state;
+    this.handler = createHandler<THost>({
+      basePath: state.basePath,
+      allowedOrigins: state.slotRoute.allowedOrigins,
+      resolveContext: state.resolveContext,
+      studio: options.studio,
+      env: process.env,
+      logger: state.logger,
+      routes: new Map([
+        ['slots', (request: Request) => this.handleSlotRequest(request)],
+        ['submit', (request: Request) => this.handleSubmitRequest(request)],
+        ['pages', (request: Request) => this.handlePageRequest(request)],
+        ['page-submit', (request: Request) => this.handlePageSubmitRequest(request)],
+      ]),
+    });
+  }
+
+  /**
+   * What this server is wired to (ids, which options are set, registered names), without
+   * secrets. `eachform doctor` reads it.
+   */
+  describe(): EachformDescription {
+    return describeServer(this.#state);
+  }
+
+  /**
+   * The trusted context `resolveUser` (or `resolveContext`) gives for `request`: tenant and actor
+   * only, or `null` without a signed-in user. For host code that needs the same answer as the
+   * routes, and for `eachform doctor`.
+   *
+   * @throws {Error} when the resolver throws or returns a malformed context
+   */
+  async contextFor(request: Request): Promise<TrustedContext | null> {
+    const resolve = this.#state.resolveContext;
+    if (resolve === undefined) return null;
+    const resolved: unknown = await resolve(request);
+    if (resolved === null || resolved === undefined) return null;
+    return splitResolvedContext(resolved).trusted;
   }
 
   /**
