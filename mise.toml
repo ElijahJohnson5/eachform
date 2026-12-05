@@ -435,8 +435,9 @@ run = "pnpm -C tests/e2e exec vitest run --config vitest.managed.config.ts"
 # eachform_control_e2e_studio_publish, eachform_control_e2e_guard_rollout,
 # eachform_control_e2e_plan_guards, eachform_control_e2e_studio_authoring,
 # eachform_control_e2e_studio_draft_publish, eachform_control_e2e_studio_refine,
-# eachform_control_e2e_installation_compliance, eachform_control_e2e_studio_auto_publish and
-# eachform_control_e2e_studio_blank, all recreated). E2E_APP_DATABASE names another app database the fieldservice_test role owns, so
+# eachform_control_e2e_installation_compliance, eachform_control_e2e_studio_auto_publish,
+# eachform_control_e2e_studio_blank and eachform_control_e2e_studio_edit, all recreated). E2E_APP_DATABASE names another app database the fieldservice_test role owns (create it with
+# `mise run e2e:app-db`), so
 # parallel worktrees can run managed specs without resetting each other's.
 env.DATABASE_URL = "postgres://fieldservice_test:{{env.FIELDSERVICE_TEST_DB_PASSWORD | default(value='fieldservice_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/{{env.E2E_APP_DATABASE | default(value='fieldservice_test')}}?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
 env.E2E_CONTROL_ADMIN_URL = "postgres://eachform_control_test:{{env.EACHFORM_CONTROL_TEST_DB_PASSWORD | default(value='eachform_control_test')}}@127.0.0.1:{{env.POSTGRES_PORT}}/postgres?sslmode=verify-full&sslrootcert={{env.PGSSLROOTCERT}}"
@@ -483,6 +484,16 @@ depends = ["ts", "rust", "repo:lint"]
 [tasks."keys:dev"]
 description = "Generate dev SLH-DSA signing keys (root, online key, certificate, trust root) in target/dev-keys/, idempotently"
 run = "bash crates/keytool/scripts/dev-keys.sh"
+
+[tasks."e2e:app-db"]
+description = "Create (if missing) the app test database named by E2E_APP_DATABASE, owned by fieldservice_test, so a worktree can run e2e:managed without resetting fieldservice_test (needs infra:up)"
+run = """
+set -eu
+name="${E2E_APP_DATABASE:?set E2E_APP_DATABASE, e.g. fieldservice_e4_test}"
+case "$name" in fieldservice_*_test) ;; *) echo "E2E_APP_DATABASE must match fieldservice_*_test" >&2; exit 2 ;; esac
+case "$name" in *[!a-z0-9_]*) echo "E2E_APP_DATABASE may use only a-z, 0-9 and _" >&2; exit 2 ;; esac
+docker compose -f infra/compose.yml exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '"'"'$1'"'"'" | grep -q 1 || psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE $1 OWNER fieldservice_test"' sh "$name"
+"""
 
 [tasks."infra:up"]
 description = "Start Postgres and the S3-compatible object store"
