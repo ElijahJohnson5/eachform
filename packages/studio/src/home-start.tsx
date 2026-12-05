@@ -38,7 +38,7 @@ function TemplateTile({ feature }: { readonly feature: FeatureState }): ReactNod
   const offer = feature.offers.findLast((candidate) => !candidate.origin);
   if (!offer) return null;
   const name = featureName(feature.feature, feature.name);
-  const template = feature.template ?? null;
+  const template = offer.template ?? null;
   const adds = template ? templateAdds(template) : [];
   return (
     <li className="ef-tile" data-testid={`template-${feature.feature}`}>

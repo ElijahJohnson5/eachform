@@ -40,12 +40,21 @@ const TEMPLATE: FeatureState = {
   ...ISSUES,
   owner: 'provider',
   origin: 'provider',
-  template: {
-    description: 'Log customer issues against a job and follow them to a fix.',
-    pages: ['Customer issues', 'Issue'],
-    slots: ['job.detail.panel'],
-    collections: ['issues'],
-  },
+  // The control plane describes a template on its newest provider offer.
+  offers: [
+    {
+      id: 'offer_9',
+      version: '1.0.0',
+      artifactDigest: 'sha256:cccc',
+      origin: null,
+      template: {
+        description: 'Log customer issues against a job and follow them to a fix.',
+        pages: ['Customer issues', 'Issue'],
+        slots: ['job.detail.panel'],
+        collections: ['issues'],
+      },
+    },
+  ],
 };
 
 /** A new feature's conversation: no base, and (from the first turn) draft 1 adding a page. */
@@ -171,7 +180,9 @@ describe('the organization’s own features and templates on Home', () => {
     expect(options).toEqual(['Equipment management', 'Loaner tools', 'Something new']);
 
     const tile = screen.getByTestId('template-customer-issue-tracking');
-    expect(within(tile).getByText(TEMPLATE.template?.description ?? '')).toBeDefined();
+    expect(
+      within(tile).getByText('Log customer issues against a job and follow them to a fix.'),
+    ).toBeDefined();
     expect(
       within(within(tile).getByRole('list', { name: 'What Customer issue tracking adds' }))
         .getAllByRole('listitem')

@@ -85,6 +85,8 @@ export interface FeatureOffer {
   readonly offeredAt?: string;
   /** A build of this organization's own Studio draft (ADR-0024), or `null`. */
   readonly origin?: Origin | null;
+  /** On the newest provider offer of a feature the organization doesn't use: what it adds. */
+  readonly template?: FeatureTemplate | null;
 }
 
 export interface FeatureRevision {
@@ -121,8 +123,6 @@ export interface FeatureState {
   readonly name?: string | null;
   readonly owner?: 'tenant' | 'provider';
   readonly origin?: FeatureOrigin;
-  /** For a provider feature the organization doesn't use yet: what its template adds. */
-  readonly template?: FeatureTemplate | null;
   readonly active: {
     readonly version: string;
     readonly artifactDigest: string;
