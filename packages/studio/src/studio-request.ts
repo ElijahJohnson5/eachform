@@ -1,13 +1,12 @@
-// The browser side of the host's Studio relay (`/api/eachform/studio/...`): same-origin requests
+// The browser side of the host's Studio relay (`<endpoint>/...`): same-origin requests
 // bound to the organization and user the page was rendered for. Tenant and actor are never sent;
 // the relay takes them from the host session.
 
 import { EACHFORM_REQUEST_HEADER } from '@eachform/react';
 
-const ROOT = '/api/eachform/studio';
 export const CONTEXT_CHANGED = 'studio_context_changed';
 const MESSAGES: Readonly<Record<string, string>> = {
-  studio_author_required: 'Your current FieldOps session needs administrator access.',
+  studio_author_required: 'Your current session needs administrator access.',
   studio_not_enabled: 'Your organization has not been enabled for Studio.',
   studio_not_configured: 'Ask your application administrator to connect Eachform Studio.',
   not_found: 'That is unavailable in your organization.',
@@ -17,6 +16,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
 
 /** The relay binding of this page (the organization and user it was rendered for). */
 export interface StudioInstance {
+  /** The host's same-origin Studio route, e.g. `/api/eachform/studio`. */
+  readonly endpoint: string;
   readonly header: string;
   readonly value: string;
 }
@@ -55,7 +56,7 @@ export async function studioRequest<T>(
     [instance.header]: instance.value,
   };
   if (options.body) headers['content-type'] = 'application/json';
-  const response = await fetch(`${ROOT}/${path}`, {
+  const response = await fetch(`${instance.endpoint}/${path}`, {
     method,
     credentials: 'same-origin',
     headers,

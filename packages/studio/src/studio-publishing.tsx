@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { StudioPreview } from './studio-preview.tsx';
@@ -123,7 +124,7 @@ export function StudioPublishing({
 }: {
   readonly instance: StudioInstance;
   readonly onContextChanged: (error: StudioRequestError) => void;
-}) {
+}): ReactNode {
   const [features, setFeatures] = useState<readonly FeatureState[] | null>(null);
   const [preview, setPreview] = useState<PreviewPackage | null>(null);
   const [busy, setBusy] = useState(false);
@@ -139,19 +140,15 @@ export function StudioPublishing({
     [onContextChanged],
   );
 
-  const { header, value } = instance;
   const load = useCallback(
     (signal?: AbortSignal) =>
-      studioRequest(
-        { header, value },
-        'features',
-        'GET',
-        readFeatures,
-        signal ? { signal } : {},
-      ).then(setFeatures, (error: unknown) => {
-        if (!signal?.aborted) report(error);
-      }),
-    [header, value, report],
+      studioRequest(instance, 'features', 'GET', readFeatures, signal ? { signal } : {}).then(
+        setFeatures,
+        (error: unknown) => {
+          if (!signal?.aborted) report(error);
+        },
+      ),
+    [instance, report],
   );
   useEffect(() => {
     const controller = new AbortController();

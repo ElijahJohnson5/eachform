@@ -1,4 +1,4 @@
-// Studio's review in FieldOps product language (ADR-0020): what a revision adds or changes, from
+// Studio's review in the host's product language (ADR-0020): what a revision adds or changes, from
 // the control plane's structured facts. Pure functions, so the wording is tested on its own.
 
 export interface ReviewPage {
@@ -38,8 +38,18 @@ export interface ReviewChange {
   readonly after: unknown;
 }
 
+/** The host's words in review text: its product name and what it calls its roles. */
+export interface ReviewWords {
+  /** The provider's product name, e.g. `FieldOps`. */
+  readonly provider: string;
+  /** Plural role names by role id (`admin` → `administrators`); others are pluralized. */
+  readonly roles?: Readonly<Record<string, string>>;
+}
+
 /** Said wherever metadata cannot decide who sees what. */
-export const HOST_DECIDES = 'Final access is decided by FieldOps on every request.';
+export function hostDecides(words: ReviewWords): string {
+  return `Final access is decided by ${words.provider} on every request.`;
+}
 
 const OPERATION_WORDS: Readonly<Record<string, string>> = {
   read: 'open',
@@ -49,11 +59,9 @@ const OPERATION_WORDS: Readonly<Record<string, string>> = {
   transition: 'change the status of',
 };
 
-const ROLE_WORDS: Readonly<Record<string, string>> = {
-  admin: 'administrators',
-  supervisor: 'supervisors',
-  technician: 'technicians',
-};
+function roleWord(role: string, words: ReviewWords): string {
+  return words.roles?.[role] ?? `${role.replaceAll('_', ' ')}s`;
+}
 
 function list(words: readonly string[]): string {
   if (words.length <= 1) return words.join('');
@@ -75,18 +83,18 @@ function pageTitle(review: Review, id: string): string {
 }
 
 /** Who a page is meant for, or the host's rule when it names nobody. */
-export function audienceText(audience: readonly string[] | null): string {
+export function audienceText(audience: readonly string[] | null, words: ReviewWords): string {
   if (!audience || audience.length === 0)
-    return `Anyone FieldOps lets open feature pages. ${HOST_DECIDES}`;
-  return `Meant for ${list(audience.map((role) => ROLE_WORDS[role] ?? role))}. ${HOST_DECIDES}`;
+    return `Anyone ${words.provider} lets open feature pages. ${hostDecides(words)}`;
+  return `Meant for ${list(audience.map((role) => roleWord(role, words)))}. ${hostDecides(words)}`;
 }
 
 /** What people can do with a collection's records, from the proposed operations. */
-export function operationsText(collection: ReviewCollection): string {
+export function operationsText(collection: ReviewCollection, words: ReviewWords): string {
   const verbs = collection.operations.map((operation) => OPERATION_WORDS[operation] ?? operation);
   const scope =
     collection.accessClass === 'job-anchored' && collection.anchor
-      ? ', each record tied to a job; FieldOps checks the job for every person and record'
+      ? `, each record tied to a job; ${words.provider} checks the job for every person and record`
       : '';
   return verbs.length === 0
     ? `Stores ${collection.name} records; the pages do not use them${scope}.`
@@ -94,7 +102,7 @@ export function operationsText(collection: ReviewCollection): string {
 }
 
 /** One sentence per change against the active revision. */
-export function changeText(change: ReviewChange, candidate: Review): string {
+export function changeText(change: ReviewChange, candidate: Review, words: ReviewWords): string {
   switch (change.kind) {
     case 'version':
       return `Replaces revision ${String(change.before)} with ${String(change.after)}.`;
@@ -111,7 +119,7 @@ export function changeText(change: ReviewChange, candidate: Review): string {
           ? `Adds ${quoted(change.after)} to the menu.`
           : `Renames the menu entry ${quoted(change.before)} to ${quoted(change.after)}.`;
     case 'audience':
-      return `Changes who ${quoted(pageTitle(candidate, change.subject))} is for: ${audienceText(strings(change.after))}`;
+      return `Changes who ${quoted(pageTitle(candidate, change.subject))} is for: ${audienceText(strings(change.after), words)}`;
     case 'page_content': {
       const added = strings(change.after);
       const removed = strings(change.before);
@@ -142,9 +150,9 @@ export function changeText(change: ReviewChange, candidate: Review): string {
     case 'operations':
       return `Changes what people can do with ${change.subject} records: ${list(strings(change.after).map((op) => OPERATION_WORDS[op] ?? op))}.`;
     case 'permission_added':
-      return `Asks for the FieldOps permission ${quoted(change.subject)}.`;
+      return `Asks for the ${words.provider} permission ${quoted(change.subject)}.`;
     case 'permission_removed':
-      return `No longer uses the FieldOps permission ${quoted(change.subject)}.`;
+      return `No longer uses the ${words.provider} permission ${quoted(change.subject)}.`;
     default:
       return `Changes ${change.subject || 'the revision'}.`;
   }

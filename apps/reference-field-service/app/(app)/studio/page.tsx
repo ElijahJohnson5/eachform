@@ -1,10 +1,11 @@
 import { STUDIO_INSTANCE_HEADER, studioInstanceFor } from '@eachform/server/studio';
+import { StudioWorkspace } from '@eachform/studio';
 import { notFound } from 'next/navigation';
 
 import { requireActor } from '../../../src/server/auth/current-actor.ts';
 import { trustedContextFor } from '../../../src/server/eachform-context.ts';
 import { studioAuthoringFeatures } from '../../../src/server/studio-authoring.ts';
-import { StudioWorkspace } from './studio-workspace.tsx';
+import { fieldOpsComponents } from '../../../src/ui/eachform-components.tsx';
 
 export const metadata = { title: 'Eachform Studio' };
 
@@ -32,6 +33,13 @@ export default async function StudioPage() {
         key={`${actor.tenantId}:${actor.userId}`}
         instance={instance}
         authoring={studioAuthoringFeatures()}
+        provider="FieldOps"
+        roles={{
+          admin: 'administrators',
+          supervisor: 'supervisors',
+          technician: 'technicians',
+        }}
+        components={fieldOpsComponents}
       />
     </section>
   );

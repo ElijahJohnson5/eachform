@@ -1,14 +1,12 @@
 'use client';
 
-import {
-  HOST_DECIDES,
-  audienceText,
-  changeText,
-  operationsText,
-} from '../../../src/ui/studio-review-text.ts';
+import type { ReactNode } from 'react';
+
 import type { AuthoringView } from './studio-authoring-view.ts';
 import { featureTitle } from './studio-authoring-view.ts';
+import { useStudioConfig } from './studio-config.tsx';
 import { PreviewCanvas } from './studio-preview-canvas.tsx';
+import { audienceText, changeText, hostDecides, operationsText } from './studio-review-text.ts';
 
 /**
  * The last valid draft of a conversation (or the installed revision before there is one), on
@@ -16,7 +14,9 @@ import { PreviewCanvas } from './studio-preview-canvas.tsx';
  * takes a tested build, the admin's review of that build and the provider's approval
  * (`studio-authoring-build.tsx`).
  */
-export function AuthoringDraft({ view }: { readonly view: AuthoringView }) {
+export function AuthoringDraft({ view }: { readonly view: AuthoringView }): ReactNode {
+  const words = useStudioConfig();
+  const { provider } = words;
   const { draft, installed, conversation } = view;
   const preview = draft?.preview ?? installed?.preview;
   if (!preview || !preview.fixtures) {
@@ -43,7 +43,7 @@ export function AuthoringDraft({ view }: { readonly view: AuthoringView }) {
         </h3>
         <p className="mt-1 text-sm text-slate-600">
           {draft
-            ? 'A proposal Studio checked against what FieldOps offers, shown with synthetic data only. Your installed revision and your records are unchanged.'
+            ? `A proposal Studio checked against what ${provider} offers, shown with synthetic data only. Your installed revision and your records are unchanged.`
             : 'Your installed revision, shown with synthetic data only.'}
         </p>
       </header>
@@ -66,7 +66,9 @@ export function AuthoringDraft({ view }: { readonly view: AuthoringView }) {
               <li>Nothing visible changes against your installed revision.</li>
             ) : (
               draft.changes.map((change) => (
-                <li key={`${change.kind}:${change.subject}`}>{changeText(change, draft.review)}</li>
+                <li key={`${change.kind}:${change.subject}`}>
+                  {changeText(change, draft.review, words)}
+                </li>
               ))
             )}
           </ul>
@@ -78,21 +80,25 @@ export function AuthoringDraft({ view }: { readonly view: AuthoringView }) {
               {draft.review.pages.map((page) => (
                 <li key={page.id}>
                   “{page.title}”{page.navigation ? ` (menu: ${page.navigation})` : ''}.{' '}
-                  {audienceText(page.audience)}
+                  {audienceText(page.audience, words)}
                 </li>
               ))}
               {draft.review.collections.map((collection) => (
-                <li key={collection.name}>{operationsText(collection)}</li>
+                <li key={collection.name}>{operationsText(collection, words)}</li>
               ))}
               {draft.review.uses.resources.map((resource) => (
-                <li key={resource}>Reads FieldOps data through “{resource}”.</li>
+                <li key={resource}>
+                  Reads {provider} data through “{resource}”.
+                </li>
               ))}
               {draft.review.uses.actions.map((action) => (
-                <li key={action}>Runs the FieldOps action “{action}”.</li>
+                <li key={action}>
+                  Runs the {provider} action “{action}”.
+                </li>
               ))}
               {draft.review.permissions.map((permission) => (
                 <li key={permission.name}>
-                  Uses the FieldOps permission “{permission.name}”
+                  Uses the {provider} permission “{permission.name}”
                   {permission.description ? `: ${permission.description}` : ''}.
                 </li>
               ))}
@@ -103,7 +109,7 @@ export function AuthoringDraft({ view }: { readonly view: AuthoringView }) {
               Note: {warning}.
             </p>
           ))}
-          <p className="text-sm font-medium">{HOST_DECIDES}</p>
+          <p className="text-sm font-medium">{hostDecides(words)}</p>
         </section>
       ) : null}
     </section>

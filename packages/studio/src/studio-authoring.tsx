@@ -1,12 +1,13 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { useCallback, useId, useState } from 'react';
 
-import { baseText } from '../../../src/ui/studio-base-text.ts';
 import { DraftPublishing } from './studio-authoring-build.tsx';
 import { AuthoringDraft } from './studio-authoring-draft.tsx';
 import type { AuthoringTurn, AuthoringView } from './studio-authoring-view.ts';
 import { featureTitle, readAuthoringView } from './studio-authoring-view.ts';
+import { baseText } from './studio-base-text.ts';
 import { CONTEXT_CHANGED, StudioRequestError, studioRequest } from './studio-request.ts';
 import type { StudioInstance } from './studio-request.ts';
 
@@ -90,7 +91,7 @@ export function StudioAuthoring({
   readonly onContextChanged: (error: unknown) => void;
   /** A draft build was requested for publication (the publishing section reloads). */
   readonly onPublicationChanged: () => void;
-}) {
+}): ReactNode {
   const featureField = useId();
   const [feature, setFeature] = useState(features[0] ?? '');
   const [view, setView] = useState<AuthoringView | null>(null);

@@ -19,7 +19,7 @@ export type DraftStep =
 const ENDED = new Set(['refused', 'stale', 'failed']);
 /** Request states Studio follows until the provider, the runtime and (for a revision with guards,
  * ADR-0026) the app's guard rollout are done; `blocked` can still become active. */
-export const FOLLOWED = new Set(['awaiting_approval', 'deploying', 'blocked']);
+export const FOLLOWED: ReadonlySet<string> = new Set(['awaiting_approval', 'deploying', 'blocked']);
 
 /** The step for draft `draftVersion` given the conversation's builds (newest first). */
 export function draftStep(draftVersion: number, builds: readonly DraftBuildState[]): DraftStep {

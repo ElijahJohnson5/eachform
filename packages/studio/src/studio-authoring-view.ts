@@ -4,10 +4,10 @@
 
 import type { PreviewPageSpec } from '@eachform/react/preview';
 
-import type { ConversationBase } from '../../../src/ui/studio-base-text.ts';
-import type { Review, ReviewChange } from '../../../src/ui/studio-review-text.ts';
+import type { ConversationBase } from './studio-base-text.ts';
 import type { PreviewFixtureData } from './studio-preview-canvas.tsx';
 import { isRecord } from './studio-request.ts';
+import type { Review, ReviewChange } from './studio-review-text.ts';
 
 export interface AuthoringTurn {
   readonly seq: number;

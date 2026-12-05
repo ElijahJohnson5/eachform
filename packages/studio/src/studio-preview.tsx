@@ -1,10 +1,12 @@
 'use client';
 
 import type { PreviewPageSpec } from '@eachform/react/preview';
+import type { ReactNode } from 'react';
 
-import type { Review, ReviewChange } from '../../../src/ui/studio-review-text.ts';
+import { useStudioConfig } from './studio-config.tsx';
 import { PreviewCanvas } from './studio-preview-canvas.tsx';
 import type { PreviewFixtureData } from './studio-preview-canvas.tsx';
+import type { Review, ReviewChange } from './studio-review-text.ts';
 import { StudioReview } from './studio-review.tsx';
 
 /** The control plane's preview package of one offered revision (as the relay passed it). */
@@ -36,7 +38,8 @@ export function StudioPreview({
   readonly onClose: () => void;
   readonly onRequest: (bindingDigest: string) => void;
   readonly requesting: boolean;
-}) {
+}): ReactNode {
+  const { provider } = useStudioConfig();
   const { offer, fixtures, pages } = preview;
   return (
     <section
@@ -50,7 +53,7 @@ export function StudioPreview({
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             The tested build your provider offered, with synthetic data only. Nothing you do here
-            reaches FieldOps or your records.
+            reaches {provider} or your records.
           </p>
         </div>
         <button type="button" className="text-sm text-slate-700 underline" onClick={onClose}>

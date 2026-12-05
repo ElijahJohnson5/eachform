@@ -1,14 +1,34 @@
 'use client';
 
-import type { StudioCapabilities, StudioDraft } from '@eachform/server/studio';
-import { useCallback, useEffect, useState } from 'react';
+import type { HostComponents } from '@eachform/react';
+import type { ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { StudioAuthoring } from './studio-authoring.tsx';
+import { StudioConfigContext } from './studio-config.tsx';
 import { StudioPublishing } from './studio-publishing.tsx';
 import { CONTEXT_CHANGED, StudioRequestError, isRecord, studioRequest } from './studio-request.ts';
 import type { StudioInstance } from './studio-request.ts';
 
 export type { StudioInstance } from './studio-request.ts';
+
+/** What the relay's `capabilities` operation answers. */
+interface StudioCapabilities {
+  readonly appId: string;
+  readonly environmentId: string;
+  readonly tenantId: string;
+  readonly actorId: string;
+  readonly contractDigest: string | null;
+}
+
+/** A saved fixture draft (the M1 sample draft). */
+interface StudioDraft {
+  readonly featureId: string;
+  readonly draftId: string;
+  readonly slug: string;
+  readonly revision: number;
+  readonly sourceDigest: string;
+}
 
 function readCapabilities(value: unknown): StudioCapabilities | undefined {
   if (!isRecord(value)) return undefined;
@@ -49,14 +69,52 @@ function loadConnection(
 }
 
 const NO_FEATURES: readonly string[] = [];
+const NO_COMPONENTS: Partial<HostComponents> = {};
 
-export function StudioWorkspace({
-  instance,
-  authoring = NO_FEATURES,
-}: {
-  readonly instance: StudioInstance;
+export interface StudioWorkspaceProps {
+  /** The host's same-origin Studio route. */
+  readonly endpoint?: string;
+  /** The relay binding the host rendered for this page (`studioInstanceFor`). */
+  readonly instance: { readonly header: string; readonly value: string };
   /** The features this server can draft changes to (ADR-0023); empty when not configured. */
   readonly authoring?: readonly string[];
+  /** The provider's product name. */
+  readonly provider: string;
+  /** Plural role names by role id. */
+  readonly roles?: Readonly<Record<string, string>>;
+  /** The host's components for feature previews. */
+  readonly components?: Partial<HostComponents>;
+}
+
+export function StudioWorkspace({
+  endpoint = '/api/eachform/studio',
+  instance: binding,
+  authoring = NO_FEATURES,
+  provider,
+  roles,
+  components = NO_COMPONENTS,
+}: StudioWorkspaceProps): ReactNode {
+  const instance = useMemo(
+    () => ({ endpoint, header: binding.header, value: binding.value }),
+    [endpoint, binding.header, binding.value],
+  );
+  const config = useMemo(
+    () => ({ provider, components, ...(roles ? { roles } : {}) }),
+    [provider, components, roles],
+  );
+  return (
+    <StudioConfigContext value={config}>
+      <Workspace instance={instance} authoring={authoring} />
+    </StudioConfigContext>
+  );
+}
+
+function Workspace({
+  instance,
+  authoring,
+}: {
+  readonly instance: StudioInstance;
+  readonly authoring: readonly string[];
 }) {
   const [connection, setConnection] = useState<StudioCapabilities | null>(null);
   const [draft, setDraft] = useState<StudioDraft | null>(null);
@@ -75,12 +133,11 @@ export function StudioWorkspace({
     setProblem(error instanceof Error ? error.message : 'Studio is unavailable.');
   }, []);
 
-  const { header, value } = instance;
   useEffect(() => {
     const controller = new AbortController();
-    loadConnection({ header, value }, controller.signal, setConnection, fail);
+    loadConnection(instance, controller.signal, setConnection, fail);
     return () => controller.abort();
-  }, [header, value, fail]);
+  }, [instance, fail]);
 
   async function saveDraft() {
     setSaving(true);

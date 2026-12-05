@@ -14,9 +14,10 @@ import type {
   PreviewSample,
   PreviewWrite,
 } from '@eachform/react/preview';
+import type { ReactNode } from 'react';
 import { createContext, use, useMemo, useState } from 'react';
 
-import { fieldOpsComponents } from '../../../src/ui/eachform-components.tsx';
+import { useStudioConfig } from './studio-config.tsx';
 
 /** The synthetic data a preview renders (a provider's preview fixtures). */
 export interface PreviewFixtureData {
@@ -48,8 +49,6 @@ function PreviewLink({ slug, context, children }: LinkProps) {
   );
 }
 
-const components = { ...fieldOpsComponents, Link: PreviewLink };
-
 function describeWrite(write: PreviewWrite): string {
   const name = typeof write.values['name'] === 'string' ? ` “${write.values['name']}”` : '';
   return write.kind === 'create'
@@ -59,7 +58,7 @@ function describeWrite(write: PreviewWrite): string {
 
 /**
  * The interactive part of a preview: choose a sample user and a page, and use the page on an
- * in-memory copy of the synthetic records. Never fetches; nothing reaches FieldOps.
+ * in-memory copy of the synthetic records. Never fetches; nothing reaches the host.
  */
 export function PreviewCanvas({
   feature,
@@ -71,7 +70,9 @@ export function PreviewCanvas({
   readonly pages: readonly PreviewPageSpec[];
   readonly fixtures: PreviewFixtureData;
   readonly initialSlug?: string | undefined;
-}) {
+}): ReactNode {
+  const hostComponents = useStudioConfig().components;
+  const components = useMemo(() => ({ ...hostComponents, Link: PreviewLink }), [hostComponents]);
   const firstPage = pages.find((page) => page.slug === initialSlug) ?? pages[0];
   const [sampleId, setSampleId] = useState(fixtures.samples[0]?.id ?? '');
   const [location, setLocation] = useState<Location | null>(

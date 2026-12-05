@@ -1,10 +1,12 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 
-import { draftStep, following } from '../../../src/ui/studio-draft-build.ts';
 import type { AuthoringView, DraftBuild, PublicationState } from './studio-authoring-view.ts';
 import { readAuthoringView as readView } from './studio-authoring-view.ts';
+import { useStudioConfig } from './studio-config.tsx';
+import { draftStep, following } from './studio-draft-build.ts';
 import { StudioPreview } from './studio-preview.tsx';
 import type { PreviewPackage } from './studio-preview.tsx';
 import { STATE_TEXT, readPreview, readPublication } from './studio-publishing.tsx';
@@ -49,7 +51,8 @@ export function DraftPublishing({
   /** Reloads the conversation quietly while a build or request is followed. */
   readonly follow: (action: () => Promise<AuthoringView>) => Promise<void>;
   readonly onPublicationChanged: () => void;
-}) {
+}): ReactNode {
+  const { provider } = useStudioConfig();
   const [preview, setPreview] = useState<PreviewPackage | null>(null);
   const { draft, conversation } = view;
   const builds: readonly DraftBuild[] = view.candidates ?? [];
@@ -107,7 +110,7 @@ export function DraftPublishing({
             </p>
           ) : (
             <p className="text-sm text-slate-600">
-              FieldOps builds and tests exactly this draft. You review the tested build before
+              {provider} builds and tests exactly this draft. You review the tested build before
               asking your provider to publish it; your installed revision keeps running.
             </p>
           )}

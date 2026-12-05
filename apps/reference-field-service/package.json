@@ -21,6 +21,7 @@
     "@eachform/protocol": "workspace:*",
     "@eachform/react": "workspace:*",
     "@eachform/server": "workspace:*",
+    "@eachform/studio": "workspace:*",
     "drizzle-orm": "catalog:",
     "next": "catalog:",
     "pg": "catalog:",

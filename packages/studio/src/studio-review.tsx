@@ -1,12 +1,10 @@
 'use client';
 
-import {
-  HOST_DECIDES,
-  audienceText,
-  changeText,
-  operationsText,
-} from '../../../src/ui/studio-review-text.ts';
+import type { ReactNode } from 'react';
+
+import { useStudioConfig } from './studio-config.tsx';
 import type { PreviewPackage } from './studio-preview.tsx';
+import { audienceText, changeText, hostDecides, operationsText } from './studio-review-text.ts';
 
 /** What the revision proposes and changes, and the request for it (bound to this review). */
 export function StudioReview({
@@ -17,7 +15,8 @@ export function StudioReview({
   readonly preview: PreviewPackage;
   readonly onRequest: (bindingDigest: string) => void;
   readonly requesting: boolean;
-}) {
+}): ReactNode {
+  const words = useStudioConfig();
   const { review, changes, active, binding, problem } = preview;
   return (
     <section aria-labelledby="review-title" className="space-y-3 border-t border-slate-200 pt-4">
@@ -30,7 +29,7 @@ export function StudioReview({
           <li>Nothing visible changes against your current revision.</li>
         ) : (
           changes.map((change) => (
-            <li key={`${change.kind}:${change.subject}`}>{changeText(change, review)}</li>
+            <li key={`${change.kind}:${change.subject}`}>{changeText(change, review, words)}</li>
           ))
         )}
       </ul>
@@ -46,21 +45,21 @@ export function StudioReview({
           {review.pages.map((page) => (
             <li key={page.id}>
               “{page.title}”{page.navigation ? ` (menu: ${page.navigation})` : ''}.{' '}
-              {audienceText(page.audience)}
+              {audienceText(page.audience, words)}
             </li>
           ))}
           {review.collections.map((collection) => (
-            <li key={collection.name}>{operationsText(collection)}</li>
+            <li key={collection.name}>{operationsText(collection, words)}</li>
           ))}
           {review.permissions.map((permission) => (
             <li key={permission.name}>
-              Uses the FieldOps permission “{permission.name}”
+              Uses the {words.provider} permission “{permission.name}”
               {permission.description ? `: ${permission.description}` : ''}.
             </li>
           ))}
         </ul>
       </details>
-      <p className="text-sm font-medium">{HOST_DECIDES}</p>
+      <p className="text-sm font-medium">{hostDecides(words)}</p>
 
       {binding ? (
         <div className="flex items-center gap-3">
