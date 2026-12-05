@@ -210,6 +210,60 @@ describe('doctor', () => {
   });
 });
 
+async function runCheck(
+  argv: readonly string[],
+  result: Loaded,
+): Promise<{ code: number; out: string; err: string }> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const io: CliIo = {
+    env: {},
+    home: dir,
+    cwd: dir,
+    stdout: (line) => out.push(line),
+    stderr: (line) => err.push(line),
+    sleep: async () => {},
+    now: () => 0,
+    readStdin: async () => '',
+    probe: async () => result,
+  };
+  const code = await run(['check', ...argv], io);
+  return { code, out: out.join('\n'), err: err.join('\n') };
+}
+
+describe('check', () => {
+  const slot = { version: '1.0.0', description: 'Sidebar.', context: { type: 'object' } };
+  const withSlot = (version: string, context: unknown): Loaded => {
+    const document = { ...contract, slots: { 'shop.sidebar': { ...slot, version, context } } };
+    return loaded({ contract: { digest: digestJson(document), document } });
+  };
+
+  it('exits 0 in sync, 1 on drift (EF0501), and --write updates the files', async () => {
+    expect((await runCheck([], loaded())).code).toBe(0);
+    const drift = await runCheck([], withSlot('1.0.0', { type: 'object' }));
+    expect(drift.code).toBe(1);
+    expect(drift.out).toContain('DRIFT  contract');
+    expect(drift.err).toMatch(/^error\[EF0501\]/u);
+    const written = await runCheck(['--write'], withSlot('1.0.0', { type: 'object' }));
+    expect(written.code).toBe(0);
+    expect(written.out).toContain('wrote eachform/contract.json');
+    expect((await runCheck([], withSlot('1.0.0', { type: 'object' }))).code).toBe(0);
+  });
+
+  it('classifies a candidate: compatible 0, incompatible 1, needs review 2', async () => {
+    await runCheck(['--write'], withSlot('1.0.0', { type: 'object' }));
+    expect((await runCheck(['--candidate'], withSlot('1.0.0', { type: 'object' }))).code).toBe(0);
+    const removed = await runCheck(['--candidate'], loaded());
+    expect([removed.code, removed.err.split('\n')[0]]).toEqual([
+      1,
+      'error[EF0502]: the contract change is incompatible',
+    ]);
+    const versioned = await runCheck(['--candidate'], withSlot('2.0.0', { type: 'string' }));
+    expect(versioned.code).toBe(2);
+    expect(versioned.err).toMatch(/^error\[EF0503\]: the contract change needs review/u);
+  });
+});
+
 describe('doctor with a real server module', () => {
   const packages = fileURLToPath(new URL('../../', import.meta.url));
 

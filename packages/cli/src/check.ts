@@ -2,9 +2,10 @@
  * `eachform check [--candidate]` (CI) and `eachform contracts sync`.
  *
  * `check` loads the server module, exports the contract and catalog, and compares them with the
- * committed exports: exit 0 in sync, 1 drifted (EF0501). With `--candidate` it also classifies
- * the change against the committed contract (`compat.ts`): exit 0 compatible, 1 incompatible
- * (EF0502), 2 needs review (EF0503).
+ * committed exports: exit 0 in sync, 1 drifted (EF0501). `--write` updates the committed files
+ * instead (no control plane needed). With `--candidate` it also classifies
+ * the change against the committed contract (`compat.ts`) instead of failing on it: exit 0
+ * compatible, 1 incompatible (EF0502), 2 needs review (EF0503).
  *
  * `contracts sync` exports from the server module, writes the committed exports (for the linked
  * environment), registers contract and catalog in the target environment and activates the
@@ -49,6 +50,16 @@ export async function checkCommand(invocation: Invocation): Promise<void> {
   const project = invocation.project ?? requireProject(cwd);
   const paths = projectPaths(project);
   const exported = await exportFromServer(invocation, project);
+  const written: string[] = [];
+  if (values['write'] === true) {
+    for (const [path, value] of [
+      [paths.contract, exported.contract],
+      [paths.catalog, exported.catalog],
+    ] as const) {
+      if (value !== undefined && writeExport(path, value))
+        written.push(relative(project.root, path));
+    }
+  }
   const contract = compareExport(
     paths.contract,
     exported.contract ?? { digest: '', document: null },
@@ -75,12 +86,14 @@ export async function checkCommand(invocation: Invocation): Promise<void> {
           },
           catalog: { path: rel(paths.catalog), state: catalog, digest: exported.catalog?.digest },
           ...(compatibility === undefined ? {} : { compatibility }),
+          written,
         },
         null,
         2,
       ),
     );
   } else {
+    for (const path of written) context.stdout(`wrote ${path}`);
     context.stdout(`eachform check: ${rel(paths.server)} against the committed exports`);
     context.stdout(
       `  ${LABEL[contract]}  contract  ${rel(paths.contract)}  ${exported.contract?.digest ?? ''}`,
@@ -99,7 +112,8 @@ export async function checkCommand(invocation: Invocation): Promise<void> {
   if (compatibility?.verdict === 'incompatible') {
     throw new CliError('the contract change is incompatible', { code: 'EF0502' });
   }
-  if (contract !== 'same' || catalog !== 'same') {
+  // With --candidate a change is expected: the verdict alone decides.
+  if (compatibility === undefined && (contract !== 'same' || catalog !== 'same')) {
     throw new CliError('the committed exports do not match the server module', { code: 'EF0501' });
   }
   if (compatibility?.verdict === 'unknown') {

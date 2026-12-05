@@ -208,6 +208,7 @@ publish live (others request a review, per the environment's publish policy).
 ```sh
 npx eachform check               # exit 1 when the committed exports are out of date
 npx eachform check --candidate   # also classify the change: 0 compatible, 1 incompatible, 2 needs review
+npx eachform check --write       # update the committed exports locally (no control plane)
 npx eachform contracts sync      # register and activate it (asks outside development environments)
 ```
 

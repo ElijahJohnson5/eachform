@@ -19,7 +19,8 @@ Add Eachform to your app (run these in the app's directory):
                           local runtime and print the Studio URL
   doctor [--json]         Check the integration end to end; each problem has an EF code and a fix
   check [--candidate]     CI: are the committed contract and catalog exports up to date?
-                          (--candidate: exit 0 compatible, 1 incompatible, 2 needs review)
+                          (--candidate: exit 0 compatible, 1 incompatible, 2 needs review;
+                          --write: update them)
   contracts sync          Export from your server module, register and activate the contract
 
 App and environment come from eachform.json (or --app/--env, $EACHFORM_APP/$EACHFORM_ENVIRONMENT).

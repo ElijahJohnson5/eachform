@@ -47,7 +47,11 @@ const CURRENT: Readonly<Record<string, CommandSpec>> = {
   },
   check: {
     positionals: [],
-    options: { candidate: { type: 'boolean' }, json: { type: 'boolean' } },
+    options: {
+      candidate: { type: 'boolean' },
+      write: { type: 'boolean' },
+      json: { type: 'boolean' },
+    },
     api: false,
   },
   'contracts sync': {

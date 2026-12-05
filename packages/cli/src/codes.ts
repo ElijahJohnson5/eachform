@@ -142,11 +142,11 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   },
   EF0150: {
     title: 'contract export out of date',
-    fix: 'Run `eachform contracts sync` (or `eachform check` in CI) and commit the exported files.',
+    fix: 'Run `eachform check --write` (local) or `eachform contracts sync` (also registers it), then commit the exported files.',
   },
   EF0151: {
     title: 'catalog export out of date',
-    fix: 'Run `eachform contracts sync` and commit the exported catalog.',
+    fix: 'Run `eachform check --write` (local) or `eachform contracts sync`, then commit the exported catalog.',
   },
   EF0152: {
     title: 'component without a renderer',
