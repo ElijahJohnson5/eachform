@@ -36,7 +36,7 @@ pub struct OfferRequest {
     /// cannot verify it: the catalog does not state its own digest yet).
     #[serde(default)]
     pub catalog_digest: Option<String>,
-    /// The feature plan the revision was built from (ADR-0030), so Studio's engine can refine it
+    /// The feature plan the revision was built from (ADR-0033), so Studio's engine can refine it
     /// without the host listing plans. Needs `catalogDigest`; the engine re-lowers it before use.
     #[serde(default)]
     pub plan: Option<Value>,

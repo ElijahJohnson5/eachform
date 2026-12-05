@@ -64,7 +64,7 @@ pub struct ReviewRow {
     pub environment: String,
     pub tenant: TenantRef,
     pub feature: Value,
-    /// The name a tenant gave its own feature in Studio (ADR-0030); `None` for the provider's.
+    /// The name a tenant gave its own feature in Studio (ADR-0033); `None` for the provider's.
     pub feature_name: Option<String>,
     pub version: Value,
     pub kind: crate::models::PublicationKind,

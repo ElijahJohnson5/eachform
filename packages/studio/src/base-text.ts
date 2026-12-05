@@ -16,7 +16,7 @@ export function revisionLabel(
 
 /**
  * "Changes start from the live version, 1.1.0, from your Studio draft 2 (live since Dec 4, 2026)."
- * A new feature (no base, ADR-0030) starts from nothing.
+ * A new feature (no base, ADR-0033) starts from nothing.
  */
 export function baseText(
   base: Pick<ConversationBase, 'version' | 'origin' | 'installedAt'> | null,

@@ -1,4 +1,4 @@
-// New features from blank through the Studio relay (ADR-0030).
+// New features from blank through the Studio relay (ADR-0033).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TrustedContext } from './context.ts';

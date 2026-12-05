@@ -20,7 +20,7 @@ import type {
 import { outcomeBody, turnText } from './studio-turn-records.ts';
 
 /*
- * TENTATIVE SHIM (ADR-0030), to be deleted when `@eachform/authoring` starts new features itself
+ * TENTATIVE SHIM (ADR-0033), to be deleted when `@eachform/authoring` starts new features itself
  * (E3-b). The engine only refines a known base plan, and an empty plan does not check
  * (`plan.empty`), so a conversation that starts from nothing cannot go through it unchanged. This
  * wraps it, without touching it:

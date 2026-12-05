@@ -181,7 +181,7 @@ pub async fn features(application: &HostApplication) -> laravel::Result<Vec<Feat
 }
 
 /// What the Console lists: the provider's features and the features tenants made in Studio
-/// (ADR-0030), by slug. M1 fixture features stay hidden.
+/// (ADR-0033), by slug. M1 fixture features stay hidden.
 pub async fn console_features(application: &HostApplication) -> laravel::Result<Vec<Feature>> {
     Feature::query()
         .filter(

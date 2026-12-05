@@ -34,7 +34,7 @@ async fn scope(principal: &Principal) -> laravel::Result<(Environment, ExternalT
     Ok((environment, tenant))
 }
 
-/// Features with revisions offered in the environment and the tenant's own features (ADR-0030),
+/// Features with revisions offered in the environment and the tenant's own features (ADR-0033),
 /// each with this tenant's state.
 pub async fn features(principal: &Principal) -> laravel::Result<Value> {
     let (environment, tenant) = scope(principal).await?;

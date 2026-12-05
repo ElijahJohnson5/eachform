@@ -1,6 +1,6 @@
 'use client';
 
-// Home's ways to start something the organization doesn't have yet (ADR-0030): a blank sheet for a
+// Home's ways to start something the organization doesn't have yet (ADR-0033): a blank sheet for a
 // feature of its own, and the provider's templates, each saying what it is and what it adds.
 // "Use this template" opens the offered revision; publishing it goes through the provider's
 // publish policy like any other change.

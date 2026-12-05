@@ -1,7 +1,7 @@
 /**
  * Studio publishing operations the host relay forwards (ADR-0020): offered revisions, their
  * preview packages, publication requests, rollbacks, and renaming a feature the tenant made in
- * Studio (ADR-0030). Each operation has a fixed path, an exact
+ * Studio (ADR-0033). Each operation has a fixed path, an exact
  * request body shape (or none) and a response cap; responses are checked against the request and
  * the host's own tenant before they reach the browser. Refusals (409) pass through with their code
  * and product-language message so Studio can say what to do.

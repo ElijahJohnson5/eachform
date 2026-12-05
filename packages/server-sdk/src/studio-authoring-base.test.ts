@@ -38,7 +38,7 @@ describe('readBase', () => {
   });
 
   it('refuses inconsistent or malformed bases', () => {
-    // A provider base never carries a problem; it may carry the plan its offer did (ADR-0030).
+    // A provider base never carries a problem; it may carry the plan its offer did (ADR-0033).
     expect(readBase({ ...provider, plan: { feature: {} } })).toMatchObject({
       plan: { feature: {} },
     });

@@ -91,7 +91,7 @@ pub struct ShowProps {
     pub environments: Vec<BuildTarget>,
     /// Each tenant's state of the feature per environment (live, deploying, waiting for review…).
     pub tenants: Vec<TenantStatus>,
-    /// The tenant that made the feature in Studio (ADR-0030); `None` for the provider's.
+    /// The tenant that made the feature in Studio (ADR-0033); `None` for the provider's.
     pub made_by: Option<TenantRef>,
 }
 

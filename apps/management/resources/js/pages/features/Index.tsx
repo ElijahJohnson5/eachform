@@ -11,7 +11,7 @@ import type { AppRef, OrgContext, TenantRef } from '@/types/index.ts';
 /** A feature with its tenants' states counted (src/actions/feature_status.rs `FeatureSummary`). */
 interface FeatureSummary {
   slug: string;
-  /** A tenant's own feature (ADR-0030): the name its tenant gave it, and that tenant. */
+  /** A tenant's own feature (ADR-0033): the name its tenant gave it, and that tenant. */
   name: string | null;
   madeBy: TenantRef | null;
   latestVersion: string | null;

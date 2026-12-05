@@ -90,7 +90,7 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
     };
 
     if (operation.kind === 'start' && body && ('feature' in body || 'start' in body)) {
-      // Something new (ADR-0030): the control plane allocates the feature for the session's
+      // Something new (ADR-0033): the control plane allocates the feature for the session's
       // tenant; the browser names neither the tenant nor the feature's identity.
       const what =
         'feature' in body

@@ -1,4 +1,4 @@
-// New features from blank through the reference app's authoring wrapper (ADR-0030, tentative
+// New features from blank through the reference app's authoring wrapper (ADR-0033, tentative
 // shim until the engine starts new features itself), driven by the scripted adapter.
 import { readFileSync } from 'node:fs';
 

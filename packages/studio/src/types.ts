@@ -21,7 +21,7 @@ export interface Bootstrap {
   readonly canPublish: boolean;
   /**
    * Conversational drafts: off (`null`), or on for these features (`null`: any installed), and
-   * whether Studio can also start a new feature of the organization's own (ADR-0030).
+   * whether Studio can also start a new feature of the organization's own (ADR-0033).
    */
   readonly authoring: {
     readonly features: readonly string[] | null;
@@ -97,7 +97,7 @@ export interface FeatureRevision {
   readonly origin?: Origin | null;
 }
 
-/** What a template the organization doesn't use yet is, and what it adds (ADR-0030). */
+/** What a template the organization doesn't use yet is, and what it adds (ADR-0033). */
 export interface FeatureTemplate {
   readonly description: string | null;
   /** Page titles. */
@@ -214,7 +214,7 @@ export interface AuthoringView {
     readonly feature: string;
     readonly version: number;
     readonly state: 'open' | 'clarifying' | 'previewing';
-    /** The installed revision it refines (ADR-0025); `null` for a new feature (ADR-0030). */
+    /** The installed revision it refines (ADR-0025); `null` for a new feature (ADR-0033). */
     readonly base: ConversationBase | null;
     /** Whether that is still the installed revision (a new feature: still unpublished). */
     readonly current: boolean;

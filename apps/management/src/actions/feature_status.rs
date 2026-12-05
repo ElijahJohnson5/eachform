@@ -212,7 +212,7 @@ async fn history(installation: &Installation) -> laravel::Result<Vec<HistoryEntr
     Ok(out)
 }
 
-/// The tenant that made `feature` in Studio (ADR-0030), or `None` for a provider feature.
+/// The tenant that made `feature` in Studio (ADR-0033), or `None` for a provider feature.
 pub async fn made_by(feature: &Feature) -> laravel::Result<Option<TenantRef>> {
     if !feature.is_tenant_made() {
         return Ok(None);
@@ -228,7 +228,7 @@ pub async fn made_by(feature: &Feature) -> laravel::Result<Option<TenantRef>> {
 #[serde(rename_all = "camelCase")]
 pub struct FeatureSummary {
     pub slug: String,
-    /// A tenant's own feature's display name (ADR-0030); `None` for the provider's.
+    /// A tenant's own feature's display name (ADR-0033); `None` for the provider's.
     pub name: Option<String>,
     /// The tenant that made the feature in Studio; `None` for the provider's.
     pub made_by: Option<TenantRef>,

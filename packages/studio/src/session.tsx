@@ -17,7 +17,7 @@ export type Route =
   | { readonly name: 'home' }
   /**
    * A conversation on a feature: a remembered one, or a new one with `prompt`. With `feature:
-   * null`, a new feature of the organization's own (ADR-0030), `called` what the person named it.
+   * null`, a new feature of the organization's own (ADR-0033), `called` what the person named it.
    */
   | {
       readonly name: 'editor';
@@ -43,7 +43,7 @@ export interface StudioSession {
   readonly fail: (error: unknown) => void;
   /** Features Studio can draft changes to: `null` any installed one, empty when drafts are off. */
   readonly authoring: readonly string[] | null;
-  /** Whether Studio can start a new feature of the organization's own (ADR-0030). */
+  /** Whether Studio can start a new feature of the organization's own (ADR-0033). */
   readonly authoringBlank: boolean;
   readonly words: StatusWords;
   readonly route: Route;

@@ -1,4 +1,4 @@
-//! A tenant's new feature in Studio (ADR-0030): a provider revision offered with the registered
+//! A tenant's new feature in Studio (ADR-0033): a provider revision offered with the registered
 //! catalog (whose sample data a new feature previews with), a blank conversation, draft turns and
 //! draft builds of a feature whose id is the generated slug.
 

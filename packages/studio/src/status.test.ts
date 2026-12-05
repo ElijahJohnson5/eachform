@@ -250,7 +250,7 @@ describe('policy decisions', () => {
   });
 });
 
-describe('features nothing of which is live yet (ADR-0030)', () => {
+describe('features nothing of which is live yet (ADR-0033)', () => {
   const own: FeatureState = {
     feature: 'studio-tenant-01980000000070008000000000000abc',
     owner: 'tenant',

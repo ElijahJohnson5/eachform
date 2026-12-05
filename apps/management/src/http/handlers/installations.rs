@@ -45,7 +45,7 @@ pub struct Installable {
 #[serde(rename_all = "camelCase")]
 pub struct FeatureColumn {
     pub slug: String,
-    /// A tenant's own feature (ADR-0030): its display name and the tenant that made it.
+    /// A tenant's own feature (ADR-0033): its display name and the tenant that made it.
     pub name: Option<String>,
     pub made_by: Option<TenantRef>,
     pub installable: Vec<Installable>,
@@ -94,7 +94,7 @@ pub async fn index(
     let (member, organization) = web::member(&user, &org).await?;
     let (application, environment) = member.environment(&app, &name).await?;
     let tenants = environments::tenants(&environment).await?;
-    // A tenant's own feature (ADR-0030) belongs to the environment it was made in.
+    // A tenant's own feature (ADR-0033) belongs to the environment it was made in.
     let features: Vec<_> = drafts::console_features(&application)
         .await?
         .into_iter()

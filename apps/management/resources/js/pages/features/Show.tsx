@@ -85,7 +85,7 @@ interface Props {
   releases: ReleaseRow[];
   environments: BuildTarget[];
   tenants: TenantStatus[];
-  /** The tenant that made the feature in Studio (ADR-0030); `null` for yours. */
+  /** The tenant that made the feature in Studio (ADR-0033); `null` for yours. */
   madeBy: TenantRef | null;
 }
 

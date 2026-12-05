@@ -1,7 +1,7 @@
 /**
  * The base of a Studio conversation and the installation now, as the control plane reports them
  * (ADR-0025), checked by the relay. A provider base is known to the host's engine by its own
- * plans, or comes with the plan its offer carried (ADR-0030; the engine re-lowers it and checks it
+ * plans, or comes with the plan its offer carried (ADR-0033; the engine re-lowers it and checks it
  * lowers to the base's manifest before use); a base the tenant published from an earlier Studio conversation comes with the saved
  * plan its build was made from (selected by the installed artifact and checked against the
  * recorded lineage in the control plane; the engine re-lowers it before use), or with the
@@ -39,7 +39,7 @@ export interface AuthoringBase {
   readonly origin: BaseOrigin;
   /**
    * A Studio-published base's saved plan, when its lineage checked; a provider base's offered
-   * plan, when its offer carried one (ADR-0030); else `null`.
+   * plan, when its offer carried one (ADR-0033); else `null`.
    */
   readonly plan: JsonObject | null;
   /** Why a Studio-published base's lineage cannot be used (missing, mismatched, other pins). */

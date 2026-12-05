@@ -1,4 +1,4 @@
-//! New features from blank in Studio (ADR-0030): a tenant admin starts something new; the control
+//! New features from blank in Studio (ADR-0033): a tenant admin starts something new; the control
 //! plane allocates a feature the tenant owns (generated, immutable slug; editable name) and a
 //! conversation without a base; its draft builds in the tenant's scope; the first publication is
 //! decided by the publish policy with `feature.added` and creates the installation; later

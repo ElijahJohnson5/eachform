@@ -1,4 +1,4 @@
-//! Templates in Studio (ADR-0030): a provider offer a tenant doesn't use yet is listed with what
+//! Templates in Studio (ADR-0033): a provider offer a tenant doesn't use yet is listed with what
 //! it is and adds; using it publishes through the offer's publication path (decided by the
 //! policy) and the feature then reads "from template"; an offer may carry the feature plan it was
 //! built from, which a later conversation refines without the host listing plans.

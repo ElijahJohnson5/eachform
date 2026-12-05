@@ -1,7 +1,7 @@
 'use client';
 
 // The Editor's conversation state: start or resume a conversation on a feature (or start a new
-// feature of the organization's own, ADR-0030), send turns, and follow a draft's build and
+// feature of the organization's own, ADR-0033), send turns, and follow a draft's build and
 // publication while they are under way. A view answered later than a
 // newer one (a poll racing a turn) never replaces it.
 

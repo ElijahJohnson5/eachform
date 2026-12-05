@@ -1,6 +1,6 @@
 use laravel::db::{self, AnyTransaction};
 
-// E3-c (ADR-0030): a tenant admin creates a feature of their own from blank in Studio. The feature
+// E3-c (ADR-0033): a tenant admin creates a feature of their own from blank in Studio. The feature
 // is owned by the tenant (`owner_tenant_id`, since M1), keeps an immutable generated slug and gets
 // an editable display name. Its first conversation has no base revision, so the base columns of a
 // conversation and of a draft build become nullable (all together); its first publication creates

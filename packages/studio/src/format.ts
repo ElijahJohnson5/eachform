@@ -33,7 +33,7 @@ export function humanize(identifier: string): string {
 const STUDIO_PREFIX = 'studio-tenant-';
 
 /**
- * A feature's name for people: the name the organization gave its own feature (ADR-0030), else
+ * A feature's name for people: the name the organization gave its own feature (ADR-0033), else
  * one made from the provider's feature id.
  */
 export function featureName(slug: string, name?: string | null): string {

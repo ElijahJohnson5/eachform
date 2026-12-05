@@ -11,7 +11,7 @@
  *
  * - `POST authoring/conversations` `{ feature }`: start refining an installed feature (or continue
  *   a feature of the tenant's own that was never published), or `{ start: "blank", name? }`: start
- *   something new (ADR-0030; the control plane allocates a feature the tenant owns);
+ *   something new (ADR-0033; the control plane allocates a feature the tenant owns);
  * - `GET authoring/conversations/{id}`: the conversation, its turns and the last valid draft's
  *   preview;
  * - `POST authoring/conversations/{id}/turns` `{ message, expectedVersion }`: one turn;
@@ -62,7 +62,7 @@ export interface AuthoringDraftRecord {
 }
 
 /**
- * What a new feature's conversation carries as its base (ADR-0030): it starts from nothing. An
+ * What a new feature's conversation carries as its base (ADR-0033): it starts from nothing. An
  * engine that does not know `start: "blank"` finds no plan for it and refuses, so nothing is
  * drafted against a made-up revision.
  */
@@ -84,7 +84,7 @@ export interface AuthoringConversation {
   readonly version: number;
   readonly state: ConversationState;
   /**
-   * `blank`: a new feature the tenant owns that has never been published (ADR-0030); its `base`
+   * `blank`: a new feature the tenant owns that has never been published (ADR-0033); its `base`
    * is {@link BLANK_BASE} and its saves and builds name no base. Absent: `installed`.
    */
   readonly start?: 'installed' | 'blank';

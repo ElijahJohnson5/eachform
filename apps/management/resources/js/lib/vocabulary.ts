@@ -16,7 +16,7 @@ const STUDIO_PREFIX = 'studio-tenant-';
 
 /**
  * `equipment-management` → `Equipment management`. A feature a tenant made in Studio shows the
- * name its tenant gave it (ADR-0030); without one, it says whose it is.
+ * name its tenant gave it (ADR-0033); without one, it says whose it is.
  */
 export function featureName(slug: string, name?: string | null): string {
   if (name) return name;

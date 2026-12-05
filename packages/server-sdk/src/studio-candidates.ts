@@ -42,7 +42,7 @@ export interface AuthoringCandidateBuild {
   readonly draftVersion: number;
   readonly planDigest: string;
   readonly manifestDigest: string;
-  /** `null` for a draft of a new feature (no base, ADR-0030). */
+  /** `null` for a draft of a new feature (no base, ADR-0033). */
   readonly baseArtifactDigest: string | null;
   readonly catalogDigest: string;
   readonly contractDigest: string;

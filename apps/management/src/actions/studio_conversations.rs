@@ -5,7 +5,7 @@
 //! version and the installed base. A draft is only a proposal: nothing here builds, signs,
 //! installs or publishes it. A base the tenant published from an earlier conversation is
 //! refined from its recorded, checked lineage (ADR-0025, `studio_base.rs`). A tenant can also
-//! start something new (ADR-0030): the conversation allocates a feature the tenant owns and has
+//! start something new (ADR-0033): the conversation allocates a feature the tenant owns and has
 //! no base; its first publication creates the installation, and later conversations refine that.
 
 use laravel::db;

@@ -1,6 +1,6 @@
 'use client';
 
-// The Editor's title, and for a feature of the organization's own (ADR-0030) a way to rename it.
+// The Editor's title, and for a feature of the organization's own (ADR-0033) a way to rename it.
 // Only the name changes: the feature's id, builds, records and installation stay as they are, and
 // the control plane decides what a name may be.
 

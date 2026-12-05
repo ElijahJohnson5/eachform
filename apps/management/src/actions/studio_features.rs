@@ -1,4 +1,4 @@
-//! Features a Studio tenant admin can reach (ADR-0030): the provider's features of the
+//! Features a Studio tenant admin can reach (ADR-0033): the provider's features of the
 //! application, and the tenant's own features made in Studio. A tenant's own feature is allocated
 //! here when an admin starts something new: owned by the session's tenant (never anything the
 //! browser sends), with an immutable generated slug (`studio-tenant-<uuidv7>`, 74 random bits, so

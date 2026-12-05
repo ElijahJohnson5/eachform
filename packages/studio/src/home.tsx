@@ -2,7 +2,7 @@
 
 // Home: say what to change, then the organization's customizations, a blank sheet to start a
 // feature of its own, and the provider's templates. The prompt starts a conversation on a feature
-// the organization has, or, with "Something new" picked, on a new feature of its own (ADR-0030).
+// the organization has, or, with "Something new" picked, on a new feature of its own (ADR-0033).
 
 import { useId, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';

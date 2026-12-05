@@ -44,7 +44,7 @@ export function studioAuthoring(): StudioAuthoring | undefined {
   try {
     const adapter = adapterFromEnv(process.env);
     if (!adapter) return undefined;
-    // New features from blank, and plans and fixtures the control plane supplies (ADR-0030): a
+    // New features from blank, and plans and fixtures the control plane supplies (ADR-0033): a
     // tentative wrapper until the engine does both itself.
     return withNewFeatures({
       catalog: eachform.exportCatalog().catalog,

@@ -69,7 +69,7 @@ export interface StudioCapabilities {
  * `STUDIO_INSTANCE_HEADER`); `canPublish` sets the Publish button (the relay re-checks it on every
  * publish and restore); `authoring` says whether conversational drafts are on and for which
  * features (`null` features: any installed feature, the engine refuses one it cannot refine), and
- * whether the engine also starts new features from blank (ADR-0030).
+ * whether the engine also starts new features from blank (ADR-0033).
  */
 export interface StudioBootstrap extends StudioCapabilities {
   readonly instance: string;
@@ -112,7 +112,7 @@ export interface StudioOptions {
    */
   readonly authoringFeatures?: readonly string[];
   /**
-   * Whether the engine starts new features from blank (ADR-0030: `{ start: "blank" }`), so Studio
+   * Whether the engine starts new features from blank (ADR-0033: `{ start: "blank" }`), so Studio
    * offers "Something new". Default: no.
    */
   readonly authoringBlank?: boolean;

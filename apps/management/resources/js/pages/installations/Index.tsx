@@ -22,7 +22,7 @@ interface Props {
   app: AppRef;
   environment: EnvironmentRef;
   tenants: ExternalTenant[];
-  /** `name` and `madeBy` are set for a feature a tenant made in Studio (ADR-0030). */
+  /** `name` and `madeBy` are set for a feature a tenant made in Studio (ADR-0033). */
   features: {
     slug: string;
     name: string | null;

@@ -1,4 +1,4 @@
-//! What the control plane hands the host's authoring engine with a conversation (ADR-0030), so a
+//! What the control plane hands the host's authoring engine with a conversation (ADR-0033), so a
 //! host does not have to list provider plans and preview fixtures itself:
 //!
 //! - **preview fixtures** of the conversation's feature: the draft build's fixtures for a base the

@@ -1,4 +1,4 @@
-//! Tenants' own features in the Console (ADR-0030): the features list, the feature page, Tenants
+//! Tenants' own features in the Console (ADR-0033): the features list, the feature page, Tenants
 //! & installs and the review inbox show a feature a tenant made in Studio by the name its tenant
 //! gave it and "made by" that tenant, without offering to install it for anyone; another
 //! organization finds nothing.

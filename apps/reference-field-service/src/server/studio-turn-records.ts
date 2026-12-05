@@ -3,7 +3,7 @@ import type { JsonObject } from '@eachform/server';
 import type { AuthoringTurnRecord } from '@eachform/server/studio';
 
 /*
- * TENTATIVE SHIM (ADR-0030): copies of `@eachform/authoring`'s `outcomeBody` and of the text part
+ * TENTATIVE SHIM (ADR-0033): copies of `@eachform/authoring`'s `outcomeBody` and of the text part
  * of `turnView` (`turn-records.ts`), which the package does not export, for the first turn of a
  * new feature (`studio-new-features.ts`). They must store and read turns exactly as the engine
  * does; delete both with the shim once the engine starts new features itself (E3-b).
