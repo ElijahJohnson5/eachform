@@ -3,8 +3,10 @@
 `eachform` is the command-line client for the control plane's management API (`/api/v1`,
 [docs/phase3/management.md](../../docs/phase3/management.md)). It registers contracts, pushes
 feature source as draft revisions, starts and follows builds, approves releases by digest and
-changes installations. Node ≥ 26, no npm dependencies beyond the workspace's `@eachform/protocol`
-and `@eachform/server` (TLS settings).
+changes installations. Node ≥ 26. It depends on the workspace's `@eachform/protocol`,
+`@eachform/server` (TLS settings) and `@eachform/authoring` (the plan checker and lowering behind
+`eachform plan check|build`). Hosts import Studio authoring from `@eachform/authoring`, not from
+the CLI.
 
 The package also installs `eachform` as an alias for existing scripts.
 

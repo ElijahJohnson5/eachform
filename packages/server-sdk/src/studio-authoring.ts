@@ -93,7 +93,7 @@ export type AuthoringResponse =
   | { readonly kind: 'refuse'; readonly refusal: StudioRefusal };
 
 /**
- * The host's authoring engine (`@eachform/cli/authoring` implements it). It runs in the host
+ * The host's authoring engine (`@eachform/authoring` implements it). It runs in the host
  * server: the model adapter and the plan checker never see the browser or the broker token.
  */
 export interface StudioAuthoring {
