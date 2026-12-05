@@ -32,7 +32,9 @@ export function studioHandlers(): StudioHandlers | undefined {
           ? trustedContextFor(auth.actor)
           : null;
       },
-      ...(authoring ? { authoring, authoringFeatures: studioAuthoringFeatures() } : {}),
+      ...(authoring
+        ? { authoring, authoringFeatures: studioAuthoringFeatures(), authoringBlank: true }
+        : {}),
     });
     return handlers;
   } catch {

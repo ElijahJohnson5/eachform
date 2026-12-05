@@ -1,0 +1,123 @@
+{
+  "script": 1,
+  "steps": [
+    {
+      "when": {
+        "includes": ["loaner tools"]
+      },
+      "reply": {
+        "kind": "plan",
+        "message": "Drafted Loaner tools: a Loaner tools page listing your jobs, and on each job a list of the tools lent out with a form to record a new loan (tool, who has it, when it is due back). Supervisors and admins can open both pages.",
+        "notes": ["New feature: tool loans on each job"],
+        "patch": [
+          { "op": "replace", "path": "/feature/version", "value": "1.0.0" },
+          {
+            "op": "replace",
+            "path": "/feature/description",
+            "value": "Loaner tools: the tools lent out on each job (tool, who has it, when it is due back), recorded from the job."
+          },
+          { "op": "replace", "path": "/permissions", "value": ["jobs.read"] },
+          {
+            "op": "add",
+            "path": "/collections",
+            "value": {
+              "toolLoans": {
+                "description": "One tool lent out on a job.",
+                "access": "job-anchored",
+                "anchor": { "field": "jobId", "entity": "job" },
+                "record": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["jobId", "tool", "borrower", "dueBack"],
+                  "properties": {
+                    "jobId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "tool": { "type": "string", "minLength": 1, "maxLength": 120 },
+                    "borrower": { "type": "string", "minLength": 1, "maxLength": 120 },
+                    "dueBack": { "type": "string", "minLength": 1, "maxLength": 32 }
+                  }
+                },
+                "indexes": ["jobId"],
+                "maxRecordBytes": 2048,
+                "maxRecordsPerTenant": 100000
+              }
+            }
+          },
+          {
+            "op": "replace",
+            "path": "/pages",
+            "value": {
+              "tool-loans": {
+                "surface": "custom.page",
+                "slug": "tool-loans",
+                "title": "Loaner tools",
+                "navigation": { "label": "Loaner tools", "order": 30 },
+                "audience": { "roles": ["supervisor", "admin"] },
+                "view": {
+                  "kind": "list",
+                  "source": { "resource": "jobs.list", "input": {} },
+                  "items": "items",
+                  "fields": [
+                    { "label": "Job", "value": { "field": "title" } },
+                    { "label": "Customer", "value": { "field": "customerName" } }
+                  ],
+                  "links": [
+                    {
+                      "label": "Tools on loan",
+                      "page": "job-tool-loans",
+                      "context": { "jobId": { "field": "id" } }
+                    }
+                  ]
+                }
+              },
+              "job-tool-loans": {
+                "surface": "custom.page",
+                "slug": "job-tool-loans",
+                "title": "Tools on loan",
+                "audience": { "roles": ["supervisor", "admin"] },
+                "views": [
+                  {
+                    "id": "loans",
+                    "kind": "list",
+                    "title": "Tools lent out on this job",
+                    "collection": "toolLoans",
+                    "where": { "jobId": { "context": "jobId" } },
+                    "fields": [
+                      { "label": "Tool", "value": { "field": "tool" } },
+                      { "label": "Who has it", "value": { "field": "borrower" } },
+                      { "label": "Due back", "value": { "field": "dueBack" } }
+                    ]
+                  },
+                  {
+                    "id": "lend",
+                    "kind": "create",
+                    "title": "Lend a tool",
+                    "collection": "toolLoans",
+                    "anchor": { "context": "jobId" },
+                    "fields": [
+                      { "field": "tool", "label": "Tool" },
+                      { "field": "borrower", "label": "Who has it" },
+                      { "field": "dueBack", "label": "Due back" }
+                    ],
+                    "submitLabel": "Record the loan"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "includes": ["call the link", "loaners"]
+      },
+      "reply": {
+        "kind": "plan",
+        "message": "Updated the draft: the navigation link now reads \"Loaners\". Everything else is unchanged.",
+        "patch": [
+          { "op": "replace", "path": "/pages/tool-loans/navigation/label", "value": "Loaners" }
+        ]
+      }
+    }
+  ]
+}
