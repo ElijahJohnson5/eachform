@@ -80,9 +80,10 @@ export function PolicyOutlook({
   if (decision?.outcome === 'review') {
     const reasons = decisionReasons(decision);
     return (
-      <p className="ef-publish__outlook" data-testid="policy-outlook" data-outcome="review">
-        {provider} reviews this change before it goes live.{reasons ? ` ${reasons}` : ''}
-      </p>
+      <div className="ef-publish__outlook" data-testid="policy-outlook" data-outcome="review">
+        <p>{provider} reviews this change before it goes live.</p>
+        {reasons ? <p className="ef-publish__why">{reasons}</p> : null}
+      </div>
     );
   }
   if (decision?.outcome === 'permit') {

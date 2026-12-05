@@ -93,9 +93,11 @@ describe('the publish policy in the publish dialog', () => {
       }),
     );
     const dialog = await openPublish();
-    expect(within(dialog).getByTestId('policy-outlook').textContent).toBe(
-      'FieldOps reviews this change before it goes live. New pages are reviewed.',
-    );
+    const outlook = within(dialog).getByTestId('policy-outlook');
+    expect(
+      within(outlook).getByText('FieldOps reviews this change before it goes live.'),
+    ).toBeDefined();
+    expect(within(outlook).getByText('New pages are reviewed.')).toBeDefined();
     expect(within(dialog).getByRole('button', { name: 'Publish' })).toBeDefined();
   });
 

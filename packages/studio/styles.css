@@ -570,7 +570,14 @@
 }
 
 .ef-publish__outlook {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ef-publish__why {
   color: var(--ef-color-muted);
+  font-size: 0.875rem;
 }
 
 .ef-busy {
