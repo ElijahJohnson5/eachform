@@ -1,5 +1,6 @@
-// Builds and packs the four SDK packages (@eachform/{protocol,server,react,cli}) from the
-// workspace and checks each tarball the way a registry would serve it. Shared by the dev kit
+// Builds and packs the SDK packages (@eachform/{protocol,server,react,authoring,cli}) from the
+// workspace and checks each tarball the way a registry would serve it. The CLI depends on
+// @eachform/authoring (`eachform plan`), so the kit ships both. Shared by the dev kit
 // (`scripts/devkit-pack.ts`) and the onboarding smoke test.
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, unlink } from 'node:fs/promises';
@@ -14,6 +15,7 @@ export const SDK_PACKAGES = [
   { dir: 'protocol', name: '@eachform/protocol', tarball: 'eachform-protocol-0.0.0.tgz' },
   { dir: 'server-sdk', name: '@eachform/server', tarball: 'eachform-server-0.0.0.tgz' },
   { dir: 'react-sdk', name: '@eachform/react', tarball: 'eachform-react-0.0.0.tgz' },
+  { dir: 'authoring', name: '@eachform/authoring', tarball: 'eachform-authoring-0.0.0.tgz' },
   { dir: 'cli', name: '@eachform/cli', tarball: 'eachform-cli-0.0.0.tgz' },
 ] as const;
 
@@ -134,7 +136,7 @@ async function verifyTarball(tarball: string, scratch: string): Promise<string[]
 }
 
 /**
- * Builds the SDKs (`tsc -b`), prunes orphaned outputs, packs the four tarballs into `dest` and
+ * Builds the SDKs (`tsc -b`), prunes orphaned outputs, packs the tarballs into `dest` and
  * checks them. Throws on any tarball problem.
  */
 export async function packSdks(dest: string, log: (line: string) => void): Promise<void> {
