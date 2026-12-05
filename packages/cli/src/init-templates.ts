@@ -64,7 +64,6 @@ export function nextRoute(serverImport: string): string {
 
 // Every Eachform request from the browser: feature slots, pages, forms and Studio. Tenant and
 // user come from resolveUser in the server module; the browser never talks to the runtime.
-export const runtime = 'nodejs';
 export const GET = eachform.handler;
 export const POST = eachform.handler;
 `;

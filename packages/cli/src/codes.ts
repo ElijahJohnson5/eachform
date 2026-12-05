@@ -260,7 +260,7 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
 
   EF0501: {
     title: 'contract or catalog drifted',
-    fix: 'Run `eachform contracts sync` and commit the exported files.',
+    fix: 'Run `eachform check --write` (or `eachform contracts sync`) and commit the exported files.',
   },
   EF0502: {
     title: 'incompatible contract change',

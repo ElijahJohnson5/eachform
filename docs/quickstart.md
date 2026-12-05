@@ -61,7 +61,6 @@ The route is the whole HTTP surface; you never write another:
 // src/app/api/eachform/[...eachform]/route.ts
 import { eachform } from '../../../../eachform/server';
 
-export const runtime = 'nodejs';
 export const GET = eachform.handler;
 export const POST = eachform.handler;
 ```

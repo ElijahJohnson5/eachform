@@ -8,6 +8,5 @@ import { studioHandlers } from '../../../../src/server/studio.ts';
 // configured). The browser never talks to the runtime.
 useStudio(studioHandlers);
 
-export const runtime = 'nodejs';
 export const GET = eachform.handler;
 export const POST = eachform.handler;
