@@ -11,6 +11,7 @@ import { InstallationIndexCache, resolveIndexOptions } from './installation-inde
 import { consoleLogger, safeLogger } from './logger.ts';
 import { resolveRuntimeConfig, warmUpConnection } from './runtime-client.ts';
 import type { ResolvedRuntime } from './runtime-client.ts';
+import { DEFAULT_BASE_PATH, checkBasePath } from './server-handler.ts';
 import type { EachformServerOptions } from './server-options.ts';
 import { commitRegistration, registerComponent } from './server-registration.ts';
 import { startInstallationIndex, startWarmUp } from './server-runtime.ts';
@@ -42,6 +43,20 @@ export function createServerState<THost>(
     ...(allowedOrigins ? { allowedOrigins: [...allowedOrigins] } : {}),
   };
   const resolveContext = options.resolveContext;
+  let basePath: string;
+  try {
+    basePath = checkBasePath(options.basePath ?? DEFAULT_BASE_PATH);
+  } catch (error) {
+    throw new EachformConfigError(error instanceof Error ? error.message : 'invalid basePath');
+  }
+  if (
+    options.studio !== undefined &&
+    (typeof options.studio !== 'object' || options.studio === null)
+  ) {
+    throw new EachformConfigError(
+      'studio must be an object ({ canPublish?, authoring?, handlers? })',
+    );
+  }
   if (options.onAudit !== undefined && typeof options.onAudit !== 'function') {
     throw new EachformConfigError('onAudit must be a function');
   }
@@ -141,6 +156,17 @@ export function createServerState<THost>(
     storageService: undefined,
     installationIndex,
     fleet,
+    resolver:
+      options.resolveUser !== undefined
+        ? 'resolveUser'
+        : options.resolveContext !== undefined
+          ? 'resolveContext'
+          : 'none',
+    basePath,
+    studio: {
+      enabled: options.studio !== undefined,
+      custom: options.studio?.handlers !== undefined,
+    },
   };
   for (const [name, permission] of Object.entries(options.permissions ?? {})) {
     state.permissions.set(name, { description: permission.description });
