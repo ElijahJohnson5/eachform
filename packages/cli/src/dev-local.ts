@@ -9,8 +9,8 @@
  * for the host (runtime connection and the Studio broker). `eachform dev down --local` stops it.
  */
 
-import { rm } from 'node:fs/promises';
-import { relative } from 'node:path';
+import { mkdir, rm } from 'node:fs/promises';
+import { join, relative } from 'node:path';
 
 import { syncContract } from './check.ts';
 import type { Invocation } from './cli-io.ts';
@@ -361,6 +361,18 @@ export async function devLocal(
   );
 
   writeComposeEnv(stack, { ...composeSettings, environmentId: creds.environmentId });
+  if (environmentBefore !== undefined && environmentBefore !== creds.environmentId) {
+    // Another environment (a new link, or a reset database): the runtime's last-known-good
+    // snapshot is the old environment's, whose generations collide with the new one's. Stop the
+    // runtime and empty its cache so it starts from the new environment's first snapshot.
+    await composeOrFail(io, stack, ['rm', '--stop', '--force', 'runtime'], 'stopping the runtime', [
+      'runtime',
+    ]);
+    const cache = join(stack.state, 'runtime-cache');
+    await rm(cache, { recursive: true, force: true });
+    await mkdir(cache, { recursive: true, mode: 0o700 });
+    step(`environment changed: cleared the runtime cache of ${environmentBefore.slice(0, 8)}…`);
+  }
   // The build worker needs the token seed-dev printed and the runtime the environment id, so
   // both start after the seed, in one `up` (every `up` re-runs the one-shot TLS and migrate
   // services they depend on). The runtime's container health stays "unhealthy" until a snapshot
