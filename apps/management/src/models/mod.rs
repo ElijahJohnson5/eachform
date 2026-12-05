@@ -10,6 +10,7 @@ mod deployment_snapshot;
 mod environment;
 mod external_tenant;
 mod feature;
+mod guard;
 mod installation;
 mod invitation;
 mod membership;
@@ -33,6 +34,7 @@ pub use environment::{
 };
 pub use external_tenant::{ExternalTenant, ExternalTenantFactory};
 pub use feature::{Feature, FeatureDraft, FeatureFactory};
+pub use guard::{EvidenceOutcome, GuardEvidence, GuardRollout, GuardSuite, RolloutState};
 pub use installation::{DesiredState, Installation};
 pub use invitation::Invitation;
 pub use membership::{Ability, Membership, MembershipFactory, Role};

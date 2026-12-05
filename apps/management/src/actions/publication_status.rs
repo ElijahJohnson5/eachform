@@ -1,15 +1,20 @@
 //! The state Studio shows for a publication request (ADR-0020): awaiting approval, deploying,
 //! active, or a failure with what to do. Active means a runtime acknowledged a generation, carried
 //! out after the decision, that runs the bound artifact for this tenant; an approval alone is
-//! never shown as active.
+//! never shown as active. For a revision with guards (ADR-0026), active also needs the app's
+//! coordinated guard rollout (ADR-0021) to enforce exactly this artifact at that generation or
+//! later, as the host last reported it; until then it is deploying, or blocked when the host
+//! reported a refused activation or a suspension. While it awaits approval, `evidence` explains
+//! whether the provider's behavioural tests admit it.
 
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::actions::snapshots;
+use crate::actions::guard_rollouts::{self, Rollout};
+use crate::actions::{guard_evidence, snapshots};
 use crate::models::{
-    Artifact, Environment, Installation, PublicationKind, PublicationRequest, PublicationState, RuntimeInstance,
-    RuntimeState,
+    Artifact, Environment, Feature, Installation, PublicationKind, PublicationRequest, PublicationState,
+    RuntimeInstance, RuntimeState,
 };
 use crate::support::errors::OrNotFound;
 
@@ -18,6 +23,8 @@ use crate::support::errors::OrNotFound;
 pub enum StudioState {
     AwaitingApproval,
     Deploying,
+    /// The runtime runs it, but the app's guard rollout was refused or suspended.
+    Blocked,
     Active,
     /// A later change replaced it before or after it became active.
     Replaced,
@@ -43,10 +50,30 @@ pub struct PublicationView {
     /// What the tenant can do about a failure.
     pub next_step: Option<&'static str>,
     pub observed_generation: Option<i64>,
+    /// For a revision with guards awaiting approval: whether provider evidence admits it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<Value>,
+    /// For a revision with guards: the app's latest guard rollout report per hook.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guards: Option<Vec<Value>>,
 }
 
 pub async fn view(request: &PublicationRequest) -> laravel::Result<PublicationView> {
-    let (state, reason, generation) = state_of(request).await?;
+    let Status {
+        state,
+        reason,
+        generation,
+        guards,
+    } = state_of(request).await?;
+    let evidence = if state == StudioState::AwaitingApproval {
+        let artifact = Artifact::find(request.artifact_id).await?.or_not_found()?;
+        guard_evidence::status(&artifact, Some(request.environment_id)).await?
+    } else {
+        None
+    };
+    let evidence_blocks = evidence
+        .as_ref()
+        .is_some_and(|evidence| !matches!(evidence["state"].as_str(), Some("passed" | "approved")));
     let next_step = match state {
         StudioState::Refused => Some(
             "Your provider refused this publication. Your current revision keeps running; contact them or request another revision.",
@@ -55,6 +82,12 @@ pub async fn view(request: &PublicationRequest) -> laravel::Result<PublicationVi
         StudioState::Failed => Some(
             "Your current revision keeps running. Ask your FieldOps provider to check the runtime, then request again.",
         ),
+        StudioState::Blocked => Some(
+            "Your provider's app has not switched this revision's guard on. Ask your FieldOps provider to finish the guard rollout.",
+        ),
+        StudioState::AwaitingApproval if evidence_blocks => {
+            Some("Your provider runs its own tests on this revision before approving it; they have not passed yet.")
+        }
         _ => None,
     };
     Ok(PublicationView {
@@ -70,16 +103,38 @@ pub async fn view(request: &PublicationRequest) -> laravel::Result<PublicationVi
         reason: reason.or_else(|| request.decision_reason.clone()),
         next_step,
         observed_generation: generation,
+        evidence,
+        guards,
     })
 }
 
-async fn state_of(request: &PublicationRequest) -> laravel::Result<(StudioState, Option<String>, Option<i64>)> {
+struct Status {
+    state: StudioState,
+    reason: Option<String>,
+    generation: Option<i64>,
+    guards: Option<Vec<Value>>,
+}
+
+impl Status {
+    const fn of(state: StudioState, reason: Option<String>, generation: Option<i64>) -> Self {
+        Self {
+            state,
+            reason,
+            generation,
+            guards: None,
+        }
+    }
+}
+
+async fn state_of(request: &PublicationRequest) -> laravel::Result<Status> {
     let decided_at = match (request.state, request.decided_at) {
-        (PublicationState::AwaitingApproval, _) => return Ok((StudioState::AwaitingApproval, None, None)),
-        (PublicationState::Refused, _) => return Ok((StudioState::Refused, None, None)),
-        (PublicationState::Superseded | PublicationState::Stale, _) => return Ok((StudioState::Stale, None, None)),
+        (PublicationState::AwaitingApproval, _) => return Ok(Status::of(StudioState::AwaitingApproval, None, None)),
+        (PublicationState::Refused, _) => return Ok(Status::of(StudioState::Refused, None, None)),
+        (PublicationState::Superseded | PublicationState::Stale, _) => {
+            return Ok(Status::of(StudioState::Stale, None, None));
+        }
         (PublicationState::Approved, Some(at)) => at,
-        (PublicationState::Approved, None) => return Ok((StudioState::Deploying, None, None)),
+        (PublicationState::Approved, None) => return Ok(Status::of(StudioState::Deploying, None, None)),
     };
     let installation = Installation::query()
         .filter(
@@ -104,15 +159,41 @@ async fn state_of(request: &PublicationRequest) -> laravel::Result<(StudioState,
             .await?
             > 0;
     if replaced {
-        return Ok((StudioState::Replaced, None, installation.observed_generation));
+        return Ok(Status::of(
+            StudioState::Replaced,
+            None,
+            installation.observed_generation,
+        ));
     }
     let environment = Environment::find(request.environment_id).await?.or_not_found()?;
     let generations = snapshots::recent(&environment, 50).await?;
     let carried = snapshots::carried_by(&generations, decided_at);
     let observed = installation.observed_artifact_digest.as_deref() == Some(artifact.digest.as_str())
         && matches!((carried, installation.observed_generation), (Some(carried), Some(seen)) if seen >= carried);
-    if observed {
-        return Ok((StudioState::Active, None, installation.observed_generation));
+    if observed && let Some(carried) = carried {
+        if artifact.hooks().as_slice().is_empty() {
+            return Ok(Status::of(StudioState::Active, None, installation.observed_generation));
+        }
+        let feature = Feature::find(request.feature_id).await?.or_not_found()?;
+        let (rollout, reports) = guard_rollouts::rollout_of(
+            &artifact,
+            &feature.slug,
+            request.environment_id,
+            request.tenant_id,
+            carried,
+        )
+        .await?;
+        let (state, reason) = match rollout {
+            Rollout::Complete => (StudioState::Active, None),
+            Rollout::Pending(reason) => (StudioState::Deploying, Some(reason)),
+            Rollout::Blocked(reason) => (StudioState::Blocked, Some(reason)),
+        };
+        return Ok(Status {
+            state,
+            reason,
+            generation: installation.observed_generation,
+            guards: Some(reports),
+        });
     }
     let failing = RuntimeInstance::query()
         .filter(
@@ -129,11 +210,15 @@ async fn state_of(request: &PublicationRequest) -> laravel::Result<(StudioState,
             .and_then(|error| error["code"].as_str())
             .unwrap_or("runtime_error")
             .to_owned();
-        return Ok((
+        return Ok(Status::of(
             StudioState::Failed,
             Some(format!("The FieldOps runtime could not activate it ({code}).")),
             installation.observed_generation,
         ));
     }
-    Ok((StudioState::Deploying, None, installation.observed_generation))
+    Ok(Status::of(
+        StudioState::Deploying,
+        None,
+        installation.observed_generation,
+    ))
 }

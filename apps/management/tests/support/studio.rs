@@ -9,7 +9,7 @@ use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 
-use super::{Built, Fixture, canonical, complete, digest, lease, push_draft, queue_build};
+use super::{Built, Fixture, canonical, complete, digest, lease, provider_suite, push_draft, push_suite, queue_build};
 
 static NONCE: AtomicU32 = AtomicU32::new(0);
 
@@ -68,10 +68,12 @@ pub fn built_with_storage(version: &str, storage_version: u64) -> Built {
 
 /// Pushes, builds (as the worker, producing `built`) and returns `(build run, artifact digest)`.
 pub async fn build(app: &Application, fx: &Fixture, contract: &str, version: &str, built: &Built) -> (Uuid, String) {
+    push_suite(app, fx, &provider_suite()).await;
     let (revision, source) = push_draft(app, fx, version).await;
     let run = queue_build(app, fx, revision).await;
     let lease = lease(app, fx).await;
     let token = lease["leaseToken"].as_str().unwrap().to_owned();
+    let built = &built.passing(&lease);
     built.upload(app, fx, run, &token).await;
     let descriptor = built.descriptor(fx, version, run, &source, contract);
     let artifact = digest(&canonical(&descriptor));

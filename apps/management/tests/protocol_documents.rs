@@ -41,6 +41,7 @@ async fn every_response_body_is_a_valid_protocol_document(app: Application) -> l
         .await
         .assert_no_content();
 
+    push_suite(&app, &fx, &provider_suite()).await;
     let pushed = app
         .post(fx.feature_url("/drafts"))
         .token(&fx.engineer_token)
@@ -68,6 +69,7 @@ async fn every_response_body_is_a_valid_protocol_document(app: Application) -> l
     leased.assert_ok();
     let lease: BuildLease = decoded(&leased);
     assert_eq!(&lease.build_run_id, run);
+    assert_eq!(lease.suites.len(), 1, "the lease carries the provider suite");
     assert_eq!(
         eachform_protocol::digest_json(&lease.source)?.as_str(),
         draft.source_digest,
@@ -83,7 +85,7 @@ async fn every_response_body_is_a_valid_protocol_document(app: Application) -> l
     let _: BuildHeartbeatResponse = decoded(&heartbeat);
 
     let run_id = run.parse()?;
-    let built = Built::new("1.1.0", "succeeded");
+    let built = Built::new("1.1.0", "succeeded").passing(&serde_json::to_value(&lease)?);
     built.upload(&app, &fx, run_id, &lease.lease_token).await;
     let descriptor = built.descriptor(&fx, "1.1.0", run_id, &draft.source_digest, &registration.digest);
     let artifact = digest(&canonical(&descriptor));

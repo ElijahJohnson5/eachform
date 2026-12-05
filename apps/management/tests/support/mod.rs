@@ -242,7 +242,35 @@ pub async fn lease(app: &Application, fx: &Fixture) -> Value {
     response.json()
 }
 
+/// A provider suite for the example feature's guard (ADR-0026): two cases, as `suite push` sends it.
+pub fn provider_suite() -> Value {
+    let case = |name: &str, value: u64, allowed: bool| {
+        json!({
+            "name": name,
+            "hook": "job.beforeComplete",
+            "input": {
+                "job": { "id": "job-1", "kind": "commercial", "valueCents": value, "status": "in_progress" },
+                "evidence": { "verifiedPhotoRefs": [{ "id": "p1" }, { "id": "p2" }, { "id": "p3" }], "checklistComplete": true, "supervisorApproval": null }
+            },
+            "expect": if allowed { json!({ "allowed": true }) } else { json!({ "allowed": false, "reasonCode": "compliance.supervisor_approval_missing" }) }
+        })
+    };
+    json!({ "protocol": 1, "guards": [case("at the threshold", 500_000, true), case("above the threshold", 500_001, false)] })
+}
+
+/// Pushes `suite` as the feature's provider suite (publisher); the suite view.
+pub async fn push_suite(app: &Application, fx: &Fixture, suite: &Value) -> Value {
+    let response = app
+        .post(fx.feature_url("/suites"))
+        .token(&fx.publisher_token)
+        .json(suite.clone())
+        .await;
+    response.assert_successful();
+    response.json()
+}
+
 /// What a worker would produce for the example feature at `version`.
+#[derive(Clone)]
 pub struct Built {
     pub files: Vec<(String, Vec<u8>)>,
     pub report: Vec<u8>,
@@ -285,6 +313,39 @@ impl Built {
                 ("storage.json".to_owned(), storage),
             ],
             report,
+        }
+    }
+
+    /// The same output with a report whose evidence passes every suite `lease` carries (the
+    /// case names of each suite, all passed), as a worker running a correct guard reports it.
+    pub fn passing(&self, lease: &Value) -> Self {
+        self.with_evidence(lease, |_| "passed")
+    }
+
+    /// The same output with evidence for every leased suite, each case's outcome from `outcome`.
+    pub fn with_evidence(&self, lease: &Value, outcome: impl Fn(&str) -> &'static str) -> Self {
+        let mut report: Value = serde_json::from_slice(&self.report).unwrap();
+        let suites = lease["suites"].as_array().cloned().unwrap_or_default();
+        if !suites.is_empty() {
+            report["evidence"] = suites
+                .iter()
+                .map(|suite| {
+                    let tests: Vec<Value> = suite["fixtures"]["guards"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|case| {
+                            let name = case["name"].as_str().unwrap();
+                            json!({ "name": name, "outcome": outcome(name) })
+                        })
+                        .collect();
+                    json!({ "hook": suite["hook"], "revision": suite["revision"], "digest": suite["digest"], "tests": tests })
+                })
+                .collect();
+        }
+        Self {
+            files: self.files.clone(),
+            report: canonical(&report),
         }
     }
 
@@ -339,15 +400,17 @@ pub async fn complete(app: &Application, fx: &Fixture, run: Uuid, body: Value) -
         .await
 }
 
-/// Pushes, builds (as the worker) and returns `(build run, artifact digest)`.
+/// Pushes, builds (as the worker, with passing evidence of the provider suite it pushes first)
+/// and returns `(build run, artifact digest)`.
 pub async fn build_artifact(app: &Application, fx: &Fixture, contract: &str, version: &str) -> (Uuid, String) {
+    push_suite(app, fx, &provider_suite()).await;
     let (revision, source) = push_draft(app, fx, version).await;
     let run = queue_build(app, fx, revision).await;
     let lease = lease(app, fx).await;
     assert_eq!(lease["buildRunId"], json!(run.to_string()));
     let token = lease["leaseToken"].as_str().unwrap().to_owned();
 
-    let built = Built::new(version, "succeeded");
+    let built = Built::new(version, "succeeded").passing(&lease);
     built.upload(app, fx, run, &token).await;
     let descriptor = built.descriptor(fx, version, run, &source, contract);
     let artifact = digest(&canonical(&descriptor));

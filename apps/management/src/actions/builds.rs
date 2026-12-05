@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::actions::access::{Member, Trace};
-use crate::actions::{audit, contracts, drafts};
+use crate::actions::{audit, contracts, drafts, guard_evidence};
 use crate::config::registry::Registry;
 use crate::models::{Ability, BuildRun, BuildStatus, Environment};
 use crate::support::errors::{OrNotFound, RegistryError};
@@ -26,7 +26,8 @@ pub struct BuildView {
 }
 
 /// Queues a build of `feature@revision` against the environment's active contract. A build of
-/// the same draft and contract that is queued, running or succeeded is returned instead.
+/// the same draft and contract that is queued, running or succeeded is returned instead, unless
+/// it succeeded before the feature's current provider suites existed (ADR-0026).
 pub async fn queue(
     member: &Member,
     trace: &Trace,
@@ -62,9 +63,13 @@ pub async fn queue(
                     BuildStatus::Succeeded,
                 ]),
         )
+        .order_by(BuildRun::created_at.desc())
+        .order_by(BuildRun::id.desc())
         .first()
         .await?;
-    if let Some(existing) = existing {
+    if let Some(existing) = existing
+        && (existing.status != BuildStatus::Succeeded || guard_evidence::ran_current_suites(&existing).await?)
+    {
         return Ok(existing);
     }
 

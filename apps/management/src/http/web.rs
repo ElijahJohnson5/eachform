@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use crate::actions::access::Member;
 use crate::models::{Ability, Environment, HostApplication, Organization, Role, User};
-use crate::support::errors::{OrNotFound, RegistryError};
+use crate::support::errors::{OrNotFound, Refusal, RegistryError};
 
 /// The signed-in user acting in the organization named by the path.
 pub async fn member(user: &User, organization: &str) -> laravel::Result<(Member, Organization)> {
@@ -112,7 +112,10 @@ pub fn on_field<T>(result: laravel::Result<T>, field: &str) -> laravel::Result<T
                 RegistryError::Invalid(message) | RegistryError::Conflict(message) | RegistryError::TooLarge(message),
             ) => message.clone(),
             Some(RegistryError::Unavailable(message)) => (*message).to_owned(),
-            _ => return error,
+            _ => match error.downcast_ref::<Refusal>() {
+                Some(refusal) => refusal.message.clone(),
+                None => return error,
+            },
         };
         let mut errors = InvalidInput::new();
         errors.add(field, message);

@@ -13,6 +13,6 @@ pub async fn store(Params(id): Params<Uuid>, request: Request) -> laravel::Resul
     let approval: ApproveRequest = json::document(api::body(&request), 1024)?;
 
     Ok(Json(
-        releases::approve(&member, &trace, id, &approval.artifact_digest).await?,
+        releases::approve(&member, &trace, id, &approval.artifact_digest, &approval.evidence).await?,
     ))
 }
