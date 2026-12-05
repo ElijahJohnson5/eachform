@@ -23,6 +23,7 @@ interface FeatureState {
     readonly version: string;
     readonly artifactDigest: string;
     readonly state: string;
+    readonly origin?: StudioOrigin | null;
   } | null;
   readonly offers: readonly {
     readonly id: string;
@@ -36,8 +37,18 @@ interface FeatureState {
     readonly version: string;
     readonly artifactDigest: string;
     readonly current: boolean;
+    /** A revision published from this organization's Studio draft (ADR-0025), or `null`. */
+    readonly origin?: StudioOrigin | null;
   }[];
 }
+
+interface StudioOrigin {
+  readonly kind: string;
+  readonly draftVersion: number;
+}
+
+const draftLabel = (origin: StudioOrigin | null | undefined) =>
+  origin ? ` (your Studio draft ${origin.draftVersion})` : '';
 
 export const STATE_TEXT: Readonly<Record<string, string>> = {
   awaiting_approval: 'Awaiting approval by your provider',
@@ -208,7 +219,7 @@ export function StudioPublishing({
             <h2 className="font-semibold">{title(feature.feature)}</h2>
             <p data-testid="active-revision" className="mt-1 text-sm text-slate-600">
               {feature.active
-                ? `Your organization runs revision ${feature.active.version}${feature.active.state === 'disabled' ? ' (turned off by your provider)' : ''}.`
+                ? `Your organization runs revision ${feature.active.version}${draftLabel(feature.active.origin)}${feature.active.state === 'disabled' ? ' (turned off by your provider)' : ''}.`
                 : 'Not installed for your organization.'}
             </p>
 
@@ -257,7 +268,12 @@ export function StudioPublishing({
                     .filter((revision) => !revision.current)
                     .map((revision) => (
                       <li key={revision.artifactDigest} className="flex items-center gap-3 text-sm">
-                        <span>{revision.version}</span>
+                        <span>
+                          {revision.version}
+                          {revision.origin ? (
+                            <span className="text-slate-500">{draftLabel(revision.origin)}</span>
+                          ) : null}
+                        </span>
                         <button
                           type="button"
                           className="text-blue-800 underline"

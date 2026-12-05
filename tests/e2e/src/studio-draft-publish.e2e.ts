@@ -241,7 +241,9 @@ describe('M4 slice 2: publishing a Studio draft', () => {
       .getByTestId('draft-publication')
       .and(admin.locator('[data-state="active"]'))
       .waitFor(LONG);
-    await admin.getByText('Your organization runs revision 1.1.0.').waitFor(LONG);
+    await admin
+      .getByText('Your organization runs revision 1.1.0 (your Studio draft 3).')
+      .waitFor(LONG);
     const active = await nextGeneration(before);
 
     // plan → lowered manifest → artifact → review binding → approval → snapshot → runtime cache.
@@ -419,7 +421,9 @@ describe('M4 slice 2: publishing a Studio draft', () => {
     await send(admin, MESSAGES.location, 'draft');
     await buildReviewRequest(admin, 1, '2.0.0');
     await approveLatest();
-    await admin.getByText('Your organization runs revision 2.0.0.').waitFor(LONG);
+    await admin
+      .getByText('Your organization runs revision 2.0.0 (your Studio draft 1).')
+      .waitFor(LONG);
     const before = await generation();
     await admin
       .getByTestId(`feature-${FEATURE}`)
