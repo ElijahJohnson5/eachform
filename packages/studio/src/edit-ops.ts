@@ -228,3 +228,49 @@ export function reorderSummary(
     }),
   );
 }
+
+/**
+ * A board's columns from another choice field (ADR-0037). Its labels and moves name the old
+ * field's choices, so they go too: the board is read only until moves are asked for again.
+ */
+export function boardGroup(page: OutlinePage, view: OutlineView, field: string): Batch {
+  return view.board?.moves.length
+    ? batch({
+        op: 'setBoard',
+        page: page.id,
+        view: view.id,
+        groupBy: field,
+        options: null,
+        moves: null,
+      })
+    : batch({ op: 'setBoard', page: page.id, view: view.id, groupBy: field, options: null });
+}
+
+/** How many cards a board's column shows before "Show more" (`null`: the default, 6). */
+export function boardColumnLimit(
+  page: OutlinePage,
+  view: OutlineView,
+  limit: number | null,
+): Batch {
+  return batch({ op: 'setBoard', page: page.id, view: view.id, columnLimit: limit });
+}
+
+/** Renames one column of a board (the others keep their labels). */
+export function renameBoardColumn(
+  page: OutlinePage,
+  view: OutlineView,
+  value: string,
+  label: string,
+): Batch {
+  return batch({
+    op: 'setBoard',
+    page: page.id,
+    view: view.id,
+    options: { ...view.board?.options, [value]: label.trim() },
+  });
+}
+
+/** Takes a board's moves away: cards stay where they are. */
+export function boardReadOnly(page: OutlinePage, view: OutlineView): Batch {
+  return batch({ op: 'setBoard', page: page.id, view: view.id, moves: null });
+}

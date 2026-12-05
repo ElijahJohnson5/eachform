@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 
 import { AddChoiceForm } from './add-choice-form.tsx';
 import { AddFieldForm } from './add-field-form.tsx';
+import { BoardSettings } from './edit-board.tsx';
 import { InlineName } from './edit-inline.tsx';
 import { addChoice, addField, hide, renameField, reorder, show } from './edit-ops.ts';
 import type { Batch } from './edit-ops.ts';
@@ -24,6 +25,7 @@ const VIEW_WORDS: Readonly<Record<string, string>> = {
   create: 'New-record form',
   action: 'Form',
   summary: 'Summary',
+  board: 'Board',
 };
 
 /** How a view is named in edit mode: its title, or what kind of view it is. */
@@ -72,6 +74,10 @@ export function ViewFields({
         To move a field, press Space or Enter on its handle, then the arrow keys.
       </p>
       {view.order ? <ListOrderPicker page={page} view={view} busy={busy} onEdit={onEdit} /> : null}
+      {view.board ? <BoardSettings page={page} view={view} busy={busy} onEdit={onEdit} /> : null}
+      {view.board && order.length > 0 ? (
+        <p className="ef-edit-view__empty">Card fields: the first is the card’s title.</p>
+      ) : null}
       {order.length === 0 ? <p className="ef-edit-view__empty">No fields shown.</p> : null}
       <ol className="ef-edit-fields">
         {order.map((key, index) => {
