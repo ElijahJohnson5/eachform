@@ -57,7 +57,7 @@ describe('a draft’s status', () => {
     expect(draft).toMatchObject({
       kind: 'draft',
       label: 'Draft',
-      sentence: 'Draft: only you can see this.',
+      sentence: 'Draft: your team doesn’t see it until you publish.',
       action: 'publish',
     });
     expect(

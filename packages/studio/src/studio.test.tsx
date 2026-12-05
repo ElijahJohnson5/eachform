@@ -144,7 +144,7 @@ describe('Studio in page mode', () => {
       turnId: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
     expect(screen.getByTestId('studio-status').textContent).toBe('Draft');
-    expect(screen.getByText('Draft: only you can see this.')).toBeDefined();
+    expect(screen.getByText('Draft: your team doesn’t see it until you publish.')).toBeDefined();
   });
 });
 

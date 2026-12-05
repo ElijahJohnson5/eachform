@@ -175,7 +175,7 @@ describe('M4 slice 1: conversational drafts in Studio', () => {
     await preview.getByRole('heading', { name: 'Draft 2', exact: true }).waitFor();
     // Still a draft only this admin sees: nothing was checked or requested.
     await editorStatus(page, 'data-status', 'draft');
-    await panel.getByText('Draft: only you can see this.').waitFor();
+    await panel.getByText('Draft: your team doesn’t see it until you publish.').waitFor();
     await page.context().close();
   });
 

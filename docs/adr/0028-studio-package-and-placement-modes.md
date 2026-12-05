@@ -38,7 +38,7 @@ job page) without giving it their router. Who may publish is the host's decision
    Changes). After the first open it stays mounted (hidden), so closing doesn't lose a
    conversation.
 4. **One status model** (`status.ts`), used by every screen:
-   - Draft ("only you can see this"), then Checking.
+   - Draft ("your team doesn’t see it until you publish"; other admins of the organization can open it), then Checking.
    - Ready to publish, or "Ask an admin to publish".
    - Waiting for review, Publishing, Live.
    - Blocked (one sentence and one action), Denied (reason and alternative), Refused, Failed,

@@ -226,9 +226,15 @@ export function draftStatus(input: DraftStatusInput, words: StatusWords): Studio
   if (input.draftVersion === null) return null;
   const build = input.builds.find((candidate) => candidate.draftVersion === input.draftVersion);
   if (!build) {
-    return status('draft', 'Draft', 'Draft: only you can see this.', 'neutral', {
-      action: words.canPublish ? 'publish' : null,
-    });
+    return status(
+      'draft',
+      'Draft',
+      'Draft: your team doesn’t see it until you publish.',
+      'neutral',
+      {
+        action: words.canPublish ? 'publish' : null,
+      },
+    );
   }
   if (build.state === 'failed') {
     return status(

@@ -484,7 +484,7 @@ The server derives the status from `publication_status.rs`, and Studio maps it t
 
 | Status      | Copy                                                                                        |
 | ----------- | ------------------------------------------------------------------------------------------- |
-| `draft`     | "Draft: only you can see this"                                                              |
+| `draft`     | "Draft: your team doesn’t see it until you publish"                                         |
 | `checking`  | "Checking…"                                                                                 |
 | `ready`     | "Ready to publish" (or "Ask an admin to publish")                                           |
 | `review`    | "Waiting for FieldOps review", with the reason                                              |
