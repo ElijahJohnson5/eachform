@@ -4,7 +4,7 @@
 pub const SCHEMA_BASE_URI: &str = "https://eachform.invalid/protocol/v1/";
 
 /// Every schema file (path relative to `protocol/schemas`, contents), embedded at compile time.
-pub(crate) const SCHEMA_FILES: [(&str, &str); 55] = [
+pub(crate) const SCHEMA_FILES: [(&str, &str); 56] = [
     (
         "common.schema.json",
         include_str!("../../../../protocol/schemas/common.schema.json"),
@@ -226,6 +226,10 @@ pub(crate) const SCHEMA_FILES: [(&str, &str); 55] = [
     (
         "feature-plan.schema.json",
         include_str!("../../../../protocol/schemas/feature-plan.schema.json"),
+    ),
+    (
+        "change-facts.schema.json",
+        include_str!("../../../../protocol/schemas/change-facts.schema.json"),
     ),
 ];
 

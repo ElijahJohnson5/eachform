@@ -4,6 +4,8 @@ pub mod audit;
 pub mod build_descriptor;
 pub mod build_worker;
 pub mod builds;
+pub mod catalogs;
+pub mod change_facts;
 pub mod contracts;
 pub mod credentials;
 pub mod drafts;

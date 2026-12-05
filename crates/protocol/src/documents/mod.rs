@@ -121,11 +121,13 @@ pub enum Document {
     CapabilityCatalog,
     /// Trusted declarative feature plan, compiler input (`feature-plan`).
     FeaturePlan,
+    /// What publishing a revision changes for one tenant (`change-facts`, ADR-0027).
+    ChangeFacts,
 }
 
 impl Document {
     /// Every document, in registry order.
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 55] = [
         Self::ContractBundle,
         Self::FeatureManifest,
         Self::GuardEnvelope,
@@ -180,6 +182,7 @@ impl Document {
         Self::PageSubmitRequest,
         Self::CapabilityCatalog,
         Self::FeaturePlan,
+        Self::ChangeFacts,
     ];
 
     /// Registry name, e.g. `guard-result`. Also the fixture directory name.
@@ -240,6 +243,7 @@ impl Document {
             Self::PageSubmitRequest => "page-submit-request",
             Self::CapabilityCatalog => "capability-catalog",
             Self::FeaturePlan => "feature-plan",
+            Self::ChangeFacts => "change-facts",
         }
     }
 
@@ -309,6 +313,7 @@ impl Document {
             Self::PageSubmitRequest => "page-submit-request.schema.json",
             Self::CapabilityCatalog => "capability-catalog.schema.json",
             Self::FeaturePlan => "feature-plan.schema.json",
+            Self::ChangeFacts => "change-facts.schema.json",
         }
     }
 
@@ -377,6 +382,7 @@ impl Document {
             Self::PageSubmitRequest => (16 * KIB, 16),
             Self::CapabilityCatalog => (1024 * KIB, 64),
             Self::FeaturePlan => (64 * KIB, 16),
+            Self::ChangeFacts => (512 * KIB, 8),
         };
         Limits {
             max_bytes,

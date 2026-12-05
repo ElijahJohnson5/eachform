@@ -1,0 +1,153 @@
+{
+  "data": {
+    "item": {
+      "record": {
+        "collection": "equipment",
+        "id": {
+          "bind": "slot.recordId"
+        }
+      }
+    },
+    "note": {
+      "record": {
+        "collection": "equipment",
+        "id": {
+          "bind": "slot.recordId"
+        }
+      }
+    }
+  },
+  "protocol": 1,
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "inputType": "text",
+                "label": "Name",
+                "maxLength": 120,
+                "name": "name",
+                "type": "input",
+                "value": {
+                  "bind": "data.item.body.name"
+                }
+              },
+              {
+                "inputType": "text",
+                "label": "Serial number",
+                "maxLength": 64,
+                "name": "serial",
+                "type": "input",
+                "value": {
+                  "bind": "data.item.body.serial"
+                }
+              },
+              {
+                "label": "Status",
+                "name": "status",
+                "options": [
+                  {
+                    "label": "OK",
+                    "value": "ok"
+                  },
+                  {
+                    "label": "Needs attention",
+                    "value": "needs_attention"
+                  },
+                  {
+                    "label": "Out of service",
+                    "value": "out_of_service"
+                  }
+                ],
+                "type": "select",
+                "value": {
+                  "bind": "data.item.body.status"
+                }
+              },
+              {
+                "inputType": "text",
+                "label": "Notes",
+                "maxLength": 500,
+                "name": "notes",
+                "type": "input",
+                "value": {
+                  "bind": "data.item.body.notes"
+                }
+              }
+            ],
+            "id": "item",
+            "submit": {
+              "saveRecord": {
+                "collection": "equipment",
+                "id": {
+                  "bind": "slot.recordId"
+                }
+              }
+            },
+            "submitLabel": "Save equipment",
+            "type": "form"
+          },
+          {
+            "context": {
+              "jobId": {
+                "bind": "data.item.body.jobId"
+              }
+            },
+            "label": "Back to the job's equipment",
+            "page": "job-equipment",
+            "type": "link"
+          }
+        ],
+        "gap": "sm",
+        "type": "stack"
+      },
+      {
+        "children": [
+          {
+            "tone": "strong",
+            "type": "text",
+            "value": "Log a note on the job"
+          },
+          {
+            "children": [
+              {
+                "inputType": "text",
+                "label": "Internal note",
+                "maxLength": 500,
+                "name": "note",
+                "type": "input"
+              }
+            ],
+            "id": "note",
+            "submit": {
+              "steps": [
+                {
+                  "action": {
+                    "input": {
+                      "jobId": {
+                        "bind": "data.note.body.jobId"
+                      },
+                      "text": {
+                        "bind": "form.note"
+                      }
+                    },
+                    "name": "jobs.addInternalNote"
+                  },
+                  "id": "note"
+                }
+              ]
+            },
+            "submitLabel": "Log note",
+            "type": "form"
+          }
+        ],
+        "gap": "md",
+        "type": "stack"
+      }
+    ],
+    "gap": "lg",
+    "type": "stack"
+  }
+}

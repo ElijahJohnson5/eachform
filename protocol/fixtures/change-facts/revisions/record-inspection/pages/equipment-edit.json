@@ -1,0 +1,167 @@
+{
+  "data": {
+    "inspect": {
+      "record": {
+        "collection": "equipment",
+        "id": {
+          "bind": "slot.recordId"
+        }
+      }
+    },
+    "item": {
+      "record": {
+        "collection": "equipment",
+        "id": {
+          "bind": "slot.recordId"
+        }
+      }
+    }
+  },
+  "protocol": 1,
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "inputType": "text",
+                "label": "Name",
+                "maxLength": 120,
+                "name": "name",
+                "type": "input",
+                "value": {
+                  "bind": "data.item.body.name"
+                }
+              },
+              {
+                "inputType": "text",
+                "label": "Serial number",
+                "maxLength": 64,
+                "name": "serial",
+                "type": "input",
+                "value": {
+                  "bind": "data.item.body.serial"
+                }
+              },
+              {
+                "label": "Status",
+                "name": "status",
+                "options": [
+                  {
+                    "label": "OK",
+                    "value": "ok"
+                  },
+                  {
+                    "label": "Needs attention",
+                    "value": "needs_attention"
+                  },
+                  {
+                    "label": "Out of service",
+                    "value": "out_of_service"
+                  }
+                ],
+                "type": "select",
+                "value": {
+                  "bind": "data.item.body.status"
+                }
+              },
+              {
+                "inputType": "text",
+                "label": "Notes",
+                "maxLength": 500,
+                "name": "notes",
+                "type": "input",
+                "value": {
+                  "bind": "data.item.body.notes"
+                }
+              }
+            ],
+            "id": "item",
+            "submit": {
+              "saveRecord": {
+                "collection": "equipment",
+                "id": {
+                  "bind": "slot.recordId"
+                }
+              }
+            },
+            "submitLabel": "Save equipment",
+            "type": "form"
+          },
+          {
+            "context": {
+              "jobId": {
+                "bind": "data.item.body.jobId"
+              }
+            },
+            "label": "Back to the job's equipment",
+            "page": "job-equipment",
+            "type": "link"
+          }
+        ],
+        "gap": "sm",
+        "type": "stack"
+      },
+      {
+        "children": [
+          {
+            "tone": "strong",
+            "type": "text",
+            "value": "Record an inspection"
+          },
+          {
+            "children": [
+              {
+                "label": "Panels secured",
+                "name": "panels",
+                "type": "checkbox"
+              },
+              {
+                "label": "Wiring checked",
+                "name": "wiring",
+                "type": "checkbox"
+              },
+              {
+                "label": "Labels applied",
+                "name": "labels",
+                "type": "checkbox"
+              }
+            ],
+            "id": "inspect",
+            "submit": {
+              "steps": [
+                {
+                  "action": {
+                    "input": {
+                      "jobId": {
+                        "bind": "data.inspect.body.jobId"
+                      },
+                      "labelsApplied": {
+                        "bind": "form.labels"
+                      },
+                      "panelsSecured": {
+                        "bind": "form.panels"
+                      },
+                      "wiringChecked": {
+                        "bind": "form.wiring"
+                      }
+                    },
+                    "name": "jobs.recordInspection"
+                  },
+                  "id": "inspect"
+                }
+              ]
+            },
+            "submitLabel": "Record inspection",
+            "type": "form"
+          }
+        ],
+        "gap": "md",
+        "type": "stack"
+      }
+    ],
+    "gap": "lg",
+    "type": "stack"
+  }
+}

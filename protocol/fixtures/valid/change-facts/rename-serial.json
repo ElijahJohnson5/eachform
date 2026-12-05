@@ -1,0 +1,73 @@
+{
+  "candidate": {
+    "manifest": "sha256:a74dde7ef4155b7c96efb765f7b874df99b19a27656b2cacd1cccb625171651a",
+    "version": "1.0.1"
+  },
+  "catalog": "sha256:66790545f1d0515b2053dbcbb83a19a3d61ae4d2e23da5f3f51f669eb9992ddc",
+  "changeFacts": 1,
+  "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869",
+  "facts": [
+    {
+      "after": ["Serial / asset tag", "Name", "Job", "Notes", "Edit"],
+      "before": ["Name", "Serial", "Job", "Notes", "Edit"],
+      "change": "page.content",
+      "fact": "presentation",
+      "page": "equipment-attention"
+    },
+    {
+      "after": [
+        "Serial / asset tag",
+        "Name",
+        "Status",
+        "Notes",
+        "Save equipment",
+        "Back to the job's equipment"
+      ],
+      "before": [
+        "Name",
+        "Serial number",
+        "Status",
+        "Notes",
+        "Save equipment",
+        "Back to the job's equipment"
+      ],
+      "change": "page.content",
+      "fact": "presentation",
+      "page": "equipment-edit"
+    },
+    {
+      "after": [
+        "Equipment on this job",
+        "Serial / asset tag",
+        "Name",
+        "Status",
+        "Notes",
+        "Edit",
+        "Add equipment"
+      ],
+      "before": [
+        "Equipment on this job",
+        "Name",
+        "Serial",
+        "Status",
+        "Notes",
+        "Edit",
+        "Add equipment",
+        "Serial number"
+      ],
+      "change": "page.content",
+      "fact": "presentation",
+      "page": "job-equipment"
+    },
+    {
+      "collections": 1,
+      "fact": "limits",
+      "pages": 4
+    }
+  ],
+  "feature": "equipment-management",
+  "installed": {
+    "manifest": "sha256:8dd766649bf079cc761960dfad8a7b0789974230b87ea8e5d5e0e5c6eb7bdffe",
+    "version": "1.0.0"
+  }
+}

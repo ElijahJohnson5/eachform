@@ -514,6 +514,51 @@ export type PlanInputPointer = string;
  * Human-readable message shown to end users (at most 500 Unicode code points, one line). Plain text, never markup: renderers must still escape it for their output format. Must not contain control characters (C0 including tab and line feed, DEL, C1), line/paragraph separators (U+2028, U+2029), bidi embeddings, overrides or isolates (U+202A-U+202E, U+2066-U+2069), or invisible format characters (U+200B, U+2060-U+206F, U+FEFF, U+FFF9-U+FFFB, tags and variation selectors U+E0000-U+E01EF). See the JSON profile in protocol/README.md.
  */
 export type Message7 = string;
+/**
+ * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
+ */
+export type Digest6 = string;
+/**
+ * Content digest: sha256 over the RFC 8785 canonical JSON bytes (for JSON documents) or over the raw bytes (for other artifacts), as lower-case hex.
+ */
+export type Digest7 = string;
+export type ChangeFact =
+  | FeatureAddedFact
+  | PageAddedFact
+  | PageRemovedFact
+  | AudienceInitialFact
+  | AudienceChangedFact
+  | PresentationFact
+  | CollectionAddedFact
+  | SchemaAdditiveFact
+  | SchemaRetainedFact
+  | SchemaBreakingFact
+  | RecordsOperationsFact
+  | CapabilityUseFact
+  | GuardChangeFact
+  | ReservedFact
+  | UnclassifiedFact
+  | LimitsFact;
+/**
+ * @maxItems 32
+ */
+export type Roles = RoleName[];
+/**
+ * The labels a page shows (columns, fields, texts, links), in tree order, deduplicated.
+ *
+ * @maxItems 400
+ */
+export type Labels = Message1[];
+/**
+ * Ids of the pages a fact concerns, sorted.
+ *
+ * @maxItems 64
+ */
+export type Pages = PageId[];
+/**
+ * @maxItems 5
+ */
+export type Operations = RecordOperation[];
 
 /**
  * Maps each document name to its TypeScript type.
@@ -573,6 +618,7 @@ export interface DocumentTypes {
   'page-submit-request': PageSubmitRequest;
   'capability-catalog': CapabilityCatalog;
   'feature-plan': FeaturePlan;
+  'change-facts': ChangeFacts;
 }
 /**
  * Host contract bundle for one application environment (spec 4.5), exported by the host SDK as RFC 8785 canonical JSON and identified by its sha256 digest. Every section is required (possibly empty) so one contract has exactly one canonical form. A digest detects change, not compatibility. Primitive names are unique by construction (object keys); each name carries one declared semver. Cross-references (schema keys, permission names, including those of the optional `pageSurfaces`) are checked after schema validation (stage `semantic`). Pre-parse limits: 1 MiB, depth 64.
@@ -2820,4 +2866,241 @@ export interface PlanPresentCondition {
 export interface PlanGuardDeny {
   reasonCode: ReasonCode;
   message: Message7;
+}
+/**
+ * Change facts, version 1 (ADR-0027): what publishing `candidate` for one tenant actually changes against the revision the tenant has installed (`installed`, null for a first publish), derived by the control plane only from the two built artifacts, the environment's active contract (`contract`) and the capability catalog (`catalog`), never from a plan, a draft or a model's claims. A restore is derived exactly like a publish, from the installed revision to the restored one. Each fact has a stable kind (`fact`) and the ids, labels and before/after values Studio and the Console need to say it in plain language. Facts are sorted by kind (`feature.added`, `page.added`, `page.removed`, `audience.initial`, `audience.widened`, `audience.narrowed`, `presentation`, `collection.added`, `schema.additive`, `schema.retained`, `schema.breaking`, `records.operations`, `resource.read`, `action.use`, `guard.added`, `guard.changed`, `guard.removed`, `automation.added`, `region.replace`, `unclassified`, `limits`), then by subject (the page, collection, resource, action or hook; feature-wide facts first) and then by canonical JSON, without duplicates, so equal inputs give an equal document and digest (sha256 of the RFC 8785 canonical form). Any artifact difference the deriver does not recognize is an `unclassified` fact: it is never dropped. `automation.added` and `region.replace` are reserved (E5, E6) and `schema.retained` is reserved for a storage that keeps fields an older schema does not know (ADR-0027 records why the v1 deriver never emits it); none of the three is emitted by the v1 deriver. After schema validation (stage `semantic`): exactly one `limits` fact, and a `feature.added` fact exactly when `installed` is null. Pre-parse limits: 512 KiB, depth 8.
+ */
+export interface ChangeFacts {
+  /**
+   * Change facts format version.
+   */
+  changeFacts: 1;
+  feature: FeatureId;
+  /**
+   * The tenant's installed revision the facts are derived against; null when nothing is installed.
+   */
+  installed: null | ChangeFactsRevision;
+  candidate: ChangeFactsRevision;
+  contract: Digest6;
+  catalog: Digest7;
+  /**
+   * @minItems 1
+   * @maxItems 512
+   */
+  facts: [ChangeFact, ...ChangeFact[]];
+}
+/**
+ * A built revision: its feature version and the digest of its canonical manifest (which pins every page tree, storage and guard module by digest).
+ */
+export interface ChangeFactsRevision {
+  version: Semver;
+  manifest: Digest;
+}
+/**
+ * The first publish of the feature for this tenant.
+ */
+export interface FeatureAddedFact {
+  fact: 'feature.added';
+  feature: FeatureId;
+  version: Semver;
+}
+/**
+ * A new page, with its navigation entry if it has one.
+ */
+export interface PageAddedFact {
+  fact: 'page.added';
+  page: PageId;
+  slug: PageSlug;
+  title: PageTitle;
+  surface: PrimitiveName;
+  navigation?: NavigationEntry;
+}
+/**
+ * A page the installed revision has and the candidate does not.
+ */
+export interface PageRemovedFact {
+  fact: 'page.removed';
+  page: PageId;
+  slug: PageSlug;
+  title: PageTitle;
+}
+/**
+ * The audience of a new page. `withinSurface`: every role is one the page surface admits (`surfaceRoles`), or the page has no audience.
+ */
+export interface AudienceInitialFact {
+  fact: 'audience.initial';
+  page: PageId;
+  surface: PrimitiveName;
+  /**
+   * A page's audience roles; null when the page has no audience (everyone the host's page-surface rule admits).
+   */
+  roles: null | [RoleName, ...RoleName[]];
+  /**
+   * The roles the catalog declares the page surface admits (`capability.roles` of `pageSurface:<surface>`); null when the catalog declares none.
+   */
+  surfaceRoles: null | [RoleName, ...RoleName[]];
+  withinSurface: boolean;
+}
+/**
+ * Roles added to (`audience.widened`) or removed from (`audience.narrowed`) an existing page's audience: `roles` are those roles (empty when the catalog declares no surface roles to compare with), `before` and `after` the whole audience. `withinSurface`: every role of `after` is one the page surface admits, or the page has no audience after the change.
+ */
+export interface AudienceChangedFact {
+  fact: 'audience.widened' | 'audience.narrowed';
+  page: PageId;
+  surface: PrimitiveName;
+  roles: Roles;
+  /**
+   * A page's audience roles; null when the page has no audience (everyone the host's page-surface rule admits).
+   */
+  before: null | [RoleName, ...RoleName[]];
+  /**
+   * A page's audience roles; null when the page has no audience (everyone the host's page-surface rule admits).
+   */
+  after: null | [RoleName, ...RoleName[]];
+  /**
+   * The roles the catalog declares the page surface admits (`capability.roles` of `pageSurface:<surface>`); null when the catalog declares none.
+   */
+  surfaceRoles: null | [RoleName, ...RoleName[]];
+  withinSurface: boolean;
+}
+/**
+ * A change to how the feature looks, not to what it can read or write: the feature description, a page title, a navigation entry (label, order, shown or not, including the entries of new pages), or a page's content when the page reads, writes and triggers exactly what it did (labels, field order, visibility of existing fields, display kinds, filters and order over the feature's own records). `before`/`after`: the description, the title, the navigation entry (null when none) or the page's labels.
+ */
+export interface PresentationFact {
+  fact: 'presentation';
+  change: 'feature.description' | 'page.title' | 'page.navigation' | 'page.content';
+  page?: PageId;
+  before: null | Description | NavigationEntry | Labels;
+  after: null | Description | NavigationEntry | Labels;
+}
+/**
+ * A new feature-owned collection with its page access class (`access`, null when it has none) and record fields.
+ */
+export interface CollectionAddedFact {
+  fact: 'collection.added';
+  collection: CollectionName;
+  description?: Description;
+  version: number;
+  access: null | {
+    class: AccessClassName;
+    anchor: FieldName;
+  };
+  /**
+   * @maxItems 64
+   */
+  fields: FieldName[];
+  /**
+   * @maxItems 64
+   */
+  required: FieldName[];
+}
+/**
+ * An existing collection's schema changes in a way storage accepts for records already saved (the protocol's collection compatibility check passes): new optional `fields`, new `indexes` on them, and other `changes` (`description`, `maxRecordBytes` increased, `maxRecordsPerTenant`). `pages`: the pages that show or edit a new field.
+ */
+export interface SchemaAdditiveFact {
+  fact: 'schema.additive';
+  collection: CollectionName;
+  fromVersion: number;
+  toVersion: number;
+  /**
+   * @maxItems 64
+   */
+  fields: FieldName[];
+  /**
+   * @maxItems 64
+   */
+  indexes: FieldName[];
+  /**
+   * @maxItems 3
+   */
+  changes: ('description' | 'maxRecordBytes' | 'maxRecordsPerTenant')[];
+  pages: Pages;
+}
+/**
+ * Reserved (not emitted by the v1 deriver): a restored schema lacks `fields` that current records have, and storage keeps them untouched when the older form updates a record.
+ */
+export interface SchemaRetainedFact {
+  fact: 'schema.retained';
+  collection: CollectionName;
+  /**
+   * @maxItems 64
+   */
+  fields: FieldName[];
+}
+/**
+ * A schema change storage refuses for records already saved: the protocol's collection compatibility issues (`issues`, e.g. `required_added`, `property_removed`, `version_decreased`, `collection_removed`), the fields records may have that the candidate's schema lacks (`fields`) and the pages that showed them (`pages`).
+ */
+export interface SchemaBreakingFact {
+  fact: 'schema.breaking';
+  collection: CollectionName;
+  /**
+   * @minItems 1
+   * @maxItems 128
+   */
+  issues: [
+    {
+      code: string;
+      at: string;
+    },
+    ...{
+      code: string;
+      at: string;
+    }[],
+  ];
+  /**
+   * @maxItems 64
+   */
+  fields: FieldName[];
+  pages: Pages;
+}
+/**
+ * The record operations the feature's pages use on one of its collections with a page access class (what an installation grants), before and after, each sorted.
+ */
+export interface RecordsOperationsFact {
+  fact: 'records.operations';
+  collection: CollectionName;
+  before: Operations;
+  after: Operations;
+}
+/**
+ * A host resource (`resource.read`) or host action (`action.use`) the feature newly requires, with the contract's description and the pages that use it.
+ */
+export interface CapabilityUseFact {
+  fact: 'resource.read' | 'action.use';
+  name: PrimitiveName;
+  description: Description;
+  pages: Pages;
+}
+/**
+ * A guard (a module on a host hook) added, changed or removed: the module digests before and after (null when none).
+ */
+export interface GuardChangeFact {
+  fact: 'guard.added' | 'guard.changed' | 'guard.removed';
+  hook: PrimitiveName;
+  before: null | Digest;
+  after: null | Digest;
+}
+/**
+ * Reserved fact kinds: `automation.added` (E5) and `region.replace` (E6). Not emitted by the v1 deriver.
+ */
+export interface ReservedFact {
+  fact: 'automation.added' | 'region.replace';
+  subject: string;
+}
+/**
+ * An artifact difference the deriver does not recognize: `reason` says which kind (e.g. `page.slug`, `page.read`, `action.removed`, `manifest.ui`), `subject` what it is about and `page` the page, if any.
+ */
+export interface UnclassifiedFact {
+  fact: 'unclassified';
+  reason: string;
+  subject: string;
+  page?: PageId;
+}
+/**
+ * The feature's counts after the change: pages and collections (the publish policy adds the tenant's other features before comparing them with its caps). Automations are reserved (E5).
+ */
+export interface LimitsFact {
+  fact: 'limits';
+  pages: number;
+  collections: number;
 }

@@ -1,0 +1,50 @@
+{
+  "collections": {
+    "equipment": {
+      "access": {
+        "anchor": "jobId",
+        "class": "job-anchored"
+      },
+      "description": "One piece of equipment used on a job.",
+      "indexes": ["jobId", "status"],
+      "maxRecordBytes": 4096,
+      "maxRecordsPerTenant": 100000,
+      "record": {
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "notes": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "purchaseDate": {
+            "maxLength": 10,
+            "type": "string"
+          },
+          "serial": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": ["ok", "needs_attention", "out_of_service"],
+            "type": "string"
+          }
+        },
+        "required": ["jobId", "name", "serial", "status"],
+        "type": "object"
+      },
+      "version": 2
+    }
+  },
+  "protocol": 1
+}

@@ -1,0 +1,35 @@
+{
+  "candidate": {
+    "manifest": "sha256:8ead97504757d270855fddec7820b30af372d9691203caf106299dac380303a9",
+    "version": "1.0.1"
+  },
+  "catalog": "sha256:66790545f1d0515b2053dbcbb83a19a3d61ae4d2e23da5f3f51f669eb9992ddc",
+  "changeFacts": 1,
+  "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869",
+  "facts": [
+    {
+      "fact": "page.renamed",
+      "page": "equipment"
+    },
+    {
+      "after": ["technician", "supervisor", "admin"],
+      "before": ["supervisor", "admin"],
+      "fact": "audience.widened",
+      "page": "equipment",
+      "roles": ["technician"],
+      "surface": "custom.page",
+      "surfaceRoles": ["supervisor", "admin"],
+      "withinSurface": false
+    },
+    {
+      "collections": 1,
+      "fact": "limits",
+      "pages": 4
+    }
+  ],
+  "feature": "equipment-management",
+  "installed": {
+    "manifest": "sha256:8dd766649bf079cc761960dfad8a7b0789974230b87ea8e5d5e0e5c6eb7bdffe",
+    "version": "1.0.0"
+  }
+}

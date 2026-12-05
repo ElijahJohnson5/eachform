@@ -1,0 +1,187 @@
+{
+  "data": {
+    "items": {
+      "query": {
+        "collection": "equipment",
+        "limit": 50,
+        "where": {
+          "jobId": {
+            "bind": "slot.jobId"
+          }
+        }
+      }
+    }
+  },
+  "protocol": 1,
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "tone": "strong",
+            "type": "text",
+            "value": "Equipment on this job"
+          },
+          {
+            "item": {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "items": [
+                        {
+                          "label": "Name",
+                          "value": {
+                            "bind": "item.body.name"
+                          }
+                        },
+                        {
+                          "label": "Serial",
+                          "value": {
+                            "bind": "item.body.serial"
+                          }
+                        }
+                      ],
+                      "type": "keyValue"
+                    },
+                    {
+                      "children": [
+                        {
+                          "tone": "muted",
+                          "type": "text",
+                          "value": "Status"
+                        },
+                        {
+                          "type": "badge",
+                          "value": {
+                            "bind": "item.body.status"
+                          }
+                        }
+                      ],
+                      "gap": "sm",
+                      "type": "stack"
+                    },
+                    {
+                      "items": [
+                        {
+                          "label": "Notes",
+                          "value": {
+                            "bind": "item.body.notes"
+                          }
+                        },
+                        {
+                          "label": "Purchase date",
+                          "value": {
+                            "bind": "item.body.purchaseDate"
+                          }
+                        }
+                      ],
+                      "type": "keyValue"
+                    }
+                  ],
+                  "gap": "sm",
+                  "type": "stack"
+                },
+                {
+                  "context": {
+                    "recordId": {
+                      "bind": "item.id"
+                    }
+                  },
+                  "label": "Edit",
+                  "page": "equipment-edit",
+                  "type": "link"
+                }
+              ],
+              "gap": "sm",
+              "type": "stack"
+            },
+            "items": {
+              "bind": "data.items.items"
+            },
+            "type": "list"
+          }
+        ],
+        "gap": "md",
+        "type": "stack"
+      },
+      {
+        "children": [
+          {
+            "tone": "strong",
+            "type": "text",
+            "value": "Add equipment"
+          },
+          {
+            "children": [
+              {
+                "inputType": "text",
+                "label": "Name",
+                "maxLength": 120,
+                "name": "name",
+                "type": "input"
+              },
+              {
+                "inputType": "text",
+                "label": "Serial number",
+                "maxLength": 64,
+                "name": "serial",
+                "type": "input"
+              },
+              {
+                "label": "Status",
+                "name": "status",
+                "options": [
+                  {
+                    "label": "OK",
+                    "value": "ok"
+                  },
+                  {
+                    "label": "Needs attention",
+                    "value": "needs_attention"
+                  },
+                  {
+                    "label": "Out of service",
+                    "value": "out_of_service"
+                  }
+                ],
+                "type": "select"
+              },
+              {
+                "inputType": "text",
+                "label": "Notes",
+                "maxLength": 500,
+                "name": "notes",
+                "type": "input"
+              },
+              {
+                "inputType": "text",
+                "label": "Purchase date",
+                "maxLength": 10,
+                "name": "purchaseDate",
+                "type": "input"
+              }
+            ],
+            "id": "add",
+            "submit": {
+              "createRecord": {
+                "collection": "equipment",
+                "set": {
+                  "jobId": {
+                    "bind": "slot.jobId"
+                  }
+                }
+              }
+            },
+            "submitLabel": "Add equipment",
+            "type": "form"
+          }
+        ],
+        "gap": "md",
+        "type": "stack"
+      }
+    ],
+    "gap": "lg",
+    "type": "stack"
+  }
+}

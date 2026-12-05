@@ -16,6 +16,7 @@ mod api;
 mod artifacts;
 pub mod attestation;
 mod canonical;
+mod change_facts;
 mod checks;
 mod compat;
 mod documents;
@@ -46,6 +47,11 @@ pub use artifacts::{
 };
 pub use canonical::{
     CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,
+};
+pub use change_facts::{
+    AudienceChange, Authority, CHANGE_FACTS_VERSION, CapabilityUse, ChangeFacts, ChangeFactsError,
+    FACT_KINDS, Fact, GuardChange, PresentationChange, Reserved, Revision, RevisionRef,
+    SchemaIssue, change_facts_digest, derive_change_facts,
 };
 pub use checks::{
     BUILT_MANIFEST_PATH, MAX_PATH_SEGMENTS, MAX_SOURCE_BUNDLE_BYTES, MAX_SOURCE_FILE_BYTES,

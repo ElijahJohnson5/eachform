@@ -80,6 +80,7 @@ pub fn check_semantics(doc: Document, value: &Value) -> Result<(), ProtocolError
         Document::PageResolution => check_page(value, PanelKind::Resolution),
         Document::PageResponse => check_page(value, PanelKind::Response),
         Document::CapabilityCatalog => check_capability_catalog(value),
+        Document::ChangeFacts => crate::change_facts::check_change_facts(value),
         Document::GuardEnvelope
         | Document::GuardResult
         | Document::EvaluationOutcome

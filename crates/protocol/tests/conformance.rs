@@ -22,8 +22,8 @@ use eachform_protocol::{
     UiTree, WireDocument, canonical_json, decode, digest_json, parse_document, validate_value,
 };
 use eachform_protocol::{
-    CapabilityCatalog, FeaturePlan, NavigationRequest, NavigationResolution, PageRequest,
-    PageResolution, PageResponse, PageSubmitRequest,
+    CapabilityCatalog, ChangeFacts, FeaturePlan, NavigationRequest, NavigationResolution,
+    PageRequest, PageResolution, PageResponse, PageSubmitRequest,
 };
 use serde_json::{Value, json};
 
@@ -125,6 +125,7 @@ fn typed_round_trip(doc: Document, bytes: &[u8]) -> Digest {
         Document::PageSubmitRequest => typed_digest::<PageSubmitRequest>(bytes),
         Document::CapabilityCatalog => typed_digest::<CapabilityCatalog>(bytes),
         Document::FeaturePlan => typed_digest::<FeaturePlan>(bytes),
+        Document::ChangeFacts => typed_digest::<ChangeFacts>(bytes),
     }
 }
 

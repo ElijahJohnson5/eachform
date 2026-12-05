@@ -1,0 +1,33 @@
+{
+  "candidate": {
+    "manifest": "sha256:be28f81f26edc85e5fdcff4ca218a787b91ce56ecece425eb14fe0f0dfbf34c0",
+    "version": "1.1.0"
+  },
+  "catalog": "sha256:66790545f1d0515b2053dbcbb83a19a3d61ae4d2e23da5f3f51f669eb9992ddc",
+  "changeFacts": 1,
+  "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869",
+  "facts": [
+    {
+      "collection": "equipment",
+      "fact": "schema.breaking",
+      "fields": [],
+      "issues": [
+        {
+          "at": "equipment.notes",
+          "code": "required_added"
+        }
+      ],
+      "pages": []
+    },
+    {
+      "collections": 1,
+      "fact": "limits",
+      "pages": 4
+    }
+  ],
+  "feature": "equipment-management",
+  "installed": {
+    "manifest": "sha256:8dd766649bf079cc761960dfad8a7b0789974230b87ea8e5d5e0e5c6eb7bdffe",
+    "version": "1.0.0"
+  }
+}
