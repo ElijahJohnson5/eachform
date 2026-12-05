@@ -12,8 +12,8 @@ export interface Started {
 }
 
 /**
- * Starts something new from Home's "Start something new" sheet: the prompt (set to "Something
- * new" by the sheet) with `message`, named `name`. Waits for the first draft; returns the new
+ * Starts something new from Home: the prompt (set to "Something new" by the "Start something new"
+ * sheet when the organization has features to change) with `message`, named `name`. Waits for the first draft; returns the new
  * feature's id and the conversation.
  */
 export async function startSomethingNew(
@@ -22,10 +22,11 @@ export async function startSomethingNew(
   name: string,
 ): Promise<Started> {
   await goHome(page);
-  await page
+  // With nothing to change yet, Home's prompt already writes something new (and has no sheet).
+  const sheet = page
     .getByTestId('studio-start-new')
-    .getByRole('button', { name: 'Describe what you need' })
-    .click();
+    .getByRole('button', { name: 'Describe what you need' });
+  if ((await sheet.count()) > 0) await sheet.click();
   const prompt = page.getByLabel('What should your new feature do?');
   await prompt.fill(message);
   await page.getByLabel('Called').fill(name);

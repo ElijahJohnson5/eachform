@@ -316,8 +316,8 @@ export function Home(): ReactNode {
             Nothing is customized yet.
             {authoringBlank
               ? templates.length > 0
-                ? ' Start something new, or from a template, below.'
-                : ' Start something new below.'
+                ? ' Describe a new feature above, or start from a template below.'
+                : ' Describe a new feature above to make your first.'
               : templates.length > 0
                 ? ' Start from a template below.'
                 : ''}
@@ -330,7 +330,8 @@ export function Home(): ReactNode {
           </ul>
         )}
       </section>
-      {authoringBlank ? <StartCard onStart={startNew} /> : null}
+      {/* With nothing to change yet, the prompt itself starts something new. */}
+      {authoringBlank && authorable.length > 0 ? <StartCard onStart={startNew} /> : null}
       {templates.length > 0 ? <Templates features={templates} /> : null}
     </div>
   );

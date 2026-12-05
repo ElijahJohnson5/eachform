@@ -95,6 +95,21 @@ export interface TechnicalRow {
  * Digests, generations, bindings and lineage, for provider staff: rendered only when the host
  * passes `showTechnicalDetails`, and folded away even then.
  */
+/** Past this length a status's reason is folded away under "Why": the sentence says enough. */
+const LONG_DETAIL = 200;
+
+/** Why a status is what it is (the control plane's or the policy's words). */
+export function StatusDetail({ detail }: { readonly detail: string | null }): ReactNode {
+  if (detail === null) return null;
+  if (detail.length <= LONG_DETAIL) return <p className="ef-statusline__detail">{detail}</p>;
+  return (
+    <details className="ef-statusline__why">
+      <summary>Why</summary>
+      <p className="ef-statusline__detail">{detail}</p>
+    </details>
+  );
+}
+
 export function TechnicalDetails({ rows }: { readonly rows: readonly TechnicalRow[] }): ReactNode {
   const { showTechnicalDetails } = useStudioConfig();
   const shown = rows.filter((row) => row.value !== null && row.value !== undefined);

@@ -14,6 +14,7 @@ import {
   stubRelay,
 } from './test-relay.ts';
 import type { FeatureState } from './types.ts';
+import { StatusDetail } from './ui.tsx';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -275,5 +276,16 @@ describe('renaming the organization’s own feature', () => {
     );
     await screen.findByText('Draft 1 adds a page.');
     expect(screen.queryByRole('button', { name: /^Rename/ })).toBeNull();
+  });
+});
+
+describe('a status’s reasons', () => {
+  it('shows a short reason, and folds a long one away under Why', () => {
+    const { container, rerender } = render(<StatusDetail detail="Uses jobs.recordInspection." />);
+    expect(screen.getByText('Uses jobs.recordInspection.')).toBeDefined();
+    expect(container.querySelector('details')).toBeNull();
+    rerender(<StatusDetail detail={'Adds a page: needs your provider’s review. '.repeat(8)} />);
+    expect(container.querySelector('details')?.open).toBe(false);
+    expect(screen.getByText('Why')).toBeDefined();
   });
 });

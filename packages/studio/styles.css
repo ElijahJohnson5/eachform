@@ -533,6 +533,19 @@
   color: var(--ef-color-muted);
 }
 
+.ef-statusline__why summary {
+  width: fit-content;
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ef-statusline__why[open] summary {
+  margin-bottom: 4px;
+}
+
 .ef-statusline .ef-button {
   flex: none;
 }
@@ -875,7 +888,7 @@
 
 .ef-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 12px;
 }
 

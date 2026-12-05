@@ -22,7 +22,7 @@ import { draftStatus, featureStatus } from './status.ts';
 import type { StudioStatus } from './status.ts';
 import { rememberConversation } from './storage.ts';
 import type { AuthoringView } from './types.ts';
-import { Busy, Icon, StatusPill, TechnicalDetails } from './ui.tsx';
+import { Busy, Icon, StatusDetail, StatusPill, TechnicalDetails } from './ui.tsx';
 import { useWidth } from './use-width.ts';
 
 /** From this width the Editor shows the conversation and the preview side by side. */
@@ -69,7 +69,9 @@ function PreviewPane({
         <h3 className="ef-pane__title">{draft ? `Draft ${draft.version}` : 'Live version'}</h3>
         <p className="ef-pane__note">
           {draft
-            ? 'With sample data. Your team still sees the live version.'
+            ? conversation.base === null
+              ? 'With sample data. Your team doesn’t see it until you publish.'
+              : 'With sample data. Your team still sees the live version.'
             : 'What your team has now, with sample data.'}
         </p>
       </div>
@@ -152,7 +154,7 @@ function StatusLine({
     <div className={`ef-statusline ef-statusline--${status.tone}`} data-testid="draft-status">
       <div className="ef-statusline__text">
         <p className="ef-statusline__sentence">{status.sentence}</p>
-        {status.detail ? <p className="ef-statusline__detail">{status.detail}</p> : null}
+        <StatusDetail detail={status.detail} />
         {status.alternative ? <p className="ef-statusline__detail">{status.alternative}</p> : null}
       </div>
       {action && loud ? (

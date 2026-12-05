@@ -1,6 +1,8 @@
 // Studio's review in the host's product language (ADR-0020): what a revision adds or changes, from
 // the control plane's structured facts. Pure functions, so the wording is tested on its own.
 
+import { humanize } from './format.ts';
+
 export interface ReviewPage {
   readonly id: string;
   readonly title: string;
@@ -61,6 +63,11 @@ const OPERATION_WORDS: Readonly<Record<string, string>> = {
 
 function roleWord(role: string, words: ReviewWords): string {
   return words.roles?.[role] ?? `${role.replaceAll('_', ' ')}s`;
+}
+
+/** A collection as people say it: `toolLoans` -> `tool loans`. */
+function records(name: string): string {
+  return humanize(name).toLowerCase();
 }
 
 function list(words: readonly string[]): string {
@@ -134,17 +141,17 @@ export function changeText(change: ReviewChange, candidate: Review, words: Revie
     case 'page_layout':
       return `Rearranges ${quoted(pageTitle(candidate, change.subject))}: the same information, in a different order or layout.`;
     case 'collection_added':
-      return `Starts storing ${change.subject} records.`;
+      return `Starts storing ${records(change.subject)} records.`;
     case 'collection_removed':
-      return `Stops using ${change.subject} records (they are kept, not deleted).`;
+      return `Stops using ${records(change.subject)} records (they are kept, not deleted).`;
     case 'collection_fields': {
       const after = typeof change.after === 'object' && change.after !== null ? change.after : {};
       const added = strings(Reflect.get(after, 'added'));
       const version = Reflect.get(after, 'version');
       const what =
         added.length > 0
-          ? `Adds ${list(added.map((field) => `“${field}”`))} to ${change.subject} records`
-          : `Changes how ${change.subject} records are stored`;
+          ? `Adds ${list(added.map((field) => `“${field}”`))} to ${records(change.subject)} records`
+          : `Changes how ${records(change.subject)} records are stored`;
       return `${what} (layout ${String(version)}). Once records are saved this way, an older revision may not be restorable.`;
     }
     case 'operations':
