@@ -1,8 +1,9 @@
 /**
  * Changelog lines of computed values and conditions (ADR-0037), with the labels the
  * administrator sees: "“Reason” now shows only when Status is Rejected", "“Reason” is now
- * required when Status is Rejected", "“Reason” always shows again", "Added “Total”: Quantity ×
- * Unit price", "Added “Days open”: it counts the days since the record was created".
+ * required when Status is Rejected", "“Reason” always shows again", "Added “Total” to Add a
+ * quote: Quantity × Unit price", "Added “Days open” to Quotes: it counts the days since the record
+ * was created".
  */
 
 import type { FeaturePlan } from '@eachform/protocol';
@@ -52,10 +53,12 @@ export function expressionLines(
         : [`${label} is now required when ${when}`];
     }
     case 'addComputedField': {
+      // Where it was added: the same value can be added to a form and to a list.
+      const added = `Added ${quote(op.label)} to ${placeName(after, op.page, op.view)}`;
       const words = computationWords(place, op.compute);
       return 'daysBetween' in op.compute
-        ? [`Added ${quote(op.label)}: it counts ${words}`]
-        : [`Added ${quote(op.label)}: ${words}`];
+        ? [`${added}: it counts ${words}`]
+        : [`${added}: ${words}`];
     }
     case 'removeComputedField':
       return [`Removed ${quote(op.label)} from ${placeName(before, op.page, op.view)}`];

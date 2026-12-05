@@ -200,8 +200,8 @@ describe('addComputedField and removeComputedField', () => {
       },
     ]);
     expect(lines(forward).slice(2)).toEqual([
-      'Added “Total”: Quantity × Unit price',
-      'Added “Days open”: it counts the days since the record was created',
+      'Added “Total” to Add equipment: Quantity × Unit price',
+      'Added “Days open” to Equipment on this job: it counts the days since the record was created',
     ]);
     const items = entriesOf(forward.plan.pages['job-equipment']?.views?.[0] ?? EMPTY) ?? [];
     expect(items.map((entry) => entry.label)).toEqual([
@@ -233,7 +233,7 @@ describe('addComputedField and removeComputedField', () => {
       },
     ]);
     expect(lines(shown)).toEqual([
-      'Added “Days open”: it counts the days since the record was created',
+      'Added “Days open” to Equipment on this job: it counts the days since the record was created',
       '“Days open” now shows only when Status is Out of service',
     ]);
     const removed = roundTrip(shown.plan, [
