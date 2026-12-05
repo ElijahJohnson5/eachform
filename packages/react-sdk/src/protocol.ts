@@ -47,11 +47,14 @@ export type {
   FormSubmit,
   InputValue,
   ItemBinding,
+  Aggregate,
   KeyValueItem,
   KeyValueNode,
   LinkNode,
   ListNode,
   Literal,
+  Measure,
+  NumberFormat,
   NumberInputNode,
   PageSubmitRequest,
   QueryTemplate,
@@ -59,6 +62,7 @@ export type {
   RecordLocator,
   RecordQuery,
   RecordSource,
+  ScalarLiteral,
   SelectNode,
   SelectOption,
   SlotBinding,
@@ -67,6 +71,10 @@ export type {
   StackNode,
   SubmitRequest,
   SubmitResponse,
+  SummaryGroup,
+  SummaryLink,
+  SummaryNode,
+  SummaryTile,
   TextInputNode,
   TextNode,
   ThenAction,
@@ -95,8 +103,9 @@ export type AlertTone = AlertNode['tone'];
 /**
  * A panel that passed `validatePanel`: a protocol `SlotPanel` whose resource outputs are known
  * to be plain JSON objects, whose record keys hold a valid `feature-record` (`{ id, version,
- * createdAt, updatedAt, updatedBy, body }`) or `null` (no record), and whose query keys hold
- * `{ items, truncated }` (valid `feature-record`s and a boolean).
+ * createdAt, updatedAt, updatedBy, body }`) or `null` (no record), whose query keys hold
+ * `{ items, truncated }` (valid `feature-record`s and a boolean), and whose aggregate query keys
+ * hold `{ measures, truncated }` ({@link AggregateValue}).
  */
 export interface ValidPanel {
   readonly feature: string;
@@ -104,6 +113,27 @@ export interface ValidPanel {
   readonly diagnosticId: string;
   readonly tree: UiTree;
   readonly data: Readonly<Record<string, JsonObject | null>>;
+}
+
+/** What one measure of an aggregate query binds to (ADR-0036). */
+export interface MeasureValue {
+  /** The total; `null` when a sum is not a safe number. */
+  readonly value: number | null;
+  /** Grouped measures: the largest groups, larger value first (a missing field's key is null). */
+  readonly groups?: readonly {
+    readonly key: string | number | boolean | null;
+    readonly value: number;
+  }[];
+  /** Grouped measures: how many groups did not make the top, and their total. */
+  readonly otherGroups?: number;
+  readonly otherValue?: number;
+}
+
+/** What an aggregate query's data key binds to: per measure key, its value. */
+export interface AggregateValue {
+  readonly measures: Readonly<Record<string, MeasureValue>>;
+  /** The scan stopped early: every number is a lower bound. */
+  readonly truncated: boolean;
 }
 
 /**
@@ -205,6 +235,20 @@ export const LIMITS: Readonly<{
   maxOpaqueIdLength: number;
   /** Largest protocol integer (2^53 − 1). */
   maxSafeInteger: number;
+  /** Measures of one aggregate query. */
+  maxMeasures: number;
+  /** Tiles of one `summary`. */
+  maxSummaryTiles: number;
+  /** Groups (breakdowns) of one `summary`. */
+  maxSummaryGroups: number;
+  /** Largest `top` of a grouped measure. */
+  maxGroupTop: number;
+  /** Groups a grouped measure returns when it sets no `top` (semantic). */
+  defaultGroupTop: number;
+  /** Entries of a summary group's `options` (key labels). */
+  maxGroupOptions: number;
+  /** Characters of a summary group option key. */
+  maxGroupOptionKeyLength: number;
 }> = {
   maxNodes: 200,
   maxDepth: 12,
@@ -248,6 +292,13 @@ export const LIMITS: Readonly<{
   maxProblemTypeLength: 256,
   maxOpaqueIdLength: 128,
   maxSafeInteger: Number.MAX_SAFE_INTEGER,
+  maxMeasures: 8,
+  maxSummaryTiles: 6,
+  maxSummaryGroups: 2,
+  maxGroupTop: 12,
+  defaultGroupTop: 6,
+  maxGroupOptions: 32,
+  maxGroupOptionKeyLength: 64,
 };
 
 // Patterns are the schemas' `pattern` strings verbatim (`.source` is compared in the tests).
@@ -295,6 +346,12 @@ export const RECORD_ID_PATTERN: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** `triggerId` in `common.schema.json`: form and button ids (kebab-case, one namespace). */
 export const TRIGGER_ID_PATTERN: RegExp = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+
+/** `measureKey` in `ui-tree.schema.json`: the name of a measure of an aggregate query. */
+export const MEASURE_KEY_PATTERN: RegExp = /^[a-z][A-Za-z0-9]{0,31}$/;
+
+/** `currencyCode` in `common.schema.json`: an ISO 4217 alphabetic code. */
+export const CURRENCY_CODE_PATTERN: RegExp = /^[A-Z]{3}$/;
 
 /** `itemBinding.bind` in `ui-tree.schema.json`: `item` or `item.<field>…`, only in list items. */
 export const ITEM_BIND_PATH_PATTERN: RegExp = /^item(\.[A-Za-z][A-Za-z0-9]*){0,6}$/;

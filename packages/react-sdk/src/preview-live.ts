@@ -116,7 +116,7 @@ class Overlay {
 /**
  * The live panel with the overlay on top: a record the preview saved or created replaces the
  * live one, a list shows saved records as saved and created ones that match its filter at the
- * end. `null` when a record the page is about exists neither live nor in the overlay.
+ * end; a summary's numbers stay as read. `null` when a record the page is about exists neither live nor in the overlay.
  */
 function compose(live: ValidPanel, pageContext: JsonObject, overlay: Overlay): ValidPanel | null {
   const data: Record<string, JsonValue> = { ...live.data };
@@ -132,6 +132,8 @@ function compose(live: ValidPanel, pageContext: JsonObject, overlay: Overlay): V
       if (mine) data[name] = recordData(mine);
       else if (!isRecord(current)) return null;
     } else if ('query' in source) {
+      // Aggregate numbers stay as read: the preview's own saves and creates do not change them.
+      if (source.query.aggregate !== undefined) continue;
       const { collection } = source.query;
       const current = live.data[name];
       const items = isObject(current) && Array.isArray(current['items']) ? current['items'] : [];

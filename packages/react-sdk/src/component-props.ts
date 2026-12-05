@@ -3,7 +3,14 @@
 
 import type { ComponentType, ReactNode } from 'react';
 
-import type { AlertTone, BadgeTone, InputType, StackGap, TextTone } from './protocol.ts';
+import type {
+  AlertTone,
+  BadgeTone,
+  InputType,
+  NumberFormat,
+  StackGap,
+  TextTone,
+} from './protocol.ts';
 
 export interface StackProps {
   readonly gap: StackGap;
@@ -202,6 +209,76 @@ export interface SubmitStatusProps {
   readonly reloadLabel: string;
 }
 
+// --- Summaries (ADR-0036) -------------------------------------------------------------------------
+//
+// Numbers arrive both raw (`value`) and as text: `display` for the eye (`1,284`, `$4,200.00`,
+// `$4.2M`, `1,000+`, `—`) and `exact` for assistive technology and tooltips (`At least 1,000`,
+// `$4,236,512.40`, `Not available`). Every string is plain text.
+
+export interface SummaryTileProps {
+  /** Plain text, e.g. "Open jobs". */
+  readonly label: string;
+  /** The measure's total; `null` when a sum is too large to be exact. */
+  readonly value: number | null;
+  readonly display: string;
+  readonly exact: string;
+  readonly format: NumberFormat;
+  /** ISO 4217 code for `money` (the raw `value` is in its minor unit). */
+  readonly currency?: string;
+  /** Not every record was counted: the value is at least this (`display` ends in `+`). */
+  readonly lowerBound: boolean;
+  /** The tile's link to another page, already rendered through `Link`. */
+  readonly link?: ReactNode;
+}
+
+export interface SummaryRowProps {
+  /** The group's raw key (an indexed field's value), `null` when the field is missing. */
+  readonly key: string | number | boolean | null;
+  /** Plain text: the group's label for the key, the key as words, `Yes`/`No`, `Not set`. */
+  readonly label: string;
+  readonly value: number;
+  readonly display: string;
+  readonly exact: string;
+  /** This row's part of the group's total, 0 to 1 (0 when the total is not positive). */
+  readonly share: number;
+  /** This row's value over the largest row's, 0 to 1: the length of its bar. */
+  readonly scale: number;
+}
+
+export interface SummaryGroupProps {
+  /** Plain text, e.g. "Jobs by status". */
+  readonly label: string;
+  /** The measure's total over every group; `null` when a sum is too large to be exact. */
+  readonly total: number | null;
+  readonly display: string;
+  readonly exact: string;
+  readonly format: NumberFormat;
+  readonly currency?: string;
+  readonly lowerBound: boolean;
+  /** The largest groups, larger value first. Empty when no record has a value. */
+  readonly rows: readonly SummaryRowProps[];
+  /** The groups past the shown ones, together; `null` when every group is shown. */
+  readonly others: {
+    readonly groups: number;
+    readonly value: number;
+    readonly display: string;
+    readonly exact: string;
+  } | null;
+}
+
+export interface SummaryProps {
+  /** The data key of the aggregate query the summary shows. */
+  readonly source: string;
+  readonly tiles: readonly SummaryTileProps[];
+  readonly groups: readonly SummaryGroupProps[];
+  /**
+   * The count stopped before every record was seen: every number is a lower bound. Say so next
+   * to the numbers (the default: "Too many records to count them all, so numbers marked + are
+   * minimums.").
+   */
+  readonly truncated: boolean;
+}
+
 /** Semantic components a feature tree renders through. Override any subset on the provider. */
 export interface HostComponents {
   readonly Stack: ComponentType<StackProps>;
@@ -233,4 +310,10 @@ export interface HostComponents {
   readonly ConfirmDialog: ComponentType<ConfirmDialogProps>;
   /** Pending, success and failure messages of a form or an action button. */
   readonly SubmitStatus: ComponentType<SubmitStatusProps>;
+  /**
+   * At-a-glance numbers of a page (ADR-0036): labelled tiles and breakdowns. Render tiles as
+   * labelled values (e.g. a `<dl>`), keep bars decorative (`aria-hidden`) next to their numbers,
+   * and show `truncated`. The default uses the `eachform-summary` styles.
+   */
+  readonly Summary: ComponentType<SummaryProps>;
 }

@@ -35,6 +35,7 @@ import type {
   TextProps,
 } from './component-props.ts';
 import { humanizeEnum } from './humanize.ts';
+import { DefaultSummary } from './summary.tsx';
 
 export type {
   AlertProps,
@@ -58,8 +59,13 @@ export type {
   StackProps,
   SubmitState,
   SubmitStatusProps,
+  SummaryGroupProps,
+  SummaryProps,
+  SummaryRowProps,
+  SummaryTileProps,
   TextProps,
 } from './component-props.ts';
+export { DefaultSummary } from './summary.tsx';
 
 export function DefaultStack({ gap, children }: StackProps): ReactNode {
   return <div className={`eachform-stack eachform-stack--${gap}`}>{children}</div>;
@@ -427,4 +433,5 @@ export const defaultComponents: HostComponents = {
   Button: DefaultButton,
   ConfirmDialog: DefaultConfirmDialog,
   SubmitStatus: DefaultSubmitStatus,
+  Summary: DefaultSummary,
 };

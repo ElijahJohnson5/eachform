@@ -13,6 +13,7 @@ import type { Scalar, Scope } from './expressions.ts';
 import { ActionButton, Field, FormView } from './forms.tsx';
 import { LIMITS } from './protocol.ts';
 import type { UiNode, UiTree } from './protocol.ts';
+import { summaryProps } from './summary-props.ts';
 
 /** Where a value is displayed, so a formatter can, e.g., show a placeholder in key-value rows. */
 export type ValueSlot = 'text' | 'badge' | 'keyValue';
@@ -167,6 +168,23 @@ function renderNode(node: UiNode, scope: Scope, options: RenderOptions, key?: nu
           {node.label}
         </Link>
       );
+    }
+    case 'summary': {
+      // Numbers and labels only: the host component gets them as numbers and plain strings.
+      const { Summary } = components;
+      const value = Object.hasOwn(scope.data, node.source) ? scope.data[node.source] : undefined;
+      const props = summaryProps(node, value, (link) => {
+        const context: Record<string, string | number | boolean> = {};
+        for (const [name, literal] of Object.entries(link.context ?? {})) {
+          if (literal !== undefined) context[name] = literal;
+        }
+        return (
+          <Link slug={link.page} context={context}>
+            {link.label}
+          </Link>
+        );
+      });
+      return <Summary key={key} {...props} />;
     }
     default:
       // Unreachable for validated trees; render nothing rather than guess.

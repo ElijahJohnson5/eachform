@@ -76,6 +76,7 @@ function mergeComponents(overrides: Partial<HostComponents> | undefined): HostCo
     Button: overrides.Button ?? defaultComponents.Button,
     ConfirmDialog: overrides.ConfirmDialog ?? defaultComponents.ConfirmDialog,
     SubmitStatus: overrides.SubmitStatus ?? defaultComponents.SubmitStatus,
+    Summary: overrides.Summary ?? defaultComponents.Summary,
   };
 }
 

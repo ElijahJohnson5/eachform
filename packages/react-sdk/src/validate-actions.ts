@@ -62,6 +62,7 @@ export const NODE_TYPES = [
   'list',
   'button',
   'link',
+  'summary',
 ] as const;
 export const GAPS = ['sm', 'md', 'lg'] as const;
 export const TEXT_TONES = ['default', 'muted', 'strong'] as const;
