@@ -83,10 +83,10 @@ newer layout).
   the bundle's manifest digest must equal the one saved with the draft; the build worker and the
   fixture check validate the rest. A dishonest host could only build for its own tenants, which it
   already serves.
-- **Gap:** the engine knows bases only by the manifest digests of committed provider plans, so a
-  revision published from chat cannot itself be refined (`base_unknown`). A fix is for the control
-  plane to return the candidate's plan with the conversation base and the engine to verify its
-  lowering digest.
+- **Gap (closed by [ADR-0025](0025-refining-studio-published-revisions.md)):** the engine knows
+  bases only by the manifest digests of committed provider plans, so a revision published from chat
+  cannot itself be refined (`base_unknown`). A fix is for the control plane to return the
+  candidate's plan with the conversation base and the engine to verify its lowering digest.
 - Settling on read means a build's outcome is recorded when someone looks; a scheduled settle can
   replace it without a schema change.
 
