@@ -269,8 +269,14 @@ fails closed), and `kill_switch` with them (H7). `input_too_large`, `invalid_inp
 A `ui-tree` is data, never code: there is no HTML, CSS, URL, script or event handler in v1.
 Display nodes are `stack`, `text`, `badge`, `alert`, `keyValue`, `when` and `list`; interactive
 nodes are `form`, `checkbox`, `input` (`inputType` `text` or `number`), `select` and `button`
-(fields in the schema). The root is node depth 1, and the children of a `stack` or `form`, the
-`then`/`else` of a `when` and the `item` of a `list` are one deeper.
+(fields in the schema), and the field kind fields of ADR-0035: `dateInput`, `dateTimeInput`,
+`moneyInput` (with `currency` and integer `min`/`max` in minor units), `textArea` (`maxLength`
+up to 10,000, 2,000 when absent) and `referenceSelect` (`entity`, and `options` naming `items`
+bound to a resource data key and the `value`/`label` member of each item). A `keyValue` item may
+carry `format` (`date`, `dateTime`, `longText`, `money` with `currency`, or `reference` with
+`entity` and the same `options` as a reference select), and a record query may carry
+`orderBy: {field, direction}`. The root is node depth 1, and the children of a `stack` or
+`form`, the `then`/`else` of a `when` and the `item` of a `list` are one deeper.
 
 `data` maps data keys to **sources**:
 
@@ -297,6 +303,7 @@ nodes are `form`, `checkbox`, `input` (`inputType` `text` or `number`), `select`
 | Options per select (schema); option values unique                             | 1–32  |
 | List elements rendered (renderer; the rest are not shown)                     | 100   |
 | Text input `maxLength` (schema; 500 when absent)                              | 500   |
+| Text area `maxLength` (schema; 2,000 when absent)                             | 10000 |
 
 Placement rules: fields only inside a form; no form inside a form or a list item; no field or
 button inside a list item; no button inside a form; no list inside a list item. `item.*` binds
@@ -313,7 +320,11 @@ declared collection (`unknown_collection` at `data.<key>`), and for every form w
 each field names a property (`unknown_field`) whose type it can hold (`field_type_mismatch`: a
 checkbox holds `boolean`, a text input `string`, a number input `number` or `integer`, a select
 `string`), a select's options are within the property's `enum`/`const` (`option_not_allowed`),
-and every required property has a field (`required_field_missing`, in name order). Fields are
+a kind field holds only its kind (`field_type_mismatch`: `dateInput` a `date`, `dateTimeInput` a
+`dateTime`, `moneyInput` `money` in the same currency, `referenceSelect` a `reference` to the
+same entity, `textArea` a plain or `longText` string without `enum`/`const`), a query's `orderBy`
+names a top-level string, number, integer or boolean property (`unknown_field`,
+`field_type_mismatch`), and every required property has a field (`required_field_missing`, in name order). Fields are
 reported at `form.<id>.<field>`. The runtime runs it when it loads a bundle; the
 `slot-resolution` semantic stage runs it against the collections a panel carries.
 
@@ -349,6 +360,18 @@ the same thing everywhere:
   submit control (the renderer's own label when absent).
 - **Buttons** show `label`, ask `confirm` first when present, and send only their `id`: the host
   SDK takes the action and its input from the authoritative tree, never from the browser.
+- **Field kinds** (ADR-0035) follow `@eachform/protocol/values`, which the host SDK also uses: a
+  date input sends `YYYY-MM-DD`; a date-time input is entered in the viewer's time zone and sent
+  as a UTC instant `YYYY-MM-DDTHH:MM:SS.sssZ`; a money input parses the viewer's text with
+  integer arithmetic to minor units (more decimals than the currency has is an error, never
+  rounded); a reference select offers the first 100 items of its resource and sends the chosen
+  id, which the host SDK checks against the resource it reads itself. Empty kind fields are not
+  sent. `format`ted values display as a calendar date without time-zone shift, an instant in the
+  viewer's time zone, money in the viewer's locale, or the referenced item's label.
+- **Order.** A query with `orderBy` lists records by that field: values of the field's type first
+  (text by code unit, so dates and instants by time; numbers; `false` before `true`; a choice by
+  its position in the property's `enum`), anything else last in either direction, ties by
+  (`createdAt`, `id`). The host SDK orders on the server from its own tree and declaration.
 
 ## Feature storage
 
@@ -371,8 +394,9 @@ only). Each property is a field schema with a single `type` and only that type's
 
 | `type`              | Keywords besides `title` and `description`                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------- |
-| `string`            | `enum`, `const`, `minLength`, `maxLength`                                                   |
+| `string`            | `enum`, `const`, `minLength`, `maxLength`, `kind`, `entity`                                 |
 | `number`, `integer` | `enum`, `const`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
+| `integer` only      | `kind` (`money`), `currency`                                                                |
 | `boolean`           | `const`                                                                                     |
 | `array`             | `items` (required), `minItems`, `maxItems`, `uniqueItems`                                   |
 | `object`            | `properties` and `additionalProperties: false` (both required), `required`                  |
@@ -382,6 +406,16 @@ Field and property names are `^[a-z][a-zA-Z0-9]{0,31}$`, at most 64 per object. 
 combinators, or open objects and arrays. Every record is therefore closed all the way down, Rust
 and Ajv strict mode agree on the schema (both tests compile every fixture's record schemas), and
 compatibility is decidable.
+
+**Field kinds** (ADR-0035). A `string` may carry `kind`: `date` (a calendar day `YYYY-MM-DD`,
+years 0001-9999, no time zone), `dateTime` (a UTC instant, exactly `YYYY-MM-DDTHH:MM:SS.sssZ`),
+`longText` (several lines) or `reference` with `entity` (the id of a host entity, as the
+catalog's `names` relationships call it). An `integer` may carry `kind: "money"` with an ISO 4217
+`currency`: integer minor units, never a float. Stage `semantic`: `entity` and `currency` come
+exactly with their kind; no `enum` or `const` with a kind; no length bounds on `date` and
+`dateTime`; no `multipleOf` on `money` (`fixtures/invalid/feature-storage/kind-*.json`). The host
+SDK checks stored dates and instants in code (no regular expression) and checks references against
+the catalog resource it reads itself; `kind` is never a `format`.
 
 **No regular expressions.** The subset has no keyword that makes a validator run a regular
 expression: no `pattern`, `patternProperties`, `propertyNames` or `format`, at any depth
@@ -415,12 +449,15 @@ previous definition must stay valid and indexed:
 | Same `version`, different definition (canonical JSON, including descriptions)   | `same_version_changed`               |
 | Higher `version`: a property disappears                                         | `property_removed`                   |
 | Higher `version`: a property's schema changes in any way (even a widened bound) | `property_changed`                   |
+| Higher `version`: a string `enum` loses or renames a value                      | `property_changed`                   |
 | Higher `version`: a property becomes required, or stops being required          | `required_added`, `required_removed` |
 | Higher `version`: an index disappears                                           | `index_removed`                      |
 | Higher `version`: a new index names a property the previous version already had | `index_on_existing_field`            |
 | Higher `version`: `maxRecordBytes` decreases                                    | `max_record_bytes_decreased`         |
 
-Allowed with a higher version: new optional properties, new indexes on them, new collections,
+Allowed with a higher version: new optional properties, new values in a string `enum` when nothing
+else about the property changes (ADR-0035: saved records hold an old value, still allowed;
+change facts report them as `schema.additive` `choices`), new indexes on them, new collections,
 record and collection titles and descriptions, a larger `maxRecordBytes`, and any
 `maxRecordsPerTenant`. Issues are ordered by collection name, then properties by name, added then
 removed `required` entries, removed then added indexes, then `maxRecordBytes`. `at` is
