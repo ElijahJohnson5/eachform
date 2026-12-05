@@ -52,6 +52,8 @@ function detail(overrides: Partial<ReviewDetail> = {}): ReviewDetail {
       decidedAt: null,
       reason: null,
       summary: null,
+      decidedBy: null,
+      policyReasons: [],
     },
     status: { state: 'awaiting_approval', reason: null, nextStep: null, observedGeneration: null },
     review: {
@@ -74,6 +76,8 @@ function detail(overrides: Partial<ReviewDetail> = {}): ReviewDetail {
     decision: { artifactDigest: ARTIFACT, bindingDigest: BINDING, evidence: [EVIDENCE] },
     decidedBy: null,
     binding: {},
+    policy: null,
+    restore: null,
     ...overrides,
   };
 }

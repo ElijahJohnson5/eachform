@@ -5,11 +5,11 @@ use laravel::prelude::*;
 use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::http::handlers::{
     activity, applications, artifact_previews, audit_events, build_approvals, builds, contract_activations, contracts,
-    credentials, dashboard, draft_diffs, draft_previews, drafts, environment_leases, environments, features,
+    credentials, dashboard, decisions, draft_diffs, draft_previews, drafts, environment_leases, environments, features,
     fixture_checks, installation_disables, installation_rollbacks, installations, integration_guides,
-    invitation_acceptances, invitation_sign_ins, invitations, member_invitations, members, organizations,
-    review_approvals, review_refusals, reviews, runtime_credentials, sessions, studio_eligibility, tenants, tokens,
-    welcome,
+    invitation_acceptances, invitation_sign_ins, invitations, member_invitations, members, organizations, policies,
+    policy_simulations, review_approvals, review_refusals, reviews, runtime_credentials, sessions, studio_eligibility,
+    tenants, tokens, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -73,6 +73,10 @@ pub fn routes(route: &mut Router) {
                     route.get("/reviews/{id}", reviews::show);
                     route.post("/reviews/{id}/approval", review_approvals::store);
                     route.post("/reviews/{id}/refusal", review_refusals::store);
+                    route.get("/decisions/{id}", decisions::show);
+                    route.get("/policy", policies::show);
+                    route.put("/policy", policies::update);
+                    route.post("/policy/simulation", policy_simulations::store);
                     route.get("/installations", installations::index);
                     route.put("/installations/{tenant}/{feature}", installations::update);
                     route.post(

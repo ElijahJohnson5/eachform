@@ -6,6 +6,8 @@
  * wire shape they rely on.
  */
 
+import type { DecisionRow, ReasonLine } from '@/types/policy.ts';
+
 export type Role = 'owner' | 'engineer' | 'publisher' | 'viewer';
 
 export interface Abilities {
@@ -175,16 +177,23 @@ export interface ReviewRow {
   kind: 'publish' | 'rollback';
   state: 'awaiting_approval' | 'approved' | 'refused' | 'superseded' | 'stale';
   studioState: StudioState | null;
-  origin: 'offer' | 'studio_draft';
+  origin: 'offer' | 'studio_draft' | 'restore';
   requestedAt: string;
   decidedAt: string | null;
   reason: string | null;
   summary: ChangeSummary | null;
+  /** Who made the last decision on a decided request. */
+  decidedBy: 'policy' | 'provider' | null;
+  /** Why the publish policy sent a waiting request to review, as sentences. */
+  policyReasons: ReasonLine[];
 }
 
-/** What tenants did (src/actions/console_overview.rs `ActivityEntry`). */
+/** What tenants did and what was decided (src/actions/console_activity.rs `ActivityEntry`). */
 export interface ActivityEntry {
   kind:
+    | 'auto_published'
+    | 'auto_refused'
+    | 'approved'
     | 'published'
     | 'installed'
     | 'updated'
@@ -198,7 +207,9 @@ export interface ActivityEntry {
   tenant: TenantRef;
   feature: string;
   version: string | null;
+  requestKind: 'publish' | 'rollback' | null;
   request: string | null;
+  decision: DecisionRow | null;
   actor: string | null;
   reason: string | null;
   at: string;

@@ -38,10 +38,16 @@ async fn operators_issue_rotate_and_revoke_the_worker_credential(app: Applicatio
     let credential = Credential::first_where(Credential::kind.eq(CredentialKind::BuildWorker))
         .await?
         .ok_or_else(|| laravel::Error::msg("no credential"))?;
+    // The expiry is computed just before the row is written, so the two instants are a moment
+    // apart: compare them exactly (microseconds), not as whole seconds that can straddle a tick.
     let lifetime = credential
         .expires_at
-        .map(|t| t.as_second() - credential.created_at.as_second());
-    assert_eq!(lifetime, Some(30 * 86_400), "30 days by default");
+        .map(|t| t.as_microsecond() - credential.created_at.as_microsecond());
+    let thirty_days = 30 * 86_400 * 1_000_000_i64;
+    assert!(
+        lifetime.is_some_and(|lifetime| (lifetime - thirty_days).abs() < 1_000_000),
+        "30 days by default, give or take the moment between computing and writing: {lifetime:?}"
+    );
     app.assert_database_has(
         "audit_events",
         json!({ "action": "credential.issued", "actor_type": "operator", "actor_id": "ops@example.test" }),

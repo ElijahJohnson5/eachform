@@ -11,16 +11,18 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::actions::access::Member;
+use crate::actions::console_decisions::{self, DecisionRow, PolicyReading};
+use crate::actions::console_freshness;
 use crate::actions::publication_status::{self, PublicationView, StudioState};
 use crate::actions::revision_contents::{self, RevisionContents};
 use crate::actions::studio_review::{self, Change, Review};
-use crate::actions::{contracts, environments, publication_binding, publication_requests};
+use crate::actions::{contracts, environments, policy_decisions, publication_requests};
 use crate::models::{
-    Ability, Artifact, Environment, ExternalTenant, HostApplication, Installation, PublicationRequest,
+    Ability, Artifact, Environment, ExternalTenant, HostApplication, Installation, PublicationKind, PublicationRequest,
     PublicationState, StudioOffer, User,
 };
 use crate::support::blobs;
-use crate::support::errors::{OrNotFound, Refusal};
+use crate::support::errors::OrNotFound;
 use crate::support::names::{CollectionOperations, Names};
 
 /// Waiting requests listed (the first ones get a change summary, which reads two revisions from
@@ -67,12 +69,18 @@ pub struct ReviewRow {
     pub state: PublicationState,
     /// What the request led to, in Studio's words (live, deploying, refused…).
     pub studio_state: Option<StudioState>,
+    /// `offer` (a revision the provider offered), `studio_draft` (the tenant's own draft) or
+    /// `restore` (an earlier revision the tenant ran).
     pub origin: &'static str,
     pub requested_at: Timestamp,
     pub decided_at: Option<Timestamp>,
     pub reason: Option<String>,
     /// For a waiting request: what it changes for the tenant.
     pub summary: Option<ChangeSummary>,
+    /// Who decided a decided request: `policy` (automatically) or `provider`.
+    pub decided_by: Option<&'static str>,
+    /// Why the publish policy sent a waiting request to review.
+    pub policy_reasons: Vec<crate::actions::console_reasons::ReasonLine>,
 }
 
 #[derive(Debug, Serialize)]
@@ -80,6 +88,8 @@ pub struct ReviewRow {
 pub struct Inbox {
     pub waiting: Vec<ReviewRow>,
     pub decided: Vec<ReviewRow>,
+    /// Changes the policy refused outright (they never became requests), newest first.
+    pub refused_by_policy: Vec<DecisionRow>,
 }
 
 /// The requests of every environment of `application`: those waiting for a decision, oldest
@@ -92,6 +102,7 @@ pub async fn inbox(member: &Member, application: &HostApplication) -> laravel::R
         return Ok(Inbox {
             waiting: Vec::new(),
             decided: Vec::new(),
+            refused_by_policy: Vec::new(),
         });
     }
     let waiting = PublicationRequest::query()
@@ -113,6 +124,10 @@ pub async fn inbox(member: &Member, application: &HostApplication) -> laravel::R
         .get()
         .await?;
     let tenants = tenants_of(waiting.iter().chain(&decided)).await?;
+    let waiting_ids: Vec<Uuid> = waiting.iter().map(|request| request.id).collect();
+    let mut reasons = console_decisions::review_reasons(&waiting_ids).await?;
+    let decided_ids: Vec<Uuid> = decided.iter().map(|request| request.id).collect();
+    let deciders = console_decisions::deciders(&decided_ids).await?;
     let environment_of = |id: Uuid| environment_list.iter().find(|environment| environment.id == id);
 
     let mut waiting_rows = Vec::new();
@@ -127,13 +142,15 @@ pub async fn inbox(member: &Member, application: &HostApplication) -> laravel::R
         } else {
             None
         };
-        waiting_rows.push(row(
+        let mut waiting_row = row(
             request,
             environment,
             tenant,
             summary,
             Some(StudioState::AwaitingApproval),
-        ));
+        );
+        waiting_row.policy_reasons = reasons.remove(&request.id).unwrap_or_default();
+        waiting_rows.push(waiting_row);
     }
     let mut decided_rows = Vec::new();
     for request in &decided {
@@ -143,11 +160,14 @@ pub async fn inbox(member: &Member, application: &HostApplication) -> laravel::R
             continue;
         };
         let state = publication_status::view(request).await?.state;
-        decided_rows.push(row(request, environment, tenant, None, Some(state)));
+        let mut decided_row = row(request, environment, tenant, None, Some(state));
+        decided_row.decided_by = deciders.get(&request.id).copied();
+        decided_rows.push(decided_row);
     }
     Ok(Inbox {
         waiting: waiting_rows,
         decided: decided_rows,
+        refused_by_policy: console_decisions::denials(&environment_list, DECIDED).await?,
     })
 }
 
@@ -183,7 +203,9 @@ fn row(
         version: request.binding["version"].clone(),
         kind: request.kind,
         state: request.state,
-        origin: if request.binding["origin"].is_object() {
+        origin: if request.kind == PublicationKind::Rollback {
+            "restore"
+        } else if request.binding["origin"].is_object() {
             "studio_draft"
         } else {
             "offer"
@@ -192,6 +214,8 @@ fn row(
         decided_at: request.decided_at,
         reason: request.decision_reason.clone(),
         summary,
+        decided_by: None,
+        policy_reasons: Vec::new(),
     }
 }
 
@@ -248,15 +272,6 @@ async fn installation_of(request: &PublicationRequest) -> laravel::Result<Option
         .await
 }
 
-/// Whether the request still matches what it was bound to, without marking it (approval does).
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Freshness {
-    pub current: bool,
-    /// The binding members (or the failed check: build, contract, storage, checks) that changed.
-    pub changed: Vec<String>,
-}
-
 /// The digests the page shows and its approval quotes.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -295,10 +310,23 @@ pub struct ReviewDetail {
     pub fixtures: Value,
     /// Host hooks the revision guards: after approval, the app's guard rollout must switch them on.
     pub hooks: Names,
-    pub freshness: Option<Freshness>,
+    pub freshness: Option<console_freshness::Freshness>,
     pub decision: Decision,
     pub decided_by: Option<String>,
     pub binding: Value,
+    /// The publish policy's decision when the tenant asked: why it waits (or went live).
+    pub policy: Option<PolicyReading>,
+    /// For a restore: the earlier revision's own history with this tenant.
+    pub restore: Option<RestoreView>,
+}
+
+/// What a restore brings back: an earlier revision the tenant ran, and when it was approved.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreView {
+    pub version: String,
+    pub approved_at: Option<Timestamp>,
+    pub installed_at: Option<Timestamp>,
 }
 
 /// One request of the member's application in `environment` (another organization's,
@@ -334,7 +362,7 @@ pub async fn detail(member: &Member, app: &str, environment_name: &str, id: Uuid
         None => Value::Null,
     };
     let freshness = if request.state == PublicationState::AwaitingApproval {
-        Some(freshness(&environment, &tenant, &request).await?)
+        Some(console_freshness::of(&environment, &tenant, &request).await?)
     } else {
         None
     };
@@ -352,6 +380,16 @@ pub async fn detail(member: &Member, app: &str, environment_name: &str, id: Uuid
         Some(user) => User::find(user).await?.map(|user| user.name),
         None => None,
     };
+    let policy = console_decisions::policy_reading(&request, &environment.name).await?;
+    let restore = if request.kind == PublicationKind::Rollback {
+        Some(RestoreView {
+            version: artifact.version.clone(),
+            approved_at: artifact.approved_at,
+            installed_at: prior_installed_at(&request).await?,
+        })
+    } else {
+        None
+    };
     let pages = contents
         .pages
         .iter()
@@ -366,8 +404,10 @@ pub async fn detail(member: &Member, app: &str, environment_name: &str, id: Uuid
             })
         })
         .collect();
+    let mut request_row = row(&request, &environment, &tenant, Some(summary), Some(status.state));
+    request_row.decided_by = console_decisions::deciders(&[request.id]).await?.remove(&request.id);
     Ok(ReviewDetail {
-        request: row(&request, &environment, &tenant, Some(summary), Some(status.state)),
+        request: request_row,
         decision: Decision {
             artifact_digest: request.binding["artifact"].clone(),
             binding_digest: request.binding_digest.clone(),
@@ -387,48 +427,16 @@ pub async fn detail(member: &Member, app: &str, environment_name: &str, id: Uuid
         fixtures,
         freshness,
         decided_by,
+        policy,
+        restore,
     })
 }
 
-async fn freshness(
-    environment: &Environment,
-    tenant: &ExternalTenant,
-    request: &PublicationRequest,
-) -> laravel::Result<Freshness> {
-    let stale = |changed: Vec<String>| Freshness {
-        current: false,
-        changed,
-    };
-    let Some(offer) = (match request.offer_id {
-        Some(id) => StudioOffer::find(id).await?,
-        None => None,
-    }) else {
-        return Ok(stale(vec!["offer".to_owned()]));
-    };
-    let subject = match publication_binding::subject(environment, tenant, offer).await {
-        Ok(subject) => subject,
-        Err(error) => return Ok(stale(vec![failed_check(error)?])),
-    };
-    Ok(match publication_binding::derive(&subject).await {
-        Ok((_, digest)) if digest == request.binding_digest => Freshness {
-            current: true,
-            changed: Vec::new(),
-        },
-        Ok((binding, _)) => stale(publication_binding::differences(&request.binding, &binding)),
-        Err(error) => stale(vec![failed_check(error)?]),
-    })
-}
-
-/// The member a refused check stands for, as the approval names it; other errors pass through.
-fn failed_check(error: laravel::Error) -> laravel::Result<String> {
-    let Some(code) = error.downcast_ref::<Refusal>().map(|refusal| refusal.code) else {
-        return Err(error);
-    };
-    Ok(match code {
-        "stale_build" => "build",
-        "stale_contract" => "contract",
-        "incompatible_storage" => "storage",
-        _ => "checks",
-    }
-    .to_owned())
+/// When the restored revision was installed for the tenant before, from the restore's recorded
+/// evidence (`priorApproval.installedAt`).
+async fn prior_installed_at(request: &PublicationRequest) -> laravel::Result<Option<Timestamp>> {
+    let decision = policy_decisions::policy_decision_for_request(request.id).await?;
+    Ok(decision
+        .and_then(|decision| decision.evidence)
+        .and_then(|evidence| serde_json::from_value(evidence["priorApproval"]["installedAt"].clone()).ok()))
 }

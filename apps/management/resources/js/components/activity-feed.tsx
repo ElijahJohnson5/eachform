@@ -3,11 +3,16 @@ import type { ReactNode } from 'react';
 
 import { EmptyState, RelativeTime, StateDot } from '@/components/common.tsx';
 import type { Tone } from '@/components/common.tsx';
+import { reasonSentence } from '@/lib/decisions.ts';
+import { permitBecause } from '@/lib/policy.ts';
 import { routes } from '@/lib/routes.ts';
 import { featureName, tenantName } from '@/lib/vocabulary.ts';
 import type { ActivityEntry } from '@/types/index.ts';
 
 const TONES: Record<ActivityEntry['kind'], Tone> = {
+  auto_published: 'ok',
+  approved: 'ok',
+  auto_refused: 'bad',
   published: 'ok',
   installed: 'ok',
   updated: 'ok',
@@ -28,7 +33,32 @@ export function activitySentence(entry: ActivityEntry): ReactNode {
       {entry.version === null ? '' : ` ${entry.version}`}
     </>
   );
+  const restore = entry.requestKind === 'rollback';
   switch (entry.kind) {
+    case 'auto_published':
+      return restore ? (
+        <>
+          {tenant} restored {feature} automatically
+        </>
+      ) : (
+        <>
+          {tenant} published {feature} automatically
+        </>
+      );
+    case 'auto_refused':
+      return (
+        <>
+          Your policy refused {tenant}’s {restore ? 'restore of ' : ''}
+          {feature}
+        </>
+      );
+    case 'approved':
+      return (
+        <>
+          {entry.actor ?? 'Your team'} approved {restore ? 'restoring ' : ''}
+          {feature} for {tenant}
+        </>
+      );
     case 'published':
       return (
         <>
@@ -68,13 +98,15 @@ export function activitySentence(entry: ActivityEntry): ReactNode {
     case 'requested':
       return (
         <>
-          {tenant} asked to publish {feature}
+          {tenant} asked to {restore ? 'restore' : 'publish'} {feature}
+          {entry.decision !== null && ', which needs your review'}
         </>
       );
     case 'refused':
       return (
         <>
-          {entry.actor ?? 'Your team'} refused {feature} for {tenant}
+          {entry.actor ?? 'Your team'} refused {restore ? 'restoring ' : ''}
+          {feature} for {tenant}
         </>
       );
     default: // 'stale'; narrowed, so a new kind fails to compile
@@ -84,6 +116,25 @@ export function activitySentence(entry: ActivityEntry): ReactNode {
         </>
       );
   }
+}
+
+/** Why, after the sentence: the rules that published it, the reason a refusal gave. */
+export function activityBecause(entry: ActivityEntry): ReactNode {
+  const decision = entry.decision;
+  if (entry.kind === 'auto_published' && decision !== null)
+    return <span className="text-graphite">: {permitBecause(decision.rules)}</span>;
+  if (entry.kind === 'auto_refused' && decision !== null && decision.reasons.length > 0)
+    return <span className="text-graphite">. The tenant was told: “{decision.reasons[0]}”</span>;
+  const why = decision?.why[0];
+  if (entry.kind === 'requested' && why !== undefined)
+    return <span className="text-graphite">: {lowerFirst(reasonSentence(why, 'review'))}</span>;
+  if (entry.kind === 'refused' && entry.reason !== null)
+    return <span className="text-graphite">: “{entry.reason}”</span>;
+  return null;
+}
+
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1).replace(/\.$/, '');
 }
 
 /** What tenants did and what was decided for them, newest first. */
@@ -115,22 +166,32 @@ export function ActivityFeed({
           <div className="grid min-w-0 gap-0.5">
             <p className="text-sm text-pretty [&_strong]:font-semibold">
               {activitySentence(entry)}
-              {entry.kind === 'refused' && entry.reason !== null && (
-                <span className="text-graphite">: “{entry.reason}”</span>
-              )}
+              {activityBecause(entry)}
             </p>
             <p className="text-xs text-graphite">
               {entry.environment}, <RelativeTime value={entry.at} />
-              {entry.request !== null && (
+              {entry.decision !== null ? (
                 <>
                   {', '}
                   <Link
-                    href={routes.review(org, app, entry.environment, entry.request)}
+                    href={routes.decision(org, app, entry.environment, entry.decision.id)}
                     className="underline decoration-rule-strong underline-offset-2 hover:text-ink"
                   >
-                    see the request
+                    how it was decided
                   </Link>
                 </>
+              ) : (
+                entry.request !== null && (
+                  <>
+                    {', '}
+                    <Link
+                      href={routes.review(org, app, entry.environment, entry.request)}
+                      className="underline decoration-rule-strong underline-offset-2 hover:text-ink"
+                    >
+                      see the request
+                    </Link>
+                  </>
+                )
               )}
             </p>
           </div>

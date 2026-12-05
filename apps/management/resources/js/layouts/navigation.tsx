@@ -12,6 +12,7 @@ import {
   LayoutGridIcon,
   PlugIcon,
   PuzzleIcon,
+  ScaleIcon,
   ServerIcon,
   UsersIcon,
   WaypointsIcon,
@@ -305,6 +306,13 @@ function SettingsSection({
     });
     if (envBase !== undefined) {
       items.push(
+        {
+          label: 'Publish policy',
+          href: `${envBase}/policy`,
+          icon: ScaleIcon,
+          current: /\/environments\/[^/]+\/policy/.test(path),
+          scoped: true,
+        },
         {
           label: 'Runtime credentials',
           href: `${envBase}/credentials`,

@@ -10,6 +10,8 @@ use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{FEATURE, Fixture, approved_artifact, contract_bundle, fixture, fixture_named, install, source_bundle};
 
+const REVIEW_EVERYTHING: &str = include_str!("../../../protocol/fixtures/valid/publish-policy/review-everything.json");
+
 enum Body {
     Empty,
     Form(Vec<(&'static str, String)>),
@@ -104,6 +106,9 @@ fn pages(w: &World) -> Vec<String> {
         env(fx, "/contracts"),
         env(fx, &format!("/contracts/{}", w.contract)),
         env(fx, "/installations"),
+        env(fx, "/policy"),
+        app_url(fx, "/activity"),
+        app_url(fx, "/reviews"),
         app_url(fx, &format!("/features/{FEATURE}")),
         app_url(fx, &format!("/features/{FEATURE}/drafts/1")),
         app_url(fx, &format!("/features/{FEATURE}/drafts/1/preview")),
@@ -121,6 +126,7 @@ async fn actions(w: &World) -> laravel::Result<Vec<(Call, &'static [&'static str
         .ok_or_else(|| laravel::Error::msg("no runtime credential"))?;
     let contract = serde_json::to_string(&contract_bundle(fx))?;
     let installation = env(fx, &format!("/installations/tenant-a/{FEATURE}"));
+    let policy: Value = serde_json::from_str(REVIEW_EVERYTHING)?;
     const NOT_OWNER: &[&str] = &["engineer", "publisher", "viewer"];
     const NOT_ENGINEER: &[&str] = &["publisher", "viewer"];
     const NOT_PUBLISHER: &[&str] = &["engineer", "viewer"];
@@ -248,6 +254,14 @@ async fn actions(w: &World) -> laravel::Result<Vec<(Call, &'static [&'static str
                 Body::Form(vec![("artifact_digest", w.artifact.clone())]),
             ),
             NOT_PUBLISHER,
+        ),
+        (
+            Call::new("PUT", env(fx, "/policy"), Body::Json(policy.clone())),
+            NOT_PUBLISHER,
+        ),
+        (
+            Call::new("POST", env(fx, "/policy/simulation"), Body::Json(policy)),
+            &[],
         ),
         (
             Call::new(

@@ -1,7 +1,7 @@
-//! What the Console's overview asks a provider to look at, and what tenants did lately, for one
-//! application. Read-only facts from existing records (publication requests, guard rollout
-//! reports, builds, artifacts, runtime acknowledgements, installation history); the page phrases
-//! them and links each to where the provider acts.
+//! What the Console's overview asks a provider to look at in one application. Read-only facts
+//! from existing records (publication requests and their status, guard rollout reports, builds,
+//! artifacts, runtime acknowledgements, publish policies and catalogs); the page phrases them and
+//! links each to where the provider acts. What tenants did lately is `console_activity`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,11 +11,11 @@ use serde::Serialize;
 
 use crate::actions::access::Member;
 use crate::actions::console_reviews::TenantRef;
-use crate::actions::{drafts, environments, snapshots};
+use crate::actions::publication_status::{self, StudioState};
+use crate::actions::{console_decisions, console_policy, drafts, environments, publish_policies, snapshots};
 use crate::models::{
     Ability, Artifact, BuildRun, BuildStatus, Environment, ExternalTenant, Feature, GuardRollout, HostApplication,
-    Installation, InstallationRevision, PublicationKind, PublicationRequest, PublicationState, RolloutState,
-    RuntimeState, User,
+    PublicationKind, PublicationRequest, PublicationState, RolloutState, RuntimeState,
 };
 use crate::support::errors::OrNotFound;
 
@@ -24,6 +24,8 @@ const REQUESTS_LISTED: usize = 5;
 const ROLLOUT_REPORTS_SEARCHED: u64 = 500;
 const BUILDS_SEARCHED: u64 = 50;
 const UNAPPROVED_LISTED: u64 = 5;
+/// Approved requests searched for ones no runtime has picked up yet.
+const APPROVED_SEARCHED: u64 = 30;
 
 /// One thing that needs the provider, most urgent kinds first.
 #[derive(Debug, Serialize)]
@@ -36,6 +38,7 @@ pub enum AttentionItem {
         tenant: TenantRef,
         feature: serde_json::Value,
         version: serde_json::Value,
+        request_kind: PublicationKind,
         at: Timestamp,
     },
     #[serde(rename_all = "camelCase")]
@@ -64,6 +67,25 @@ pub enum AttentionItem {
         behind: usize,
         total: usize,
     },
+    /// Approved or permitted, and no runtime runs it for the tenant yet.
+    #[serde(rename_all = "camelCase")]
+    PublicationPending {
+        id: Uuid,
+        environment: String,
+        tenant: TenantRef,
+        feature: serde_json::Value,
+        version: serde_json::Value,
+        request_kind: PublicationKind,
+        /// `policy` or `provider`.
+        decided_by: &'static str,
+        /// What the publication waits for, when known (a guard rollout).
+        reason: Option<String>,
+        at: Timestamp,
+    },
+    /// The policy publishes some changes automatically, but without a catalog of the active
+    /// contract no change can be classified: everything waits for review.
+    #[serde(rename_all = "camelCase")]
+    PolicyNotReady { environment: String },
     #[serde(rename_all = "camelCase")]
     BuildFailed {
         id: Uuid,
@@ -90,6 +112,15 @@ pub async fn attention(member: &Member, application: &HostApplication) -> larave
     items.extend(blocked_rollouts(&environment_list).await?);
     for environment in &environment_list {
         items.extend(runtime_items(environment).await?);
+    }
+    items.extend(pending_publications(&environment_list).await?);
+    for environment in &environment_list {
+        let current = publish_policies::current(environment).await?;
+        if console_policy::readiness(environment, &current).await?.blocked() {
+            items.push(AttentionItem::PolicyNotReady {
+                environment: environment.name.clone(),
+            });
+        }
     }
     items.extend(failed_builds(application, &environment_list).await?);
     items.extend(unapproved_artifacts(application).await?);
@@ -144,6 +175,7 @@ async fn waiting_reviews(environment_list: &[Environment]) -> laravel::Result<Ve
                 tenant: TenantRef::from(tenants.get(&request.tenant_id)?),
                 feature: request.binding["feature"].clone(),
                 version: request.binding["version"].clone(),
+                request_kind: request.kind,
                 at: request.created_at,
             })
         })
@@ -154,6 +186,48 @@ async fn waiting_reviews(environment_list: &[Environment]) -> laravel::Result<Ve
         });
     }
     Ok(items)
+}
+
+/// Requests approved by a person or permitted by the policy that no runtime runs yet.
+async fn pending_publications(environment_list: &[Environment]) -> laravel::Result<Vec<AttentionItem>> {
+    if environment_list.is_empty() {
+        return Ok(Vec::new());
+    }
+    let approved = PublicationRequest::query()
+        .filter(
+            PublicationRequest::environment_id.is_in(ids(environment_list))
+                & PublicationRequest::state.eq(PublicationState::Approved),
+        )
+        .order_by(PublicationRequest::decided_at.desc())
+        .limit(APPROVED_SEARCHED)
+        .get()
+        .await?;
+    let mut pending = Vec::new();
+    for request in approved {
+        let status = publication_status::view(&request).await?;
+        if status.state == StudioState::Deploying {
+            pending.push((request, status.reason));
+        }
+    }
+    let tenants = tenants(pending.iter().map(|(request, _)| request.tenant_id).collect()).await?;
+    let ids: Vec<Uuid> = pending.iter().map(|(request, _)| request.id).collect();
+    let deciders = console_decisions::deciders(&ids).await?;
+    Ok(pending
+        .into_iter()
+        .filter_map(|(request, reason)| {
+            Some(AttentionItem::PublicationPending {
+                id: request.id,
+                environment: name_of(environment_list, request.environment_id),
+                tenant: TenantRef::from(tenants.get(&request.tenant_id)?),
+                feature: request.binding["feature"].clone(),
+                version: request.binding["version"].clone(),
+                request_kind: request.kind,
+                decided_by: deciders.get(&request.id).copied().unwrap_or("provider"),
+                reason,
+                at: request.decided_at.unwrap_or(request.updated_at),
+            })
+        })
+        .collect())
 }
 
 /// Hooks whose latest rollout report (per tenant) is a refused activation or a suspension.
@@ -291,152 +365,4 @@ async fn unapproved_artifacts(application: &HostApplication) -> laravel::Result<
         });
     }
     Ok(items)
-}
-
-/// Something a tenant's installation went through, or a request a tenant made.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ActivityEntry {
-    /// `published` (an approved request went out), `installed`, `updated`, `turned_off`,
-    /// `rolled_back`, `restored` (by the tenant), `requested`, `refused`, `stale`.
-    pub kind: &'static str,
-    pub environment: String,
-    pub tenant: TenantRef,
-    pub feature: String,
-    pub version: Option<String>,
-    pub request: Option<Uuid>,
-    /// Who decided (refusals), or the reason given.
-    pub actor: Option<String>,
-    pub reason: Option<String>,
-    pub at: Timestamp,
-}
-
-/// What tenants' installations went through lately in `application`, newest first.
-pub async fn activity(
-    member: &Member,
-    application: &HostApplication,
-    limit: usize,
-) -> laravel::Result<Vec<ActivityEntry>> {
-    member.authorize(Ability::View)?;
-    let environment_list = environments::list(application).await?;
-    if environment_list.is_empty() {
-        return Ok(Vec::new());
-    }
-    let installations: BTreeMap<Uuid, Installation> = Installation::query()
-        .filter(Installation::environment_id.is_in(ids(&environment_list)))
-        .get()
-        .await?
-        .into_iter()
-        .map(|installation| (installation.id, installation))
-        .collect();
-    let revisions = if installations.is_empty() {
-        Vec::new()
-    } else {
-        InstallationRevision::query()
-            .filter(InstallationRevision::installation_id.is_in(installations.keys().copied().collect::<Vec<_>>()))
-            .order_by(InstallationRevision::id.desc())
-            .limit(u64::try_from(limit)?)
-            .get()
-            .await?
-    };
-    let requests = PublicationRequest::query()
-        .filter(PublicationRequest::environment_id.is_in(ids(&environment_list)))
-        .order_by(PublicationRequest::updated_at.desc())
-        .limit(u64::try_from(limit)?)
-        .get()
-        .await?;
-
-    let mut tenant_ids: BTreeSet<Uuid> = requests.iter().map(|request| request.tenant_id).collect();
-    tenant_ids.extend(installations.values().map(|installation| installation.tenant_id));
-    let tenants = tenants(tenant_ids).await?;
-    let features: BTreeMap<Uuid, String> = Feature::query()
-        .filter(Feature::application_id.eq(application.id))
-        .get()
-        .await?
-        .into_iter()
-        .map(|feature| (feature.id, feature.slug))
-        .collect();
-    let mut versions: BTreeMap<Uuid, String> = BTreeMap::new();
-    for revision in &revisions {
-        if !versions.contains_key(&revision.artifact_id) {
-            let artifact = Artifact::find(revision.artifact_id).await?.or_not_found()?;
-            versions.insert(artifact.id, artifact.version);
-        }
-    }
-    let decider_ids: Vec<i64> = requests.iter().filter_map(|request| request.decided_by).collect();
-    let deciders: BTreeMap<i64, String> = if decider_ids.is_empty() {
-        BTreeMap::new()
-    } else {
-        User::query()
-            .filter(User::id.is_in(decider_ids))
-            .get()
-            .await?
-            .into_iter()
-            .map(|user| (user.id, user.name))
-            .collect()
-    };
-
-    let mut entries = Vec::new();
-    for revision in &revisions {
-        let Some(installation) = installations.get(&revision.installation_id) else {
-            continue;
-        };
-        let Some(tenant) = tenants.get(&installation.tenant_id) else {
-            continue;
-        };
-        let kind = match (revision.cause.as_str(), revision.publication_request_id) {
-            ("studio.rolled_back", _) => "restored",
-            (_, Some(_)) => "published",
-            ("installation.created", _) => "installed",
-            ("installation.disabled", _) => "turned_off",
-            ("installation.rolled_back", _) => "rolled_back",
-            _ => "updated",
-        };
-        entries.push(ActivityEntry {
-            kind,
-            environment: name_of(&environment_list, installation.environment_id),
-            tenant: TenantRef::from(tenant),
-            feature: features.get(&installation.feature_id).cloned().unwrap_or_default(),
-            version: versions.get(&revision.artifact_id).cloned(),
-            request: revision.publication_request_id,
-            actor: None,
-            reason: None,
-            at: revision.created_at,
-        });
-    }
-    for request in &requests {
-        let Some(tenant) = tenants.get(&request.tenant_id) else {
-            continue;
-        };
-        let mut entry = |kind: &'static str, at: Timestamp, actor: Option<String>, reason: Option<String>| {
-            entries.push(ActivityEntry {
-                kind,
-                environment: name_of(&environment_list, request.environment_id),
-                tenant: TenantRef::from(tenant),
-                feature: request.binding["feature"].as_str().unwrap_or_default().to_owned(),
-                version: request.binding["version"].as_str().map(str::to_owned),
-                request: Some(request.id),
-                actor,
-                reason,
-                at,
-            });
-        };
-        if request.kind == PublicationKind::Publish {
-            entry("requested", request.created_at, None, None);
-        }
-        let decided = request.decided_at.unwrap_or(request.updated_at);
-        match request.state {
-            PublicationState::Refused => entry(
-                "refused",
-                decided,
-                request.decided_by.and_then(|id| deciders.get(&id).cloned()),
-                request.decision_reason.clone(),
-            ),
-            PublicationState::Stale => entry("stale", decided, None, request.decision_reason.clone()),
-            _ => {}
-        }
-    }
-    entries.sort_by_key(|entry| std::cmp::Reverse(entry.at));
-    entries.truncate(limit);
-    Ok(entries)
 }

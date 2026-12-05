@@ -5,7 +5,8 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::actions::access::Trace;
-use crate::actions::console_overview::{self, ActivityEntry, AttentionItem};
+use crate::actions::console_activity::{self, ActivityEntry, Filters};
+use crate::actions::console_overview::{self, AttentionItem};
 use crate::actions::{drafts, environments};
 use crate::http::handlers::console_nav;
 use crate::http::handlers::dashboard::{self, EnvironmentOverview};
@@ -35,8 +36,8 @@ pub struct ShowProps {
     pub activity: Vec<ActivityEntry>,
 }
 
-/// Recent tenant activity entries on the overview.
-const RECENT_ACTIVITY: usize = 12;
+/// Recent tenant activity entries on the overview (the activity page has the rest).
+const RECENT_ACTIVITY: usize = 6;
 
 /// `POST /orgs/{org}/applications` (owners).
 pub async fn store(
@@ -64,7 +65,7 @@ pub async fn show(user: Authenticated<User>, Params((org, app)): Params<(String,
     let environments = environments::list(&application).await?;
     let features = drafts::features(&application).await?;
     let attention = console_overview::attention(&member, &application).await?;
-    let activity = console_overview::activity(&member, &application, RECENT_ACTIVITY).await?;
+    let activity = console_activity::activity(&member, &application, &Filters::default(), RECENT_ACTIVITY).await?;
     let mut health = Vec::new();
     for environment in &environments {
         health.push(dashboard::environment_overview(environment).await?);
