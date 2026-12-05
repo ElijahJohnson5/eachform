@@ -128,22 +128,37 @@ pub(super) fn check_page_tree(
                     ));
                 }
             }
-            UiNode::Link { page: slug, .. } => {
-                let known = manifest
-                    .pages
-                    .values()
-                    .any(|other| other.surface == page.surface && other.slug == *slug);
-                if !known {
-                    return Err(format!(
-                        "link to `{slug}`: not a page of this feature on `{}`",
-                        page.surface
-                    ));
+            UiNode::Link { page: slug, .. } => opens_feature_page(manifest, page, slug)?,
+            // A summary's tile links (ADR-0036) follow the same rule as link nodes.
+            UiNode::Summary { tiles, .. } => {
+                for link in tiles.iter().flatten().filter_map(|tile| tile.link.as_ref()) {
+                    opens_feature_page(manifest, page, &link.page)?;
                 }
             }
             _ => {}
         }
     }
     Ok(())
+}
+
+/// A link from `page` may open only a page of the same feature on the same surface.
+fn opens_feature_page(
+    manifest: &FeatureManifest,
+    page: &FeaturePage,
+    slug: &str,
+) -> Result<(), String> {
+    let known = manifest
+        .pages
+        .values()
+        .any(|other| other.surface == page.surface && other.slug == slug);
+    if known {
+        Ok(())
+    } else {
+        Err(format!(
+            "link to `{slug}`: not a page of this feature on `{}`",
+            page.surface
+        ))
+    }
 }
 
 /// Per tenant, no two installed pages share a slug on one page surface (rule 11), so a slug
