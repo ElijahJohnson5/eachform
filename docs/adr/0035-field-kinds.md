@@ -89,6 +89,11 @@ hidden choice field shown again, label each value as other entries do or in word
 `addEnumValue` labels the new value in every entry that labels the others, as given or in
 words. Badges already show enum-like values in words.
 
+**Summaries (ADR-0036).** A summary's sum of a `money` field lowers as money in the field's
+currency without the author repeating it (another currency is refused), and a breakdown by a
+choice field takes the labels the plan's forms and lists give its values unless the group
+labels them itself; unlabelled values read in words as before.
+
 **Determinism.** Lowering adds `format` and the new nodes only for kinded fields and for shown
 values with `options`, and action inputs ignore kinds, so plans without either lower to
 byte-identical revisions and existing digests are unchanged.
