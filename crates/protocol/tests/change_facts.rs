@@ -478,3 +478,114 @@ fn inputs_that_are_not_verified_documents_are_refused() {
         "page trees that are not the manifest's pages"
     );
 }
+
+/// A board (ADR-0037) grouping the attention list by status: `moves` turn the cards into writes.
+fn attention_board(built: &mut Built, moves: Option<Value>, label: &str) {
+    let page = built.pages.get_mut("equipment-attention").unwrap();
+    page["data"]["view"]["query"]
+        .as_object_mut()
+        .unwrap()
+        .remove("where");
+    let mut board = json!({
+        "type": "board", "id": "equipment", "source": "view", "field": "status",
+        "columns": [
+            { "value": "ok", "label": "OK" },
+            { "value": "needs_attention", "label": label },
+            { "value": "out_of_service", "label": "Out of service" }
+        ],
+        "title": { "bind": "item.body.name" },
+        "fields": [{ "label": "Serial", "value": { "bind": "item.body.serial" } }]
+    });
+    if let Some(moves) = moves {
+        board["moves"] = moves;
+    }
+    page["root"] = board;
+}
+
+fn fact_kinds(facts: &[Value]) -> Vec<(String, String)> {
+    facts
+        .iter()
+        .map(|fact| {
+            let detail = fact["reason"]
+                .as_str()
+                .or_else(|| fact["change"].as_str())
+                .unwrap_or_default();
+            (fact["fact"].as_str().unwrap().to_owned(), detail.to_owned())
+        })
+        .collect()
+}
+
+fn facts_between(installed: &Built, candidate: &Built) -> Vec<Value> {
+    let facts = derive(Some(installed), candidate);
+    without_limits(
+        serde_json::to_value(&facts.facts)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .clone(),
+    )
+}
+
+/// A board over a collection the feature already lists, without moves, only presents those
+/// records; a board whose moves no installed page allows is reviewed (`page.transition`), and
+/// one that only repeats moves the installed feature already allows is presentation again.
+#[test]
+fn a_board_is_presentation_until_it_allows_a_new_move() {
+    let read_only = base_with(|built| attention_board(built, None, "Needs attention"));
+    assert_eq!(
+        fact_kinds(&read_only),
+        vec![("presentation".to_owned(), "page.content".to_owned())],
+        "{read_only:#?}"
+    );
+
+    let moves = json!([
+        { "from": ["needs_attention"], "to": "ok" },
+        { "from": ["ok", "needs_attention"], "to": "out_of_service" }
+    ]);
+    let movable = base_with(|built| attention_board(built, Some(moves.clone()), "Needs attention"));
+    let kinds = fact_kinds(&movable);
+    assert!(
+        kinds.contains(&("unclassified".to_owned(), "page.transition".to_owned())),
+        "{movable:#?}"
+    );
+    assert!(
+        movable
+            .iter()
+            .any(|fact| fact["fact"] == "records.operations"),
+        "{movable:#?}"
+    );
+
+    // Installed with those moves: relabelling a column and dropping a move asks nothing new.
+    let mut installed = Built::load("base");
+    attention_board(&mut installed, Some(moves), "Needs attention");
+    let mut relabelled = Built::load("base");
+    attention_board(
+        &mut relabelled,
+        Some(json!([{ "from": ["needs_attention"], "to": "ok" }])),
+        "Needs a look",
+    );
+    let facts = facts_between(&installed, &relabelled);
+    assert_eq!(
+        fact_kinds(&facts),
+        vec![("presentation".to_owned(), "page.content".to_owned())],
+        "{facts:#?}"
+    );
+
+    // A move from a value the installed board never moved from is reviewed again.
+    let mut wider = Built::load("base");
+    attention_board(
+        &mut wider,
+        Some(json!([
+            { "from": ["needs_attention", "out_of_service"], "to": "ok" },
+            { "from": ["ok", "needs_attention"], "to": "out_of_service" }
+        ])),
+        "Needs attention",
+    );
+    assert_eq!(
+        facts_between(&installed, &wider),
+        vec![
+            json!({ "fact": "unclassified", "reason": "page.transition", "subject": "equipment",
+                     "page": "equipment-attention" })
+        ]
+    );
+}

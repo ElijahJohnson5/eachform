@@ -15,6 +15,7 @@
 //!   v1 storage does not keep fields an older schema lacks, see ADR-0027).
 //! - A restore is derived like a publish, from the installed revision to the target.
 
+mod boards;
 mod manifest;
 mod pages;
 mod signature;
