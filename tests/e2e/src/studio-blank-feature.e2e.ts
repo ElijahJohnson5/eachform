@@ -78,7 +78,10 @@ describe('E3-c: new features from blank, and templates', () => {
     await admin.getByTestId(`template-${TEMPLATE}`).waitFor();
     loaners = await startSomethingNew(admin, ASK.loaners, 'Loaner tools');
     expect(loaners.feature).toMatch(/^studio-tenant-[0-9a-f]{32}$/);
-    await editor(admin).getByRole('heading', { name: 'Loaner tools', exact: true }).waitFor();
+    await editor(admin)
+      .getByRole('heading', { name: 'Loaner tools', exact: true })
+      .first()
+      .waitFor();
     await editorStatus(admin, 'data-status', 'draft');
     const preview = admin.getByTestId('authoring-preview');
     await preview.getByRole('heading', { name: 'Draft 1', exact: true }).waitFor();
@@ -149,7 +152,7 @@ describe('E3-c: new features from blank, and templates', () => {
     const field = admin.getByRole('textbox', { name: 'Name' });
     await field.fill('Tool loans');
     await admin.getByRole('button', { name: 'Save name' }).click();
-    await editor(admin).getByRole('heading', { name: 'Tool loans', exact: true }).waitFor();
+    await editor(admin).getByRole('heading', { name: 'Tool loans', exact: true }).first().waitFor();
     expect(await own(loaners.feature)).toMatchObject({
       feature: loaners.feature,
       name: 'Tool loans',
