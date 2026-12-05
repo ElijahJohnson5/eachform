@@ -20,6 +20,12 @@ export const routes = {
     `${routes.review(org, app, env, id)}/approval`,
   reviewRefusal: (org: string, app: string, env: string, id: string): string =>
     `${routes.review(org, app, env, id)}/refusal`,
+  decision: (org: string, app: string, env: string, id: string): string =>
+    `${routes.environment(org, app, env)}/decisions/${e(id)}`,
+  policy: (org: string, app: string, env: string): string =>
+    `${routes.environment(org, app, env)}/policy`,
+  policySimulation: (org: string, app: string, env: string): string =>
+    `${routes.policy(org, app, env)}/simulation`,
   features: (org: string, app: string): string => `${routes.app(org, app)}/features`,
   activity: (org: string, app: string): string => `${routes.app(org, app)}/activity`,
   environments: (org: string, app: string): string => `${routes.app(org, app)}/environments`,
