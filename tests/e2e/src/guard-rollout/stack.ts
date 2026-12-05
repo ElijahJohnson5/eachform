@@ -3,7 +3,9 @@
 // management directly; runtime `b` through a test-controlled proxy (src/managed/proxy.ts) that
 // can hold it on the generation it has. Each has its own cache directory and kill-switch file.
 // The app gets EACHFORM_GUARD_FLEET="a=…,b=…" and no installation index. M3 slice 5
-// (plan-guards.e2e.ts, ADR-0022) starts the same stack on its own state and control database.
+// (plan-guards.e2e.ts, ADR-0022) starts the same stack on its own state and control database, and
+// so does the pre-M5 Installation Compliance suite (installation-compliance.e2e.ts, ADR-0026),
+// with the Studio relay connected.
 import { randomBytes } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -136,6 +138,8 @@ export interface StackOptions {
   readonly state: string;
   readonly database: string;
   readonly keyId: string;
+  /** More app settings, once management runs (the pre-M5 suite connects Studio here). */
+  readonly appEnv?: (managed: ManagedStack) => Promise<Record<string, string>>;
 }
 
 /** Slice 4's stack (`guard-rollout.e2e.ts`). */
@@ -182,7 +186,11 @@ export async function startStack(options: StackOptions = SLICE_4): Promise<Guard
   current.writePolicies();
   await managed.startRuntime();
   await current.startRuntimeB();
-  await managed.startApp({ EACHFORM_GUARD_FLEET: current.fleet }, { installationIndex: false });
+  const extra = options.appEnv ? await options.appEnv(managed) : {};
+  await managed.startApp(
+    { EACHFORM_GUARD_FLEET: current.fleet, ...extra },
+    { installationIndex: false },
+  );
   return current;
 }
 

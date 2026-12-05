@@ -2,7 +2,7 @@
 // result through the control plane (feature push, isolated build, approval), and the jobs the
 // scenarios complete. The rollout steps are slice 4's (src/guard-rollout/steps.ts).
 import { APP_ENV, eachform, FEATURE, prop } from '../guard-rollout/steps.ts';
-import { capture, REPO } from '../managed/stack.ts';
+import { capture, REPO, SUITES } from '../managed/stack.ts';
 
 const FIELDOPS = `${REPO}apps/reference-field-service/eachform`;
 export const PLANS = `${FIELDOPS}/plans/guards`;
@@ -61,11 +61,26 @@ export async function buildPlan(name: string, dir: string): Promise<BuiltPlan> {
 }
 
 /**
- * The exact built directory through the control plane: push (the recorded source digest must be
- * the one plan build printed), the isolated build with the acceptance cases, approval of that
- * artifact. Returns the artifact and manifest digests and the build report.
+ * The exact built directory through the control plane: the provider suite, push (the recorded
+ * source digest must be the one plan build printed), the isolated build with the acceptance cases
+ * and the suite, approval of that artifact. Returns the artifact and manifest digests and the build report.
  */
-export async function publishPlan(built: BuiltPlan): Promise<PublishedPlan> {
+export async function publishPlan(
+  built: BuiltPlan,
+  suite: keyof typeof SUITES,
+): Promise<PublishedPlan> {
+  // The provider's behavioural suite for the rule this revision implements (ADR-0026): the build
+  // runs it on the artifact and approval needs it to pass. A changed rule is a new suite revision.
+  await eachform(
+    'publisher',
+    'suite',
+    'push',
+    SUITES[suite],
+    '--app',
+    'fieldservice',
+    '--feature',
+    FEATURE,
+  );
   const draft = await eachform('engineer', 'feature', 'push', built.dir, '--app', 'fieldservice');
   if (draft['sourceDigest'] !== built.source) {
     throw new Error(`pushed source ${String(draft['sourceDigest'])}, plan build ${built.source}`);

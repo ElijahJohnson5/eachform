@@ -22,6 +22,9 @@ import { defineConfig } from 'vitest/config';
 // and restores those drafts (ADR-0024) on its own control database. M4 slice 3
 // (src/studio-refine.e2e.ts, steps in src/studio-refine/) refines a Studio-published revision
 // (ADR-0025) on slice 2's stack with its own control database. All matched by src/studio*.e2e.ts.
+// Pre-M5 (src/installation-compliance.e2e.ts, steps in src/installation-compliance/) publishes one
+// plan with pages and a guard, gated on provider evidence (ADR-0026), through Studio and slice 4's
+// coordinated rollout, on slice 4's stack with the Studio relay and its own control database.
 export default defineConfig({
   resolve: {
     conditions: ['@eachform/source'],
@@ -40,6 +43,7 @@ export default defineConfig({
       'src/issues-managed.e2e.ts',
       'src/guard-rollout.e2e.ts',
       'src/plan-guards.e2e.ts',
+      'src/installation-compliance.e2e.ts',
     ],
     fileParallelism: false,
     // Real builds, a real lease running out and control-plane outages: minutes, not seconds.

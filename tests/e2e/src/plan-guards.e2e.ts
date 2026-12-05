@@ -174,6 +174,7 @@ describe('M3 slice 5: a plan-built completion guard across two runtimes', () => 
 
     p5 = await publishPlan(
       await buildPlan('installation-compliance', `${s.managed.config.dir}/p5`),
+      5000,
     );
     // What the provider reviewed: compiled in the container, every acceptance case passed on the
     // module, reproducibly; the descriptor names the plan build's source.
@@ -249,6 +250,7 @@ describe('M3 slice 5: a plan-built completion guard across two runtimes', () => 
     const s = stack();
     p2 = await publishPlan(
       await buildPlan('installation-compliance-2500', `${s.managed.config.dir}/p2`),
+      2500,
     );
     expect(p2.artifact).not.toBe(p5?.artifact);
     const g1 = await generationOf(s.runtimeAUrl);
