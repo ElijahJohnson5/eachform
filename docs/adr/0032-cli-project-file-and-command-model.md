@@ -41,9 +41,11 @@ reference app. Errors were sentences without a stable handle and without a next 
    artifact, tenants), asks on a terminal and sends the digest it showed. `--digest` pins it (the
    command stops when the target produced anything else), `--yes` skips the question, and without
    a terminal and without `--yes` nothing changes (exit 2, `EF0003`), as `reviews approve` already
-   did (ADR-0027). Builds shipped from a checkout are remembered in `.eachform/builds.json`
-   (gitignored) so `status` and `templates offer` take a feature id; it is a convenience, never
-   trusted: the build is always fetched before acting.
+   did (ADR-0027). `status` and `templates offer` take a feature id: its latest (succeeded)
+   build comes from the environment's build list (E7-d; the E7-b local `.eachform/builds.json`
+   is gone), and the build is always fetched before acting. `rollback` and `disable` send the
+   artifact they showed as `If-Match`; the control plane refuses (412, `EF0606`) when the
+   installation moved in between.
 5. **Stable error codes.** Every error and every `doctor` finding carries an `EF` code and one fix
    line (`packages/cli/src/codes.ts`): `EF00xx` command line, `EF01xx` host integration, `EF02xx`
    project file, `EF03xx` management API, `EF04xx` local development, `EF05xx` contracts and
@@ -90,19 +92,43 @@ reference app. Errors were sentences without a stable handle and without a next 
   single route and `eachform.json`; `eachform check` replaces its export script for drift.
 - Commands that change state do one more round trip (resolve, then act) and ask on terminals;
   scripts must pass `--yes` (and should pass `--digest`).
-- `rollback` and `disable` act on the installation they just read, but the management API cannot
-  bind the request to the expected artifact; a change between the read and the request is not
-  detected (requested: an `expectedArtifact` on both).
-- Gaps that need management changes, outside this work package:
-  - **Guard rollouts reported by the SDK.** Allow the environment's Studio broker (or a new host
-    credential kind scoped to one environment) to `POST …/guard-rollouts`, with `reported_by`
-    null; the SDK's guard fleet would then report stage, activate, refuse and suspend itself.
-    `eachform guard-rollout report` stays as the manual override.
-  - **Apps and environments.** No list or create API: `link` takes the names and checks they
-    exist (`GET …/installations`).
-  - **Tenant mapping.** No API: `dev` and `doctor` point to the Console for the dev tenant.
-  - **Builds.** No list API: the local build log stands in for "the latest build of a feature".
-- `--local` (a local control plane for `dev`) waits for the E7-c images and says so (`EF0403`).
+- `rollback` and `disable` act on the installation they just read and bind the change to it:
+  `If-Match: "<artifact>"` (the request body is the closed protocol document
+  `installation-change-request`, so the binding is the HTTP precondition, not a body field).
+  Without the header the API behaves as before (the Console does not send it).
+- `--local` (a local control plane for `dev`) is ADR-0034.
+
+## Amendment (E7-d, 2026-12-05): the control-plane APIs the CLI needed
+
+The gaps E7-b listed are closed by management APIs, all under `/api/v1`, CLI token, organization
+of the token (another organization's app or environment is the same 404 as a missing one):
+
+| Route                                       | Scope / role                                                | Request → response                                                                                                                                                                                                                   |
+| ------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /apps`                                 | any member                                                  | → `{ organization, role, canCreate, apps: [{ slug, name, environments: [{ id, name, isTest, leaseSeconds }] }] }`                                                                                                                    |
+| `POST /apps`                                | `apps:write`, owner                                         | `{ slug, name? }` → 201 the app; 409 when the slug exists                                                                                                                                                                            |
+| `GET /apps/{app}`                           | any member                                                  | → one app as above                                                                                                                                                                                                                   |
+| `POST /apps/{app}/environments`             | `apps:write`, owner                                         | `{ name, isTest? (default true), leaseSeconds? }` → 201; 409 when it exists                                                                                                                                                          |
+| `GET …/environments/{env}/builds`           | any member                                                  | `?feature=&status=&limit=(1–100, 20)&cursor=` → `{ data: [{ id, feature, revision, state, attempts, artifactDigest, version, createdAt, finishedAt }], next_cursor, … }`, newest first; Studio (tenant-scoped) builds are not listed |
+| `GET …/environments/{env}/tenants`          | any member                                                  | → `{ app, environment, tenants: [{ id, externalId, name, studioEnabled, createdAt }] }`                                                                                                                                              |
+| `PUT …/environments/{env}/tenants/{tenant}` | `installations:write` (+ `apps:write`, owner, for `studio`) | `{ name?, studio? }` → 201 mapped, 200 already; test environments only (409 `not_a_test_environment`)                                                                                                                                |
+
+`apps:write` is a new user-token scope (owners; `ManageEnvironments`). Creating goes through the
+Console's actions (validation, audit). The CLI uses them as follows:
+
+- `link` lists the apps and environments and asks on a terminal (numbered menu; owners with
+  `apps:write` can create an app or a test environment from it, `--create` in scripts). Without a
+  terminal it takes `--app`/`--env` and names what exists (`EF0161`, `EF0163`).
+- `status` and `templates offer` use the build list; `ship` keeps no local log.
+- `doctor` checks the dev tenant for real (`EF0164` unmapped, a warning when Studio is off);
+  `dev` maps `dev.tenant` after the contract sync (with Studio when the token may, else
+  without), and leaves a non-test environment to the Console.
+- Guard rollouts reported by the SDK: ADR-0021's amendment (the Studio broker with the
+  `guard-rollouts:report` scope); `eachform guard-rollout report` stays the operator's override.
+
+Verified by `apps/management/tests/cli_apis.rs`, `installation_binding.rs`,
+`guard_rollout_hosts.rs`, `packages/cli/src/control-plane.test.ts` and the outside-the-repo run
+in `docs/phase4/e7d-cli-apis-evidence.md`.
 
 ## Verification
 

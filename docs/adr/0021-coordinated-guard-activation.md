@@ -82,6 +82,39 @@ checklist and 3 verified photos; supervisor approval only above 500,000 cents.
    `status`, `check-receipt`. Rollback = stage the previous revision's guard set at a higher
    generation, publish the rollback, attest, activate.
 
+### Amendment (E7-d, 2026-12-05): hosts report their own rollouts
+
+Management learnt a host's rollout state only from `eachform guard-rollout report` (an operator
+with a CLI token), so the Console and Studio's "active" (ADR-0026) were as current as someone's
+typing. The host is the authority on its own enforcement row and already holds one
+environment-scoped management credential, its Studio broker. So:
+
+- A Studio broker issued with the opt-in scope `guard-rollouts:report` (a Console checkbox;
+  existing brokers have only `studio:exchange`) may `POST
+  /api/v1/apps/{app}/environments/{env}/guard-rollouts`. Only for its own app and environment:
+  any other is the same 404 as a missing one; a broker without the scope, a runtime or a
+  build-worker credential is 403, a revoked or expired one 401. The tenant must be mapped there.
+- A host report must carry a `reportId` (16–128 of `[A-Za-z0-9._:-]`), unique per environment
+  (`guard_rollouts (environment_id, report_id)`): the same report again (a retry, a replayed
+  request) answers 200 with the earlier row and records nothing; the same id with another body is 409. The row has `reported_by` null and `credential_id` the broker (a CHECK keeps them
+  exclusive); the audit event's actor is the credential; views say `reportedBy: host | operator`.
+- `@eachform/server` exports `guardRolloutReporter` / `guardRolloutReporterFromEnv`
+  (`EACHFORM_STUDIO_URL`, `EACHFORM_STUDIO_BROKER_TOKEN`, `EACHFORM_APP`, `EACHFORM_ENVIRONMENT`).
+  The host calls it after it commits a step; it never throws and retries with the same id.
+
+Why this keeps the invariants above: reports are advisory to management (what the Console and
+Studio show), never an input to enforcement; the completion barrier, fence and emergency stop are
+the host's database rows, unchanged, and work with management down. A report can only describe
+the broker's own environment, so a leaked broker can at worst misstate that environment's
+displayed state, which it could already disturb through Studio sessions; the scope is opt-in. It
+fails closed: no scope, wrong environment or an unmapped tenant records nothing.
+
+Gap: replay of the same report is a no-op, but a broker holder can still send an older, different
+step with a fresh id (generations do not order reports: a suspension carries the active, lower
+generation). The latest report wins the display until the host reports again. Wiring the
+reference app's rollout steps to the reporter is outside E7-d (requested); until then its rollouts
+are reported by the operator.
+
 ## Alternatives considered
 
 - **Evaluate on every instance per completion.** A strict barrier without readiness state, but it
@@ -118,7 +151,10 @@ checklist and 3 verified photos; supervisor approval only above 500,000 cents.
   `packages/server-sdk/src/attestation.test.ts`.
 - Runtime: `crates/runtime/tests/guard_attestation.rs` (readiness, expiry, restart boot, kill
   switch deny/disable, receipts bound to the request).
-- SDK: `packages/server-sdk/src/guard-fleet.test.ts`.
+- SDK: `packages/server-sdk/src/guard-fleet.test.ts`; host reports
+  `packages/server-sdk/src/guard-fleet-report.test.ts` and
+  `apps/management/tests/guard_rollout_hosts.rs` (scope, own environment only, replay, 409,
+  revoked broker).
 - Host: `apps/reference-field-service/src/server/eachform/guard-enforcement.db.test.ts`
   (receipts, restart, stale guard set and generation, replay, organizations without enforcement,
   the in-flight cutover with a latch) and `guard-rollout.db.test.ts`.
