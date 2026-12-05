@@ -1,0 +1,343 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "equipment-management",
+    "version": "1.1.0",
+    "description": "Equipment management: the equipment used on each job (name, serial number, condition and notes), added and edited from the job, plus a list of equipment needing attention across jobs."
+  },
+  "pins": {
+    "catalog": "sha256:66790545f1d0515b2053dbcbb83a19a3d61ae4d2e23da5f3f51f669eb9992ddc",
+    "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869"
+  },
+  "permissions": ["jobs.notes.write", "jobs.read"],
+  "collections": {
+    "equipment": {
+      "description": "One piece of equipment used on a job.",
+      "access": "job-anchored",
+      "anchor": {
+        "field": "jobId",
+        "entity": "job"
+      },
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "name", "serial", "status"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "serial": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ok", "needs_attention", "out_of_service"]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "indexes": ["jobId", "status"],
+      "maxRecordBytes": 4096,
+      "maxRecordsPerTenant": 100000
+    }
+  },
+  "pages": {
+    "equipment": {
+      "surface": "custom.page",
+      "slug": "equipment",
+      "title": "Equipment",
+      "navigation": {
+        "label": "Equipment",
+        "order": 20
+      },
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "view": {
+        "kind": "list",
+        "source": {
+          "resource": "jobs.list",
+          "input": {}
+        },
+        "items": "items",
+        "fields": [
+          {
+            "label": "Job",
+            "value": {
+              "field": "title"
+            }
+          },
+          {
+            "label": "Customer",
+            "value": {
+              "field": "customerName"
+            }
+          },
+          {
+            "label": "Status",
+            "value": {
+              "field": "status"
+            },
+            "display": "badge"
+          }
+        ],
+        "links": [
+          {
+            "label": "Equipment",
+            "page": "job-equipment",
+            "context": {
+              "jobId": {
+                "field": "id"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "job-equipment": {
+      "surface": "custom.page",
+      "slug": "job-equipment",
+      "title": "Job equipment",
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "views": [
+        {
+          "id": "items",
+          "kind": "list",
+          "title": "Equipment on this job",
+          "collection": "equipment",
+          "where": {
+            "jobId": {
+              "context": "jobId"
+            }
+          },
+          "fields": [
+            {
+              "label": "Name",
+              "value": {
+                "field": "name"
+              }
+            },
+            {
+              "label": "Serial",
+              "value": {
+                "field": "serial"
+              }
+            },
+            {
+              "label": "Status",
+              "value": {
+                "field": "status"
+              },
+              "display": "badge"
+            },
+            {
+              "label": "Notes",
+              "value": {
+                "field": "notes"
+              }
+            }
+          ],
+          "links": [
+            {
+              "label": "Edit",
+              "page": "equipment-edit",
+              "context": {
+                "recordId": {
+                  "record": "id"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "add",
+          "kind": "create",
+          "title": "Add equipment",
+          "collection": "equipment",
+          "anchor": {
+            "context": "jobId"
+          },
+          "fields": [
+            {
+              "field": "name",
+              "label": "Name"
+            },
+            {
+              "field": "serial",
+              "label": "Serial number"
+            },
+            {
+              "field": "status",
+              "label": "Status",
+              "options": {
+                "ok": "OK",
+                "needs_attention": "Needs attention",
+                "out_of_service": "Out of service"
+              }
+            },
+            {
+              "field": "notes",
+              "label": "Notes"
+            }
+          ],
+          "submitLabel": "Add equipment"
+        }
+      ]
+    },
+    "equipment-edit": {
+      "surface": "custom.page",
+      "slug": "equipment-edit",
+      "title": "Edit equipment",
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "views": [
+        {
+          "id": "item",
+          "kind": "edit",
+          "collection": "equipment",
+          "record": {
+            "context": "recordId"
+          },
+          "fields": [
+            {
+              "field": "name",
+              "label": "Name"
+            },
+            {
+              "field": "serial",
+              "label": "Serial number"
+            },
+            {
+              "field": "status",
+              "label": "Status",
+              "options": {
+                "ok": "OK",
+                "needs_attention": "Needs attention",
+                "out_of_service": "Out of service"
+              }
+            },
+            {
+              "field": "notes",
+              "label": "Notes"
+            }
+          ],
+          "submitLabel": "Save equipment",
+          "links": [
+            {
+              "label": "Back to the job's equipment",
+              "page": "job-equipment",
+              "context": {
+                "jobId": {
+                  "field": "jobId"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "note",
+          "kind": "action",
+          "title": "Log a note on the job",
+          "collection": "equipment",
+          "record": {
+            "context": "recordId"
+          },
+          "steps": [
+            {
+              "id": "note",
+              "action": "jobs.addInternalNote",
+              "input": {
+                "jobId": {
+                  "field": "jobId"
+                },
+                "text": {
+                  "input": "note"
+                }
+              }
+            }
+          ],
+          "fields": [
+            {
+              "input": "note",
+              "label": "Internal note"
+            }
+          ],
+          "submitLabel": "Log note"
+        }
+      ]
+    },
+    "equipment-attention": {
+      "surface": "custom.page",
+      "slug": "equipment-attention",
+      "title": "Equipment needing attention",
+      "navigation": {
+        "label": "Equipment needing attention",
+        "order": 21
+      },
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "view": {
+        "kind": "list",
+        "collection": "equipment",
+        "where": {
+          "status": {
+            "const": "needs_attention"
+          }
+        },
+        "fields": [
+          {
+            "label": "Name",
+            "value": {
+              "field": "name"
+            }
+          },
+          {
+            "label": "Serial",
+            "value": {
+              "field": "serial"
+            }
+          },
+          {
+            "label": "Job",
+            "value": {
+              "field": "jobId"
+            }
+          },
+          {
+            "label": "Notes",
+            "value": {
+              "field": "notes"
+            }
+          }
+        ],
+        "links": [
+          {
+            "label": "Edit",
+            "page": "equipment-edit",
+            "context": {
+              "recordId": {
+                "record": "id"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

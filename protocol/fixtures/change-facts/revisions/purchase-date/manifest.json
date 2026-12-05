@@ -1,0 +1,83 @@
+{
+  "description": "Equipment management: the equipment used on each job (name, serial number, condition and notes), added and edited from the job, plus a list of equipment needing attention across jobs.",
+  "id": "equipment-management",
+  "logic": {},
+  "pages": {
+    "equipment": {
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "navigation": {
+        "label": "Equipment",
+        "order": 20
+      },
+      "slug": "equipment",
+      "surface": "custom.page",
+      "title": "Equipment",
+      "ui": {
+        "digest": "sha256:36aab5c3d0ff463b3b7453fd3f2105a0968c0dd3b0afab9035c4380c4633a55d",
+        "path": "pages/equipment.json"
+      }
+    },
+    "equipment-attention": {
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "navigation": {
+        "label": "Equipment needing attention",
+        "order": 21
+      },
+      "slug": "equipment-attention",
+      "surface": "custom.page",
+      "title": "Equipment needing attention",
+      "ui": {
+        "digest": "sha256:affdb77d07261c43fd00f4b1359acd9204b49b8e914fba530fd0e6cc5b7b5a45",
+        "path": "pages/equipment-attention.json"
+      }
+    },
+    "equipment-edit": {
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "slug": "equipment-edit",
+      "surface": "custom.page",
+      "title": "Edit equipment",
+      "ui": {
+        "digest": "sha256:becebee03af24ef917abe175beace3cd57bf7ac0a5c9836ef711a003f2b14959",
+        "path": "pages/equipment-edit.json"
+      }
+    },
+    "job-equipment": {
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "slug": "job-equipment",
+      "surface": "custom.page",
+      "title": "Job equipment",
+      "ui": {
+        "digest": "sha256:0be90439978b16baf5ad803613cc890d0ae2e9b867390a879e09abddc62f6602",
+        "path": "pages/job-equipment.json"
+      }
+    }
+  },
+  "permissions": ["jobs.read"],
+  "protocol": 1,
+  "requires": {
+    "actions": {},
+    "components": {},
+    "hooks": {},
+    "pageSurfaces": {
+      "custom.page": "^1.0.0"
+    },
+    "resources": {
+      "jobs.list": "^1.0.0"
+    },
+    "slots": {}
+  },
+  "storage": {
+    "digest": "sha256:dd73ea11fc6c08c9f636e24ce90bb01631c72d21dd27f8497615b5014e8c89be",
+    "path": "storage.json"
+  },
+  "ui": {},
+  "version": "1.1.0"
+}

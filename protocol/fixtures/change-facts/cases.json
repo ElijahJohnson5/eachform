@@ -1,0 +1,45 @@
+{
+  "$comment": "Change facts derivation cases (ADR-0027), asserted by crates/protocol/tests/change_facts.rs. `revisions/<name>/` is the feature bundle that `eachform plan build plans/<name>.plan.json --catalog catalog.json --contract contract.json --out revisions/<name>` writes (the reference app's catalog and contract at the time; `base` is the reference equipment-management plan, the others are the adaptive experience plan's §6.3 changes to it). Each case derives the facts of going from `installed` (null: nothing installed) to `candidate`; `expected` is the resulting document, a valid change-facts fixture.",
+  "cases": {
+    "first-publish": {
+      "installed": null,
+      "candidate": "base",
+      "expected": "valid/change-facts/first-publish.json"
+    },
+    "rename-serial": {
+      "installed": "base",
+      "candidate": "rename-serial",
+      "expected": "valid/change-facts/rename-serial.json"
+    },
+    "purchase-date": {
+      "installed": "base",
+      "candidate": "purchase-date",
+      "expected": "valid/change-facts/purchase-date.json"
+    },
+    "internal-note": {
+      "installed": "base",
+      "candidate": "internal-note",
+      "expected": "valid/change-facts/internal-note.json"
+    },
+    "record-inspection": {
+      "installed": "base",
+      "candidate": "record-inspection",
+      "expected": "valid/change-facts/record-inspection.json"
+    },
+    "technician-audience": {
+      "installed": "base",
+      "candidate": "technician-audience",
+      "expected": "valid/change-facts/technician-audience.json"
+    },
+    "required-notes": {
+      "installed": "base",
+      "candidate": "required-notes",
+      "expected": "valid/change-facts/required-notes.json"
+    },
+    "restore-before-purchase-date": {
+      "installed": "purchase-date",
+      "candidate": "base",
+      "expected": "valid/change-facts/restore-before-purchase-date.json"
+    }
+  }
+}

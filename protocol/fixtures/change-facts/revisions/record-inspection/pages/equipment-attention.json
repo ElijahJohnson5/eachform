@@ -1,0 +1,65 @@
+{
+  "data": {
+    "view": {
+      "query": {
+        "collection": "equipment",
+        "limit": 50,
+        "where": {
+          "status": "needs_attention"
+        }
+      }
+    }
+  },
+  "protocol": 1,
+  "root": {
+    "item": {
+      "children": [
+        {
+          "items": [
+            {
+              "label": "Name",
+              "value": {
+                "bind": "item.body.name"
+              }
+            },
+            {
+              "label": "Serial",
+              "value": {
+                "bind": "item.body.serial"
+              }
+            },
+            {
+              "label": "Job",
+              "value": {
+                "bind": "item.body.jobId"
+              }
+            },
+            {
+              "label": "Notes",
+              "value": {
+                "bind": "item.body.notes"
+              }
+            }
+          ],
+          "type": "keyValue"
+        },
+        {
+          "context": {
+            "recordId": {
+              "bind": "item.id"
+            }
+          },
+          "label": "Edit",
+          "page": "equipment-edit",
+          "type": "link"
+        }
+      ],
+      "gap": "sm",
+      "type": "stack"
+    },
+    "items": {
+      "bind": "data.view.items"
+    },
+    "type": "list"
+  }
+}

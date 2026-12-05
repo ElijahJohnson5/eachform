@@ -1,0 +1,71 @@
+{
+  "data": {
+    "view": {
+      "input": {},
+      "resource": "jobs.list"
+    }
+  },
+  "protocol": 1,
+  "root": {
+    "item": {
+      "children": [
+        {
+          "children": [
+            {
+              "items": [
+                {
+                  "label": "Job",
+                  "value": {
+                    "bind": "item.title"
+                  }
+                },
+                {
+                  "label": "Customer",
+                  "value": {
+                    "bind": "item.customerName"
+                  }
+                }
+              ],
+              "type": "keyValue"
+            },
+            {
+              "children": [
+                {
+                  "tone": "muted",
+                  "type": "text",
+                  "value": "Status"
+                },
+                {
+                  "type": "badge",
+                  "value": {
+                    "bind": "item.status"
+                  }
+                }
+              ],
+              "gap": "sm",
+              "type": "stack"
+            }
+          ],
+          "gap": "sm",
+          "type": "stack"
+        },
+        {
+          "context": {
+            "jobId": {
+              "bind": "item.id"
+            }
+          },
+          "label": "Equipment",
+          "page": "job-equipment",
+          "type": "link"
+        }
+      ],
+      "gap": "sm",
+      "type": "stack"
+    },
+    "items": {
+      "bind": "data.view.items"
+    },
+    "type": "list"
+  }
+}

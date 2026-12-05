@@ -49,8 +49,9 @@ pub use canonical::{
     CanonicalizeError, DIGEST_PREFIX, Digest, canonical_json, digest_bytes, digest_json,
 };
 pub use change_facts::{
-    AudienceChange, CHANGE_FACTS_VERSION, CapabilityUse, ChangeFacts, FACT_KINDS, Fact,
-    GuardChange, PresentationChange, Reserved, RevisionRef, SchemaIssue,
+    AudienceChange, Authority, CHANGE_FACTS_VERSION, CapabilityUse, ChangeFacts, ChangeFactsError,
+    FACT_KINDS, Fact, GuardChange, PresentationChange, Reserved, Revision, RevisionRef,
+    SchemaIssue, change_facts_digest, derive_change_facts,
 };
 pub use checks::{
     BUILT_MANIFEST_PATH, MAX_PATH_SEGMENTS, MAX_SOURCE_BUNDLE_BYTES, MAX_SOURCE_FILE_BYTES,
