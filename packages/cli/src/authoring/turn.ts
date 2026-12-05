@@ -5,6 +5,7 @@
  */
 
 import type { PlanDiagnostic } from '../plan/check.ts';
+import { AdapterUnavailableError } from './adapter.ts';
 import type { AuthoringAdapter, ConversationLine, RepairAttempt } from './adapter.ts';
 import type { Brief } from './brief.ts';
 import { parseAuthoringResult } from './result.ts';
@@ -107,7 +108,14 @@ export async function runTurn(inputs: TurnInputs): Promise<TurnOutcome> {
         inputs.signal,
       );
     } catch (error) {
-      const reason = error instanceof Error && error.name !== 'Error' ? error.name : 'no answer';
+      // An adapter's own error carries a safe description (kind and HTTP status, never the
+      // provider's body or the key); anything else is named by its class only.
+      const reason =
+        error instanceof AdapterUnavailableError
+          ? error.message.slice(0, 120)
+          : error instanceof Error && error.name !== 'Error'
+            ? error.name
+            : 'no answer';
       return {
         kind: 'invalid',
         reason: 'unavailable',
