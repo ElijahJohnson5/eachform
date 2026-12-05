@@ -140,7 +140,8 @@ function envelope(reply: ScriptReply, request: AuthoringRequest): unknown {
         notes: [],
       };
     case 'plan': {
-      const plan = applyPatch(basePlan(request), reply.patch);
+      // Scripts patch plans as authored: a saved draft is stored normalized (ADR-0029).
+      const plan = applyPatch(singleViews(structuredClone(basePlan(request))), reply.patch);
       // The engine pins drafts itself; a scripted plan pins what the brief says, like a model.
       if (isRecord(plan)) plan['pins'] = request.brief.document['pins'];
       return {

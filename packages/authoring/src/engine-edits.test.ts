@@ -381,5 +381,13 @@ describe('model turns', () => {
       { opsVersion: 1, ops: [expect.objectContaining({ op: 'replacePlan' })] },
     ]);
     expect(view(engine, conversation).draft?.version).toBe(1);
+    // A refinement patches the saved draft, which is stored normalized.
+    const refined = await say(
+      engine,
+      conversation,
+      'Change the navigation label to Shop: out of service and show the serial number first.',
+    );
+    expect(view(engine, refined).turns.at(-1)?.kind).toBe('draft');
+    expect(view(engine, refined).draft?.version).toBe(2);
   });
 });
