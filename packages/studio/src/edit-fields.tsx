@@ -5,13 +5,14 @@
 // back), hide, show again, and "+ Field". Each gesture is one operation batch.
 
 import { useId, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { AddFieldForm } from './edit-inline.tsx';
 import { InlineName } from './edit-inline.tsx';
-import { addField, hide, moved, renameField, reorder, show } from './edit-ops.ts';
+import { addField, hide, renameField, reorder, show } from './edit-ops.ts';
 import type { Batch } from './edit-ops.ts';
-import type { OutlineField, OutlinePage, OutlineView } from './types.ts';
+import { useReorder } from './edit-reorder.ts';
+import type { OutlinePage, OutlineView } from './types.ts';
 import { Icon } from './ui.tsx';
 
 const VIEW_WORDS: Readonly<Record<string, string>> = {
@@ -20,6 +21,7 @@ const VIEW_WORDS: Readonly<Record<string, string>> = {
   edit: 'Edit form',
   create: 'New-record form',
   action: 'Form',
+  summary: 'Summary',
 };
 
 /** How a view is named in edit mode: its title, or what kind of view it is. */
@@ -44,59 +46,17 @@ export function ViewFields({
 }): ReactNode {
   const hintId = useId();
   const [adding, setAdding] = useState(false);
-  /** A field picked up with the keyboard, and where it is now. */
-  const [grabbed, setGrabbed] = useState<{ readonly key: string; readonly order: string[] } | null>(
-    null,
-  );
-  const [dragged, setDragged] = useState<string | null>(null);
   const keys = view.fields.map((field) => field.key);
-  const order = grabbed?.order ?? keys;
   const byKey = new Map(view.fields.map((field) => [field.key, field]));
-  const labelOf = (key: string) => byKey.get(key)?.label ?? key;
-
-  const commit = (next: readonly string[]) => {
-    if (next.join('\n') !== keys.join('\n')) onEdit(reorder(page, view, next));
-  };
-
-  const onHandleKey = (event: KeyboardEvent<HTMLButtonElement>, field: OutlineField) => {
-    if (busy) return;
-    if (event.key === ' ' || event.key === 'Enter') {
-      event.preventDefault();
-      if (!grabbed) {
-        setGrabbed({ key: field.key, order: keys });
-        announce(
-          `Picked up ${field.label}. Use the up and down arrow keys to move it, Space to drop it, Escape to cancel.`,
-        );
-        return;
-      }
-      const position = grabbed.order.indexOf(grabbed.key) + 1;
-      announce(
-        `Dropped ${labelOf(grabbed.key)} at position ${position} of ${grabbed.order.length}.`,
-      );
-      setGrabbed(null);
-      commit(grabbed.order);
-      return;
-    }
-    if (!grabbed) return;
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      setGrabbed(null);
-      announce(`${labelOf(grabbed.key)} stays where it was.`);
-      return;
-    }
-    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    const from = grabbed.order.indexOf(grabbed.key);
-    const to = Math.max(0, Math.min(grabbed.order.length - 1, from + step));
-    if (to === from) return;
-    setGrabbed({ key: grabbed.key, order: moved(grabbed.order, from, to) });
-    announce(`${labelOf(grabbed.key)}: position ${to + 1} of ${grabbed.order.length}.`);
-    // Keep focus on the moved handle.
-    requestAnimationFrame(() =>
-      document.getElementById(`${hintId}-handle-${grabbed.key}`)?.focus(),
-    );
-  };
+  const reorderer = useReorder({
+    keys,
+    labelOf: (key) => byKey.get(key)?.label ?? key,
+    busy,
+    idPrefix: hintId,
+    commit: (next) => onEdit(reorder(page, view, next)),
+    announce,
+  });
+  const { order } = reorderer;
 
   return (
     <section className="ef-edit-view" aria-label={viewName(view)}>
@@ -109,42 +69,24 @@ export function ViewFields({
         {order.map((key, index) => {
           const field = byKey.get(key);
           if (!field) return null;
-          const lifted = grabbed?.key === key;
+          const lifted = reorderer.lifted === key;
           return (
             <li
               key={key}
-              className={`ef-edit-field${lifted ? ' ef-edit-field--lifted' : ''}${dragged === key ? ' ef-edit-field--dragging' : ''}`}
+              className={`ef-edit-field${lifted ? ' ef-edit-field--lifted' : ''}${reorderer.dragged === key ? ' ef-edit-field--dragging' : ''}`}
               data-testid="edit-field"
-              draggable={!busy && grabbed === null}
-              onDragStart={(event) => {
-                setDragged(key);
-                event.dataTransfer.effectAllowed = 'move';
-                event.dataTransfer.setData('text/plain', key);
-              }}
-              onDragEnd={() => setDragged(null)}
-              onDragOver={(event) => {
-                if (dragged !== null) event.preventDefault();
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                if (dragged === null || dragged === key) return;
-                const from = keys.indexOf(dragged);
-                setDragged(null);
-                commit(moved(keys, from, index));
-              }}
+              {...reorderer.dragProps(key, index)}
             >
               <button
                 type="button"
-                id={`${hintId}-handle-${key}`}
+                id={reorderer.handleId(key)}
                 className="ef-edit-field__handle"
                 aria-label={`Move ${field.label}, position ${index + 1} of ${order.length}`}
                 aria-describedby={hintId}
                 aria-pressed={lifted}
                 aria-disabled={busy || undefined}
-                onKeyDown={(event) => onHandleKey(event, field)}
-                onBlur={() => {
-                  if (lifted) setGrabbed(null);
-                }}
+                onKeyDown={(event) => reorderer.onHandleKey(event, key)}
+                onBlur={() => reorderer.onHandleBlur(key)}
               >
                 <Icon name="grip" />
               </button>
