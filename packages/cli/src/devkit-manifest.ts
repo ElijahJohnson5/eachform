@@ -8,6 +8,7 @@ import { isAbsolute, join, normalize, sep } from 'node:path';
 import { ProtocolError, digestJson, parseDocument } from '@eachform/protocol';
 import type { Digest } from '@eachform/protocol';
 
+import type { LocalPins } from './devkit-local.ts';
 import { CliError, printable } from './errors.ts';
 import { openTar } from './tar.ts';
 
@@ -61,6 +62,8 @@ export interface KitPins {
   readonly sdk: Readonly<Record<string, Digest>>;
   /** Feature ID → manifest digest. */
   readonly fixtures: Readonly<Record<string, Digest>>;
+  /** The local stack (`eachform dev --local`), when the kit has one. */
+  readonly local?: LocalPins;
 }
 
 // --- Small checks ------------------------------------------------------------------------------

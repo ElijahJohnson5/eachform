@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 
 import type { Digest } from '@eachform/protocol';
 
+import { parseLocalPins } from './devkit-local.ts';
 import type { KitPins } from './devkit.ts';
 import { CliError, printable } from './errors.ts';
 
@@ -64,11 +65,13 @@ function parsePins(value: unknown, what: string): KitPins {
   if (id === undefined || archive === undefined || Object.keys(image).length !== 2) {
     throw new CliError(`${what}.runtimeImage must have exactly id and archive`);
   }
+  const local = parseLocalPins(value['local'], `${what}.local`);
   return {
     kit: typeof value['kit'] === 'string' ? value['kit'] : 'unknown',
     runtimeImage: { id, archive },
     sdk: digests(value['sdk'], `${what}.sdk`),
     fixtures: digests(value['fixtures'], `${what}.fixtures`),
+    ...(local === undefined ? {} : { local }),
   };
 }
 

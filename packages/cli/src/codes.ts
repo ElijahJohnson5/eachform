@@ -67,6 +67,9 @@ export type Code =
   | 'EF0401'
   | 'EF0402'
   | 'EF0403'
+  | 'EF0404'
+  | 'EF0405'
+  | 'EF0406'
   | 'EF0501'
   | 'EF0502'
   | 'EF0503'
@@ -253,9 +256,22 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
     title: 'dev kit not trusted',
     fix: 'Run `eachform dev trust`, review what it pins, and commit eachform.json.',
   },
+  // Retired with E7-c (`eachform dev --local` exists now); kept reserved.
   EF0403: {
     title: 'local control plane not available yet',
     fix: 'Use `eachform dev` (runtime only, linked to a hosted dev environment); --local needs the pinned control-plane images (E7-c).',
+  },
+  EF0404: {
+    title: 'dev kit stale or changed',
+    fix: 'Rebuild the kit from the Eachform checkout your SDK came from (`mise run devkit:pack`), run `eachform dev trust --kit <dir>`, install the SDK from that kit (`npm install <kit>/sdk/*.tgz`) and commit eachform.json.',
+  },
+  EF0405: {
+    title: 'dev kit has no local stack',
+    fix: 'Use a kit built with the local stack images (`mise run devkit:pack` builds them), then run `eachform dev trust`.',
+  },
+  EF0406: {
+    title: 'local stack failed',
+    fix: 'Read the log lines above (`docker compose -p <project> logs <service>` shows more), fix the cause and run `eachform dev --local` again; `eachform dev down --local --purge` starts from scratch.',
   },
 
   EF0501: {
