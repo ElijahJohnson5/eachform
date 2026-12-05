@@ -211,6 +211,8 @@ export interface OutlineField {
   readonly field: string | null;
   /** The entry as the plan has it (sent back whole when the view's fields change). */
   readonly entry: Readonly<Record<string, unknown>>;
+  /** A choice field's choices, in declared order (absent: not a choice field). */
+  readonly choices?: readonly { readonly value: string; readonly label: string }[];
 }
 
 export interface OutlineView {

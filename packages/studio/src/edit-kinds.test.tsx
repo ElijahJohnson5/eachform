@@ -28,7 +28,17 @@ const OUTLINE: DraftOutline = {
           kind: 'list',
           title: null,
           collection: 'tasks',
-          fields: [field('title', 'Title'), field('due', 'Due date')],
+          fields: [
+            field('title', 'Title'),
+            field('due', 'Due date'),
+            {
+              ...field('priority', 'Priority'),
+              choices: [
+                { value: 'low', label: 'Low' },
+                { value: 'high', label: 'High' },
+              ],
+            },
+          ],
           hidden: [],
           canAddField: true,
           requiredAllowed: false,
@@ -206,6 +216,38 @@ describe('"+ Field" field kinds', () => {
           view: 'items',
           where: { jobId: { context: 'jobId' } },
           sort: { field: 'due', direction: 'desc' },
+        },
+      ],
+    });
+  });
+
+  it('adds a choice to a choice field, and refuses one it already has', async () => {
+    const { onEdit, edit } = panel();
+    const list = within(edit).getByRole('region', { name: 'List' });
+    const open = within(list).getByRole('button', { name: 'Add a choice to Priority' });
+    await userEvent.click(open);
+    expect(open.getAttribute('aria-expanded')).toBe('true');
+    const form = within(list).getByRole('form', { name: 'New choice for Priority' });
+    const box = within(form).getByLabelText('New choice');
+    within(form).getByText('Added after “Low”, “High”.');
+    await userEvent.type(box, 'high');
+    within(form).getByText('“Priority” already has this choice.');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(within(form).getByRole('button', { name: 'Add choice' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    await userEvent.clear(box);
+    await userEvent.type(box, 'Urgent{Enter}');
+    expect(onEdit).toHaveBeenCalledWith({
+      opsVersion: 1,
+      ops: [
+        {
+          op: 'addEnumValue',
+          collection: 'tasks',
+          field: 'priority',
+          value: 'urgent',
+          label: 'Urgent',
         },
       ],
     });

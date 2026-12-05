@@ -2400,8 +2400,14 @@
   stroke-width: 3;
 }
 
-.ef-edit-field__hide {
+.ef-edit-field__hide,
+.ef-edit-field__choice {
   flex: none;
+}
+
+.ef-edit-field__choice[aria-expanded='true'] {
+  background: var(--ef-color-accent-soft);
+  color: var(--ef-color-accent);
 }
 
 .ef-edit-hidden {

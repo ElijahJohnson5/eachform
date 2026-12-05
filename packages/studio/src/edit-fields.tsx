@@ -7,9 +7,10 @@
 import { useId, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
+import { AddChoiceForm } from './add-choice-form.tsx';
 import { AddFieldForm } from './add-field-form.tsx';
 import { InlineName } from './edit-inline.tsx';
-import { addField, hide, moved, renameField, reorder, show } from './edit-ops.ts';
+import { addChoice, addField, hide, moved, renameField, reorder, show } from './edit-ops.ts';
 import type { Batch } from './edit-ops.ts';
 import { ListOrderPicker } from './list-order.tsx';
 import type { DraftOutline, OutlineField, OutlinePage, OutlineView } from './types.ts';
@@ -48,6 +49,8 @@ export function ViewFields({
 }): ReactNode {
   const hintId = useId();
   const [adding, setAdding] = useState(false);
+  /** The choice field a new choice is being written for. */
+  const [choosing, setChoosing] = useState<string | null>(null);
   /** A field picked up with the keyboard, and where it is now. */
   const [grabbed, setGrabbed] = useState<{ readonly key: string; readonly order: string[] } | null>(
     null,
@@ -159,6 +162,20 @@ export function ViewFields({
                 disabled={busy}
                 onRename={(label) => onEdit(renameField(page, view, field, label))}
               />
+              {field.choices ? (
+                <button
+                  type="button"
+                  className="ef-icon-button ef-edit-field__choice"
+                  aria-label={`Add a choice to ${field.label}`}
+                  aria-expanded={choosing === key}
+                  aria-disabled={busy || undefined}
+                  onClick={() => {
+                    if (!busy) setChoosing(choosing === key ? null : key);
+                  }}
+                >
+                  <Icon name="plus" />
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="ef-icon-button ef-edit-field__hide"
@@ -174,6 +191,20 @@ export function ViewFields({
           );
         })}
       </ol>
+      {choosing !== null && byKey.get(choosing)?.choices ? (
+        <AddChoiceForm
+          field={byKey.get(choosing)?.label ?? ''}
+          choices={byKey.get(choosing)?.choices ?? []}
+          disabled={busy}
+          onCancel={() => setChoosing(null)}
+          onAdd={(label) => {
+            const field = byKey.get(choosing);
+            const batch = field ? addChoice(view, field, label) : null;
+            if (batch) onEdit(batch);
+            setChoosing(null);
+          }}
+        />
+      ) : null}
       {view.hidden.length > 0 ? (
         <div className="ef-edit-hidden">
           <p className="ef-edit-hidden__title">Hidden here</p>

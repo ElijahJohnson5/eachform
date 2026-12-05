@@ -134,6 +134,23 @@ export function addField(
   return batch({ ...add, showIn: [{ page: page.id, view: view.id }] });
 }
 
+/**
+ * A new choice for a choice field (ADR-0035: additive, even once published), last, reading as
+ * written; `null` when it is empty or already one of the field's choices.
+ */
+export function addChoice(view: OutlineView, field: OutlineField, label: string): Batch | null {
+  const value = choiceValue(label);
+  if (!view.collection || field.field === null || value === '') return null;
+  if (field.choices?.some((choice) => choice.value === value)) return null;
+  return batch({
+    op: 'addEnumValue',
+    collection: view.collection,
+    field: field.field,
+    value,
+    label: label.trim(),
+  });
+}
+
 /** A list's order: by `sort`, or by when records were added (`null`); its filter stays. */
 export function sortList(
   page: OutlinePage,
