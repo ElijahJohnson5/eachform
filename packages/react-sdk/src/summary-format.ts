@@ -13,7 +13,7 @@ export interface MeasureFormat {
 
 /** A measure's number as text. */
 export interface FormattedMeasure {
-  /** Short text for the eye: `1,284`, `$4,200.00`, `$42,000`, `$4.2M`, `1,000+`, `—`. */
+  /** Short text for the eye: `1,284`, `$4,200.00`, `$42,000.50`, `$4.2M`, `1,000+`, `—`. */
   readonly display: string;
   /** Full text for assistive technology and tooltips: `At least 1,000`, `$4,236,512.40`. */
   readonly exact: string;
@@ -22,10 +22,12 @@ export interface FormattedMeasure {
 /** Shown for a number that is not available (a sum too large to be exact). */
 export const NOT_AVAILABLE = 'Not available';
 
-/** From this size on, values are shortened (`4.2M`). */
+/**
+ * From this size on, values are shortened (`4.2M`, `$4.2M`). Below it every number is exact, and
+ * money always keeps its minor digits (`$17,027.00` beside `$1,800.00`), so tiles side by side
+ * never mix `$17,027` with `$1,800.00`: one rule for every strip and breakdown.
+ */
 const COMPACT_FROM = 1_000_000;
-/** From this many major units on, money drops its minor digits (`$42,000`). */
-const WHOLE_MONEY_FROM = 10_000;
 
 /** Digits of `currency`'s minor unit (2 for USD, 0 for JPY), or `null` for an unusable code. */
 export function currencyDigits(currency: string): number | null {
@@ -63,17 +65,13 @@ function money(minor: number, currency: string, digits: number): FormattedMeasur
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
-  const size = Math.abs(amount);
-  if (size < WHOLE_MONEY_FROM) return { display: exact, exact };
-  const display =
-    size < COMPACT_FROM
-      ? numberText(amount, { ...base, maximumFractionDigits: 0, roundingMode: 'trunc' })
-      : numberText(amount, {
-          ...base,
-          notation: 'compact',
-          maximumFractionDigits: 1,
-          roundingMode: 'trunc',
-        });
+  if (Math.abs(amount) < COMPACT_FROM) return { display: exact, exact };
+  const display = numberText(amount, {
+    ...base,
+    notation: 'compact',
+    maximumFractionDigits: 1,
+    roundingMode: 'trunc',
+  });
   return { display, exact };
 }
 

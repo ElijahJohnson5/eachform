@@ -26,7 +26,7 @@ describe('formatMeasure', () => {
       exact: '$4,200.00',
     });
     expect(formatMeasure(4_200_050, usd, false)).toEqual({
-      display: '$42,000',
+      display: '$42,000.50',
       exact: '$42,000.50',
     });
     expect(formatMeasure(423_651_240, usd, false)).toEqual({

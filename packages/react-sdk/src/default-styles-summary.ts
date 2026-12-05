@@ -22,7 +22,9 @@ export const summaryStyles = `/* Summaries: a strip of labelled numbers, then ra
 }
 
 /* One strip, divided by hairlines: the 1px gaps show the line colour behind the tiles. Tiles
-   wrap and stretch, so a short last row leaves no empty cell. */
+   wrap and stretch, so a short last row leaves no empty cell. A tile never shrinks below its
+   value (a flex item's automatic minimum is its min-content, and the value does not wrap): when
+   the strip is too narrow for its numbers it puts fewer tiles on a row instead of clipping. */
 .eachform-summary__tiles {
   display: flex;
   flex-wrap: wrap;
@@ -40,7 +42,6 @@ export const summaryStyles = `/* Summaries: a strip of labelled numbers, then ra
   flex: 1 1 9.5rem;
   flex-direction: column;
   gap: 2px;
-  min-width: 0;
   padding: 14px 16px 16px;
   background: var(--eachform-color-surface, #ffffff);
 }
@@ -87,7 +88,7 @@ export const summaryStyles = `/* Summaries: a strip of labelled numbers, then ra
 
 .eachform-summary__groups {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: 16px;
 }
 
@@ -205,6 +206,13 @@ export const summaryStyles = `/* Summaries: a strip of labelled numbers, then ra
 
   .eachform-summary__bar {
     grid-column: 1 / -1;
+  }
+}
+
+/* Very narrow (a side panel): smaller figures, so most values still sit two to a row. */
+@container (max-width: 280px) {
+  .eachform-summary__value {
+    font-size: 1.25em;
   }
 }
 
