@@ -58,8 +58,23 @@ import type {
 } from '@eachform/protocol';
 
 import { actionForm, stepActions } from './action-lower.ts';
-import { bindingKind, isResourceView, isSummaryView, pageViews } from './binding.ts';
+import {
+  bindingKind,
+  isComputedValue,
+  isResourceView,
+  isSummaryView,
+  pageViews,
+} from './binding.ts';
 import { controlFor } from './controls.ts';
+import {
+  binderAt,
+  computedFormat,
+  formBinder,
+  formChildren,
+  formUsesExpressions,
+  lowerComputation,
+  lowerCondition,
+} from './expression-lower.ts';
 import { choiceFormat, displayFormat, kindControlNode } from './kind-lower.ts';
 import { summaryView } from './lower-summary.ts';
 import { referenceSource } from './references.ts';
@@ -151,24 +166,42 @@ function fieldsNode(fields: readonly DisplayField[], scope: Scope): unknown {
     if (rows.length > 0) children.push({ type: 'keyValue', items: rows });
     rows = [];
   };
+  const bind = binderAt(scope.prefix, scope.record);
   for (const field of fields) {
-    const value = expression(field.value, scope);
+    // Computed values and conditions (ADR-0037): `expression-lower.ts`.
+    const shown = field.value;
+    const computed = isComputedValue(shown)
+      ? lowerComputation(shown.compute, bind, scope.properties ?? {})
+      : undefined;
+    const binding = isComputedValue(shown) ? undefined : shown;
+    const value = binding === undefined ? computed?.expression : expression(binding, scope);
+    const when =
+      field.visibleWhen === undefined ? undefined : lowerCondition(field.visibleWhen, bind.field);
     if (field.display === 'badge') {
       flush();
-      children.push({
+      const node = {
         type: 'stack',
         gap: 'sm',
         children: [
           { type: 'text', value: field.label, tone: 'muted' },
           { type: 'badge', value },
         ],
-      });
+      };
+      // oxlint-disable-next-line unicorn/no-thenable -- a UI tree `when` node
+      children.push(when === undefined ? node : { type: 'when', test: when, then: node });
     } else {
       const format =
-        (scope.record && scope.properties !== undefined
-          ? displayFormat(field.value, scope.properties, scope.reference)
-          : undefined) ?? choiceFormat(field.options);
-      rows.push({ label: field.label, value, ...(format === undefined ? {} : { format }) });
+        binding === undefined
+          ? computed && computedFormat(computed.type)
+          : ((scope.record && scope.properties !== undefined
+              ? displayFormat(binding, scope.properties, scope.reference)
+              : undefined) ?? choiceFormat(field.options));
+      rows.push({
+        label: field.label,
+        value,
+        ...(format === undefined ? {} : { format }),
+        ...(when === undefined ? {} : { when }),
+      });
     }
   }
   flush();
@@ -254,6 +287,25 @@ function controls(
         return { type: 'checkbox', ...base, ...value };
     }
   });
+}
+
+/** A form's children: its controls, or with conditions and computed values `formChildren`. */
+function formNodes(
+  view: CollectionView,
+  collection: PlanCollection,
+  valuePrefix: string | undefined,
+  reference: ((entity: string) => ReferenceSource) | undefined,
+  key: string,
+): unknown[] {
+  if (!formUsesExpressions(view.fields)) {
+    return controls(view.fields.filter(isEdit), collection, valuePrefix, reference);
+  }
+  return formChildren(
+    view.fields,
+    (field) => controls([field], collection, valuePrefix, reference)[0],
+    formBinder(key),
+    collection.record.properties,
+  );
 }
 
 /** One resource view: its data source and node. */
@@ -354,7 +406,7 @@ function collectionView(
         type: 'form',
         id: key,
         submit: { saveRecord: { collection: name, id } },
-        children: controls(view.fields.filter(isEdit), collection, `data.${key}.body`, reference),
+        children: formNodes(view, collection, `data.${key}.body`, reference, key),
         ...(view.submitLabel === undefined ? {} : { submitLabel: view.submitLabel }),
       };
       return { source: recordSource(), node: withLinks(form, view.links, here, plan) };
@@ -372,7 +424,7 @@ function collectionView(
         type: 'form',
         id: key,
         submit: { createRecord: { collection: name, set } },
-        children: controls(view.fields.filter(isEdit), collection, undefined, reference),
+        children: formNodes(view, collection, undefined, reference, key),
         ...(view.submitLabel === undefined ? {} : { submitLabel: view.submitLabel }),
       };
       const contextOnly: Scope = { prefix: `data.${key}`, record: true };

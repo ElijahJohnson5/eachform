@@ -24,6 +24,7 @@ function fieldsOf(view: PlanView): string {
     .map((entry) => {
       if ('input' in entry) return `${entry.label} [input ${entry.input}]`;
       if ('field' in entry) return `${entry.label} [${entry.field}]`;
+      if ('compute' in entry.value) return `${entry.label} [computed]`;
       const bound = entry.value.field ?? entry.value.record ?? entry.value.context;
       return `${entry.label} [${bound ?? 'value'}]`;
     })
