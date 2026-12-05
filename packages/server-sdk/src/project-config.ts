@@ -107,8 +107,14 @@ export function projectConfig(options: ProjectConfigOptions = {}): ProjectServer
   const env = options.env ?? process.env;
   const cwd = options.cwd ?? process.cwd();
   const named = options.file ?? (env[PROJECT_ENV.file] || undefined);
+  // The file is read at run time from the working directory, never bundled: the comments keep
+  // Next.js (Turbopack) from tracing the whole project into the server output because of it.
   const path =
-    named === undefined ? join(cwd, PROJECT_FILE) : isAbsolute(named) ? named : join(cwd, named);
+    named === undefined
+      ? join(/* turbopackIgnore: true */ cwd, PROJECT_FILE)
+      : isAbsolute(named)
+        ? named
+        : join(/* turbopackIgnore: true */ cwd, named);
   const file = readProjectFile(path);
   const appId = env[PROJECT_ENV.app] || file?.app;
   const environment = env[PROJECT_ENV.environment] || file?.environment;
