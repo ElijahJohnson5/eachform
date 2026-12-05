@@ -4,7 +4,12 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { catalogKinds, unstyledKinds } from './doctor-kinds.ts';
+import {
+  catalogConditions,
+  catalogKinds,
+  unmappedNextToInput,
+  unstyledKinds,
+} from './doctor-kinds.ts';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -37,6 +42,20 @@ describe('doctor: field kind components', () => {
       'src/server/other.ts': 'export const MoneyInput = 1;\n',
     });
     expect(unstyledKinds(root, KINDS)).toEqual(['MoneyInput', 'ReferenceSelect']);
+  });
+
+  it('asks for Reveal when the catalog supports conditions and inputs are styled (ADR-0037)', () => {
+    expect(catalogConditions({ storage: { expressions: ['conditions', 'computed'] } })).toBe(true);
+    expect(catalogConditions({ storage: { expressions: ['computed'] } })).toBe(false);
+    expect(catalogConditions({ storage: {} })).toBe(false);
+    const styled = app({
+      'src/ui/components.tsx': `'use client';\nexport const ui = { Input: () => null };\n`,
+    });
+    expect(unmappedNextToInput(styled, ['Reveal'])).toEqual(['Reveal']);
+    const mapped = app({
+      'src/ui/components.tsx': `'use client';\nexport const ui = { Input: () => null, Reveal: () => null };\n`,
+    });
+    expect(unmappedNextToInput(mapped, ['Reveal'])).toEqual([]);
   });
 
   it('says nothing when the app keeps the default controls', () => {
