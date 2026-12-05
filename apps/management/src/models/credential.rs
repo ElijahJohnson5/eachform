@@ -39,10 +39,11 @@ impl CredentialKind {
                 Scope::BuildsWrite,
                 Scope::ReleasesApprove,
                 Scope::InstallationsWrite,
+                Scope::AppsWrite,
             ],
             Self::Runtime => &[Scope::RuntimeSync],
             Self::BuildWorker => &[Scope::BuildLease],
-            Self::StudioBroker => &[Scope::StudioExchange],
+            Self::StudioBroker => &[Scope::StudioExchange, Scope::GuardRolloutsReport],
         }
     }
 }
@@ -65,10 +66,16 @@ pub enum Scope {
     BuildLease,
     #[serde(rename = "studio:exchange")]
     StudioExchange,
+    /// Creating apps and test environments and opting tenants in to Studio (owners; E7-d).
+    #[serde(rename = "apps:write")]
+    AppsWrite,
+    /// A host's own guard-rollout reports for its one environment (ADR-0021 amendment).
+    #[serde(rename = "guard-rollouts:report")]
+    GuardRolloutsReport,
 }
 
 impl Scope {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::ContractsWrite,
         Self::DraftsWrite,
         Self::BuildsWrite,
@@ -77,6 +84,8 @@ impl Scope {
         Self::RuntimeSync,
         Self::BuildLease,
         Self::StudioExchange,
+        Self::AppsWrite,
+        Self::GuardRolloutsReport,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -89,6 +98,8 @@ impl Scope {
             Self::RuntimeSync => "runtime:sync",
             Self::BuildLease => "build:lease",
             Self::StudioExchange => "studio:exchange",
+            Self::AppsWrite => "apps:write",
+            Self::GuardRolloutsReport => "guard-rollouts:report",
         }
     }
 
@@ -96,8 +107,8 @@ impl Scope {
         Self::ALL.into_iter().find(|candidate| candidate.as_str() == scope)
     }
 
-    /// What a user token needs for an ability. Tokens never administer credentials or
-    /// environments; that stays in the signed-in UI.
+    /// What a user token needs for an ability. Tokens never administer credentials; that stays
+    /// in the signed-in UI. `apps:write` lets an owner's token create apps and environments.
     pub const fn for_ability(ability: Ability) -> TokenAccess {
         match ability {
             Ability::View => TokenAccess::Open,
@@ -106,7 +117,8 @@ impl Scope {
             Ability::StartBuilds => TokenAccess::Needs(Self::BuildsWrite),
             Ability::Approve => TokenAccess::Needs(Self::ReleasesApprove),
             Ability::Install => TokenAccess::Needs(Self::InstallationsWrite),
-            Ability::ManageCredentials | Ability::ManageEnvironments => TokenAccess::Never,
+            Ability::ManageEnvironments => TokenAccess::Needs(Self::AppsWrite),
+            Ability::ManageCredentials => TokenAccess::Never,
         }
     }
 }

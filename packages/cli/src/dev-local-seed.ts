@@ -1,21 +1,19 @@
 /**
- * Seeding the local control plane for `eachform dev --local` (ADR-0034), so `link`, `dev` and
- * `doctor` work without a click. DEVELOPMENT ONLY, and it says so wherever it prints:
+ * Provisioning the local control plane for `eachform dev --local` (ADR-0034), so `link`, `dev`
+ * and `doctor` work without a click. DEVELOPMENT ONLY, and it says so wherever it prints.
  *
- * 1. `management eachform:seed-dev` (the command `mise run management:seed` runs; it refuses to
- *    run with APP_ENV=production) creates organization `acme`, the users
- *    `{owner,engineer,publisher,viewer}@acme.test` with the password `password`, and the
- *    platform build-worker token. Its other output (the `fieldservice` sample app and its tokens)
- *    is not used.
- * 2. The CLI then signs in to the Console as `owner@acme.test` over HTTP and does what the owner
- *    would click: create the app and environment named in `eachform.json`, map the dev tenant and
- *    opt it in to Studio, issue a runtime credential, a Studio broker and a CLI token (all five
- *    user scopes, owner role). Only existing Console routes are used, with their validation,
- *    authorization and audit; no database is written behind the app's back.
+ * One command does it: `management eachform:seed-dev --app <app> --environment <env>
+ * [--tenant <id>] [--runtime-credential] [--studio-broker] [--cli-token] [--build-worker] --json`
+ * (it refuses to run with APP_ENV=production). It creates, when missing, organization `acme`, the
+ * users `{owner,engineer,publisher,viewer}@acme.test` with the password `password`, the app, a
+ * test environment and the dev tenant (mapped, Studio on), through the Console's own actions as
+ * the seeded owner (validation, audit), and prints one JSON line with the environment id and the
+ * tokens asked for. Each token it mints replaces the earlier one of the same name, so the CLI asks
+ * only for the tokens it lacks: the others (and the containers holding them) keep working.
  *
- * The tokens go to 0600 files in `.eachform/stack/`. A Console sign-in sends `Sec-Fetch-Site:
- * same-origin` like the browser would, which is how laravel-rust's `PreventRequestForgery` lets
- * a non-browser client through; the Console is only published on 127.0.0.1.
+ * On a warm run nothing is seeded: the stored CLI token still answers `/me`, and the control
+ * plane's own API (`GET /apps/{app}`, `…/tenants`) shows the environment the stored tokens belong
+ * to and the dev tenant opted in to Studio. The tokens go to 0600 files in `.eachform/stack/`.
  */
 
 import { CliError, printable } from './errors.ts';
@@ -24,192 +22,9 @@ export const LOCAL_ORG = 'acme';
 export const LOCAL_OWNER = 'owner@acme.test';
 /** The seeded users' password: a fixed, public dev value (never for anything but the local stack). */
 export const LOCAL_PASSWORD = 'password';
-const USER_SCOPES = [
-  'contracts:write',
-  'drafts:write',
-  'builds:write',
-  'releases:approve',
-  'installations:write',
-];
 
-/** The fetch the seed uses (global fetch; tests fake it). */
+/** The fetch the warm-run checks use (global fetch; tests fake it). */
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
-
-/** The `seed-dev` output line that carries the build-worker token. */
-export function buildWorkerToken(seedOutput: string): string {
-  const line = seedOutput.split('\n').find((l) => l.startsWith('EACHFORM_BUILD_WORKER_TOKEN='));
-  const token = line?.slice('EACHFORM_BUILD_WORKER_TOKEN='.length).trim() ?? '';
-  if (!/^[A-Za-z0-9_.~+/=-]{16,512}$/u.test(token)) {
-    throw new CliError('eachform:seed-dev printed no build-worker token', { code: 'EF0406' });
-  }
-  return token;
-}
-
-interface InertiaPage {
-  readonly component?: string;
-  readonly props?: Record<string, unknown>;
-}
-
-interface Answer {
-  readonly status: number;
-  readonly location: string | undefined;
-  readonly page: InertiaPage | undefined;
-}
-
-function pageOf(body: unknown): InertiaPage {
-  if (typeof body !== 'object' || body === null) return {};
-  const component: unknown = Reflect.get(body, 'component');
-  const props: unknown = Reflect.get(body, 'props');
-  return {
-    ...(typeof component === 'string' ? { component } : {}),
-    ...(typeof props === 'object' && props !== null
-      ? { props: Object.fromEntries(Object.entries(props)) }
-      : {}),
-  };
-}
-
-function cookiesOf(response: Response): [string, string][] {
-  return response.headers.getSetCookie().flatMap((header) => {
-    const pair = header.split(';')[0] ?? '';
-    const at = pair.indexOf('=');
-    return at > 0
-      ? [[pair.slice(0, at).trim(), pair.slice(at + 1).trim()] as [string, string]]
-      : [];
-  });
-}
-
-/** A signed-in Console session (cookie jar, Inertia JSON requests). */
-export class ConsoleSession {
-  private readonly cookies = new Map<string, string>();
-  private version = '';
-  private readonly fetchFn: Fetch;
-  readonly baseUrl: string;
-
-  constructor(fetchFn: Fetch, baseUrl: string) {
-    this.fetchFn = fetchFn;
-    this.baseUrl = baseUrl;
-  }
-
-  private headers(json: boolean): Record<string, string> {
-    const xsrf = this.cookies.get('XSRF-TOKEN');
-    return {
-      accept: 'text/html, application/xhtml+xml',
-      'x-inertia': 'true',
-      'x-inertia-version': this.version,
-      'x-requested-with': 'XMLHttpRequest',
-      // What a same-origin browser page sends (the CSRF middleware's first check).
-      'sec-fetch-site': 'same-origin',
-      origin: this.baseUrl,
-      ...(xsrf === undefined ? {} : { 'x-xsrf-token': decodeURIComponent(xsrf) }),
-      ...(json ? { 'content-type': 'application/json' } : {}),
-      cookie: [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; '),
-    };
-  }
-
-  private async send(method: string, path: string, body?: unknown): Promise<Answer> {
-    let response: Response;
-    try {
-      response = await this.fetchFn(`${this.baseUrl}${path}`, {
-        method,
-        headers: this.headers(body !== undefined),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(30_000),
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-    } catch (error) {
-      throw new CliError(
-        `cannot reach the local Console at ${this.baseUrl} (${error instanceof Error ? error.message : String(error)})`,
-        { code: 'EF0406' },
-      );
-    }
-    for (const [name, value] of cookiesOf(response)) this.cookies.set(name, value);
-    const location =
-      response.headers.get('x-inertia-location') ?? response.headers.get('location') ?? undefined;
-    let page: InertiaPage | undefined;
-    if (response.headers.get('x-inertia') === 'true') {
-      page = pageOf(await response.json());
-    } else {
-      await response.body?.cancel();
-    }
-    return { status: response.status, location, page };
-  }
-
-  /** A request whose redirects are followed (as GETs) to the page they end on. */
-  async request(method: string, path: string, body?: unknown): Promise<Answer> {
-    let answer = await this.send(method, path, body);
-    for (let hops = 0; hops < 5 && answer.status >= 300 && answer.status < 400; hops += 1) {
-      if (answer.location === undefined) break;
-      const next = new URL(answer.location, this.baseUrl);
-      // oxlint-disable-next-line no-await-in-loop -- redirects are sequential
-      answer = await this.send('GET', `${next.pathname}${next.search}`);
-    }
-    if (answer.status === 409 && answer.location !== undefined) {
-      // A new asset version: Inertia answers 409 once; the next request carries the version.
-      answer = await this.send(method, path, body);
-    }
-    return answer;
-  }
-
-  /** The asset version from the first, plain page load (Inertia sends it in the page JSON). */
-  private async bootstrap(): Promise<void> {
-    let response: Response;
-    try {
-      response = await this.fetchFn(`${this.baseUrl}/login`, {
-        method: 'GET',
-        headers: { accept: 'text/html' },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(30_000),
-      });
-    } catch (error) {
-      throw new CliError(
-        `cannot reach the local Console at ${this.baseUrl} (${error instanceof Error ? error.message : String(error)})`,
-        { code: 'EF0406' },
-      );
-    }
-    for (const [name, value] of cookiesOf(response)) this.cookies.set(name, value);
-    const html = await response.text();
-    const version = /"version":"([^"]*)"/u.exec(html)?.[1];
-    if (version !== undefined) this.version = version;
-  }
-
-  /** Signs in (`POST /login`). */
-  async login(email: string, password: string): Promise<void> {
-    await this.bootstrap();
-    const answer = await this.request('POST', '/login', { email, password });
-    if (answer.page?.component === 'auth/Login' || answer.status >= 400) {
-      throw new CliError(`the local Console refused the sign-in of ${email}`, { code: 'EF0406' });
-    }
-  }
-}
-
-function errorsOf(answer: Answer): string {
-  const errors = answer.page?.props?.['errors'];
-  if (typeof errors !== 'object' || errors === null) return '';
-  return Object.entries(errors)
-    .map(([field, message]) => `${field}: ${String(message)}`)
-    .join('; ');
-}
-
-function fail(what: string, answer: Answer): never {
-  const errors = errorsOf(answer);
-  throw new CliError(
-    `${what} failed in the local Console (HTTP ${answer.status}${errors === '' ? '' : `, ${printable(errors, 300)}`})`,
-    { code: 'EF0406' },
-  );
-}
-
-function issuedToken(answer: Answer, what: string): string {
-  const issued = answer.page?.props?.['issued'];
-  const token =
-    typeof issued === 'object' && issued !== null ? Reflect.get(issued, 'token') : undefined;
-  if (typeof token !== 'string' || token === '') fail(what, answer);
-  return token;
-}
-
-/** What the CLI needs from the seeded control plane. */
-export interface LocalSeed {
-  readonly environmentId: string;
-}
 
 export interface SeedTarget {
   readonly app: string;
@@ -217,84 +32,177 @@ export interface SeedTarget {
   readonly tenant: string | undefined;
 }
 
-const segment = encodeURIComponent;
+/** The tokens `seed-dev` can mint, by the name of their file in `.eachform/stack/`. */
+export const TOKEN_FILES = {
+  runtime: 'runtime-token',
+  studioBroker: 'studio-broker-token',
+  cli: 'cli-token',
+  buildWorker: 'build-worker-token',
+} as const;
+export type TokenName = keyof typeof TOKEN_FILES;
+export const TOKEN_NAMES: readonly TokenName[] = ['runtime', 'studioBroker', 'cli', 'buildWorker'];
 
-/** Creates the app, environment and dev tenant when missing; returns the environment id. */
-export async function ensureTarget(
-  session: ConsoleSession,
-  target: SeedTarget,
-): Promise<LocalSeed> {
-  const app = `/orgs/${LOCAL_ORG}/apps/${segment(target.app)}`;
-  const env = `${app}/environments/${segment(target.environment)}`;
-  if ((await session.request('GET', app)).status !== 200) {
-    const created = await session.request('POST', `/orgs/${LOCAL_ORG}/applications`, {
-      name: target.app,
-      slug: target.app,
-    });
-    if (created.page?.component !== 'applications/Show')
-      fail(`creating app ${target.app}`, created);
-  }
-  if ((await session.request('GET', env)).status !== 200) {
-    const created = await session.request('POST', `${app}/environments`, {
-      name: target.environment,
-      is_test: true,
-    });
-    if (created.page?.component !== 'environments/Show') {
-      fail(`creating environment ${target.environment}`, created);
+const FLAGS: Readonly<Record<TokenName, string>> = {
+  runtime: '--runtime-credential',
+  studioBroker: '--studio-broker',
+  cli: '--cli-token',
+  buildWorker: '--build-worker',
+};
+
+/** What `seed-dev --json` printed. */
+export interface Seeded {
+  readonly environmentId: string;
+  readonly tenant: string | undefined;
+  readonly tokens: Readonly<Partial<Record<TokenName, string>>>;
+}
+
+/** The `eachform:seed-dev` arguments for the target and the tokens wanted. */
+export function seedArgs(target: SeedTarget, tokens: readonly TokenName[]): string[] {
+  return [
+    'eachform:seed-dev',
+    '--app',
+    target.app,
+    '--environment',
+    target.environment,
+    ...(target.tenant === undefined ? [] : ['--tenant', target.tenant]),
+    ...tokens.map((name) => FLAGS[name]),
+    '--json',
+  ];
+}
+
+const get = (value: unknown, key: string): unknown =>
+  typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+const TOKEN = /^efm_[a-z]{1,2}_[A-Za-z0-9_-]{16,256}$/u;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+function failed(why: string): never {
+  throw new CliError(`eachform:seed-dev ${why}`, { code: 'EF0406' });
+}
+
+/**
+ * Reads the one `{"seed":"eachform-dev",…}` line of the command's output and checks it holds
+ * the environment id and every token asked for.
+ */
+export function parseSeed(output: string, asked: readonly TokenName[]): Seeded {
+  let document: unknown;
+  for (const line of output.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('{')) continue;
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (get(parsed, 'seed') === 'eachform-dev') document = parsed;
+    } catch {
+      // Not the seed line (a log line in JSON, cut short, …).
     }
   }
+  if (document === undefined) failed('printed no result line');
+  const environmentId = get(get(document, 'environment'), 'id');
+  if (typeof environmentId !== 'string' || !UUID.test(environmentId)) {
+    failed('printed no environment id');
+  }
+  const tenant = get(get(document, 'tenant'), 'externalId');
+  const issued = get(document, 'tokens');
+  const tokens: Partial<Record<TokenName, string>> = {};
+  for (const name of asked) {
+    const token = get(issued, name);
+    if (typeof token !== 'string' || !TOKEN.test(token)) {
+      failed(
+        `printed no ${name} token (${typeof token === 'string' ? printable(token.slice(0, 8), 8) : typeof token})`,
+      );
+    }
+    tokens[name] = token;
+  }
+  return {
+    environmentId,
+    tenant: typeof tenant === 'string' ? tenant : undefined,
+    tokens,
+  };
+}
+
+/** A GET of the local management API with `token`; `undefined` for anything but a 200. */
+async function getJson(fetchFn: Fetch, url: string, token: string, path: string): Promise<unknown> {
+  try {
+    const response = await fetchFn(`${url}/api/v1${path}`, {
+      headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      return undefined;
+    }
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+}
+
+/** What the stored state of `.eachform/stack/` says about the control plane. */
+export interface Stored {
+  readonly environmentId: string | undefined;
+  readonly tokens: Readonly<Partial<Record<TokenName, string>>>;
+}
+
+/** What {@link plan} decided. */
+export interface Plan {
+  /** Whether to run `seed-dev` at all. */
+  readonly seed: boolean;
+  /** The tokens to ask it for. */
+  readonly tokens: TokenName[];
+  /**
+   * Whether the stored CLI token answered, so the plan saw the control plane. When it did not,
+   * the environment may be another one (a reset database): compare its id after seeding.
+   */
+  readonly verified: boolean;
+}
+
+/**
+ * The tokens to ask `seed-dev` for, or `seed: false` when the control plane already matches the
+ * stored state (warm run).
+ */
+export async function plan(
+  fetchFn: Fetch,
+  url: string,
+  target: SeedTarget,
+  stored: Stored,
+): Promise<Plan> {
+  const missing = TOKEN_NAMES.filter((name) => stored.tokens[name] === undefined);
+  const cli = stored.tokens.cli;
+  const me = cli === undefined ? undefined : await getJson(fetchFn, url, cli, '/me');
+  if (me === undefined) {
+    return {
+      seed: true,
+      tokens: missing.includes('cli') ? missing : [...missing, 'cli'],
+      verified: false,
+    };
+  }
+  const segment = encodeURIComponent;
+  const app = await getJson(fetchFn, url, cli ?? '', `/apps/${segment(target.app)}`);
+  const environments = get(app, 'environments');
+  const environment = Array.isArray(environments)
+    ? environments.find((env) => get(env, 'name') === target.environment)
+    : undefined;
+  const sameEnvironment =
+    stored.environmentId !== undefined && get(environment, 'id') === stored.environmentId;
+  if (!sameEnvironment) {
+    // A new environment (or a database that was reset): the environment tokens are stale.
+    const stale: TokenName[] = ['runtime', 'studioBroker'];
+    return { seed: true, tokens: [...new Set([...missing, ...stale])], verified: true };
+  }
+  let tenantReady = true;
   if (target.tenant !== undefined) {
-    const shown = await session.request('GET', env);
-    const tenants = shown.page?.props?.['tenants'];
-    const mapped =
+    const listed = await getJson(
+      fetchFn,
+      url,
+      cli ?? '',
+      `/apps/${segment(target.app)}/environments/${segment(target.environment)}/tenants`,
+    );
+    const tenants = get(listed, 'tenants');
+    tenantReady =
       Array.isArray(tenants) &&
       tenants.some(
         (tenant) =>
-          typeof tenant === 'object' &&
-          tenant !== null &&
-          Reflect.get(tenant, 'external_id') === target.tenant,
+          get(tenant, 'externalId') === target.tenant && get(tenant, 'studioEnabled') === true,
       );
-    if (!mapped) {
-      const answer = await session.request('POST', `${env}/tenants`, {
-        external_id: target.tenant,
-        name: target.tenant,
-      });
-      if (errorsOf(answer) !== '') fail(`mapping tenant ${target.tenant}`, answer);
-    }
-    const eligible = await session.request('PUT', `${env}/tenants/studio-eligibility`, {
-      external_id: target.tenant,
-      enabled: true,
-    });
-    if (errorsOf(eligible) !== '') fail(`opting tenant ${target.tenant} in to Studio`, eligible);
   }
-  const guide = await session.request('GET', `${env}/guide`);
-  const id = guide.page?.props?.['environmentId'];
-  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/u.test(id))
-    fail('reading the environment id', guide);
-  return { environmentId: id };
-}
-
-/** A runtime credential (`broker: false`) or Studio broker for the environment, shown once. */
-export async function issueEnvironmentCredential(
-  session: ConsoleSession,
-  target: SeedTarget,
-  broker: boolean,
-): Promise<string> {
-  const path = `/orgs/${LOCAL_ORG}/apps/${segment(target.app)}/environments/${segment(target.environment)}/credentials`;
-  const what = broker ? 'issuing the Studio broker' : 'issuing the runtime credential';
-  const answer = await session.request('POST', path, {
-    name: broker ? 'eachform dev --local studio' : 'eachform dev --local runtime',
-    studio_broker: broker,
-  });
-  return issuedToken(answer, what);
-}
-
-/** A CLI token for the owner, with every user scope, for a year. */
-export async function issueCliToken(session: ConsoleSession): Promise<string> {
-  const answer = await session.request('POST', `/orgs/${LOCAL_ORG}/tokens`, {
-    name: 'eachform dev --local',
-    scopes: USER_SCOPES,
-    days: 365,
-  });
-  return issuedToken(answer, 'issuing the CLI token');
+  return { seed: missing.length > 0 || !tenantReady, tokens: missing, verified: true };
 }

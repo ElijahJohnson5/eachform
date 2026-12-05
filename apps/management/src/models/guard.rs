@@ -82,6 +82,10 @@ pub struct GuardRollout {
     pub guards: serde_json::Value,
     pub message: Option<String>,
     pub reported_by: Option<i64>,
+    /// The host's id for the report (unique per environment): a replay records nothing new.
+    pub report_id: Option<String>,
+    /// The host credential (a Studio broker) a host's own report came through; `None` for people.
+    pub credential_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

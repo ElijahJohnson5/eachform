@@ -7,8 +7,8 @@ use eachform_protocol::{ContractBundle, FeatureManifest};
 
 use crate::actions::contracts;
 use crate::actions::installations::Reason;
-use crate::models::{Artifact, Environment};
-use crate::support::errors::RegistryError;
+use crate::models::{Artifact, Environment, Installation};
+use crate::support::errors::{OrNotFound, PreconditionFailed, RegistryError};
 use crate::support::json;
 use crate::support::names::{CollectionOperations, Names};
 
@@ -122,4 +122,25 @@ pub fn require_reason(reason: &Reason) -> laravel::Result<String> {
         )));
     }
     Ok(reason)
+}
+
+/// Refuses a change bound to the artifact a person saw (`expected`) when the installation has
+/// moved to another artifact since: they must look again before acting (E7-d).
+pub async fn require_unmoved(installation: &Installation, expected: Option<&str>) -> laravel::Result<()> {
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    let current = Artifact::find(installation.artifact_id).await?.or_not_found()?;
+    if current.digest == expected {
+        return Ok(());
+    }
+    Err(PreconditionFailed {
+        code: "installation_moved",
+        message: format!(
+            "The installation moved to {} since {expected} was shown; review it again.",
+            current.digest
+        ),
+        details: serde_json::json!({ "expected": expected, "current": current.digest }),
+    }
+    .into())
 }

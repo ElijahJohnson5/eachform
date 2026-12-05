@@ -4,12 +4,14 @@
  *
  * `disable` and `rollback` look the installation up, show what changes (tenant, feature, the
  * artifact now installed and, for a rollback, the one it returns to), ask on a terminal, then send
- * the change. `--tenant` picks the tenant when the feature is installed for more than one.
+ * the change bound to the artifact it showed (`If-Match`): when the installation moved in between,
+ * the control plane refuses and nothing changes (EF0606). `--tenant` picks the tenant when the
+ * feature is installed for more than one. `status <feature>` shows the feature's latest build in
+ * the environment from the control plane's build list.
  */
 
 import { canonicalBytes } from '@eachform/protocol';
 
-import { latestBuild } from './builds-log.ts';
 import type { Invocation } from './cli-io.ts';
 import {
   check,
@@ -24,7 +26,8 @@ import {
   waitForBuild,
 } from './commands.ts';
 import { confirmed } from './confirm.ts';
-import { CliError, UsageError } from './errors.ts';
+import { latestBuild } from './control-plane.ts';
+import { ApiError, CliError, UsageError } from './errors.ts';
 import { requiredFlag, seconds, stringFlag } from './flags.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -66,7 +69,7 @@ export async function featuresCommand(invocation: Invocation): Promise<void> {
 
 /** `eachform status <feature|build-id> [--wait]`. */
 export async function statusCommand(invocation: Invocation): Promise<void> {
-  const { context, values, positionals, project } = invocation;
+  const { context, values, positionals } = invocation;
   const subject = positionals[0] ?? '';
   if (UUID.test(subject)) {
     const waiting = values['wait'] === true;
@@ -85,16 +88,15 @@ export async function statusCommand(invocation: Invocation): Promise<void> {
   const states = (await fetchInstallations(context, app, environment)).filter(
     (state) => state.feature === feature,
   );
-  const logged =
-    project === undefined ? undefined : latestBuild(project.root, app, environment, feature);
+  const latest = await latestBuild(context.client, app, environment, feature);
   if (context.json)
-    return emitJson(context, { feature, installations: states, latestBuild: logged ?? null });
+    return emitJson(context, { feature, installations: states, latestBuild: latest ?? null });
   context.stdout(`${feature} in ${app}/${environment}`);
-  if (logged !== undefined) {
-    context.stdout(
-      `  last shipped from here: build ${logged.buildId}, ${logged.version ?? ''} ${logged.artifactDigest}`,
-    );
-  }
+  context.stdout(
+    latest === undefined
+      ? '  no build in this environment yet'
+      : `  latest build: ${latest.id} ${latest.state}${latest.version === undefined ? '' : ` ${latest.version}`}${latest.artifactDigest === undefined ? '' : ` ${latest.artifactDigest}`}`,
+  );
   if (states.length === 0) context.stdout('  not installed for any tenant');
   for (const state of states) printInstallation(context, state);
 }
@@ -149,11 +151,21 @@ export async function changeCommand(invocation: Invocation): Promise<void> {
   if (!context.json) context.stdout(summary);
   const reason = await reasonFor(invocation, action === 'rollback' ? 'roll back' : 'disable');
   await confirmed(context, values, `${action === 'rollback' ? 'Roll back' : 'Disable'} now?`);
-  const response = await context.client.request(
-    'POST',
-    `${installationPath(app, environment, state.tenant, feature)}/${action}`,
-    { body: canonicalBytes({ reason }), expect: [200] },
-  );
+  const response = await context.client
+    .request('POST', `${installationPath(app, environment, state.tenant, feature)}/${action}`, {
+      body: canonicalBytes({ reason }),
+      headers: { 'if-match': `"${state.artifact}"` },
+      expect: [200],
+    })
+    .catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 412) {
+        throw new CliError(
+          `${feature} for ${state.tenant} changed after it was shown (${error.serverMessage ?? 'another artifact is installed now'})`,
+          { code: 'EF0606', traceId: error.traceId },
+        );
+      }
+      throw error;
+    });
   const changed = expectDocument('installation-state', response.body, response.traceId);
   if (context.json) return emitJson(context, changed);
   printInstallation(context, changed);

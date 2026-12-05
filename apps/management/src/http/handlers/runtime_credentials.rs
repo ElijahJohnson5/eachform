@@ -16,6 +16,9 @@ use crate::models::{Credential, Environment, HostApplication, Organization, User
 pub struct NewRuntimeCredential {
     #[serde(default)]
     studio_broker: bool,
+    /// A Studio broker that may also report the host's guard rollouts (ADR-0021 amendment).
+    #[serde(default)]
+    guard_reports: bool,
     #[validate(required, max_length(100))]
     name: String,
 }
@@ -55,7 +58,7 @@ pub async fn store(
     let (application, environment) = member.environment(&app, &name).await?;
     let trace = Trace::new();
     let issued = if form.studio_broker {
-        credentials::issue_studio_broker(&member, &trace, &environment, &form.name).await
+        credentials::issue_host_broker(&member, &trace, &environment, &form.name, form.guard_reports).await
     } else {
         credentials::issue_runtime(&member, &trace, &environment, &form.name).await
     };

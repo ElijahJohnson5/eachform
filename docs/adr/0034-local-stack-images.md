@@ -1,6 +1,6 @@
 # ADR-0034: Local stack images and `eachform dev --local`
 
-- **Status:** proposed; implemented (E7-c). Console-HTTP seeding tentative (see Consequences)
+- **Status:** proposed; implemented (E7-c). Seeding through `eachform:seed-dev --app` (E7-d)
 - **Date:** 2026-12-05
 - **Spec refs:** §3, §10, §14 Phase 4; docs/plans/adaptive-experience-plan.md §4.2, §12
 
@@ -38,14 +38,20 @@ committed; the management app (Laravel Rust beta) must not be changed by this wo
    (`secrets.json`), the runtime HMAC key, and the SLH-DSA root, online key, certificate and trust
    root (made by `eachform-keytool` from the management image, `--network none`, as the
    developer's uid). Nothing generated is committed (`.eachform/` is gitignored by `init`).
-4. **Seeding without clicks, through the product's own surfaces.** `management eachform:seed-dev`
-   (it refuses `APP_ENV=production`) creates org `acme`, users `{owner,engineer,publisher,viewer}
-   @acme.test` with the public password `password`, and the platform build-worker token. The CLI
-   then signs in to the Console as the owner over HTTP (Inertia JSON, `Sec-Fetch-Site:
-   same-origin` and the XSRF cookie, as a browser does) and does what the owner would click:
-   create the app and environment from `eachform.json`, map `dev.tenant` and opt it in to Studio,
-   issue a runtime credential, a Studio broker and a CLI token (five user scopes). It writes no
-   database rows itself. The CLI logs in to the local Console (asking first if that would replace
+4. **Seeding without clicks, through the product's own actions.** One command in the
+   management image (amended by E7-d; E7-c signed in to the Console over HTTP and posted its
+   forms): `eachform:seed-dev --app <app> --environment <env> [--tenant <id>]
+   [--runtime-credential] [--studio-broker] [--cli-token] [--build-worker] --json`. It refuses
+   `APP_ENV=production`; creates, when missing, org `acme`, users
+   `{owner,engineer,publisher,viewer}@acme.test` with the public password `password`, the app, a
+   test environment and the dev tenant (mapped, Studio on), through the Console's actions as the
+   seeded owner (validation, audit, hashed tokens); and prints one JSON line with the environment
+   id and the tokens asked for. Each token it mints replaces the earlier live one of the same name,
+   so the CLI asks only for what it lacks (all four on a new stack; a new CLI token when the stored
+   one is dead; new environment and worker tokens when the environment is not the stored one). On
+   a warm run nothing is seeded: the stored CLI token answers `/me` and the control plane's API
+   shows the stored environment and the tenant in Studio. The Studio broker also has
+   `guard-rollouts:report` (ADR-0021 amendment). The CLI writes no database rows itself. The CLI logs in to the local Console (asking first if that would replace
    another login), links `eachform.json` (`apiUrl`), syncs the contract and catalog, waits for the
    runtime to activate the signed snapshot, and writes `.eachform/dev.env` for the host.
 5. **The kit carries the stack, pinned like the rest.** `mise run devkit:pack` adds
@@ -67,9 +73,10 @@ committed; the management app (Laravel Rust beta) must not be changed by this wo
 
 ## Alternatives considered
 
-- **A `--dev-seed` flag or a provisioning API in management** (app, environment, tenant and tokens
-  in one call). Simpler and faster, but needs a management change outside this work package. It
-  is the requested follow-up; the Console-HTTP seeding can then shrink to one call.
+- **Seeding through the Console over HTTP** (E7-c's first version). No management change, but
+  it depended on Console routes and Inertia props; replaced by `seed-dev --app` in E7-d.
+- **A provisioning HTTP API in management.** Would need a token before there is one; a console
+  command in the image needs none and cannot be reached from the network.
 - **Writing the seed rows with SQL from the CLI.** Bypasses validation, authorization, audit and
   token hashing; rejected.
 - **Images from a registry.** Faster cold start on a fresh machine, but no registry exists yet and
@@ -89,9 +96,9 @@ committed; the management app (Laravel Rust beta) must not be changed by this wo
   (docs/phase4/e7c-dev-images-evidence.md).
 - The stack is **development only**: public seeded password, plain HTTP between services, Docker
   socket in the build worker, root signing key on disk. Every surface says so.
-- Seeding depends on Console routes and Inertia props (`issued.token`, `environmentId`,
-  `tenants[].external_id`); a Console change can break it. Tests pin the request shapes against a
-  fake; the follow-up management API removes the dependency. Tentative until then.
+- Seeding depends on one console command and its JSON line, tested on both sides
+  (`apps/management/tests/seed_dev.rs`, `packages/cli/src/dev-local-seed.test.ts`), not on the
+  Console's routes or props.
 - The kit grows by about 175 MB of archives (management 42 MB, worker 42 MB, toolchain 89 MB).
 - Docker Desktop (macOS/Windows) is untested: the build worker's same-path bind mounts and socket
   group may need adjustments there.
@@ -99,7 +106,9 @@ committed; the management app (Laravel Rust beta) must not be changed by this wo
 ## Verification
 
 `packages/cli/src/dev-local.test.ts` and `dev-local-seed.test.ts` (pins, bundle and archive
-checks, state and compose env, image loading against a fake Docker, Console seeding against a
-fake Console); the outside-the-repo run in docs/phase4/e7c-dev-images-evidence.md (fresh Next app,
+checks, state and compose env, image loading against a fake Docker, the seed arguments, result
+line and warm-run plan), `apps/management/tests/seed_dev.rs`; the outside-the-repo runs in
+docs/phase4/e7d-cli-apis-evidence.md (seeding via `seed-dev --app`) and
+docs/phase4/e7c-dev-images-evidence.md (fresh Next app,
 kit SDK, `dev --local`, `doctor` 21 ok, Studio capabilities 200 for the tenant admin, Postgres TLS
 1.3 with X25519MLKEM768 inside the stack).

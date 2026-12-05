@@ -34,7 +34,11 @@ const CURRENT: Readonly<Record<string, CommandSpec>> = {
     },
     api: false,
   },
-  link: { positionals: [], options: { ...API_OPTIONS, ...APP_ENV }, api: true },
+  link: {
+    positionals: [],
+    options: { ...API_OPTIONS, ...APP_ENV, create: { type: 'boolean' } },
+    api: true,
+  },
   doctor: {
     positionals: [],
     options: {

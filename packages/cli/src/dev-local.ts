@@ -2,14 +2,15 @@
  * `eachform dev --local` (ADR-0034): the whole Eachform stack on this machine, from the pinned
  * images in the dev kit, wired to the app. It checks the kit (SDK, runtime and local-stack pins),
  * loads the images Docker lacks, starts Postgres, SeaweedFS and management (web, queue worker,
- * scheduler) with compose, seeds the control plane (dev only, see dev-local-seed.ts), starts the
+ * scheduler) with compose, provisions the app's target with `eachform:seed-dev --app` (dev only,
+ * see dev-local-seed.ts), starts the
  * build worker and a managed-mode runtime for the app's environment, links `eachform.json` to the
  * local Console, logs the CLI in, syncs the contract and catalog, and writes `.eachform/dev.env`
  * for the host (runtime connection and the Studio broker). `eachform dev down --local` stops it.
  */
 
-import { rm } from 'node:fs/promises';
-import { relative } from 'node:path';
+import { mkdir, rm } from 'node:fs/promises';
+import { join, relative } from 'node:path';
 
 import { syncContract } from './check.ts';
 import type { Invocation } from './cli-io.ts';
@@ -20,15 +21,15 @@ import { writeFileAtomic } from './dev-config.ts';
 import { dockerPreflight, firstLine, samePlatform } from './dev-docker.ts';
 import type { DevIo } from './dev-io.ts';
 import {
-  ConsoleSession,
   LOCAL_OWNER,
   LOCAL_PASSWORD,
-  buildWorkerToken,
-  ensureTarget,
-  issueCliToken,
-  issueEnvironmentCredential,
+  TOKEN_FILES,
+  TOKEN_NAMES,
+  parseSeed,
+  plan,
+  seedArgs,
 } from './dev-local-seed.ts';
-import type { Fetch, SeedTarget } from './dev-local-seed.ts';
+import type { Fetch, SeedTarget, Seeded, Stored, TokenName } from './dev-local-seed.ts';
 import {
   compose,
   composeOrFail,
@@ -75,94 +76,104 @@ async function startControlPlane(io: DevIo, stack: LocalStack): Promise<void> {
   );
 }
 
-/** Seeds the organization and users once; returns a signed-in owner session. */
-async function signedIn(io: DevIo, stack: LocalStack, fetchFn: Fetch): Promise<ConsoleSession> {
-  const url = `http://127.0.0.1:${stack.consolePort}`;
-  const attempt = async (): Promise<ConsoleSession | undefined> => {
-    const session = new ConsoleSession(fetchFn, url);
-    try {
-      await session.login(LOCAL_OWNER, LOCAL_PASSWORD);
-      return session;
-    } catch (error) {
-      if (error instanceof CliError && error.code === 'EF0406') return undefined;
-      throw error;
-    }
-  };
-  const seeded =
-    readSecretFile(stack.state, 'build-worker-token') === undefined ? undefined : await attempt();
-  if (seeded !== undefined) return seeded;
-  // A new stack (or a database volume that was removed): seed it.
-  const output = await composeOrFail(
-    io,
-    stack,
-    ['run', '--rm', '--no-deps', '--no-TTY', 'management', 'eachform:seed-dev'],
-    'seeding the local control plane (eachform:seed-dev)',
-    ['management'],
-  );
-  writeSecretFile(stack.state, 'build-worker-token', buildWorkerToken(output));
-  for (const name of ['runtime-token', 'studio-broker-token', 'cli-token', 'environment-id']) {
-    writeSecretFile(stack.state, name, '');
-  }
-  const session = await attempt();
-  if (session === undefined) {
-    throw new CliError(`the local Console refused ${LOCAL_OWNER} right after seeding`, {
-      code: 'EF0406',
-    });
-  }
-  return session;
-}
-
-/** Whether `token` is a live CLI token of the local control plane. */
-async function liveToken(fetchFn: Fetch, url: string, token: string | undefined): Promise<boolean> {
-  if (token === undefined) return false;
-  try {
-    const response = await fetchFn(`${url}/api/v1/me`, {
-      headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
-      signal: AbortSignal.timeout(10_000),
-    });
-    await response.body?.cancel();
-    return response.status === 200;
-  } catch {
-    return false;
-  }
-}
-
 interface Credentials {
   readonly environmentId: string;
   readonly runtimeToken: string;
   readonly brokerToken: string;
   readonly cliToken: string;
+  /** Whether a token the build worker or runtime reads was replaced (recreate them). */
+  readonly replaced: boolean;
+  /** The tokens `seed-dev` minted, or `undefined` when nothing was seeded (warm run). */
+  readonly minted: readonly TokenName[] | undefined;
 }
 
-/** The app, environment and tenant, and the credentials the stack and the app need. */
+function stored(stack: LocalStack): Stored {
+  const tokens: Partial<Record<TokenName, string>> = {};
+  for (const name of TOKEN_NAMES) {
+    const token = readSecretFile(stack.state, TOKEN_FILES[name]);
+    if (token !== undefined) tokens[name] = token;
+  }
+  return { environmentId: readSecretFile(stack.state, 'environment-id'), tokens };
+}
+
+/** Runs `eachform:seed-dev` for the target, asking for `tokens`, and stores what it printed. */
+async function seed(
+  io: DevIo,
+  stack: LocalStack,
+  target: SeedTarget,
+  tokens: readonly TokenName[],
+): Promise<Seeded> {
+  const output = await composeOrFail(
+    io,
+    stack,
+    ['run', '--rm', '--no-deps', '--no-TTY', 'management', ...seedArgs(target, tokens)],
+    `provisioning ${target.app}/${target.environment} in the local control plane (eachform:seed-dev)`,
+    ['management'],
+  );
+  const seeded = parseSeed(output, tokens);
+  for (const name of tokens) {
+    const token = seeded.tokens[name];
+    if (token !== undefined) writeSecretFile(stack.state, TOKEN_FILES[name], token);
+  }
+  writeSecretFile(stack.state, 'environment-id', seeded.environmentId);
+  return seeded;
+}
+
+/**
+ * The app, environment and tenant, and the credentials the stack and the app need: seeds only
+ * when the control plane does not already match `.eachform/stack/` (see dev-local-seed.ts).
+ */
 async function credentials(
-  session: ConsoleSession,
+  io: DevIo,
   stack: LocalStack,
   target: SeedTarget,
   fetchFn: Fetch,
 ): Promise<Credentials> {
-  const { environmentId } = await ensureTarget(session, target);
-  const previous = readSecretFile(stack.state, 'environment-id');
-  const sameEnvironment = previous === environmentId;
-  let runtimeToken = sameEnvironment ? readSecretFile(stack.state, 'runtime-token') : undefined;
-  if (runtimeToken === undefined) {
-    runtimeToken = await issueEnvironmentCredential(session, target, false);
-    writeSecretFile(stack.state, 'runtime-token', runtimeToken);
+  const url = `http://127.0.0.1:${stack.consolePort}`;
+  const before = stored(stack);
+  const planned = await plan(fetchFn, url, target, before);
+  let minted: TokenName[] | undefined;
+  if (planned.seed) {
+    const seeded = await seed(io, stack, target, planned.tokens);
+    minted = [...planned.tokens];
+    if (
+      !planned.verified &&
+      before.environmentId !== undefined &&
+      seeded.environmentId !== before.environmentId
+    ) {
+      // The stored environment is gone (a reset database): its tokens and the worker's are too.
+      const stale = (['runtime', 'studioBroker', 'buildWorker'] as const).filter(
+        (name) => !planned.tokens.includes(name),
+      );
+      if (stale.length > 0) {
+        await seed(io, stack, target, stale);
+        minted.push(...stale);
+      }
+    }
   }
-  let brokerToken = sameEnvironment
-    ? readSecretFile(stack.state, 'studio-broker-token')
-    : undefined;
-  if (brokerToken === undefined) {
-    brokerToken = await issueEnvironmentCredential(session, target, true);
-    writeSecretFile(stack.state, 'studio-broker-token', brokerToken);
+  const replaced = (minted ?? []).some((name) => name === 'runtime' || name === 'buildWorker');
+  const after = stored(stack);
+  const environmentId = after.environmentId;
+  const { runtime, studioBroker, cli } = after.tokens;
+  if (
+    environmentId === undefined ||
+    runtime === undefined ||
+    studioBroker === undefined ||
+    cli === undefined
+  ) {
+    throw new CliError(`the local stack state in ${stack.state} is incomplete after seeding`, {
+      code: 'EF0406',
+      fix: 'Run `eachform dev down --local --purge`, then `eachform dev --local` again.',
+    });
   }
-  writeSecretFile(stack.state, 'environment-id', environmentId);
-  let cliToken = readSecretFile(stack.state, 'cli-token');
-  if (!(await liveToken(fetchFn, session.baseUrl, cliToken))) {
-    cliToken = await issueCliToken(session);
-    writeSecretFile(stack.state, 'cli-token', cliToken);
-  }
-  return { environmentId, runtimeToken, brokerToken, cliToken: cliToken ?? '' };
+  return {
+    environmentId,
+    runtimeToken: runtime,
+    brokerToken: studioBroker,
+    cliToken: cli,
+    replaced,
+    minted,
+  };
 }
 
 /** Polls the runtime's health until `done` holds. */
@@ -234,9 +245,13 @@ async function loginLocally(invocation: Invocation, url: string, token: string):
   return true;
 }
 
-/** `.eachform/dev.env` for the host: origin, runtime connection and the Studio broker. */
+/**
+ * `.eachform/dev.env` for the host: origin, runtime connection, the Studio broker and the target
+ * it reports guard rollouts for.
+ */
 function writeHostEnv(
   appDir: string,
+  target: SeedTarget,
   origin: string,
   stack: LocalStack,
   secret: string,
@@ -254,6 +269,9 @@ function writeHostEnv(
       `EACHFORM_RUNTIME_SECRET=${secret}`,
       `EACHFORM_STUDIO_URL=http://127.0.0.1:${stack.consolePort}`,
       `EACHFORM_STUDIO_BROKER_TOKEN=${broker}`,
+      '# The broker may also report guard rollouts (guardRolloutReporterFromEnv).',
+      `EACHFORM_APP=${target.app}`,
+      `EACHFORM_ENVIRONMENT=${target.environment}`,
       '',
     ].join('\n'),
     0o600,
@@ -334,23 +352,38 @@ export async function devLocal(
   );
 
   const target = { app, environment, tenant: project.file.dev?.tenant };
-  const session = await signedIn(io, stack, fetchFn);
-  const creds = await credentials(session, stack, target, fetchFn);
+  const creds = await credentials(io, stack, target, fetchFn);
+  const provisioned = `${app}/${environment}${target.tenant === undefined ? '' : `, tenant ${target.tenant} (Studio on)`}`;
   step(
-    `seeded: ${app}/${environment}${target.tenant === undefined ? '' : `, tenant ${target.tenant} (Studio on)`}, credentials in ${relative(project.root, stack.state)}/`,
+    creds.minted === undefined
+      ? `already provisioned: ${provisioned}; credentials in ${relative(project.root, stack.state)}/ still valid`
+      : `provisioned with eachform:seed-dev: ${provisioned}; ${creds.minted.length === 0 ? 'no new tokens' : `new ${creds.minted.join(', ')} token(s)`} in ${relative(project.root, stack.state)}/`,
   );
 
   writeComposeEnv(stack, { ...composeSettings, environmentId: creds.environmentId });
+  if (environmentBefore !== undefined && environmentBefore !== creds.environmentId) {
+    // Another environment (a new link, or a reset database): the runtime's last-known-good
+    // snapshot is the old environment's, whose generations collide with the new one's. Stop the
+    // runtime and empty its cache so it starts from the new environment's first snapshot.
+    await composeOrFail(io, stack, ['rm', '--stop', '--force', 'runtime'], 'stopping the runtime', [
+      'runtime',
+    ]);
+    const cache = join(stack.state, 'runtime-cache');
+    await rm(cache, { recursive: true, force: true });
+    await mkdir(cache, { recursive: true, mode: 0o700 });
+    step(`environment changed: cleared the runtime cache of ${environmentBefore.slice(0, 8)}…`);
+  }
   // The build worker needs the token seed-dev printed and the runtime the environment id, so
   // both start after the seed, in one `up` (every `up` re-runs the one-shot TLS and migrate
   // services they depend on). The runtime's container health stays "unhealthy" until a snapshot
   // is active (after the contract sync below), so compose does not wait; its API answers before
   // that. No `--no-deps`: a container created with it never matches its config again and is
-  // recreated on every run.
+  // recreated on every run. A replaced token file is a new inode the running container does not
+  // see (a bind mount), so then both are recreated.
   await composeOrFail(
     io,
     stack,
-    ['up', '--detach', 'build-worker', 'runtime'],
+    ['up', '--detach', ...(creds.replaced ? ['--force-recreate'] : []), 'build-worker', 'runtime'],
     'starting the build worker and the runtime',
     ['build-worker', 'runtime'],
   );
@@ -388,7 +421,7 @@ export async function devLocal(
   step('runtime synced the signed snapshot (state active)');
 
   const origin = project.file.origin ?? 'http://localhost:3000';
-  const envFile = writeHostEnv(project.root, origin, stack, secret, creds.brokerToken);
+  const envFile = writeHostEnv(project.root, target, origin, stack, secret, creds.brokerToken);
   const studioPath = project.file.dev?.studioPath ?? '/studio';
   for (const line of [
     `host settings written to ${relative(project.root, envFile)} (runtime, Studio broker; mode 0600)`,

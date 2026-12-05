@@ -4,8 +4,8 @@
  * dev kit (asking to trust it on a terminal the first time), starts the local runtime and prints
  * the URLs to open. `eachform dev trust|status|down|pin` stay as they were; `dev up` is an alias.
  *
- * The dev tenant cannot be mapped from here (the management API has no tenant mapping); the
- * command says where to do it instead.
+ * When linked and logged in, it also maps the project's dev tenant (`dev.tenant`) into the
+ * environment through the control plane (test environments only; see `dev-tenant.ts`).
  */
 
 import { relative } from 'node:path';
@@ -18,6 +18,7 @@ import type { DevIo } from './dev-io.ts';
 import { nodeDevIo } from './dev-io.ts';
 import { devLocal, devLocalDown } from './dev-local.ts';
 import { readDevSettings } from './dev-project.ts';
+import { mapDevTenant } from './dev-tenant.ts';
 import { devDown, devPin, devStatus, devTrust, devUp } from './dev.ts';
 import { CliError, UsageError } from './errors.ts';
 import { writeExport } from './exports.ts';
@@ -92,6 +93,7 @@ export async function devCommand(invocation: Invocation): Promise<void> {
 
   const app = stringFlag(values, 'app');
   const environment = stringFlag(values, 'env');
+  let tenantLine: string | undefined;
   if (values['no-sync'] === true) {
     context.stdout('--  not syncing the contract (--no-sync)');
   } else if (app === undefined || environment === undefined) {
@@ -115,6 +117,11 @@ export async function devCommand(invocation: Invocation): Promise<void> {
       },
     );
     context.stdout(`ok  contract ${synced.contract} active in ${app}/${environment}`);
+    const devTenant = project.file.dev?.tenant;
+    if (devTenant !== undefined) {
+      tenantLine = await mapDevTenant(context, app, environment, devTenant);
+      context.stdout(tenantLine);
+    }
   }
 
   const settings = await readDevSettings(project.root, invocation.io.env, kit);
@@ -143,7 +150,9 @@ export async function devCommand(invocation: Invocation): Promise<void> {
   context.stdout(
     tenant === undefined
       ? 'Dev tenant:     set "dev.tenant" in eachform.json to your own tenant id to get the kit fixtures installed for it'
-      : `Dev tenant:     ${tenant} (map it to this environment in the Console, Tenants; the CLI cannot yet)`,
+      : tenantLine?.startsWith('ok') === true
+        ? `Dev tenant:     ${tenant}`
+        : `Dev tenant:     ${tenant} (not mapped from here: link and log in, or map it in the Console, Tenants)`,
   );
   context.stdout('Then:           eachform doctor');
 }

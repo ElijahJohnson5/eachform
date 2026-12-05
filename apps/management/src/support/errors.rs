@@ -97,6 +97,17 @@ pub struct Refusal {
     pub details: serde_json::Value,
 }
 
+/// A conditional request whose precondition no longer holds (`If-Match` on an installation
+/// change): `412` with the same `{"message", "code", "details"}` body as a [`Refusal`].
+#[derive(Debug, thiserror::Error, Status)]
+#[error("{message}")]
+#[status(412)]
+pub struct PreconditionFailed {
+    pub code: &'static str,
+    pub message: String,
+    pub details: serde_json::Value,
+}
+
 impl Refusal {
     pub fn plain(code: &'static str, message: impl Into<String>) -> laravel::Error {
         Self::with(code, message, serde_json::Value::Null)

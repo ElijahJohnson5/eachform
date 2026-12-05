@@ -1,7 +1,9 @@
 pub mod access;
+pub mod app_directory;
 pub mod artifact_signatures;
 pub mod audit;
 pub mod build_descriptor;
+pub mod build_listing;
 pub mod build_worker;
 pub mod builds;
 pub mod catalogs;
@@ -53,3 +55,4 @@ pub mod studio_offers;
 pub mod studio_review;
 pub mod studio_rollbacks;
 pub mod studio_supply;
+pub mod tenant_mappings;

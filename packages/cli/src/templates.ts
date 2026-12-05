@@ -2,8 +2,8 @@
  * `eachform templates offer <feature|build-id>`: offer a built provider feature to the
  * environment's Studio tenants as a template (ADR-0020), with its preview fixtures.
  *
- * The build is the latest one `eachform ship` made for the feature from this checkout (or the
- * build id given); its artifact digest comes from the control plane, the fixtures from
+ * The build is the feature's latest succeeded build in the environment, from the control plane's
+ * build list (or the build id given); its artifact digest comes from the control plane, the fixtures from
  * `<previews>/<feature>.preview.json` and the catalog digest from the committed catalog export.
  * It shows them, asks on a terminal and sends the digest shown; `--digest` pins it for CI.
  */
@@ -13,10 +13,10 @@ import { join } from 'node:path';
 
 import { digestJson } from '@eachform/protocol';
 
-import { latestBuild } from './builds-log.ts';
 import type { Invocation } from './cli-io.ts';
 import { check, emitJson, fetchBuild } from './commands.ts';
 import { confirmed } from './confirm.ts';
+import { latestBuild } from './control-plane.ts';
 import { CliError, UsageError, printable } from './errors.ts';
 import { requiredFlag, stringFlag } from './flags.ts';
 import { projectPaths } from './project.ts';
@@ -56,14 +56,13 @@ export async function templatesOffer(invocation: Invocation): Promise<void> {
     buildId = subject;
   } else {
     feature = check.feature(subject);
-    const logged =
-      project === undefined ? undefined : latestBuild(project.root, app, environment, feature);
-    if (logged === undefined) {
-      throw new CliError(`no build of ${feature} for ${app}/${environment} was shipped from here`, {
+    const latest = await latestBuild(context.client, app, environment, feature, 'succeeded');
+    if (latest === undefined) {
+      throw new CliError(`${feature} has no succeeded build in ${app}/${environment}`, {
         code: 'EF0605',
       });
     }
-    buildId = logged.buildId;
+    buildId = latest.id;
   }
   const status = await fetchBuild(context, buildId);
   if (status.state !== 'succeeded' || !status.artifactDigest) {
