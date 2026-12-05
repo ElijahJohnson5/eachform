@@ -6,6 +6,8 @@ import type { AttentionItem } from '@/components/attention-list.tsx';
 import { EmptyState, PageHeader, Section } from '@/components/common.tsx';
 import { EnvironmentHealthList } from '@/components/environment-health.tsx';
 import type { EnvironmentHealth } from '@/components/environment-health.tsx';
+import { SetupChecklist } from '@/components/setup-checklist.tsx';
+import type { Setup } from '@/components/setup-checklist.tsx';
 import { Button } from '@/components/ui/button';
 import { AppLayout } from '@/layouts/app-layout.tsx';
 import { plural } from '@/lib/format.ts';
@@ -20,6 +22,8 @@ interface Props {
   attention: AttentionItem[];
   health: EnvironmentHealth[];
   activity: ActivityEntry[];
+  /** Environments still being set up. */
+  setup: Setup[];
 }
 
 /** The application's overview: what needs someone, how environments are doing, what tenants did. */
@@ -31,6 +35,7 @@ export default function Show({
   attention,
   health,
   activity,
+  setup,
 }: Props) {
   const needing = attention.filter((item) => item.kind !== 'artifact_unapproved').length;
   return (
@@ -68,6 +73,14 @@ export default function Show({
         </Section>
       ) : (
         <>
+          {setup.map((environment) => (
+            <SetupChecklist
+              key={environment.environment}
+              org={org.slug}
+              app={app.slug}
+              setup={environment}
+            />
+          ))}
           <Section title="Needs your attention">
             <AttentionList org={org.slug} app={app.slug} items={attention} />
           </Section>
