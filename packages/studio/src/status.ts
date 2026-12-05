@@ -133,17 +133,27 @@ export function decisionAlternatives(decision: unknown): string | null {
   return texts.length > 0 ? [...new Set(texts)].join(' ') : null;
 }
 
-/** Where a publication request stands, as Studio says it. */
-export function publicationStatus(publication: Publication, words: StatusWords): StudioStatus {
+/**
+ * Where a publication request stands, as Studio says it. `live`: whether the organization runs a
+ * version of the feature already (not for a template it starts using, or a new feature of its own).
+ */
+export function publicationStatus(
+  publication: Publication,
+  words: StatusWords,
+  live = true,
+): StudioStatus {
   const { provider } = words;
   const decision = publication.decision ?? null;
   const reasons = decisionReasons(decision);
   const state = decision?.outcome === 'deny' ? 'denied' : publication.state;
+  const unchanged = live ? 'Your live version is unchanged.' : 'Nothing changed for your team.';
   if (REVIEW_STATES.has(state)) {
     return status(
       'review',
       'Waiting for review',
-      `Waiting for ${provider} review. Your live version keeps running meanwhile.`,
+      live
+        ? `Waiting for ${provider} review. Your live version keeps running meanwhile.`
+        : `Waiting for ${provider} review. Your team gets it once ${provider} approves it.`,
       'attention',
       { detail: joined([reasons ?? publication.reason, publication.nextStep]) },
     );
@@ -153,7 +163,9 @@ export function publicationStatus(publication: Publication, words: StatusWords):
       return status(
         'publishing',
         'Publishing',
-        'Publishing… your team keeps the current version until this one is switched on.',
+        live
+          ? 'Publishing… your team keeps the current version until this one is switched on.'
+          : 'Publishing… your team gets it once it is switched on.',
         'progress',
       );
     case 'active':
@@ -162,7 +174,7 @@ export function publicationStatus(publication: Publication, words: StatusWords):
       return status(
         'blocked',
         'Blocked',
-        `${provider} hasn’t finished switching this change on. Your live version is unchanged.`,
+        `${provider} hasn’t finished switching this change on. ${unchanged}`,
         'danger',
         { detail: publication.reason, action: 'refresh' },
       );
@@ -190,13 +202,10 @@ export function publicationStatus(publication: Publication, words: StatusWords):
         action: words.canPublish ? 'publish-again' : null,
       };
     case 'failed':
-      return status(
-        'blocked',
-        'Failed',
-        'Publishing didn’t finish. Your live version is unchanged.',
-        'danger',
-        { detail: publication.reason, action: words.canPublish ? 'publish-again' : null },
-      );
+      return status('blocked', 'Failed', `Publishing didn’t finish. ${unchanged}`, 'danger', {
+        detail: publication.reason,
+        action: words.canPublish ? 'publish-again' : null,
+      });
     default:
       // `replaced` and anything newer than this Studio: nothing waits on it.
       return status('none', 'Replaced', 'A later change replaced this one.', 'neutral');
@@ -208,6 +217,8 @@ export interface DraftStatusInput {
   readonly draftVersion: number | null;
   /** The conversation's builds, newest first. */
   readonly builds: readonly DraftBuild[];
+  /** Whether a version of the feature is live (absent: yes; not for a new feature). */
+  readonly live?: boolean;
 }
 
 /** The status of a conversation's current draft: draft, checking, ready, then its publication. */
@@ -232,7 +243,7 @@ export function draftStatus(input: DraftStatusInput, words: StatusWords): Studio
     return status('checking', 'Checking', 'Checking your changes…', 'progress');
   }
   if (build.publication === null) return readyStatus(words);
-  const published = publicationStatus(build.publication, words);
+  const published = publicationStatus(build.publication, words, input.live ?? true);
   return published.kind === 'none' ? readyStatus(words) : published;
 }
 
@@ -244,7 +255,12 @@ function latestRequest(feature: FeatureState): Publication | undefined {
 /** A feature's status on Home: what its customers have now, and what is under way. */
 export function featureStatus(feature: FeatureState, words: StatusWords): StudioStatus {
   const pending = latestRequest(feature);
-  if (pending && PENDING_STATES.has(pending.state)) return publicationStatus(pending, words);
+  if (pending && PENDING_STATES.has(pending.state)) {
+    return publicationStatus(pending, words, feature.active !== null);
+  }
+  if (!feature.active && feature.owner === 'tenant') {
+    return status('draft', 'Draft', 'Not published yet: your team doesn’t see it.', 'neutral');
+  }
   if (!feature.active) {
     return status('none', 'Not installed', 'Not part of your app yet.', 'neutral');
   }

@@ -46,6 +46,7 @@ type Connection =
       readonly kind: 'ready';
       readonly bootstrap: Bootstrap;
       readonly authoring: readonly string[] | null;
+      readonly blank: boolean;
     }
   | { readonly kind: 'problem'; readonly code: string; readonly message: string };
 
@@ -58,10 +59,11 @@ function screen(route: Route): ReactNode {
     case 'editor':
       return (
         <Editor
-          key={`${route.feature}:${route.conversation ?? 'new'}:${route.prompt ?? ''}`}
+          key={`${route.feature ?? 'something-new'}:${route.conversation ?? 'new'}:${route.prompt ?? ''}`}
           feature={route.feature}
           conversation={route.conversation}
           prompt={route.prompt}
+          called={route.called ?? null}
         />
       );
     case 'offer':
@@ -128,7 +130,9 @@ export function StudioApp({
             ? read.authoring.features
             : []
           : (fallback.current ?? []);
-        setConnection({ kind: 'ready', bootstrap: read, authoring: drafts });
+        // New features of the organization's own: only when the relay says so.
+        const blank = reported && read.authoring !== null && read.authoring.blank;
+        setConnection({ kind: 'ready', bootstrap: read, authoring: drafts, blank });
       } catch (error) {
         if (controller.signal.aborted) return;
         setConnection({
@@ -190,6 +194,7 @@ export function StudioApp({
             refresh,
             fail,
             authoring: connection.authoring,
+            authoringBlank: connection.blank,
             words: { provider, canPublish: connection.bootstrap.canPublish },
             route,
             navigate,

@@ -59,7 +59,7 @@ describe('Studio in page mode', () => {
     const row = screen.getByTestId('customization-equipment-management');
     expect(within(row).getByText('Live')).toBeDefined();
     expect(within(row).getByText(/Version 1\.0\.0, from FieldOps/)).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'Templates from FieldOps' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Start from a template' })).toBeDefined();
     expect(screen.getByTestId('template-customer-issue-tracking')).toBeDefined();
     // Every request carries the CSRF header; after connecting, the relay's instance binding.
     expect(calls.every((call) => call.headers['x-eachform-request'] === '1')).toBe(true);

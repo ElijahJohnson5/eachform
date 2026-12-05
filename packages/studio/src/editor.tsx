@@ -16,7 +16,8 @@ import { featureName } from './format.ts';
 import { PreviewCanvas } from './preview-canvas.tsx';
 import { PublishDialog, usePublish } from './publish.tsx';
 import type { PublishFlow } from './publish.tsx';
-import { useStudioSession } from './session.tsx';
+import { FeatureTitle } from './rename.tsx';
+import { knownFeature, useStudioSession } from './session.tsx';
 import { draftStatus, featureStatus } from './status.ts';
 import type { StudioStatus } from './status.ts';
 import { rememberConversation } from './storage.ts';
@@ -34,10 +35,28 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
   { id: 'changes', label: 'Changes' },
 ];
 
-function PreviewPane({ view }: { readonly view: AuthoringView }): ReactNode {
+function PreviewPane({
+  view,
+  name,
+}: {
+  readonly view: AuthoringView;
+  readonly name: string;
+}): ReactNode {
   const { draft, installed, conversation } = view;
   const preview = draft?.preview ?? installed?.preview;
-  const name = featureName(conversation.feature);
+  if (!preview && conversation.base === null) {
+    // A new feature has nothing to show before its first draft (an empty plan isn't a feature).
+    return (
+      <section className="ef-pane" aria-label="Preview" data-testid="authoring-preview">
+        <div className="ef-blank" data-testid="authoring-preview-empty">
+          <p className="ef-blank__title">Nothing to preview yet</p>
+          <p className="ef-blank__text">
+            Describe what {name} should do. Studio shows its first draft here, with sample data.
+          </p>
+        </div>
+      </section>
+    );
+  }
   if (!preview || !preview.fixtures) {
     return <p className="ef-empty">There’s no sample data to preview {name} with.</p>;
   }
@@ -91,8 +110,8 @@ function ChangesPane({ view }: { readonly view: AuthoringView }): ReactNode {
         rows={[
           { label: 'Conversation', value: conversation.id },
           { label: 'Conversation version', value: conversation.version },
-          { label: 'Base version', value: conversation.base.version },
-          { label: 'Base artifact', value: conversation.base.artifactDigest },
+          { label: 'Base version', value: conversation.base?.version ?? 'none (a new feature)' },
+          { label: 'Base artifact', value: conversation.base?.artifactDigest },
           { label: 'Draft plan', value: draft?.planDigest },
           { label: 'Build', value: build?.id },
           { label: 'Build state', value: build?.state },
@@ -146,17 +165,20 @@ function StatusLine({
 }
 
 export function Editor({
-  feature,
+  feature: requested,
   conversation,
   prompt,
+  called = null,
 }: {
-  readonly feature: string;
+  /** The feature, or `null` to start a new feature of the organization's own. */
+  readonly feature: string | null;
   readonly conversation: string | null;
   readonly prompt: string | null;
+  readonly called?: string | null;
 }): ReactNode {
   const session = useStudioSession();
-  const { navigate, words, features, client } = session;
-  const state = useConversation(feature, conversation, prompt);
+  const { navigate, words, client } = session;
+  const state = useConversation(requested, conversation, prompt, called);
   const flow = usePublish(state);
   const root = useRef<HTMLDivElement>(null);
   const width = useWidth(root);
@@ -164,11 +186,23 @@ export function Editor({
   const [tab, setTab] = useState<Tab>('chat');
   const uid = useId();
   const { view, phase } = state;
-  const name = featureName(feature);
-  const live = features?.find((candidate) => candidate.feature === feature);
+  // A new feature's id comes with the conversation's first view.
+  const feature = view?.conversation.feature ?? requested;
+  const live = knownFeature(session, feature);
+  const own = live?.owner === 'tenant' || view?.conversation.base === null || requested === null;
+  const name = feature
+    ? featureName(feature, live?.name ?? called)
+    : featureName('', called ?? 'New feature');
   const status =
     (view?.draft
-      ? draftStatus({ draftVersion: view.draft.version, builds: view.candidates ?? [] }, words)
+      ? draftStatus(
+          {
+            draftVersion: view.draft.version,
+            builds: view.candidates ?? [],
+            live: view.conversation.base !== null,
+          },
+          words,
+        )
       : null) ?? (live ? featureStatus(live, words) : null);
   const build = view?.candidates?.find(
     (candidate) => candidate.draftVersion === view.draft?.version,
@@ -185,6 +219,7 @@ export function Editor({
     );
   };
   const startOver = () => {
+    if (feature === null) return;
     rememberConversation(client.instance, feature, null);
     navigate({ name: 'editor', feature, conversation: null, prompt: null });
   };
@@ -223,7 +258,7 @@ export function Editor({
   );
   const panes: Record<Tab, ReactNode> = {
     chat,
-    preview: view ? <PreviewPane view={view} /> : null,
+    preview: view ? <PreviewPane view={view} name={name} /> : null,
     changes: view ? <ChangesPane view={view} /> : null,
   };
   const changeCount =
@@ -245,14 +280,12 @@ export function Editor({
         >
           <Icon name="back" />
         </button>
-        <h2 className="ef-editor__name" data-screen-heading tabIndex={-1}>
-          {name}
-        </h2>
+        <FeatureTitle key={feature ?? 'new'} feature={feature} name={name} own={own} />
         <div className="ef-editor__status" aria-live="polite">
           {status ? <StatusPill status={status} state={build?.publication?.state} /> : null}
         </div>
         <div className="ef-editor__actions">
-          {live && live.history.length > 0 ? (
+          {live && feature && live.history.length > 0 ? (
             <button
               type="button"
               className="ef-button ef-button--quiet"
@@ -283,7 +316,9 @@ export function Editor({
 
       {phase.kind === 'starting' ? (
         <div className="ef-state">
-          <Busy label="Starting a conversation…" />
+          <Busy
+            label={requested === null ? 'Starting your new feature…' : 'Starting a conversation…'}
+          />
         </div>
       ) : phase.kind === 'failed' ? (
         <div className="ef-state">

@@ -15,12 +15,16 @@ import type { Bootstrap, FeatureState } from './types.ts';
 /** Studio's screens. */
 export type Route =
   | { readonly name: 'home' }
-  /** A conversation on an installed feature: a remembered one, or a new one with `prompt`. */
+  /**
+   * A conversation on a feature: a remembered one, or a new one with `prompt`. With `feature:
+   * null`, a new feature of the organization's own (ADR-0030), `called` what the person named it.
+   */
   | {
       readonly name: 'editor';
-      readonly feature: string;
+      readonly feature: string | null;
       readonly conversation: string | null;
       readonly prompt: string | null;
+      readonly called?: string | null;
     }
   /** A revision the provider offers: a template to start using, or an update. */
   | { readonly name: 'offer'; readonly feature: string; readonly offer: string }
@@ -39,6 +43,8 @@ export interface StudioSession {
   readonly fail: (error: unknown) => void;
   /** Features Studio can draft changes to: `null` any installed one, empty when drafts are off. */
   readonly authoring: readonly string[] | null;
+  /** Whether Studio can start a new feature of the organization's own (ADR-0030). */
+  readonly authoringBlank: boolean;
   readonly words: StatusWords;
   readonly route: Route;
   readonly navigate: (route: Route) => void;
@@ -60,4 +66,12 @@ export function useStudioSession(): StudioSession {
 /** Whether Studio can draft changes to `feature`. */
 export function canAuthor(session: StudioSession, feature: string): boolean {
   return session.authoring === null || session.authoring.includes(feature);
+}
+
+/** A feature as the organization knows it, from the features Studio loaded. */
+export function knownFeature(
+  session: Pick<StudioSession, 'features'>,
+  feature: string | null | undefined,
+): FeatureState | undefined {
+  return feature ? session.features?.find((candidate) => candidate.feature === feature) : undefined;
 }

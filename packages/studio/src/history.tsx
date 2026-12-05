@@ -36,7 +36,7 @@ function RestoreDialog({
   const { client, refresh, fail, words } = useStudioSession();
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const name = featureName(feature.feature);
+  const name = featureName(feature.feature, feature.name);
   const restore = async () => {
     setSending(true);
     setProblem(null);
@@ -102,7 +102,7 @@ export function History({ feature }: { readonly feature: string }): ReactNode {
   const { features, navigate, words } = useStudioSession();
   const [restoring, setRestoring] = useState<FeatureRevision | null>(null);
   const state = features?.find((candidate) => candidate.feature === feature);
-  const name = featureName(feature);
+  const name = featureName(feature, state?.name);
   const pending = state ? isPending(state) : false;
   // Versions the provider offers that this organization never ran (those have Restore below),
   // newest first; builds of Studio drafts are not offers to pick from.

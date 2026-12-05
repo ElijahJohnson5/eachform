@@ -31,8 +31,8 @@ export function OfferView({
   const [problem, setProblem] = useState<string | null>(null);
   const [denied, setDenied] = useState<PublicationDecision | null>(null);
   const [sending, setSending] = useState(false);
-  const name = featureName(feature);
   const state = features?.find((candidate) => candidate.feature === feature);
+  const name = featureName(feature, state?.name);
   const installed = state?.active !== null && state?.active !== undefined;
   const pending = state ? isPending(state) : false;
 

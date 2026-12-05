@@ -19,8 +19,14 @@ export interface Bootstrap {
   readonly instance?: string;
   /** Whether this person may publish and restore (the relay re-checks it). */
   readonly canPublish: boolean;
-  /** Conversational drafts: off (`null`), or on for these features (`null`: any installed). */
-  readonly authoring: { readonly features: readonly string[] | null } | null;
+  /**
+   * Conversational drafts: off (`null`), or on for these features (`null`: any installed), and
+   * whether Studio can also start a new feature of the organization's own (ADR-0030).
+   */
+  readonly authoring: {
+    readonly features: readonly string[] | null;
+    readonly blank: boolean;
+  } | null;
 }
 
 /** Where a draft or a revision came from. */
@@ -91,9 +97,32 @@ export interface FeatureRevision {
   readonly origin?: Origin | null;
 }
 
-/** One feature the provider offers, with this organization's state (`GET features`). */
+/** What a template the organization doesn't use yet is, and what it adds (ADR-0030). */
+export interface FeatureTemplate {
+  readonly description: string | null;
+  /** Page titles. */
+  readonly pages: readonly string[];
+  /** Places in the app it adds to (slot ids), or `null`. */
+  readonly slots: readonly string[] | null;
+  /** The record collections it keeps. */
+  readonly collections: readonly string[];
+}
+
+/**
+ * Where a feature came from for this organization: `tenant` (made by its own team in Studio),
+ * `template` (a provider feature it started using from Studio) or `provider`.
+ */
+export type FeatureOrigin = 'tenant' | 'template' | 'provider';
+
+/** One feature the provider offers, or the organization made, with its state (`GET features`). */
 export interface FeatureState {
   readonly feature: string;
+  /** The name the organization gave its own feature (absent: a provider feature). */
+  readonly name?: string | null;
+  readonly owner?: 'tenant' | 'provider';
+  readonly origin?: FeatureOrigin;
+  /** For a provider feature the organization doesn't use yet: what its template adds. */
+  readonly template?: FeatureTemplate | null;
   readonly active: {
     readonly version: string;
     readonly artifactDigest: string;
@@ -185,9 +214,9 @@ export interface AuthoringView {
     readonly feature: string;
     readonly version: number;
     readonly state: 'open' | 'clarifying' | 'previewing';
-    /** The installed revision it refines (ADR-0025). */
-    readonly base: ConversationBase;
-    /** Whether that is still the installed revision. */
+    /** The installed revision it refines (ADR-0025); `null` for a new feature (ADR-0030). */
+    readonly base: ConversationBase | null;
+    /** Whether that is still the installed revision (a new feature: still unpublished). */
     readonly current: boolean;
     readonly turnsLeft: number;
   };

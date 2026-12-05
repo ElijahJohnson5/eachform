@@ -651,6 +651,21 @@
 
 /* Home ------------------------------------------------------------------------------------------ */
 
+.ef-input {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--ef-color-line-strong);
+  border-radius: var(--ef-radius-small);
+  background: var(--ef-color-surface);
+  font-size: 0.875rem;
+}
+
+.ef-input::placeholder {
+  color: var(--ef-color-muted);
+  opacity: 0.85;
+}
+
 .ef-home {
   display: flex;
   flex-direction: column;
@@ -724,6 +739,33 @@
   min-width: 0;
 }
 
+/* Something new: the prompt is written on the same squared paper its draft will be shown on. */
+.ef-prompt__box[data-new] {
+  border-style: dashed;
+  border-color: var(--ef-color-marker);
+  background:
+    linear-gradient(var(--ef-grid) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, var(--ef-grid) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--ef-color-surface);
+}
+
+.ef-prompt__box[data-new]:focus-within {
+  border-color: var(--ef-color-accent);
+}
+
+.ef-prompt__name {
+  display: inline-flex;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ef-prompt__name .ef-input {
+  flex: 1;
+  min-width: 0;
+}
+
 .ef-prompt__row .ef-button--primary {
   margin-left: auto;
 }
@@ -737,6 +779,12 @@
 .ef-section__title {
   font-size: 1rem;
   font-weight: 650;
+}
+
+.ef-section__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .ef-rows {
@@ -790,6 +838,11 @@
   font-size: 0.8125rem;
 }
 
+.ef-row__origin {
+  color: var(--ef-color-ink);
+  font-weight: 550;
+}
+
 .ef-row__note {
   display: inline-block;
   margin-top: 4px;
@@ -826,17 +879,16 @@
   gap: 12px;
 }
 
+/* A template is a finished feature from the provider: solid, with what it adds listed. */
 .ef-tile {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 6px;
   padding: 16px;
-  border: 1px dashed var(--ef-color-line-strong);
+  border: 1px solid var(--ef-color-line);
   border-radius: var(--ef-radius);
-  background:
-    linear-gradient(var(--ef-grid) 1px, transparent 1px) 0 0 / 100% 16px,
-    var(--ef-color-canvas);
+  background: var(--ef-color-surface);
 }
 
 .ef-tile__title {
@@ -845,9 +897,117 @@
 }
 
 .ef-tile__meta {
-  margin-bottom: 8px;
   color: var(--ef-color-muted);
   font-size: 0.8125rem;
+}
+
+.ef-tile__text {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.875rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.ef-tile__adds {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ef-color-muted);
+  font-size: 0.8125rem;
+}
+
+.ef-tile__adds li {
+  position: relative;
+  padding-left: 16px;
+}
+
+/* Each line is something the template adds to the app. */
+.ef-tile__adds li::before {
+  content: '+';
+  position: absolute;
+  left: 2px;
+  color: var(--ef-color-success);
+  font-weight: 700;
+}
+
+/* Buttons line up at the foot of tiles of different lengths, at least a line below the text. */
+.ef-tile__action {
+  margin-top: auto;
+}
+
+.ef-tile > :nth-last-child(2) {
+  margin-bottom: 6px;
+}
+
+/*
+ * Start something new: an empty draft stage (the squared paper and the marker edge a draft is
+ * previewed on), so a new feature starts where its first draft will appear.
+ */
+.ef-start,
+.ef-blank {
+  border: 1.5px dashed var(--ef-color-marker);
+  border-radius: var(--ef-radius);
+  background:
+    linear-gradient(var(--ef-grid) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, var(--ef-grid) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--ef-color-sunken);
+}
+
+.ef-start {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px;
+}
+
+.ef-start__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 60ch;
+}
+
+.ef-start__title {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.ef-start__lead {
+  color: var(--ef-color-muted);
+  font-size: 0.875rem;
+}
+
+@container ef-home (min-width: 640px) {
+  .ef-start {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 24px;
+  }
+}
+
+.ef-blank {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 220px;
+  padding: 28px 22px;
+}
+
+.ef-blank__title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.ef-blank__text {
+  max-width: 46ch;
+  color: var(--ef-color-muted);
+  font-size: 0.875rem;
 }
 
 /* Editor ---------------------------------------------------------------------------------------- */
@@ -870,6 +1030,40 @@
   padding: 10px 16px 10px 10px;
   border-bottom: 1px solid var(--ef-color-line);
   background: var(--ef-color-surface);
+}
+
+.ef-editor__title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ef-editor__rename {
+  width: 32px;
+  height: 32px;
+}
+
+.ef-rename {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ef-rename__input {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.ef-rename__problem {
+  flex-basis: 100%;
+  color: var(--ef-color-danger);
+  font-size: 0.8125rem;
 }
 
 .ef-editor__name {
