@@ -1,0 +1,621 @@
+{
+  "protocol": 1,
+  "guards": [
+    {
+      "name": "commercial 499999: evidence, no approval",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 499999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 499999: evidence, approval refused",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 499999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": false,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 499999: evidence and approval",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 499999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 499999: two photos, approved",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 499999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "commercial 499999: checklist incomplete, approved",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 499999,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "commercial 500000: evidence, no approval",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 500000: evidence, approval refused",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": false,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 500000: evidence and approval",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 500000: two photos, approved",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "commercial 500000: checklist incomplete, approved",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 500000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "commercial 500001: evidence, no approval",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.supervisor_approval_missing"
+      }
+    },
+    {
+      "name": "commercial 500001: evidence, approval refused",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": false,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.supervisor_approval_missing"
+      }
+    },
+    {
+      "name": "commercial 500001: evidence and approval",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 500001: two photos, approved",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "commercial 500001: checklist incomplete, approved",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.checklist_incomplete"
+      }
+    },
+    {
+      "name": "commercial 0: no evidence",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 0,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.photos_missing"
+      }
+    },
+    {
+      "name": "standard 500001: no evidence",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "standard",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "standard 900000: no evidence, approval refused",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "standard",
+          "valueCents": 900000,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [],
+          "checklistComplete": false,
+          "supervisorApproval": {
+            "approved": false,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "commercial 9007199254740991: evidence and approval",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 9007199254740991,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": {
+            "approved": true,
+            "approverId": "user_supervisor"
+          }
+        }
+      },
+      "expect": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "another tenant, commercial 500001: evidence, no approval",
+      "hook": "job.beforeComplete",
+      "input": {
+        "job": {
+          "id": "job-provider-1",
+          "kind": "commercial",
+          "valueCents": 500001,
+          "status": "in_progress"
+        },
+        "evidence": {
+          "verifiedPhotoRefs": [
+            {
+              "id": "photo-0"
+            },
+            {
+              "id": "photo-1"
+            },
+            {
+              "id": "photo-2"
+            }
+          ],
+          "checklistComplete": true,
+          "supervisorApproval": null
+        }
+      },
+      "expect": {
+        "allowed": false,
+        "reasonCode": "compliance.supervisor_approval_missing"
+      },
+      "context": {
+        "tenantId": "tenant-b"
+      }
+    }
+  ]
+}

@@ -29,12 +29,26 @@
       "version": "1.0.0"
     },
     "action:jobs.recordInspection": {
-      "authorable": false,
+      "authorable": true,
       "description": "Records an installation inspection of a job the signed-in user works on. When panels, wiring and labels are all confirmed, the job's inspection checklist becomes complete in the app's own records; it is never withdrawn.",
+      "effect": {
+        "description": "When all three items are confirmed, marks the job's checklist complete in the app's own records (job_checklists), at most once and never withdrawn; otherwise writes nothing.",
+        "idempotency": "key",
+        "transactional": false
+      },
       "kind": "action",
+      "meaning": "panelsSecured, wiringChecked and labelsApplied are the three items of the installation checklist; only when all three are true does the job's checklist become complete.",
       "name": "jobs.recordInspection",
       "permissions": ["inspections.write"],
-      "relationships": [],
+      "relationships": [
+        {
+          "entity": "job",
+          "field": "/jobId",
+          "target": "resource:jobs.get",
+          "type": "names"
+        }
+      ],
+      "roles": ["technician", "supervisor", "admin"],
       "schemas": {
         "input": "action.jobs.recordInspection.input",
         "output": "action.jobs.recordInspection.output"
@@ -87,6 +101,10 @@
         },
         {
           "target": "action:jobs.addInternalNote",
+          "type": "triggers"
+        },
+        {
+          "target": "action:jobs.recordInspection",
           "type": "triggers"
         },
         {
@@ -169,15 +187,7 @@
   },
   "catalogVersion": 2,
   "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869",
-  "diagnostics": [
-    {
-      "capability": "action:jobs.recordInspection",
-      "code": "catalog.not_opted_in",
-      "fix": "In the action jobs.recordInspection registration, add catalog: { authorable: true } once its permissions and meaning are reviewed.",
-      "message": "action jobs.recordInspection is not offered to feature authoring",
-      "severity": "info"
-    }
-  ],
+  "diagnostics": [],
   "environment": "development",
   "renderer": {
     "nodes": [

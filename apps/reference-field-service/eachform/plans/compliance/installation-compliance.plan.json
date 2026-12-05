@@ -1,0 +1,369 @@
+{
+  "planVersion": 1,
+  "feature": {
+    "id": "installation-compliance",
+    "version": "3.0.0",
+    "description": "Installation compliance in one plan: a commercial job of any value completes only with at least 3 verified photos and a complete installation checklist, and one worth strictly more than $5,000.00 also needs an approving supervisor; standard jobs are not checked and the guard only denies. Supervisors request an inspection from a job, work the outstanding inspections from a page, and record the checklist on the job through the app's own checklist action."
+  },
+  "pins": {
+    "catalog": "sha256:66790545f1d0515b2053dbcbb83a19a3d61ae4d2e23da5f3f51f669eb9992ddc",
+    "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869"
+  },
+  "permissions": ["inspections.write", "jobs.read"],
+  "collections": {
+    "checklists": {
+      "description": "One requested installation inspection of a job, outstanding until its checklist is recorded on the job.",
+      "access": "job-anchored",
+      "anchor": {
+        "field": "jobId",
+        "entity": "job"
+      },
+      "record": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "status"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "status": {
+            "type": "string",
+            "enum": ["outstanding", "recorded"]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      },
+      "indexes": ["jobId", "status"],
+      "maxRecordBytes": 2048,
+      "maxRecordsPerTenant": 100000
+    }
+  },
+  "pages": {
+    "outstanding-inspections": {
+      "surface": "custom.page",
+      "slug": "outstanding-inspections",
+      "title": "Outstanding inspections",
+      "navigation": {
+        "label": "Outstanding inspections",
+        "order": 40
+      },
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "view": {
+        "kind": "list",
+        "collection": "checklists",
+        "where": {
+          "status": {
+            "const": "outstanding"
+          }
+        },
+        "limit": 50,
+        "fields": [
+          {
+            "label": "Job",
+            "value": {
+              "field": "jobId"
+            }
+          },
+          {
+            "label": "Note",
+            "value": {
+              "field": "note"
+            }
+          },
+          {
+            "label": "Requested",
+            "value": {
+              "record": "createdAt"
+            }
+          }
+        ],
+        "links": [
+          {
+            "label": "Record the checklist",
+            "page": "record-inspection",
+            "context": {
+              "recordId": {
+                "record": "id"
+              }
+            }
+          },
+          {
+            "label": "Job inspection",
+            "page": "job-inspection",
+            "context": {
+              "jobId": {
+                "field": "jobId"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "job-inspection": {
+      "surface": "custom.page",
+      "slug": "job-inspection",
+      "title": "Job inspection",
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "views": [
+        {
+          "id": "job",
+          "kind": "detail",
+          "title": "Completion evidence",
+          "source": {
+            "resource": "jobs.get",
+            "input": {
+              "jobId": {
+                "context": "jobId"
+              }
+            }
+          },
+          "fields": [
+            {
+              "label": "Job",
+              "value": {
+                "context": "jobId"
+              }
+            },
+            {
+              "label": "Kind",
+              "value": {
+                "field": "kind"
+              },
+              "display": "badge"
+            },
+            {
+              "label": "Value (cents)",
+              "value": {
+                "field": "valueCents"
+              }
+            },
+            {
+              "label": "Status",
+              "value": {
+                "field": "status"
+              },
+              "display": "badge"
+            },
+            {
+              "label": "Verified photos",
+              "value": {
+                "field": "verifiedPhotoCount"
+              }
+            },
+            {
+              "label": "Checklist complete",
+              "value": {
+                "field": "checklistComplete"
+              }
+            },
+            {
+              "label": "Supervisor approved",
+              "value": {
+                "field": "supervisorApproved"
+              }
+            }
+          ]
+        },
+        {
+          "id": "request",
+          "kind": "create",
+          "title": "Request an inspection",
+          "collection": "checklists",
+          "anchor": {
+            "context": "jobId"
+          },
+          "set": {
+            "status": {
+              "const": "outstanding"
+            }
+          },
+          "fields": [
+            {
+              "field": "note",
+              "label": "Note for the inspector"
+            }
+          ],
+          "submitLabel": "Request inspection",
+          "links": [
+            {
+              "label": "Outstanding inspections",
+              "page": "outstanding-inspections"
+            }
+          ]
+        }
+      ]
+    },
+    "record-inspection": {
+      "surface": "custom.page",
+      "slug": "record-inspection",
+      "title": "Record inspection",
+      "audience": {
+        "roles": ["supervisor", "admin"]
+      },
+      "views": [
+        {
+          "id": "inspection",
+          "kind": "detail",
+          "collection": "checklists",
+          "record": {
+            "context": "recordId"
+          },
+          "fields": [
+            {
+              "label": "Job",
+              "value": {
+                "field": "jobId"
+              }
+            },
+            {
+              "label": "Status",
+              "value": {
+                "field": "status"
+              },
+              "display": "badge"
+            },
+            {
+              "label": "Note",
+              "value": {
+                "field": "note"
+              }
+            }
+          ],
+          "links": [
+            {
+              "label": "Back to outstanding inspections",
+              "page": "outstanding-inspections"
+            }
+          ]
+        },
+        {
+          "id": "checklist",
+          "kind": "action",
+          "title": "Installation checklist",
+          "collection": "checklists",
+          "record": {
+            "context": "recordId"
+          },
+          "steps": [
+            {
+              "id": "recorded",
+              "transition": {
+                "field": "status",
+                "from": ["outstanding"],
+                "to": "recorded"
+              }
+            },
+            {
+              "id": "record",
+              "action": "jobs.recordInspection",
+              "input": {
+                "jobId": {
+                  "field": "jobId"
+                },
+                "panelsSecured": {
+                  "input": "panelsSecured"
+                },
+                "wiringChecked": {
+                  "input": "wiringChecked"
+                },
+                "labelsApplied": {
+                  "input": "labelsApplied"
+                }
+              }
+            }
+          ],
+          "fields": [
+            {
+              "input": "panelsSecured",
+              "label": "Panels secured"
+            },
+            {
+              "input": "wiringChecked",
+              "label": "Wiring checked"
+            },
+            {
+              "input": "labelsApplied",
+              "label": "Labels applied"
+            }
+          ],
+          "submitLabel": "Record checklist"
+        }
+      ]
+    }
+  },
+  "guards": {
+    "job.beforeComplete": {
+      "rules": [
+        {
+          "id": "photos",
+          "when": {
+            "field": "/job/kind",
+            "equals": "commercial"
+          },
+          "require": {
+            "count": "/evidence/verifiedPhotoRefs",
+            "atLeast": 3
+          },
+          "deny": {
+            "reasonCode": "compliance.photos_missing",
+            "message": "3 verified photos required, {count:/evidence/verifiedPhotoRefs} provided"
+          }
+        },
+        {
+          "id": "checklist",
+          "when": {
+            "field": "/job/kind",
+            "equals": "commercial"
+          },
+          "require": {
+            "field": "/evidence/checklistComplete",
+            "equals": true
+          },
+          "deny": {
+            "reasonCode": "compliance.checklist_incomplete",
+            "message": "installation checklist must be complete"
+          }
+        },
+        {
+          "id": "approval",
+          "when": {
+            "all": [
+              {
+                "field": "/job/kind",
+                "equals": "commercial"
+              },
+              {
+                "field": "/job/valueCents",
+                "greaterThan": 500000
+              }
+            ]
+          },
+          "require": {
+            "all": [
+              {
+                "present": "/evidence/supervisorApproval"
+              },
+              {
+                "field": "/evidence/supervisorApproval/approved",
+                "equals": true
+              }
+            ]
+          },
+          "deny": {
+            "reasonCode": "compliance.supervisor_approval_missing",
+            "message": "supervisor approval required for commercial jobs over $5,000"
+          }
+        }
+      ]
+    }
+  }
+}

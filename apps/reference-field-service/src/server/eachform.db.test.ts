@@ -52,6 +52,7 @@ describe('Eachform contract', () => {
       .map(([id]) => id);
     expect(authorable.toSorted()).toEqual([
       'action:jobs.addInternalNote',
+      'action:jobs.recordInspection',
       'hook:job.beforeComplete',
       'navigation:custom.page',
       'pageSurface:custom.page',
@@ -62,12 +63,14 @@ describe('Eachform contract', () => {
       idempotency: 'key',
       transactional: false,
     });
-    // Actions are authorable since ADR-0018; recording an inspection stays the app's own choice.
+    // Actions are authorable since ADR-0018; recording an inspection is offered to plans since
+    // ADR-0026 (the checklist workflow of Installation Compliance), with its permission.
     // The completion hook takes deny-only plan rules (ADR-0022) without a permission of its own.
-    expect(catalog.capabilities['hook:job.beforeComplete']?.permissions).toEqual([]);
-    expect(catalog.diagnostics.map((d) => `${d.capability} ${d.code} ${d.severity}`)).toEqual([
-      'action:jobs.recordInspection catalog.not_opted_in info',
+    expect(catalog.capabilities['action:jobs.recordInspection']?.permissions).toEqual([
+      'inspections.write',
     ]);
+    expect(catalog.capabilities['hook:job.beforeComplete']?.permissions).toEqual([]);
+    expect(catalog.diagnostics).toEqual([]);
   });
 
   it('keeps feature storage in its own schema, created by migrations 0005 and 0006', async () => {
