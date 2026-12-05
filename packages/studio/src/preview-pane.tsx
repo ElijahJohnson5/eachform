@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 
 import { useStudioConfig } from './config.tsx';
 import { useDraftInPlace } from './draft-in-place.ts';
-import { DRAFT_PREVIEW_PARAM } from './draft-page.tsx';
+import { DRAFT_PREVIEW_PARAM } from './draft-param.ts';
 import { EditPanel } from './edit-mode.tsx';
 import type { Batch } from './edit-ops.ts';
 import type { Working } from './editor-turns.ts';

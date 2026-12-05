@@ -13,12 +13,10 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
 import { LIVE_NOTE, SAMPLE_NOTE, draftClient } from './draft-client.ts';
+import { DRAFT_PREVIEW_PARAM } from './draft-param.ts';
 import { readAuthoringView, readBootstrap } from './read.ts';
 import { studioRequest } from './request.ts';
 import type { StudioClient } from './request.ts';
-
-/** The query parameter naming the conversation whose draft a page route shows. */
-export const DRAFT_PREVIEW_PARAM = 'eachform-preview';
 
 export interface StudioDraftPageProps {
   /** The conversation, from `?eachform-preview=`. */
