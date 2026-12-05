@@ -21,7 +21,10 @@ const capabilities = {
 
 type Resolve = () => Promise<TrustedContext | StudioAuthor | null>;
 
-function relay(resolveAuthor: Resolve, extra: { authoring?: boolean; features?: string[] } = {}) {
+function relay(
+  resolveAuthor: Resolve,
+  extra: { authoring?: boolean; features?: string[]; blank?: boolean } = {},
+) {
   const engine: StudioAuthoring = {
     pins: { catalog: digest, contract: digest },
     view: () => ({}),
@@ -34,6 +37,7 @@ function relay(resolveAuthor: Resolve, extra: { authoring?: boolean; features?: 
     resolveAuthor,
     ...(extra.authoring ? { authoring: engine } : {}),
     ...(extra.features ? { authoringFeatures: extra.features } : {}),
+    ...(extra.blank ? { authoringBlank: true } : {}),
   });
 }
 
@@ -76,13 +80,14 @@ describe('Studio publisher eligibility (canPublish)', () => {
     const answer = await relay(async () => ({ context: author, canPublish: false }), {
       authoring: true,
       features: ['equipment-management'],
+      blank: true,
     }).handle(get(), ['capabilities']);
     expect(answer.status).toBe(200);
     expect(await answer.json()).toEqual({
       ...capabilities,
       instance: studioInstanceFor(author),
       canPublish: false,
-      authoring: { features: ['equipment-management'] },
+      authoring: { features: ['equipment-management'], blank: true },
     });
   });
 

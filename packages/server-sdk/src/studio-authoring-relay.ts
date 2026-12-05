@@ -89,10 +89,16 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
       return readConversation(await readObject(response), context, id) ?? unavailable();
     };
 
-    if (operation.kind === 'start' && body && 'feature' in body) {
+    if (operation.kind === 'start' && body && ('feature' in body || 'start' in body)) {
+      // Something new (ADR-0030): the control plane allocates the feature for the session's
+      // tenant; the browser names neither the tenant nor the feature's identity.
+      const what =
+        'feature' in body
+          ? { feature: body.feature }
+          : { start: 'blank', ...(body.name === undefined ? {} : { name: body.name }) };
       const created = await conversationOf(
         await call('POST', 'conversations', {
-          feature: body.feature,
+          ...what,
           catalogDigest: engine.pins.catalog,
           contractDigest: engine.pins.contract,
         }),
@@ -105,6 +111,8 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
     const loaded = await conversationOf(await call('GET', path), operation.id);
     if (loaded instanceof Response) return loaded;
     if (operation.kind === 'show') return respond(200, engine.view(loaded));
+    // A new feature's saves and builds name no base: the control plane checks it still has none.
+    const blank = loaded.start === 'blank';
 
     // A Studio session is single-use: a write takes a fresh one, for the same tenant and actor
     // (the host session may have changed meanwhile).
@@ -126,7 +134,8 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
       if (prepared.kind === 'refuse') return respond(409, prepared.refusal);
       const building = await reopen();
       if (building instanceof Response) return building;
-      const answered = await call('POST', `${path}/candidates`, prepared.build, building.token);
+      const build = blank ? { ...prepared.build, baseArtifactDigest: null } : prepared.build;
+      const answered = await call('POST', `${path}/candidates`, build, building.token);
       const status = answered.status === 201 ? 201 : 200;
       const built = await conversationOf(answered, operation.id);
       return built instanceof Response ? built : respond(status, engine.view(built));
@@ -142,8 +151,9 @@ export async function handleAuthoring(deps: AuthoringRelayDeps): Promise<Respons
     if (answer.kind === 'refuse') return respond(409, answer.refusal);
     const saving = await reopen();
     if (saving instanceof Response) return saving;
+    const save = blank ? { ...answer.save, baseArtifactDigest: null } : answer.save;
     const saved = await conversationOf(
-      await call('POST', `${path}/turns`, answer.save, saving.token),
+      await call('POST', `${path}/turns`, save, saving.token),
       operation.id,
     );
     return saved instanceof Response ? saved : respond(201, engine.view(saved));

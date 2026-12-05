@@ -38,8 +38,10 @@ describe('readBase', () => {
   });
 
   it('refuses inconsistent or malformed bases', () => {
-    // A provider base never carries a plan or a problem (the engine has its own plans).
-    expect(readBase({ ...provider, plan: {} })).toBeUndefined();
+    // A provider base never carries a problem; it may carry the plan its offer did (ADR-0030).
+    expect(readBase({ ...provider, plan: { feature: {} } })).toMatchObject({
+      plan: { feature: {} },
+    });
     expect(readBase({ ...provider, problem: { code: 'x', message: 'y' } })).toBeUndefined();
     // Both a plan and a problem, or a lineage manifest that is not the base's.
     expect(

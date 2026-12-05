@@ -1,6 +1,7 @@
 /**
  * Studio publishing operations the host relay forwards (ADR-0020): offered revisions, their
- * preview packages, publication requests and rollbacks. Each operation has a fixed path, an exact
+ * preview packages, publication requests, rollbacks, and renaming a feature the tenant made in
+ * Studio (ADR-0030). Each operation has a fixed path, an exact
  * request body shape (or none) and a response cap; responses are checked against the request and
  * the host's own tenant before they reach the browser. Refusals (409) pass through with their code
  * and product-language message so Studio can say what to do.
@@ -21,7 +22,9 @@ export const MAX_PREVIEW_BYTES: number = 768 * 1024;
 export const MAX_FEATURES_BYTES: number = 128 * 1024;
 export const MAX_PUBLICATION_BYTES: number = 16 * 1024;
 
-export type PublishingBody = 'publication' | 'rollback';
+export type PublishingBody = 'publication' | 'rollback' | 'name';
+/** A name the browser may send; the control plane decides what a name is (1 to 80 characters). */
+const MAX_NAME = 200;
 
 export interface PublishingOperation {
   readonly method: 'GET' | 'POST';
@@ -110,17 +113,40 @@ export function publishingOperation(
       accepts: isPublication(),
     };
   }
+  if (
+    method === 'POST' &&
+    surface === 'features' &&
+    segments.length === 3 &&
+    action === 'name' &&
+    id &&
+    id.length <= 80 &&
+    SLUG.test(id)
+  ) {
+    return {
+      method,
+      path: `features/${id}/name`,
+      body: 'name',
+      maxResponseBytes: MAX_PUBLICATION_BYTES,
+      accepts: (value) => value['feature'] === id && typeof value['name'] === 'string',
+    };
+  }
   return undefined;
 }
 
-const BODY_FIELDS: Record<PublishingBody, readonly string[]> = {
-  publication: ['bindingDigest'],
-  rollback: ['targetArtifactDigest', 'expectedArtifactDigest'],
+const isDigest = (value: unknown): value is string =>
+  typeof value === 'string' && DIGEST.test(value);
+const isName = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= MAX_NAME;
+
+const BODY_FIELDS: Record<PublishingBody, Readonly<Record<string, (value: unknown) => boolean>>> = {
+  publication: { bindingDigest: isDigest },
+  rollback: { targetArtifactDigest: isDigest, expectedArtifactDigest: isDigest },
+  name: { name: isName },
 };
 
 /**
- * The exact JSON body a publishing operation takes: only the named digest members, nothing else.
- * `undefined` for anything larger, malformed or with other members.
+ * The exact JSON body a publishing operation takes: only the named members (digests, or a name),
+ * nothing else. `undefined` for anything larger, malformed or with other members.
  */
 export async function readPublishingBody(
   request: Request,
@@ -134,16 +160,16 @@ export async function readPublishingBody(
     if (!bytes) return undefined;
     const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (!isJsonObject(value)) return undefined;
-    const fields = BODY_FIELDS[kind];
+    const fields = Object.entries(BODY_FIELDS[kind]);
     const keys = Object.keys(value);
-    if (keys.length !== fields.length || !fields.every((field) => keys.includes(field))) {
+    if (keys.length !== fields.length || !fields.every(([field]) => keys.includes(field))) {
       return undefined;
     }
     const body: Record<string, string> = {};
-    for (const field of fields) {
-      const digest = value[field];
-      if (typeof digest !== 'string' || !DIGEST.test(digest)) return undefined;
-      body[field] = digest;
+    for (const [field, valid] of fields) {
+      const member = value[field];
+      if (typeof member !== 'string' || !valid(member)) return undefined;
+      body[field] = member;
     }
     return body;
   } catch {

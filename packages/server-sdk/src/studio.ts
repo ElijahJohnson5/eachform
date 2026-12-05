@@ -33,7 +33,7 @@ export type {
   ConversationState,
   StudioAuthoring,
 } from './studio-authoring.ts';
-export { MAX_AUTHOR_MESSAGE } from './studio-authoring.ts';
+export { BLANK_BASE, MAX_AUTHOR_MESSAGE } from './studio-authoring.ts';
 export type {
   AuthoringBase,
   AuthoringInstalled,
@@ -68,12 +68,16 @@ export interface StudioCapabilities {
  * only the host knows. `instance` binds the browser to this tenant and actor (send it back in
  * `STUDIO_INSTANCE_HEADER`); `canPublish` sets the Publish button (the relay re-checks it on every
  * publish and restore); `authoring` says whether conversational drafts are on and for which
- * features (`null` features: any installed feature, the engine refuses one it cannot refine).
+ * features (`null` features: any installed feature, the engine refuses one it cannot refine), and
+ * whether the engine also starts new features from blank (ADR-0030).
  */
 export interface StudioBootstrap extends StudioCapabilities {
   readonly instance: string;
   readonly canPublish: boolean;
-  readonly authoring: { readonly features: readonly string[] | null } | null;
+  readonly authoring: {
+    readonly features: readonly string[] | null;
+    readonly blank: boolean;
+  } | null;
 }
 
 export interface StudioDraft {
@@ -107,6 +111,11 @@ export interface StudioOptions {
    * Without it Studio offers every installed feature and shows the engine's refusal for others.
    */
   readonly authoringFeatures?: readonly string[];
+  /**
+   * Whether the engine starts new features from blank (ADR-0030: `{ start: "blank" }`), so Studio
+   * offers "Something new". Default: no.
+   */
+  readonly authoringBlank?: boolean;
 }
 
 export interface StudioHandlers {
@@ -321,7 +330,10 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
   }
 
   const authoringOn = options.authoring
-    ? { features: options.authoringFeatures ? [...options.authoringFeatures] : null }
+    ? {
+        features: options.authoringFeatures ? [...options.authoringFeatures] : null,
+        blank: options.authoringBlank === true,
+      }
     : null;
 
   return {
