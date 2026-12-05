@@ -149,7 +149,7 @@ function inAudience(audience: PageAudience | undefined, context: TrustedContext)
 }
 
 /** The surface's `authorize`, allowed only by exactly `true` within the deadline. */
-async function pageAuthorized(
+export async function pageAuthorized(
   deps: PageDependencies,
   surface: RegisteredPageSurface,
   args: {

@@ -63,6 +63,7 @@ describe('Studio host relay', () => {
       instance: studioInstanceFor(author),
       canPublish: true,
       authoring: null,
+      preview: { data: 'synthetic' },
     });
     expect(transport.mock.calls.map(([url]) => url)).toEqual([
       'http://127.0.0.1:8000/api/v1/studio/sessions',

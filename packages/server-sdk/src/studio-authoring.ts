@@ -245,6 +245,8 @@ export type AuthoringOperation =
   | { readonly kind: 'turn'; readonly id: string }
   | { readonly kind: 'candidate'; readonly id: string }
   | { readonly kind: 'edit'; readonly id: string }
+  /** Live read-only preview of one draft page (E4, `studio-preview-relay.ts`). */
+  | { readonly kind: 'preview'; readonly id: string }
   | {
       readonly kind: 'turnStatus' | 'turnEvents' | 'turnStop';
       readonly id: string;
@@ -268,6 +270,9 @@ export function authoringOperation(
     return undefined;
   }
   if (method === 'POST' && segments.length === 4 && action === 'ops') return { kind: 'edit', id };
+  if (method === 'POST' && segments.length === 4 && action === 'preview') {
+    return { kind: 'preview', id };
+  }
   if (method === 'GET' && segments.length === 3) return { kind: 'show', id };
   if (method === 'POST' && segments.length === 4 && action === 'turns') return { kind: 'turn', id };
   if (method === 'POST' && segments.length === 4 && action === 'candidates') {

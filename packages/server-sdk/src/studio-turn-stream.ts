@@ -46,6 +46,11 @@ export interface TurnStreams {
   readonly find: (turnId: string, owner: TurnOwner) => TurnStream | undefined;
   /** The turn's events as SSE, after event `after` (0: all). */
   readonly response: (stream: TurnStream, after: number) => Response;
+  /**
+   * The owner's turn's latest provisional preview (the last `ops` event's), for a live preview
+   * of what the turn is changing (E4); `undefined` when there is none.
+   */
+  readonly latestPreview: (turnId: string, owner: TurnOwner) => JsonObject | undefined;
 }
 
 const OUTCOMES: ReadonlySet<TurnEventName> = new Set(['saved', 'question', 'unsupported', 'error']);
@@ -175,5 +180,16 @@ export function createTurnStreams(options?: {
     });
   }
 
-  return { open, find, response };
+  function latestPreview(turnId: string, owner: TurnOwner): JsonObject | undefined {
+    const entry = entries.get(turnId);
+    if (!entry || !sameOwner(entry.stream.owner, owner)) return undefined;
+    const preview = entry.events.findLast(
+      (event) => event.name === 'ops' && 'preview' in event.data,
+    )?.data['preview'];
+    return typeof preview === 'object' && preview !== null && !Array.isArray(preview)
+      ? preview
+      : undefined;
+  }
+
+  return { open, find, response, latestPreview };
 }
