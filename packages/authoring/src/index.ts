@@ -6,7 +6,8 @@
  *   `@eachform/server/studio`).
  * - {@link adapterFromEnv}: the scripted adapter or, only when explicitly configured, Claude or
  *   an OpenAI model.
- * - {@link buildBrief}, {@link selfContainedPlanSchema}: what a model sees.
+ * - {@link buildBrief}, {@link selfContainedPlanSchema}: what a model sees (single-shot);
+ *   {@link buildToolBrief}, {@link toolDefinitions}: what it sees in the tool loop (ADR-0029).
  */
 
 export { AdapterUnavailableError } from './adapter.ts';
@@ -16,6 +17,12 @@ export type {
   AuthoringRequest,
   ConversationLine,
   RepairAttempt,
+  ToolCall,
+  ToolDefinition,
+  ToolExchange,
+  ToolResult,
+  ToolStep,
+  ToolTurnRequest,
 } from './adapter.ts';
 export { adapterFromEnv } from './adapter-env.ts';
 export type { AdapterEnvironment } from './adapter-env.ts';
@@ -36,3 +43,9 @@ export { selfContainedPlanSchema } from './schema-bundle.ts';
 export { createScriptedAdapter, parseScript } from './scripted-adapter.ts';
 export type { AuthoringScript, ScriptStep } from './scripted-adapter.ts';
 export { runTurn, MAX_REPAIRS } from './turn.ts';
+export { MAX_TOOL_CALLS, runToolLoop } from './tool-loop.ts';
+export { toolDefinitions, TOOL_NAMES } from './tool-defs.ts';
+export { buildToolBrief, TOOL_SYSTEM_PROMPT } from './tool-prompt.ts';
+export { outlineOf } from './outline.ts';
+export type { DraftOutline, OutlineField, OutlinePage, OutlineView } from './outline.ts';
+export { DRAFT_MOVED } from './engine-turns.ts';

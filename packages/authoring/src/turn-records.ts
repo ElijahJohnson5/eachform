@@ -10,6 +10,8 @@ import type { AuthoringTurnRecord } from '@eachform/server/studio';
 import type { TurnOutcome } from './turn.ts';
 
 const MAX_DIAGNOSTICS = 8;
+/** Changelog lines a stored reply keeps (the turn's history keeps them all). */
+export const MAX_STORED_CHANGES = 40;
 
 /** The stored body of a Studio reply. */
 export function outcomeBody(outcome: TurnOutcome): JsonObject {
@@ -27,6 +29,8 @@ export function outcomeBody(outcome: TurnOutcome): JsonObject {
         planDigest: outcome.draft.planDigest,
         manifestDigest: outcome.draft.manifestDigest,
         attempts: outcome.attempts,
+        changes: (outcome.changes ?? []).slice(0, MAX_STORED_CHANGES),
+        ...(outcome.toolCalls === undefined ? {} : { toolCalls: outcome.toolCalls }),
       };
     case 'unsupported':
       return {
@@ -55,6 +59,10 @@ export interface TurnView {
   readonly text: string;
   readonly options: readonly { readonly value: string; readonly label: string }[];
   readonly details: readonly string[];
+  /** What the turn changed in the draft (changelog lines), for drafts and edits. */
+  readonly changes: readonly string[];
+  /** The id of the turn that stored it, if any. */
+  readonly turnId: string | null;
 }
 
 function str(value: unknown): string {
@@ -79,9 +87,17 @@ function options(value: unknown): { value: string; label: string }[] {
 /** A stored turn as text (with its choices and details) for the browser and the adapter. */
 export function turnView(turn: AuthoringTurnRecord): TurnView {
   const { body } = turn;
-  const base = { seq: turn.seq, from: turn.author, kind: turn.kind };
+  const base = {
+    seq: turn.seq,
+    from: turn.author,
+    kind: turn.kind,
+    changes: strs(body['changes']),
+    turnId: turn.turnId ?? null,
+  };
   switch (turn.kind) {
     case 'message':
+      return { ...base, text: str(body['text']), options: [], details: [] };
+    case 'edit':
       return { ...base, text: str(body['text']), options: [], details: [] };
     case 'clarification':
       return {

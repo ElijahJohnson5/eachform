@@ -88,21 +88,53 @@ export function conversationFor(feature: string, index: number): AuthoringConver
 export function applySave(
   conversation: AuthoringConversation,
   save: AuthoringSave,
+  turnId?: string,
 ): AuthoringConversation {
   if (save.expectedVersion !== conversation.version) throw new Error('stale');
   const version = conversation.version + 1;
   const seq = conversation.turns.length;
   const turns: AuthoringTurnRecord[] = [
     ...conversation.turns,
-    { seq, author: 'admin', kind: 'message', body: { text: save.message.text }, version },
-    { seq: seq + 1, author: 'studio', kind: save.reply.kind, body: save.reply.body, version },
+    ...(save.message === null
+      ? [{ seq, author: 'admin' as const, kind: save.reply.kind, body: save.reply.body, version }]
+      : [
+          {
+            seq,
+            author: 'admin' as const,
+            kind: 'message',
+            body: { text: save.message.text },
+            version,
+          },
+          {
+            seq: seq + 1,
+            author: 'studio' as const,
+            kind: save.reply.kind,
+            body: save.reply.body,
+            version,
+          },
+        ]),
   ];
   return {
     ...conversation,
     version,
     state: save.state,
-    authorTurns: conversation.authorTurns + 1,
-    turns,
+    authorTurns: conversation.authorTurns + (save.message === null ? 0 : 1),
+    turns: turnId === undefined ? turns : turns.map((turn) => Object.assign(turn, { turnId })),
+    history: [
+      ...(conversation.history ?? []),
+      ...(turnId !== undefined && save.turn
+        ? [
+            {
+              turnId,
+              kind: save.turn.kind,
+              version,
+              changes: save.turn.changes,
+              undoes: save.turn.undoes,
+              undoable: save.turn.inverse !== null,
+            },
+          ]
+        : []),
+    ],
     draft: save.draft
       ? { version: (conversation.draft?.version ?? 0) + 1, ...save.draft }
       : conversation.draft,

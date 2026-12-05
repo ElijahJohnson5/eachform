@@ -1,0 +1,150 @@
+/**
+ * The outline of a draft for Studio's edit mode (experience plan §8.5): its pages, their views and
+ * the fields each view shows or could show, with exactly what an edit gesture needs to build its
+ * operation batch (stable ids, labels, the view's entries as they are), and the declared roles a
+ * page's audience may name. It carries no records and nothing the administrator does not already
+ * see in the preview. Pure.
+ */
+
+import type { CapabilityCatalog, FeaturePlan, PlanView } from '@eachform/protocol';
+
+import {
+  collectionOf,
+  entryKey,
+  isCollectionView,
+  isInputField,
+  recordFieldOf,
+  viewIdOf,
+  viewsOf,
+} from './ops/access.ts';
+import { fieldLabel, words } from './ops/describe.ts';
+import type { ViewField } from './ops/types.ts';
+
+export interface OutlineField {
+  /** Stable within its view (`field:serial`, `input:note`). */
+  readonly key: string;
+  readonly label: string;
+  /** `display` (a shown value), `control` (a form input) or `input` (an action input). */
+  readonly kind: 'display' | 'control' | 'input';
+  /** The record field, for a collection view's entry. */
+  readonly field: string | null;
+  /** The entry as it is in the plan (sent back whole in `setViewFields`). */
+  readonly entry: ViewField;
+}
+
+export interface OutlineView {
+  readonly id: string;
+  readonly kind: PlanView['kind'];
+  readonly title: string | null;
+  /** The collection a collection view shows (else `null`: host data). */
+  readonly collection: string | null;
+  readonly fields: readonly OutlineField[];
+  /** Record fields of the collection this view does not show (list, detail, edit, create). */
+  readonly hidden: readonly OutlineField[];
+  /** Whether "+ Field" adds to this view (a collection list, detail, edit or create view). */
+  readonly canAddField: boolean;
+  /** Whether a new field may be required (its collection was never published). */
+  readonly requiredAllowed: boolean;
+}
+
+export interface OutlinePage {
+  readonly id: string;
+  readonly title: string;
+  readonly audience: readonly string[] | null;
+  readonly navigation: string | null;
+  readonly views: readonly OutlineView[];
+}
+
+export interface DraftOutline {
+  readonly pages: readonly OutlinePage[];
+  /** Declared roles a page's audience may name: value (the role) and what it means. */
+  readonly roles: readonly { readonly value: string; readonly label: string }[];
+}
+
+const FIELD_VIEW_KINDS: ReadonlySet<string> = new Set(['list', 'detail', 'edit', 'create']);
+const isForm = (kind: string): boolean => kind === 'edit' || kind === 'create';
+
+function fieldOf(entry: ViewField, kind: PlanView['kind']): OutlineField {
+  return {
+    key: entryKey(entry),
+    label: entry.label,
+    kind: isInputField(entry) ? 'input' : isForm(kind) || 'field' in entry ? 'control' : 'display',
+    field: recordFieldOf(entry) ?? null,
+    entry,
+  };
+}
+
+/** The entry a hidden record field gets when it is shown again in a view of `kind`. */
+function shownEntry(field: string, label: string, kind: PlanView['kind']): ViewField {
+  return isForm(kind) ? { field, label } : { label, value: { field } };
+}
+
+function viewOutline(
+  plan: FeaturePlan,
+  page: NonNullable<FeaturePlan['pages'][string]>,
+  view: PlanView,
+  index: number,
+  published: FeaturePlan | null,
+): OutlineView {
+  const fields = view.fields.map((entry) => fieldOf(entry, view.kind));
+  const collection = isCollectionView(view) ? view.collection : null;
+  const definition = collection === null ? undefined : collectionOf(plan, collection);
+  const shown = new Set(fields.map((field) => field.field).filter((name) => name !== null));
+  const hidden =
+    definition && collection !== null && FIELD_VIEW_KINDS.has(view.kind)
+      ? Object.keys(definition.record.properties)
+          .filter((name) => !shown.has(name) && name !== definition.anchor.field)
+          .map((name) => {
+            const label = fieldLabel(plan, collection, name);
+            return fieldOf(shownEntry(name, label, view.kind), view.kind);
+          })
+      : [];
+  return {
+    id: viewIdOf(page, view, index),
+    kind: view.kind,
+    title: view.title ?? null,
+    collection,
+    fields,
+    hidden,
+    canAddField: definition !== undefined && FIELD_VIEW_KINDS.has(view.kind),
+    requiredAllowed: collection !== null && published?.collections?.[collection] === undefined,
+  };
+}
+
+/** The roles a page of `catalog`'s page surfaces may be for (all declared roles if it says none). */
+function roleChoices(catalog: CapabilityCatalog) {
+  const declared = catalog.roles ?? {};
+  const admitted = new Set<string>();
+  for (const capability of Object.values(catalog.capabilities)) {
+    if (capability?.kind === 'pageSurface' && capability.authorable) {
+      for (const role of capability.roles ?? []) admitted.add(role);
+    }
+  }
+  return Object.entries(declared)
+    .filter(([name]) => admitted.size === 0 || admitted.has(name))
+    .map(([name, role]) => ({ value: name, label: role?.description || words(name) }));
+}
+
+/** The edit-mode outline of `plan`. */
+export function outlineOf(
+  plan: FeaturePlan,
+  catalog: CapabilityCatalog,
+  published: FeaturePlan | null,
+): DraftOutline {
+  const pages = Object.entries(plan.pages).flatMap(([id, page]) =>
+    page === undefined
+      ? []
+      : [
+          {
+            id,
+            title: page.title,
+            audience: page.audience?.roles ?? null,
+            navigation: page.navigation?.label ?? null,
+            views: viewsOf(page).map((view, index) =>
+              viewOutline(plan, page, view, index, published),
+            ),
+          },
+        ],
+  );
+  return { pages, roles: roleChoices(catalog) };
+}

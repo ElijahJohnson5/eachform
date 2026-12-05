@@ -103,8 +103,15 @@ export function createBaseResolver(
     const { base, feature } = conversation;
     if (base.origin.kind === 'provider') {
       const known = providerPlans.get(base.manifestDigest);
-      return known
-        ? { ok: true, base: known }
+      if (known) return { ok: true, base: known };
+      // The plan the provider's offer carried (ADR-0033): used only once it checks here and
+      // lowers to the installed revision's manifest.
+      const offered =
+        base.plan === null ? undefined : lowered(base.plan, digestJson(base.plan), feature);
+      return offered !== undefined &&
+        typeof offered !== 'string' &&
+        offered.lowered.manifestDigest === base.manifestDigest
+        ? { ok: true, base: offered }
         : refuse(
             'base_unknown',
             `Studio cannot refine revision ${base.version} of ${feature}: its feature plan is not available to Studio. Ask your provider to make it available.`,

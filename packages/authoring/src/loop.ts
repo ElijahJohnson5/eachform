@@ -62,8 +62,19 @@ export function refusal(
   conversation: AuthoringConversation,
   expectedVersion: number,
   baseRefusal: LoopRefusal | undefined,
+  options: { readonly edit?: boolean } = {},
 ): LoopRefusal | undefined {
   const { feature, base, installed } = conversation;
+  // An edit is re-applied onto the latest saved draft (stable ids); a request is not.
+  const later = (): LoopRefusal | undefined => {
+    if (!options.edit && expectedVersion !== conversation.version) {
+      return staleDraft(conversation, expectedVersion);
+    }
+    return !options.edit && conversation.authorTurns >= conversation.maxAuthorTurns
+      ? turnLimit(conversation)
+      : undefined;
+  };
+  if (conversation.start === 'blank') return publishedRefusal(conversation) ?? later();
   if (baseRefusal) return baseRefusal;
   if (installed === null) {
     return {
@@ -77,17 +88,38 @@ export function refusal(
       message: `Your organization's installed ${feature} changed after this conversation started from revision ${baseLabel(base)}: ${describeChange(installed)}. Studio does not move a draft onto a different revision: nothing was changed and ${KEPT.charAt(0).toLowerCase()}${KEPT.slice(1)} Start a new conversation from the installed revision to continue.`,
     };
   }
-  if (expectedVersion !== conversation.version) {
-    return {
-      code: 'stale_draft',
-      message: `This conversation changed in another window (it is at version ${conversation.version}; your request was based on version ${expectedVersion}). Nothing was changed and ${KEPT.charAt(0).toLowerCase()}${KEPT.slice(1)} Reload the conversation and send your request again.`,
-    };
-  }
-  if (conversation.authorTurns >= conversation.maxAuthorTurns) {
-    return {
-      code: 'turn_limit',
-      message: `This conversation has reached its limit of ${conversation.maxAuthorTurns} requests. ${KEPT} Start a new conversation to continue.`,
-    };
-  }
-  return undefined;
+  return later();
+}
+
+function staleDraft(conversation: AuthoringConversation, expectedVersion: number): LoopRefusal {
+  return {
+    code: 'stale_draft',
+    message: `This conversation changed in another window (it is at version ${conversation.version}; your request was based on version ${expectedVersion}). Nothing was changed and ${KEPT.charAt(0).toLowerCase()}${KEPT.slice(1)} Reload the conversation and send your request again.`,
+  };
+}
+
+function turnLimit(conversation: AuthoringConversation): LoopRefusal {
+  return {
+    code: 'turn_limit',
+    message: `This conversation has reached its limit of ${conversation.maxAuthorTurns} requests. ${KEPT} Start a new conversation to continue.`,
+  };
+}
+
+/**
+ * Why a new feature's conversation (ADR-0033) takes no more turns: the feature was published. Its
+ * next changes start from the published version in a new conversation.
+ */
+export function publishedRefusal(conversation: AuthoringConversation): LoopRefusal | undefined {
+  const { installed } = conversation;
+  if (installed === null) return undefined;
+  const name = conversation.name ?? 'This feature';
+  const fromHere = conversation.candidates.some(
+    (candidate) => candidate.artifactDigest === installed.artifactDigest,
+  );
+  return {
+    code: 'stale_base',
+    message: fromHere
+      ? `${name} is published from this conversation (version ${installed.version}). To change it further, start a new conversation from the published version.`
+      : `${name} was published (version ${installed.version}) after this conversation started. Studio does not move a draft onto a published version: nothing was changed and your last valid preview is kept. Start a new conversation from the published version to change it.`,
+  };
 }

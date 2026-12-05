@@ -31,6 +31,8 @@ export interface CandidateInput {
     plan: Readonly<Record<string, unknown>>,
   ) => Evaluation & { lowered?: LoweredBundle };
   readonly fixtures: PreviewFixtures | undefined;
+  /** A new feature (ADR-0033): no base, nothing installed to compare (the relay sends no base). */
+  readonly blank?: boolean;
 }
 
 const refuse = (code: string, message: string): AuthoringCandidateResponse => ({
@@ -49,8 +51,8 @@ export function prepareCandidate(input: CandidateInput): AuthoringCandidateRespo
       `The conversation's latest draft is draft ${draft.version}, not the one you asked to build. Nothing was built; review the latest draft and build it.`,
     );
   }
-  if (input.baseRefusal) return { kind: 'refuse', refusal: input.baseRefusal };
-  if (installed?.artifactDigest !== base.artifactDigest) {
+  if (input.baseRefusal && !input.blank) return { kind: 'refuse', refusal: input.baseRefusal };
+  if (!input.blank && installed?.artifactDigest !== base.artifactDigest) {
     return refuse(
       'stale_base',
       `Your organization's installed ${feature} changed after this draft was written from revision ${baseLabel(base)}: ${describeChange(installed)}. Nothing was built; start a new conversation from the installed revision.`,

@@ -27,8 +27,12 @@ export type { StudioRefusal } from './studio-publishing.ts';
 export type {
   AuthoringConversation,
   AuthoringDraftRecord,
+  AuthoringEdit,
+  AuthoringHistoryEntry,
   AuthoringResponse,
   AuthoringSave,
+  AuthoringStreamEvent,
+  AuthoringTurnFacts,
   AuthoringTurnRecord,
   ConversationState,
   StudioAuthoring,

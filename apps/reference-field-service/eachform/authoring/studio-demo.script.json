@@ -171,7 +171,7 @@
       },
       "reply": {
         "kind": "plan",
-        "message": "Draft: the issue queue gets a first section, \"High severity\", listing open issues marked high severity, so they are worked first. Who can open the queue is unchanged (supervisors and admins).",
+        "message": "Draft: the issue queue's open issues show their severity first, so high severity ones stand out. Issues saved so far are not indexed by severity, so the queue cannot leave out lower severities. Who can open the queue is unchanged (supervisors and admins).",
         "patch": [
           {
             "op": "replace",
@@ -179,63 +179,35 @@
             "value": "1.2.0"
           },
           {
-            "op": "add",
-            "path": "/collections/issues/indexes/-",
-            "value": "severity"
-          },
-          {
-            "op": "add",
-            "path": "/pages/issue-queue/views/0",
-            "value": {
-              "id": "high",
-              "kind": "list",
-              "title": "High severity",
-              "collection": "issues",
-              "where": {
-                "severity": {
-                  "const": "high"
+            "op": "replace",
+            "path": "/pages/issue-queue/views/0/fields",
+            "value": [
+              {
+                "label": "Severity",
+                "value": {
+                  "field": "severity"
+                },
+                "display": "badge"
+              },
+              {
+                "label": "Summary",
+                "value": {
+                  "field": "summary"
                 }
               },
-              "limit": 50,
-              "fields": [
-                {
-                  "label": "Summary",
-                  "value": {
-                    "field": "summary"
-                  }
-                },
-                {
-                  "label": "Status",
-                  "value": {
-                    "field": "status"
-                  },
-                  "display": "badge"
-                },
-                {
-                  "label": "Category",
-                  "value": {
-                    "field": "category"
-                  }
-                },
-                {
-                  "label": "Job",
-                  "value": {
-                    "field": "jobId"
-                  }
+              {
+                "label": "Category",
+                "value": {
+                  "field": "category"
                 }
-              ],
-              "links": [
-                {
-                  "label": "Change status",
-                  "page": "issue-status",
-                  "context": {
-                    "recordId": {
-                      "record": "id"
-                    }
-                  }
+              },
+              {
+                "label": "Job",
+                "value": {
+                  "field": "jobId"
                 }
-              ]
-            }
+              }
+            ]
           }
         ],
         "notes": ["High-severity issues stay in their status section too."]
