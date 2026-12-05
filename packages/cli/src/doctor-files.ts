@@ -36,6 +36,7 @@ export const DEFAULT_COMPONENTS: ReadonlySet<string> = new Set([
   'TextArea',
   'ReferenceSelect',
   'Summary',
+  'Board',
 ]);
 
 /** The installed version of `name` as the app resolves it, or undefined. */
@@ -219,10 +220,23 @@ function* clientModules(
  * component, which needs `@eachform/react/styles` to look like the rest of the app.
  */
 export function mapsWithoutSummary(root: string): string[] {
+  return mapsWithout(root, 'Summary');
+}
+
+/**
+ * Client modules with a host components map but no `Board` (ADR-0037): a page's board there
+ * renders with the eachform default, which needs `@eachform/react/styles` to match the app.
+ */
+export function mapsWithoutBoard(root: string): string[] {
+  return mapsWithout(root, 'Board');
+}
+
+/** Client modules mapping `List` or `ListItem` but not `component`, relative to `root`. */
+function mapsWithout(root: string, component: string): string[] {
   const found: string[] = [];
   for (const { file, source } of clientModules(root)) {
     const maps = /\bList(?:Item)?\s*:/u.test(source);
-    if (maps && !mentions(source, 'Summary')) found.push(relative(root, file).split(sep).join('/'));
+    if (maps && !mentions(source, component)) found.push(relative(root, file).split(sep).join('/'));
   }
   return found;
 }

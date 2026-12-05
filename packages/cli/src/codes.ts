@@ -43,6 +43,7 @@ export type Code =
   | 'EF0153'
   | 'EF0154'
   | 'EF0155'
+  | 'EF0156'
   | 'EF0160'
   | 'EF0161'
   | 'EF0162'
@@ -170,6 +171,10 @@ export const CODES: Readonly<Record<Code, CodeInfo>> = {
   EF0155: {
     title: 'field kinds use default controls',
     fix: 'Map DateInput, DateTimeInput, MoneyInput, TextArea and ReferenceSelect next to Input in your components, so date, amount, long text and reference fields match your forms.',
+  },
+  EF0156: {
+    title: 'boards without your components',
+    fix: 'Add a Board to the components map (props: BoardProps from @eachform/react; DefaultBoard is a starting point, keep its Move to… menu and keyboard moves), or load @eachform/react/styles so the default matches.',
   },
   EF0160: {
     title: 'not logged in',
