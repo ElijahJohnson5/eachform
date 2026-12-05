@@ -28,7 +28,7 @@ export interface Scope {
   /** The current list item; absent outside lists. */
   readonly item?: JsonValue;
   /** The enclosing form's current values by field name; absent outside forms. */
-  readonly form?: JsonObject;
+  readonly form?: Readonly<Record<string, unknown>>;
   /** The panel's request day; absent when it has none. */
   readonly now?: RequestDay;
 }

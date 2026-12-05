@@ -379,7 +379,8 @@ function PageTree({
   readonly replacePanel: (panel: ValidPanel) => void;
   readonly reload: () => void;
 }): ReactNode {
-  const tree = renderTree(panel.tree, { data: panel.data, slot: pageContext }, config);
+  const scope = { data: panel.data, slot: pageContext, ...(panel.now ? { now: panel.now } : {}) };
+  const tree = renderTree(panel.tree, scope, config);
   // Without the surface a form cannot name its page: forms then say they cannot submit.
   if (surface === undefined) return tree;
   const runtime: PanelRuntime = {

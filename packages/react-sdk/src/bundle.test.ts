@@ -125,12 +125,13 @@ describe('client bundle', () => {
   });
 
   it('stays small', () => {
-    // About 88 KB minified with the field kinds' inputs, displays, checks and their pure value
+    // About 97 KB minified with conditions, computed values and their exact decimal evaluator
+    // (ADR-0037), 88 KB with the field kinds' inputs, displays, checks and their pure value
     // rules (ADR-0035, `@eachform/protocol/values`) and summaries (E5-3: their validator,
     // renderer and default), 62 KB with draft pages in place (E4), 58 KB with action sequences
     // (M3 slice 2), 53 KB with page forms, links and record queries (slice 4), 42 KB with the
     // Phase 2 form runtime, 19 KB before it. The bound catches a pulled-in dependency (Ajv
     // alone is several times this size).
-    expect(minified.minifiedBytes).toBeLessThan(96 * 1024);
+    expect(minified.minifiedBytes).toBeLessThan(104 * 1024);
   });
 });

@@ -307,7 +307,11 @@ function PanelTree({
   const options: RenderOptions = config;
   return (
     <PanelRuntimeContext value={runtime}>
-      {renderTree(panel.tree, { data: panel.data, slot: slotContext }, options)}
+      {renderTree(
+        panel.tree,
+        { data: panel.data, slot: slotContext, ...(panel.now ? { now: panel.now } : {}) },
+        options,
+      )}
     </PanelRuntimeContext>
   );
 }

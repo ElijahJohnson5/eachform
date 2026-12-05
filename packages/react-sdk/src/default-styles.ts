@@ -9,6 +9,7 @@
 //   --eachform-color-info, --eachform-color-marker (draft previews), --eachform-radius
 
 import { summaryStyles } from './default-styles-summary.ts';
+import { formRuleStyles } from './form-rule-styles.ts';
 import { kindStyles } from './kind-styles.ts';
 
 /** The default components' CSS, for a host that injects styles itself (a shadow root, say). */
@@ -452,5 +453,6 @@ a.eachform-link:hover {
   }
 }
 ${kindStyles}
+${formRuleStyles}
 
 ${summaryStyles}`;

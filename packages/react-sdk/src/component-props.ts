@@ -109,9 +109,9 @@ export interface FieldProps {
   /** No input while the form submits. */
   readonly disabled: boolean;
   /**
-   * Whether the browser requires a value. The protocol has no per-field `required` flag, so
-   * this is `false` today; the server enforces the collection schema's required properties and
-   * answers 422 per field.
+   * Whether the field must be filled in now: its `requiredWhen` holds over the form's current
+   * values (ADR-0037). Set the control's `required` (and show it). The server checks the same
+   * rule, and the collection schema's required properties, and answers 422 per field.
    */
   readonly required: boolean;
   /** Plain-text error for this field; absent when it is valid. Set `aria-invalid` with it. */
@@ -343,4 +343,18 @@ export interface HostComponents {
    * and show `truncated`. The default uses the `eachform-summary` styles.
    */
   readonly Summary: ComponentType<SummaryProps>;
+  /**
+   * The branch of a `when` inside a form, shown or hidden as the form is filled in (ADR-0037).
+   * Render `children` only while `shown` (an exit animation may keep them a moment, `inert`),
+   * and move focus out of them before they go. The default opens and closes smoothly and
+   * respects `prefers-reduced-motion`.
+   */
+  readonly Reveal: ComponentType<RevealProps>;
+}
+
+/** The props of {@link HostComponents.Reveal}. */
+export interface RevealProps {
+  /** Whether the branch is shown. Its fields are not submitted while it is not. */
+  readonly shown: boolean;
+  readonly children: ReactNode;
 }
