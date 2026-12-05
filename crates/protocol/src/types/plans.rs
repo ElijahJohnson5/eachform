@@ -300,7 +300,7 @@ pub struct PlanView {
     /// Stable view id (required in `views`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// `list`, `detail`, `edit`, `create`, `action` or `summary`.
+    /// `list`, `detail`, `edit`, `create`, `action`, `summary` or `board`.
     pub kind: String,
     /// Heading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -350,6 +350,18 @@ pub struct PlanView {
     /// The breakdowns of a `summary` view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groups: Option<Vec<super::PlanSummaryGroup>>,
+    /// The choice field a `board` view's columns group by (ADR-0037).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_by: Option<String>,
+    /// Column labels by value (`board`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<BTreeMap<String, String>>,
+    /// The moves a card may make (`board`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moves: Option<Vec<super::BoardMove>>,
+    /// Cards shown per column before the rest fold (`board`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_limit: Option<u32>,
 }
 
 /// A displayed field or a form control.

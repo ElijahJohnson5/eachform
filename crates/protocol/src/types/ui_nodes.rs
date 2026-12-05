@@ -227,6 +227,32 @@ pub enum UiNode {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         groups: Option<Vec<super::ui_summary::SummaryGroup>>,
     },
+    /// Cards of a list query in columns by a string field, moved by declared transitions (page
+    /// trees only, ADR-0037).
+    Board {
+        /// Board id, unique among the tree's forms, buttons and boards.
+        id: String,
+        /// Data key of the list query.
+        source: String,
+        /// The field the columns group by.
+        field: String,
+        /// The columns, in order.
+        columns: Vec<super::ui_board::BoardColumn>,
+        /// A card's title (`item.*` reads its record).
+        title: Expression,
+        /// A card's labelled values.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fields: Option<Vec<KeyValueItem>>,
+        /// A card's links.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        links: Option<Vec<super::ui_board::BoardLink>>,
+        /// The transitions a card may make (absent: read only).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        moves: Option<Vec<super::ui_board::BoardMove>>,
+        /// Cards shown per column before the rest fold.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        column_limit: Option<u32>,
+    },
 }
 
 /// What submitting a form does: write or create the record, then call the action.

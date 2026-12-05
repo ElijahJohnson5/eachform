@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/page-submit-request.schema.json",
   "title": "PageSubmitRequest",
-  "description": "Body of the host's same-origin page submit route (browser React SDK -> host server SDK, ADR-0016): a user submits a form of a feature page. It names the page and the form only: the SDK derives tenant and actor from its verified session, re-resolves the page by slug through the runtime (`resolve-page`) for the actor, requires it to render for them now, and takes the record to write or create (and its anchor) from that authoritative tree, never from the browser. `values` and `expectedVersion` follow `submit-request` form submissions; a form that creates a record sends no `expectedVersion`. The answer is a `submit-response` or a `submit-problem`. Pre-parse limits: 16 KiB, depth 16.",
+  "description": "Body of the host's same-origin page submit route (browser React SDK -> host server SDK, ADR-0016): a user submits a form of a feature page. It names the page and the form only: the SDK derives tenant and actor from its verified session, re-resolves the page by slug through the runtime (`resolve-page`) for the actor, requires it to render for them now, and takes the record to write or create (and its anchor) from that authoritative tree, never from the browser (a board move names the card's record, checked against that tree, ADR-0037). `values` and `expectedVersion` follow `submit-request` form submissions; a form that creates a record sends no `expectedVersion`. The answer is a `submit-response` or a `submit-problem`. Pre-parse limits: 16 KiB, depth 16.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -60,6 +60,21 @@
           "type": "null"
         }
       ]
+    },
+    "move": {
+      "title": "BoardMoveRequest",
+      "description": "A board move (ADR-0037): `formId` names a board of the page, `values` is empty and `expectedVersion` is the card's record version. `record` is the id of the card's record: a hint the SDK accepts only when the board shows that record to the actor in the page it re-resolves now; it then moves the record's field to `to` only through a move the board declares for the stored value.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "to"],
+      "properties": {
+        "record": {
+          "$ref": "common.schema.json#/$defs/recordId"
+        },
+        "to": {
+          "$ref": "ui-tree.schema.json#/$defs/optionValue"
+        }
+      }
     }
   }
 }

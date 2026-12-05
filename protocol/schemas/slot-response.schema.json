@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/slot-response.schema.json",
   "title": "SlotResponse",
-  "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit), or for an aggregate query (ADR-0036) to `{ measures, truncated }`. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean), and every aggregate query key an object with exactly `measures` (exactly the query's measure keys, each `{ value }` with a number or null, grouped ones also `groups` (at most `top` `{ key, value }`, keys unique scalars or null, values numbers), `otherGroups` (a non-negative integer) and `otherValue` (a number)) and `truncated` (a boolean). Pre-parse limits: 1 MiB, depth 64.",
+  "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit), or for an aggregate query (ADR-0036) to `{ measures, truncated }`. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean), and every aggregate query key an object with exactly `measures` (exactly the query's measure keys, each `{ value }` with a number or null, grouped ones also `groups` (at most `top` `{ key, value }`, keys unique scalars or null, values numbers), `otherGroups` (a non-negative integer) and `otherValue` (a number)) and `truncated` (a boolean). `boards` names only boards of the tree that declare moves. Pre-parse limits: 1 MiB, depth 64.",
   "type": "object",
   "additionalProperties": false,
   "required": ["panels"],
@@ -43,6 +43,25 @@
           },
           "additionalProperties": {
             "$ref": "#/$defs/dataValue"
+          }
+        },
+        "boards": {
+          "description": "Per board of the tree that declares `moves` (ADR-0037): whether the actor holds a role the collection's access class requires for `transition` (`canMove`). The host still decides each move on the record's stored anchor; `false` lets the UI offer no moves and say why. Omitted when the tree has no such board.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 2,
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["canMove"],
+            "properties": {
+              "canMove": {
+                "type": "boolean"
+              }
+            }
           }
         }
       }

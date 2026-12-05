@@ -3553,7 +3553,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/feature-plan.schema.json",
     "title": "FeaturePlan",
-    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, or `summary`: counts and sums under a list's access filter, ADR-0036), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.",
+    "description": "FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018, `summary`: counts and sums under a list's access filter, ADR-0036, or `board`: cards in columns by a choice field, moved by declared transitions, ADR-0037), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -3711,7 +3711,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "view": {
         "title": "PlanView",
-        "description": "What a page (part) shows: over a host resource (`source`), one of the plan's collections (`collection`), or at-a-glance numbers over one of its collections (`kind: summary`).",
+        "description": "What a page (part) shows: over a host resource (`source`), one of the plan's collections (`collection`), or at-a-glance numbers over one of its collections (`kind: summary`), or a board of one of its collections (`kind: board`).",
         "oneOf": [
           {
             "$ref": "#/$defs/resourceView"
@@ -3721,6 +3721,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           {
             "$ref": "#/$defs/summaryView"
+          },
+          {
+            "$ref": "#/$defs/boardView"
           }
         ]
       },
@@ -4681,6 +4684,108 @@ export const SCHEMAS: readonly SchemaDocument[] = [
         "properties": {
           "present": {
             "$ref": "#/$defs/inputPointer"
+          }
+        }
+      },
+      "boardView": {
+        "title": "BoardView",
+        "description": "A board over one of the plan's collections (ADR-0037): the records a `list` view with the same `where` and `sort` would show (the access class's `list` operation, then `read` per record), one column per value of choice field `groupBy` (a string field with `enum`, not the anchor) in the order the field declares them, labelled by `options` (else as the plan's forms and lists label them, else in words). Each card shows `fields` (1-5; the first is the card's title) and `links`. `moves` are the transitions a card may make on `groupBy` (each from one of `from` to `to`, through the access class's `transition` operation; nothing else changes); without `moves` the board is read only. `columnLimit` (1-20, default 6) cards show per column before the rest fold behind \"show more\". Checked by the plan checker.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "collection",
+          "groupBy",
+          "fields"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/viewId"
+          },
+          "kind": {
+            "type": "string",
+            "const": "board"
+          },
+          "title": {
+            "$ref": "#/$defs/label"
+          },
+          "collection": {
+            "$ref": "#/$defs/collectionRef"
+          },
+          "where": {
+            "type": "object",
+            "maxProperties": 2,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/fieldName"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/binding"
+            }
+          },
+          "sort": {
+            "$ref": "#/$defs/collectionView/properties/sort"
+          },
+          "groupBy": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "options": {
+            "$ref": "#/$defs/editField/properties/options"
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/$defs/displayField"
+            }
+          },
+          "links": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/$defs/link"
+            }
+          },
+          "moves": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/$defs/boardMove"
+            }
+          },
+          "columnLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        }
+      },
+      "boardMove": {
+        "title": "PlanBoardMove",
+        "description": "A move a card may make: from a column whose value is one of `from` to column `to` (values of the board's `groupBy` field; `to` not among `from`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
           }
         }
       }
@@ -6089,7 +6194,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/page-submit-request.schema.json",
     "title": "PageSubmitRequest",
-    "description": "Body of the host's same-origin page submit route (browser React SDK -> host server SDK, ADR-0016): a user submits a form of a feature page. It names the page and the form only: the SDK derives tenant and actor from its verified session, re-resolves the page by slug through the runtime (`resolve-page`) for the actor, requires it to render for them now, and takes the record to write or create (and its anchor) from that authoritative tree, never from the browser. `values` and `expectedVersion` follow `submit-request` form submissions; a form that creates a record sends no `expectedVersion`. The answer is a `submit-response` or a `submit-problem`. Pre-parse limits: 16 KiB, depth 16.",
+    "description": "Body of the host's same-origin page submit route (browser React SDK -> host server SDK, ADR-0016): a user submits a form of a feature page. It names the page and the form only: the SDK derives tenant and actor from its verified session, re-resolves the page by slug through the runtime (`resolve-page`) for the actor, requires it to render for them now, and takes the record to write or create (and its anchor) from that authoritative tree, never from the browser (a board move names the card's record, checked against that tree, ADR-0037). `values` and `expectedVersion` follow `submit-request` form submissions; a form that creates a record sends no `expectedVersion`. The answer is a `submit-response` or a `submit-problem`. Pre-parse limits: 16 KiB, depth 16.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -6147,6 +6252,24 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "type": "null"
           }
         ]
+      },
+      "move": {
+        "title": "BoardMoveRequest",
+        "description": "A board move (ADR-0037): `formId` names a board of the page, `values` is empty and `expectedVersion` is the card's record version. `record` is the id of the card's record: a hint the SDK accepts only when the board shows that record to the actor in the page it re-resolves now; it then moves the record's field to `to` only through a move the board declares for the stored value.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record",
+          "to"
+        ],
+        "properties": {
+          "record": {
+            "$ref": "common.schema.json#/$defs/recordId"
+          },
+          "to": {
+            "$ref": "ui-tree.schema.json#/$defs/optionValue"
+          }
+        }
       }
     }
   },
@@ -7301,7 +7424,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/slot-response.schema.json",
     "title": "SlotResponse",
-    "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit), or for an aggregate query (ADR-0036) to `{ measures, truncated }`. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean), and every aggregate query key an object with exactly `measures` (exactly the query's measure keys, each `{ value }` with a number or null, grouped ones also `groups` (at most `top` `{ key, value }`, keys unique scalars or null, values numbers), `otherGroups` (a non-negative integer) and `otherValue` (a number)) and `truncated` (a boolean). Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Response of the host's same-origin slot route (host server SDK -> browser React SDK). Carries no runtime credentials, runtime URLs or raw diagnostics. A panel whose resource call or record read failed or was not authorized is dropped (and logged under its diagnosticId) instead of failing the page. `data` maps every data key of the tree: a resource key to the resource's output (validated by the server SDK against the resource's output schema, not by this schema), a record key to the `feature-record` (system fields and `body`) or null when the record does not exist, a query key to `{ items, truncated }` (`feature-record`s, at most the query's limit), or for an aggregate query (ADR-0036) to `{ measures, truncated }`. The browser sends that record's `version` back as a form's `expectedVersion`. After schema validation (stage `semantic`): (feature, panelId) pairs are unique, every tree passes the ui-tree semantic checks and is at most 16 KiB in canonical form, each panel's `data` has exactly the tree's data keys, every resource key holds an object, every record key null or a valid `feature-record` (schema and semantic checks), every query key an object with exactly `items` (an array of at most 50 valid `feature-record`s) and `truncated` (a boolean), and every aggregate query key an object with exactly `measures` (exactly the query's measure keys, each `{ value }` with a number or null, grouped ones also `groups` (at most `top` `{ key, value }`, keys unique scalars or null, values numbers), `otherGroups` (a non-negative integer) and `otherValue` (a number)) and `truncated` (a boolean). `boards` names only boards of the tree that declare moves. Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -7350,6 +7473,27 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             },
             "additionalProperties": {
               "$ref": "#/$defs/dataValue"
+            }
+          },
+          "boards": {
+            "description": "Per board of the tree that declares `moves` (ADR-0037): whether the actor holds a role the collection's access class requires for `transition` (`canMove`). The host still decides each move on the record's stored anchor; `false` lets the UI offer no moves and say why. Omitted when the tree has no such board.",
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 2,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/triggerId"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "canMove"
+              ],
+              "properties": {
+                "canMove": {
+                  "type": "boolean"
+                }
+              }
             }
           }
         }
@@ -7956,7 +8100,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
     "title": "UiTree",
-    "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list. Pre-parse limits: 16 KiB, depth 32.",
+    "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. Pre-parse limits: 16 KiB, depth 32.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -8588,6 +8732,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           {
             "$ref": "#/$defs/summaryNode"
+          },
+          {
+            "$ref": "#/$defs/boardNode"
           }
         ]
       },
@@ -9787,6 +9934,143 @@ export const SCHEMAS: readonly SchemaDocument[] = [
             "$ref": "#/$defs/binding"
           }
         ]
+      },
+      "boardNode": {
+        "title": "BoardNode",
+        "description": "A board (page trees only, ADR-0037): the records of record query `source` (a data key of a list query, not an aggregate) in one column per value of string field `field`, in the order of `columns`, each card showing `title` and `fields` of its record (`item.*` bindings read the record, like a list item) and its `links`. `moves` are the transitions a card may make: from a column whose value is in a move's `from` to its `to`, each through the collection's access class's `transition` operation (ADR-0018), changing only `field`, with compare-and-set against the version the browser saw. A move is submitted to the page submit route by the board's `id` with the card's record id (`page-submit-request` `move`); the host SDK accepts it only for a record the board shows the user at that moment and a move the tree declares for its stored value. Without `moves` the board is read only. At most `columnLimit` (1-20, default 6) cards show per column before the rest fold behind a \"show more\" control. After schema validation (stage `semantic`): `id` unique among the tree's forms, buttons and boards, at most 2 boards, not inside a form or list item, `source` names a list query, column values unique, every move's `to` and `from` values are column values, `to` not among its `from`, and no two moves share a `to`. The field is a string property of the collection's record schema that accepts every column value and is not its anchor (`check_tree_storage`).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id",
+          "source",
+          "field",
+          "columns",
+          "title"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "board"
+          },
+          "id": {
+            "$ref": "common.schema.json#/$defs/triggerId"
+          },
+          "source": {
+            "$ref": "#/$defs/dataKey"
+          },
+          "field": {
+            "$ref": "common.schema.json#/$defs/fieldName"
+          },
+          "columns": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/$defs/boardColumn"
+            }
+          },
+          "title": {
+            "$ref": "#/$defs/expression"
+          },
+          "fields": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/$defs/keyValueItem"
+            }
+          },
+          "links": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/$defs/boardLink"
+            }
+          },
+          "moves": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/$defs/boardMove"
+            }
+          },
+          "columnLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        }
+      },
+      "boardColumn": {
+        "title": "BoardColumn",
+        "description": "One column: the cards whose field holds `value`, headed `label`.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "value",
+          "label"
+        ],
+        "properties": {
+          "value": {
+            "$ref": "#/$defs/optionValue"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          }
+        }
+      },
+      "boardMove": {
+        "title": "BoardMove",
+        "description": "A transition a card may make: from a column whose value is one of `from` to column `to`.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/optionValue"
+            }
+          },
+          "to": {
+            "$ref": "#/$defs/optionValue"
+          }
+        }
+      },
+      "boardLink": {
+        "title": "BoardLink",
+        "description": "A card's link to another page of the same feature, like a `link` node (`item.*` bindings read the card's record).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "page"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "common.schema.json#/$defs/message"
+          },
+          "page": {
+            "$ref": "common.schema.json#/$defs/pageSlug"
+          },
+          "context": {
+            "type": "object",
+            "maxProperties": 8,
+            "propertyNames": {
+              "$ref": "#/$defs/inputField"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/expression"
+            }
+          }
+        }
       }
     }
   }

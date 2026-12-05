@@ -52,7 +52,10 @@ fn check_panel(panel: &Value, at: &str, kind: PanelKind) -> Result<(), String> {
         return Err(format!("{at}.data keys differ from the tree's data keys"));
     }
     match kind {
-        PanelKind::Response => check_response_data(data, &records, &queries, at),
+        PanelKind::Response => {
+            check_response_data(data, &records, &queries, at)?;
+            super::board::check_panel_boards(panel, tree).map_err(|err| format!("{at}: {err}"))
+        }
         PanelKind::Resolution => check_resolution(panel, tree, sources, &records, &queries, at),
     }
 }

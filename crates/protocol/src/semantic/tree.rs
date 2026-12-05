@@ -4,11 +4,11 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
 
-use super::summary;
 use super::{
     MAX_BUTTONS, MAX_CONDITION_DEPTH, MAX_FORM_FIELDS, MAX_FORMS, MAX_RECORD_SOURCES,
     MAX_UI_TREE_DEPTH, MAX_UI_TREE_NODES, array, bind_path, object, same_json, str_of,
 };
+use super::{board, summary};
 use crate::sequence;
 
 /// The fields of the form being walked.
@@ -22,6 +22,7 @@ struct TreeWalk<'a> {
     count: usize,
     forms: usize,
     buttons: usize,
+    boards: usize,
     triggers: BTreeSet<String>,
     form: Option<FormScope>,
     in_list_item: bool,
@@ -83,7 +84,7 @@ impl TreeWalk<'_> {
         if self.triggers.insert(id.to_owned()) {
             Ok(())
         } else {
-            Err(format!("form or button id `{id}` is used twice"))
+            Err(format!("form, button or board id `{id}` is used twice"))
         }
     }
 
@@ -130,6 +131,7 @@ impl TreeWalk<'_> {
                 }
                 summary::check_summary_node(self.data, node, &mut self.summaries)?;
             }
+            "board" => return self.visit_board(node),
             "link" => {
                 if let Some(context) = node.get("context").and_then(Value::as_object) {
                     for value in context.values() {
@@ -163,6 +165,44 @@ impl TreeWalk<'_> {
         for field in ["then", "else"] {
             if let Some(child) = node.get(field) {
                 self.visit(child, depth + 1)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A board (ADR-0037): its cards read their record as `item.*`, like a list item.
+    fn visit_board(&mut self, node: &Value) -> Result<(), String> {
+        if self.form.is_some() || self.in_list_item {
+            return Err("a board cannot be inside a form or a list item".to_owned());
+        }
+        self.boards += 1;
+        if self.boards > board::MAX_BOARDS {
+            return Err(format!("more than {} boards", board::MAX_BOARDS));
+        }
+        self.add_trigger(str_of(node, "id"))?;
+        board::check_board_node(self.data, node)?;
+        self.in_list_item = true;
+        let result = self.check_card(node);
+        self.in_list_item = false;
+        result
+    }
+
+    /// A board card's title, values and link context.
+    fn check_card(&self, node: &Value) -> Result<(), String> {
+        self.check_expression(node.get("title"))?;
+        for item in array(node.get("fields")) {
+            self.check_expression(item.get("value"))?;
+            self.check_expression(
+                item.get("format")
+                    .and_then(|format| format.get("options"))
+                    .and_then(|options| options.get("items")),
+            )?;
+        }
+        for link in array(node.get("links")) {
+            if let Some(context) = link.get("context").and_then(Value::as_object) {
+                for value in context.values() {
+                    self.check_expression(Some(value))?;
+                }
             }
         }
         Ok(())
@@ -307,6 +347,7 @@ pub(super) fn check_ui_tree(tree: &Value) -> Result<(), String> {
         count: 0,
         forms: 0,
         buttons: 0,
+        boards: 0,
         triggers: BTreeSet::new(),
         form: None,
         in_list_item: false,

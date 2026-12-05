@@ -271,7 +271,8 @@ fn collect_fields<'a>(nodes: impl IntoIterator<Item = &'a UiNode>, out: &mut Vec
             | UiNode::KeyValue { .. }
             | UiNode::Button { .. }
             | UiNode::Link { .. }
-            | UiNode::Summary { .. } => {}
+            | UiNode::Summary { .. }
+            | UiNode::Board { .. } => {}
         }
     }
 }
@@ -362,6 +363,8 @@ fn field_fits(field: &UiNode, property: &FieldSchema, at: &str, issues: &mut Vec
 ///   (`required_field_missing`). A `saveRecord` on a collection with `access` updates an existing
 ///   record (its other properties are kept), so it need not cover the required ones. Fields are
 ///   at `form.<id>.<field>`.
+///
+/// Then every board's field (`compat_board.rs`, ADR-0037).
 ///
 /// Forms without `saveRecord` or `createRecord` are not compared: their values only feed
 /// `thenAction` or action steps. A form's transition steps are checked first
@@ -507,5 +510,6 @@ pub fn check_tree_storage(tree: &UiTree, storage: &FeatureStorage) -> Vec<Issue>
             }
         }
     }
+    crate::compat_board::check_boards(tree, storage, &mut issues);
     issues
 }

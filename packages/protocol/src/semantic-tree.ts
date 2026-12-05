@@ -3,6 +3,7 @@
 
 import { canonicalBytes, canonicalize } from './canonical.ts';
 import { KIND_FIELD_TYPES } from './field-kinds.ts';
+import { MAX_BOARDS, checkBoardNode } from './semantic-board.ts';
 import { has, isObject, object } from './semantic-json.ts';
 import type { JsonObject } from './semantic-json.ts';
 import { checkAggregates, checkSummaryNode } from './semantic-summary.ts';
@@ -52,6 +53,7 @@ class TreeWalk {
   count = 0;
   forms = 0;
   buttons = 0;
+  boards = 0;
   readonly triggers = new Set<string>();
   form: FormScope | undefined = undefined;
   inListItem = false;
@@ -97,7 +99,9 @@ class TreeWalk {
 
   addTrigger(id: unknown): void {
     const key = String(id);
-    if (this.triggers.has(key)) throw new Error(`form or button id \`${key}\` is used twice`);
+    if (this.triggers.has(key)) {
+      throw new Error(`form, button or board id \`${key}\` is used twice`);
+    }
     this.triggers.add(key);
   }
 
@@ -141,6 +145,9 @@ class TreeWalk {
         throw new Error('a summary cannot be inside a form or a list item');
       }
       checkSummaryNode(this.data, node, this.summaries);
+    } else if (type === 'board') {
+      this.visitBoard(node);
+      return;
     } else if (type === 'link') {
       const context = node['context'];
       for (const value of Object.values(isObject(context) ? context : {})) {
@@ -159,6 +166,33 @@ class TreeWalk {
     for (const field of NODE_CHILDREN) {
       if (Object.hasOwn(node, field)) this.visit(node[field], depth + 1);
     }
+  }
+
+  /** A board (ADR-0037): its cards read their record as `item.*`, like a list item. */
+  visitBoard(node: JsonObject): void {
+    if (this.form !== undefined || this.inListItem) {
+      throw new Error('a board cannot be inside a form or a list item');
+    }
+    this.boards += 1;
+    if (this.boards > MAX_BOARDS) throw new Error(`more than ${MAX_BOARDS} boards`);
+    this.addTrigger(node['id']);
+    checkBoardNode(this.data, node);
+    this.inListItem = true;
+    this.checkExpression(node['title']);
+    for (const item of list(node['fields'])) {
+      if (!isObject(item)) continue;
+      this.checkExpression(item['value']);
+      const format = item['format'];
+      const options = isObject(format) ? format['options'] : undefined;
+      if (isObject(options)) this.checkExpression(options['items']);
+    }
+    for (const link of list(node['links'])) {
+      const context = isObject(link) ? link['context'] : undefined;
+      for (const value of Object.values(isObject(context) ? context : {})) {
+        this.checkExpression(value);
+      }
+    }
+    this.inListItem = false;
   }
 
   visitForm(node: JsonObject, depth: number): void {

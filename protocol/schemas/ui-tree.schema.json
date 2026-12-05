@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/ui-tree.schema.json",
   "title": "UiTree",
-  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list. Pre-parse limits: 16 KiB, depth 32.",
+  "description": "Declarative UI tree for one feature panel (spec 5.5). Nodes are data, never code: there is no HTML, CSS, URL, script or event handler. `data` declares the host resource calls and feature records the panel reads; `root` is the node tree. Expressions are literals or `{bind}` lookups of `data.*` (resolved resource output, record, query result or aggregate), `slot.*` (slot context) and, inside a list item, `item.*`; a missing value is null. Forms edit one record and/or trigger one host action on submit; buttons trigger one host action. After schema validation (stage `semantic`): at most 200 nodes, node depth at most 12 (the root is depth 1), conditions nested at most 4 deep (a `test` is depth 1), every `data.<key>` binding names a key declared in `data`, at most 4 record sources and queries together, at most 4 forms with at most 32 uniquely named fields each, at most 16 buttons, form and button ids unique together, fields only inside forms, no nested forms or lists, no forms, fields or buttons inside list items, no buttons inside forms, `item.*` only inside list items, `form.<field>` binds naming a field of their form, a form's `saveRecord` equal to one of the tree's record sources, at most one of `saveRecord` and `createRecord` per form, no `createRecord` `set` field that is also a field of its form, `steps` as described there, unique select option values, a literal select value among the options, number input `min` <= `max`, and a `summary` node's `source` naming an aggregate query whose measures it shows at most once each (tiles ungrouped, groups grouped, `money` only for `sum`, with `currency`), not inside a form or list, and a `board` node as described there. Pre-parse limits: 16 KiB, depth 32.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "data", "root"],
@@ -581,6 +581,9 @@
         },
         {
           "$ref": "#/$defs/summaryNode"
+        },
+        {
+          "$ref": "#/$defs/boardNode"
         }
       ]
     },
@@ -1619,6 +1622,127 @@
           "$ref": "#/$defs/binding"
         }
       ]
+    },
+    "boardNode": {
+      "title": "BoardNode",
+      "description": "A board (page trees only, ADR-0037): the records of record query `source` (a data key of a list query, not an aggregate) in one column per value of string field `field`, in the order of `columns`, each card showing `title` and `fields` of its record (`item.*` bindings read the record, like a list item) and its `links`. `moves` are the transitions a card may make: from a column whose value is in a move's `from` to its `to`, each through the collection's access class's `transition` operation (ADR-0018), changing only `field`, with compare-and-set against the version the browser saw. A move is submitted to the page submit route by the board's `id` with the card's record id (`page-submit-request` `move`); the host SDK accepts it only for a record the board shows the user at that moment and a move the tree declares for its stored value. Without `moves` the board is read only. At most `columnLimit` (1-20, default 6) cards show per column before the rest fold behind a \"show more\" control. After schema validation (stage `semantic`): `id` unique among the tree's forms, buttons and boards, at most 2 boards, not inside a form or list item, `source` names a list query, column values unique, every move's `to` and `from` values are column values, `to` not among its `from`, and no two moves share a `to`. The field is a string property of the collection's record schema that accepts every column value and is not its anchor (`check_tree_storage`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "source", "field", "columns", "title"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "board"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/triggerId"
+        },
+        "source": {
+          "$ref": "#/$defs/dataKey"
+        },
+        "field": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "$ref": "#/$defs/boardColumn"
+          }
+        },
+        "title": {
+          "$ref": "#/$defs/expression"
+        },
+        "fields": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/keyValueItem"
+          }
+        },
+        "links": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/boardLink"
+          }
+        },
+        "moves": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "$ref": "#/$defs/boardMove"
+          }
+        },
+        "columnLimit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
+      }
+    },
+    "boardColumn": {
+      "title": "BoardColumn",
+      "description": "One column: the cards whose field holds `value`, headed `label`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "label"],
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/optionValue"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        }
+      }
+    },
+    "boardMove": {
+      "title": "BoardMove",
+      "description": "A transition a card may make: from a column whose value is one of `from` to column `to`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/optionValue"
+          }
+        },
+        "to": {
+          "$ref": "#/$defs/optionValue"
+        }
+      }
+    },
+    "boardLink": {
+      "title": "BoardLink",
+      "description": "A card's link to another page of the same feature, like a `link` node (`item.*` bindings read the card's record).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "page"],
+      "properties": {
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "page": {
+          "$ref": "common.schema.json#/$defs/pageSlug"
+        },
+        "context": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "$ref": "#/$defs/inputField"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        }
+      }
     }
   }
 }
