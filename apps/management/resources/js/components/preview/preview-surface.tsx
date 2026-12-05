@@ -1,6 +1,7 @@
 import { EachformProvider, FeatureSlot } from '@eachform/react';
 import type { EachformBrowserClient, EachformErrorEvent, JsonObject } from '@eachform/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 
@@ -8,7 +9,7 @@ import type { Root } from 'react-dom/client';
  * Plain styles for the renderer's default semantic-HTML components, scoped to the preview's
  * shadow root (the management app's Tailwind styles do not reach in, and these do not leak out).
  */
-const PREVIEW_STYLES = `
+export const PREVIEW_STYLES = `
 :host { all: initial; display: block; font: 14px/1.5 system-ui, sans-serif; color: #1c1917; }
 .eachform-stack { display: flex; flex-direction: column; gap: 8px; }
 .eachform-stack--none { gap: 0; } .eachform-stack--md { gap: 12px; } .eachform-stack--lg { gap: 16px; }
@@ -41,16 +42,16 @@ export interface PreviewSurfaceProps {
 }
 
 /**
- * Renders a slot's preview panels in their own React root inside a shadow root.
+ * Renders `children` in their own React root inside a shadow root.
  *
  * The boundary: feature content is a declarative UI tree, so it cannot run code; the shared
  * renderer only produces semantic HTML from it. Rendering it in a separate root keeps its
  * React tree, context and error boundaries apart from the management app (no Inertia router,
  * page props or app context reach it), the shadow root keeps styles apart both ways, and the
- * only client it gets is the simulated one, which has no endpoint and never calls `fetch`, so
+ * only client it gets is a simulated one, which has no endpoint and never calls `fetch`, so
  * nothing in the preview can reach the management API or a host with the session cookie.
  */
-export function PreviewSurface({ client, slot, slotContext, onError }: PreviewSurfaceProps) {
+export function IsolatedSurface({ children }: { children: ReactNode }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<Root | null>(null);
 
@@ -72,17 +73,10 @@ export function PreviewSurface({ client, slot, slotContext, onError }: PreviewSu
     };
   }, []);
 
+  // Runs after the effect above on mount too, so the first render happens here.
   useEffect(() => {
-    rootRef.current?.render(
-      <EachformProvider client={client} onError={onError}>
-        <FeatureSlot
-          name={slot}
-          context={slotContext}
-          loading={<p className="eachform-text eachform-text--muted">Loading preview…</p>}
-        />
-      </EachformProvider>,
-    );
-  }, [client, slot, slotContext, onError]);
+    rootRef.current?.render(children);
+  }, [children]);
 
   return (
     <div
@@ -91,4 +85,21 @@ export function PreviewSurface({ client, slot, slotContext, onError }: PreviewSu
       className="rounded-md border border-rule-strong bg-white p-4 text-[#161b2e] shadow-sm"
     />
   );
+}
+
+/** A slot's preview panels, rendered in an {@link IsolatedSurface}. */
+export function PreviewSurface({ client, slot, slotContext, onError }: PreviewSurfaceProps) {
+  const content = useMemo(
+    () => (
+      <EachformProvider client={client} onError={onError}>
+        <FeatureSlot
+          name={slot}
+          context={slotContext}
+          loading={<p className="eachform-text eachform-text--muted">Loading preview…</p>}
+        />
+      </EachformProvider>
+    ),
+    [client, slot, slotContext, onError],
+  );
+  return <IsolatedSurface>{content}</IsolatedSurface>;
 }

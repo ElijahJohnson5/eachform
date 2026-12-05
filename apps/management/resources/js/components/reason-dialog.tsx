@@ -17,7 +17,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
-/** A confirmed, audited action that needs a reason (disable, rollback). */
+/** A confirmed, audited action that needs a reason (disable, rollback, refusing a request). */
 export function ReasonDialog({
   trigger,
   title,
@@ -25,6 +25,7 @@ export function ReasonDialog({
   action,
   submitLabel,
   destructive = false,
+  reasonLabel = 'Reason (recorded in the audit log)',
 }: {
   trigger: ReactNode;
   title: string;
@@ -32,6 +33,8 @@ export function ReasonDialog({
   action: string;
   submitLabel: string;
   destructive?: boolean;
+  /** Who reads the reason. */
+  reasonLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -47,7 +50,7 @@ export function ReasonDialog({
           {({ errors, processing }) => (
             <>
               <div className="grid gap-1.5">
-                <Label htmlFor={`${id}-reason`}>Reason (recorded in the audit log)</Label>
+                <Label htmlFor={`${id}-reason`}>{reasonLabel}</Label>
                 <Textarea
                   id={`${id}-reason`}
                   name="reason"
