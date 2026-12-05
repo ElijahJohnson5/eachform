@@ -81,6 +81,37 @@ function tile(scope: Locator, label: string): Locator {
     .locator('xpath=following-sibling::dd[1]');
 }
 
+/** Every summary value in `scope` fits its tile and the strip: none is cut off. */
+async function expectNoClipping(scope: Locator): Promise<void> {
+  const clipped: string[] = [];
+  for (const strip of await scope.locator('dl').all()) {
+    // oxlint-disable-next-line no-await-in-loop -- one strip
+    const edge = await strip.boundingBox();
+    // oxlint-disable-next-line no-await-in-loop -- one strip
+    for (const value of await strip.locator('dd').all()) {
+      // oxlint-disable-next-line no-await-in-loop -- a few tiles
+      const [box, cell, widths] = await Promise.all([
+        value.boundingBox(),
+        value.locator('xpath=..').boundingBox(),
+        value.evaluate((el) => [
+          Number(Reflect.get(el, 'scrollWidth')),
+          Number(Reflect.get(el, 'clientWidth')),
+        ]),
+      ]);
+      const cut =
+        edge === null ||
+        box === null ||
+        cell === null ||
+        (widths[0] ?? 0) > (widths[1] ?? 0) + 1 ||
+        box.x + box.width > cell.x + cell.width + 0.5 ||
+        cell.x + cell.width > edge.x + edge.width + 0.5;
+      // oxlint-disable-next-line no-await-in-loop -- a few tiles
+      if (cut) clipped.push((await value.textContent()) ?? '');
+    }
+  }
+  expect(clipped).toEqual([]);
+}
+
 /** Records a quote on `jobId` through the published feature's form, as the admin. */
 async function addQuote(
   cookie: string,
@@ -177,8 +208,9 @@ describe('E5-3: a summary of the organization’s own records', () => {
     await tile(live, 'Open quotes').waitFor(LONG);
     expect(await tile(live, 'Open quotes').textContent()).toBe('3');
     expect(await tile(live, 'All quotes').textContent()).toBe('6');
-    expect(await tile(live, 'Total quoted').textContent()).toContain('$17,027');
     expect(await tile(live, 'Accepted value').textContent()).toBe('$1,800.00');
+    expect(await tile(live, 'Total quoted').textContent()).toBe('$17,027.00');
+    await expectNoClipping(live);
     await shot(admin, 'after/preview-live');
 
     // Simulated people on sample data: numbers from the sample records, nothing asked of the app.
@@ -190,6 +222,28 @@ describe('E5-3: a summary of the organization’s own records', () => {
     await tile(sheet(admin), 'Open quotes').waitFor();
     await shot(admin, 'after/preview-synthetic');
     await preview(admin).getByRole('radio').nth(0).check();
+
+    // The same draft in the Customize drawer, beside the app's own page: a narrower preview.
+    await admin.goto('/custom/quotes');
+    await admin.getByRole('button', { name: 'Customize' }).click();
+    const drawer = admin.getByRole('dialog', { name: 'Customize FieldOps' });
+    await drawer.getByRole('button', { name: /^(Change|Continue changing) Job quotes$/ }).click();
+    const tab = drawer.getByRole('tab', { name: 'Preview' });
+    if ((await tab.count()) > 0) await tab.click();
+    await drawer
+      .getByRole('navigation', { name: 'Preview pages' })
+      .getByRole('button', { name: 'Quotes', exact: true })
+      .click(LONG);
+    const narrow = drawer.getByTestId('preview-page');
+    await tile(narrow, 'Open quotes').waitFor(LONG);
+    expect(await tile(narrow, 'Accepted value').textContent()).toBe('$1,800.00');
+    await expectNoClipping(narrow);
+    await shot(admin, 'after/preview-drawer');
+    await drawer.getByRole('button', { name: 'Close' }).first().click();
+    await drawer.waitFor({ state: 'hidden' });
+    await openStudio(admin);
+    await admin.getByRole('button', { name: /^(Change|Continue changing) Job quotes$/ }).click();
+    await editor(admin).getByLabel('Describe a change').waitFor(LONG);
   });
 
   it('renames and reorders the summary’s tiles in edit mode', async () => {
@@ -252,10 +306,12 @@ describe('E5-3: a summary of the organization’s own records', () => {
     expect(await main.locator('dt').first().textContent()).toBe('Total quoted');
     expect(await tile(main, 'Open quotes').textContent()).toBe('3');
     expect(await tile(main, 'Quotes given').textContent()).toBe('6');
-    expect(await tile(main, 'Total quoted').textContent()).toContain('$17,027');
+    expect(await tile(main, 'Total quoted').textContent()).toBe('$17,027.00');
     await main.getByRole('list', { name: 'Quotes by status' }).waitFor();
+    await expectNoClipping(main);
     await shot(admin, 'after/app-summary-desktop');
     await admin.setViewportSize({ width: 390, height: 844 });
+    await expectNoClipping(main);
     await shot(admin, 'after/app-summary-390');
     await admin.setViewportSize({ width: 1280, height: 900 });
   });
