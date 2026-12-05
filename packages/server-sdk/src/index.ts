@@ -107,7 +107,8 @@ export type {
 export type { SchemaWarning, SchemaWarningCode, ZodSchemaLike } from './zod.ts';
 export type { ContractCheck, ExportedContract, WriteContractOptions } from './contract.ts';
 export { CATALOG_VERSION } from './catalog.ts';
-export type { CatalogCheck, ExportedCatalog } from './catalog.ts';
+export type { CatalogCheck } from './catalog-file.ts';
+export type { ExportedCatalog } from './catalog.ts';
 export type {
   ListNavigationOptions,
   NavigationItem,

@@ -50,6 +50,7 @@ export interface ServerState<THost = unknown> {
   readonly onAudit: AuditSink | undefined;
   readonly onSubmitAudit: SubmitAuditSink | undefined;
   readonly permissions: Map<string, { readonly description: string }>;
+  readonly roles: Map<string, { readonly description: string }>;
   readonly resources: Map<string, RegisteredResource>;
   readonly actions: Map<string, RegisteredAction>;
   readonly hooks: Map<string, RegisteredHook>;
@@ -79,6 +80,7 @@ export function contractSources(state: ServerState): ContractSources {
     appId: state.identity.appId,
     environment: state.identity.environment,
     permissions: state.permissions,
+    roles: state.roles,
     resources: state.resources,
     actions: state.actions,
     hooks: state.hooks,

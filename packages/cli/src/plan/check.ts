@@ -59,6 +59,9 @@
  * - `plan.link.unknown_page` (no such page in the plan), `plan.link.context` (not a route-context
  *   field of the target page's surface)
  *
+ * Page audiences (ADR-0023), `check-audience.ts`: `plan.audience.unknown_role` (not a role the
+ * catalog declares), `plan.audience.excluded` (warning: the surface's declared roles leave it out).
+ *
  * Guards (ADR-0022), `check-guards.ts`: `plan.empty`, `plan.guard.mixed`,
  * `plan.guard.unavailable`, `plan.guard.not_a_guard`, `plan.guard.rule_id`,
  * `plan.guard.field_unknown`, `plan.guard.condition_type`, `plan.guard.condition_value`,
@@ -68,6 +71,7 @@
 import { ProtocolError, digestJson, explainSchema, validateValue } from '@eachform/protocol';
 import type { FeaturePlan, SchemaProblem } from '@eachform/protocol';
 
+import { checkAudience } from './check-audience.ts';
 import { checkCollections, checkUnusedCollections } from './check-collections.ts';
 import { checkGuards } from './check-guards.ts';
 import { checkPages } from './check-pages.ts';
@@ -114,7 +118,7 @@ export interface PlanInputs {
  *
  * The checks run in a fixed order, each appending to one list: the catalog's contract, the
  * plan's schema (stopping there when it is invalid), its pins, its collections, its pages and
- * their views, unused collections, its guards, and last its permissions (against what the pages
+ * their views, their audiences, unused collections, its guards, and last its permissions (against what the pages
  * need).
  *
  * @throws {ProtocolError} when the catalog or contract is not a valid protocol document
@@ -149,6 +153,7 @@ export function checkPlan(inputs: PlanInputs): PlanCheck {
   checkPins(ctx, catalogDigest, contractDigest);
   checkCollections(ctx);
   checkPages(ctx);
+  checkAudience(ctx);
   checkUnusedCollections(ctx);
   checkGuards(ctx);
   checkPermissions(ctx);

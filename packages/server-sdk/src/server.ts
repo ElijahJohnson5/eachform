@@ -1,5 +1,7 @@
-import { checkCatalogFile, exportCatalog, writeCatalogFile } from './catalog.ts';
-import type { CatalogCheck, ExportedCatalog } from './catalog.ts';
+import { checkCatalogFile, writeCatalogFile } from './catalog-file.ts';
+import type { CatalogCheck } from './catalog-file.ts';
+import { exportCatalog } from './catalog.ts';
+import type { ExportedCatalog } from './catalog.ts';
 import { checkContractFile, exportBundle, writeContractFile } from './contract.ts';
 import type { ContractCheck, ExportedContract, WriteContractOptions } from './contract.ts';
 import { GuardDeniedError, GuardUnavailableError } from './errors.ts';

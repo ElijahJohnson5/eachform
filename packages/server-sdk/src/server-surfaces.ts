@@ -2,7 +2,7 @@
  * SDK-internal: the UI surfaces of `EachformServer`: slot and page surface registration (with
  * their resource and action allowlists) and the route context of a page surface.
  */
-import { checkCatalogOptions } from './catalog.ts';
+import { checkCatalogOptions } from './catalog-options.ts';
 import { EachformConfigError } from './errors.ts';
 import type {
   AccessClassOptions,

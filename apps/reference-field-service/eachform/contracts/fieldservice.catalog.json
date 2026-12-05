@@ -21,6 +21,7 @@
           "type": "names"
         }
       ],
+      "roles": ["technician", "supervisor", "admin"],
       "schemas": {
         "input": "action.jobs.addInternalNote.input",
         "output": "action.jobs.addInternalNote.output"
@@ -65,6 +66,7 @@
           "type": "opens"
         }
       ],
+      "roles": ["supervisor", "admin"],
       "schemas": {},
       "version": "1.0.0"
     },
@@ -94,6 +96,7 @@
           "type": "names"
         }
       ],
+      "roles": ["supervisor", "admin"],
       "schemas": {
         "context": "pageSurface.custom.page.context"
       },
@@ -113,6 +116,7 @@
           "type": "names"
         }
       ],
+      "roles": ["technician", "supervisor", "admin"],
       "schemas": {
         "input": "resource.jobs.get.input",
         "output": "resource.jobs.get.output"
@@ -134,6 +138,7 @@
           "type": "names"
         }
       ],
+      "roles": ["technician", "supervisor", "admin"],
       "schemas": {
         "input": "resource.jobs.list.input",
         "output": "resource.jobs.list.output"
@@ -205,6 +210,17 @@
       "link"
     ],
     "uiTree": 1
+  },
+  "roles": {
+    "admin": {
+      "description": "Organization administrator: everything a supervisor can do, plus Studio and settings."
+    },
+    "supervisor": {
+      "description": "Supervisor: sees every job of the organization, approves jobs and opens feature pages."
+    },
+    "technician": {
+      "description": "Field technician: sees and works only the jobs assigned to them."
+    }
   },
   "schemas": {
     "action.jobs.addInternalNote.input": {

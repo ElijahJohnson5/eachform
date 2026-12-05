@@ -3,9 +3,11 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
+use crate::actions::studio_conversations as conversations;
 use crate::http::handlers::api::{
     build_approvals, build_worker, builds, contract_activations, contracts, drafts, installation_disables,
-    installation_rollbacks, installations, me, publication_requests, runtime, studio, studio_publishing,
+    installation_rollbacks, installations, me, publication_requests, runtime, studio, studio_conversations,
+    studio_publishing,
 };
 use crate::http::handlers::studio_drafts;
 use crate::support::blobs::MAX_BLOB_BYTES;
@@ -34,6 +36,13 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/features/{feature}/rollback", studio_publishing::rollback)
                 .middleware(LimitBody::bytes(1024));
+            route
+                .post("/conversations", studio_conversations::store)
+                .middleware(LimitBody::bytes(conversations::MAX_START_BYTES));
+            route.get("/conversations/{id}", studio_conversations::show);
+            route
+                .post("/conversations/{id}/turns", studio_conversations::update)
+                .middleware(LimitBody::bytes(conversations::MAX_TURN_BYTES));
         });
 
         route.prefix("/apps/{app}").group(|route| {

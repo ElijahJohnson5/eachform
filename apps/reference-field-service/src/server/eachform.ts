@@ -144,6 +144,19 @@ export const eachform = createEachformServer({
     const auth = await authenticateRequest(getDb(), request);
     return auth.ok ? trustedContextFor(auth.actor) : null;
   },
+  // The app's roles, described for feature authoring (ADR-0023): the words a page audience may
+  // use. Descriptive only: who may do what stays the app's own rules below.
+  roles: {
+    technician: { description: 'Field technician: sees and works only the jobs assigned to them.' },
+    supervisor: {
+      description:
+        'Supervisor: sees every job of the organization, approves jobs and opens feature pages.',
+    },
+    admin: {
+      description:
+        'Organization administrator: everything a supervisor can do, plus Studio and settings.',
+    },
+  },
   permissions: {
     'jobs.read': { description: 'Read a job of the current organization and its evidence status.' },
     'inspections.write': {
@@ -182,6 +195,8 @@ eachform.resource('jobs.get', {
     meaning:
       'valueCents is the quoted job value in US cents. status scheduled and in_progress are open work; completed is closed.',
     relationships: [{ type: 'names', field: '/jobId', entity: 'job' }],
+    // Everyone may ask; technicians only see the jobs assigned to them.
+    roles: ['technician', 'supervisor', 'admin'],
   },
   // The app's own access rule (tenant-scoped, technicians only their jobs), read once.
   authorize: async ({ host, input }) => {
@@ -214,6 +229,7 @@ eachform.resource('jobs.list', {
     relationships: [
       { type: 'names', field: '/items/id', entity: 'job', target: 'resource:jobs.get' },
     ],
+    roles: ['technician', 'supervisor', 'admin'],
   },
   // The app's own visibility rule is the query itself (tenant-scoped, technicians only their
   // jobs), so there is nothing to refuse up front.
@@ -292,6 +308,8 @@ export const addInternalNoteAction = eachform.action('jobs.addInternalNote', {
       description:
         "Writes one note on the job in the app's own records (job_notes); notes are never changed or removed.",
     },
+    // Whoever can see the job (the app checks the job on every call).
+    roles: ['technician', 'supervisor', 'admin'],
   },
   // The app's rule: whoever can see the job may note on it; addInternalNote checks again in its
   // transaction and writes at most one note per request key (a unique column).
@@ -392,5 +410,7 @@ eachform.pageSurface('custom.page', {
   catalog: {
     authorable: true,
     relationships: [{ type: 'names', field: '/jobId', entity: 'job', target: 'resource:jobs.get' }],
+    // What canOpenFeaturePages admits: a page audience can only narrow it.
+    roles: ['supervisor', 'admin'],
   },
 });

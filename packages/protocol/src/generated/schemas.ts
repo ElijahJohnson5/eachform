@@ -1040,7 +1040,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://eachform.invalid/protocol/v1/capability-catalog.schema.json",
     "title": "CapabilityCatalog",
-    "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. An authorable `hook` is a guard hook a feature plan may attach deny-only rules to over its `input` schema (ADR-0022); it needs no permission of its own, because a guard can only deny. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. Pre-parse limits: 1 MiB, depth 64.",
+    "description": "Capability Catalog, version 1: what a host offers to feature authoring, derived by the host server SDK from its registrations and the contract it exported (`contract`, that contract's digest), plus provider metadata only where it cannot be inferred. It describes authority and never confers it: no credentials, endpoints, resolvers, policies or live data. Versioned separately from the contract (`catalogVersion`), so strict contract readers and signed artifacts are unaffected; identified by the sha256 of its RFC 8785 canonical form, which a feature plan pins. `capabilities` is keyed by `<kind>:<name>`. A capability is `authorable` only when the provider opted it in and its meaning and permissions are known; otherwise `diagnostics` says why and how to fix it. An authorable `hook` is a guard hook a feature plan may attach deny-only rules to over its `input` schema (ADR-0022); it needs no permission of its own, because a guard can only deny. `schemas` holds the contract schemas the capabilities reference. After schema validation (stage `semantic`): every key equals its capability's `<kind>:<name>`, only `action` capabilities have an `effect` and an authorable action has one, every schema reference names a key of `schemas`, every relationship target and diagnostic capability names a key of `capabilities`, `storage` is present exactly in version 2, and every `storage.surfaces` key names a `pageSurface` capability. `roles` (optional) is the actor role vocabulary the host chose to describe for authoring (page audiences name these roles); a capability's `roles` and an access class's per-operation `roles` are the roles the host declares may use it. Declared roles are descriptive metadata: the host still decides access on every request with its own rules. Pre-parse limits: 1 MiB, depth 64.",
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -1098,6 +1098,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "storage": {
         "$ref": "#/$defs/storage"
+      },
+      "roles": {
+        "$ref": "#/$defs/declaredRoles"
       },
       "diagnostics": {
         "type": "array",
@@ -1203,6 +1206,32 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           "effect": {
             "$ref": "#/$defs/effect"
+          },
+          "roles": {
+            "description": "Roles the host declares may use this capability (for example the roles its page-surface rule admits, or the roles that may run an action). Declared, never a grant: the host's own rule decides each request.",
+            "$ref": "#/$defs/roleList"
+          }
+        }
+      },
+      "declaredRoles": {
+        "title": "DeclaredRoles",
+        "description": "Actor roles the host describes for feature authoring, by role name (as the host's verified session asserts it), each with what the role means in the host. The vocabulary of page audiences. Descriptive only: the host decides access on every request.",
+        "type": "object",
+        "maxProperties": 32,
+        "propertyNames": {
+          "$ref": "common.schema.json#/$defs/roleName"
+        },
+        "additionalProperties": {
+          "title": "DeclaredRole",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "description"
+          ],
+          "properties": {
+            "description": {
+              "$ref": "common.schema.json#/$defs/description"
+            }
           }
         }
       },

@@ -3,6 +3,7 @@
 import type { StudioCapabilities, StudioDraft } from '@eachform/server/studio';
 import { useCallback, useEffect, useState } from 'react';
 
+import { StudioAuthoring } from './studio-authoring.tsx';
 import { StudioPublishing } from './studio-publishing.tsx';
 import { CONTEXT_CHANGED, StudioRequestError, isRecord, studioRequest } from './studio-request.ts';
 import type { StudioInstance } from './studio-request.ts';
@@ -47,7 +48,16 @@ function loadConnection(
   );
 }
 
-export function StudioWorkspace({ instance }: { readonly instance: StudioInstance }) {
+const NO_FEATURES: readonly string[] = [];
+
+export function StudioWorkspace({
+  instance,
+  authoring = NO_FEATURES,
+}: {
+  readonly instance: StudioInstance;
+  /** The features this server can draft changes to (ADR-0023); empty when not configured. */
+  readonly authoring?: readonly string[];
+}) {
   const [connection, setConnection] = useState<StudioCapabilities | null>(null);
   const [draft, setDraft] = useState<StudioDraft | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -144,6 +154,10 @@ export function StudioWorkspace({ instance }: { readonly instance: StudioInstanc
             </output>
           ) : null}
         </div>
+      ) : null}
+
+      {connection && authoring.length > 0 ? (
+        <StudioAuthoring instance={instance} features={authoring} onContextChanged={fail} />
       ) : null}
 
       {connection ? <StudioPublishing instance={instance} onContextChanged={fail} /> : null}

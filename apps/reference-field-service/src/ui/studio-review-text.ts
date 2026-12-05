@@ -123,6 +123,8 @@ export function changeText(change: ReviewChange, candidate: Review): string {
       ];
       return `${quoted(pageTitle(candidate, change.subject))} ${list(parts)}.`;
     }
+    case 'page_layout':
+      return `Rearranges ${quoted(pageTitle(candidate, change.subject))}: the same information, in a different order or layout.`;
     case 'collection_added':
       return `Starts storing ${change.subject} records.`;
     case 'collection_removed':

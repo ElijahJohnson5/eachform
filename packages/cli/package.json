@@ -17,6 +17,11 @@
       "@eachform/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./authoring": {
+      "@eachform/source": "./src/authoring/index.ts",
+      "types": "./dist/authoring/index.d.ts",
+      "default": "./dist/authoring/index.js"
     }
   },
   "publishConfig": {
@@ -24,11 +29,20 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./authoring": {
+        "types": "./dist/authoring/index.d.ts",
+        "default": "./dist/authoring/index.js"
       }
     }
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "catalog:",
     "@eachform/protocol": "workspace:*",
-    "@eachform/server": "workspace:*"
+    "@eachform/server": "workspace:*",
+    "openai": "catalog:"
+  },
+  "devDependencies": {
+    "ajv": "catalog:"
   }
 }

@@ -113,6 +113,13 @@ export interface CatalogOptions {
    * per idempotency key and is not transactional with anything else.
    */
   readonly effect?: { readonly description: string };
+  /**
+   * Roles the host declares may use this capability (for a page surface, the roles its own rule
+   * admits; for an action, the roles that may run it). Descriptive metadata for authoring
+   * (ADR-0023): it never grants anything, and the host's own rule still decides each request.
+   * Each must be a role of the server's `roles` option when that option is set.
+   */
+  readonly roles?: readonly string[];
 }
 
 /** Arguments passed to an action's `authorize` and `run`. */

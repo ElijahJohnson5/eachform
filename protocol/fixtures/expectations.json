@@ -67,6 +67,9 @@
     "valid/capability-catalog/action-effect.json": {
       "digest": "sha256:2e48e5cb51d078d03018c788fd778df62565b729ce995810c0c4094df7b8372e"
     },
+    "valid/capability-catalog/declared-roles.json": {
+      "digest": "sha256:452f12c5f254bdca0c8f95459949811ec541c1366d064ed54472b3877fa7a8d5"
+    },
     "valid/capability-catalog/fieldservice.json": {
       "digest": "sha256:c3a0e2f23d73bcf593d15aaaaca6ccf2333aeb2dfb5d7c00b194c3934ba30421"
     },
@@ -3707,6 +3710,10 @@
     "invalid/feature-plan/step-transition-with-input.json": {
       "stage": "schema",
       "reason": "a transition step has no input"
+    },
+    "invalid/capability-catalog/declared-role-grants.json": {
+      "stage": "schema",
+      "reason": "a declared role is description only: it cannot carry grants or any other member"
     }
   }
 }

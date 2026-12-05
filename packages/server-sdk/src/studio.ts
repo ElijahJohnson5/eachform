@@ -6,6 +6,10 @@ import type { TrustedContext } from './context.ts';
 import { httpsRequest } from './https-request.ts';
 import { isJsonObject, type JsonObject } from './json-data.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
+import { handleAuthoring } from './studio-authoring-relay.ts';
+import type { StudioSession } from './studio-authoring-relay.ts';
+import { authoringOperation } from './studio-authoring.ts';
+import type { StudioAuthoring } from './studio-authoring.ts';
 import {
   publishingOperation,
   readPublishingBody,
@@ -16,6 +20,16 @@ import { secureTlsOptions, type SecureTlsInput } from './tls.ts';
 
 export { STUDIO_INSTANCE_HEADER } from './browser-headers.ts';
 export type { StudioRefusal } from './studio-publishing.ts';
+export type {
+  AuthoringConversation,
+  AuthoringDraftRecord,
+  AuthoringResponse,
+  AuthoringSave,
+  AuthoringTurnRecord,
+  ConversationState,
+  StudioAuthoring,
+} from './studio-authoring.ts';
+export { MAX_AUTHOR_MESSAGE } from './studio-authoring.ts';
 
 const UPSTREAM_TIMEOUT_MS = 5_000;
 const MAX_RESPONSE_BYTES = 16 * 1024;
@@ -50,6 +64,11 @@ export interface StudioOptions {
   };
   /** Resolve a currently authorized administrator from the host's verified browser session. */
   readonly resolveAuthor: (request: Request) => Promise<TrustedContext | null>;
+  /**
+   * Conversational draft authoring (ADR-0023): the host's engine. Without it the authoring
+   * operations are not found.
+   */
+  readonly authoring?: StudioAuthoring;
 }
 
 export interface StudioHandlers {
@@ -209,7 +228,7 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
     path: string,
     token: string,
     signal: AbortSignal,
-    payload?: Record<string, string>,
+    payload?: unknown,
   ): Promise<Response> {
     const body = payload === undefined ? undefined : Buffer.from(JSON.stringify(payload));
     const headers: Record<string, string> = {
@@ -226,10 +245,64 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
       : fetch(url, { method, headers, redirect: 'manual', signal, ...(body ? { body } : {}) });
   }
 
+  /**
+   * The host author of this request and a fresh one-time Studio session for them, or the
+   * response that refuses it (not an administrator, a page rendered for another tenant or actor,
+   * the tenant not enabled).
+   */
+  async function open(request: Request): Promise<StudioSession | Response> {
+    const context = await options.resolveAuthor(request);
+    if (
+      !context ||
+      !context.actor.roles.includes('admin') ||
+      !OPAQUE_ID.test(context.tenantId) ||
+      !OPAQUE_ID.test(context.actor.id)
+    ) {
+      return studioResponse(403, { code: 'studio_author_required' });
+    }
+    // Checked before the exchange: a page rendered for another tenant or actor causes no
+    // session, lookup or write.
+    const instance = request.headers.get(STUDIO_INSTANCE_HEADER);
+    if (instance !== null && instance !== studioInstanceFor(context)) {
+      return studioResponse(409, { code: 'studio_context_changed' });
+    }
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
+    const exchange = await send('POST', 'sessions', brokerToken, signal, {
+      tenantExternalId: context.tenantId,
+      actorId: context.actor.id,
+      role: 'admin',
+      nonce: randomBytes(32).toString('hex'),
+      audience: 'studio',
+    });
+    if (!exchange.ok) {
+      await exchange.body?.cancel();
+      return upstreamError(exchange.status, true);
+    }
+    const session = await responseObject(exchange);
+    const token = session?.['token'];
+    if (typeof token !== 'string' || !BEARER.test(token)) {
+      return studioResponse(503, { code: 'studio_unavailable' });
+    }
+    return { context, token, signal };
+  }
+
   return {
     async handle(request, segments): Promise<Response> {
       if (!allowedRequest(request, origin.origin))
         return studioResponse(403, { code: 'forbidden' });
+      const authoring = authoringOperation(request.method, segments);
+      if (authoring) {
+        if (!options.authoring) return studioResponse(404, { code: 'not_found' });
+        if (new URL(request.url).search) return studioResponse(400, { code: 'bad_request' });
+        return handleAuthoring({
+          request,
+          operation: authoring,
+          engine: options.authoring,
+          open,
+          send,
+          respond: studioResponse,
+        });
+      }
       const target = operation(request.method, segments);
       if (!target) return studioResponse(404, { code: 'not_found' });
       if (new URL(request.url).search) return studioResponse(400, { code: 'bad_request' });
@@ -240,38 +313,9 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
       }
 
       try {
-        const context = await options.resolveAuthor(request);
-        if (
-          !context ||
-          !context.actor.roles.includes('admin') ||
-          !OPAQUE_ID.test(context.tenantId) ||
-          !OPAQUE_ID.test(context.actor.id)
-        ) {
-          return studioResponse(403, { code: 'studio_author_required' });
-        }
-        // Checked before the exchange: a page rendered for another tenant or actor causes no
-        // session, lookup or write.
-        const instance = request.headers.get(STUDIO_INSTANCE_HEADER);
-        if (instance !== null && instance !== studioInstanceFor(context)) {
-          return studioResponse(409, { code: 'studio_context_changed' });
-        }
-        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
-        const exchange = await send('POST', 'sessions', brokerToken, signal, {
-          tenantExternalId: context.tenantId,
-          actorId: context.actor.id,
-          role: 'admin',
-          nonce: randomBytes(32).toString('hex'),
-          audience: 'studio',
-        });
-        if (!exchange.ok) {
-          await exchange.body?.cancel();
-          return upstreamError(exchange.status, true);
-        }
-        const session = await responseObject(exchange);
-        const token = session?.['token'];
-        if (typeof token !== 'string' || !BEARER.test(token)) {
-          return studioResponse(503, { code: 'studio_unavailable' });
-        }
+        const session = await open(request);
+        if (session instanceof Response) return session;
+        const { context, token, signal } = session;
 
         const result = await send(target.method, target.path, token, signal, payload);
         if (target.publishing && result.status === 409) {
