@@ -160,7 +160,10 @@ describe('suite push and list', () => {
       '--feature',
       'installation-compliance',
     ]);
-    expect([result.code, result.stderr]).toEqual([1, `error: the suite ${file} is not JSON`]);
+    expect([
+      result.code,
+      result.stderr.split('\n').find((line) => line.startsWith('error')),
+    ]).toEqual([1, `error[EF0001]: the suite ${file} is not JSON`]);
     expect(requests).toHaveLength(0);
   });
 });
@@ -204,7 +207,7 @@ describe('approvals with --evidence', () => {
     // The first line is the deprecation note (eachform reviews replaces publication).
     expect([result.code, result.stderr.split('\n')[1]]).toEqual([
       1,
-      'error: refused: Evidence x was recorded for artifact y. (evidence_wrong_artifact)',
+      'error[EF0001]: refused: Evidence x was recorded for artifact y. (evidence_wrong_artifact)',
     ]);
   });
 
@@ -232,9 +235,12 @@ describe('approvals with --evidence', () => {
       '--evidence',
       EVIDENCE,
     ]);
-    expect([result.code, result.stderr.split('\n')[0]]).toEqual([
+    expect([
+      result.code,
+      result.stderr.split('\n').find((line) => line.startsWith('error')),
+    ]).toEqual([
       1,
-      'error: refused: No provider suite covers job.beforeComplete. (evidence_missing)',
+      'error[EF0001]: refused: No provider suite covers job.beforeComplete. (evidence_missing)',
     ]);
     const approval = requests.find((request) => request.method === 'POST');
     expect(JSON.parse(approval?.body ?? '')).toEqual({
@@ -265,7 +271,9 @@ describe('approvals with --evidence', () => {
       '--evidence',
       EVIDENCE,
     ]);
-    expect([twice.code, twice.stderr]).toEqual([2, 'error: --evidence repeats a digest']);
+    expect([twice.code, twice.stderr.split('\n').find((line) => line.startsWith('error'))]).toEqual(
+      [2, 'error[EF0002]: --evidence repeats a digest'],
+    );
   });
 });
 
@@ -315,9 +323,11 @@ describe('guard-rollout report', () => {
       '--generation',
       '1',
     ];
-    expect((await cli([...base, '--state', 'done'])).stderr).toBe(
-      'error: --state must be one of staging, open, blocked, suspended',
-    );
+    expect(
+      (await cli([...base, '--state', 'done'])).stderr
+        .split('\n')
+        .find((line) => line.startsWith('error')),
+    ).toBe('error[EF0002]: --state must be one of staging, open, blocked, suspended');
     expect((await cli([...base, '--state', 'open', '--guard', 'x'])).code).toBe(2);
     expect(requests).toHaveLength(0);
   });
