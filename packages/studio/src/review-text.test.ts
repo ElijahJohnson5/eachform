@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { audienceText, changeText, hostDecides, operationsText } from './studio-review-text.ts';
-import type { Review, ReviewWords } from './studio-review-text.ts';
+import { audienceText, changeText, hostDecides, operationsText } from './review-text.ts';
+import type { Review, ReviewWords } from './review-text.ts';
 
 const words: ReviewWords = { provider: 'FieldOps', roles: { admin: 'administrators' } };
 const HOST_DECIDES = hostDecides(words);

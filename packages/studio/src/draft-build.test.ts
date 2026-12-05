@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { draftStep, following } from './studio-draft-build.ts';
-import type { DraftBuildState } from './studio-draft-build.ts';
+import { draftStep, following } from './draft-build.ts';
+import type { DraftBuildState } from './draft-build.ts';
 
 const offer = '01980000-0000-7000-8000-0000000000cc';
 const build = (over: Partial<DraftBuildState>): DraftBuildState => ({

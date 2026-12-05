@@ -16,10 +16,17 @@ export type DraftStep =
   | { readonly kind: 'requested'; readonly state: string };
 
 /** Request states after which the same build may be reviewed and requested again. */
-const ENDED = new Set(['refused', 'stale', 'failed']);
+const ENDED = new Set(['refused', 'denied', 'stale', 'failed', 'replaced']);
 /** Request states Studio follows until the provider, the runtime and (for a revision with guards,
  * ADR-0026) the app's guard rollout are done; `blocked` can still become active. */
-export const FOLLOWED: ReadonlySet<string> = new Set(['awaiting_approval', 'deploying', 'blocked']);
+export const FOLLOWED: ReadonlySet<string> = new Set([
+  'awaiting_approval',
+  'review',
+  'in_review',
+  'awaiting_review',
+  'deploying',
+  'blocked',
+]);
 
 /** The step for draft `draftVersion` given the conversation's builds (newest first). */
 export function draftStep(draftVersion: number, builds: readonly DraftBuildState[]): DraftStep {
