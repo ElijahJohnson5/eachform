@@ -114,24 +114,101 @@ structural assertions. CI runs them with scripted operation batches. A CLI runs 
 manually or nightly, outside the gate, and records success rate, tool calls, whole-plan
 replacements, latency, tokens and cost.
 
-### For E3-b (not decided here)
+### E3-b: the tool loop, turns and direct edits
 
-E3-b builds on these functions and decides the following. The plan is §8.3–§8.4.
+E3-b builds Studio's turns on these functions (experience plan §8.3–§8.5).
 
-- **Tool loop.** `plan_apply(ops, reason)` validates with `parsePlanOps` and applies with
-  `applyOps`. On success it returns the changelog lines. On failure it returns
-  `opProblemLine(problem, ops)` for each problem, and the model repairs inside the loop. The loop
-  also has `catalog_search`, `catalog_describe`, `plan_read`, `ask`, `finish` and `unsupported`,
-  12 tool calls per turn and the existing spend caps. The system prompt stays generic (ADR-0023).
-  The single-shot path remains as a fallback whose draft is one `replacePlan` batch.
-- **Streaming.** Provisional operations stream as `ops` events with their changelog lines. The
-  turn commits once, with its batches.
-- **`turnId` recovery.** `turnId` is the idempotency key of the commit. When compare-and-set fails,
-  the engine calls `rebaseOps` once and commits with `REBASED_NOTE`. If the rebase has conflicts,
-  it ends with "Your draft changed while Studio was working". The lease, the turn lookup and the
-  browser's `sessionStorage` handling follow §8.4.
-- **History.** History stores the applied batches per turn. Undo posts `invertOps` of a turn's
-  batches as a new turn.
+- **Tool loop** (`packages/authoring/src/tool-loop.ts`, `tools.ts`). A model turn is a bounded
+  loop with seven tools:
+  - `catalog_search` and `catalog_describe`: what the host offers.
+  - `plan_read`: the draft as it stands, normalized.
+  - `plan_apply(ops, reason)`: validates with `parsePlanOps` and applies with `applyOps`. It
+    returns the changelog lines, or `opProblemLine` for each problem, and the model repairs
+    inside the loop.
+  - `ask`: a question with options to choose from.
+  - `finish`.
+  - `unsupported`.
+
+  Every tool input is untrusted and checked before it runs. An unknown tool or a malformed input
+  is an error result that the model sees, never an exception. `finish` with no applied batch is
+  refused the same way.
+
+  A turn makes at most 12 tool calls. It ends at `finish`, `ask` or `unsupported`, or at the
+  limit, which ends it `invalid` and saves no draft. Each batch is checked as a unit when it is
+  applied. `finish` then pins, lowers and checks the result again. A draft that fails that check
+  ends the turn `invalid`, and the last saved draft stays. The batches of a turn that ends with
+  a question or as unsupported are discarded. The system prompt stays generic (ADR-0023): it
+  names the tools, never the host's features.
+
+  `mode: 'single-shot'` keeps the previous turn as a fallback; its draft is one `replacePlan`
+  batch. Tool mode is the default when the adapter has `step`.
+
+- **Adapters.**
+  - **Claude:** tool use on the Messages API. It runs adaptive thinking, sends tools with
+    `eager_input_streaming`, replays the assistant blocks unchanged, and sends the tool results
+    in one user message, with `is_error` set where a call failed. A step that stops at
+    `max_tokens` or `refusal` throws.
+  - **OpenAI:** Responses API function calls (`store: false`, with encrypted reasoning
+    replayed).
+  - **Scripted:** scripts tool calls, so CI and e2e run the loop without a model.
+- **New features.** The engine takes `start: 'blank'` itself. It drafts from an empty plan with
+  the control plane's fixtures. Plans and fixtures are optional engine options: a provider base
+  comes with its plan from the control plane, and an offered plan is used only when its lowering
+  matches the base's manifest digest. The reference app still passes its committed provider plans
+  and fixtures, for offers made without a plan. The reference app's E3-c shim
+  (`studio-new-features.ts`, `studio-turn-records.ts`) is gone.
+- **Turns.**
+  - **Ids:** the browser makes a 128-bit `turnId` (a random UUID) for each request, edit and undo.
+  - **Lease:** the relay registers a model turn on the control plane as `running`, with a
+    2-minute lease that it renews every 30 s while the turn runs. One model turn runs per
+    conversation at a time.
+  - **Save:** compare-and-set on `expectedVersion`, with `turnId` as the idempotency key. Saving
+    a turn that is already saved stores nothing and answers with the conversation. A turn that
+    was stopped, or whose lease ran out (a host that died), is never saved.
+  - **Status:** `GET …/turns/{turnId}` answers `saved`, `running` or `failed` (`expired` or
+    `stopped`). An unknown turn, or another tenant's, is a uniform 404, which the relay reports
+    as `missing`.
+  - **Facts:** a save records the turn's batches, its inverse and its changelog lines
+    (`studio_authoring_turns`).
+  - **Edits:** a direct edit or undo is a turn of kind `edit`. It has no message. It is stored as
+    the admin's own `edit` turn and does not count against the conversation's request limit.
+  - **Builds:** no draft is built or published while a model turn runs (`turn_running`). Only
+    saved drafts are ever built.
+- **Rebase.** When a save loses compare-and-set (`stale_draft`), the relay reloads and calls
+  `rebaseOps` once through the engine, and the changes then carry `REBASED_NOTE`. If that fails,
+  the model turn ends with "Your draft changed while Studio was working…" and the request goes
+  back in the box. A batch containing `replacePlan` is never rebased: merging a whole-plan rewrite
+  would silently undo the other window's change.
+- **Streaming** (`packages/server-sdk/src/studio-turn*.ts`). With `Accept: text/event-stream`,
+  `POST …/turns` streams Server-Sent Events through the host's one Eachform route:
+  - progress: `status {turnId, text}`, and `ops {turnId, lines, planDigest, preview}`, which is
+    provisional and unsaved;
+  - then exactly one outcome: `saved`, `question` or `unsupported`, each `{turnId, view}`, or
+    `error {turnId, code, message}`.
+
+  The turn runs detached from the browser request, so a dropped connection does not lose it.
+  `GET …/turns/{turnId}/events` replays the events after `Last-Event-ID` on the host that runs
+  the turn; any other host answers 404, and the browser polls the turn's status instead. `POST
+  …/turns/{turnId}/stop` cancels on the control plane first, then aborts locally, so a save
+  already in flight is refused. Turns without an id keep the one-shot JSON answer.
+
+- **Direct edits.** `POST …/ops` takes `{turnId, expectedVersion, ops}` or
+  `{turnId, expectedVersion, undo: {turnId}}`; for an undo, the relay reads the stored inverse
+  from the control plane. The engine applies the edit to the latest saved draft with no model
+  call. Undo takes back the newest change that has not been undone, so repeated Undo walks back
+  through the turns.
+- **Studio.**
+  - **While Studio works:** provisional lines (hollow marks) and a provisional preview (a moving
+    progress-blue frame captioned "Not saved yet") appear until the turn saves. Publish, Undo
+    and edits wait, and Stop is offered.
+  - **Dropped connection:** "The connection dropped. Checking whether Studio saved this…". The
+    browser reattaches, waits, or shows "Studio's last change wasn't saved. Nothing in your
+    draft changed." with Retry, which sends the same text under a new `turnId`.
+  - **Reload:** the waited-for turn is kept in `sessionStorage`, so a reload resumes the check.
+  - **Edit mode:** rename in place, drag or keyboard reorder (the moves are announced
+    politely), hide and show, "+ Field" (name, type, and Required when allowed), and "Who can
+    see this?". Each gesture is one batch, saved as its own turn, and shows in the conversation
+    as "You …" with Undo.
 
 ## Alternatives considered
 
@@ -147,6 +224,17 @@ E3-b builds on these functions and decides the following. The plan is §8.3–§
 - **Inverse operations without verification.** Some inverses depend on order: `required` follows
   property order. Replaying each inverse and falling back to `replacePlan` keeps undo exact without
   a special case per operation.
+- **WebSockets for the turn's events.** They need an upgrade through the host's route, which not
+  every host framework passes through. Server-Sent Events are plain responses through the one
+  Eachform route that already exists, and the browser only needs to listen.
+- **Running the turn inside the browser's request.** Then a dropped connection aborts the model
+  call, and the browser can't tell a saved turn from a lost one. A detached turn with a lease and
+  an idempotent save answers that question exactly, after a reload too.
+- **Optimistic edits in the browser.** Applying an edit locally first would need the engine's
+  operations and checks in the browser. Edits are small, so the round trip is short, and the
+  saved view is the only truth shown.
+- **Rebasing whole-plan rewrites.** A `replacePlan` batch merged onto a draft that moved would
+  silently undo the other change. Such a turn is refused, and the request goes back in the box.
 
 ## Consequences
 
@@ -159,6 +247,12 @@ E3-b builds on these functions and decides the following. The plan is §8.3–§
   keeps it explicit but makes batches larger than a per-field toggle would.
 - The changelog's wording is product copy. Changing it changes History for future batches only:
   stored lines are not regenerated.
+- A turn's events live only in the host that runs it. A browser that reconnects to another host
+  sees no provisional lines, only the turn's status, until the turn saves or its lease runs out
+  (at most two minutes after the host died).
+- Direct edits are turns, but they are not requests: they don't count against the conversation's
+  20 requests. They do raise the conversation's version, so a model turn started before an edit
+  is rebased or refused.
 
 ## Verification
 
@@ -168,4 +262,18 @@ E3-b builds on these functions and decides the following. The plan is §8.3–§
 - `packages/authoring/src/evals/evals.test.ts`: 62 of 62 scripted cases pass. Every applied case's
   assertions fail on the unchanged draft. The harness fails wrong outcomes, refused batches and
   injected audience changes.
-- Open: the real-model eval run and the tool-loop engine tests (E3-b).
+- E3-b, `packages/authoring`: the tool loop (`tool-loop.test.ts`: limits, repairs, untrusted
+  inputs), both adapters' tool use (`adapter-tools.test.ts`), and the engine's new features,
+  edits, undo and rebase (`engine-blank.test.ts`, `engine-edits.test.ts`). All pass.
+- E3-b evals: 62 of 62 through the tool loop (80 tool calls, mean 1.29, no whole-plan
+  replacement) and 62 of 62 single-shot (`docs/phase4/e3b-evidence.md`).
+- E3-b, `packages/server-sdk`: the SSE relay, reattaching, stop, the lease, rebase on a moved
+  draft, and edits (`studio-turns.test.ts` and the relay tests). Management: leases, idempotent
+  saves, expiry, stop, tenant isolation and builds refused during a turn
+  (`tests/studio_turns.rs`). Studio: streaming, recovery, Retry, reload and edit mode
+  (`turns.test.tsx`). All pass.
+- E3-b end to end: `tests/e2e/src/studio-edit.e2e.ts` (blank, then rename, hide, add a field,
+  undo, publish; the team sees exactly the edited feature) and the existing Studio specs pass on
+  the managed stack.
+- Open: the real-model eval run (latency, tokens and cost). It makes paid model calls, so it runs
+  manually or nightly. Until it has run, this ADR stays proposed.
