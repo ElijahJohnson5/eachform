@@ -6,7 +6,9 @@
   "files": [
     "dist",
     "!dist/**/*.test.*",
-    "!dist/**/.tsbuildinfo"
+    "!dist/**/.tsbuildinfo",
+    "!dist/evals",
+    "!dist/test-*"
   ],
   "type": "module",
   "exports": {
