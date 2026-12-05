@@ -15,6 +15,9 @@
  *   arithmetic only.
  */
 
+export { compareFieldValues, recordComparator } from './record-order.ts';
+export type { OrderableRecord, RecordOrder } from './record-order.ts';
+
 /** The ADR-0035 form field node types and what a check needs of each. */
 export type KindFieldSpec =
   | { readonly type: 'dateInput' }
@@ -252,30 +255,6 @@ export function storedKindProblem(schema: unknown, value: unknown): string | und
     return 'is not a UTC instant (YYYY-MM-DDTHH:MM:SS.sssZ)';
   }
   return undefined;
-}
-
-/**
- * Orders two values of one record field for a list (`orderBy`): values of the field's type
- * first, in their natural order (text by code point, so dates and instants by time; numbers;
- * `false` before `true`; a choice by the position of its value in `choices`), anything else
- * (missing, another type) after them. Returns <0, 0 or >0 for ascending order.
- */
-export function compareFieldValues(a: unknown, b: unknown, choices?: readonly string[]): number {
-  const rank = (value: unknown): number | string | undefined => {
-    if (choices !== undefined) {
-      const index = typeof value === 'string' ? choices.indexOf(value) : -1;
-      return index === -1 ? undefined : index;
-    }
-    if (typeof value === 'number' && Number.isFinite(value)) return value;
-    if (typeof value === 'boolean') return value ? 1 : 0;
-    if (typeof value === 'string') return value;
-    return undefined;
-  };
-  const x = rank(a);
-  const y = rank(b);
-  if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
-  if (typeof x !== typeof y) return typeof x === 'number' ? -1 : 1;
-  return x < y ? -1 : x > y ? 1 : 0;
 }
 
 /** A calendar date as people read it in `locale` (no time-zone shift), or `''` if not one. */
