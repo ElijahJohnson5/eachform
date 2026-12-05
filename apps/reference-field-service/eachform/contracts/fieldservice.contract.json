@@ -62,6 +62,13 @@
       "output": "resource.jobs.list.output",
       "permissions": ["jobs.read"],
       "version": "1.0.0"
+    },
+    "users.list": {
+      "description": "The people of the signed-in user’s organization, by name, with their role.",
+      "input": "resource.users.list.input",
+      "output": "resource.users.list.output",
+      "permissions": ["jobs.read"],
+      "version": "1.0.0"
     }
   },
   "schemas": {
@@ -368,6 +375,41 @@
             "type": "object"
           },
           "maxItems": 50,
+          "type": "array"
+        }
+      },
+      "required": ["items"],
+      "type": "object"
+    },
+    "resource.users.list.input": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "resource.users.list.output": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "role": {
+                "enum": ["technician", "supervisor", "admin"]
+              }
+            },
+            "required": ["id", "name", "role"],
+            "type": "object"
+          },
+          "maxItems": 100,
           "type": "array"
         }
       },

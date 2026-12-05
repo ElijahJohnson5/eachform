@@ -23,6 +23,8 @@ import type {
 } from '@eachform/react';
 import NextLink from 'next/link';
 
+import { fieldOpsKindComponents } from './eachform-kind-components.tsx';
+
 const GAP = { sm: 'space-y-2', md: 'space-y-3', lg: 'space-y-4' } as const;
 const TEXT = { default: 'text-slate-900', muted: 'text-slate-600', strong: 'font-semibold' };
 const BADGE = {
@@ -60,6 +62,7 @@ const FieldError = ({ error, errorId }: FieldProps) =>
   );
 
 export const fieldOpsComponents: Partial<HostComponents> = {
+  ...fieldOpsKindComponents,
   // Each feature panel is a card, like the page's own sidebar cards.
   Panel: ({ children }: PanelProps) => (
     <div className="rounded-lg border border-slate-200 bg-white p-5">{children}</div>
@@ -99,8 +102,21 @@ export const fieldOpsComponents: Partial<HostComponents> = {
           <dt className="text-slate-500 [li_&]:text-xs" dir="auto">
             {item.label}
           </dt>
-          <dd className="font-medium" dir="auto">
-            {item.value}
+          {/* Amounts and dates line up in figures; long text keeps its line breaks. */}
+          <dd
+            className={`font-medium ${item.kind === 'money' || item.kind === 'date' || item.kind === 'dateTime' ? 'tabular-nums' : ''} ${item.kind === 'longText' ? 'whitespace-pre-line [li_&]:line-clamp-3' : ''}`}
+            dir="auto"
+          >
+            {item.href === undefined ? (
+              item.value
+            ) : (
+              <NextLink
+                href={item.href}
+                className="text-blue-700 underline-offset-2 hover:underline"
+              >
+                {item.value}
+              </NextLink>
+            )}
           </dd>
         </div>
       ))}
