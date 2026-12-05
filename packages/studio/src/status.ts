@@ -152,7 +152,7 @@ export function publicationStatus(publication: Publication, words: StatusWords):
     case 'deploying':
       return status(
         'publishing',
-        'Deploying',
+        'Publishing',
         'Publishing… your team keeps the current version until this one is switched on.',
         'progress',
       );

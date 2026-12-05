@@ -130,7 +130,7 @@ describe('a publication’s status', () => {
     ].map((state) => publicationStatus(request(state), publisher).label);
     expect(labels).toEqual([
       'Waiting for review',
-      'Deploying',
+      'Publishing',
       'Live',
       'Blocked',
       'Refused',

@@ -192,7 +192,7 @@ describe('publishing from the Editor', () => {
     [
       'publishing',
       { ...READY_BUILD, publication: publication('deploying') },
-      'Deploying',
+      'Publishing',
       'Publishing… your team keeps the current version until this one is switched on.',
     ],
     ['live', { ...READY_BUILD, publication: publication('active') }, 'Live', 'Live for your team.'],

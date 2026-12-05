@@ -40,11 +40,12 @@ job page) without giving it their router. Who may publish is the host's decision
 4. **One status model** (`status.ts`), used by every screen:
    - Draft ("only you can see this"), then Checking.
    - Ready to publish, or "Ask an admin to publish".
-   - Waiting for review, Deploying, Live.
+   - Waiting for review, Publishing, Live.
    - Blocked (one sentence and one action), Denied (reason and alternative), Refused, Failed,
      Turned off.
 
-   Pill words match the Console's. The publish policy (ADR-0027) is shown when the control plane
+   Pill words match the Console's, except that its Deploying reads Publishing here (the admin's
+   word for the step). The publish policy (ADR-0027) is shown when the control plane
    sends a decision, and Studio does without one when it doesn't:
    - The publish dialog says what the preview's predicted decision means: live right away, a
      review first (with the reasons), or not allowed. A predicted denial hides Publish and
