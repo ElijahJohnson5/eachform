@@ -11,6 +11,7 @@ import {
   RelativeTime,
   Section,
 } from '@/components/common.tsx';
+import { PolicyReadingView } from '@/components/decision/policy-reading.tsx';
 import { PagePreview, isPreviewFixtures } from '@/components/preview/page-preview.tsx';
 import { ChangeList } from '@/components/review/change-list.tsx';
 import { DecisionPanel } from '@/components/review/decision-panel.tsx';
@@ -41,8 +42,11 @@ export default function Show({ org, app, environment, detail }: Props) {
   // A deploying request turns live once a runtime acknowledges: keep the page current meanwhile.
   usePoll(5000, {}, { autoStart: status.state === 'deploying' });
 
-  const verb = request.kind === 'rollback' ? 'restore' : 'publish';
-  const title = `${tenant} ${waiting ? `wants to ${verb}` : `asked to ${verb}`} ${feature} ${request.version}`;
+  const restore = request.kind === 'rollback';
+  const asks = waiting ? 'wants to' : 'asked to';
+  const title = restore
+    ? `${tenant} ${asks} restore ${feature} to ${request.version}`
+    : `${tenant} ${asks} publish ${feature} ${request.version}`;
 
   return (
     <AppLayout
@@ -62,7 +66,9 @@ export default function Show({ org, app, environment, detail }: Props) {
               Asked <RelativeTime value={request.requestedAt} /> in {request.environment},{' '}
               {request.origin === 'studio_draft'
                 ? 'from a draft they made in Studio'
-                : 'from a revision you offered'}
+                : request.origin === 'restore'
+                  ? 'from their history in Studio'
+                  : 'from a revision you offered'}
             </span>
             {waiting && (
               <a
@@ -89,22 +95,53 @@ export default function Show({ org, app, environment, detail }: Props) {
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="grid min-w-0 gap-6">
-          <Section
-            title={`What changes for ${tenant}`}
-            description={
-              detail.base === null
-                ? `${tenant} doesn’t have ${feature} yet: this is the first time they get it.`
-                : `Compared with ${detail.base.version}, which ${tenant} ran when they asked.`
-            }
-          >
-            {request.summary === null ? (
-              <EmptyState title="The change list isn’t available">
-                Open the preview below to see the revision.
-              </EmptyState>
-            ) : (
-              <ChangeList summary={request.summary} />
-            )}
-          </Section>
+          {detail.policy !== null && (
+            <Section
+              title={waiting ? 'Why it came to you' : 'How your policy read it'}
+              actions={
+                <Link
+                  href={routes.decision(
+                    org.slug,
+                    app.slug,
+                    request.environment,
+                    detail.policy.decision.id,
+                  )}
+                  className="text-sm text-graphite underline decoration-rule-strong underline-offset-4 hover:text-ink"
+                >
+                  Every part of the change
+                </Link>
+              }
+            >
+              <PolicyReadingView
+                reading={detail.policy}
+                org={org.slug}
+                app={app.slug}
+                environment={request.environment}
+                compact
+              />
+            </Section>
+          )}
+
+          {restore && detail.restore !== null ? (
+            <RestoreSection detail={detail} tenant={tenant} feature={feature} />
+          ) : (
+            <Section
+              title={`What changes for ${tenant}`}
+              description={
+                detail.base === null
+                  ? `${tenant} doesn’t have ${feature} yet: this is the first time they get it.`
+                  : `Compared with ${detail.base.version}, which ${tenant} ran when they asked.`
+              }
+            >
+              {request.summary === null ? (
+                <EmptyState title="The change list isn’t available">
+                  Open the preview below to see the revision.
+                </EmptyState>
+              ) : (
+                <ChangeList summary={request.summary} />
+              )}
+            </Section>
+          )}
 
           <WhoItAffects review={review} />
 
@@ -164,6 +201,45 @@ export default function Show({ org, app, environment, detail }: Props) {
   );
 }
 
+/** A restore brings back an earlier revision as it was: when it was approved and ran. */
+function RestoreSection({
+  detail,
+  tenant,
+  feature,
+}: {
+  detail: ReviewDetail;
+  tenant: string;
+  feature: string;
+}) {
+  const restore = detail.restore;
+  if (restore === null) return null;
+  return (
+    <Section title={`Restore to ${restore.version}`}>
+      <p className="max-w-[68ch] text-[0.95rem] text-pretty">
+        {tenant} wants to go back to {feature} {restore.version}
+        {restore.approvedAt !== null && (
+          <>
+            , which was approved <RelativeTime value={restore.approvedAt} />
+          </>
+        )}
+        {restore.installedAt !== null && (
+          <>
+            {' '}
+            and ran from <RelativeTime value={restore.installedAt} />
+          </>
+        )}
+        . It comes back exactly as it was: the same pages, records and access.
+      </p>
+      <p className="text-sm text-pretty text-graphite">
+        {detail.base === null
+          ? `${tenant} has nothing installed now.`
+          : `${tenant} runs ${detail.base.version} now; restoring replaces it.`}{' '}
+        Records saved since stay where they are.
+      </p>
+    </Section>
+  );
+}
+
 function ProblemAlert({ problem, tenant }: { problem: DecisionProblem; tenant: string }) {
   const changed = problem.details?.changed ?? [];
   if (problem.code === 'stale_approval' && changed.length > 0) {
@@ -209,7 +285,11 @@ function PreviewSection({ detail, org, app }: { detail: ReviewDetail; org: strin
   return (
     <Section
       title="Preview"
-      description="The revision’s pages on the sample data you offered with it. Forms change only this copy; nothing reaches the tenant."
+      description={
+        detail.request.kind === 'rollback'
+          ? `The pages of ${detail.request.version}, the revision it restores, on its sample data. Forms change only this copy; nothing reaches the tenant.`
+          : 'The revision’s pages on the sample data you offered with it. Forms change only this copy; nothing reaches the tenant.'
+      }
     >
       {pages.length > 0 && fixtures !== null ? (
         <PagePreview feature={detail.request.feature} pages={pages} fixtures={fixtures} />

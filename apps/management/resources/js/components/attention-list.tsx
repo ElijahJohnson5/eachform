@@ -20,6 +20,7 @@ export type AttentionItem =
       tenant: TenantRef;
       feature: string;
       version: string;
+      requestKind: 'publish' | 'rollback';
       at: string;
     }
   | { kind: 'more_reviews'; count: number }
@@ -47,6 +48,19 @@ export type AttentionItem =
       behind: number;
       total: number;
     }
+  | {
+      kind: 'publication_pending';
+      id: string;
+      environment: string;
+      tenant: TenantRef;
+      feature: string;
+      version: string;
+      requestKind: 'publish' | 'rollback';
+      decidedBy: 'policy' | 'provider';
+      reason: string | null;
+      at: string;
+    }
+  | { kind: 'policy_not_ready'; environment: string }
   | {
       kind: 'build_failed';
       id: string;
@@ -85,8 +99,16 @@ function row(org: string, app: string, item: AttentionItem, index: number): Row 
         tone: 'warn',
         title: (
           <>
-            <strong>{tenantName(item.tenant)}</strong> wants to publish{' '}
-            <strong>{featureName(item.feature)}</strong> {item.version}
+            <strong>{tenantName(item.tenant)}</strong>{' '}
+            {item.requestKind === 'rollback' ? (
+              <>
+                wants to restore <strong>{featureName(item.feature)}</strong> to {item.version}
+              </>
+            ) : (
+              <>
+                wants to publish <strong>{featureName(item.feature)}</strong> {item.version}
+              </>
+            )}
           </>
         ),
         detail: `Waiting for review in ${item.environment}.`,
@@ -148,6 +170,35 @@ function row(org: string, app: string, item: AttentionItem, index: number): Row 
         detail: `Tenants’ latest changes reach people once a runtime picks up generation ${item.desired}; the oldest is still on ${item.oldest}.`,
         href: environment(item.environment),
         action: 'See runtimes',
+      };
+    case 'publication_pending':
+      return {
+        key: `pending:${item.id}`,
+        tone: 'busy',
+        title: (
+          <>
+            <strong>{featureName(item.feature)}</strong> {item.version} hasn’t reached{' '}
+            <strong>{tenantName(item.tenant)}</strong> yet
+          </>
+        ),
+        detail: `${item.decidedBy === 'policy' ? 'Published automatically' : 'Approved'} in ${item.environment}. ${item.reason ?? 'It goes live once a runtime picks up the new generation.'}`,
+        at: item.at,
+        href: routes.review(org, app, item.environment, item.id),
+        action: 'See request',
+      };
+    case 'policy_not_ready':
+      return {
+        key: `policy:${item.environment}`,
+        tone: 'warn',
+        title: (
+          <>
+            Nothing is published automatically in <strong>{item.environment}</strong> yet
+          </>
+        ),
+        detail:
+          'Your publish policy would publish some changes on its own, but no capability catalog is registered for the active contract, so every request waits for review.',
+        href: routes.policy(org, app, item.environment),
+        action: 'See how to fix',
       };
     case 'build_failed':
       return {

@@ -89,8 +89,10 @@ export function DecisionPanel({
             Your decision
           </h2>
           <p className="text-sm text-pretty text-graphite">
-            Approving publishes exactly the revision on this page to {tenant} in{' '}
-            {request.environment}. Your runtimes pick it up with the next generation.
+            {request.kind === 'rollback'
+              ? `Approving restores ${request.version} to ${tenant} in ${request.environment}, exactly as it ran before.`
+              : `Approving publishes exactly the revision on this page to ${tenant} in ${request.environment}.`}{' '}
+            Your runtimes pick it up with the next generation.
           </p>
         </div>
 
@@ -129,7 +131,11 @@ export function DecisionPanel({
             }
           >
             <CheckIcon aria-hidden />
-            {form.processing ? 'Approving…' : 'Approve and publish'}
+            {form.processing
+              ? 'Approving…'
+              : request.kind === 'rollback'
+                ? 'Approve and restore'
+                : 'Approve and publish'}
           </Button>
           <ReasonDialog
             trigger={
@@ -197,9 +203,11 @@ function Outcome({ detail }: { detail: ReviewDetail }) {
         <p className="text-xs text-graphite">
           {request.state === 'stale'
             ? 'Went out of date'
-            : decidedBy === null
-              ? 'Decided'
-              : `Decided by ${decidedBy}`}{' '}
+            : request.decidedBy === 'policy'
+              ? 'Decided by your publish policy'
+              : decidedBy === null
+                ? 'Decided'
+                : `Decided by ${decidedBy}`}{' '}
           <RelativeTime value={request.decidedAt} />
         </p>
       )}

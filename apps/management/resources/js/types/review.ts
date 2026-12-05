@@ -4,6 +4,7 @@
  * tests/ui_reviews.rs asserts the wire shape these rely on.
  */
 import type { ReviewRow, StudioState } from '@/types/index.ts';
+import type { PolicyReading } from '@/types/policy.ts';
 
 export interface ReviewFacts {
   version: string;
@@ -78,6 +79,10 @@ export interface ReviewDetail {
   decision: { artifactDigest: string; bindingDigest: string; evidence: string[] };
   decidedBy: string | null;
   binding: Record<string, unknown>;
+  /** How the publish policy decided the request, when it was decided under one. */
+  policy: PolicyReading | null;
+  /** For a restore: the earlier revision it brings back and when it was approved and running. */
+  restore: { version: string; approvedAt: string | null; installedAt: string | null } | null;
 }
 
 /** A refused decision, flashed back to the request page (src/http/handlers/review_approvals.rs). */
