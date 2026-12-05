@@ -104,6 +104,7 @@ export function draftClient(options: DraftClientOptions): EachformBrowserClient 
     pages: options.pages,
     store: new PreviewRecordStore(options.fixtures.records),
     resources: options.fixtures.resources,
+    ...(options.fixtures.choices === undefined ? {} : { choices: options.fixtures.choices }),
     ...report,
   });
 }

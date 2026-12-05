@@ -153,6 +153,8 @@ export interface PreviewFixtureData {
   readonly resources: Readonly<Record<string, JsonValue>>;
   readonly records: Readonly<Record<string, readonly PreviewRecord[]>>;
   readonly samples: readonly PreviewSample[];
+  /** Choice fields in declared order, per collection, for sorted lists (absent: older relays). */
+  readonly choices?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 }
 
 /** The control plane's preview package of one offered revision. */
@@ -220,6 +222,17 @@ export interface OutlineView {
   readonly hidden: readonly OutlineField[];
   readonly canAddField: boolean;
   readonly requiredAllowed: boolean;
+  /** A list of records: its filter, its order and what it may be sorted by (ADR-0035). */
+  readonly order?: {
+    readonly where: Readonly<Record<string, unknown>> | null;
+    readonly sort: { readonly field: string; readonly direction: 'asc' | 'desc' } | null;
+    readonly fields: readonly {
+      readonly field: string;
+      readonly label: string;
+      readonly asc: string;
+      readonly desc: string;
+    }[];
+  } | null;
 }
 
 export interface OutlinePage {
@@ -239,6 +252,10 @@ export interface DraftOutline {
     /** What the role means (the host's description); optional for older relays. */
     readonly description?: string;
   }[];
+  /** Field types and kinds the host supports (absent from an older relay: the plain types). */
+  readonly fieldTypes?: readonly string[];
+  /** Entities a reference field may name ("Person", "Job"). */
+  readonly references?: readonly { readonly entity: string; readonly label: string }[];
 }
 
 export interface AuthoringPreview {

@@ -85,6 +85,19 @@ function strings(value: unknown): readonly string[] {
     : [];
 }
 
+/** New choices of existing fields (ADR-0035): `the choice “Urgent” to “Priority”`. */
+function choiceTexts(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: unknown) => {
+    if (typeof item !== 'object' || item === null) return [];
+    const field: unknown = Reflect.get(item, 'field');
+    const values = strings(Reflect.get(item, 'values'));
+    if (typeof field !== 'string' || values.length === 0) return [];
+    const noun = values.length === 1 ? 'the choice' : 'the choices';
+    return [`${noun} ${list(values.map((label) => `“${label}”`))} to “${field}”`];
+  });
+}
+
 function pageTitle(review: Review, id: string): string {
   return review.pages.find((page) => page.id === id)?.title ?? id;
 }
@@ -147,11 +160,18 @@ export function changeText(change: ReviewChange, candidate: Review, words: Revie
     case 'collection_fields': {
       const after = typeof change.after === 'object' && change.after !== null ? change.after : {};
       const added = strings(Reflect.get(after, 'added'));
+      const choices = choiceTexts(Reflect.get(after, 'choices'));
       const version = Reflect.get(after, 'version');
+      const kept = `${records(change.subject)} records`;
+      const fields = list(added.map((field) => `“${field}”`));
       const what =
-        added.length > 0
-          ? `Adds ${list(added.map((field) => `“${field}”`))} to ${records(change.subject)} records`
-          : `Changes how ${records(change.subject)} records are stored`;
+        added.length > 0 && choices.length > 0
+          ? `Adds ${fields} to ${kept}, and ${list(choices)}`
+          : added.length > 0
+            ? `Adds ${fields} to ${kept}`
+            : choices.length > 0
+              ? `Adds ${list(choices)} on ${kept}`
+              : `Changes how ${kept} are stored`;
       return `${what} (layout ${String(version)}). Once records are saved this way, an older revision may not be restorable.`;
     }
     case 'operations':

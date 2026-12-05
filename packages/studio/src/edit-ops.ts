@@ -2,7 +2,9 @@
 // stable ids from the draft's outline; the host's engine checks and applies them to the latest
 // saved draft (and says no in plain words when one doesn't apply). Pure.
 
-import type { OutlineField, OutlinePage, OutlineView } from './types.ts';
+import { choiceValue, schemaFor } from './edit-kinds.ts';
+import type { NewField } from './edit-kinds.ts';
+import type { DraftOutline, OutlineField, OutlinePage, OutlineView } from './types.ts';
 
 export type Batch = Readonly<Record<string, unknown>>;
 
@@ -10,17 +12,6 @@ const batch = (...ops: readonly Readonly<Record<string, unknown>>[]): Batch => (
   opsVersion: 1,
   ops,
 });
-
-/** The kinds of field "+ Field" adds, in the words the form shows. */
-export const FIELD_TYPES = [
-  { value: 'text', label: 'Short text', schema: { type: 'string', maxLength: 200 } },
-  { value: 'longText', label: 'Long text', schema: { type: 'string', maxLength: 2000 } },
-  { value: 'number', label: 'Number', schema: { type: 'number' } },
-  { value: 'wholeNumber', label: 'Whole number', schema: { type: 'integer' } },
-  { value: 'yesNo', label: 'Yes or no', schema: { type: 'boolean' } },
-] as const;
-
-export type FieldType = (typeof FIELD_TYPES)[number]['value'];
 
 export function renamePage(page: OutlinePage, title: string): Batch {
   return batch({ op: 'setPageTitle', page: page.id, title });
@@ -106,21 +97,55 @@ export function fieldName(label: string, view: OutlineView): string {
   return name;
 }
 
+/**
+ * "+ Field" (field kinds: `edit-kinds.ts`). A choice field on a form also keeps the choices as
+ * they were written, as the form's option labels.
+ */
 export function addField(
   page: OutlinePage,
   view: OutlineView,
-  input: { readonly label: string; readonly type: FieldType; readonly required: boolean },
+  input: NewField,
+  outline: Pick<DraftOutline, 'fieldTypes'> = {},
 ): Batch | null {
-  const type = FIELD_TYPES.find((candidate) => candidate.value === input.type);
-  if (!view.collection || !type) return null;
-  return batch({
+  const schema = schemaFor(input, outline);
+  if (!view.collection || !schema) return null;
+  const field = fieldName(input.label, view);
+  const label = input.label.trim();
+  const add = {
     op: 'addField',
     collection: view.collection,
-    field: fieldName(input.label, view),
-    label: input.label.trim(),
-    schema: type.schema,
+    field,
+    label,
+    schema,
     ...(input.required && view.requiredAllowed ? { required: true } : {}),
-    showIn: [{ page: page.id, view: view.id }],
+  };
+  const form = view.kind === 'edit' || view.kind === 'create';
+  if (input.type === 'choice' && form) {
+    const options = Object.fromEntries(
+      (input.choices ?? []).map((choice) => [choiceValue(choice), choice]),
+    );
+    return batch(add, {
+      op: 'setViewFields',
+      page: page.id,
+      view: view.id,
+      fields: [...view.fields.map((shown) => shown.entry), { field, label, options }],
+    });
+  }
+  return batch({ ...add, showIn: [{ page: page.id, view: view.id }] });
+}
+
+/** A list's order: by `sort`, or by when records were added (`null`); its filter stays. */
+export function sortList(
+  page: OutlinePage,
+  view: OutlineView,
+  sort: { readonly field: string; readonly direction: 'asc' | 'desc' } | null,
+): Batch {
+  return batch({
+    op: 'setViewFilter',
+    page: page.id,
+    view: view.id,
+    where: view.order?.where ?? null,
+    sort,
   });
 }
 

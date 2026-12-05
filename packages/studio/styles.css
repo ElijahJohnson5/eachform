@@ -2617,3 +2617,42 @@
 :where(.eachform-draft__page) {
   padding: 12px;
 }
+
+/* "+ Field" choices and a list's order (ADR-0035). */
+.ef-add-field__row--top {
+  align-items: start;
+}
+
+.ef-add-field__row--top .ef-add-field__label {
+  padding-top: 6px;
+}
+
+.ef-add-field__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ef-add-field__choices {
+  resize: vertical;
+  min-height: 4.5rem;
+}
+
+.ef-list-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.ef-list-order__label {
+  color: var(--ef-color-muted);
+  font-weight: 600;
+}
+
+.ef-list-order__select {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
