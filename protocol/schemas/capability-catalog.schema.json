@@ -156,7 +156,7 @@
     },
     "relationship": {
       "title": "CapabilityRelationship",
-      "description": "A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target.",
+      "description": "A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target; `label` points at the name people read for each named entity.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type"],
@@ -172,6 +172,12 @@
           "type": "string",
           "maxLength": 64,
           "pattern": "^[a-z][A-Za-z0-9]*$"
+        },
+        "label": {
+          "description": "`names` on a list (ADR-0035): a JSON Pointer to the member of each element that people read as the entity's name (e.g. `/items/name` next to `field` `/items/id`), so a feature can offer and show references to the entity by name.",
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^(/[A-Za-z0-9_]+){1,8}$"
         },
         "description": { "$ref": "common.schema.json#/$defs/description" }
       }
@@ -202,7 +208,7 @@
           "items": { "type": "string", "maxLength": 32, "pattern": "^[a-z][A-Za-z]*$" }
         },
         "fieldTypes": {
-          "description": "Record field types a view can edit: `string` (text input, at most 500 characters), `enum` (a string with `enum`: select), `integer` and `number` (number input with the schema's bounds), `boolean` (checkbox).",
+          "description": "Record field types a view can edit: `string` (text input, at most 500 characters), `enum` (a string with `enum`: select), `integer` and `number` (number input with the schema's bounds), `boolean` (checkbox), and the field kinds of ADR-0035: `date` (date input), `dateTime` (date and time input), `money` (amount input in minor units), `longText` (text area) and `reference` (a choice among the entities a host list resource names).",
           "type": "array",
           "maxItems": 16,
           "uniqueItems": true,

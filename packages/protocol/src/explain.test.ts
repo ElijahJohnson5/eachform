@@ -86,24 +86,24 @@ describe('explainSchema', () => {
     // A collection view with an unknown member: the collection view, not the resource view
     // (which would say `source` is missing).
     const collection = explainPlan((value) => {
-      Object.assign(firstView(value, 'job-notes'), { sort: 'title' });
+      Object.assign(firstView(value, 'job-notes'), { orderBy: 'title' });
     });
     expect(collection).toEqual([
       expect.objectContaining({
-        pointer: '/pages/job-notes/views/0/sort',
+        pointer: '/pages/job-notes/views/0/orderBy',
         keyword: 'additionalProperties',
-        property: 'sort',
+        property: 'orderBy',
         schemaTitle: 'CollectionView',
       }),
     ]);
     // A resource view with an unknown member: the resource view.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a valid fixture of this type
     const open = fixture('valid/feature-plan/open-jobs.json') as FeaturePlan;
-    Object.assign(firstView(open, 'open-jobs'), { sort: 'title' });
+    Object.assign(firstView(open, 'open-jobs'), { orderBy: 'title' });
     expect(explainSchema('feature-plan', open)).toEqual([
       expect.objectContaining({
-        pointer: '/pages/open-jobs/view/sort',
-        property: 'sort',
+        pointer: '/pages/open-jobs/view/orderBy',
+        property: 'orderBy',
         schemaTitle: 'ResourceView',
       }),
     ]);

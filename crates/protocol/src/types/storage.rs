@@ -125,6 +125,12 @@ pub enum FieldSchema {
         /// Most code points.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_length: Option<u32>,
+        /// What the text means (ADR-0035).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<StringKind>,
+        /// The host entity a `reference` names.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        entity: Option<String>,
         // No `pattern`: the record schema subset has no regular-expression keyword (WP-P2R
         // finding 1; `protocol/README.md`, Feature storage). `deny_unknown_fields` refuses one.
     },
@@ -187,6 +193,12 @@ pub enum FieldSchema {
         /// Values are multiples of this.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         multiple_of: Option<Number>,
+        /// `money`: integer minor units of `currency` (ADR-0035).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<IntegerKind>,
+        /// ISO 4217 code of a `money` field.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        currency: Option<String>,
     },
     /// A boolean.
     Boolean {
@@ -236,6 +248,28 @@ pub enum FieldSchema {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         required: Option<Vec<String>>,
     },
+}
+
+/// What a string field's text means (ADR-0035).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StringKind {
+    /// A calendar date `YYYY-MM-DD`, with no time zone.
+    Date,
+    /// An instant, `YYYY-MM-DDTHH:MM:SS.sssZ` in UTC.
+    DateTime,
+    /// Text of several lines.
+    LongText,
+    /// The id of a host entity.
+    Reference,
+}
+
+/// What an integer field's value means (ADR-0035).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IntegerKind {
+    /// Integer minor units of a currency.
+    Money,
 }
 
 impl FieldSchema {

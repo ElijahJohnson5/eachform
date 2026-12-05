@@ -73,12 +73,36 @@ pub(super) fn describe(fact: &Fact) -> String {
             format!("adds its own records, \u{201c}{collection}\u{201d}")
         }
         Fact::SchemaAdditive {
-            collection, fields, ..
+            collection,
+            fields,
+            choices,
+            ..
         } => {
-            if fields.is_empty() {
+            let mut parts = Vec::new();
+            if !fields.is_empty() {
+                parts.push(format!("adds the optional {}", fields_word(fields)));
+            }
+            for choice in choices {
+                let values: Vec<String> = choice
+                    .values
+                    .iter()
+                    .map(|value| format!("\u{201c}{value}\u{201d}"))
+                    .collect();
+                parts.push(format!(
+                    "adds {} {} to {}",
+                    if values.len() == 1 {
+                        "the choice"
+                    } else {
+                        "the choices"
+                    },
+                    list(&values),
+                    choice.field
+                ));
+            }
+            if parts.is_empty() {
                 format!("changes the {collection} records in a way saved records keep")
             } else {
-                format!("adds the optional {} to {collection}", fields_word(fields))
+                format!("{} on {collection}", list(&parts))
             }
         }
         Fact::SchemaRetained {
@@ -212,6 +236,7 @@ pub(super) fn alternative(fact: &Fact) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::change_facts::AddedChoices;
 
     fn unclassified_fact(reason: &str, subject: &str) -> Fact {
         Fact::Unclassified {
@@ -243,6 +268,47 @@ mod tests {
             version: "1.0.0".to_owned(),
         };
         assert_eq!(describe(&fact), "adds it as a new feature, version 1.0.0");
+    }
+
+    fn additive(fields: &[&str], choices: Vec<AddedChoices>) -> Fact {
+        Fact::SchemaAdditive {
+            collection: "tasks".to_owned(),
+            from_version: 1,
+            to_version: 2,
+            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+            indexes: Vec::new(),
+            changes: Vec::new(),
+            choices,
+            pages: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn additive_changes_name_new_fields_and_new_choices() {
+        let urgent = AddedChoices {
+            field: "priority".to_owned(),
+            values: vec!["urgent".to_owned()],
+        };
+        assert_eq!(
+            describe(&additive(&[], vec![urgent.clone()])),
+            "adds the choice \u{201c}urgent\u{201d} to priority on tasks"
+        );
+        assert_eq!(
+            describe(&additive(&["dueDate"], vec![urgent])),
+            "adds the optional field dueDate and adds the choice \u{201c}urgent\u{201d} to priority on tasks"
+        );
+        let two = AddedChoices {
+            field: "priority".to_owned(),
+            values: vec!["urgent".to_owned(), "someday".to_owned()],
+        };
+        assert_eq!(
+            describe(&additive(&[], vec![two])),
+            "adds the choices \u{201c}urgent\u{201d} and \u{201c}someday\u{201d} to priority on tasks"
+        );
+        assert_eq!(
+            describe(&additive(&[], Vec::new())),
+            "changes the tasks records in a way saved records keep"
+        );
     }
 
     #[test]

@@ -145,6 +145,9 @@ pub enum Fact {
         indexes: Vec<String>,
         /// Other changed members (`description`, `maxRecordBytes`, `maxRecordsPerTenant`).
         changes: Vec<String>,
+        /// Values added to existing choice fields (ADR-0035), by field name.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        choices: Vec<AddedChoices>,
         /// Pages that show or edit a new field.
         pages: Vec<String>,
     },
@@ -255,6 +258,16 @@ pub enum PresentationChange {
     /// A page's content, with unchanged reads, writes and triggers.
     #[serde(rename = "page.content")]
     PageContent,
+}
+
+/// Values a schema change adds to the `enum` of one existing string field (ADR-0035).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AddedChoices {
+    /// Record field.
+    pub field: String,
+    /// The new values, in the order the field declares them.
+    pub values: Vec<String>,
 }
 
 /// One protocol collection compatibility issue.

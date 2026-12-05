@@ -16,6 +16,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./values": {
+      "@eachform/source": "./src/field-values.ts",
+      "types": "./dist/field-values.d.ts",
+      "default": "./dist/field-values.js"
+    },
     "./signing": {
       "@eachform/source": "./src/signing.ts",
       "types": "./dist/signing.d.ts",
@@ -32,6 +37,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./values": {
+        "types": "./dist/field-values.d.ts",
+        "default": "./dist/field-values.js"
       },
       "./signing": {
         "types": "./dist/signing.d.ts",

@@ -141,6 +141,10 @@ export type RecordIdValue = RecordId | SlotBinding;
 export type RecordId = string;
 export type QueryLimit = number;
 /**
+ * Name of a record field, and of the form field that edits it (lowerCamelCase, 1-32 characters), e.g. photosTaken.
+ */
+export type FieldName = string;
+/**
  * One UI node, discriminated by `type`. At most 200 per tree and 12 deep (stage `semantic`).
  */
 export type UiNode =
@@ -155,6 +159,11 @@ export type UiNode =
   | TextInputNode
   | NumberInputNode
   | SelectNode
+  | DateInputNode
+  | DateTimeInputNode
+  | MoneyInputNode
+  | TextAreaNode
+  | ReferenceSelectNode
   | ListNode
   | ButtonNode
   | LinkNode;
@@ -162,6 +171,30 @@ export type UiNode =
  * A literal or a binding (`data.*`, `slot.*`, or `item.*` inside a list item). Nothing is evaluated as code.
  */
 export type Expression = Literal | Binding | ItemBinding;
+/**
+ * How a key-value row presents its value (ADR-0035), in the viewer's locale: `date` a calendar date `YYYY-MM-DD` as a day (no time-zone shift); `dateTime` a UTC instant in the viewer's time zone; `money` integer minor units of `currency`; `longText` text keeping its line breaks; `reference` the `label` of the element of `options.items` whose `value` equals the id (the entity `entity`). A value that does not fit its format is shown as nothing.
+ */
+export type ValueFormat =
+  | {
+      kind: 'date' | 'dateTime' | 'longText';
+    }
+  | {
+      kind: 'money';
+      currency: CurrencyCode;
+    }
+  | {
+      kind: 'reference';
+      entity: EntityName;
+      options: ReferenceOptions;
+    };
+/**
+ * ISO 4217 currency code, e.g. USD.
+ */
+export type CurrencyCode = string;
+/**
+ * A host entity as the capability catalog's `names` relationships call it, e.g. `job` or `user`.
+ */
+export type EntityName = string;
 /**
  * Boolean test. eq/ne compare JSON values strictly (same type and value, no coercion); gt/lt are false unless the left value is a number; truthy is false for null, false, 0 and the empty string and true otherwise. Nested at most 4 deep (stage `semantic`).
  */
@@ -195,10 +228,6 @@ export type StepId = string;
  */
 export type DataKey = string;
 /**
- * Name of a record field, and of the form field that edits it (lowerCamelCase, 1-32 characters), e.g. photosTaken.
- */
-export type FieldName = string;
-/**
  * Value a select option submits (1-64 code points, `message` character rules).
  */
 export type OptionValue = string;
@@ -206,6 +235,10 @@ export type OptionValue = string;
  * A literal, a `data.*` or `slot.*` binding, or a submitted form value.
  */
 export type StepValue = Literal | Binding | FormBinding;
+/**
+ * An amount in integer minor units (cents for USD).
+ */
+export type MinorUnits = number;
 /**
  * A literal or a `data.*`/`slot.*` binding.
  */
@@ -219,7 +252,7 @@ export type PanelId = string;
  */
 export type ScalarValue = string | number | boolean;
 /**
- * Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords.
+ * Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords. A string or integer may carry a `kind` (ADR-0035) saying what the value means: a date, an instant, long text, a reference to a host entity, or money in minor units.
  */
 export type FieldSchema =
   StringField | NumberField | IntegerField | BooleanField | ArrayField | ObjectField;
@@ -1028,7 +1061,7 @@ export interface RecordLocator {
   id: RecordIdValue;
 }
 /**
- * Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id, and whether more matched than were returned.
+ * Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id (or by `orderBy`), and whether more matched than were returned.
  */
 export interface RecordQuery {
   query: QueryTemplate;
@@ -1039,6 +1072,14 @@ export interface QueryTemplate {
     [k: string]: InputValue | undefined;
   };
   limit?: QueryLimit;
+  orderBy?: QueryOrder;
+}
+/**
+ * Order of the records instead of creation time (ADR-0035): by top-level scalar field `field` of the record body, `asc` (default) or `desc`; a string with `enum` orders by the enum's order, records without the field come last, and ties keep creation order. The host SDK orders at most the records one query scans.
+ */
+export interface QueryOrder {
+  field: FieldName;
+  direction?: 'asc' | 'desc';
 }
 /**
  * Vertical stack of child nodes.
@@ -1101,6 +1142,21 @@ export interface KeyValueNode {
 export interface KeyValueItem {
   label: Message1;
   value: Expression;
+  format?: ValueFormat;
+}
+/**
+ * Where the entities come from: `items`, a `data.*` binding to an array (a resource the page reads), and the members of each element holding its id (`value`) and its name for people (`label`).
+ */
+export interface ReferenceOptions {
+  items: DataBinding;
+  value: string;
+  label: string;
+}
+/**
+ * Lookup of a resolved resource value (`data.<key>...`).
+ */
+export interface DataBinding {
+  bind: string;
 }
 /**
  * Renders `then` if `test` holds, otherwise `else` (or nothing).
@@ -1292,6 +1348,57 @@ export interface SelectOption {
   label: Message1;
 }
 /**
+ * Calendar date form field (ADR-0035): a day with no time zone. Starts with `value` if it is (or binds to) a calendar date `YYYY-MM-DD`, else empty. Submits a `YYYY-MM-DD` string, or nothing when empty. Renderers accept typed entry from the keyboard.
+ */
+export interface DateInputNode {
+  type: 'dateInput';
+  name: FieldName;
+  label: Message1;
+  value?: Message1 | Binding;
+}
+/**
+ * Date and time form field (ADR-0035): an instant, entered and shown in the viewer's time zone. Starts with `value` if it is (or binds to) a UTC instant `YYYY-MM-DDTHH:MM:SS.sssZ`, else empty. Submits that UTC form, or nothing when empty.
+ */
+export interface DateTimeInputNode {
+  type: 'dateTimeInput';
+  name: FieldName;
+  label: Message1;
+  value?: Message1 | Binding;
+}
+/**
+ * Amount of money in `currency` (ADR-0035), typed in major units in the viewer's locale (e.g. 1,250.50) and submitted as an integer of minor units (125050), or nothing when empty; never a fraction of a minor unit. `min` and `max` bound the minor units. Starts with `value` if it is (or binds to) an integer.
+ */
+export interface MoneyInputNode {
+  type: 'moneyInput';
+  name: FieldName;
+  label: Message1;
+  currency: CurrencyCode;
+  min?: MinorUnits;
+  max?: MinorUnits;
+  value?: MinorUnits | Binding;
+}
+/**
+ * Text of several lines (ADR-0035), at most `maxLength` code points (2000 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty; line breaks are kept.
+ */
+export interface TextAreaNode {
+  type: 'textArea';
+  name: FieldName;
+  label: Message1;
+  maxLength?: number;
+  value?: Message1 | Binding;
+}
+/**
+ * Choice of one host entity (`entity`, ADR-0035) among `options`: the elements of the array a `data.*` binding resolves to (a host resource the page reads, at most 100 elements), each offering its `value` member (a non-empty string) labelled by its `label` member. Starts with `value` if it is (or binds to) one of the offered ids, else nothing selected. Submits the chosen id, or nothing. The host SDK checks a submitted id against the options as it resolves them itself, never against what the browser saw.
+ */
+export interface ReferenceSelectNode {
+  type: 'referenceSelect';
+  name: FieldName;
+  label: Message1;
+  entity: EntityName;
+  options: ReferenceOptions;
+  value?: Message1 | Binding;
+}
+/**
  * Renders `item` once per element of the array `items` binds to, for at most the first 100 elements; anything but an array renders nothing. Inside `item`, `item.*` reads the element. Lists do not nest (stage `semantic`).
  */
 export interface ListNode {
@@ -1460,6 +1567,14 @@ export interface StringField {
   const?: string;
   minLength?: LengthBound;
   maxLength?: LengthBound;
+  /**
+   * What the text means (an annotation the host SDK validates and the renderer presents, ADR-0035): `date` a calendar date `YYYY-MM-DD` with no time zone; `dateTime` an instant, `YYYY-MM-DDTHH:MM:SS.sssZ` in UTC exactly; `longText` text of several lines; `reference` the id of a host entity (`entity`), checked against the host when it is written. With a `kind`: no `enum` or `const`, and no length bounds for `date` and `dateTime` (stage `semantic`).
+   */
+  kind?: 'date' | 'dateTime' | 'longText' | 'reference';
+  /**
+   * `reference` only (and required with it): the host entity the id names, as the capability catalog's `names` relationships call it (e.g. `job`, `user`).
+   */
+  entity?: string;
 }
 export interface NumberField {
   type: 'number';
@@ -1492,6 +1607,14 @@ export interface IntegerField {
   exclusiveMinimum?: number;
   exclusiveMaximum?: number;
   multipleOf?: number;
+  /**
+   * `money`: an amount in integer minor units of `currency` (cents for USD, yen for JPY), never a fraction (ADR-0035). With a `kind`: no `enum`, `const` or `multipleOf` (stage `semantic`).
+   */
+  kind?: 'money';
+  /**
+   * `money` only (and required with it): the ISO 4217 currency code the amounts are in, e.g. `USD`.
+   */
+  currency?: string;
 }
 export interface BooleanField {
   type: 'boolean';
@@ -1673,7 +1796,7 @@ export interface RuntimeHealthUnknown {
   state?: 'unknown';
 }
 /**
- * Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean, and an `access` anchor names a required top-level property of type string. Pre-parse limits: 64 KiB, depth 32.
+ * Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean, an `access` anchor names a required top-level property of type string, and a field `kind` comes with exactly its own keywords (`entity` with `reference`, `currency` with `money`, no `enum` or `const`, no length bounds on `date` and `dateTime`, no `multipleOf` on `money`). Pre-parse limits: 64 KiB, depth 32.
  */
 export interface FeatureStorage {
   protocol: ProtocolMajor;
@@ -2581,13 +2704,17 @@ export interface Capability {
   roles?: RoleList;
 }
 /**
- * A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target.
+ * A known edge. `reads`/`triggers`: a surface may show data from / trigger the target (the host's allowlists). `opens`: a navigation placement opens pages of the target surface. `names`: the value at `field` (a JSON Pointer into this capability's context, input or output schema instance) identifies an `entity`, optionally resolvable through the target; `label` points at the name people read for each named entity.
  */
 export interface CapabilityRelationship {
   type: 'reads' | 'triggers' | 'opens' | 'names';
   target?: CapabilityId;
   field?: string;
   entity?: string;
+  /**
+   * `names` on a list (ADR-0035): a JSON Pointer to the member of each element that people read as the entity's name (e.g. `/items/name` next to `field` `/items/id`), so a feature can offer and show references to the entity by name.
+   */
+  label?: string;
   description?: Description;
 }
 /**
@@ -2615,7 +2742,7 @@ export interface StorageSupport {
    */
   viewKinds: string[];
   /**
-   * Record field types a view can edit: `string` (text input, at most 500 characters), `enum` (a string with `enum`: select), `integer` and `number` (number input with the schema's bounds), `boolean` (checkbox).
+   * Record field types a view can edit: `string` (text input, at most 500 characters), `enum` (a string with `enum`: select), `integer` and `number` (number input with the schema's bounds), `boolean` (checkbox), and the field kinds of ADR-0035: `date` (date input), `dateTime` (date and time input), `money` (amount input in minor units), `longText` (text area) and `reference` (a choice among the entities a host list resource names).
    *
    * @maxItems 16
    */
@@ -2675,7 +2802,7 @@ export interface CatalogDiagnostic {
   fix?: Description;
 }
 /**
- * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`). Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.
+ * FeaturePlanV1: a trusted, declarative description of a feature as a composition of reusable catalog capabilities. It is compiler input, never a runtime trust grant: the plan compiler validates it against a capability catalog and contract (pinned by `pins`), then lowers it into an ordinary feature bundle that installs through the verified bundle path. Pages are placed on page surfaces with an optional navigation entry and audience; each page has one `view`, or up to four `views` with ids, rendered in order. A view reads an authorized host resource (`source`, `list` or `detail`) or one of the plan's own `collections` (`collection`: `list`, `detail`, `edit`, `create` or `action`, ADR-0016, ADR-0018), with typed bindings: inputs and query values from literals (`const`) or the page's route context (`context`), displayed values from the source's output or record body (`field`), record system fields (`record`), the route context or literals; a `create` view may also fix record fields to literals (`set`), and a `list` view may order its records (`sort`). Record fields may carry a `kind` (ADR-0035): dates, instants, money in minor units, long text and references to host entities, which lower to typed form controls and formatted values. Collections are feature-owned: a record schema in the `feature-storage` subset, indexes, bounds, the host access class they use and the anchor field linking each record to a catalog entity. A plan may use only its own collections; a qualified name (`<feature>/<collection>`) is a cross-feature reference the checker refuses. `guards` (ADR-0022) holds deny-only rules at authorable guard hooks: per hook an ordered list of rules, each denying with its reason code and message when its optional `when` condition holds and its `require` condition does not. Conditions compare fields of the hook's input (JSON Pointers): equality, numeric bounds, array counts, presence, combined with `all`/`any`. A plan has pages, guards or both (the checker refuses an empty plan and, for now, pages and guards in one plan). Pre-parse limits: 64 KiB, depth 16.
  */
 export interface FeaturePlan {
   planVersion: 1;
@@ -2768,7 +2895,7 @@ export interface PlanLink {
   };
 }
 /**
- * A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context) and fixed values from `set` (record fields the form does not ask for, each a literal the field's schema accepts). `action` (ADR-0018): a form over one record (`record`) that runs `steps` in order, at most one record `transition` and authorable host actions whose inputs bind to the record, the route context, literals or the form's own `fields` (each `{input, label}`, a control typed like the action input it feeds; never saved on the record). Which members each kind takes is checked by the plan checker.
+ * A view over one of the plan's collections. `list`: records matching `where` (equality on indexed fields, from literals or the route context), at most `limit` (default 50), in `sort` order (else by creation time), showing `fields` per record, with `links` per record. `detail`: one record (`record`, its id from the route context), showing `fields`. `edit`: a form updating one record (`record`) with `fields` as controls (compare-and-set). `create`: a form creating a record with `fields` as controls, its anchor from `anchor` (the route context) and fixed values from `set` (record fields the form does not ask for, each a literal the field's schema accepts). `action` (ADR-0018): a form over one record (`record`) that runs `steps` in order, at most one record `transition` and authorable host actions whose inputs bind to the record, the route context, literals or the form's own `fields` (each `{input, label}`, a control typed like the action input it feeds; never saved on the record). Which members each kind takes is checked by the plan checker.
  */
 export interface CollectionView {
   id?: ViewId;
@@ -2779,6 +2906,7 @@ export interface CollectionView {
     [k: string]: PlanBinding | undefined;
   };
   limit?: number;
+  sort?: PlanSort;
   record?: PlanBinding;
   anchor?: PlanBinding;
   /**
@@ -2801,6 +2929,13 @@ export interface CollectionView {
    * @maxItems 4
    */
   steps?: [PlanStep, ...PlanStep[]];
+}
+/**
+ * `list` only (ADR-0035): the order of the records, by a top-level scalar field of the record (a date, an amount, a number, a choice in the order its values are declared, yes/no or text), `asc` (default) or `desc`; records without a value come last. Without `sort`, records are listed by creation time.
+ */
+export interface PlanSort {
+  field: FieldName;
+  direction?: 'asc' | 'desc';
 }
 /**
  * A fixed value: a literal (string under the `message` character rules, number, boolean or null), checked against the schema of the field it is written into.
@@ -3046,7 +3181,7 @@ export interface CollectionAddedFact {
   required: FieldName[];
 }
 /**
- * An existing collection's schema changes in a way storage accepts for records already saved (the protocol's collection compatibility check passes): new optional `fields`, new `indexes` on them, and other `changes` (`description`, `maxRecordBytes` increased, `maxRecordsPerTenant`). `pages`: the pages that show or edit a new field.
+ * An existing collection's schema changes in a way storage accepts for records already saved (the protocol's collection compatibility check passes): new optional `fields`, new `indexes` on them, new values of existing choice fields (`choices`), and other `changes` (`description`, `maxRecordBytes` increased, `maxRecordsPerTenant`). `pages`: the pages that show or edit a new field.
  */
 export interface SchemaAdditiveFact {
   fact: 'schema.additive';
@@ -3065,6 +3200,30 @@ export interface SchemaAdditiveFact {
    * @maxItems 3
    */
   changes: ('description' | 'maxRecordBytes' | 'maxRecordsPerTenant')[];
+  /**
+   * Values added to the `enum` of existing string fields (ADR-0035), by field name: records saved before keep one of the earlier values, so a wider choice is additive. Absent when no field gained a value.
+   *
+   * @minItems 1
+   * @maxItems 64
+   */
+  choices?: [
+    {
+      field: FieldName;
+      /**
+       * @minItems 1
+       * @maxItems 64
+       */
+      values: [string, ...string[]];
+    },
+    ...{
+      field: FieldName;
+      /**
+       * @minItems 1
+       * @maxItems 64
+       */
+      values: [string, ...string[]];
+    }[],
+  ];
   pages: Pages;
 }
 /**

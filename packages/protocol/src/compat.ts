@@ -6,6 +6,8 @@
 // passed validation.
 
 import { canonicalize } from './canonical.ts';
+import { addedChoices, isKindField, kindFieldFits, orderProblem } from './field-kinds.ts';
+import type { KindFieldNode } from './field-kinds.ts';
 import type {
   CheckboxNode,
   CollectionDefinition,
@@ -73,7 +75,7 @@ function difference(a: readonly string[], b: readonly string[]): string[] {
  * - A lower version is `version_decreased` (nothing else is compared).
  * - The same version must be the same definition (canonical JSON), else `same_version_changed`.
  * - A higher version must be additive: every previous property is kept with a canonically
- *   identical schema, `required` is unchanged, every previous index is kept, a new index names
+ *   identical schema (or a string `enum` that only gains values, ADR-0035), `required` is unchanged, every previous index is kept, a new index names
  *   a new property, and `maxRecordBytes` does not decrease. New optional properties, new
  *   indexes on them, descriptions and `maxRecordsPerTenant` may change freely. `access` (the
  *   page access class and anchor, ADR-0016) never changes: `access_changed`.
@@ -95,7 +97,13 @@ export function checkCollectionCompatibility(
     if (!Object.hasOwn(after, field)) {
       issues.push({ code: 'property_removed', at: at(field) });
     } else if (!same(before[field], after[field])) {
-      issues.push({ code: 'property_changed', at: at(field) });
+      const previousField = before[field];
+      const nextField = after[field];
+      const widened =
+        previousField !== undefined &&
+        nextField !== undefined &&
+        addedChoices(previousField, nextField) !== undefined;
+      if (!widened) issues.push({ code: 'property_changed', at: at(field) });
     }
   }
   const previousRequired = previous.record.required ?? [];
@@ -142,7 +150,7 @@ export function checkStorageCompatibility(previous: FeatureStorage, next: Featur
   return issues;
 }
 
-type FieldNode = CheckboxNode | TextInputNode | NumberInputNode | SelectNode;
+type FieldNode = CheckboxNode | TextInputNode | NumberInputNode | SelectNode | KindFieldNode;
 
 /** The fields among `nodes` and their descendants, in document order. */
 function collectFields(nodes: readonly UiNode[], out: FieldNode[]): void {
@@ -151,6 +159,11 @@ function collectFields(nodes: readonly UiNode[], out: FieldNode[]): void {
       case 'checkbox':
       case 'input':
       case 'select':
+      case 'dateInput':
+      case 'dateTimeInput':
+      case 'moneyInput':
+      case 'textArea':
+      case 'referenceSelect':
         out.push(node);
         break;
       case 'stack':
@@ -192,6 +205,7 @@ function collectForms(node: UiNode, out: FormNode[]): void {
 
 /** Whether `field` can hold values of `property`; records `option_not_allowed` for a select. */
 function fieldFits(field: FieldNode, property: FieldSchema, at: string, issues: Issue[]): boolean {
+  if (isKindField(field)) return kindFieldFits(field, property);
   if (field.type === 'checkbox') return property.type === 'boolean';
   if (field.type === 'input' && field.inputType === 'text') return property.type === 'string';
   if (field.type === 'input') return property.type === 'number' || property.type === 'integer';
@@ -301,6 +315,9 @@ export function checkTreeStorage(tree: UiTree, storage: FeatureStorage): Issue[]
           issues.push({ code: 'not_indexed', at: `data.${key}.${field}` });
         }
       }
+      const order = source.query.orderBy;
+      const problem = order === undefined ? undefined : orderProblem(collection, order);
+      if (problem !== undefined) issues.push({ code: problem, at: `data.${key}.orderBy` });
     }
   }
   const forms: FormNode[] = [];

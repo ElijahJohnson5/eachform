@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eachform.invalid/protocol/v1/feature-storage.schema.json",
   "title": "FeatureStorage",
-  "description": "Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean, and an `access` anchor names a required top-level property of type string. Pre-parse limits: 64 KiB, depth 32.",
+  "description": "Collections a feature stores records in (spec 5.4, ADR-0011), referenced by digest from the manifest's `storage` entry. The host server SDK stores and validates the records; the runtime only checks references against it. Each collection has a version, a record schema in a closed JSON Schema 2020-12 subset (so Rust, TypeScript and Ajv strict mode agree, and there is never a `$ref`), up to 4 indexed top-level scalar fields and size limits. A new version of a collection must be additive (see `protocol/README.md`, Feature storage). After schema validation (stage `semantic`): every `required` name is a declared property, at every level, and every index names a top-level property of type string, integer or boolean, an `access` anchor names a required top-level property of type string, and a field `kind` comes with exactly its own keywords (`entity` with `reference`, `currency` with `money`, no `enum` or `const`, no length bounds on `date` and `dateTime`, no `multipleOf` on `money`). Pre-parse limits: 64 KiB, depth 32.",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "collections"],
@@ -95,7 +95,7 @@
     },
     "fieldSchema": {
       "title": "FieldSchema",
-      "description": "Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords.",
+      "description": "Schema of one record field, discriminated by `type` (a single type name; there is no `null` type, leave a field out instead). Each type allows only its own keywords. A string or integer may carry a `kind` (ADR-0035) saying what the value means: a date, an instant, long text, a reference to a host entity, or money in minor units.",
       "oneOf": [
         { "$ref": "#/$defs/stringField" },
         { "$ref": "#/$defs/numberField" },
@@ -123,7 +123,18 @@
         },
         "const": { "type": "string", "maxLength": 500 },
         "minLength": { "$ref": "#/$defs/lengthBound" },
-        "maxLength": { "$ref": "#/$defs/lengthBound" }
+        "maxLength": { "$ref": "#/$defs/lengthBound" },
+        "kind": {
+          "description": "What the text means (an annotation the host SDK validates and the renderer presents, ADR-0035): `date` a calendar date `YYYY-MM-DD` with no time zone; `dateTime` an instant, `YYYY-MM-DDTHH:MM:SS.sssZ` in UTC exactly; `longText` text of several lines; `reference` the id of a host entity (`entity`), checked against the host when it is written. With a `kind`: no `enum` or `const`, and no length bounds for `date` and `dateTime` (stage `semantic`).",
+          "type": "string",
+          "enum": ["date", "dateTime", "longText", "reference"]
+        },
+        "entity": {
+          "description": "`reference` only (and required with it): the host entity the id names, as the capability catalog's `names` relationships call it (e.g. `job`, `user`).",
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z][A-Za-z0-9]*$"
+        }
       }
     },
     "numberField": {
@@ -171,7 +182,17 @@
         "maximum": { "type": "number" },
         "exclusiveMinimum": { "type": "number" },
         "exclusiveMaximum": { "type": "number" },
-        "multipleOf": { "type": "number", "exclusiveMinimum": 0 }
+        "multipleOf": { "type": "number", "exclusiveMinimum": 0 },
+        "kind": {
+          "description": "`money`: an amount in integer minor units of `currency` (cents for USD, yen for JPY), never a fraction (ADR-0035). With a `kind`: no `enum`, `const` or `multipleOf` (stage `semantic`).",
+          "type": "string",
+          "const": "money"
+        },
+        "currency": {
+          "description": "`money` only (and required with it): the ISO 4217 currency code the amounts are in, e.g. `USD`.",
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
       }
     },
     "booleanField": {

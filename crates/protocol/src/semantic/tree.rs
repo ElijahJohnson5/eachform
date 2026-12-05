@@ -95,7 +95,13 @@ impl TreeWalk<'_> {
         self.check_expression(node.get("value"))?;
         for item in array(node.get("items")) {
             self.check_expression(item.get("value"))?;
+            self.check_expression(
+                item.get("format")
+                    .and_then(|format| format.get("options"))
+                    .and_then(|options| options.get("items")),
+            )?;
         }
+        self.check_expression(node.get("options").and_then(|options| options.get("items")))?;
         match str_of(node, "type") {
             "when" => {
                 if let Some(test) = node.get("test") {
@@ -103,7 +109,8 @@ impl TreeWalk<'_> {
                 }
             }
             "form" => return self.visit_form(node, depth),
-            "checkbox" | "input" | "select" => self.visit_field(node)?,
+            "checkbox" | "input" | "select" | "dateInput" | "dateTimeInput" | "moneyInput"
+            | "textArea" | "referenceSelect" => self.visit_field(node)?,
             "list" => {
                 if self.in_list_item {
                     return Err("lists cannot nest".to_owned());

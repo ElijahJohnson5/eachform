@@ -120,6 +120,71 @@ pub enum UiNode {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Expression>,
     },
+    /// Calendar date form field (ADR-0035).
+    DateInput {
+        /// Field name.
+        name: String,
+        /// Field label.
+        label: String,
+        /// Initial value: a `YYYY-MM-DD` string or a binding.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Expression>,
+    },
+    /// Date and time form field, an instant (ADR-0035).
+    DateTimeInput {
+        /// Field name.
+        name: String,
+        /// Field label.
+        label: String,
+        /// Initial value: a UTC instant string or a binding.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Expression>,
+    },
+    /// Amount of money in integer minor units (ADR-0035).
+    MoneyInput {
+        /// Field name.
+        name: String,
+        /// Field label.
+        label: String,
+        /// ISO 4217 currency code.
+        currency: String,
+        /// Smallest amount, in minor units.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min: Option<i64>,
+        /// Largest amount, in minor units.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<i64>,
+        /// Initial value: minor units or a binding.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Expression>,
+    },
+    /// Text of several lines (ADR-0035).
+    TextArea {
+        /// Field name.
+        name: String,
+        /// Field label.
+        label: String,
+        /// Most code points (2000 when absent).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_length: Option<u32>,
+        /// Initial value: a string or a binding.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Expression>,
+    },
+    /// Choice of one host entity among a resource's elements (ADR-0035).
+    ReferenceSelect {
+        /// Field name.
+        name: String,
+        /// Field label.
+        label: String,
+        /// The entity the ids name.
+        entity: String,
+        /// Where the entities come from.
+        options: ReferenceOptions,
+        /// Initial value: an id or a binding.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Expression>,
+    },
     /// Repeats `item` for each element of an array.
     List {
         /// Binding to the array.
@@ -220,6 +285,51 @@ pub struct KeyValueItem {
     pub label: String,
     /// Row value.
     pub value: Expression,
+    /// How the value is presented (ADR-0035).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<ValueFormat>,
+}
+
+/// Where a reference's entities come from: an array a `data.*` binding resolves to, and the
+/// members of each element holding its id and its name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReferenceOptions {
+    /// `data.*` binding to the array.
+    pub items: Binding,
+    /// Member holding an element's id.
+    pub value: String,
+    /// Member holding an element's name.
+    pub label: String,
+}
+
+/// How a key-value row presents its value (ADR-0035).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum ValueFormat {
+    /// A calendar date.
+    Date,
+    /// A UTC instant, shown in the viewer's time zone.
+    DateTime,
+    /// Text keeping its line breaks.
+    LongText,
+    /// Integer minor units of a currency.
+    Money {
+        /// ISO 4217 currency code.
+        currency: String,
+    },
+    /// The name of the referenced entity.
+    Reference {
+        /// The entity the ids name.
+        entity: String,
+        /// Where the entities come from.
+        options: ReferenceOptions,
+    },
 }
 
 /// Spacing of a stack.

@@ -149,6 +149,9 @@ pub struct CapabilityRelationship {
     /// Entity the field names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entity: Option<String>,
+    /// JSON Pointer to the name people read for each named entity (ADR-0035).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     /// Plain-text explanation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -317,6 +320,9 @@ pub struct PlanView {
     /// Most records (collection `list`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
+    /// Order of the records (collection `list`, ADR-0035).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<crate::types::QueryOrder>,
     /// Record id binding (collection `detail` and `edit`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record: Option<PlanBinding>,

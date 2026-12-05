@@ -28,8 +28,8 @@ use serde_json::Value;
 
 pub(crate) use types::check_change_facts;
 pub use types::{
-    AudienceChange, CHANGE_FACTS_VERSION, CapabilityUse, ChangeFacts, FACT_KINDS, Fact,
-    GuardChange, PresentationChange, Reserved, RevisionRef, SchemaIssue,
+    AddedChoices, AudienceChange, CHANGE_FACTS_VERSION, CapabilityUse, ChangeFacts, FACT_KINDS,
+    Fact, GuardChange, PresentationChange, Reserved, RevisionRef, SchemaIssue,
 };
 
 use crate::canonical::{canonical_json, digest_json};

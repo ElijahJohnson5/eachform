@@ -251,6 +251,7 @@ pub(super) fn check_feature_storage(storage: &Value) -> Result<(), String> {
     for (name, collection) in object(storage, "collections")? {
         let record = collection.get("record").unwrap_or(&Value::Null);
         check_required_fields(record, &format!("collections.{name}.record"))?;
+        super::field_kinds::check_field_kinds(record, &format!("collections.{name}.record"))?;
         let properties = object(record, "properties")?;
         for index in array(collection.get("indexes")) {
             let field = index.as_str().unwrap_or("");

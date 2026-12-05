@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Fact, SchemaIssue, Side};
+use super::{AddedChoices, Fact, SchemaIssue, Side};
 use crate::compat::{IssueCode, check_collection_compatibility};
 use crate::types::{CollectionDefinition, RecordOperation};
 
@@ -143,7 +143,22 @@ fn changed(
     if previous.max_records_per_tenant != next.max_records_per_tenant {
         other.push("maxRecordsPerTenant".to_owned());
     }
-    let pages = pages_showing(candidate, name, &fields);
+    let choices: Vec<AddedChoices> = previous
+        .record
+        .properties
+        .iter()
+        .filter_map(|(field, schema)| {
+            let values =
+                crate::field_kinds::added_choices(schema, next.record.properties.get(field)?)?;
+            (!values.is_empty()).then(|| AddedChoices {
+                field: field.clone(),
+                values,
+            })
+        })
+        .collect();
+    let mut shown = fields.clone();
+    shown.extend(choices.iter().map(|choice| choice.field.clone()));
+    let pages = pages_showing(candidate, name, &shown);
     changes.added.insert(name.to_owned(), fields.clone());
     Some(Fact::SchemaAdditive {
         collection: name.to_owned(),
@@ -152,6 +167,7 @@ fn changed(
         fields: sorted(fields),
         indexes,
         changes: other,
+        choices,
         pages,
     })
 }

@@ -50,7 +50,7 @@
     },
     "recordQuery": {
       "title": "RecordQuery",
-      "description": "Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id, and whether more matched than were returned.",
+      "description": "Lists records of the feature's own storage for the current tenant (page trees only, ADR-0016): equality on at most two of the collection's indexed fields (`where`, literals or `slot.*` bindings; a binding that does not substitute to a string, number or boolean withholds the page), at most `limit` records (1-50, default 20). The host SDK runs it under the collection's access class, keeps only records the actor may read, and binds the data key to `{ items, truncated }`: the records (system fields and `body`) ordered by creation time, then id (or by `orderBy`), and whether more matched than were returned.",
       "type": "object",
       "additionalProperties": false,
       "required": ["query"],
@@ -76,6 +76,22 @@
             },
             "limit": {
               "$ref": "#/$defs/queryLimit"
+            },
+            "orderBy": {
+              "title": "QueryOrder",
+              "description": "Order of the records instead of creation time (ADR-0035): by top-level scalar field `field` of the record body, `asc` (default) or `desc`; a string with `enum` orders by the enum's order, records without the field come last, and ties keep creation order. The host SDK orders at most the records one query scans.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["field"],
+              "properties": {
+                "field": {
+                  "$ref": "common.schema.json#/$defs/fieldName"
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": ["asc", "desc"]
+                }
+              }
             }
           }
         }
@@ -461,6 +477,21 @@
           "$ref": "#/$defs/selectNode"
         },
         {
+          "$ref": "#/$defs/dateInputNode"
+        },
+        {
+          "$ref": "#/$defs/dateTimeInputNode"
+        },
+        {
+          "$ref": "#/$defs/moneyInputNode"
+        },
+        {
+          "$ref": "#/$defs/textAreaNode"
+        },
+        {
+          "$ref": "#/$defs/referenceSelectNode"
+        },
+        {
           "$ref": "#/$defs/listNode"
         },
         {
@@ -589,8 +620,59 @@
         },
         "value": {
           "$ref": "#/$defs/expression"
+        },
+        "format": {
+          "$ref": "#/$defs/valueFormat"
         }
       }
+    },
+    "valueFormat": {
+      "title": "ValueFormat",
+      "description": "How a key-value row presents its value (ADR-0035), in the viewer's locale: `date` a calendar date `YYYY-MM-DD` as a day (no time-zone shift); `dateTime` a UTC instant in the viewer's time zone; `money` integer minor units of `currency`; `longText` text keeping its line breaks; `reference` the `label` of the element of `options.items` whose `value` equals the id (the entity `entity`). A value that does not fit its format is shown as nothing.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": ["date", "dateTime", "longText"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "currency"],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "money"
+            },
+            "currency": {
+              "$ref": "#/$defs/currencyCode"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "entity", "options"],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reference"
+            },
+            "entity": {
+              "$ref": "#/$defs/entityName"
+            },
+            "options": {
+              "$ref": "#/$defs/referenceOptions"
+            }
+          }
+        }
+      ]
     },
     "whenNode": {
       "title": "WhenNode",
@@ -1004,6 +1086,227 @@
           ]
         }
       }
+    },
+    "dateInputNode": {
+      "title": "DateInputNode",
+      "description": "Calendar date form field (ADR-0035): a day with no time zone. Starts with `value` if it is (or binds to) a calendar date `YYYY-MM-DD`, else empty. Submits a `YYYY-MM-DD` string, or nothing when empty. Renderers accept typed entry from the keyboard.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "label"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "dateInput"
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/message"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ]
+        }
+      }
+    },
+    "dateTimeInputNode": {
+      "title": "DateTimeInputNode",
+      "description": "Date and time form field (ADR-0035): an instant, entered and shown in the viewer's time zone. Starts with `value` if it is (or binds to) a UTC instant `YYYY-MM-DDTHH:MM:SS.sssZ`, else empty. Submits that UTC form, or nothing when empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "label"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "dateTimeInput"
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/message"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ]
+        }
+      }
+    },
+    "moneyInputNode": {
+      "title": "MoneyInputNode",
+      "description": "Amount of money in `currency` (ADR-0035), typed in major units in the viewer's locale (e.g. 1,250.50) and submitted as an integer of minor units (125050), or nothing when empty; never a fraction of a minor unit. `min` and `max` bound the minor units. Starts with `value` if it is (or binds to) an integer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "label", "currency"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "moneyInput"
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "currency": {
+          "$ref": "#/$defs/currencyCode"
+        },
+        "min": {
+          "$ref": "#/$defs/minorUnits"
+        },
+        "max": {
+          "$ref": "#/$defs/minorUnits"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/minorUnits"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ]
+        }
+      }
+    },
+    "textAreaNode": {
+      "title": "TextAreaNode",
+      "description": "Text of several lines (ADR-0035), at most `maxLength` code points (2000 when absent). Starts with `value` if it is (or binds to) a string, else empty. Submits a string, possibly empty; line breaks are kept.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "label"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "textArea"
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/message"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ]
+        }
+      }
+    },
+    "referenceSelectNode": {
+      "title": "ReferenceSelectNode",
+      "description": "Choice of one host entity (`entity`, ADR-0035) among `options`: the elements of the array a `data.*` binding resolves to (a host resource the page reads, at most 100 elements), each offering its `value` member (a non-empty string) labelled by its `label` member. Starts with `value` if it is (or binds to) one of the offered ids, else nothing selected. Submits the chosen id, or nothing. The host SDK checks a submitted id against the options as it resolves them itself, never against what the browser saw.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "label", "entity", "options"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "referenceSelect"
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/fieldName"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/message"
+        },
+        "entity": {
+          "$ref": "#/$defs/entityName"
+        },
+        "options": {
+          "$ref": "#/$defs/referenceOptions"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/message"
+            },
+            {
+              "$ref": "#/$defs/binding"
+            }
+          ]
+        }
+      }
+    },
+    "referenceOptions": {
+      "title": "ReferenceOptions",
+      "description": "Where the entities come from: `items`, a `data.*` binding to an array (a resource the page reads), and the members of each element holding its id (`value`) and its name for people (`label`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "value", "label"],
+      "properties": {
+        "items": {
+          "$ref": "#/$defs/dataBinding"
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+        }
+      }
+    },
+    "dataBinding": {
+      "title": "DataBinding",
+      "description": "Lookup of a resolved resource value (`data.<key>...`).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bind"],
+      "properties": {
+        "bind": {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^data(\\.[A-Za-z][A-Za-z0-9]*){1,6}$"
+        }
+      }
+    },
+    "entityName": {
+      "title": "EntityName",
+      "description": "A host entity as the capability catalog's `names` relationships call it, e.g. `job` or `user`.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][A-Za-z0-9]*$"
+    },
+    "currencyCode": {
+      "title": "CurrencyCode",
+      "description": "ISO 4217 currency code, e.g. USD.",
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "minorUnits": {
+      "title": "MinorUnits",
+      "description": "An amount in integer minor units (cents for USD).",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
     },
     "listNode": {
       "title": "ListNode",
