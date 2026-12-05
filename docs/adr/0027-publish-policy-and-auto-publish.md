@@ -1,9 +1,10 @@
 # ADR-0027: Publish policy and auto-publish
 
-- **Status:** proposed. The change-facts part (E1-a) is implemented and tested; the policy
-  evaluator and auto-publish (E1-b) are not written yet. Tentative: the attribution rules for a
-  changed page tree, `limits` counted per feature, and the catalog registration path (no route
-  yet)
+- **Status:** proposed. Change facts (E1-a), the policy evaluator and auto-publish (E1-b) are
+  implemented and tested. Tentative: the attribution rules for a changed page tree; restores
+  evaluated with no exception (existing restores now wait under Review everything); facts that
+  cannot be derived sending a change to review; rate limit and tenant scope downgrading a permit
+  to review rather than denying; the `approve` ability for policy edits
 - **Date:** 2026-12-05
 - **Spec refs:** adaptive experience plan §6 (E1), §6.2 (vocabulary), §6.3 (worked example and
   change table), §6.5 (safety properties); self-service plan §5.3; ADR-0010, ADR-0020, ADR-0023,
@@ -99,7 +100,8 @@ So v1 emits `schema.breaking` (`version_decreased`, with `fields` and `pages`) a
 immutable row per environment and canonical digest, with the contract digest it was derived from
 (a composite foreign key to that environment's contract snapshots). `catalogs::register` validates
 the document and requires its app, environment and contract to match; it is idempotent and
-audited. No route calls it yet.
+audited. `POST /api/v1/apps/{app}/environments/{env}/catalogs` calls it, and
+`eachform contracts push --catalog <file>` registers the catalog with its contract.
 
 **Management adapter.** `change_facts::derive(environment, tenant, artifact, catalog)` resolves
 the artifact in the tenant's scope first: the environment's application, not another tenant's draft
@@ -112,14 +114,103 @@ result is a refusal (`catalog_unavailable`, `stale_catalog`), never a guess.
 
 ### Policy evaluator (E1-b)
 
-> **Placeholder, E1-b fills this section.** Policy revisions, the rule language, presets,
-> floors, caps (including the tenant's other features in `limits`), `publication_decisions` and
-> how a decision cites the change-facts digest.
+**A canonical, versioned `publish-policy` document** (`protocol/schemas/publish-policy.schema.json`,
+v1, exactly plan §6.3 plus `preview.data`): `preset` (`review-everything`, `recommended`, `open`,
+`custom`), `tenants.autoPublish` (`all`, `{only: [...]}` or `{except: [...]}` by external tenant
+id), `publishers: host-decides`, at most 100 `rules` (`id`, `when`, `then`), a `default`,
+`limits` (`pagesPerTenant`, `collectionsPerTenant`, `autoPublishesPerHour`) and `floors`. A rule's
+`when` names one fact kind or a list (`limits` is not matchable) and may narrow it by
+`withinSurface`, `surface`, `action`, `resource`, `hook` or `reason`; a semantic check refuses a
+matcher on a kind that has no such field and duplicate rule ids.
+
+**Floors cannot be loosened.** The schema fixes `schema.breaking` and `limits.exceeded` to `deny`
+and allows only `review` or `deny` for `guard`, `region.replace` and `unclassified`, so a document
+that loosens a floor is invalid and never stored. The evaluator applies at least the mandatory
+floors anyway.
+
+**Presets** (`crates/protocol/src/publish_policy/presets.rs`): Review everything (no rules,
+default review), Recommended (plan §6.3 verbatim, with the per-action rule
+`no-review-actions` empty until a provider switches an action on) and Open (no rules, default
+permit). All use the mandatory floors, the plan's limits (30 pages, 20 collections, 20 automatic
+publications an hour) and live read-only previews.
+
+**`evaluate_policy(policy, facts, inputs)`** in `crates/protocol` is pure and deterministic. For
+each fact other than `limits`, the first matching rule (in policy order) gives its outcome, else
+the default; a floor can only make it stricter. The decision is the strictest outcome over all
+facts (no facts: the default). `limits` adds the tenant's other installed features' pages and
+collections (`PolicyInputs`, measured by management) and denies past a cap. Then: a guarded
+artifact (a guard module or hook requirement) is raised to the guard floor; a permit becomes a
+review when the tenant is outside `tenants.autoPublish` or has reached `autoPublishesPerHour`.
+The result lists every fact's outcome, rule and floor, the matched rule ids, and the reasons for
+the final outcome in plain language with a supported alternative where the facts allow one
+("Make notes optional, or remove it.").
+
+**Storage.** `publish_policy_revisions` are immutable (environment, revision number, digest,
+preset, document, author); `environment_publish_policies` points at the current one. The
+migration backfills every existing environment with Review everything, new environments are
+seeded with it, and an environment without a revision falls back to it, so behavior is unchanged
+until a provider opts in. `PUT …/publish-policy` takes the environment lock that decisions take,
+so a decision runs wholly under one revision; the same document again creates nothing. Editing a
+policy needs the `approve` ability (owners and publishers): whoever may approve each request may
+decide which ones need no approval.
+
+**`publication_decisions`** is append-only: environment, tenant, feature, request (null for a
+denial, which queues nothing), artifact, kind, binding digest, the policy revision and digest,
+the change-facts document and digest (or why there are none), the measured inputs, the
+evaluation, the outcome, the rule ids, and who decided: `policy` with `policy:<digest>`, or a
+provider user with what they relied on (`evidence`: the policy's decision id, guard evidence,
+a refusal reason, or a restore's prior approval).
 
 ### Auto-publish (E1-b)
 
-> **Placeholder, E1-b fills this section.** The permit path under the environment lock, the
-> `policy:<revision-digest>` system actor, rate limits, and the review and deny flows.
+**The decision path.** A Studio publication (`POST /studio/offers/{offer}/publication`, provider
+offers and tenant draft builds alike) locks the tenant, then the environment, re-derives the
+binding, derives the change facts with `for_subject`, measures the inputs and evaluates the
+current revision:
+
+- **permit**: in the same transaction the system actor `policy:<digest>` does exactly what a
+  provider approval does: `releases::sign` (refused for a guard-bearing artifact), install exactly
+  the bound grants (`installations::put_as`, the same checks and effects as a provider install),
+  link the installation revision, queue a new snapshot generation. The request is created
+  approved and audited `publication.approved` with the rule ids;
+- **review**: the request waits (`awaiting_approval`) with the decision's reasons, shown in Studio
+  ("Waiting for your provider's review. …") and in the provider's queue;
+- **deny**: `409 policy_denied` with the reasons, alternatives and decision id; no request.
+
+When the binding cannot be derived because records could not follow the storage change, the
+facts are still evaluated, and a denial says why in the policy's words.
+
+**Never a guard.** The evaluator floors any guarded change, `releases::sign` refuses a guard for
+the policy, and the permit path checks the inputs again before installing.
+
+**Facts unavailable means review.** An offer without a registered catalog (every environment
+before this change), a stale catalog or underivable facts give a review with the reason; nothing
+unclassifiable is permitted.
+
+**Retries and changes.** A retried publish answers with its permitted or waiting request; an
+identical denial (same tenant, artifact, binding, policy and facts) is recorded once. A provider
+approval (`…/reviews/{id}/approve`, or the digest-quoting `…/publication-requests/{id}/approve`
+the Console uses) locks the environment before the request, re-derives the binding, re-evaluates
+the current revision and records a provider decision with it: a change the current policy denies
+cannot be approved.
+
+**Restores** (`POST /studio/features/{feature}/rollback`) are evaluated over the facts from the
+installed revision to the restored one, with the environment's newest catalog for the active
+contract, and no exception: the prior approval is recorded as evidence only. Permitted, the
+restore is applied at once; reviewed, it waits and a provider approval re-checks and applies it.
+
+**Status.** "Live" still means the runtime acknowledged the generation, and a guarded revision is
+active only once the app's guard rollout reports it (ADR-0021). The publication view carries the
+decision (outcome, who decided, rules, reasons, alternatives); the preview predicts it.
+
+**Provider API and CLI.** `GET/PUT …/publish-policy`, `…/publish-policy/revisions`,
+`…/publish-policy/presets`, `POST …/publish-policy/simulate` (a draft over the facts and inputs
+of the last 50 policy decisions; nothing stored), `GET …/publication-decisions[/{id}]`
+(filters: tenant, feature, outcome, rule, decidedBy), `GET …/reviews[/{id}]`,
+`POST …/reviews/{id}/approve|refuse`. Another organization gets the same 404 everywhere. The CLI:
+`eachform policy show|set|preset|simulate`, `eachform reviews [list]|approve|refuse` (shows what
+it decides and confirms; `--yes`; `--digest`/`--binding` pin), `contracts push --catalog`; the
+`publication` commands remain as deprecated aliases.
 
 ## Alternatives considered
 
@@ -135,6 +226,14 @@ result is a refusal (`catalog_unavailable`, `stale_catalog`), never a guess.
 - **Ship the catalog in each publication request.** That adds a large, unverifiable input to every
   request. Storing it once per digest makes the pinned digests resolvable and checkable against the
   contract.
+- **Let a restore of an approved revision skip the policy.** Simpler, and the existing Studio
+  restore flows would not change, but plan §6.5 allows no exception: the policy, the catalog or
+  the tenant's other features may have changed since. The prior approval is evidence on the
+  decision.
+- **Deny when the rate limit or tenant scope is exceeded.** Those limit automation, not the
+  change: a provider may still approve it, so they downgrade a permit to review.
+- **A separate policy-admin ability.** No role needs it yet; `approve` is the ability a policy
+  replaces.
 
 ## Consequences
 
@@ -147,12 +246,16 @@ result is a refusal (`catalog_unavailable`, `stale_catalog`), never a guess.
 - `records.operations` lists the operations a revision's pages need, which includes `read` and
   `list`. The plan's table names list, create and update.
 - Audience facts are page-level. Operation-level audiences don't exist in v1 artifacts.
-- `limits` counts one feature's pages and collections. E1-b must add the tenant's other features
-  before comparing against caps.
-- Until a route registers catalogs, every `for_subject` refuses `catalog_unavailable`, and the
-  catalog digests Studio pins today are not checked against a stored catalog. A follow-up must add
-  `POST /api/v1/apps/{app}/environments/{env}/catalogs` and have the CLI or relay push the
-  catalog with the contract.
+- `limits` counts one feature's pages and collections; the evaluator adds the tenant's other
+  installed features (`PolicyInputs`) before comparing against caps.
+- Offers without a catalog digest, or with one never registered, are reviewed. Providers register
+  the catalog with `contracts push --catalog` and offer with `--catalog-digest`; the Studio relay
+  does not push catalogs yet.
+- Restores now wait for a provider under Review everything; the existing Studio e2e specs approve
+  them by id. A request a restore created is a `rollback` request: the Console's freshness check
+  (E1-c1) assumes offer-based requests and shows a waiting restore as stale (E1-c2 follow-up).
+- Every decision cites its policy digest and change-facts digest, so the simulation and any later
+  audit replay exactly what was decided.
 
 ## Verification
 
@@ -172,4 +275,18 @@ result is a refusal (`catalog_unavailable`, `stale_catalog`), never a guess.
 - `apps/management/tests/change_facts.rs` covers catalog registration, derivation for the tenant a
   draft build was made for, restore targets from history, and not found for another tenant and
   another organization. It also checks that an unregistered catalog is refused.
-- Result on 2026-12-05: all pass (see the E1-a report). Policy and auto-publish: not started.
+- `crates/protocol/tests/publish_policy.rs` (13 tests): the worked example's per-fact table, every
+  change-table row under Recommended, restore deny, defaults, floors that cannot be loosened,
+  guarded artifacts, caps over other features, rate limit, tenant scope, matchers, determinism.
+  Valid and invalid `publish-policy` fixtures run in both conformance suites.
+- `apps/management/tests/publish_policy.rs`, `publication_decisions.rs`, `studio_rollbacks.rs`:
+  revisions and presets; permit (signed by no user, installed, queued, audited as
+  `policy:<digest>`, retried once); review; deny with reasons (recorded once); a guard never
+  installed by policy; approve and refuse by id; the policy in force at commit (preview predicted
+  permit, a scope change sends it to review, a provider approval records the new revision);
+  simulation; restores through the policy; cross-organization and cross-tenant 404s.
+- `tests/e2e/src/studio-auto-publish.e2e.ts`: under Recommended a presentation change goes live
+  with zero provider actions; a `jobs.recordInspection` revision waits and is approved with
+  `eachform reviews approve`; required notes are denied with the reason and alternative.
+  `installation-compliance.e2e.ts` runs on Open: the guard is still reviewed with evidence.
+- Result on 2026-12-05: all pass (see the E1-a and E1-b reports).
