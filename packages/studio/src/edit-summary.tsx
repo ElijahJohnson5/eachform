@@ -31,8 +31,11 @@ const text = (value: unknown): string =>
 /** What a tile or group counts, in a few plain words: “How many, where status is open”. */
 export function measureText(item: OutlineSummaryItem, part: SummaryPart): string {
   const field = text(item['field']);
-  const what = item['op'] === 'sum' && field !== '' ? `Total ${words(field)}` : 'How many';
-  const money = item['format'] === 'money' ? ` (${text(item['currency'])})` : '';
+  const money = item['format'] === 'money';
+  // A money field holds minor units (`amountCents`): its total reads as an amount.
+  const amount = money ? words(field).replace(/ (cents|minor units?)$/, '') : words(field);
+  const what = item['op'] === 'sum' && field !== '' ? `Total ${amount}` : 'How many';
+  const currency = money ? ` (${text(item['currency'])})` : '';
   const where = item['where'];
   const conditions =
     typeof where === 'object' && where !== null
@@ -45,7 +48,7 @@ export function measureText(item: OutlineSummaryItem, part: SummaryPart): string
         })
       : [];
   const by = part === 'groups' ? ` by ${words(text(item['by']))}` : '';
-  return `${what}${money}${by}${conditions.length > 0 ? `, where ${conditions.join(' and ')}` : ''}`;
+  return `${what}${currency}${by}${conditions.length > 0 ? `, where ${conditions.join(' and ')}` : ''}`;
 }
 
 function SummaryItems({

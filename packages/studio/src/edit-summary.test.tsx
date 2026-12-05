@@ -62,7 +62,7 @@ describe('a summary in edit mode', () => {
     const rows = within(tiles).getAllByTestId('edit-summary-item');
     expect(rows.map((row) => row.textContent)).toEqual([
       'Open jobsHow many, where status is open',
-      'Quoted valueTotal quote cents (USD)',
+      'Quoted valueTotal quote (USD)',
     ]);
     expect(screen.getByRole('list', { name: 'Breakdowns' }).textContent).toContain(
       'How many by status',
@@ -124,7 +124,7 @@ describe('a summary in edit mode', () => {
   });
 
   it('describes sums, money and filters in plain words', () => {
-    expect(measureText(VALUE, 'tiles')).toBe('Total quote cents (USD)');
+    expect(measureText(VALUE, 'tiles')).toBe('Total quote (USD)');
     expect(measureText(BY_STATUS, 'groups')).toBe('How many by status');
   });
 });
