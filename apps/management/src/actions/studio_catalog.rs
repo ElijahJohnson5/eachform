@@ -13,9 +13,9 @@ use crate::actions::publication_requests;
 use crate::actions::publication_status;
 use crate::actions::revision_contents;
 use crate::actions::studio::Principal;
-use crate::actions::studio_base;
 use crate::actions::studio_review;
 use crate::actions::{change_facts, contracts, installation_history, policy_decisions};
+use crate::actions::{studio_base, studio_features};
 use crate::models::{
     Artifact, Environment, ExternalTenant, Feature, Installation, PublicationRequest, StudioCandidate, StudioOffer,
 };
@@ -34,7 +34,8 @@ async fn scope(principal: &Principal) -> laravel::Result<(Environment, ExternalT
     Ok((environment, tenant))
 }
 
-/// Features with revisions offered in the environment, each with this tenant's state.
+/// Features with revisions offered in the environment and the tenant's own features (ADR-0030),
+/// each with this tenant's state.
 pub async fn features(principal: &Principal) -> laravel::Result<Value> {
     let (environment, tenant) = scope(principal).await?;
     let offers = StudioOffer::query()
@@ -49,6 +50,14 @@ pub async fn features(principal: &Principal) -> laravel::Result<Value> {
     let mut by_feature: BTreeMap<Uuid, Vec<StudioOffer>> = BTreeMap::new();
     for offer in offers {
         by_feature.entry(offer.feature_id).or_default().push(offer);
+    }
+    for own in Feature::query()
+        .filter(studio_features::tenant_made(principal))
+        .select_column(Feature::id)
+        .get()
+        .await?
+    {
+        by_feature.entry(own).or_default();
     }
     let mut features = Vec::new();
     for (feature_id, offers) in by_feature {
@@ -73,15 +82,24 @@ async fn feature_view(
         .first()
         .await?;
     let mut offered = Vec::new();
+    let newest_provider = offers
+        .iter()
+        .rfind(|offer| offer.tenant_id.is_none())
+        .map(|offer| offer.id);
     for offer in offers {
         let artifact = Artifact::find(offer.artifact_id).await?.or_not_found()?;
-        offered.push(json!({
+        let mut view = json!({
             "id": offer.id,
             "version": offer.version,
             "artifactDigest": artifact.digest,
             "offeredAt": offer.created_at,
             "origin": origin_view(offer).await?,
-        }));
+        });
+        // A template the tenant doesn't use yet says what it is and what it adds.
+        if installation.is_none() && Some(offer.id) == newest_provider {
+            view["template"] = template_view(&artifact).await?;
+        }
+        offered.push(view);
     }
     let requests = PublicationRequest::query()
         .filter(
@@ -98,6 +116,13 @@ async fn feature_view(
         request_views.push(json!(publication_status::view(request).await?));
     }
 
+    let first_request = match &installation {
+        Some(installation) => installation_history::revisions(installation.id)
+            .await?
+            .first()
+            .and_then(|revision| revision.publication_request_id),
+        None => None,
+    };
     let (active, history) = match &installation {
         Some(installation) => {
             let artifact = Artifact::find(installation.artifact_id).await?.or_not_found()?;
@@ -117,10 +142,27 @@ async fn feature_view(
     };
     Ok(json!({
         "feature": feature.slug,
+        "name": feature.display_name,
+        "owner": if feature.owner_tenant_id.is_some() { "tenant" } else { "provider" },
+        "origin": studio_features::origin(feature, installation.as_ref(), first_request),
         "active": active,
         "offers": offered,
         "requests": request_views,
         "history": history,
+    }))
+}
+
+/// What a template is and adds: the revision's description and its pages and collections.
+async fn template_view(artifact: &Artifact) -> laravel::Result<Value> {
+    let contents = revision_contents::load(artifact).await?;
+    let description = artifact.manifest["description"]
+        .as_str()
+        .map(|text| text.trim().to_owned());
+    Ok(json!({
+        "description": description,
+        "pages": contents.pages.iter().map(|page| page.page.title.clone()).collect::<Vec<_>>(),
+        "slots": artifact.manifest["ui"].as_object().map(|ui| ui.keys().cloned().collect::<Vec<_>>()),
+        "collections": contents.collections(),
     }))
 }
 

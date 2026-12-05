@@ -15,6 +15,8 @@ pub struct Feature {
     pub owner_tenant_id: Option<Uuid>,
     #[serde(skip)]
     pub studio_fixture_key: Option<String>,
+    /// A tenant's own feature's name (E3-c); `None` for provider features and M1 fixtures.
+    pub display_name: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -29,6 +31,17 @@ impl Feature {
         slug.strip_prefix(Self::STUDIO_SLUG_PREFIX).is_some_and(|suffix| {
             suffix.len() == 32 && suffix.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
         })
+    }
+
+    /// A feature a tenant made in Studio (not an M1 fixture): it has a display name.
+    pub fn is_tenant_made(&self) -> bool {
+        self.owner_tenant_id.is_some() && self.studio_fixture_key.is_none()
+    }
+
+    /// A display name: trimmed, 1 to 80 characters, no control characters.
+    pub fn clean_name(name: &str) -> Option<String> {
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        (!name.is_empty() && name.chars().count() <= 80 && !name.chars().any(char::is_control)).then_some(name)
     }
 
     /// The protocol's feature id pattern: `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, at most 64 characters.

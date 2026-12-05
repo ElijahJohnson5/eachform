@@ -19,7 +19,9 @@ use crate::models::{Ability, Artifact, BuildStatus, Feature, StudioOffer};
 use crate::support::errors::{OrNotFound, RegistryError};
 use crate::support::{blobs, digest, json};
 
-pub const MAX_BODY_BYTES: usize = 128 * 1024;
+/// The fixtures (as before) plus an optional feature plan (≤ 64 KiB).
+pub const MAX_BODY_BYTES: usize = 192 * 1024;
+const MAX_PLAN_BYTES: usize = 64 * 1024;
 const MAX_SAMPLES: usize = 8;
 const MAX_RECORDS: usize = 50;
 
@@ -34,6 +36,10 @@ pub struct OfferRequest {
     /// cannot verify it: the catalog does not state its own digest yet).
     #[serde(default)]
     pub catalog_digest: Option<String>,
+    /// The feature plan the revision was built from (ADR-0030), so Studio's engine can refine it
+    /// without the host listing plans. Needs `catalogDigest`; the engine re-lowers it before use.
+    #[serde(default)]
+    pub plan: Option<Value>,
 }
 
 /// Pinned synthetic preview data: page context, resource outputs, records and sample people.
@@ -129,6 +135,19 @@ pub async fn offer(
         .ok_or_else(|| RegistryError::conflict("The environment has no active contract."))?;
     let fixtures = check_fixtures(&request.fixtures, &feature.slug, &contents, &contract.bundle)?;
     let fixtures_digest = blobs::put(&digest::canonical(&fixtures)?).await?;
+    let plan_digest = match &request.plan {
+        Some(plan) => {
+            check_plan(
+                plan,
+                &feature,
+                &artifact,
+                request.catalog_digest.as_deref(),
+                &contract.digest,
+            )?;
+            Some(blobs::put(&digest::canonical(plan)?).await?)
+        }
+        None => None,
+    };
 
     db::transaction(async |_| {
         contracts::lock_environment(&environment).await?;
@@ -157,6 +176,7 @@ pub async fn offer(
             fixtures_digest: fixtures_digest.as_str(),
             catalog_digest: request.catalog_digest.clone(),
             offered_by: Some(member.user_id),
+            plan_digest: plan_digest.clone(),
         })
         .await?;
         audit::record(
@@ -175,6 +195,7 @@ pub async fn offer(
                     "artifact": artifact.digest,
                     "fixtures": fixtures_digest,
                     "catalog": request.catalog_digest,
+                    "plan": plan_digest,
                 })),
                 ..Default::default()
             },
@@ -194,6 +215,37 @@ fn view(offer: &StudioOffer, feature: &str, artifact: &str) -> OfferView {
         fixtures_digest: offer.fixtures_digest.clone(),
         catalog_digest: offer.catalog_digest.clone(),
     }
+}
+
+/// Checks an offered plan as far as the control plane can without lowering it: a schema-valid
+/// feature plan of this feature at the revision's version, pinned to the stated catalog and the
+/// active contract. Whether it lowers to the revision's manifest is the engine's check.
+fn check_plan(
+    plan: &Value,
+    feature: &Feature,
+    artifact: &Artifact,
+    catalog: Option<&str>,
+    contract: &str,
+) -> laravel::Result<()> {
+    let invalid = |message: &str| Err(RegistryError::invalid(format!("Plan: {message}")));
+    let Some(catalog) = catalog else {
+        return invalid("an offered plan needs `catalogDigest`, the catalog it is pinned to.");
+    };
+    if digest::canonical(plan)?.len() > MAX_PLAN_BYTES {
+        return invalid("a plan is at most 64 KiB.");
+    }
+    if let Err(error) = eachform_protocol::validate_value(eachform_protocol::Document::FeaturePlan, plan) {
+        return Err(RegistryError::invalid(format!(
+            "Plan: not a valid feature plan: {error}"
+        )));
+    }
+    if plan["feature"]["id"] != feature.slug.as_str() || plan["feature"]["version"] != artifact.version.as_str() {
+        return invalid("it is not a plan of this feature and version.");
+    }
+    if plan["pins"]["catalog"] != catalog || plan["pins"]["contract"] != contract {
+        return invalid("it is not pinned to the stated catalog and the active contract.");
+    }
+    Ok(())
 }
 
 /// Checks preview fixtures: resource outputs against the contract's output schemas, records

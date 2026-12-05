@@ -6,6 +6,7 @@ use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::actions::publish_policies::MAX_BODY_BYTES as MAX_POLICY_BYTES;
 use crate::actions::studio_candidates::MAX_BODY_BYTES as MAX_CANDIDATE_BYTES;
 use crate::actions::studio_conversations as conversations;
+use crate::actions::{studio_features, studio_offers};
 use crate::http::handlers::api::{
     build_approvals, build_evidence, build_worker, builds, catalogs, contract_activations, contracts, drafts,
     guard_rollouts, guard_suites, installation_disables, installation_rollbacks, installations, me,
@@ -42,6 +43,9 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/features/{feature}/rollback", studio_publishing::rollback)
                 .middleware(LimitBody::bytes(1024));
+            route
+                .post("/features/{feature}/name", studio_publishing::rename)
+                .middleware(LimitBody::bytes(studio_features::MAX_NAME_BYTES));
             route
                 .post("/conversations", studio_conversations::store)
                 .middleware(LimitBody::bytes(conversations::MAX_START_BYTES));
@@ -129,7 +133,7 @@ pub fn routes(route: &mut Router) {
             );
             route
                 .post("/environments/{environment}/studio-offers", publication_requests::offer)
-                .middleware(LimitBody::bytes(128 * 1024));
+                .middleware(LimitBody::bytes(studio_offers::MAX_BODY_BYTES));
             route.get(
                 "/environments/{environment}/publication-requests",
                 publication_requests::index,

@@ -29,6 +29,7 @@ pub const HOOK_SOURCE: &str =
     include_str!("../../../../examples/features/installation-compliance/hooks/before-complete.ts");
 pub const FEATURE: &str = "installation-compliance";
 
+pub mod blank;
 pub mod candidates;
 pub mod policy;
 pub mod studio;

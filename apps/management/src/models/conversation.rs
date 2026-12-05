@@ -24,10 +24,11 @@ pub struct StudioConversation {
     pub environment_id: Uuid,
     pub tenant_id: Uuid,
     pub feature_id: Uuid,
-    pub base_artifact_id: Uuid,
-    pub base_version: String,
-    pub base_artifact_digest: String,
-    pub base_manifest_digest: String,
+    /// The installed revision it refines; all `None` for a tenant's new feature (no base, E3-c).
+    pub base_artifact_id: Option<Uuid>,
+    pub base_version: Option<String>,
+    pub base_artifact_digest: Option<String>,
+    pub base_manifest_digest: Option<String>,
     pub catalog_digest: String,
     pub contract_digest: String,
     #[serde(skip)]
