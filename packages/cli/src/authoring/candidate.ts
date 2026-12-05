@@ -3,8 +3,9 @@
  * admin asked to build against the host's current catalog and contract, lowers it with the plan
  * builder (here, in the host: the control plane never compiles a plan) and packs the lowered
  * bundle as a `source-bundle`. Anything that moved since the draft was saved (a newer draft, a
- * changed installation, another catalog or contract) refuses before anything is sent; the control
- * plane repeats the draft, base and pin checks when it queues the build.
+ * changed installation, another catalog or contract, a base plan that no longer verifies) refuses
+ * before anything is sent; the control plane repeats the draft, base, lineage and pin checks when
+ * it queues the build.
  */
 
 import type {
@@ -15,6 +16,7 @@ import type {
 
 import type { LoweredBundle } from '../plan/lower.ts';
 import { loweredSource } from '../plan/lowered-bundle.ts';
+import { baseLabel, describeChange } from './base.ts';
 import type { PreviewFixtures } from './fixtures.ts';
 import type { Evaluation } from './turn.ts';
 
@@ -23,8 +25,8 @@ export interface CandidateInput {
   readonly draftVersion: number;
   /** The engine's catalog and contract digests now. */
   readonly pins: { readonly catalog: string; readonly contract: string };
-  /** Whether the engine knows the conversation's base plan. */
-  readonly baseKnown: boolean;
+  /** Why the engine cannot use the conversation's base plan (`base.ts`), if it cannot. */
+  readonly baseRefusal: StudioRefusal | undefined;
   readonly evaluate: (
     plan: Readonly<Record<string, unknown>>,
   ) => Evaluation & { lowered?: LoweredBundle };
@@ -47,16 +49,11 @@ export function prepareCandidate(input: CandidateInput): AuthoringCandidateRespo
       `The conversation's latest draft is draft ${draft.version}, not the one you asked to build. Nothing was built; review the latest draft and build it.`,
     );
   }
-  if (!input.baseKnown) {
-    return refuse(
-      'base_unknown',
-      `Studio cannot build a change to revision ${base.version} of ${feature}: its feature plan is not available to Studio.`,
-    );
-  }
+  if (input.baseRefusal) return { kind: 'refuse', refusal: input.baseRefusal };
   if (installed?.artifactDigest !== base.artifactDigest) {
     return refuse(
       'stale_base',
-      `Your organization's installed ${feature} changed after this draft was written from revision ${base.version}. Nothing was built; start a new conversation from the installed revision.`,
+      `Your organization's installed ${feature} changed after this draft was written from revision ${baseLabel(base)}: ${describeChange(installed)}. Nothing was built; start a new conversation from the installed revision.`,
     );
   }
   if (conversation.pins.catalog !== pins.catalog || conversation.pins.contract !== pins.contract) {

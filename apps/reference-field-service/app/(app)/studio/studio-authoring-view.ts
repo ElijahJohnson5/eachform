@@ -4,6 +4,7 @@
 
 import type { PreviewPageSpec } from '@eachform/react/preview';
 
+import type { ConversationBase } from '../../../src/ui/studio-base-text.ts';
 import type { Review, ReviewChange } from '../../../src/ui/studio-review-text.ts';
 import type { PreviewFixtureData } from './studio-preview-canvas.tsx';
 import { isRecord } from './studio-request.ts';
@@ -54,7 +55,8 @@ export interface AuthoringView {
     readonly feature: string;
     readonly version: number;
     readonly state: 'open' | 'clarifying' | 'previewing';
-    readonly base: { readonly version: string; readonly artifactDigest: string };
+    /** The installed revision it refines (ADR-0025): a provider revision or a Studio draft's. */
+    readonly base: ConversationBase & { readonly artifactDigest: string };
     readonly current: boolean;
     readonly turnsLeft: number;
   };

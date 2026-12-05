@@ -12,6 +12,7 @@ import {
   conversationFor,
   demoScript,
   fixtures,
+  installedAs,
   plans,
 } from './test-fixtures.ts';
 
@@ -177,7 +178,7 @@ describe('the authoring engine on FieldOps', () => {
       refusal: { code: 'stale_draft' },
     });
     expect(
-      await ask({ ...fresh, installed: { artifactDigest: `sha256:${'b'.repeat(64)}` } }),
+      await ask({ ...fresh, installed: installedAs(`sha256:${'b'.repeat(64)}`) }),
     ).toMatchObject({ kind: 'refuse', refusal: { code: 'stale_base' } });
     expect(await ask({ ...fresh, installed: null })).toMatchObject({
       refusal: { code: 'not_installed' },

@@ -14,7 +14,7 @@
 use serde_json::{Value, json};
 
 use crate::actions::revision_contents::{self, RevisionContents};
-use crate::actions::{contracts, installation_history, installation_rules};
+use crate::actions::{contracts, installation_history, installation_rules, studio_base};
 use crate::models::{
     Artifact, BuildRun, DesiredState, Environment, ExternalTenant, Feature, Installation, InstallationRevision,
     StudioCandidate, StudioConversation, StudioConversationDraft, StudioOffer,
@@ -205,7 +205,7 @@ pub async fn derive(subject: &Subject) -> laravel::Result<(Value, String)> {
 /// Why a Studio draft build cannot be requested now (it can still be shown): its conversation
 /// moved to another draft, the installation is no longer the one the draft was written from, or
 /// the tenant may no longer use Studio. Provider offers have none.
-pub fn blockers(subject: &Subject) -> laravel::Result<()> {
+pub async fn blockers(subject: &Subject) -> laravel::Result<()> {
     let Some(origin) = &subject.origin else {
         return Ok(());
     };
@@ -227,8 +227,10 @@ pub fn blockers(subject: &Subject) -> laravel::Result<()> {
         return Err(Refusal::plain(
             "stale_base",
             format!(
-                "Your organization's installed {} changed after this draft was written from revision {}. Start a new conversation from the installed revision.",
-                subject.feature.slug, origin.conversation.base_version
+                "Your organization's installed {} changed after this draft was written from revision {}: {}. Start a new conversation from the installed revision.",
+                subject.feature.slug,
+                studio_base::base_label(&origin.conversation).await?,
+                studio_base::change(subject.environment.id, subject.tenant.id, &subject.feature).await?
             ),
         ));
     }

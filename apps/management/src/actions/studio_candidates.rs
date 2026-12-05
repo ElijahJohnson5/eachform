@@ -17,7 +17,7 @@ use crate::actions::access::Trace;
 use crate::actions::publication_requests::{lock_scope, tenant_actor};
 use crate::actions::studio::Principal;
 use crate::actions::studio_offers::PreviewFixtures;
-use crate::actions::{audit, contracts, drafts, studio_conversations};
+use crate::actions::{audit, contracts, drafts, studio_base, studio_conversations};
 use crate::config::registry::Registry;
 use crate::models::{BuildRun, CandidateState, Feature, StudioCandidate, StudioConversation, StudioConversationDraft};
 use crate::support::errors::{OrNotFound, Refusal};
@@ -258,7 +258,7 @@ async fn current_draft(
     Ok(draft)
 }
 
-/// The tenant's enabled installation must still be the conversation's base.
+/// The tenant's enabled installation must still be the conversation's base (with its lineage).
 async fn require_base(
     principal: &Principal,
     feature: &Feature,
@@ -269,13 +269,17 @@ async fn require_base(
     if current.as_ref().map(|artifact| artifact.digest.as_str()) == Some(conversation.base_artifact_digest.as_str())
         && ask.base_artifact_digest == conversation.base_artifact_digest
     {
+        // A Studio-published base must still have the lineage the conversation started from.
+        studio_base::recorded(conversation, feature).await?;
         return Ok(());
     }
     Err(Refusal::with(
         "stale_base",
         format!(
-            "Your organization's installed {} changed after this draft was written from revision {}. Nothing was built; start a new conversation from the installed revision.",
-            feature.slug, conversation.base_version
+            "Your organization's installed {} changed after this draft was written from revision {}: {}. Nothing was built; start a new conversation from the installed revision.",
+            feature.slug,
+            studio_base::base_label(conversation).await?,
+            studio_base::change(principal.environment_id, principal.tenant_id, feature).await?
         ),
         json!({ "current": current.map(|artifact| artifact.digest) }),
     ))

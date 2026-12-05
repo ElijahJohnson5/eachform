@@ -3,7 +3,9 @@
  * host relay. It holds the host's catalog and contract, the provider plans Studio may refine
  * (matched to an installation by the manifest digest their lowering produces) and the synthetic
  * preview fixtures, and runs each admitted turn through the adapter, the result parser and the
- * plan checker. It also prepares the build input of a saved draft (`candidate.ts`, ADR-0024). It
+ * plan checker. A revision published from an earlier Studio conversation is refined from the
+ * saved plan the control plane returns with it, once verified and re-lowered here (`base.ts`,
+ * ADR-0025). It also prepares the build input of a saved draft (`candidate.ts`, ADR-0024). It
  * decides nothing about identity or scope (the relay and the control plane do) and never
  * publishes or approves.
  */
@@ -22,6 +24,8 @@ import type { PlanDiagnostic } from '../plan/check.ts';
 import { lowerPlan } from '../plan/lower.ts';
 import type { LoweredBundle } from '../plan/lower.ts';
 import type { AuthoringAdapter, ConversationLine } from './adapter.ts';
+import { createBaseResolver } from './base.ts';
+import type { KnownBase } from './base.ts';
 import { buildBrief } from './brief.ts';
 import type { BriefBase } from './brief.ts';
 import { prepareCandidate } from './candidate.ts';
@@ -49,11 +53,6 @@ export interface AuthoringEngineOptions {
   readonly maxRepairs?: number;
   /** Turn facts for operators (codes, counts and digests only; never messages or plans). */
   readonly log?: (event: string, fields: Readonly<Record<string, string | number>>) => void;
-}
-
-interface Installed {
-  readonly plan: FeaturePlan;
-  readonly lowered: LoweredBundle;
 }
 
 /** A stored or proposed plan, normalized to the conversation's pins and feature, then checked. */
@@ -100,7 +99,7 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
   const catalog = options.catalog;
   const contract = options.contract;
   const pins = { catalog: digestJson(catalog), contract: digestJson(contract) };
-  const installed = new Map<string, Installed>();
+  const providerPlans = new Map<string, KnownBase>();
   for (const value of options.plans) {
     const check = checkPlan({ plan: value, catalog, contract: contract });
     if (!check.ok || !check.plan) {
@@ -108,8 +107,13 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
     }
     if (Object.keys(check.plan.pages).length === 0) continue; // guard plans: not refined here
     const lowered = lowerPlan(check.plan, catalog);
-    installed.set(lowered.manifestDigest, { plan: check.plan, lowered });
+    providerPlans.set(lowered.manifestDigest, { plan: check.plan, lowered });
   }
+  const resolveBase = createBaseResolver({ catalog, contract, pins, providerPlans });
+  const baseRefusalOf = (conversation: AuthoringConversation) => {
+    const resolved = resolveBase(conversation);
+    return resolved.ok ? undefined : resolved.refusal;
+  };
   const fixtures = new Map<string, PreviewFixtures>();
   for (const value of options.fixtures) {
     const parsed = parsePreviewFixtures(value);
@@ -120,7 +124,7 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
     contract.permissions[name]?.description ?? null;
 
   /** The base a turn refines: the last valid draft when it still checks, else the installed plan. */
-  function baseFor(conversation: AuthoringConversation, base: Installed): BriefBase {
+  function baseFor(conversation: AuthoringConversation, base: KnownBase): BriefBase {
     const evaluate = evaluator(catalog, contract, pins, conversation.feature);
     const draft = conversation.draft;
     if (draft && evaluate(draft.plan).ok) {
@@ -148,8 +152,13 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
     pins,
 
     view(conversation) {
-      const base = installed.get(conversation.base.manifestDigest);
-      const admitted = refusal(conversation, conversation.version, base !== undefined);
+      const resolved = resolveBase(conversation);
+      const base = resolved.ok ? resolved.base : undefined;
+      const admitted = refusal(
+        conversation,
+        conversation.version,
+        resolved.ok ? undefined : resolved.refusal,
+      );
       const notice =
         admitted && admitted.code !== 'stale_draft' && admitted.code !== 'turn_limit'
           ? admitted.message
@@ -188,7 +197,7 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
             feature: conversation.feature,
             version: conversation.version,
             state: conversation.state,
-            base: conversation.base,
+            base: baseView(conversation),
             current: conversation.installed?.artifactDigest === conversation.base.artifactDigest,
             turnsLeft: Math.max(0, conversation.maxAuthorTurns - conversation.authorTurns),
             pins: conversation.pins,
@@ -212,7 +221,7 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
         conversation,
         draftVersion,
         pins,
-        baseKnown: installed.has(conversation.base.manifestDigest),
+        baseRefusal: baseRefusalOf(conversation),
         evaluate: evaluator(catalog, contract, pins, conversation.feature),
         fixtures: fixtures.get(conversation.feature),
       });
@@ -224,8 +233,13 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
     },
 
     async respond({ conversation, message, expectedVersion, signal }): Promise<AuthoringResponse> {
-      const base = installed.get(conversation.base.manifestDigest);
-      const refused = refusal(conversation, expectedVersion, base !== undefined);
+      const resolved = resolveBase(conversation);
+      const base = resolved.ok ? resolved.base : undefined;
+      const refused = refusal(
+        conversation,
+        expectedVersion,
+        resolved.ok ? undefined : resolved.refusal,
+      );
       if (refused || !base) {
         options.log?.('studio.authoring.refused', { code: refused?.code ?? 'base_unknown' });
         return {
@@ -278,6 +292,15 @@ export function createAuthoringEngine(options: AuthoringEngineOptions): StudioAu
       };
     },
   };
+}
+
+/**
+ * The base as the browser sees it: the revision, since when, and where it came from (never the
+ * plan itself).
+ */
+function baseView(conversation: AuthoringConversation) {
+  const { version, artifactDigest, manifestDigest, installedAt, origin } = conversation.base;
+  return { version, artifactDigest, manifestDigest, installedAt, origin };
 }
 
 /** The conversation as plain lines for the adapter (most recent ones). */

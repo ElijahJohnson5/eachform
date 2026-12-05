@@ -42,6 +42,20 @@ export function manifestDigestOf(plan: unknown): string {
 
 const ARTIFACT = `sha256:${'a'.repeat(64)}`;
 
+/** The installation now: `artifactDigest`, a provider 1.0.0 the provider installed by default. */
+export function installedAs(
+  artifactDigest: string,
+  more: Partial<NonNullable<AuthoringConversation['installed']>> = {},
+): NonNullable<AuthoringConversation['installed']> {
+  return {
+    artifactDigest,
+    version: '1.0.0',
+    origin: { kind: 'provider' },
+    cause: 'provider_installed',
+    ...more,
+  };
+}
+
 /** A fresh conversation on the installed revision of `feature`. */
 export function conversationFor(feature: string, index: number): AuthoringConversation {
   const plan = plans[index];
@@ -55,8 +69,12 @@ export function conversationFor(feature: string, index: number): AuthoringConver
       version: String(Reflect.get(Reflect.get(Object(plan), 'feature') ?? {}, 'version')),
       artifactDigest: ARTIFACT,
       manifestDigest: manifestDigestOf(plan),
+      installedAt: '2026-12-04T10:00:00Z',
+      origin: { kind: 'provider' },
+      plan: null,
+      problem: null,
     },
-    installed: { artifactDigest: ARTIFACT },
+    installed: installedAs(ARTIFACT),
     pins: { catalog: digestJson(catalog), contract: digestJson(contract) },
     authorTurns: 0,
     maxAuthorTurns: 20,

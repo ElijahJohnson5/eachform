@@ -2,6 +2,7 @@
 
 import { useCallback, useId, useState } from 'react';
 
+import { baseText } from '../../../src/ui/studio-base-text.ts';
 import { DraftPublishing } from './studio-authoring-build.tsx';
 import { AuthoringDraft } from './studio-authoring-draft.tsx';
 import type { AuthoringTurn, AuthoringView } from './studio-authoring-view.ts';
@@ -225,8 +226,8 @@ export function StudioAuthoring({
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="space-y-3">
-            <p className="text-sm text-slate-600">
-              Refining {featureTitle(view.conversation.feature)} {view.conversation.base.version}.{' '}
+            <p data-testid="authoring-base" className="text-sm text-slate-600">
+              {baseText(featureTitle(view.conversation.feature), view.conversation.base)}{' '}
               {view.conversation.turnsLeft} requests left in this conversation.
             </p>
             {view.notice ? (
