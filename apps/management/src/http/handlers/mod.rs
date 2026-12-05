@@ -37,6 +37,7 @@ pub mod runtime_credentials;
 pub mod sessions;
 pub mod studio_drafts;
 pub mod studio_eligibility;
+pub mod tenant_names;
 pub mod tenants;
 pub mod tokens;
 pub mod welcome;

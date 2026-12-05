@@ -6,9 +6,10 @@ use serde::Serialize;
 
 use crate::actions::access::Trace;
 use crate::actions::console_reviews::TenantRef;
+use crate::actions::console_vocabulary::{self, Vocabulary};
 use crate::actions::installations::{self, DesiredInstallation};
 use crate::actions::{drafts, environments, feature_status, releases, snapshots};
-use crate::http::handlers::console_nav;
+use crate::http::handlers::{console_nav, installation_disables};
 use crate::http::web::{self, AppRef, EnvironmentRef, OrgContext};
 use crate::models::{Artifact, DesiredState, ExternalTenant, User};
 use crate::support::names::Names;
@@ -81,6 +82,8 @@ pub struct IndexProps {
     pub installations: Vec<Cell>,
     pub desired_generation: Option<i64>,
     pub pending_publications: u64,
+    /// The host's descriptions of permissions and capabilities, to phrase grants.
+    pub vocabulary: Vocabulary,
 }
 
 /// Generations searched for the one that carried each change.
@@ -170,6 +173,7 @@ pub async fn index(
             environment: EnvironmentRef::from(&environment),
             desired_generation: generations.first().map(|snapshot| snapshot.generation),
             pending_publications: snapshots::pending(&environment).await?,
+            vocabulary: console_vocabulary::of(&environment).await?,
             tenants,
             features: columns,
             installations: cells,
@@ -185,7 +189,7 @@ pub async fn update(
     Valid(form): Valid<InstallForm>,
 ) -> laravel::Result<Redirect> {
     let (member, _) = web::member(&user, &org).await?;
-    web::on_field(
+    let installation = web::on_field(
         installations::put_with_reason(
             &member,
             &Trace::new(),
@@ -203,9 +207,16 @@ pub async fn update(
         .await,
         "artifact_digest",
     )?;
+    let version = Artifact::find(installation.artifact_id)
+        .await?
+        .map(|artifact| artifact.version)
+        .unwrap_or_default();
     inertia::flash(
         "toast",
-        format!("Installed {feature} for {tenant}; a new generation is being published."),
+        format!(
+            "Saved. {} gets version {version} with the next generation.",
+            installation_disables::tenant_words(&installation).await?
+        ),
     )?;
     Ok(Redirect::to(format!(
         "/orgs/{org}/apps/{app}/environments/{name}/installations"

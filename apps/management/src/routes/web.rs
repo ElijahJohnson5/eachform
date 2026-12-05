@@ -9,7 +9,7 @@ use crate::http::handlers::{
     fixture_checks, installation_disables, installation_rollbacks, installations, integration_guides,
     invitation_acceptances, invitation_sign_ins, invitations, member_invitations, members, organizations, policies,
     policy_simulations, review_approvals, review_refusals, reviews, runtime_credentials, sessions, studio_eligibility,
-    tenants, tokens, welcome,
+    tenant_names, tenants, tokens, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -62,6 +62,7 @@ pub fn routes(route: &mut Router) {
                     route.put("/lease", environment_leases::update);
                     route.post("/tenants", tenants::store);
                     route.put("/tenants/studio-eligibility", studio_eligibility::update);
+                    route.put("/tenants/{tenant}/name", tenant_names::update);
                     route.get("/credentials", runtime_credentials::index);
                     route.post("/credentials", runtime_credentials::store);
                     route.get("/guide", integration_guides::show);
