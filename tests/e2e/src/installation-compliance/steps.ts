@@ -238,7 +238,16 @@ export function refusalOf(result: RunResult): string {
   if (result.code !== 1) {
     throw new Error(`expected a refusal, got ${result.code}:\n${result.stdout}${result.stderr}`);
   }
-  return result.stderr.split('\n')[0]?.replace(/^error: /, '') ?? '';
+  // The CLI may print `note:` lines (a deprecated alias) before the refusal, and with `--json`
+  // the refusal is an error envelope whose message reads `refused: <reason> (<code>)`.
+  const first = result.stderr.split('\n').find((text) => !text.startsWith('note: ')) ?? '';
+  try {
+    const message = prop(prop(JSON.parse(first), 'error'), 'message');
+    if (typeof message === 'string') return message.replace(/^refused: /, '');
+  } catch {
+    // Not JSON: the plain `error: …` line.
+  }
+  return first.replace(/^error: /, '');
 }
 
 /** The capability catalog registered with the contract, which offers pin (ADR-0027). */
