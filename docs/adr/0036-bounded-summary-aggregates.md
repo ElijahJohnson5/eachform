@@ -55,7 +55,10 @@ record's anchor (ADR-0016), not something storage knows. The host decides; the f
 5. **Money** is an integer amount in the minor units of an ISO 4217 `currency` (`money` only for
    an integer `sum`). It does not depend on a money field type: when E5-1's field types land, a
    money field can supply the currency and the checker can require it; until then the plan names
-   the currency.
+   the currency. Display has one rule for every strip and breakdown: below a million, money is
+   exact with its minor digits (`$17,027.00` beside `$1,800.00`, never `$17,027`); from a million
+   any number is shortened, truncated so it never reads higher (`$4.2M`), with the exact amount
+   for screen readers and as a tooltip. Tiles reflow (fewer per row) rather than clip a value.
 6. **Policy:** a summary over a collection the feature already lists is `presentation`
    (`page.content`: its labels), which the Recommended preset permits. It cannot widen data
    exposure: it counts only what a list of the same query shows the same viewer, under the same
