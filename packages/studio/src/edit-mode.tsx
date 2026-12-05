@@ -23,6 +23,14 @@ export function audienceText(
   return roles.map((role) => known.find((item) => item.value === role)?.label ?? role).join(', ');
 }
 
+/** What a role may do, without repeating its name ("Supervisor: sees every job…" → "Sees every job…"). */
+function roleHint(role: DraftOutline['roles'][number]): string {
+  const text = role.description ?? '';
+  const rest = text.startsWith(`${role.label}:`) ? text.slice(role.label.length + 1).trim() : text;
+  if (rest === '' || rest === role.label) return '';
+  return `${rest.charAt(0).toUpperCase()}${rest.slice(1)}`;
+}
+
 function AudiencePicker({
   page,
   roles,
@@ -115,8 +123,8 @@ function AudiencePicker({
                 />
                 <span className="ef-audience__role-text">
                   <span>{role.label}</span>
-                  {role.description && role.description !== role.label ? (
-                    <span className="ef-audience__role-hint">{role.description}</span>
+                  {roleHint(role) ? (
+                    <span className="ef-audience__role-hint">{roleHint(role)}</span>
                   ) : null}
                 </span>
               </label>
