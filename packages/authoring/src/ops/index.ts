@@ -16,6 +16,8 @@ export { OP_SUMMARIES } from './members.ts';
 export { normalizePage, normalizePlan } from './normalize.ts';
 export { parsePlanOps } from './parse.ts';
 export type { ParsedOps } from './parse.ts';
+export { changeNoun, conflictText, rebaseOps, REBASED_NOTE } from './rebase.ts';
+export type { RebaseConflict, RebaseInputs, RebaseResult } from './rebase.ts';
 export { planOpsSchema } from './schema.ts';
 export { storageIssues } from './storage-rules.ts';
 export type { StorageIssue } from './storage-rules.ts';
