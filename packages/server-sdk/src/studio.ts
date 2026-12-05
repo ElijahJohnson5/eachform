@@ -31,6 +31,12 @@ export type {
 } from './studio-authoring.ts';
 export { MAX_AUTHOR_MESSAGE } from './studio-authoring.ts';
 export type {
+  AuthoringBase,
+  AuthoringInstalled,
+  BaseOrigin,
+  InstallCause,
+} from './studio-authoring-base.ts';
+export type {
   AuthoringCandidateBuild,
   AuthoringCandidateRecord,
   AuthoringCandidateResponse,

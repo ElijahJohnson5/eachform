@@ -14,26 +14,33 @@
  * ```
  *
  * Before any model call a turn is **admitted** or refused, in this order: the base plan is known
- * (`base_unknown`), the feature is still installed (`not_installed`) and still runs the base
- * revision (`stale_base`), the browser saw the current conversation version (`stale_draft`), and
- * the conversation has turns left (`turn_limit`). A refused turn changes nothing; the control
- * plane repeats the version and base checks when the turn is saved.
+ * and verified (`base_unknown`, or for a Studio-published base `base_missing`, `base_mismatch`,
+ * `base_pins_changed`: `base.ts`), the feature is still installed (`not_installed`) and still runs
+ * the base revision (`stale_base`, naming the change), the browser saw the current conversation
+ * version (`stale_draft`), and the conversation has turns left (`turn_limit`). A refused turn
+ * changes nothing; the control plane repeats the version and base checks when the turn is saved.
  */
 
 import type { AuthoringConversation, ConversationState } from '@eachform/server/studio';
+
+import { baseLabel, describeChange } from './base.ts';
 
 /** What one admitted turn produced. */
 export type OutcomeKind = 'clarification' | 'draft' | 'unsupported' | 'invalid';
 
 export type RefusalCode =
   | 'base_unknown'
+  | 'base_missing'
+  | 'base_mismatch'
+  | 'base_pins_changed'
   | 'not_installed'
   | 'stale_base'
   | 'stale_draft'
   | 'turn_limit';
 
 export interface LoopRefusal {
-  readonly code: RefusalCode;
+  /** One of {@link RefusalCode}, or the control plane's code for an unusable base lineage. */
+  readonly code: RefusalCode | (string & {});
   readonly message: string;
 }
 
@@ -47,19 +54,17 @@ export function nextPhase(outcome: OutcomeKind, hasDraft: boolean): Conversation
 
 const KEPT = 'Your last valid preview is kept.';
 
-/** Why the conversation cannot take a turn now, or `undefined` when it can. */
+/**
+ * Why the conversation cannot take a turn now, or `undefined` when it can. `baseRefusal`: why the
+ * engine cannot use the conversation's base plan (`base.ts`), if it cannot.
+ */
 export function refusal(
   conversation: AuthoringConversation,
   expectedVersion: number,
-  baseKnown: boolean,
+  baseRefusal: LoopRefusal | undefined,
 ): LoopRefusal | undefined {
   const { feature, base, installed } = conversation;
-  if (!baseKnown) {
-    return {
-      code: 'base_unknown',
-      message: `Studio cannot refine revision ${base.version} of ${feature}: its feature plan is not available to Studio. Ask your provider to make it available.`,
-    };
-  }
+  if (baseRefusal) return baseRefusal;
   if (installed === null) {
     return {
       code: 'not_installed',
@@ -69,7 +74,7 @@ export function refusal(
   if (installed.artifactDigest !== base.artifactDigest) {
     return {
       code: 'stale_base',
-      message: `Your organization's installed ${feature} changed after this conversation started from revision ${base.version}. Studio does not move a draft onto a different revision: nothing was changed and ${KEPT.charAt(0).toLowerCase()}${KEPT.slice(1)} Start a new conversation from the installed revision to continue.`,
+      message: `Your organization's installed ${feature} changed after this conversation started from revision ${baseLabel(base)}: ${describeChange(installed)}. Studio does not move a draft onto a different revision: nothing was changed and ${KEPT.charAt(0).toLowerCase()}${KEPT.slice(1)} Start a new conversation from the installed revision to continue.`,
     };
   }
   if (expectedVersion !== conversation.version) {

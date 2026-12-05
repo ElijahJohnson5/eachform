@@ -21,6 +21,7 @@ import {
   conversationFor,
   demoScript,
   fixtures,
+  installedAs,
   plans,
 } from './test-fixtures.ts';
 
@@ -126,9 +127,9 @@ describe('preparing a draft build', () => {
     expect(code(conversationFor('equipment-management', 0), 1)).toBe('no_draft');
     expect(code(conversation, 2)).toBe('stale_draft');
     expect(code({ ...conversation, installed: null })).toBe('stale_base');
-    expect(
-      code({ ...conversation, installed: { artifactDigest: `sha256:${'b'.repeat(64)}` } }),
-    ).toBe('stale_base');
+    expect(code({ ...conversation, installed: installedAs(`sha256:${'b'.repeat(64)}`) })).toBe(
+      'stale_base',
+    );
     expect(
       code({
         ...conversation,

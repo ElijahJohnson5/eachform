@@ -9,7 +9,7 @@ import {
   NO_SCRIPTED_REPLY,
   parseScript,
 } from './scripted-adapter.ts';
-import { conversationFor } from './test-fixtures.ts';
+import { conversationFor, installedAs } from './test-fixtures.ts';
 
 describe('nextPhase', () => {
   it.each([
@@ -29,23 +29,27 @@ describe('nextPhase', () => {
 describe('refusal', () => {
   const fresh = conversationFor('equipment-management', 0);
   it('admits a current conversation', () => {
-    expect(refusal(fresh, 0, true)).toBeUndefined();
+    expect(refusal(fresh, 0, undefined)).toBeUndefined();
   });
   it('checks the base before the draft version, and the version before the turn limit', () => {
     const everything = {
       ...fresh,
       version: 4,
       authorTurns: 20,
-      installed: { artifactDigest: `sha256:${'f'.repeat(64)}` },
+      installed: installedAs(`sha256:${'f'.repeat(64)}`, { version: '1.1.0', cause: 'restored' }),
     };
-    expect(refusal(everything, 3, true)?.code).toBe('stale_base');
-    expect(refusal({ ...everything, installed: fresh.installed }, 3, true)?.code).toBe(
+    expect(refusal(everything, 3, undefined)?.code).toBe('stale_base');
+    expect(refusal({ ...everything, installed: fresh.installed }, 3, undefined)?.code).toBe(
       'stale_draft',
     );
-    expect(refusal({ ...everything, installed: fresh.installed }, 4, true)?.code).toBe(
+    expect(refusal({ ...everything, installed: fresh.installed }, 4, undefined)?.code).toBe(
       'turn_limit',
     );
-    expect(refusal(everything, 3, false)?.code).toBe('base_unknown');
+    const unknown = { code: 'base_unknown', message: 'Unknown base.' };
+    expect(refusal(everything, 3, unknown)).toBe(unknown);
+    expect(refusal(everything, 3, undefined)?.message).toContain(
+      'from revision 1.0.0: revision 1.1.0 was restored.',
+    );
   });
 });
 

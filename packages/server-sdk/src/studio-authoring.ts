@@ -21,6 +21,8 @@
 import type { TrustedContext } from './context.ts';
 import { isJsonObject, type JsonObject } from './json-data.ts';
 import { declaresMoreThan, readLimited } from './streams.ts';
+import { readBase, readInstalled } from './studio-authoring-base.ts';
+import type { AuthoringBase, AuthoringInstalled } from './studio-authoring-base.ts';
 import { readCandidates } from './studio-candidates.ts';
 import type { AuthoringCandidateRecord, AuthoringCandidateResponse } from './studio-candidates.ts';
 import type { StudioRefusal } from './studio-publishing.ts';
@@ -63,13 +65,10 @@ export interface AuthoringConversation {
   readonly feature: string;
   readonly version: number;
   readonly state: ConversationState;
-  readonly base: {
-    readonly version: string;
-    readonly artifactDigest: string;
-    readonly manifestDigest: string;
-  };
-  /** The tenant's installation of the feature now (`null`: no longer installed). */
-  readonly installed: { readonly artifactDigest: string } | null;
+  /** The installed revision it refines (ADR-0025: with the plan of a Studio-published one). */
+  readonly base: AuthoringBase;
+  /** The tenant's installation of the feature now (`null`: no longer installed or turned off). */
+  readonly installed: AuthoringInstalled | null;
   readonly pins: { readonly catalog: string; readonly contract: string };
   readonly authorTurns: number;
   readonly maxAuthorTurns: number;
@@ -225,11 +224,6 @@ function readDraft(value: unknown): AuthoringDraftRecord | null | undefined {
     : undefined;
 }
 
-function installedDigest(installed: unknown): string {
-  const value = isJsonObject(installed) ? installed['artifactDigest'] : undefined;
-  return typeof value === 'string' ? value : '';
-}
-
 /**
  * A control-plane conversation, checked: for the host's own tenant, the asked id (when given) and
  * every member of the expected shape. `undefined` for anything else.
@@ -240,8 +234,9 @@ export function readConversation(
   id?: string,
 ): AuthoringConversation | undefined {
   if (!value) return undefined;
-  const { tenant, feature, version, state, base, installed, pins, authorTurns, maxAuthorTurns } =
-    value;
+  const { tenant, feature, version, state, pins, authorTurns, maxAuthorTurns } = value;
+  const base = readBase(value['base']);
+  const installed = readInstalled(value['installed']);
   const turns = Array.isArray(value['turns']) ? value['turns'].map(readTurn) : [];
   const draft = readDraft(value['draft']);
   const candidates = readCandidates(value['candidates']);
@@ -255,11 +250,8 @@ export function readConversation(
     !SLUG.test(feature) ||
     !count(version) ||
     (state !== 'open' && state !== 'clarifying' && state !== 'previewing') ||
-    !isJsonObject(base) ||
-    typeof base['version'] !== 'string' ||
-    !digest(base['artifactDigest']) ||
-    !digest(base['manifestDigest']) ||
-    !(installed === null || (isJsonObject(installed) && digest(installed['artifactDigest']))) ||
+    !base ||
+    installed === undefined ||
     !isJsonObject(pins) ||
     !digest(pins['catalog']) ||
     !digest(pins['contract']) ||
@@ -283,12 +275,8 @@ export function readConversation(
     feature,
     version,
     state,
-    base: {
-      version: base['version'],
-      artifactDigest: base['artifactDigest'],
-      manifestDigest: base['manifestDigest'],
-    },
-    installed: installed === null ? null : { artifactDigest: installedDigest(installed) },
+    base,
+    installed,
     pins: { catalog: pins['catalog'], contract: pins['contract'] },
     authorTurns,
     maxAuthorTurns,
