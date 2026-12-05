@@ -23,6 +23,7 @@ import {
   PREVIEW_SAVED,
   applyPreviewSubmit,
   isObject,
+  mergedBody,
   recordData,
   rejected,
   resolveObject,
@@ -94,7 +95,7 @@ class Overlay {
       version: previous.version + 1,
       updatedAt: new Date().toISOString(),
       updatedBy: PREVIEW_ACTOR,
-      body: { ...previous.body, ...values },
+      body: mergedBody(previous.body, values),
     };
     if (created && index >= 0) created[index] = next;
     else this.#saved.set(key(collection, id), next);

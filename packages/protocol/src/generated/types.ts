@@ -329,9 +329,9 @@ export type SubmitRequest = FormSubmission | ButtonPress;
  */
 export type IdempotencyKey = string;
 /**
- * A checkbox's boolean, a text input's string (at most 500 code points), a text area's string (at most 10,000) or a number input's number; a select submits its option's string.
+ * A checkbox's boolean, a text input's string (at most 500 code points), a text area's string (at most 10,000) or a number input's number; a select submits its option's string. `null` clears an optional date, date-time, amount or reference field of a form that saves a record (ADR-0035): the field is removed from the record.
  */
-export type SubmittedValue = string | number | boolean;
+export type SubmittedValue = string | number | boolean | null;
 /**
  * Stable machine-readable code, e.g. version_conflict, invalid_values, action_denied (see `protocol/README.md`, Submitting).
  */

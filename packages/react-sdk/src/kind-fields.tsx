@@ -63,8 +63,9 @@ const fails = (error: string | undefined, value: JsonValue): KindCheck =>
   error === undefined ? { value } : { error };
 
 /**
- * Checks one kinded field's control text. Empty dates, amounts and references are left out of
- * the submission (like empty numbers and selects); a text area always submits its text.
+ * Checks one kinded field's control text. Empty dates, amounts and references are skipped:
+ * left out of the submission (like empty numbers and selects), or `null` in a form saving a
+ * record (`checkValues`); a text area always submits its text.
  */
 export function checkKindValue(field: KindFieldNode, text: string, scope: Scope): KindCheck {
   if (field.type === 'textArea') return fails(kindValueProblem(field, text), text);

@@ -170,6 +170,10 @@ describe('page preview', () => {
     expect(await client.fetchPage?.({ ...base, pageContext: { recordId: 'eq-9' } })).toBeNull();
     expect(store.save('equipment', 'eq-1', { name: 'Step ladder' })?.version).toBe(2);
     expect(store.get('equipment', 'eq-1')?.body).toEqual({ name: 'Step ladder', jobId: 'job-1' });
+    // A field submitted as null (an emptied date or amount) is removed, as the host saves it.
+    store.save('equipment', 'eq-1', { due: '2027-01-15' });
+    store.save('equipment', 'eq-1', { due: null });
+    expect(store.get('equipment', 'eq-1')?.body).toEqual({ name: 'Step ladder', jobId: 'job-1' });
   });
 
   it('explains the page audience and another organization', () => {

@@ -144,9 +144,15 @@ function codePoints(text: string): number {
   return count;
 }
 
-/** A submitted value: a boolean, a finite number or a well-formed string of <= 500 code points. */
-function isSubmittedValue(value: JsonValue | undefined): value is string | number | boolean {
-  if (typeof value === 'boolean') return true;
+/** A submitted value type (`null` clears a stored date, amount or reference, ADR-0035). */
+type Submitted = string | number | boolean | null;
+
+/**
+ * A submitted value: `null`, a boolean, a finite number or a well-formed string of at most
+ * 10,000 code points (a text area's most).
+ */
+function isSubmittedValue(value: JsonValue | undefined): value is Submitted {
+  if (value === null || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value);
   return (
     typeof value === 'string' &&
@@ -156,11 +162,11 @@ function isSubmittedValue(value: JsonValue | undefined): value is string | numbe
 }
 
 /** `values` as the protocol's submitted values, or `null` if any entry is not one. */
-function submittedValues(values: unknown): Record<string, string | number | boolean> | null {
+function submittedValues(values: unknown): Record<string, Submitted> | null {
   if (!isJsonObject(values)) return null;
   const entries = Object.entries(values);
   if (entries.length > LIMITS.maxSubmittedValues) return null;
-  const out: Record<string, string | number | boolean> = {};
+  const out: Record<string, Submitted> = {};
   for (const [name, value] of entries) {
     if (!FIELD_NAME_PATTERN.test(name) || !isSubmittedValue(value)) return null;
     out[name] = value;

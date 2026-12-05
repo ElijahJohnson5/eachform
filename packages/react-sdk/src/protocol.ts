@@ -252,7 +252,7 @@ export const LIMITS: Readonly<{
   maxSubmitBytes: 16 * 1024,
   maxSubmitDepth: 16,
   maxSubmittedValues: 32,
-  maxSubmittedStringLength: 500,
+  maxSubmittedStringLength: 10_000,
   maxFieldErrors: 32,
   maxBlockReasons: 16,
   maxProblemTypeLength: 256,

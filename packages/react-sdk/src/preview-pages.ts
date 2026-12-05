@@ -20,6 +20,7 @@ import {
   PREVIEW_SAVED,
   applyPreviewSubmit,
   isObject,
+  mergedBody,
   recordData,
   rejected,
   resolveObject,
@@ -96,7 +97,7 @@ export class PreviewRecordStore {
       version: previous.version + 1,
       updatedAt: new Date().toISOString(),
       updatedBy: PREVIEW_ACTOR,
-      body: { ...previous.body, ...values },
+      body: mergedBody(previous.body, values),
     };
     list[index] = next;
     return next;

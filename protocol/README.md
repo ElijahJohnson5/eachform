@@ -366,8 +366,10 @@ the same thing everywhere:
   as a UTC instant `YYYY-MM-DDTHH:MM:SS.sssZ`; a money input parses the viewer's text with
   integer arithmetic to minor units (more decimals than the currency has is an error, never
   rounded); a reference select offers the first 100 items of its resource and sends the chosen
-  id, which the host SDK checks against the resource it reads itself. Empty kind fields are not
-  sent. `format`ted values display as a calendar date without time-zone shift, an instant in the
+  id, which the host SDK checks against the resource it reads itself. Empty date, date-time,
+  amount and reference fields are not sent, except by a form that saves a record: there they
+  are sent as `null`, which removes a stored value (the record schema refuses it for a required
+  field, "This field is required."). Only those fields take `null`. `format`ted values display as a calendar date without time-zone shift, an instant in the
   viewer's time zone, money in the viewer's locale, the referenced item's label, or a choice's
   label (a value the labels do not name, such as one added later, shows as it is stored).
 - **Order.** A query with `orderBy` lists records by that field: values of the field's type first

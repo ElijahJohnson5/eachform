@@ -108,8 +108,35 @@ describe('field kind inputs', () => {
     expect(new Date(String(startsAt)).getHours()).toBe(9);
   });
 
-  it('leave out empty optional dates, amounts and references', async () => {
-    const h = harness([kindsPanel()]);
+  it('clear an emptied date, amount or reference of a saved record with null', async () => {
+    const h = harness([kindsPanel({ version: 2, dueDate: '2026-12-31', estimate: 125_050 })]);
+    renderSlot(h);
+    const user = userEvent.setup();
+    await user.clear(await screen.findByLabelText('Due date'));
+    await user.clear(screen.getByLabelText('Estimate'));
+    h.answer(refreshedAnswer(null));
+    await user.click(screen.getByRole('button', { name: 'Save task' }));
+    await waitFor(() => expect(h.submits()).toHaveLength(1));
+    // The server removes them, or refuses a required one ("This field is required.").
+    expect(h.submits()[0]?.['values']).toEqual({
+      dueDate: null,
+      startsAt: null,
+      estimate: null,
+      notes: '',
+      assignee: null,
+    });
+  });
+
+  it('leave out empty dates, amounts and references of a form creating a record', async () => {
+    const creating = kindsPanel();
+    const form = Reflect.get(
+      Reflect.get(Reflect.get(creating, 'tree') ?? {}, 'root') ?? {},
+      'submit',
+    );
+    expect(form).toHaveProperty('saveRecord');
+    Reflect.set(form ?? {}, 'createRecord', { collection: 'inspections' });
+    Reflect.deleteProperty(form ?? {}, 'saveRecord');
+    const h = harness([creating]);
     renderSlot(h);
     const user = userEvent.setup();
     await screen.findByLabelText('Due date');

@@ -73,6 +73,13 @@ says "adds the choice “urgent” to priority on tasks". `addEnumValue` therefo
 fields. Removing or renaming a value stays `property_changed` (breaking): `removeEnumValue` refuses
 a published value and still removes one added in the draft.
 
+**Clearing a stored value.** Storage has no `null`: an empty field is left out. In a form
+that saves a record, an emptied date, date-time, amount or reference control submits `null`;
+the host SDK removes that field from the merged record before the schema check, so an
+optional field is cleared and a required one is refused ("This field is required."). Other
+controls never take `null`, and creates leave empty fields out as before. Submitted strings
+may be as long as a text area allows (10,000 code points).
+
 **Choices read as labels everywhere.** A plan's shown value may carry `options` (value → label)
 like a form control; lowering turns it into a `choice` format, so lists and details show
 "High" rather than the stored `high`. The checker accepts labels only for values of a record

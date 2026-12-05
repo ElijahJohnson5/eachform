@@ -22,8 +22,9 @@
  *   record instead of creating a second.
  * - `saveRecord`: the record the runtime resolved (never an id from the browser) must exist; the
  *   class allows `update` with its **stored** anchor; the form's values are merged over the
- *   stored body (the anchor cannot be a form field, so it never changes) and written with
- *   compare-and-set against `expectedVersion` (409 with the current record on conflict).
+ *   stored body (the anchor cannot be a form field, so it never changes), fields submitted as
+ *   `null` (an emptied date, amount or reference) removed, and written with compare-and-set
+ *   against `expectedVersion` (409 with the current record on conflict).
  *
  * - `steps` (ADR-0018): an action sequence, run by `sequence.ts` with its own journal and
  *   answers (a transition of one field, then host actions).
@@ -76,11 +77,11 @@ import {
   InvalidValues,
   SUBMIT_BODY_BYTES,
   attemptTag,
-  checkValues,
   problem,
   sameWrite,
   storageFailure,
 } from './submit-handler.ts';
+import { checkSubmission } from './submit-values.ts';
 
 interface PageSubmission {
   readonly deps: PageDependencies;
@@ -207,7 +208,7 @@ async function submit(submission: PageSubmission): Promise<SlotPanel | undefined
   // send, and none of their values reaches a validator.
   const rendered = await refresh(submission);
   if (!rendered) throw new RouteError('not_found', 'the page does not render for this user');
-  const values = checkValues(form, body.values, rendered.data);
+  const { values, cleared } = checkSubmission(form, body.values, rendered.data);
   const resolved = panel.forms?.[form.id];
   const store = checked.store;
   if (!store) throw new RouteError('unavailable', 'storage is not configured', 'error');
@@ -254,6 +255,8 @@ async function submit(submission: PageSubmission): Promise<SlotPanel | undefined
     if (anchor === null) throw new RouteError('not_found', 'the record has no anchor');
     await authorizeWrite(submission, collection, access, 'update', anchor, id);
     const record: JsonObject = { ...stored.body, ...values };
+    // An emptied optional date, amount or reference is removed; the schema refuses a required one.
+    for (const name of cleared) delete record[name];
     try {
       await records.validate(record);
     } catch (error) {

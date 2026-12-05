@@ -613,6 +613,9 @@
     "valid/submit-request/form-32-values.json": {
       "digest": "sha256:3d2ffd0f29f3089c5d74450140987387e24610d60583544eba914a0d820cd212"
     },
+    "valid/submit-request/form-clear-field.json": {
+      "digest": "sha256:67c3332971ba62dc6469bec911167d6209efa05011c0a56988bf4cef3148e3ae"
+    },
     "valid/submit-request/form-inspection.json": {
       "digest": "sha256:4a749e3a53538dcd5275e8699fe0cf467d936adef52491b8ebd0b1af0ccf872f"
     },
@@ -3098,10 +3101,6 @@
     "invalid/submit-request/value-name-uppercase.json": {
       "stage": "schema",
       "reason": "field names are lowerCamelCase"
-    },
-    "invalid/submit-request/value-null.json": {
-      "stage": "schema",
-      "reason": "empty fields are left out, not null"
     },
     "invalid/submit-request/value-object.json": {
       "stage": "schema",

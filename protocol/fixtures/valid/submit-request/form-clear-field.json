@@ -7,7 +7,8 @@
   "panelId": "inspection-panel",
   "formId": "inspection",
   "values": {
-    "readingVolts": null
+    "dueDate": null,
+    "notes": "Moved to next week"
   },
   "expectedVersion": 3,
   "idempotencyKey": "0123456789abcdef0123456789abcdef"

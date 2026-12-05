@@ -95,12 +95,15 @@ export interface CheckedValues {
  * The browser-side checks, mirroring the field constraints: number syntax and `min`/`max`,
  * text length (`maxLength`, default 500 characters), select values among the options, and the
  * field kinds' rules (ADR-0035; reference options from `scope`). A convenience for the user
- * only; the server checks the values again.
+ * only; the server checks the values again. With `clearEmpty` (a form saving a record), an
+ * empty date, date-time, amount or reference submits `null`, which removes a stored value (the
+ * server refuses it for a required field); otherwise it is left out.
  */
 export function checkValues(
   fields: readonly FieldNode[],
   raw: Readonly<Record<string, RawValue>>,
   scope: Scope = { data: {}, slot: {} },
+  clearEmpty = false,
 ): CheckedValues {
   const values: Record<string, JsonValue> = {};
   const errors: Record<string, string> = {};
@@ -115,6 +118,7 @@ export function checkValues(
       const checked = checkKindValue(field, text, scope);
       if ('error' in checked) errors[field.name] = checked.error;
       else if ('value' in checked) values[field.name] = checked.value;
+      else if (clearEmpty) values[field.name] = null;
       continue;
     }
     if (field.type === 'select') {

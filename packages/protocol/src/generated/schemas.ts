@@ -7641,7 +7641,7 @@ export const SCHEMAS: readonly SchemaDocument[] = [
       },
       "fieldValue": {
         "title": "SubmittedValue",
-        "description": "A checkbox's boolean, a text input's string (at most 500 code points), a text area's string (at most 10,000) or a number input's number; a select submits its option's string.",
+        "description": "A checkbox's boolean, a text input's string (at most 500 code points), a text area's string (at most 10,000) or a number input's number; a select submits its option's string. `null` clears an optional date, date-time, amount or reference field of a form that saves a record (ADR-0035): the field is removed from the record.",
         "anyOf": [
           {
             "type": "string",
@@ -7652,6 +7652,9 @@ export const SCHEMAS: readonly SchemaDocument[] = [
           },
           {
             "type": "boolean"
+          },
+          {
+            "type": "null"
           }
         ]
       }
