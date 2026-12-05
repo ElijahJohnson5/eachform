@@ -9,6 +9,8 @@ pub mod builds;
 pub mod catalogs;
 pub mod change_facts;
 pub mod console_activity;
+pub mod console_audit;
+pub mod console_audit_words;
 pub mod console_decisions;
 pub mod console_freshness;
 pub mod console_nav;

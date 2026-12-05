@@ -226,3 +226,12 @@ export interface ActivityEntry {
   reason: string | null;
   at: string;
 }
+
+/** An audit event as a sentence (src/actions/console_audit.rs `AuditLine`). */
+export interface AuditLine {
+  sentence: string;
+  link: { href: string; label: string } | null;
+  actor: string;
+  /** Only a reason a person wrote. */
+  reason: string | null;
+}

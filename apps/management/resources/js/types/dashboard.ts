@@ -3,7 +3,7 @@
  * camelCase); tests/dashboard.rs asserts the wire shape.
  */
 import type { EnvironmentHealth } from '@/components/environment-health.tsx';
-import type { BuildState, Role } from '@/types/index.ts';
+import type { AuditLine, BuildState, Role } from '@/types/index.ts';
 
 export interface ApplicationOverview {
   slug: string;
@@ -40,6 +40,8 @@ export interface OrganizationOverview {
   activity: {
     id: string;
     action: string;
+    sentence: string;
+    link: AuditLine['link'];
     actor: string;
     app: string | null;
     environment: string | null;
