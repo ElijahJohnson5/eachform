@@ -144,8 +144,10 @@ pub async fn inputs(
     })
 }
 
-/// The decision when there are no facts: review, saying why.
-fn unavailable_decision(unavailable: &FactsUnavailable) -> PolicyDecision {
+/// The decision when there are no facts: review. The tenant sees a plain sentence; the cause
+/// (`FactsUnavailable::code`, e.g. `catalog_unavailable`) is stored on the decision for the
+/// provider and never shown to the tenant.
+fn unavailable_decision() -> PolicyDecision {
     PolicyDecision {
         outcome: Outcome::Review,
         facts: Vec::new(),
@@ -153,10 +155,7 @@ fn unavailable_decision(unavailable: &FactsUnavailable) -> PolicyDecision {
         reasons: vec![DecisionReason {
             code: "facts.unavailable".to_owned(),
             outcome: Outcome::Review,
-            message: format!(
-                "Your provider reviews this change: what it changes could not be worked out automatically ({}).",
-                unavailable.code
-            ),
+            message: "Your provider reviews this change before it goes live.".to_owned(),
             alternative: None,
             rule: None,
         }],
@@ -178,7 +177,7 @@ pub async fn evaluate(
             let typed: eachform_protocol::ChangeFacts = json::from_value(derived.document.clone())?;
             evaluate_policy(&policy.policy, &typed, &inputs)
         }
-        Err(unavailable) => unavailable_decision(unavailable),
+        Err(_) => unavailable_decision(),
     };
     Ok(Evaluation {
         policy,
@@ -210,7 +209,7 @@ pub async fn basis_of(environment: &Environment, review: Option<&PublicationDeci
         };
         return Ok(Evaluation {
             policy: publish_policies::current(environment).await?,
-            decision: unavailable_decision(&unavailable),
+            decision: unavailable_decision(),
             facts: Err(unavailable),
             inputs: PolicyInputs {
                 tenant: String::new(),
