@@ -1,5 +1,5 @@
-// The stylesheet for the default components (`components.tsx`), also shipped as
-// `@eachform/react/styles.css` (kept identical by a test). Optional: a host that maps every
+// The stylesheet for the default components (`components.tsx`), as a string a host puts in a
+// `<style>` element or a shadow root (`@eachform/react/styles`). Optional: a host that maps every
 // component to its own design system needs none of it. Every rule is scoped to an `eachform-*`
 // class, and every choice a host may want to change is a custom property with a fallback:
 //
@@ -9,7 +9,7 @@
 //   --eachform-color-info, --eachform-radius
 
 /** The default components' CSS, for a host that injects styles itself (a shadow root, say). */
-export const defaultStyles = `/* @eachform/react default components. Generated from src/default-styles.ts; do not edit. */
+export const defaultStyles = `/* @eachform/react default components. */
 
 .eachform-stack {
   display: flex;

@@ -2,7 +2,7 @@
  * Host component mapping (ADR-0007 §3). Feature trees never name DOM elements: each catalog node
  * renders through one of these semantic components, which the host can replace with its own
  * design-system components. The defaults are semantic HTML with `eachform-*` class names; their
- * optional stylesheet (`@eachform/react/styles.css`, or `defaultStyles`) lays lists out as rows,
+ * optional stylesheet (`defaultStyles` from `@eachform/react/styles`) lays lists out as rows,
  * key-value pairs side by side and badges as pills, and the host's CSS can restyle any of it.
  *
  * Contract for host adapters: every string prop is untrusted plain text. Render it as a React

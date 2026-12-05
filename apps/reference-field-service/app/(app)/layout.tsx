@@ -1,4 +1,3 @@
-import '@eachform/react/styles.css';
 import '@eachform/studio/styles.css';
 import { EachformStudioDrawer } from '@eachform/studio';
 import Link from 'next/link';

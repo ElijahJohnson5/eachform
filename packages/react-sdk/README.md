@@ -198,8 +198,8 @@ must render string props as text and should isolate direction (`dir="auto"` or `
 defaults are semantic HTML with `eachform-*` class names: alerts use `role="status"`
 (`role="alert"` for `danger`), key-value rows a `<dl>`, an empty list says "Nothing to show yet.",
 and badges show enum-like values as words (`in_progress` reads "In progress"). Their optional
-stylesheet, `@eachform/react/styles.css` (or the `defaultStyles` string from
-`@eachform/react/styles`, for a shadow root), lays lists out as rows, key-value pairs side by side
+stylesheet, the `defaultStyles` string from `@eachform/react/styles` (put it in a `<style>`
+element or a shadow root), lays lists out as rows, key-value pairs side by side
 and badges as pills. Every value in it is a `--eachform-*` custom property with a fallback.
 `DefaultLoading` is a placeholder for `<FeatureSlot loading>`.
 

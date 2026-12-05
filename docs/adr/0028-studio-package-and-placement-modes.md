@@ -69,8 +69,10 @@ job page) without giving it their router. Who may publish is the host's decision
    - Badges are pills with humanized enum values.
    - There is a `DefaultLoading` placeholder.
 
-   The CSS ships as `@eachform/react/styles.css` and as a string (`@eachform/react/styles`) for
-   shadow roots. The renderer contract and class names are unchanged.
+   The CSS ships as a string (`defaultStyles` from `@eachform/react/styles`) for a `<style>`
+   element or a shadow root. The SDK packaging contract only allows typed exports under
+   `dist/`, so there is no CSS file export yet. The renderer contract and class names are
+   unchanged.
 
 ## Alternatives considered
 

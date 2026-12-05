@@ -1,7 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -68,12 +64,7 @@ describe('the default components', () => {
     expect(screen.getByRole('status', { name: 'Loading jobs' })).toBeDefined();
   });
 
-  it('ships the same stylesheet as a file and as a string, scoped to eachform classes', () => {
-    const file = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), '../styles.css'),
-      'utf8',
-    );
-    expect(file).toBe(defaultStyles);
+  it('scopes the default stylesheet to eachform classes', () => {
     // Every rule targets an eachform-* class (or is an at-rule, a keyframe step, or a comment).
     const selectors = defaultStyles
       .replaceAll(/\/\*[\s\S]*?\*\//g, '')
