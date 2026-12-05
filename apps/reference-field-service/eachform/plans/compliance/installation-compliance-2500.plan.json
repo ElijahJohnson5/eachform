@@ -6,7 +6,7 @@
     "description": "Installation compliance in one plan: a commercial job of any value completes only with at least 3 verified photos and a complete installation checklist, and one worth strictly more than $2,500.00 also needs an approving supervisor; standard jobs are not checked and the guard only denies. Supervisors request an inspection from a job, work the outstanding inspections from a page, and record the checklist on the job through the app's own checklist action."
   },
   "pins": {
-    "catalog": "sha256:66790545f1d0515b2053dbcbb83a19a3d61ae4d2e23da5f3f51f669eb9992ddc",
+    "catalog": "sha256:7b84ae5e2f438818e95c90156dcff75c6e5be72eaf52256021c29b39eb98f0b3",
     "contract": "sha256:f492ce49c01329e0edbab630cb4ac15b494ccb1b6811057891d6035850108869"
   },
   "permissions": ["inspections.write", "jobs.read"],
