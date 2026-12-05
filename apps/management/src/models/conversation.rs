@@ -55,6 +55,48 @@ pub struct StudioConversationTurn {
     pub kind: String,
     pub body: serde_json::Value,
     pub conversation_version: i64,
+    /// The turn (`StudioAuthoringTurn`) that stored it, when the browser gave one (E3-b).
+    pub turn_id: Option<Uuid>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+/// What made a Studio turn (E3-b): an administrator's request to the model, or a direct edit or
+/// undo in the preview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnKind {
+    Model,
+    Edit,
+}
+
+/// Where a Studio turn is: running under a lease the host relay renews, saved once, or failed
+/// (stopped, or its lease ran out).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnStatus {
+    Running,
+    Saved,
+    Failed,
+}
+
+/// One Studio turn by its browser-made id (E3-b, ADR-0029): its lease while it runs, and once
+/// saved, the operation batches it applied, the batches that undo it and its changelog.
+#[model]
+pub struct StudioAuthoringTurn {
+    pub id: i64,
+    pub conversation_id: Uuid,
+    pub turn_id: Uuid,
+    pub kind: TurnKind,
+    pub status: TurnStatus,
+    pub failure: Option<String>,
+    pub lease_expires_at: Option<Timestamp>,
+    pub conversation_version: Option<i64>,
+    pub draft_version: Option<i64>,
+    pub batches: serde_json::Value,
+    pub inverse: Option<serde_json::Value>,
+    pub changes: serde_json::Value,
+    pub undoes: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

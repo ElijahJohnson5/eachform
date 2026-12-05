@@ -1,25 +1,20 @@
-// New features from blank through the reference app's authoring wrapper (ADR-0033, tentative
-// shim until the engine starts new features itself), driven by the scripted adapter.
-import { readFileSync } from 'node:fs';
-
-import { createScriptedAdapter, parseScript } from '@eachform/authoring';
-import { checkPlan, lowerPlan } from '@eachform/authoring/plan';
+// New features from blank (ADR-0033) and plans and fixtures the control plane supplies, through
+// the engine itself (E3-b absorbed the reference app's shim), driven by the scripted adapter.
 import type { CapabilityCatalog } from '@eachform/protocol';
 import { digestJson } from '@eachform/protocol';
 import { BLANK_BASE } from '@eachform/server/studio';
 import type {
   AuthoringConversation,
   AuthoringSave,
-  AuthoringTurnRecord,
   StudioAuthoring,
 } from '@eachform/server/studio';
 import { describe, expect, it } from 'vitest';
 
-import { withNewFeatures } from './studio-new-features.ts';
-
-const eachform = new URL('../../eachform/', import.meta.url);
-const readJson = (path: string): unknown =>
-  JSON.parse(readFileSync(new URL(path, eachform), 'utf8'));
+import { createAuthoringEngine } from './engine.ts';
+import { checkPlan } from './plan/check.ts';
+import { lowerPlan } from './plan/lower.ts';
+import { createScriptedAdapter, parseScript } from './scripted-adapter.ts';
+import { applySave, readJson } from './test-fixtures.ts';
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the reference catalog; the engine validates it
 const catalog = readJson('contracts/fieldservice.catalog.json') as CapabilityCatalog;
@@ -29,7 +24,7 @@ const feature = 'studio-tenant-01980000000070008000000000000abc';
 const signal = new AbortController().signal;
 
 function engine(): StudioAuthoring {
-  return withNewFeatures({
+  return createAuthoringEngine({
     catalog,
     contract,
     plans: [readJson('plans/equipment-management.plan.json')],
@@ -65,31 +60,6 @@ const blank: AuthoringConversation = {
   draft: null,
   candidates: [],
 };
-
-/** Stores a turn the way the control plane does (compare-and-set on the version). */
-function applySave(
-  conversation: AuthoringConversation,
-  save: AuthoringSave,
-): AuthoringConversation {
-  if (save.expectedVersion !== conversation.version) throw new Error('stale');
-  const version = conversation.version + 1;
-  const seq = conversation.turns.length;
-  const turns: AuthoringTurnRecord[] = [
-    ...conversation.turns,
-    { seq, author: 'admin', kind: 'message', body: { text: save.message.text }, version },
-    { seq: seq + 1, author: 'studio', kind: save.reply.kind, body: save.reply.body, version },
-  ];
-  return {
-    ...conversation,
-    version,
-    state: save.state,
-    authorTurns: conversation.authorTurns + 1,
-    turns,
-    draft: save.draft
-      ? { version: (conversation.draft?.version ?? 0) + 1, ...save.draft }
-      : conversation.draft,
-  };
-}
 
 async function say(
   authoring: StudioAuthoring,
@@ -239,11 +209,9 @@ function manifestOf(plan: unknown): string {
 describe('plans and fixtures the control plane supplies', () => {
   it('refines a provider revision from the plan its offer carried, with no plan committed here', () => {
     const plan = readJson('plans/equipment-management.plan.json');
-    const offered = withNewFeatures({
+    const offered = createAuthoringEngine({
       catalog,
       contract,
-      plans: [],
-      fixtures: [],
       adapter: createScriptedAdapter(parseScript({ script: 1, steps: [] })),
     });
     const artifactDigest = `sha256:${'a'.repeat(64)}`;

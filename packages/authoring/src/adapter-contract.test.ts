@@ -157,7 +157,15 @@ async function withDraft(): Promise<AuthoringConversation> {
 }
 
 async function turn(adapter: AuthoringAdapter, conversation: AuthoringConversation) {
-  const engine = createAuthoringEngine({ catalog, contract, plans, fixtures, adapter });
+  // The single-shot contract (ADR-0023); the tool loop has its own (`tool-loop.test.ts`).
+  const engine = createAuthoringEngine({
+    catalog,
+    contract,
+    plans,
+    fixtures,
+    adapter,
+    mode: 'single-shot',
+  });
   const answer = await engine.respond({
     conversation,
     message: 'Also show the notes first.',

@@ -138,7 +138,11 @@ describe('Studio in page mode', () => {
     expect(await screen.findByRole('heading', { name: 'Equipment management' })).toBeDefined();
     await screen.findByText('Draft 1 adds a page.');
     const turn = calls.find((call) => call.path.endsWith('/turns'));
-    expect(turn?.body).toEqual({ message: 'List equipment out of service', expectedVersion: 3 });
+    expect(turn?.body).toEqual({
+      message: 'List equipment out of service',
+      expectedVersion: 3,
+      turnId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
     expect(screen.getByTestId('studio-status').textContent).toBe('Draft');
     expect(screen.getByText('Draft: only you can see this.')).toBeDefined();
   });

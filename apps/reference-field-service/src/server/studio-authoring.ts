@@ -1,5 +1,5 @@
 import 'server-only';
-import { adapterFromEnv } from '@eachform/authoring';
+import { adapterFromEnv, createAuthoringEngine } from '@eachform/authoring';
 import type { StudioAuthoring } from '@eachform/server/studio';
 
 import customerIssueTracking from '../../eachform/plans/customer-issue-tracking.plan.json';
@@ -10,14 +10,17 @@ import scheduledJobs from '../../eachform/plans/scheduled-jobs.plan.json';
 import customerIssueFixtures from '../../eachform/previews/customer-issue-tracking.preview.json';
 import equipmentFixtures from '../../eachform/previews/equipment-management.preview.json';
 import { eachform } from './eachform.ts';
-import { withNewFeatures } from './studio-new-features.ts';
 
-// Studio conversational drafts (ADR-0023). Off unless EACHFORM_AUTHORING_MODEL names an adapter:
-// `scripted` (EACHFORM_AUTHORING_SCRIPT), `anthropic` (ANTHROPIC_API_KEY) or `openai`
-// (OPENAI_API_KEY). The engine sees FieldOps' catalog, the provider plans of its installed
-// revisions and synthetic preview fixtures only; it never sees records, sessions or tokens.
+// Studio conversational drafts (ADR-0023, ADR-0029). Off unless EACHFORM_AUTHORING_MODEL names an
+// adapter: `scripted` (EACHFORM_AUTHORING_SCRIPT), `anthropic` (ANTHROPIC_API_KEY) or `openai`
+// (OPENAI_API_KEY). The engine sees FieldOps' catalog and contract, the provider plans of the
+// revisions a tenant may have installed and their synthetic preview fixtures. The control plane
+// also supplies each conversation's base plan (an offer made with its plan, or a Studio-published
+// draft) and its fixtures, which take precedence over these. It never sees records, sessions or tokens. Studio drafts
+// any feature the organization has installed, and new features of its own (the control plane
+// refuses the rest).
 
-/** The provider plans Studio may refine: one per revision a tenant may have installed. */
+/** Provider plans Studio may refine when an offer came without one: one per revision. */
 const PLANS = [
   equipmentManagement,
   equipmentManagement110,
@@ -27,31 +30,18 @@ const PLANS = [
 ];
 const FIXTURES = [equipmentFixtures, customerIssueFixtures];
 
-/**
- * The features Studio can draft changes to on this server (none unless an adapter is configured;
- * the control plane still refuses a feature the tenant has not installed).
- */
-export function studioAuthoringFeatures(): readonly string[] {
-  if (!process.env['EACHFORM_AUTHORING_MODEL']) return [];
-  return [
-    ...new Set(
-      PLANS.filter((plan) => Object.keys(plan.pages).length > 0).map((plan) => plan.feature.id),
-    ),
-  ];
-}
-
 export function studioAuthoring(): StudioAuthoring | undefined {
   try {
     const adapter = adapterFromEnv(process.env);
     if (!adapter) return undefined;
-    // New features from blank, and plans and fixtures the control plane supplies (ADR-0033): a
-    // tentative wrapper until the engine does both itself.
-    return withNewFeatures({
+    const mode = process.env['EACHFORM_AUTHORING_MODE'];
+    return createAuthoringEngine({
       catalog: eachform.exportCatalog().catalog,
       contract: eachform.exportContract().bundle,
       plans: PLANS,
       fixtures: FIXTURES,
       adapter,
+      ...(mode === 'single-shot' ? { mode } : {}),
     });
   } catch (error) {
     // A misconfiguration turns authoring off (fail closed); the message names variables, never values.

@@ -8,6 +8,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { draftStep, following } from './draft-build.ts';
+import { useTurns } from './editor-turns.ts';
+import type { TurnsState } from './editor-turns.ts';
 import { readAuthoringView } from './read.ts';
 import { CONTEXT_CHANGED, StudioRequestError, problemText, studioRequest } from './request.ts';
 import { useStudioSession } from './session.tsx';
@@ -38,8 +40,10 @@ function problemOf(error: unknown): Problem {
 export interface ConversationState {
   readonly phase: Phase;
   readonly view: AuthoringView | null;
+  /** A request, edit or other change is under way: publishing, undo and edits wait. */
   readonly busy: boolean;
-  readonly pending: string | null;
+  /** Requests, edits, Undo and Stop (E3-b). */
+  readonly turns: TurnsState;
   readonly problem: Problem | null;
   readonly send: (text: string) => void;
   readonly reload: () => void;
@@ -64,21 +68,19 @@ export function useConversation(
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' });
   const [view, setView] = useState<AuthoringView | null>(null);
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const viewRef = useRef<AuthoringView | null>(null);
 
   const show = useCallback(
     (next: AuthoringView) => {
-      setView((shown) => {
-        const kept =
-          shown?.conversation.id === next.conversation.id &&
-          shown.conversation.version > next.conversation.version
-            ? shown
-            : next;
-        viewRef.current = kept;
-        return kept;
-      });
+      const shown = viewRef.current;
+      const kept =
+        shown?.conversation.id === next.conversation.id &&
+        shown.conversation.version > next.conversation.version
+          ? shown
+          : next;
+      viewRef.current = kept;
+      setView(kept);
       // Remembered under the feature it is on (a new feature's id comes with its first view).
       rememberConversation(client.instance, next.conversation.feature, next.conversation.id);
     },
@@ -112,17 +114,32 @@ export function useConversation(
     [report, show],
   );
 
-  const turn = useCallback(
-    (base: AuthoringView, text: string) =>
-      studioRequest(
-        client,
-        `authoring/conversations/${base.conversation.id}/turns`,
-        'POST',
-        readAuthoringView,
-        { body: { message: text, expectedVersion: base.conversation.version } },
-      ),
-    [client],
-  );
+  const id = view?.conversation.id;
+  const reloadNow = useCallback(async () => {
+    const shown = viewRef.current;
+    if (!shown) return;
+    try {
+      show(
+        await studioRequest(
+          client,
+          `authoring/conversations/${shown.conversation.id}`,
+          'GET',
+          readAuthoringView,
+        ),
+      );
+    } catch (error) {
+      report(error);
+    }
+  }, [client, report, show]);
+  const turns = useTurns({
+    client,
+    view: () => viewRef.current,
+    show,
+    reload: reloadNow,
+    fail,
+    conversationId: id,
+  });
+  const { send } = turns;
 
   // Start (or resume) once per Editor: the route keys the Editor by feature, id and prompt.
   useEffect(() => {
@@ -156,11 +173,7 @@ export function useConversation(
         setPhase({ kind: 'ready' });
         // A new feature is the organization's from now on: Home lists it, with its name.
         if (feature === null) void refresh();
-        if (prompt) {
-          setPending(prompt);
-          await run(() => turn(opened, prompt));
-          setPending(null);
-        }
+        if (prompt) send(prompt);
       } catch (error) {
         if (controller.signal.aborted) return;
         fail(error);
@@ -170,17 +183,6 @@ export function useConversation(
     return () => controller.abort();
   }, []);
 
-  const send = useCallback(
-    (text: string) => {
-      const base = viewRef.current;
-      if (!base || text.trim() === '') return;
-      setPending(text);
-      void run(() => turn(base, text)).finally(() => setPending(null));
-    },
-    [run, turn],
-  );
-
-  const id = view?.conversation.id;
   const reload = useCallback(() => {
     if (!id) return;
     void run(() =>
@@ -214,8 +216,8 @@ export function useConversation(
   return {
     phase,
     view,
-    busy,
-    pending,
+    busy: busy || turns.working !== null || turns.editing,
+    turns,
     problem,
     send,
     reload,

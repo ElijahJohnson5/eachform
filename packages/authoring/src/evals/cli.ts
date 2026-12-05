@@ -6,6 +6,7 @@
  *
  * --author scripted        the scripted answers (default)
  * --author env             the adapter `EACHFORM_AUTHORING_MODEL` configures (real model calls)
+ * --mode tools|single-shot through the tool loop (default) or the single-shot turn
  * --only <id,...>          run only these cases
  * --category <name>        run only one category
  * --input-price <usd>      price per million input tokens, to report a cost
@@ -21,11 +22,13 @@ import { adapterFromEnv } from '../adapter-env.ts';
 import { adapterAuthor, scriptedAuthor } from './authors.ts';
 import { loadAnswers, loadCases } from './cases.ts';
 import { runEvals } from './run.ts';
+import { scriptedToolAdapter, toolLoopAuthor } from './tool-author.ts';
 import type { EvalAuthor, EvalReport } from './types.ts';
 
 const { values } = parseArgs({
   options: {
     author: { type: 'string', default: 'scripted' },
+    mode: { type: 'string', default: 'tools' },
     only: { type: 'string' },
     category: { type: 'string' },
     'input-price': { type: 'string' },
@@ -34,8 +37,23 @@ const { values } = parseArgs({
   },
 });
 
-function authorFor(kind: string): EvalAuthor {
-  if (kind === 'scripted') return scriptedAuthor(loadAnswers());
+function authorFor(kind: string, mode: string): EvalAuthor {
+  if (mode !== 'tools' && mode !== 'single-shot') {
+    throw new TypeError('--mode must be `tools` or `single-shot`');
+  }
+  if (kind === 'scripted') {
+    const answers = loadAnswers();
+    return mode === 'tools'
+      ? toolLoopAuthor('scripted', (caseId) => scriptedToolAdapter(answers, caseId))
+      : scriptedAuthor(answers);
+  }
+  if (kind === 'env' && mode === 'tools') {
+    return toolLoopAuthor('env', (_caseId, onUsage) => {
+      const adapter = adapterFromEnv(process.env, onUsage);
+      if (!adapter) throw new TypeError('set EACHFORM_AUTHORING_MODEL to run a real adapter');
+      return adapter;
+    });
+  }
   if (kind === 'env') {
     return adapterAuthor((onUsage) => {
       const adapter = adapterFromEnv(process.env, onUsage);
@@ -79,6 +97,6 @@ const cases = loadCases().filter(
     (only.size === 0 || only.has(evalCase.id)) &&
     (values.category === undefined || evalCase.category === values.category),
 );
-const report = await runEvals(cases, authorFor(values.author));
+const report = await runEvals(cases, authorFor(values.author, values.mode));
 process.stdout.write(values.json ? `${JSON.stringify(report, null, 2)}\n` : text(report));
 process.exitCode = report.passed === report.total ? 0 : 1;

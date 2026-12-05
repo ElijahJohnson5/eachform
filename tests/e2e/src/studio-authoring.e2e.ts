@@ -193,16 +193,17 @@ describe('M4 slice 1: conversational drafts in Studio', () => {
 
     const malformed = await turn('malformed answer test', 2);
     expect(malformed.status).toBe(201);
+    // An answer that never uses a tool runs the turn out of its 12 steps (ADR-0029).
     expect(lastTurn(malformed.body)).toMatchObject({
       kind: 'invalid',
-      text: expect.stringContaining('not in a form it can use after 3 attempts'),
+      text: expect.stringContaining('more than the 12 steps a request may take'),
     });
     expect(prop(malformed.body, 'draft', 'version')).toBe(1);
 
     const unchecked = await turn('unchecked plan test', 3);
     expect(lastTurn(unchecked.body)).toMatchObject({
       kind: 'invalid',
-      text: expect.stringContaining('did not pass the plan checks after 3 attempts'),
+      text: expect.stringContaining('kept failing the checks'),
       details: expect.arrayContaining([expect.stringContaining('`shop_lead` is not a role')]),
     });
     expect(prop(unchecked.body, 'draft', 'version')).toBe(1);
@@ -228,9 +229,11 @@ describe('M4 slice 1: conversational drafts in Studio', () => {
       expectedVersion: 0,
     });
     expect(drafted.status).toBe(201);
+    // Severity first in the queue: a reordered list. Indexing the saved issues by severity, to
+    // leave the others out, would change their storage, which the tool loop refuses (ADR-0029).
     expect(prop(drafted.body, 'draft', 'changes')).toEqual([
       expect.objectContaining({ kind: 'version', after: '1.2.0' }),
-      expect.objectContaining({ kind: 'page_content', subject: 'issue-queue' }),
+      expect.objectContaining({ kind: 'page_layout', subject: 'issue-queue' }),
     ]);
   });
 

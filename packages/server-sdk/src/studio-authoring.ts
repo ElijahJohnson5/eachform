@@ -14,7 +14,13 @@
  *   something new (ADR-0033; the control plane allocates a feature the tenant owns);
  * - `GET authoring/conversations/{id}`: the conversation, its turns and the last valid draft's
  *   preview;
- * - `POST authoring/conversations/{id}/turns` `{ message, expectedVersion }`: one turn;
+ * - `POST authoring/conversations/{id}/turns` `{ message, expectedVersion, turnId? }`: one turn;
+ *   with a browser-made `turnId` (E3-b) it is leased, idempotent, and with `Accept:
+ *   text/event-stream` streamed (`studio-turns-relay.ts`);
+ * - `GET authoring/conversations/{id}/turns/{turnId}`: where a turn is (saved, running, failed,
+ *   missing); `GET …/turns/{turnId}/events`: reattach to its events; `POST …/turns/{turnId}/stop`;
+ * - `POST authoring/conversations/{id}/ops` `{ turnId, expectedVersion, ops | undo }`: a direct
+ *   edit or an undo, without a model call;
  * - `POST authoring/conversations/{id}/candidates` `{ draftVersion }`: build the saved draft for
  *   review (ADR-0024, `studio-candidates.ts`).
  *
@@ -29,7 +35,8 @@ import { readCandidates } from './studio-candidates.ts';
 import type { AuthoringCandidateRecord, AuthoringCandidateResponse } from './studio-candidates.ts';
 import type { StudioRefusal } from './studio-publishing.ts';
 
-const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+/** Conversation and turn ids (a turn id is the browser's 128-bit random UUID). */
+export const UUID: RegExp = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const SLUG = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const CODE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -50,7 +57,62 @@ export interface AuthoringTurnRecord {
   readonly kind: string;
   readonly body: JsonObject;
   readonly version: number;
+  /** The browser's id of the turn that stored it (E3-b), when it has one. */
+  readonly turnId?: string | null;
 }
+
+/** A saved turn as the conversation's history keeps it (E3-b): what it changed, and undo facts. */
+export interface AuthoringHistoryEntry {
+  readonly turnId: string;
+  /** `model`: an administrator's request; `edit`: a direct edit or an undo. */
+  readonly kind: 'model' | 'edit';
+  /** The conversation version it saved. */
+  readonly version: number;
+  /** Its changelog lines. */
+  readonly changes: readonly string[];
+  /** The turn it undid, if it is an undo. */
+  readonly undoes: string | null;
+  /** Whether it stored the batches that undo it. */
+  readonly undoable: boolean;
+}
+
+/** What a saved turn records besides its messages (E3-b, ADR-0029). */
+export interface AuthoringTurnFacts {
+  readonly kind: 'model' | 'edit';
+  /** The operation batches it applied (`{ opsVersion, ops }`), in order. */
+  readonly batches: readonly JsonObject[];
+  /** The batches that undo it, applied in order to the draft it saved; `null`: not undoable. */
+  readonly inverse: readonly JsonObject[] | null;
+  /** Its changelog lines, in the administrator's words. */
+  readonly changes: readonly string[];
+  /** The turn it undoes (an undo), else `null`. */
+  readonly undoes: string | null;
+}
+
+/** What the engine reports while a turn runs (streamed to the browser as provisional). */
+export type AuthoringStreamEvent =
+  | { readonly kind: 'status'; readonly text: string }
+  | {
+      readonly kind: 'ops';
+      /** Changelog lines of the batch just applied. */
+      readonly lines: readonly string[];
+      /** The provisional draft's plan digest (it belongs to no saved version). */
+      readonly planDigest: string;
+      /** The provisional draft's preview (as the view's `draft.preview`). */
+      readonly preview: JsonObject | null;
+    };
+
+/** A direct edit (E3-b): operations from the preview, or the undo of an earlier turn. */
+export type AuthoringEdit =
+  | { readonly ops: unknown }
+  | {
+      readonly undo: {
+        readonly turnId: string;
+        /** The undone turn's inverse batches, as the control plane stored them. */
+        readonly inverse: readonly unknown[];
+        readonly changes: readonly string[];
+      };
+    };
 
 /** The last valid draft of a conversation, pinned to its base, catalog and contract. */
 export interface AuthoringDraftRecord {
@@ -108,6 +170,8 @@ export interface AuthoringConversation {
   readonly draft: AuthoringDraftRecord | null;
   /** Builds of its drafts, newest first (ADR-0024). */
   readonly candidates: readonly AuthoringCandidateRecord[];
+  /** Its saved turns with ids, oldest first (E3-b; absent from an older control plane). */
+  readonly history?: readonly AuthoringHistoryEntry[];
 }
 
 /** One turn to save (compare-and-set on `expectedVersion` and the base). */
@@ -116,9 +180,13 @@ export interface AuthoringSave {
   /** `null` for a new feature (`start: "blank"`), which has no base. */
   readonly baseArtifactDigest: string | null;
   readonly state: ConversationState;
-  readonly message: { readonly text: string };
+  /** The administrator's request; `null` for a direct edit. */
+  readonly message: { readonly text: string } | null;
+  /** Studio's reply, or for a direct edit the edit (`kind: "edit"`, stored as the admin's). */
   readonly reply: { readonly kind: string; readonly body: JsonObject };
   readonly draft: Omit<AuthoringDraftRecord, 'version'> | null;
+  /** What the turn applied and how to undo it (E3-b). */
+  readonly turn?: AuthoringTurnFacts;
 }
 
 export type AuthoringResponse =
@@ -140,7 +208,26 @@ export interface StudioAuthoring {
     readonly message: string;
     readonly expectedVersion: number;
     readonly signal: AbortSignal;
+    /** Reports applied batches and progress while the turn runs (provisional, unsaved). */
+    readonly onEvent?: (event: AuthoringStreamEvent) => void;
   }) => Promise<AuthoringResponse>;
+  /**
+   * A direct edit or an undo (E3-b): applied to the conversation's latest saved draft (operations
+   * address stable ids, so an edit made on an older version is rebased), without a model call.
+   */
+  readonly edit?: (input: {
+    readonly conversation: AuthoringConversation;
+    readonly expectedVersion: number;
+    readonly edit: AuthoringEdit;
+  }) => AuthoringResponse;
+  /**
+   * A turn whose save lost compare-and-set, re-applied once onto the newer saved draft in
+   * `conversation` (its changes then say so), or refused when it no longer applies.
+   */
+  readonly rebase?: (input: {
+    readonly conversation: AuthoringConversation;
+    readonly save: AuthoringSave;
+  }) => AuthoringResponse;
   /**
    * The build input of the conversation's saved draft `draftVersion` (ADR-0024): re-checked
    * against the current catalog and contract and lowered, or a refusal (stale draft or base,
@@ -156,17 +243,31 @@ export type AuthoringOperation =
   | { readonly kind: 'start' }
   | { readonly kind: 'show'; readonly id: string }
   | { readonly kind: 'turn'; readonly id: string }
-  | { readonly kind: 'candidate'; readonly id: string };
+  | { readonly kind: 'candidate'; readonly id: string }
+  | { readonly kind: 'edit'; readonly id: string }
+  | {
+      readonly kind: 'turnStatus' | 'turnEvents' | 'turnStop';
+      readonly id: string;
+      readonly turnId: string;
+    };
 
 /** The authoring operation of a browser request, or `undefined`. */
 export function authoringOperation(
   method: string,
   segments: readonly string[],
 ): AuthoringOperation | undefined {
-  const [surface, collection, id, action] = segments;
+  const [surface, collection, id, action, turnId, more] = segments;
   if (surface !== 'authoring' || collection !== 'conversations') return undefined;
   if (method === 'POST' && segments.length === 2) return { kind: 'start' };
   if (!id || !UUID.test(id)) return undefined;
+  if (action === 'turns' && turnId !== undefined) {
+    if (!UUID.test(turnId) || segments.length > 6) return undefined;
+    if (method === 'GET' && more === undefined) return { kind: 'turnStatus', id, turnId };
+    if (method === 'GET' && more === 'events') return { kind: 'turnEvents', id, turnId };
+    if (method === 'POST' && more === 'stop') return { kind: 'turnStop', id, turnId };
+    return undefined;
+  }
+  if (method === 'POST' && segments.length === 4 && action === 'ops') return { kind: 'edit', id };
   if (method === 'GET' && segments.length === 3) return { kind: 'show', id };
   if (method === 'POST' && segments.length === 4 && action === 'turns') return { kind: 'turn', id };
   if (method === 'POST' && segments.length === 4 && action === 'candidates') {
@@ -182,7 +283,7 @@ export async function readAuthoringBody(
 ): Promise<
   | { readonly feature: string }
   | { readonly start: 'blank'; readonly name?: string }
-  | { readonly message: string; readonly expectedVersion: number }
+  | { readonly message: string; readonly expectedVersion: number; readonly turnId?: string }
   | { readonly draftVersion: number }
   | undefined
 > {
@@ -224,15 +325,21 @@ export async function readAuthoringBody(
         ? { draftVersion }
         : undefined;
     }
-    const { message, expectedVersion } = value;
-    return keys === 'expectedVersion,message' &&
+    const { message, expectedVersion, turnId } = value;
+    const identified = keys === 'expectedVersion,message,turnId';
+    if (identified && !(typeof turnId === 'string' && UUID.test(turnId))) return undefined;
+    return (keys === 'expectedVersion,message' || identified) &&
       typeof message === 'string' &&
       message.trim().length > 0 &&
       message.length <= MAX_AUTHOR_MESSAGE &&
       typeof expectedVersion === 'number' &&
       Number.isSafeInteger(expectedVersion) &&
       expectedVersion >= 0
-      ? { message, expectedVersion }
+      ? {
+          message,
+          expectedVersion,
+          ...(identified && typeof turnId === 'string' ? { turnId } : {}),
+        }
       : undefined;
   } catch {
     return undefined;
@@ -245,15 +352,51 @@ const digest = (value: unknown): value is string => typeof value === 'string' &&
 
 function readTurn(value: unknown): AuthoringTurnRecord | undefined {
   if (!isJsonObject(value)) return undefined;
-  const { seq, author, kind, body, version } = value;
+  const { seq, author, kind, body, version, turnId } = value;
   return count(seq) &&
     (author === 'admin' || author === 'studio') &&
     typeof kind === 'string' &&
     CODE.test(kind) &&
     isJsonObject(body) &&
-    count(version)
-    ? { seq, author, kind, body, version }
+    count(version) &&
+    (turnId === undefined || turnId === null || (typeof turnId === 'string' && UUID.test(turnId)))
+    ? { seq, author, kind, body, version, ...(typeof turnId === 'string' ? { turnId } : {}) }
     : undefined;
+}
+
+const MAX_CHANGE_LINES = 200;
+const MAX_CHANGE_LINE = 600;
+
+function readLines(value: unknown): string[] | undefined {
+  return Array.isArray(value) &&
+    value.length <= MAX_CHANGE_LINES &&
+    value.every((line) => typeof line === 'string' && line.length <= MAX_CHANGE_LINE)
+    ? value.filter((line): line is string => typeof line === 'string')
+    : undefined;
+}
+
+function readHistory(value: unknown): AuthoringHistoryEntry[] | undefined {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_TURNS) return undefined;
+  const entries: AuthoringHistoryEntry[] = [];
+  for (const item of value) {
+    if (!isJsonObject(item)) return undefined;
+    const { turnId, kind, version, undoes, undoable } = item;
+    const changes = readLines(item['changes']);
+    if (
+      typeof turnId !== 'string' ||
+      !UUID.test(turnId) ||
+      (kind !== 'model' && kind !== 'edit') ||
+      !count(version) ||
+      !changes ||
+      !(undoes === null || (typeof undoes === 'string' && UUID.test(undoes))) ||
+      typeof undoable !== 'boolean'
+    ) {
+      return undefined;
+    }
+    entries.push({ turnId, kind, version, changes, undoes, undoable });
+  }
+  return entries;
 }
 
 function readDraft(value: unknown): AuthoringDraftRecord | null | undefined {
@@ -314,6 +457,7 @@ export function readConversation(
   const turns = Array.isArray(value['turns']) ? value['turns'].map(readTurn) : [];
   const draft = readDraft(value['draft']);
   const candidates = readCandidates(value['candidates']);
+  const history = readHistory(value['history']);
   const conversationId = value['id'];
   if (
     typeof conversationId !== 'string' ||
@@ -334,7 +478,8 @@ export function readConversation(
     !Array.isArray(value['turns']) ||
     turns.length > MAX_TURNS ||
     draft === undefined ||
-    candidates === undefined
+    candidates === undefined ||
+    history === undefined
   ) {
     return undefined;
   }
@@ -360,5 +505,6 @@ export function readConversation(
     turns: checkedTurns,
     draft,
     candidates,
+    history,
   };
 }

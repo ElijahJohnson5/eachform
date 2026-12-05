@@ -7,6 +7,7 @@
 import { AdapterUnavailableError } from './adapter.ts';
 import type { AuthoringAdapter, ConversationLine, RepairAttempt } from './adapter.ts';
 import type { Brief } from './brief.ts';
+import type { PlanOpBatch } from './ops/types.ts';
 import type { PlanDiagnostic } from './plan/check.ts';
 import { parseAuthoringResult } from './result.ts';
 import type { ResultOption } from './result.ts';
@@ -39,6 +40,12 @@ export type TurnOutcome =
       readonly notes: readonly string[];
       readonly draft: CheckedDraft;
       readonly attempts: number;
+      /** The operation batches that made the draft from the turn's start (ADR-0029). */
+      readonly batches?: readonly PlanOpBatch[];
+      /** Their changelog lines, in the administrator's words. */
+      readonly changes?: readonly string[];
+      /** Tool calls the turn made (a tool turn). */
+      readonly toolCalls?: number;
     }
   | {
       readonly kind: 'unsupported';
@@ -48,7 +55,7 @@ export type TurnOutcome =
     }
   | {
       readonly kind: 'invalid';
-      readonly reason: 'output' | 'plan' | 'unavailable';
+      readonly reason: 'output' | 'plan' | 'unavailable' | 'limit';
       readonly explanation: string;
       readonly problems: readonly string[];
       readonly diagnostics: readonly PlanDiagnostic[];
@@ -86,7 +93,19 @@ export function diagnosticLine(diagnostic: PlanDiagnostic): string {
   return `${diagnostic.code} at ${diagnostic.pointer || '/'}: ${diagnostic.message}. Instead: ${diagnostic.alternative}`;
 }
 
-const NOTHING_CHANGED = 'Nothing was changed: your last valid preview is kept.';
+export const NOTHING_CHANGED = 'Nothing was changed: your last valid preview is kept.';
+
+/**
+ * Why an adapter gave no answer, safely: an adapter's own error carries a safe description (kind
+ * and HTTP status, never the provider's body or the key); anything else is named by its class.
+ */
+export function unavailableReason(error: unknown): string {
+  return error instanceof AdapterUnavailableError
+    ? error.message.slice(0, 120)
+    : error instanceof Error && error.name !== 'Error'
+      ? error.name
+      : 'no answer';
+}
 
 /** Runs one turn. Never throws for adapter or model problems: they become an `invalid` outcome. */
 export async function runTurn(inputs: TurnInputs): Promise<TurnOutcome> {
@@ -108,14 +127,7 @@ export async function runTurn(inputs: TurnInputs): Promise<TurnOutcome> {
         inputs.signal,
       );
     } catch (error) {
-      // An adapter's own error carries a safe description (kind and HTTP status, never the
-      // provider's body or the key); anything else is named by its class only.
-      const reason =
-        error instanceof AdapterUnavailableError
-          ? error.message.slice(0, 120)
-          : error instanceof Error && error.name !== 'Error'
-            ? error.name
-            : 'no answer';
+      const reason = unavailableReason(error);
       return {
         kind: 'invalid',
         reason: 'unavailable',

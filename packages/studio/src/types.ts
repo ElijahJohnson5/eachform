@@ -181,10 +181,57 @@ export interface ConversationBase {
 export interface AuthoringTurn {
   readonly seq: number;
   readonly from: 'admin' | 'studio';
+  /** `message`, `edit` (a direct edit or undo), or Studio's `clarification`, `draft`, … */
   readonly kind: string;
   readonly text: string;
   readonly options: readonly { readonly value: string; readonly label: string }[];
   readonly details: readonly string[];
+  /** What the turn changed in the draft, line by line (E3-b). */
+  readonly changes?: readonly string[];
+  readonly turnId?: string | null;
+}
+
+/** One field a view shows, or could show again (edit mode, E3-b). */
+export interface OutlineField {
+  /** Stable within its view. */
+  readonly key: string;
+  readonly label: string;
+  /** `display` (a shown value), `control` (a form input) or `input` (an action input). */
+  readonly kind: 'display' | 'control' | 'input';
+  /** The record field, for a collection view's entry. */
+  readonly field: string | null;
+  /** The entry as the plan has it (sent back whole when the view's fields change). */
+  readonly entry: Readonly<Record<string, unknown>>;
+}
+
+export interface OutlineView {
+  readonly id: string;
+  readonly kind: string;
+  readonly title: string | null;
+  readonly collection: string | null;
+  readonly fields: readonly OutlineField[];
+  readonly hidden: readonly OutlineField[];
+  readonly canAddField: boolean;
+  readonly requiredAllowed: boolean;
+}
+
+export interface OutlinePage {
+  readonly id: string;
+  readonly title: string;
+  readonly audience: readonly string[] | null;
+  readonly navigation: string | null;
+  readonly views: readonly OutlineView[];
+}
+
+/** The draft as edit mode changes it: pages, views, fields, and the roles a page may name. */
+export interface DraftOutline {
+  readonly pages: readonly OutlinePage[];
+  readonly roles: readonly {
+    readonly value: string;
+    readonly label: string;
+    /** What the role means (the host's description); optional for older relays. */
+    readonly description?: string;
+  }[];
 }
 
 export interface AuthoringPreview {
@@ -232,7 +279,11 @@ export interface AuthoringView {
     };
     readonly changes: readonly ReviewChange[];
     readonly warnings: readonly string[];
+    /** What edit mode changes (absent from an older relay: no edit mode). */
+    readonly outline?: DraftOutline;
   } | null;
   /** Builds of this conversation's drafts, newest first. */
   readonly candidates?: readonly DraftBuild[];
+  /** The change Undo takes back (E3-b), if any. */
+  readonly undo?: { readonly turnId: string; readonly changes: readonly string[] } | null;
 }

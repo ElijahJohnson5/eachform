@@ -18,6 +18,7 @@ import {
   readRefusal,
   type PublishingOperation,
 } from './studio-publishing.ts';
+import { createTurnStreams } from './studio-turn-stream.ts';
 import { secureTlsOptions, type SecureTlsInput } from './tls.ts';
 
 export { STUDIO_INSTANCE_HEADER } from './browser-headers.ts';
@@ -27,8 +28,12 @@ export type { StudioRefusal } from './studio-publishing.ts';
 export type {
   AuthoringConversation,
   AuthoringDraftRecord,
+  AuthoringEdit,
+  AuthoringHistoryEntry,
   AuthoringResponse,
   AuthoringSave,
+  AuthoringStreamEvent,
+  AuthoringTurnFacts,
   AuthoringTurnRecord,
   ConversationState,
   StudioAuthoring,
@@ -329,6 +334,8 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
     return { context, canPublish: author.canPublish, token, signal };
   }
 
+  const streams = createTurnStreams();
+
   const authoringOn = options.authoring
     ? {
         features: options.authoringFeatures ? [...options.authoringFeatures] : null,
@@ -351,6 +358,7 @@ export function createStudioHandlers(options: StudioOptions): StudioHandlers {
           open,
           send,
           respond: studioResponse,
+          streams,
         });
       }
       const target = operation(request.method, segments);

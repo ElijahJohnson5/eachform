@@ -29,4 +29,6 @@ pub mod studio;
 pub mod studio_candidates;
 pub mod studio_conversations;
 pub mod studio_publishing;
+pub mod studio_turn_cancellations;
+pub mod studio_turns;
 pub mod tenants;

@@ -17,7 +17,7 @@ use crate::actions::access::Trace;
 use crate::actions::publication_requests::{lock_scope, tenant_actor};
 use crate::actions::studio::Principal;
 use crate::actions::studio_offers::PreviewFixtures;
-use crate::actions::{audit, contracts, drafts, studio_base, studio_conversations};
+use crate::actions::{audit, contracts, drafts, studio_base, studio_conversations, studio_turns};
 use crate::config::registry::Registry;
 use crate::models::{BuildRun, CandidateState, Feature, StudioCandidate, StudioConversation, StudioConversationDraft};
 use crate::support::errors::{OrNotFound, Refusal};
@@ -121,6 +121,7 @@ pub async fn request(
         .await?
         .or_not_found()?;
         let conversation = studio_conversations::in_scope(principal, conversation_id).await?;
+        studio_turns::require_idle(&conversation).await?;
         let draft = current_draft(&conversation, &ask).await?;
         require_base(principal, &feature, &conversation, &ask).await?;
         let contract = contracts::active(&environment)

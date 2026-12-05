@@ -56,6 +56,8 @@ export interface PreviewCanvasProps {
   readonly initialSlug?: string | undefined;
   /** Shows a draft (a tracing-paper frame) rather than what is live. */
   readonly draft: boolean;
+  /** Shows what Studio is changing right now, not saved yet (E3-b). */
+  readonly provisional?: boolean;
   /** What the frame shows, e.g. "Draft 2, with sample data". */
   readonly caption: string;
 }
@@ -66,6 +68,7 @@ export function PreviewCanvas({
   fixtures,
   initialSlug,
   draft,
+  provisional = false,
   caption,
 }: PreviewCanvasProps): ReactNode {
   const groupName = useId();
@@ -137,7 +140,10 @@ export function PreviewCanvas({
         </nav>
       </div>
 
-      <div className={`ef-stage${draft ? ' ef-stage--draft' : ''}`}>
+      <div
+        className={`ef-stage${draft ? ' ef-stage--draft' : ''}${provisional ? ' ef-stage--provisional' : ''}`}
+        data-provisional={provisional || undefined}
+      >
         <p className="ef-stage__caption">{caption}</p>
         <div data-testid="preview-page" className="ef-sheet">
           {!page || !access ? (

@@ -111,7 +111,7 @@ describe('the authoring engine on FieldOps', () => {
     );
     const shown = view(engine, conversation);
     expect(shown.turns.at(-1)?.kind).toBe('draft');
-    expect(shown.draft?.changes.map((change) => change.kind)).toEqual(['version', 'page_content']);
+    expect(shown.draft?.changes.map((change) => change.kind)).toEqual(['version', 'page_layout']);
   });
 
   it('keeps the last valid draft when the model output stays invalid', async () => {
@@ -122,7 +122,14 @@ describe('the authoring engine on FieldOps', () => {
         reply: { raw: { kind: 'plan', message: 7 } },
       })),
     });
-    const engine = engineWith(createScriptedAdapter(invalid));
+    const engine = createAuthoringEngine({
+      catalog,
+      contract,
+      plans,
+      fixtures,
+      adapter: createScriptedAdapter(invalid),
+      mode: 'single-shot',
+    });
     const conversation = await say(engine, conversationFor('equipment-management', 0), 'broken');
     expect(conversation.draft).toBeNull();
     const shown = view(engine, conversation);

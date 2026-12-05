@@ -176,7 +176,14 @@ describe('Studio authoring relay', () => {
     expect(new Headers(stub.mock.calls[3]?.[1]?.headers).get('authorization')).toBe(
       'Bearer efm_ss_second',
     );
-    expect(sent(stub, 3)).toMatchObject({ expectedVersion: 0, baseArtifactDigest: digest('a') });
+    // The relay names the turn: the control plane records each saved turn under its id.
+    expect(sent(stub, 3)).toMatchObject({
+      expectedVersion: 0,
+      baseArtifactDigest: digest('a'),
+      turnId: expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      ),
+    });
   });
 
   it('refuses a stale draft without saving', async () => {
