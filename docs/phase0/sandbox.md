@@ -18,7 +18,7 @@ automated test or benchmark in this branch shows it; "assumed" is called out.
 | Binaryen           | version_133 (`wasm-merge`, `wasm-opt`)                            | `mise.toml` `github:WebAssembly/binaryen`, `mise.lock`, **binary sha256** (plus `lib/libbinaryen.dylib` on macOS) in `toolchain.ts`              |
 | wasm-tools         | 1.263.0 (inspection only, not used by the build)                  | `mise.toml` `aqua:bytecodealliance/wasm-tools`, `mise.lock` (+ GitHub attestation)                                                               |
 | esbuild            | 0.28.2 (postinstall denied)                                       | pnpm catalog, `pnpm-lock.yaml` integrity                                                                                                         |
-| Wasmtime           | =51.0.0, features `cranelift, parallel-compilation, runtime, std` | root `Cargo.toml`                                                                                                                                |
+| Wasmtime           | =51.0.1, features `cranelift, parallel-compilation, runtime, std` | root `Cargo.toml`                                                                                                                                |
 | Extism Rust SDK    | =1.41.0 (comparison only, optional feature)                       | root `Cargo.toml`                                                                                                                                |
 | Rust / Node        | 1.100.1 / 26.14.0                                                 | `rust-toolchain.toml` / `mise.toml`                                                                                                              |
 
@@ -30,7 +30,6 @@ mise run guests:build           # TS guards -> target/guests/*.wasm (rust:test d
 mise run check                  # includes the sandbox matrix
 mise run ts:test -- packages/guest-sdk/src/build/   # build tests (need the toolchain dirs mise sets)
 mise run bench:sandbox          # benchmark (BENCH_SECONDS=20 by default)
-mise run sandbox:extism-comparison   # Extism host evaluation (optional feature)
 ```
 
 ### Build pipeline (`packages/guest-sdk/src/build/`)
@@ -256,8 +255,8 @@ real toolchain (`hostile.ts` modes or `defineGuard` guards), **WAT** = inline We
 | Noisy neighbour: one tenant's timeout/cancel vs others on the same module              | TS       | **pass** (per-store deadlines)                                                                                     | **FAIL**: neighbour with a 10 s budget killed at ~50 ms |
 | Multiple guards: deny wins, stable feature-id order, unavailable precedence            | TS       | **pass**                                                                                                           | n/a                                                     |
 
-Extism evidence: `crates/runtime/tests/extism_comparison.rs` asserts the observed behaviour (8/8
-pass, i.e. each gap reproduces). Root causes, from the 1.41.0 source: `CurrentPlugin::new` builds
+Extism evidence: `crates/runtime/tests/extism_comparison.rs` asserted the observed behaviour (8/8
+pass, i.e. each gap reproduces; removed with the Wasmtime 51.0.1 upgrade on 2026-12-04, ADR-0004). Root causes, from the 1.41.0 source: `CurrentPlugin::new` builds
 `WasiCtxBuilder::new()` with default (real) clocks and RNG; extism-js output requires WASI
 (`with_wasi(false)` cannot instantiate it); Extism host-function callbacks receive no handle to the
 guest's linear memory, so WASI cannot be shimmed from outside; `timer.rs` calls

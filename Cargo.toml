@@ -49,11 +49,9 @@ tokio = "=1.54.1"
 tracing = "=0.1.44"
 
 # Guard sandbox (WP-B). Wasmtime with only what the host needs: no WASI crate, no component
-# model, no WAT parser, no on-disk cache. Extism is only used behind the runtime's
-# `extism-comparison` feature to reproduce the engine evaluation.
-extism = { version = "=1.41.0", default-features = false }
+# model, no WAT parser, no on-disk cache.
 thiserror = "=2.0.21" # shared with apps/management
-wasmtime = { version = "=51.0.0", default-features = false, features = [
+wasmtime = { version = "=51.0.1", default-features = false, features = [
   "cranelift",
   "parallel-compilation",
   "runtime",

@@ -23,7 +23,8 @@ requirements for them:
 2. Extism implements timeouts and cancellation by incrementing the engine epoch with a 1-tick
    deadline, so one tenant's timeout or cancel interrupts every in-flight call of the same module.
 
-Both are reproduced by `crates/runtime/tests/extism_comparison.rs`.
+Both were reproduced by `crates/runtime/tests/extism_comparison.rs` (removed on 2026-12-04; see
+the addendum below).
 
 ## Decision
 
@@ -60,8 +61,9 @@ one memory, table and instance per store; an admission limit on concurrent execu
 ## Alternatives considered
 
 - **Extism host SDK.** Rejected for now for the two reasons above. It also has no output-size cap
-  and pulls a second Wasmtime major plus `wasmtime-wasi`. Kept behind the optional
-  `extism-comparison` feature so the evaluation can be re-run on Extism upgrades.
+  and pulls a second Wasmtime major plus `wasmtime-wasi`. It was kept behind an optional
+  `extism-comparison` feature to re-run the evaluation on Extism upgrades, until 2026-12-04 (see
+  the addendum below).
 - **Javy directly** (WASI stdin/stdout ABI). Same QuickJS engine; would remove the Extism kernel
   shim but add a second guest compiler to pin. Not needed while `extism-js` output works on our
   host. Worth revisiting if the Extism JS PDK stalls.
@@ -90,9 +92,20 @@ one memory, table and instance per store; an admission limit on concurrent execu
 - `crates/runtime/tests/sandbox_matrix.rs` and `reference_guard_fixtures.rs` (51 runtime tests
   with unit tests, all pass under `mise run check`). The fixture test runs the compiled reference
   guard against `protocol/fixtures/guards/installation-compliance.json`.
-- `crates/runtime/tests/extism_comparison.rs` (`mise run sandbox:extism-comparison`, 8/8 reproduce
-  the Extism gaps).
+- `crates/runtime/tests/extism_comparison.rs` (`mise run sandbox:extism-comparison`, 8/8 reproduced
+  the Extism gaps; removed on 2026-12-04, recoverable from git history).
 - `crates/runtime/benches/guard_eval.rs` (`mise run bench:sandbox`): warm p95/p99 well under the
   25/75 ms targets on WSL2; see `docs/phase0/sandbox.md`.
 - Pending: WP-B-R independent security review; native-Linux benchmark; re-run on every Wasmtime
   or `extism-js` upgrade (§5.3 "recheck semantics after runtime upgrades").
+
+## Addendum (2026-12-04): Wasmtime 51.0.1, Extism comparison removed
+
+RustSec published 15 Wasmtime advisories on 2026-12-04 (RUSTSEC-2026-0633 to 0648, except 0644),
+covering memory corruption, Spectre guards, fuel accounting and host panics. The runtime moves to
+the patch release `wasmtime =51.0.1`, which fixes all of them. Extism 1.41.0 (the latest) needs
+Wasmtime `^49`, for which no patched release exists, so the optional `extism-comparison` feature,
+its test and the `sandbox:extism-comparison` task are removed (owner decision) rather than
+exempted: an advisory exception is per ID and would also hide the advisories for the runtime's
+own Wasmtime. The evaluation's findings above stand; re-run it from git history if Extism moves to
+a patched Wasmtime.
