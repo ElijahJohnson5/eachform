@@ -9,6 +9,7 @@ use serde::Serialize;
 
 use crate::actions::audit::{self, Filters};
 use crate::actions::environments;
+use crate::http::handlers::console_nav;
 use crate::http::web::{self, OrgContext};
 use crate::models::{AuditEvent, Environment, User};
 
@@ -113,6 +114,7 @@ pub async fn index(
         .map(|user| (user.id.to_string(), user.name))
         .collect();
 
+    console_nav::share(&member).await?;
     Ok(inertia::render(
         "audit/Index",
         IndexProps {

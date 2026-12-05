@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::actions::access::Trace;
 use crate::actions::signatures::{self, SignatureSummary};
 use crate::actions::{builds, releases};
+use crate::http::handlers::console_nav;
 use crate::http::handlers::features::{Evidence, evidence};
 use crate::http::web::{self, AppRef, OrgContext};
 use crate::models::{ArtifactFile, BuildStatus, ContractSnapshot, Environment, Feature, FeatureDraft, User};
@@ -146,6 +147,7 @@ pub async fn show(
         None => None,
     };
 
+    console_nav::share(&member).await?;
     Ok(inertia::render(
         "builds/Show",
         ShowProps {

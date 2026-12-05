@@ -6,6 +6,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::actions::drafts;
+use crate::http::handlers::console_nav;
 use crate::http::web::{self, AppRef, OrgContext};
 use crate::models::{Feature, User};
 use crate::support::errors::OrNotFound;
@@ -57,6 +58,7 @@ pub async fn show(
         .map(|draft| draft.revision)
         .collect();
 
+    console_nav::share(&member).await?;
     Ok(inertia::render(
         "drafts/Diff",
         ShowProps {

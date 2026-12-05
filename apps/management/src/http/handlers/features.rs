@@ -8,7 +8,9 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::actions::feature_status::{self, FeatureSummary, TenantStatus};
 use crate::actions::{builds, drafts, environments, releases};
+use crate::http::handlers::console_nav;
 use crate::http::web::{self, AppRef, OrgContext};
 use crate::models::{BuildRun, BuildStatus, Environment, Feature, FeatureDraft, User};
 use crate::support::errors::OrNotFound;
@@ -86,12 +88,43 @@ pub struct ShowProps {
     pub builds: Vec<BuildRow>,
     pub releases: Vec<ReleaseRow>,
     pub environments: Vec<BuildTarget>,
+    /// Each tenant's state of the feature per environment (live, deploying, waiting for review…).
+    pub tenants: Vec<TenantStatus>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexProps {
+    pub org: OrgContext,
+    pub app: AppRef,
+    pub features: Vec<FeatureSummary>,
+}
+
+/// `GET /orgs/{org}/apps/{app}/features`: the provider's features, each with its newest version
+/// and how many tenants have it live, deploying, blocked or waiting for review.
+pub async fn index(user: Authenticated<User>, Params((org, app)): Params<(String, String)>) -> laravel::Result<Page> {
+    let (member, organization) = web::member(&user, &org).await?;
+    let application = member.application(&app).await?;
+    let mut features = Vec::new();
+    for feature in drafts::features(&application).await? {
+        features.push(feature_status::summary(&application, &feature).await?);
+    }
+    console_nav::share(&member).await?;
+    Ok(inertia::render(
+        "features/Index",
+        IndexProps {
+            org: web::context(&member, &organization),
+            app: AppRef::from(&application),
+            features,
+        },
+    ))
 }
 
 /// Releases with test evidence shown on the feature page; each reads its build report.
 const RELEASES_SHOWN: usize = 20;
 
-/// `GET /orgs/{org}/apps/{app}/features/{feature}`: drafts, builds and releases.
+/// `GET /orgs/{org}/apps/{app}/features/{feature}`: where the feature stands for each tenant, then
+/// its releases, builds and drafts.
 pub async fn show(
     user: Authenticated<User>,
     Params((org, app, slug)): Params<(String, String, String)>,
@@ -104,6 +137,8 @@ pub async fn show(
     let draft_list = drafts::list(&feature).await?;
     let runs = builds::for_feature(feature.id).await?;
     let artifacts = releases::artifacts(feature.id).await?;
+    let tenants = feature_status::of_feature(&application, &feature).await?;
+    console_nav::share(&member).await?;
 
     let mut user_ids: Vec<i64> = draft_list.iter().filter_map(|draft| draft.author_id).collect();
     user_ids.extend(artifacts.iter().filter_map(|artifact| artifact.approved_by));
@@ -163,6 +198,7 @@ pub async fn show(
                 .collect(),
             releases: release_rows,
             environments: environments.iter().map(build_target).collect(),
+            tenants,
             feature,
         },
     ))

@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::actions::access::{Member, Trace};
 use crate::actions::credentials::{self, DEFAULT_TOKEN_DAYS, Issued, MAX_TOKEN_DAYS};
+use crate::http::handlers::console_nav;
 use crate::http::web::{self, OrgContext};
 use crate::models::{Credential, CredentialKind, Organization, User};
 
@@ -89,6 +90,7 @@ async fn page(member: &Member, organization: &Organization, issued: Option<Issue
         .map(|user| (user.id.to_string(), user.name))
         .collect();
 
+    console_nav::share(member).await?;
     Ok(inertia::render(
         "tokens/Index",
         IndexProps {

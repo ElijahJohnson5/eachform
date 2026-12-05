@@ -13,6 +13,9 @@ import {
   StateLabel,
 } from '@/components/common.tsx';
 import { DraftUpload } from '@/components/draft-upload.tsx';
+import { TechnicalDetails } from '@/components/status.tsx';
+import { TenantStatusList } from '@/components/tenant-status.tsx';
+import type { TenantStatus } from '@/components/tenant-status.tsx';
 import {
   Table,
   TableBody,
@@ -24,6 +27,7 @@ import {
 import { AppLayout } from '@/layouts/app-layout.tsx';
 import { formatBytes, plural, shortId } from '@/lib/format.ts';
 import { routes } from '@/lib/routes.ts';
+import { featureName } from '@/lib/vocabulary.ts';
 import type {
   AppRef,
   BuildState,
@@ -79,30 +83,54 @@ interface Props {
   builds: BuildRow[];
   releases: ReleaseRow[];
   environments: BuildTarget[];
+  tenants: TenantStatus[];
 }
 
-export default function Show({ org, app, feature, drafts, builds, releases, environments }: Props) {
+export default function Show({
+  org,
+  app,
+  feature,
+  drafts,
+  builds,
+  releases,
+  environments,
+  tenants,
+}: Props) {
   const previewEnv = environments.find((environment) => environment.hasActiveContract)?.name;
   const awaiting = releases.filter((release) => !release.approved).length;
+  const waiting = tenants.filter((status) => status.waiting !== null).length;
+  const name = featureName(feature.slug);
   return (
-    <AppLayout org={org} app={app} title={feature.slug} crumbs={[{ label: feature.slug }]}>
+    <AppLayout
+      org={org}
+      app={app}
+      title={name}
+      crumbs={[{ label: 'Features', href: routes.features(org.slug, app.slug) }, { label: name }]}
+    >
       <PageHeader
-        title={<span className="font-mono tracking-[-0.03em]">{feature.slug}</span>}
-        description="Source is pushed as immutable drafts, built in isolation into artifacts, and approved by digest before anyone can install it."
+        title={name}
+        description="Where this feature stands for each tenant, then the releases you built and the drafts they came from."
         meta={
           <>
-            <span className="text-graphite">
-              {plural(drafts.length, 'draft')}, {plural(builds.length, 'build')},{' '}
-              {plural(releases.length, 'artifact')}
-            </span>
-            {awaiting > 0 && <StateLabel tone="busy">{awaiting} awaiting approval</StateLabel>}
+            <code className="text-graphite">{feature.slug}</code>
+            {waiting > 0 && <StateLabel tone="warn">{waiting} waiting for review</StateLabel>}
+            {awaiting > 0 && (
+              <StateLabel tone="busy">{plural(awaiting, 'release')} to approve</StateLabel>
+            )}
           </>
         }
       />
 
       <Section
+        title="Tenants"
+        description="Live means the tenant’s people see this revision now. Waiting for review links to the request."
+      >
+        <TenantStatusList org={org.slug} app={app.slug} tenants={tenants} />
+      </Section>
+
+      <Section
         title="Releases"
-        description="Artifacts with their test evidence. Approval signs one exact digest."
+        description="What you built, with its test evidence. Approving a release lets you offer it to tenants or install it."
       >
         {releases.length === 0 ? (
           <EmptyState title="No artifacts yet">A succeeded build produces one.</EmptyState>
@@ -111,7 +139,6 @@ export default function Show({ org, app, feature, drafts, builds, releases, envi
             <TableHeader>
               <TableRow>
                 <TableHead>Version</TableHead>
-                <TableHead>Artifact</TableHead>
                 <TableHead>Draft</TableHead>
                 <TableHead>Evidence</TableHead>
                 <TableHead>Approval</TableHead>
@@ -122,9 +149,6 @@ export default function Show({ org, app, feature, drafts, builds, releases, envi
               {releases.map((release) => (
                 <TableRow key={release.digest}>
                   <TableCell className="font-mono font-bold">{release.version}</TableCell>
-                  <TableCell>
-                    <Digest value={release.digest} />
-                  </TableCell>
                   <TableCell className="font-mono">
                     {release.revision === null ? '—' : `r${release.revision}`}
                   </TableCell>
@@ -187,6 +211,23 @@ export default function Show({ org, app, feature, drafts, builds, releases, envi
               ))}
             </TableBody>
           </Table>
+        )}
+        {releases.length > 0 && (
+          <TechnicalDetails>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5 text-xs">
+              {releases.map((release) => (
+                <div key={release.digest} className="contents">
+                  <dt className="font-mono font-semibold">{release.version}</dt>
+                  <dd className="grid gap-0.5">
+                    <Digest value={release.digest} />
+                    <span className="text-graphite">
+                      built against contract <Digest value={release.contractDigest} copy={false} />
+                    </span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </TechnicalDetails>
         )}
       </Section>
 
@@ -267,11 +308,8 @@ export default function Show({ org, app, feature, drafts, builds, releases, envi
                         r{draft.revision}
                       </Link>
                     </TableCell>
-                    <TableCell>
-                      <Digest value={draft.sourceDigest} copy={false} />
-                      <span className="block text-xs text-graphite">
-                        {plural(draft.fileCount, 'file')}, {formatBytes(draft.sourceSize)}
-                      </span>
+                    <TableCell className="text-sm">
+                      {plural(draft.fileCount, 'file')}, {formatBytes(draft.sourceSize)}
                     </TableCell>
                     <TableCell className="text-sm">
                       <RelativeTime value={draft.createdAt} />

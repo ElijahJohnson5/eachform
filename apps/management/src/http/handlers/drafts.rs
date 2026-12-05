@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::actions::access::Trace;
 use crate::actions::{drafts, environments};
+use crate::http::handlers::console_nav;
 use crate::http::handlers::features::{BuildTarget, build_target};
 use crate::http::web::{self, AppRef, OrgContext};
 use crate::models::{Feature, User};
@@ -91,6 +92,7 @@ pub async fn show(
         .map(|draft| draft.revision)
         .collect();
 
+    console_nav::share(&member).await?;
     Ok(inertia::render(
         "drafts/Show",
         ShowProps {

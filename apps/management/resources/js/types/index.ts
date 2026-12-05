@@ -40,12 +40,25 @@ export interface EnvironmentRef {
   lastGeneration: number;
 }
 
-/** Shared props (HandleInertiaRequests::share). */
+/** The Console navigation organization pages share (src/actions/console_nav.rs). */
+export interface OrgNav {
+  apps: AppNav[];
+}
+
+export interface AppNav {
+  slug: string;
+  name: string;
+  environments: { name: string; isTest: boolean }[];
+  pendingReviews: number;
+}
+
+/** Shared props (HandleInertiaRequests::share, and `nav` from the organization pages). */
 export interface SharedProps {
   name: string;
   status: string | null;
   auth: { id: number; name: string; email: string } | null;
   organizations: { slug: string; name: string; role: Role }[];
+  nav?: OrgNav;
   [key: string]: unknown;
 }
 
@@ -118,4 +131,75 @@ export interface Evidence {
   testsPassed: number;
   testsFailed: number;
   reproducible: boolean | null;
+}
+
+export interface TenantRef {
+  externalId: string;
+  name: string | null;
+}
+
+/** A publication request's state in Studio's words (src/actions/publication_status.rs). */
+export type StudioState =
+  | 'awaiting_approval'
+  | 'deploying'
+  | 'blocked'
+  | 'active'
+  | 'replaced'
+  | 'refused'
+  | 'stale'
+  | 'failed';
+
+/** A tenant's installation of a feature (src/actions/feature_status.rs). */
+export type InstallState = 'live' | 'deploying' | 'blocked' | 'turned_off' | 'not_installed';
+
+/** One difference against the tenant's installed revision (src/actions/studio_review.rs). */
+export interface ReviewChange {
+  kind: string;
+  subject: string;
+  before: unknown;
+  after: unknown;
+}
+
+export interface ChangeSummary {
+  changes: ReviewChange[];
+  pageTitles: Record<string, string>;
+  firstPublish: boolean;
+}
+
+export interface ReviewRow {
+  id: string;
+  environment: string;
+  tenant: TenantRef;
+  feature: string;
+  version: string;
+  kind: 'publish' | 'rollback';
+  state: 'awaiting_approval' | 'approved' | 'refused' | 'superseded' | 'stale';
+  studioState: StudioState | null;
+  origin: 'offer' | 'studio_draft';
+  requestedAt: string;
+  decidedAt: string | null;
+  reason: string | null;
+  summary: ChangeSummary | null;
+}
+
+/** What tenants did (src/actions/console_overview.rs `ActivityEntry`). */
+export interface ActivityEntry {
+  kind:
+    | 'published'
+    | 'installed'
+    | 'updated'
+    | 'turned_off'
+    | 'rolled_back'
+    | 'restored'
+    | 'requested'
+    | 'refused'
+    | 'stale';
+  environment: string;
+  tenant: TenantRef;
+  feature: string;
+  version: string | null;
+  request: string | null;
+  actor: string | null;
+  reason: string | null;
+  at: string;
 }

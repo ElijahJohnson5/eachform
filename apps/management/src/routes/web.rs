@@ -4,11 +4,12 @@ use laravel::prelude::*;
 
 use crate::actions::drafts::MAX_BUNDLE_BODY_BYTES;
 use crate::http::handlers::{
-    applications, artifact_previews, audit_events, build_approvals, builds, contract_activations, contracts,
+    activity, applications, artifact_previews, audit_events, build_approvals, builds, contract_activations, contracts,
     credentials, dashboard, draft_diffs, draft_previews, drafts, environment_leases, environments, features,
     fixture_checks, installation_disables, installation_rollbacks, installations, integration_guides,
     invitation_acceptances, invitation_sign_ins, invitations, member_invitations, members, organizations,
-    runtime_credentials, sessions, studio_eligibility, tenants, tokens, welcome,
+    review_approvals, review_refusals, reviews, runtime_credentials, sessions, studio_eligibility, tenants, tokens,
+    welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -47,6 +48,10 @@ pub fn routes(route: &mut Router) {
 
             route.prefix("/apps/{app}").group(|route| {
                 route.get("/", applications::show);
+                route.get("/reviews", reviews::index);
+                route.get("/features", features::index);
+                route.get("/activity", activity::index);
+                route.get("/environments", environments::index);
                 route.post("/environments", environments::store);
                 route.get("/builds/{build}", builds::show);
                 route.post("/builds/{build}/approval", build_approvals::store);
@@ -65,6 +70,9 @@ pub fn routes(route: &mut Router) {
                     route.get("/contracts/{digest}", contracts::show);
                     route.post("/contracts/{digest}/activation", contract_activations::store);
                     route.post("/fixture-checks", fixture_checks::store);
+                    route.get("/reviews/{id}", reviews::show);
+                    route.post("/reviews/{id}/approval", review_approvals::store);
+                    route.post("/reviews/{id}/refusal", review_refusals::store);
                     route.get("/installations", installations::index);
                     route.put("/installations/{tenant}/{feature}", installations::update);
                     route.post(
