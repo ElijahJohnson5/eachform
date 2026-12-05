@@ -12,6 +12,11 @@ const ORDER: PresetName[] = ['review-everything', 'recommended', 'open'];
  * The three starting points as a radio group, each explained in one sentence, with what choosing
  * it would change in the draft (rules and default only: limits, scope and preview stay).
  */
+/** A difference that makes something go live on its own (not one that stops it). */
+function startsPublishing(line: string): boolean {
+  return line.includes('published automatically') && !line.includes('was published automatically');
+}
+
 export function PresetPicker({
   draft,
   presets,
@@ -70,9 +75,7 @@ export function PresetPicker({
                 <span className="mt-1 text-xs text-pretty text-graphite">
                   Switching changes {plural(changes.length, 'thing')}:{' '}
                   {/* Lead with what starts going live on its own: that's what a preset is for. */}
-                  {(
-                    changes.find((line) => line.includes('published automatically')) ?? changes[0]
-                  )?.replace(/\.$/, '')}
+                  {(changes.find(startsPublishing) ?? changes[0])?.replace(/\.$/, '')}
                   {changes.length > 1 ? '…' : '.'}
                 </span>
               )}
