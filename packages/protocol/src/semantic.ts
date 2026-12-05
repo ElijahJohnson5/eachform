@@ -36,6 +36,7 @@ import { checkProblemSteps, checkResponseSteps } from './sequence.ts';
 export {
   DEFAULT_QUERY_LIMIT,
   MAX_BUTTONS,
+  MAX_COMPUTATION_DEPTH,
   MAX_CONDITION_DEPTH,
   MAX_FORMS,
   MAX_FORM_FIELDS,

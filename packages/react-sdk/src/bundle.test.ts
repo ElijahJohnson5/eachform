@@ -27,7 +27,15 @@ interface Bundle {
 const VALUES = '@eachform/protocol/values';
 const VALUES_SOURCE = join(root, '../../protocol/src/field-values.ts');
 /** Its source files, relative to `src`. */
-const VALUES_INPUTS = ['../../protocol/src/field-values.ts', '../../protocol/src/record-order.ts'];
+const VALUES_INPUTS = [
+  '../../protocol/src/exact-decimal.ts',
+  '../../protocol/src/expression-eval.ts',
+  '../../protocol/src/field-values-dates.ts',
+  '../../protocol/src/field-values.ts',
+  '../../protocol/src/form-rules.ts',
+  '../../protocol/src/record-order.ts',
+  '../../protocol/src/request-day.ts',
+];
 
 /**
  * Leaves every bare import (`react`, `@eachform/protocol`, `node:fs`, ...) external and records

@@ -1,10 +1,14 @@
 // Tree scope, bindings, expressions and conditions of a UI tree.
 
+import type { Computation } from '@eachform/protocol';
+
 import {
   BIND_PATH_PATTERN,
+  COMPUTATION_LIMITS,
   FORM_BIND_PATH_PATTERN,
   ITEM_BIND_PATH_PATTERN,
   LIMITS,
+  NOW_BIND_PATH,
   SLOT_BIND_PATH_PATTERN,
 } from './protocol.ts';
 import type { Aggregate, Condition, Expression, InputValue, Literal } from './protocol.ts';
@@ -42,9 +46,20 @@ export interface TreeScope {
 /** Where a node sits: inside a list item (`item.*` allowed) and inside which form. */
 export interface NodeContext {
   readonly inList: boolean;
-  /** Field names of the enclosing form, or `null` outside forms. */
+  /** Field names of the enclosing form seen so far, or `null` outside forms. */
   readonly form: Set<string> | null;
+  /**
+   * `form.<field>` reads of the enclosing form's displays and `requiredWhen`s (ADR-0037), which
+   * may name any of its fields: checked once the form's children are all seen.
+   */
+  readonly reads?: Set<string>;
 }
+
+/**
+ * Which `form.<field>` reads an expression may make (ADR-0037): none (outside forms, link
+ * context), only fields before it (a `when` test inside a form) or any field of the form.
+ */
+export type FormReads = 'none' | 'before' | 'any';
 
 export const TOP_LEVEL: NodeContext = { inList: false, form: null };
 
@@ -82,7 +97,11 @@ export function binding(value: PlainObject, path: string, scope: TreeScope): { b
     throw new Invalid('bad_scope', `${path}/bind`, 'item.* binds are allowed only in list items');
   }
   if (bindMatching(value, FORM_BIND_PATH_PATTERN) !== null) {
-    throw new Invalid('bad_scope', `${path}/bind`, 'form.* binds are allowed only in thenAction');
+    throw new Invalid(
+      'bad_scope',
+      `${path}/bind`,
+      "form.* binds are allowed only in a form's fields",
+    );
   }
   const bind = bindPath(value, path, BIND_PATH_PATTERN);
   const [root, key] = bind.split('.');
@@ -92,19 +111,107 @@ export function binding(value: PlainObject, path: string, scope: TreeScope): { b
   return { bind };
 }
 
+/** A `form.<field>` read where `reads` allows it (ADR-0037). */
+function formRead(bind: string, path: string, ctx: NodeContext, reads: FormReads): string {
+  const field = bind.slice('form.'.length);
+  if (ctx.form === null || ctx.reads === undefined || reads === 'none') {
+    throw new Invalid('bad_scope', path, "form.* binds are allowed only in a form's fields");
+  }
+  if (reads === 'any') {
+    ctx.reads.add(field);
+  } else if (!ctx.form.has(field)) {
+    throw new Invalid('bad_scope', path, 'a when test reads only fields before it');
+  }
+  return bind;
+}
+
+/** Operands of a computation operator that takes a list. */
+function operandList(
+  value: unknown,
+  path: string,
+  op: string,
+  min: number,
+  max: number,
+): readonly unknown[] {
+  const list = array(value, path, op);
+  if (list.length < min || list.length > max) {
+    throw new Invalid(
+      'bad_type',
+      path,
+      min === max ? `${op} takes ${min} operands` : `${op} takes ${min} to ${max} operands`,
+    );
+  }
+  return list;
+}
+
+const COMPUTATION_OPERATORS = ['add', 'sub', 'mul', 'round', 'days'] as const;
+
+/** A computation (ADR-0037): `depth` is its nesting, the outermost being 1. */
+function computation(
+  value: PlainObject,
+  path: string,
+  scope: TreeScope,
+  ctx: NodeContext,
+  reads: FormReads,
+  depth: number,
+): Computation {
+  if (depth > COMPUTATION_LIMITS.maxDepth) {
+    throw new Invalid(
+      'too_deep',
+      path,
+      `computations nest at most ${COMPUTATION_LIMITS.maxDepth} deep`,
+    );
+  }
+  const ops = Object.keys(value);
+  if (ops.length !== 1) {
+    throw new Invalid('bad_type', path, 'a computation has exactly one operator');
+  }
+  const op = enumValue(ops[0], path, COMPUTATION_OPERATORS);
+  const at = `${path}/${op}`;
+  const inner = (item: unknown, where: string): Expression =>
+    expression(item, where, scope, ctx, reads, depth);
+  if (op === 'round') return { round: inner(value[op], at) };
+  if (op === 'add') {
+    const list = operandList(value[op], at, op, 2, COMPUTATION_LIMITS.maxAddOperands);
+    const [first, second, ...rest] = list.map((item, i) => inner(item, `${at}/${i}`));
+    if (first === undefined || second === undefined) {
+      throw new Invalid('bad_type', at, 'add takes at least 2 operands');
+    }
+    return { add: [first, second, ...rest] };
+  }
+  const [a, b] = operandList(value[op], at, op, 2, 2);
+  const pair: [Expression, Expression] = [inner(a, `${at}/0`), inner(b, `${at}/1`)];
+  switch (op) {
+    case 'sub':
+      return { sub: pair };
+    case 'mul':
+      return { mul: pair };
+    case 'days':
+      return { days: pair };
+    default:
+      return unreachable(op);
+  }
+}
+
 /**
- * A literal, or a `data.*` / `slot.*` binding whose data key the tree declares, or (inside a
- * list item only) an `item.*` binding. `form.*` is never an expression: submitted values are
- * not rendered.
+ * A literal; a `data.*` / `slot.*` binding whose data key the tree declares; (inside a list item
+ * only) an `item.*` binding; `now.today`; (inside a form, as `reads` allows) a `form.<field>`
+ * binding; or a computation over these (ADR-0037). `depth` is the enclosing computation's.
  */
 export function expression(
   value: unknown,
   path: string,
   scope: TreeScope,
   ctx: NodeContext,
+  reads: FormReads = 'any',
+  depth = 0,
 ): Expression {
   if (!isPlainObject(value)) return literal(value, path);
+  if (!Object.hasOwn(value, 'bind')) {
+    return computation(value, path, scope, ctx, reads, depth + 1);
+  }
   keys(value, path, ['bind'], []);
+  if (value['bind'] === NOW_BIND_PATH) return { bind: NOW_BIND_PATH };
   const item = bindMatching(value, ITEM_BIND_PATH_PATTERN);
   if (item !== null) {
     if (!ctx.inList) {
@@ -112,7 +219,20 @@ export function expression(
     }
     return { bind: item };
   }
+  const form = bindMatching(value, FORM_BIND_PATH_PATTERN);
+  if (form !== null) return { bind: formRead(form, `${path}/bind`, ctx, reads) };
   return binding(value, path, scope);
+}
+
+/** A field's optional `requiredWhen` (ADR-0037), which may read any field of its form. */
+export function requiredWhen(
+  raw: PlainObject,
+  path: string,
+  scope: TreeScope,
+  ctx: NodeContext,
+): { readonly requiredWhen?: Condition } {
+  if (raw['requiredWhen'] === undefined) return {};
+  return { requiredWhen: condition(raw['requiredWhen'], `${path}/requiredWhen`, 1, scope, ctx) };
 }
 
 /** A resource input value: a literal or a `slot.*` binding (never `data.*`). */
@@ -136,6 +256,7 @@ export function condition(
   depth: number,
   scope: TreeScope,
   ctx: NodeContext,
+  reads: FormReads = 'any',
 ): Condition {
   if (depth > LIMITS.maxConditionDepth) {
     throw new Invalid(
@@ -157,8 +278,8 @@ export function condition(
     case 'ne': {
       const pair = pairOf(operand, at, op);
       const operands: [Expression, Expression] = [
-        expression(pair[0], `${at}/0`, scope, ctx),
-        expression(pair[1], `${at}/1`, scope, ctx),
+        expression(pair[0], `${at}/0`, scope, ctx, reads),
+        expression(pair[1], `${at}/1`, scope, ctx, reads),
       ];
       return op === 'eq' ? { eq: operands } : { ne: operands };
     }
@@ -169,18 +290,21 @@ export function condition(
       if (typeof bound !== 'number' || !Number.isFinite(bound)) {
         throw new Invalid('bad_number', `${at}/1`, `${op} compares against a number literal`);
       }
-      const operands: [Expression, number] = [expression(pair[0], `${at}/0`, scope, ctx), bound];
+      const operands: [Expression, number] = [
+        expression(pair[0], `${at}/0`, scope, ctx, reads),
+        bound,
+      ];
       return op === 'gt' ? { gt: operands } : { lt: operands };
     }
     case 'truthy':
-      return { truthy: expression(operand, at, scope, ctx) };
+      return { truthy: expression(operand, at, scope, ctx, reads) };
     case 'not':
-      return { not: condition(operand, at, depth + 1, scope, ctx) };
+      return { not: condition(operand, at, depth + 1, scope, ctx, reads) };
     case 'all':
     case 'any': {
       const list = bounded(operand, at, 'conditions', LIMITS.maxConditions);
       const [first, ...rest] = list.map((item, index) =>
-        condition(item, `${at}/${index}`, depth + 1, scope, ctx),
+        condition(item, `${at}/${index}`, depth + 1, scope, ctx, reads),
       );
       if (first === undefined) throw new Invalid('bad_condition', at, `${op} needs a condition`);
       const conditions: [Condition, ...Condition[]] = [first, ...rest];
