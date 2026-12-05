@@ -11,6 +11,9 @@
 //
 // Real stack: management (own control database), build worker, runtime in managed mode, the
 // built reference app with its Studio relay and scripted authoring, Postgres, S3 and Chromium.
+// Studio runs its single-shot fallback here (ADR-0029), the one path that can still save a draft
+// the build then rejects: the tool loop refuses a required field on published records before
+// any build. The other Studio suites run the tool loop.
 import { createHash } from 'node:crypto';
 
 import { chromium, type Browser, type Page } from 'playwright';
@@ -21,6 +24,7 @@ import { signIn } from './pages.ts';
 import { approveWaiting } from './reviews.ts';
 import {
   activateContract,
+  DRAFT_PUBLISH,
   type Base,
   brokerToken,
   cached,
@@ -74,7 +78,7 @@ const refusals: Record<string, string> = {};
 
 beforeAll(async () => {
   browser = await chromium.launch();
-  await startStack(browser);
+  await startStack(browser, { ...DRAFT_PUBLISH, singleShot: true });
   await activateContract();
   base = await publishBase();
   const before = await generation();

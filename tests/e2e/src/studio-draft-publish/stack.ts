@@ -33,6 +33,8 @@ import {
 export interface Suite {
   readonly name: string;
   readonly database: string;
+  /** Studio's single-shot fallback instead of the tool loop (ADR-0029). */
+  readonly singleShot?: boolean;
 }
 
 export const DRAFT_PUBLISH: Suite = {
@@ -230,6 +232,7 @@ export async function startStack(browser: Browser, of: Suite = DRAFT_PUBLISH): P
       EACHFORM_STUDIO_BROKER_TOKEN: broker,
       EACHFORM_AUTHORING_MODEL: 'scripted',
       EACHFORM_AUTHORING_SCRIPT: `${state()}/authoring.script.json`,
+      ...(suite.singleShot ? { EACHFORM_AUTHORING_MODE: 'single-shot' } : {}),
     },
     { installationIndex: false },
   );

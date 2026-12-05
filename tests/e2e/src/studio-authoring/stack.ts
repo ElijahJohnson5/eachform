@@ -80,15 +80,16 @@ async function connectStudio(browser: Browser, tenants: readonly string[]): Prom
 }
 
 /**
- * The committed demo script plus test-only steps: answers that stay schema-invalid, and plans the
- * checker keeps refusing, through every repair attempt.
+ * The committed demo script plus test-only steps: answers that never use a tool, and plans the
+ * checks keep refusing, until the turn runs out of its 12 tool calls (each refused batch is a
+ * new attempt in the scripted tool loop).
  */
 function writeScript(): void {
   const demo: unknown = JSON.parse(
     readFileSync(`${FIELDOPS}/authoring/studio-demo.script.json`, 'utf8'),
   );
   const steps = isObject(demo) && Array.isArray(demo['steps']) ? demo['steps'] : [];
-  const attempts = [0, 1, 2];
+  const attempts = Array.from({ length: 12 }, (_, attempt) => attempt);
   const invalid = [
     ...attempts.map((attempt) => ({
       when: { includes: ['malformed answer test'], attempt },
