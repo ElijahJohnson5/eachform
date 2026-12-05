@@ -28,7 +28,10 @@ pub use build_run::{BuildRun, BuildRunFactory, BuildStatus};
 pub use candidate::{CandidateState, StudioCandidate};
 pub use catalog_snapshot::CatalogSnapshot;
 pub use contract_snapshot::ContractSnapshot;
-pub use conversation::{ConversationState, StudioConversation, StudioConversationDraft, StudioConversationTurn};
+pub use conversation::{
+    ConversationState, StudioAuthoringTurn, StudioConversation, StudioConversationDraft, StudioConversationTurn,
+    TurnKind, TurnStatus,
+};
 pub use credential::{Credential, CredentialKind, Scope, TokenAccess};
 pub use deployment_snapshot::{DeploymentSnapshot, DeploymentSnapshotArtifact, PublishReason};
 pub use environment::{

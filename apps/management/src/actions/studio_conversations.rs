@@ -17,16 +17,18 @@ use serde_json::{Value, json};
 use crate::actions::publication_requests::{lock_scope, tenant_actor};
 use crate::actions::studio::Principal;
 use crate::actions::studio_conversation_input::{self as input, TurnReply};
+use crate::actions::studio_turns::{self, Admission, TurnFacts};
 use crate::actions::{studio_base, studio_candidate_status, studio_features, studio_supply};
 use crate::models::{
     Artifact, ConversationState, DesiredState, Feature, Installation, StudioConversation, StudioConversationDraft,
-    StudioConversationTurn,
+    StudioConversationTurn, TurnKind,
 };
 use crate::support::digest;
 use crate::support::errors::{OrNotFound, Refusal};
 
 pub const MAX_START_BYTES: usize = 1024;
-pub const MAX_TURN_BYTES: usize = 96 * 1024;
+/// A turn with its draft plan (64 KiB), its batches and the batches that undo it.
+pub const MAX_TURN_BYTES: usize = 384 * 1024;
 /// Administrator requests one conversation takes.
 pub const MAX_AUTHOR_TURNS: i64 = 20;
 /// Conversations one tenant keeps (each new feature starts one, so this bounds those too).
@@ -53,7 +55,9 @@ pub enum StartKind {
     Blank,
 }
 
-/// `POST /api/v1/studio/conversations/{id}/turns`: one turn the host's engine produced.
+/// `POST /api/v1/studio/conversations/{id}/turns`: one turn the host's engine produced. With a
+/// `turnId` (E3-b) the save is idempotent, and `turn` says what it applied and how to undo it; a
+/// direct edit or undo has no `message` and the reply kind `edit`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Turn {
@@ -61,9 +65,20 @@ pub struct Turn {
     /// The base the engine read; `null` for a conversation without one.
     pub base_artifact_digest: Option<String>,
     pub state: ConversationState,
-    pub message: input::Message,
+    #[serde(default)]
+    pub message: Option<input::Message>,
     pub reply: TurnReply,
     pub draft: Option<input::Draft>,
+    #[serde(default)]
+    pub turn_id: Option<Uuid>,
+    #[serde(default)]
+    pub turn: Option<TurnFacts>,
+}
+
+impl Turn {
+    fn is_edit(&self) -> bool {
+        self.turn.as_ref().is_some_and(|facts| facts.kind == TurnKind::Edit)
+    }
 }
 
 /// The tenant's enabled installation of a feature, with its artifact.
@@ -234,7 +249,9 @@ pub async fn show(principal: &Principal, id: Uuid) -> laravel::Result<Value> {
 
 /// Saves one turn, unless the conversation or the installed base changed since the engine read
 /// them (for a conversation without a base: the feature was published meanwhile), the
-/// conversation is out of turns, or the draft does not match the conversation's pins.
+/// conversation is out of requests, or the draft does not match the conversation's pins. A turn
+/// id already saved answers with the conversation as it is (a retried save stores nothing);
+/// a stopped or expired turn is refused.
 pub async fn record(principal: &Principal, id: Uuid, turn: Turn) -> laravel::Result<Value> {
     if let Some(base) = &turn.base_artifact_digest {
         digest::require_digest(base)?;
@@ -247,6 +264,10 @@ pub async fn record(principal: &Principal, id: Uuid, turn: Turn) -> laravel::Res
             .await?
             .or_not_found()?;
         let mut conversation = in_scope(principal, id).await?;
+        let running = match studio_turns::admit(&conversation, turn.turn_id).await? {
+            Admission::AlreadySaved => return Ok(conversation),
+            Admission::Store(running) => running,
+        };
         let feature = Feature::find(conversation.feature_id).await?.or_not_found()?;
         let current = installed(principal, &feature).await?;
         let current_digest = current.as_ref().map(|artifact| artifact.digest.clone());
@@ -272,34 +293,59 @@ pub async fn record(principal: &Principal, id: Uuid, turn: Turn) -> laravel::Res
                 json!({ "version": conversation.version }),
             ));
         }
-        if conversation.author_turns >= MAX_AUTHOR_TURNS {
+        let edit = turn.is_edit();
+        if !edit && conversation.author_turns >= MAX_AUTHOR_TURNS {
             return Err(Refusal::plain(
                 "turn_limit",
                 format!("This conversation has reached its limit of {MAX_AUTHOR_TURNS} requests. Start a new conversation to continue."),
             ));
         }
         input::check(&turn, &feature.slug, &conversation.catalog_digest, &conversation.contract_digest)?;
+        if let Some(undone) = turn.turn.as_ref().and_then(|facts| facts.undoes)
+            && !studio_turns::undoable(&conversation, undone).await?
+        {
+            return Err(Refusal::plain("invalid_draft", "That change can't be undone."));
+        }
 
         let version = conversation.version + 1;
         let seq = conversation.version * 2;
-        create!(StudioConversationTurn {
-            conversation_id: conversation.id,
-            seq,
-            author: "admin",
-            kind: "message",
-            body: json!({ "text": turn.message.text }),
-            conversation_version: version,
-        })
-        .await?;
-        create!(StudioConversationTurn {
-            conversation_id: conversation.id,
-            seq: seq + 1,
-            author: "studio",
-            kind: turn.reply.kind.as_str(),
-            body: turn.reply.body.clone(),
-            conversation_version: version,
-        })
-        .await?;
+        match &turn.message {
+            Some(message) => {
+                create!(StudioConversationTurn {
+                    conversation_id: conversation.id,
+                    seq,
+                    author: "admin",
+                    kind: "message",
+                    body: json!({ "text": message.text }),
+                    conversation_version: version,
+                    turn_id: turn.turn_id,
+                })
+                .await?;
+                create!(StudioConversationTurn {
+                    conversation_id: conversation.id,
+                    seq: seq + 1,
+                    author: "studio",
+                    kind: turn.reply.kind.as_str(),
+                    body: turn.reply.body.clone(),
+                    conversation_version: version,
+                    turn_id: turn.turn_id,
+                })
+                .await?;
+            }
+            // A direct edit or undo: the administrator's own change, one message.
+            None => {
+                create!(StudioConversationTurn {
+                    conversation_id: conversation.id,
+                    seq,
+                    author: "admin",
+                    kind: "edit",
+                    body: turn.reply.body.clone(),
+                    conversation_version: version,
+                    turn_id: turn.turn_id,
+                })
+                .await?;
+            }
+        }
         let draft_version = match &turn.draft {
             Some(draft) => {
                 let next = conversation.draft_version + 1;
@@ -316,10 +362,14 @@ pub async fn record(principal: &Principal, id: Uuid, turn: Turn) -> laravel::Res
             }
             None => conversation.draft_version,
         };
+        if let (Some(turn_id), Some(facts)) = (turn.turn_id, &turn.turn) {
+            let stored = turn.draft.is_some().then_some(draft_version);
+            studio_turns::saved(&conversation, turn_id, running, facts, version, stored).await?;
+        }
         update!(conversation {
             version,
             state: turn.state,
-            author_turns: conversation.author_turns + 1,
+            author_turns: conversation.author_turns + i64::from(!edit),
             draft_version,
         })
         .await?;
@@ -375,7 +425,9 @@ async fn view(principal: &Principal, conversation: &StudioConversation) -> larav
             "kind": turn.kind,
             "body": turn.body,
             "version": turn.conversation_version,
+            "turnId": turn.turn_id,
         })).collect::<Vec<_>>(),
+        "history": studio_turns::history(conversation).await?,
         "draft": draft.map(|draft| json!({
             "version": draft.version,
             "plan": draft.plan,
