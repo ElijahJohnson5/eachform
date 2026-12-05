@@ -2400,12 +2400,36 @@
   stroke-width: 3;
 }
 
-.ef-edit-field__hide,
-.ef-edit-field__choice {
+.ef-edit-field__hide {
   flex: none;
 }
 
+/* "+ Choice": a labelled pill, so the row says what the plus adds. */
+.ef-edit-field__choice {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 10px 0 6px;
+  border: 1px dashed var(--ef-color-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ef-color-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.ef-edit-field__choice:hover {
+  border-style: solid;
+  background: var(--ef-color-sunken);
+  color: var(--ef-color-ink);
+}
+
 .ef-edit-field__choice[aria-expanded='true'] {
+  border-style: solid;
+  border-color: var(--ef-color-accent);
   background: var(--ef-color-accent-soft);
   color: var(--ef-color-accent);
 }

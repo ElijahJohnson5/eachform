@@ -165,8 +165,9 @@ export function ViewFields({
               {field.choices ? (
                 <button
                   type="button"
-                  className="ef-icon-button ef-edit-field__choice"
+                  className="ef-edit-field__choice"
                   aria-label={`Add a choice to ${field.label}`}
+                  title="Add a choice"
                   aria-expanded={choosing === key}
                   aria-disabled={busy || undefined}
                   onClick={() => {
@@ -174,6 +175,7 @@ export function ViewFields({
                   }}
                 >
                   <Icon name="plus" />
+                  <span aria-hidden="true">Choice</span>
                 </button>
               ) : null}
               <button
