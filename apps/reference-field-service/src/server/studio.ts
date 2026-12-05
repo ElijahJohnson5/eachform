@@ -6,6 +6,7 @@ import { createStudioHandlers, type StudioHandlers } from '@eachform/server/stud
 import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb } from './db/client.ts';
 import { appOrigin, trustedContextFor } from './eachform-context.ts';
+import { eachform } from './eachform.ts';
 import { studioAuthoring } from './studio-authoring.ts';
 
 let handlers: StudioHandlers | undefined;
@@ -33,6 +34,9 @@ export function studioHandlers(): StudioHandlers | undefined {
           : null;
       },
       ...(authoring ? { authoring, authoringBlank: true } : {}),
+      // Live read-only draft previews (E4): the draft's pages resolved with our own resources,
+      // as the admin, when the environment's policy says so. Writes never run.
+      preview: eachform.studioPreview,
     });
     return handlers;
   } catch {

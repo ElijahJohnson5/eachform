@@ -14,6 +14,8 @@ import type {
   InputProps,
   KeyValueProps,
   LinkProps,
+  ListItemProps,
+  ListProps,
   PanelProps,
   StackProps,
   SubmitStatusProps,
@@ -89,11 +91,12 @@ export const fieldOpsComponents: Partial<HostComponents> = {
       <p dir="auto">{children}</p>
     </div>
   ),
+  // Label and value side by side; inside a list row, compact columns (label over value).
   KeyValue: ({ items }: KeyValueProps) => (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm [li_&]:flex [li_&]:flex-wrap [li_&]:gap-x-8">
       {items.map((item) => (
-        <div key={item.label} className="contents">
-          <dt className="text-slate-500" dir="auto">
+        <div key={item.label} className="contents [li_&]:flex [li_&]:flex-col">
+          <dt className="text-slate-500 [li_&]:text-xs" dir="auto">
             {item.label}
           </dt>
           <dd className="font-medium" dir="auto">
@@ -102,6 +105,23 @@ export const fieldOpsComponents: Partial<HostComponents> = {
         </div>
       ))}
     </dl>
+  ),
+  // Lists are rows in one bordered block; a row's links (its actions) sit at its end.
+  List: ({ count, children }: ListProps) =>
+    count === 0 ? (
+      <p className="rounded-md border border-dashed border-slate-300 px-4 py-5 text-center text-sm text-slate-500">
+        Nothing to show yet.
+      </p>
+    ) : (
+      <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">{children}</ul>
+    ),
+  ListItem: ({ children, actions }: ListItemProps) => (
+    <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+      <div className="min-w-0 flex-1">{children}</div>
+      {actions === undefined ? null : (
+        <div className="flex shrink-0 flex-wrap items-center gap-3">{actions}</div>
+      )}
+    </li>
   ),
   // Forms: native controls with <label for>, errors referenced by aria-describedby.
   Form: ({ id, onSubmit, pending, statusId, children }: FormProps) => (
