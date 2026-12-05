@@ -1,3 +1,1 @@
 @import 'tailwindcss';
-/* The Studio package's markup still uses this app's Tailwind classes. */
-@source '../../../packages/studio/src';

@@ -1,3 +1,6 @@
+import '@eachform/react/styles.css';
+import '@eachform/studio/styles.css';
+import { EachformStudioDrawer } from '@eachform/studio';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -6,6 +9,8 @@ import { requireActor } from '../../src/server/auth/current-actor.ts';
 import { getDb } from '../../src/server/db/client.ts';
 import { eachform, trustedContextFor } from '../../src/server/eachform.ts';
 import { getTenant } from '../../src/server/jobs/queries.ts';
+import { studioOptionsFor } from '../../src/server/studio-options.ts';
+import { fieldOpsComponents } from '../../src/ui/eachform-components.tsx';
 import { roleLabel } from '../../src/ui/format.ts';
 import { logoutAction, switchOrganizationAction } from './actions.ts';
 
@@ -43,10 +48,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
               ))}
               {actor.role === 'admin' ? (
                 <Link
-                  href="/studio"
+                  href="/settings/customize"
                   className="ml-4 text-sm font-medium text-slate-700 hover:text-slate-900"
                 >
-                  Eachform Studio
+                  Customize
                 </Link>
               ) : null}
             </nav>
@@ -99,6 +104,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+      {/* Studio for admins, opened by a Customize button (StudioLauncher) on any page. Keyed
+          to the organization and user, so a switch starts it over. */}
+      {actor.role === 'admin' ? (
+        <EachformStudioDrawer
+          key={`${actor.tenantId}:${actor.userId}`}
+          {...studioOptionsFor(actor)}
+          components={fieldOpsComponents}
+        />
+      ) : null}
     </div>
   );
 }

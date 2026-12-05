@@ -6,7 +6,7 @@ import { createStudioHandlers, type StudioHandlers } from '@eachform/server/stud
 import { authenticateRequest } from './auth/request-auth.ts';
 import { getDb } from './db/client.ts';
 import { appOrigin, trustedContextFor } from './eachform-context.ts';
-import { studioAuthoring } from './studio-authoring.ts';
+import { studioAuthoring, studioAuthoringFeatures } from './studio-authoring.ts';
 
 let handlers: StudioHandlers | undefined;
 
@@ -32,7 +32,7 @@ export function studioHandlers(): StudioHandlers | undefined {
           ? trustedContextFor(auth.actor)
           : null;
       },
-      ...(authoring ? { authoring } : {}),
+      ...(authoring ? { authoring, authoringFeatures: studioAuthoringFeatures() } : {}),
     });
     return handlers;
   } catch {
